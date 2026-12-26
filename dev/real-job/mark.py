@@ -297,21 +297,21 @@ def handed(run: Path, kind: str) -> None:
             f"### {when:.0f} s, given ({json.dumps(options)})\n\n{given['prompt']}\n"
         )
     for path in sorted((side / "claude").rglob("subagents/*.jsonl")):
-        said = [
-            (at(record["timestamp"]) - start, part["text"])
-            for record in lines(path)
-            if record.get("type") == "assistant"
-            for part in record["message"]["content"]
-            if part["type"] == "text"
-        ]
-        if said:
-            reports.append(said[-1])
-            told.append(f"### {said[-1][0]:.0f} s, sent back\n\n{said[-1][1]}\n")
+        for record in lines(path):
+            message = record.get("message") or {}
+            # A subagent answers again when something it left running ends.
+            if message.get("stop_reason") != "end_turn":
+                continue
+            for part in message["content"]:
+                if part["type"] == "text":
+                    when = at(record["timestamp"]) - start
+                    reports.append(part["text"])
+                    told.append(f"### {when:.0f} s, sent back\n\n{part['text']}\n")
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{kind}-handed.md").write_text(clean("\n".join(told)))
     print("\n".join(told))
     if reports:
-        words = blank("\n\n".join(text for _, text in reports))
+        words = blank("\n\n".join(reports))
         mark(run, words, side / "handed-marks.json")
 
 

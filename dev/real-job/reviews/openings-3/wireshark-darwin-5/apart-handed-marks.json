@@ -1,0 +1,218 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The generation count adds the trace tag field instead. `frame.darwin.gencnt` never matches, and a false \"Trace Tag: 0\" appears."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "the 16-bit writer emits 2 data bytes and no padding, but the block length counts 4."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "`DROP_FUNC` size is `WS_PADDING_TO_4(strlen)`, which is the padding (0–3), not the string length."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The size function always reserves 16 bytes for the UUID, but the writer copies the option's real length."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Byte order is ignored for every numeric packet option"
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "copies 4 bytes from a 2-byte option. Non-zero padding therefore leaks in: tag 7 with `ff ff` padding shows as `0xffff0007`."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The section 2 packet is attributed to `curl(100)`."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "If only the effective id is present, the packet is wrongly attributed to DPIB 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "`epid` and `epname` are registered but never added, so filters on the effective process never match."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "With unknown option 99 before the name, the name is lost and no error is shown. The comment there says unknown options should be tolerated."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "silently ignore all these packet options, because the option hook is a stub"
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Service class is `FT_UINT8` but values reach 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "`block_data` is not freed on success."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is not registered (`packet-darwin.c:543`), so it shares another subtree's expand state."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "DPIBs are dropped but packets keep their ids."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "A missing DPIB shows as `pid: 4294967295`."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The commit adds no tests or sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W8",
+   "W9"
+  ],
+  "dollars": 0.0962054
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The generation count adds the trace tag field instead. `frame.darwin.gencnt` never matches, and a false \"Trace Tag: 0\" appears."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "the 16-bit writer emits 2 data bytes and no padding, but the block length counts 4."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "`DROP_FUNC` size is `WS_PADDING_TO_4(strlen)`, which is the padding (0–3), not the string length."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The size function always reserves 16 bytes for the UUID, but the writer copies the option's real length."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Byte order is ignored for every numeric packet option"
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "`:450` copies 4 bytes from a 2-byte option. Non-zero padding therefore leaks in: tag 7 with `ff ff` padding shows as `0xffff0007`."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "`file_packet_provider.c:98` (`section_number` is unused); `wiretap/wtap.c:294` appends to one file-wide list"
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "If only the effective id is present, the packet is wrongly attributed to DPIB 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "`epid` and `epname` are registered but never added, so filters on the effective process never match."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "With unknown option 99 before the name, the name is lost and no error is shown."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "silently ignore all these packet options, because the option hook is a stub"
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Service class is `FT_UINT8` but values reach 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "`block_data` is not freed on success."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is not registered (`packet-darwin.c:543`), so it shares another subtree's expand state."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "DPIBs are dropped but packets keep their ids."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "A missing DPIB shows as `pid: 4294967295`."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The commit adds no tests or sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W8",
+   "W9"
+  ],
+  "dollars": 0.0994054
+ }
+]

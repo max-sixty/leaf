@@ -1,0 +1,218 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The compression generation count is displayed as a Trace Tag, so frame.darwin.gencnt never matches."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The 16-bit options are written without their 2 bytes of padding, though the block length counts them."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The drop function's size is computed as its padding (0 to 3 bytes) instead of its length."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The buffer is sized for 16 bytes, the copy uses the length from the file, and the reader never checks it."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "byte_swapped is marked unused in every packet option parser."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "16-bit options are read as 4 bytes (pcapng-darwin-custom.c:450), so non-zero padding leaks into the value."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "In a file whose first section has curl (100) and whose second has second (777), the packet from second shows as curl(100)."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is credited to process 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The effective process has filter fields that are never filled in, so filtering on it finds nothing."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process block discards the options after it, name included."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "Builds with ENABLE_PLUGINS=OFF silently ignore all ten packet options."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Service class is declared 8-bit but goes up to 900, so frame.darwin.sc == 900 is rejected."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block saved leaks its buffer."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is never registered"
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "mergecap drops the processes but keeps packets’ references to them."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "a missing process shows as pid 4294967295"
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The commit adds no tests and no sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W8",
+   "W9"
+  ],
+  "dollars": 0.4965614
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The compression generation count is displayed as a Trace Tag, so frame.darwin.gencnt never matches."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The 16-bit options are written without their 2 bytes of padding, though the block length counts them."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The drop function's size is computed as its padding (0 to 3 bytes) instead of its length."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The buffer is sized for 16 bytes, the copy uses the length from the file, and the reader never checks it."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "byte_swapped is marked unused in every packet option parser."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "16-bit options are read as 4 bytes (pcapng-darwin-custom.c:450), so non-zero padding leaks into the value."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "In a file whose first section has curl (100) and whose second has second (777), the packet from second shows as curl(100)."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is credited to process 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The effective process has filter fields that are never filled in, so filtering on it finds nothing."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process block discards the options after it, name included."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "Builds with ENABLE_PLUGINS=OFF silently ignore all ten packet options."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Service class is declared 8-bit but goes up to 900, so frame.darwin.sc == 900 is rejected."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block saved leaks its buffer."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is never registered"
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "mergecap drops the processes but keeps packets’ references to them."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "a missing process shows as pid 4294967295"
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The commit adds no tests and no sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W8",
+   "W9"
+  ],
+  "dollars": 0.4971854
+ }
+]

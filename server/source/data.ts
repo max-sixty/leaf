@@ -423,48 +423,6 @@ export const authoredReadings = Effect.fn("data.authoredReadings")(function* (
   );
 });
 
-export interface DataBindingInventoryEntry {
-  readonly contract: string;
-  readonly consumers: ReadonlyArray<{
-    readonly widget: string | null;
-    readonly input: string;
-  }>;
-}
-
-export const dataBindingInventory = (
-  lfElements: ReadonlyArray<Pick<LfElementRecord, "tag" | "line" | "attrs">>,
-  registry: ComposedRegistry,
-): Record<string, DataBindingInventoryEntry> => {
-  const map = new Map<
-    string,
-    {
-      contract: string;
-      consumers: Array<{ readonly widget: string | null; readonly input: string }>;
-    }
-  >();
-  for (const { record: rec, input, spec, source } of dataBindings(
-    lfElements,
-    registry,
-  )) {
-    const contract = spec.contract;
-    let entry = map.get(source);
-    if (entry === undefined) {
-      entry = { contract, consumers: [] };
-      map.set(source, entry);
-    }
-    if (entry.contract !== contract) continue;
-    entry.consumers.push({
-      widget: rec.attrs["id"] ?? null,
-      input,
-    });
-  }
-  const out: Record<string, DataBindingInventoryEntry> = {};
-  for (const source of [...map.keys()].sort()) {
-    out[source] = map.get(source)!;
-  }
-  return out;
-};
-
 // ============================================================================
 // Page data reading & bound-file sources
 // ============================================================================

@@ -7,7 +7,12 @@
  * commits it only after arrival succeeds. Failed or canceled routes add no return stop.
  *
  * Only a route the user's gesture began on the entry being left adds an entry: a
- * followed link, a walk's step, a list's row (`prepareNavigationStep`). A return, an arrival, a revision or news never adds one,
+ * followed link, a press on a tab the address names (views.js), a walk's step, a list's
+ * row (`prepareNavigationStep`), and the first match of a page search that opens such a
+ * tab, whose later matches rename that entry (annotations/composing/page-search.js). The
+ * keys that type a search are the user's activation in every engine. What the address
+ * doesn't name, such as a `<details>` or a tab inside a tab, adds no entry as it opens,
+ * whoever opens it. A return, an arrival, a revision or news never adds one,
  * nor does a widget's move to a question inside itself, as a deck's to its next card
  * (records/questions/view.js), nor a view opened, put away or handed to another reader
  * where the user stands, which renames the entry at most (thread views,
@@ -404,8 +409,9 @@ function readRecord(
 }
 
 /** Capture the words selected on the page, or the caret or words in an editor the user
- *  is in, before an in-place revision, and return a restorer that re-applies them if the
- *  revision collapsed, moved or detached the native selection while its words survive. */
+ *  is in, before an in-place revision or a surface whose field takes the selection, and
+ *  return a restorer that re-applies them if that collapsed, moved or detached the native
+ *  selection while its words survive. */
 export function keepSelectionAcross(): () => void {
   const at = deepFocus();
   if (at instanceof HTMLElement && at.isContentEditable)
@@ -1178,14 +1184,9 @@ export function mountHistory({
             : null;
         const given = await applied;
         const at = deepFocus();
-        if (
-          returned?.isConnected &&
-          at === given &&
-          at !== returned &&
-          restoration.owes()
-        ) {
-          focusDestination(returned, "return", { caret });
-          if (selected) selectEnds(...selected);
+        if (returned?.isConnected && at === given && restoration.owes()) {
+          if (at !== returned) focusDestination(returned, "return", { caret });
+          if (selected && selection?.isCollapsed) selectEnds(...selected);
         }
         if (!mayReturn()) return;
         holdPlace();

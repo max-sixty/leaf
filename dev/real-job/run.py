@@ -14,7 +14,10 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 
 import yaml
@@ -29,6 +32,7 @@ from leaf_dev.sessions import run_agent
 from leaf_dev.traces import trace_result, trace_summary
 
 HERE = Path(__file__).resolve().parent
+FILLING = threading.Lock()
 SCRATCH = ROOT / ".tmp/real-job"
 REQUESTS = "origin/hc/form-first"
 # How each side's request ends, the only words that differ.
@@ -183,12 +187,14 @@ def check_out(side: Path, name: str, job: dict) -> None:
     if git(work, "remote"):
         raise RuntimeError("the checkout has a remote")
     with (side / "prepare.txt").open("w") as said:
-        for command in job["prepare"]:
-            subprocess.run(
-                ["bash", "-ec", command], cwd=work, check=True, timeout=1500,
-                stdout=said, stderr=said,
-                env=environment(HOME=str(home), CACHE=str(cache)),
-            )  # fmt: skip
+        for number, command in enumerate(job["prepare"]):
+            # The first command fills `$CACHE`, for one side at a time.
+            with FILLING if number == 0 else nullcontext():
+                subprocess.run(
+                    ["bash", "-ec", command], cwd=work, check=True, timeout=1500,
+                    stdout=said, stderr=said,
+                    env=environment(HOME=str(home), CACHE=str(cache)),
+                )  # fmt: skip
     if dirty := git(work, "status", "--porcelain"):
         raise RuntimeError(f"preparing the checkout changed it:\n{dirty}")
     git(work, "reflog", "expire", "--expire=now", "--all")
@@ -328,11 +334,16 @@ def main() -> int:
     sides: list[Side] = []
     used = {}
     try:
-        for label, kind in zip("AB", args.order.split("-"), strict=False):
+        kinds = dict(zip("AB", args.order.split("-"), strict=False))
+        for label in kinds:
             (root / label).mkdir()
-            if review:
-                check_out(root / label, args.job, review)
-                shutil.copy(root / label / "prepare.txt", out / f"prepare-{label}.txt")
+        if review:
+            project(args.job, review)
+            with ThreadPoolExecutor() as both:
+                list(both.map(
+                    lambda label: check_out(root / label, args.job, review), kinds
+                ))  # fmt: skip
+        for label, kind in kinds.items():
             sides.append(Side(label, kind, root / label, out, leaf, review))
         person.mkdir(parents=True)
         child_home(person).mkdir(mode=0o700)

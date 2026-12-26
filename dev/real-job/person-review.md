@@ -33,7 +33,7 @@ Run these from your working directory:
 
 - `./chat A "<message>"` sends a message in agent A's chat. `./chat A` shows what is new there, as the plain text the agent wrote, and whether the agent is working. If the terminal is asking you to pick from a menu, it shows the menu, and `./chat A --keys Down Enter` presses keys in it.
 - `./chat A --screen` shows agent A's terminal as it is drawn, with its tables and colours laid out as you would see them. `./chat A --screen up` and `./chat A --screen down` scroll it a page first.
-- `./wait A` waits for agent A: until it has finished what it is doing, or it has been idle for a while, or ten minutes have gone. It prints what is new in the chat. `./wait A 60` waits no longer than 60 seconds, for when you would rather look sooner.
+- `./wait A` waits for agent A: until it says something new, or has finished what it is doing, or has been idle for a while, or ten minutes have gone. It prints what is new in the chat, and whether the agent is still working; wait again if you want to. `./wait A 60` waits no longer than 60 seconds.
 - `./browser A <command>` acts in the browser window you keep for agent A, if it gives you something to open. The commands include `goto <address>`, `snapshot` (what is on the page, with a ref such as `e12` for each thing you can press), `click <ref>`, `dblclick <ref>`, `fill <ref> "<text>"`, `type "<text>"`, `press <key>`, `mousemove <x> <y>`, `mousedown`, `mouseup`, `mousewheel <dx> <dy>`, `reload` and `screenshot --filename=<path>`. `./browser A --help` lists the rest. A file on this computer opens by its address, `file:///…`.
 
 Use B in place of A for the other agent.

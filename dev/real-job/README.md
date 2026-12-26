@@ -35,6 +35,41 @@ The request is the one in `evals/launch/` on `hc/form-first`, or patch-review's 
 `evals/patch-review/request.md`, word for word, with one sentence after it: "Make it a Leaf page." or "Make it an HTML page I can open in my
 browser."
 
+## Reviews
+
+A job whose `kind` is `review` in `jobs.json` is one merged change of a public project. Its
+person asks for a review, asks three questions, has one finding mended, decides, and has the
+agent write the comment for the merge request; `person-review.md` is what they are told. The
+request is the same on both sides, and the Leaf side's ends with "Use Leaf."
+
+- **The checkout.** `run.py` makes each side its own: `target` at `base`, and `review` checked
+  out at `head`, with no remote, tag or other branch. `prepare` then runs in it under that
+  side's home, before either session starts. Its first command fills `$CACHE`, kept between
+  runs. `env` adds to the session's environment, where `{work}`, `{home}` and `{was}` stand
+  for the checkout, the home and the variable's earlier value.
+- **What a session can find.** Both run behind Bubblewrap with an empty `/tmp`, without this
+  checkout or the machine's own sessions, and with the same short list of variables. A plain
+  side whose environment names Leaf stops the run. WebFetch is refused on both sides, and
+  nothing stops a shell command from fetching the project's later history, so search both
+  transcripts for its host after a run.
+- **What the person sees.** `./chat A --screen` prints the terminal as it is drawn. `./wait`
+  comes back when the agent says something, since a person at a terminal sees it. After each
+  thing they do in the browser, `windows.jsonl` and `windows/` keep the words and a picture of
+  their window.
+- **What is left.** `screens.jsonl` in each side's directory holds every change of the
+  terminal's screen, and `branch.diff` what the agent did to the branch. `review.py count`
+  counts what the side cost the person, and `review.py terminal` draws the terminal as it
+  stood at a given second.
+
+```bash
+uv run --frozen python dev/real-job/run.py glab-active-json leaf-plain --leaf <commit> --run 1
+uv run --frozen python dev/real-job/review.py count .tmp/real-job/runs/glab-active-json-leaf-plain-1
+uv run --frozen python dev/real-job/keep.py --to reviews/glab-active-json RUN_DIRECTORY
+```
+
+Each change has a directory under `reviews/`, with the faults it really had in `truth.md`,
+written before its first run.
+
 ## Run it
 
 `--leaf` names the commit of Leaf to run, `HEAD` unless you say:

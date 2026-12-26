@@ -18,6 +18,7 @@ from score import lines, page_log
 def clean(text: str) -> str:
     text = re.sub(r"/tmp/work-\w+(/me)?", "~", text)
     text = re.sub(r"/tmp/claude-\d+[\w./-]*", "/tmp/…", text)
+    text = re.sub(r"\bdesk-\d+", "desk", text)
     text = re.sub(r"/(root|home/[\w.-]+)\b", "~", text)
     text = re.sub(r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", "…", text)
     text = re.sub(r"([?&#/](?:key|k|token|t)[=/])[\w-]{8,}", r"\1…", text)
@@ -39,7 +40,7 @@ def keep(run: Path, results: Path) -> None:
     (out / "person-did.jsonl").write_text(
         clean("".join(json.dumps(use, ensure_ascii=False) + "\n" for use in did))
     )
-    for name in ("verdict.json", "costs.json"):
+    for name in ("verdict.json", "costs.json", "counts.json", "judged.json"):
         if (run / name).exists():
             (out / name).write_text(clean((run / name).read_text()))
     for label, kind in zip("AB", order, strict=True):
@@ -55,7 +56,7 @@ def keep(run: Path, results: Path) -> None:
             for entry in chat
         ]
         (out / f"{kind}-chat.md").write_text(clean("\n".join(said)))
-        for name in ("page-left.txt", "page-reloaded.txt"):
+        for name in ("page-left.txt", "page-reloaded.txt", "branch.diff"):
             if (side / name).exists():
                 (out / f"{kind}-{name}").write_text(clean((side / name).read_text()))
         events = page_log(run, label)

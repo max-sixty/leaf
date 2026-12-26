@@ -109,14 +109,14 @@ def put(desk, request):
         time.sleep(0.1)
 
 
-def settled(desk, limit, done):
+def settled(desk, limit, done, spoke=lambda: False):
     """Wait until `done`, told how long this has waited, how long the agent has been
-    idle and whether it worked meanwhile, says so."""
+    idle and whether it worked meanwhile, says so, or until `spoke`."""
     started = time.monotonic()
     idle_since, worked = None, False
     while time.monotonic() - started < limit:
         now = status(desk)
-        if now["menu"] or now["state"] == "exited":
+        if now["menu"] or now["state"] == "exited" or spoke():
             return
         if now["state"] == "idle":
             idle_since = idle_since or time.monotonic()
@@ -152,6 +152,15 @@ def main():
         else:
             sys.exit('usage: ./chat A "your message"')
     elif NAME == "wait":
+        heard = []
+
+        def spoke():
+            """In a review the person watches the terminal, so new words end the wait
+            five seconds after they come, while the agent works on."""
+            if side.get("review") and news(label, desk, keep=False):
+                heard.append(time.monotonic())
+            return bool(heard) and heard[-1] - heard[0] >= 5
+
         # Three seconds after it finishes, whether it answered here or on its page.
         settled(
             desk,
@@ -159,6 +168,7 @@ def main():
             lambda _all, idle, worked: (
                 (idle >= 3 and (worked or news(label, desk, keep=False))) or idle >= 45
             ),
+            spoke,
         )
         show(label, desk)
     elif NAME == "away":

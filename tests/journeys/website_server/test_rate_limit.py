@@ -9,11 +9,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from interact_support import ROOT, STATED_TIMEOUT, answer_refs, running_http_server
+from interact_support import (
+    ROOT,
+    STATED_TIMEOUT,
+    answer_refs,
+    inlined,
+    running_http_server,
+)
 from journeys.website_server._support import durable_page_store, get
 from journeys.website_server.test_container_loss import Containers
 
-from leaf.agents.delivery import inline_delivery
 from leaf_dev.website import CROWDED
 
 ANSWER = "Here is your answer."
@@ -60,9 +65,7 @@ class Model:
         if self.asked <= self.refusals:
             return None
         assert self.free.wait(STATED_TIMEOUT)
-        handed = inline_delivery(delivered[0])
-        assert handed is not None
-        [ref] = answer_refs(handed[0])
+        [ref] = answer_refs(inlined(delivered[0]))
         command = f"leaf thread reply {ref} --done --text '{ANSWER}'"
         announced = []
         if self.go is not None:

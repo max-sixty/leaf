@@ -35,7 +35,7 @@ import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
 import { isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { markAgentLinesHeard, queuedAgentLines } from "./agent-queue";
+import { queuedAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import {
   Delivery,
@@ -771,10 +771,7 @@ export class HookTransport extends Context.Service<
                 Effect.orDie,
               ));
           yield* emit(formatted);
-          yield* markAgentLinesHeard(sessionId, told).pipe(
-            Effect.provideService(Sessions, sessions),
-            Effect.ignore,
-          );
+          yield* sessions.takeQueuedLines(sessionId, told).pipe(Effect.ignore);
         }
 
         return false;

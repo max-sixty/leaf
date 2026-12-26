@@ -29,7 +29,6 @@ import {
   OBSERVATIONS_FILE,
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken, waitingDelivery } from "./codex";
 import { runAdapter } from "./codex-adapter";
@@ -308,7 +307,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
               })
               .pipe(Effect.map((r) => r.record)),
           );
-          yield* queueAgentLines("sess-cc", ["Queued notice for next prompt"]);
+          yield* Sessions.use((s) =>
+            s.queueLines("sess-cc", ["Queued notice for next prompt"]),
+          );
 
           const emitted: Array<string> = [];
           yield* hooks.dispatchHook(

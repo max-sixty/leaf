@@ -1369,11 +1369,14 @@ class History(Races, Hands):
         self.ensure()
         layer = {"Leaf-Layer": self.layer()}
         old = p.of(self.sent)
-        answer = self.w.request("POST", "/api/event", old["command"], layer)
+        # A tab words its own acts (`says`), which the command noted here leaves out.
+        logged = next((e for e in self.events if e["id"] == old["id"]), {})
+        said = {"says": logged["says"]} if "says" in logged else {}
+        answer = self.w.request("POST", "/api/event", {**old["command"], **said}, layer)
         hold(
             answer and answer[1].get("ok") and answer[1]["event"]["id"] == old["id"],
             "a-retry-returns-the-first",
-            [old, answer and str(answer)[:800]],
+            [old, logged, answer and str(answer)[:300]],
         )
         hold(not self.explain((), activates=True), "a-retry-adds-nothing", old)
 
@@ -1604,6 +1607,11 @@ class History(Races, Hands):
             if e["id"] not in undone
             and not (e["kind"] == "edit" and e["message"] in undone)
         ]
+
+    def taken_back(self):
+        """What the user took back, which the agent hears of in its undo alone where it
+        hadn't read the act (`unacknowledged`, server/records/events.ts)."""
+        return {e["undoes"] for e in self.events if e["kind"] == "undo"}
 
     def owed(self, page):
         """The newest update each thread owes an answer to."""
@@ -2933,6 +2941,8 @@ class History(Races, Hands):
         got = {k: v for k, v in says.items() if k in want or k[0] in source.ids()}
         for key in want.keys() | got.keys():
             mine, theirs = want.get(key, "none"), got.get(key, "none")
+            if key[2] == "choose" and mine == [] and theirs == "none":
+                continue  # The one option it held was restated, so no answer stands.
             if key[2] == "choose" and "none" not in (mine, theirs):
                 mine, theirs = sorted(mine), sorted(theirs)
             elif key[2] in ("answer", "move") and "none" not in (mine, theirs):

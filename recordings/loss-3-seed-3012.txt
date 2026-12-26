@@ -1,0 +1,32 @@
+Loss 3, seed 3012, probe `ru.py`, Chromium, 390 px touch window, 12b899ea94, 10:33 UTC.
+RES CAUGHT 0.15 [60, 0, 60, 0, 200, 200] Remark w1 Reply w2 
+the server's drafts before the reload: ['Remark w1']
+after it:['Remark w1'] 
+and 2.5 s later: ['Remark w1'] ['Not undone: Commented “Remark w1”'] 
+
+Every draft and event request the page sent, to the reload (seconds from the start of the play, path,
+draft kind, last six of the attempts it expects, what it carried, last six of its own attempt):
+
+6.38 draft comment exp [''] ['"text":"R"'] att ['09a30c']
+6.49 draft comment exp ['9a30c"'] ['"text":"Re"'] att ['7c28a5']
+6.66 draft comment exp ['c28a5"'] ['"text":"Remark"'] att ['d59a58']
+6.73 draft comment exp ['59a58"'] ['"text":"Remark w"'] att ['0cc4df']
+6.91 event None exp [] ['"text":"Remark w1"', '"kind":"comment"'] att ['e196b2']
+7.42 draft comment exp ['cc4df"'] ['"text":"Remark w1"'] att ['e196b2']
+7.94 draft reply exp [''] ['"text":"R"'] att ['028f2b']
+8.47 event None exp [] ['"kind":"reply"', '"parent":"6f473783"', '"text":"Reply w2"'] att ['b8a25b']
+8.59 draft reply exp ['28f2b"'] ['"text":"Reply w2"'] att ['b8a25b']
+9.04 draft comment exp [''] ['"text":"Remark w1"'] att ['8b48cc']
+9.23 event None exp [] ['"kind":"undo"', '"undoes":"1ab45aa7"'] att ['bd4d24']
+
+Bodies, as far as the terminal kept them (interaction-log bodies left out; drafts, events only):
+
+(6.38, 'draft', '{"context":"comment:[["element","p0"],["prefix","Hurried"],["quote","basil1x0"],["suffix","cedar1x1 delta1x2 ember1"]]","expect":[],"record":{"attempt":"abe8444a1fa627e9fedb7a7d416c173646824ca3eab6699e52656e753f09a30c","text":"R","payload":{"format":"leaf-draft/54","anchor":{"element":"p0","quote":"basil1x0","prefix":"Hurried","suffix":"cedar1x1 delta1x2 ember1"},"revision":1,"about":null,"suggest":false,"drawing":null,"touched":1798281177388}}}')
+(6.49, 'draft', '{"context":"comment:[["element","p0"],["prefix","Hurried"],["quote","basil1x0"],["suffix","cedar1x1 delta1x2 ember1"]]","expect":["abe8444a1fa627e9fedb7a7d416c173646824ca3eab6699e52656e753f09a30c"],"record":{"attempt":"abe8444a1fa627e9fedb7a7d416c17361aa9f36b9cdaabf008e2ab4d217c28a5","text":"Re","payload":{"format":"leaf-draft/54","anchor":{"element":"p0","quote":"basil1x0","prefix":"Hurried","suffix":"cedar1x1 delta1x2 ember1"},"revision":1,"about":null,"suggest":false,"drawing":null,"touched":1798281177497}}}')
+(6.66, 'draft', '{"context":"comment:[["element","p0"],["prefix","Hurried"],["quote","basil1x0"],["suffix","cedar1x1 delta1x2 ember1"]]","expect":["abe8444a1fa627e9fedb7a7d416c17361aa9f36b9cdaabf008e2ab4d217c28a5"],"record":{"attempt":"abe8444a1fa627e9fedb7a7d416c17366771b469679dcb2aba2094913fd59a58","text":"Remark","payload":{"format":"leaf-draft/54","anchor":{"element":"p0","quote":"basil1x0","prefix":"Hurried","suffix":"cedar1x1 delta1x2 ember1"},"revision":1,"about":null,"suggest":false,"drawing":null,"touched":1798281177703}}}')
+(6.73, 'draft', '{"context":"comment:[["element","p0"],["prefix","Hurried"],["quote","basil1x0"],["suffix","cedar1x1 delta1x2 ember1"]]","expect":["abe8444a1fa627e9fedb7a7d416c17366771b469679dcb2aba2094913fd59a58"],"record":{"attempt":"abe8444a1fa627e9fedb7a7d416c17369a0d4da2d1f5b32a3f65e7e13a0cc4df","text":"Remark w","payload":{"format":"leaf-draft/54","anchor":{"element":"p0","quote":"basil1x0","prefix":"Hurried","suffix":"cedar1x1 delta1x2 ember1"},"revision":1,"about":null,"suggest":false,"drawing":null,"touched":1798281177751}}}')
+(6.91, 'event', '{"text":"Remark w1","anchor":{"element":"p0","quote":"basil1x0","prefix":"Hurried","suffix":"cedar1x1 delta1x2 ember1"},"kind":"comment","revision":1,"attempt":"abe8444a1fa627e9fedb7a7d416c1736d0aaf722630d40695227df993ee196b2"}')
+(7.42, 'draft', '{"context":"comment:[["element","p0"],["prefix","Hurried"],["quote","basil1x0"],["suffix","cedar1x1 delta1x2 ember1"]]","expect":["abe8444a1fa627e9fedb7a7d416c17369a0d4da2d1f5b32a3f65e7e13a0cc4df"],"record":{"attempt":"abe8444a1fa627e9fedb7a7d416c1736d0aaf722630d40695227df993ee196b2","text":"Remark w1","payload":{"format":"leaf-draft/54","anchor":{"element":"p0","quote":"basil1x0","prefix":"Hurried","suffix":"cedar1x1 delta1x2 ember1"},"revision":1,"about":null,"suggest":false,"drawing":null,"touched":1798281177817}}}')
+(7.94, 'draft', '{"context":"reply:abe8444a1fa627e9fedb7a7d416c1736d0aaf722630d40695227df993ee196b2","expect":[],"record":{"attempt":"abe8444a1fa627e9fedb7a7d416c1736419ffe10a4ca207ce8792ca827028f2b","text":"R"}}')
+(8.47, 'event', '{"kind":"reply","revision":1,"parent":"6f473783","text":"Reply w2","attempt":"abe8444a1fa627e9fedb7a7d416c17369c0073ef4d609e3d9d727e18eeb8a25b"}')
+(8.59, 'draft', '{"context":"reply:abe8444a1fa627e9fedb7a7d416c1736d0aaf722630d40695227df993ee196b2","expect":["abe8444a1fa627e9fedb7a7d416c1736419ffe10a4ca207ce8792ca827028f2b"],"record":{"attempt":"abe8444a1fa627e9fedb7a7d416c17369c0073ef4d609e3d9d727e18eeb8a25b","text":"Reply w2"}}')

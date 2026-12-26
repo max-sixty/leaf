@@ -1,0 +1,176 @@
+"""The faults that hurried.py met, each as the fewest steps, played by name.
+
+    python dev/history_fuzz/shortest.py NAME [--browser firefox] [--times 3]
+
+Each says `fault` with what stood wrong, or `held`. HISTORY_FUZZ_COPIES=PATH plays it on
+another checkout of Leaf."""
+
+import argparse
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+from hurried import Hurried, Pick, Tab
+from playwright.sync_api import sync_playwright
+
+
+class Kind:
+    """The numbers of a step, all of them answering `of` with one thing."""
+
+    def __init__(self, what):
+        self.what = what
+
+    def of(self, _):
+        return self.what
+
+    def chance(self, _):
+        return False
+
+
+def undone_setting(h, tab):
+    """Pick a setting in a playground, undo it before the server has answered, and reload."""
+    tab.context.set_offline(True)
+    h.act_form(tab, Kind("take"))
+    h.pump(60)
+    h.undo(tab)
+    h.pump(60)
+    tab.context.set_offline(False)
+    h.settle()
+    h.pump(2500)
+    before = [e["kind"] for e in h.mine()]
+    tab.page.reload()
+    h.pump(1500)
+    h.settle()
+    after = [(e["kind"], e.get("detail", {}).get("values")) for e in h.mine()]
+    return len(after) > len(before) and ["the log before the reload", before, "after it", after, "the form shows", tab.js("fz.page().form")]
+
+
+def undone_words(h, tab):
+    """Type in a playground's field, undo it before the server has answered, and reload."""
+    tab.context.set_offline(True)
+    h.act_form(tab, Kind("words"))
+    h.pump(60)
+    h.undo(tab)
+    h.pump(60)
+    tab.context.set_offline(False)
+    h.settle()
+    h.pump(2500)
+    tab.page.reload()
+    h.pump(1500)
+    h.settle()
+    kept = {k: v["text"] for k, v in h.drafts().items()}
+    return kept and ["the comment box holds", kept, "the form shows", tab.js("fz.page().form")]
+
+
+def refused_words_twice(h, tab):
+    """On a phone with no signal, answer in one's own words and then pick an option. On a
+    second device pick another option, and leave words in the same field. The phone comes
+    back, and its two late answers are refused."""
+    other = Tab(h, "B", h.context())
+    h.tabs.append(other)
+    h.pump(500)
+    tab.context.set_offline(True)
+    tab.offline = True
+    p = Pick([0] * 60)
+    h.act_own(tab, p, group="opt")
+    h.act_pick(tab, p, group="opt", option="ob")
+    h.act_own(other, p, send=False, group="opt")
+    h.pump(600)
+    h.act_pick(other, p, group="opt", option="oa")
+    h.pump(600)
+    h.settle()
+    holds = tab.js("fz.page().fields.opt")
+    return holds.count("w1") > 1 and ["the field holds", holds, "said", tab.js("fz.said")]
+
+
+def done_yet_asked(h, tab):
+    """Two tabs of one page. In the first, on a slow network, tick an option and clear it
+    again. In the second press Done meanwhile."""
+    other = Tab(h, "B", tab.context)
+    h.tabs.append(other)
+    h.pump(500)
+    tab.mode = "hold"
+    p = Pick([0] * 60)
+    h.act_pick(tab, p, group="optm", option="mc")
+    h.act_pick(tab, p, group="optm", option="mc")
+    h.act_done(other, p)
+    h.pump(600)
+    h.settle()
+    shows = [t.js("fz.page().done") for t in h.tabs]
+    says = [(e["verb"], e["detail"], e["answered"]) for e in h.mine()]
+    return any(shows) and not says[-1][-1] and ["Done is pressed", shows, "the log says", says]
+
+
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC"
+PASTE = """(b) => {
+  let at = document.activeElement;
+  while (at.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  const data = new DataTransfer(), bytes = Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+  data.items.add(new File([bytes], "dot.png", { type: "image/png" }));
+  at.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true, composed: true }));
+}"""
+
+
+def undo_as_an_image_uploads(h, tab):
+    """Write a comment, paste a picture, press Send, and press Ctrl+Z while the picture
+    is still uploading."""
+
+    def slowly(route):
+        if route.request.method == "POST":
+            h.pump(1500)
+        route.continue_()
+
+    tab.page.route("**/media**", slowly)
+    tab.js("fz.select('p2')")
+    h.pump(200)
+    tab.key("c")
+    h.pump(300)
+    tab.type("Picture words")
+    tab.js(PASTE, PNG)
+    tab.key("Control+Enter")
+    h.pump(100)
+    tab.key("Control+z")
+    h.pump(3000)
+    tab.key("Control+Shift+z")
+    tab.key("Control+y")
+    h.pump(300)
+    h.settle()
+    kept = [d["text"] for d in h.drafts().values()] + [e.get("text", "") for e in h.mine()]
+    return not any("Picture words" in x for x in kept) and ["drafts and messages, after Redo too", kept, "said", tab.js("fz.said")]
+
+
+PLAYS = {"undo-as-an-image-uploads": undo_as_an_image_uploads, "done-yet-asked": done_yet_asked, "refused-words-twice": refused_words_twice, "undone-setting": undone_setting, "undone-words": undone_words}
+
+
+def main():
+    ask = argparse.ArgumentParser()
+    ask.add_argument("name", choices=list(PLAYS))
+    ask.add_argument("--browser", choices=["chromium", "firefox", "webkit"], default="chromium")
+    ask.add_argument("--window", choices=["wide", "phone"], default="wide")
+    ask.add_argument("--times", type=int, default=3)
+    options = ask.parse_args()
+    found = 0
+    with sync_playwright() as playwright:
+        browser = getattr(playwright, options.browser).launch()
+        for _ in range(options.times):
+            root = Path(tempfile.mkdtemp(prefix="lq", dir="/dev/shm"))
+            h = Hurried(root / "w", {"browser": options.browser, "window": options.window}, playwright, browser)
+            try:
+                h.start()
+                h.start_round(options.name)
+                wrong = PLAYS[options.name](h, h.tabs[0])
+            finally:
+                h.close()
+                shutil.rmtree(root, ignore_errors=True)
+            found += bool(wrong)
+            print("fault" if wrong else "held", *(wrong or []), flush=True)
+        browser.close()
+    print(f"{found} of {options.times}")
+    sys.exit(bool(found))
+
+
+if __name__ == "__main__":
+    main()

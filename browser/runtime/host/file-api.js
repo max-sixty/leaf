@@ -1,36 +1,88 @@
 /* Compiled from file-api.ts by build/typescript.mjs; edit that file. */ /* Explicitly bound files belong to the host filesystem, outside page event state.
+   This transport keeps their addresses within the current page, including samples,
+   and applies the same delivery-generation gate as Leaf's other HTTP consumers.
    A captured document or export never gains write access to a live file. The state
    answer names each binding (`file_bindings.bound_files`), so `label` names a file
    before it is read, and holds the file as the source under the binding's id
    (`data.file_sources`), whose run moves with each write, so a reader of `run` hears a
    file move on the page's own news rather than by reading it on a timer.
 
-   `boundFile` reads what Leaf's state says of a file; `fileRequestError` turns a
-   failed file request from `ReadFile` or `SaveFile` (`host/leaf-services.ts`) into
-   the one sentence the editor shows. */
+   `boundFile` reads what Leaf's state says of a file; `readFile` and `saveFile` ask
+   the page's server, under a widget's `ReadFile` and `SaveFile` (effect-widget.js). */
 import { Atom } from "/vendor/effect-ui.js";
-import { pageUrl, serverReachableWith } from "../state/context.js";
-import { LayerRefused, RequestError } from "../transport/server-client.js";
+import { pageUrl, serverReachable, serverReachableWith } from "../state/context.js";
+import {
+  ServerClient,
+  LayerRefused,
+  RequestError,
+} from "../transport/server-client.js";
+import { getService } from "../base/document-context.js";
 import { applicationState } from "../state/semantic-state.js";
 
 
-/** One sentence the editor can show and follow with its own for a failed file request:
- *  the server's words where it gave any (`RequestError` with `said`), and these where
- *  it gave none. A request that got no answer rejects in the engine's words ("Failed to
- *  fetch", "Load failed"), and a proxy's page names only a status. */
-export function fileRequestError(error         )        {
-  if (error instanceof LayerRefused)
-    return new Error("Leaf changed while accessing the file.", { cause: error });
-  if (!(error instanceof RequestError))
-    return new Error("The page's server did not answer.", { cause: error });
-  if (error.said === undefined)
-    return new Error(
-      error.status < 400
-        ? "The page's server answered in a form the page cannot read."
-        : `The page's server answered HTTP ${error.status}.`,
-      { cause: error },
+
+async function request   (binding        , options              = {})             {
+  if (!serverReachable()) throw new Error("File editing is available in live pages.");
+  try {
+    return await getService(ServerClient).requestJson(
+      pageUrl(`api/files/${encodeURIComponent(binding)}`),
+      { cache: "no-store", ...options },
+      "file",
     );
-  return error;
+  } catch (error) {
+    // Each failure reads as one sentence the editor can show and follow with its
+    // own: the server's words where it gave any, and these where it gave none. A
+    // request that got no answer rejects in the engine's words ("Failed to fetch",
+    // "Load failed"), and a proxy's page names only a status.
+    if (error instanceof LayerRefused)
+      throw new Error("Leaf changed while accessing the file.", { cause: error });
+    if (!(error instanceof RequestError))
+      throw new Error("The page's server did not answer.", { cause: error });
+    if (error.said === undefined)
+      throw new Error(
+        error.status < 400
+          ? "The page's server answered in a form the page cannot read."
+          : `The page's server answered HTTP ${error.status}.`,
+        { cause: error },
+      );
+    throw error;
+  }
+}
+
+// The server answers a binding the page lacks as no file, keeping the console clean
+// for a designed state; the editor still shows it as unavailable.
+export async function readFile(binding        ) {
+  const file                            = await request(binding);
+  if (file === null)
+    throw new Error(
+      `No file is bound as '${binding}'. Run \`leaf file bind\` to choose one.`,
+    );
+  return file;
+}
+
+// Resolves the saved file, or a refusal in the server's own words, which wrote
+// nothing, with the newer file where the file had moved on from `revision`. It
+// rejects where the page can't write, and where no such answer came, when the save may
+// have reached the file. A server fault (5xx) is no such answer: the server may have
+// written the file and then failed, as a host that keeps the page elsewhere does when
+// its store refuses the commit.
+export async function saveFile(
+  binding        ,
+  snapshot                                               ,
+)
+
+  {
+  try {
+    return await request(binding, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(snapshot),
+    });
+  } catch (error) {
+    // `request` passes on a `RequestError` only where the server said why.
+    if (!(error instanceof RequestError) || error.status >= 500) throw error;
+    return { refused: error.message, current: error.current ?? null };
+  }
 }
 
 // Each binding's label, and the run of its source, each a selection of its own, so a
@@ -65,7 +117,7 @@ export function boundFile(get          , binding        ) {
     // The run of the file's source, which moves each time the file is written, or null
     // while the page binds no such file or names no source for it: a source under the
     // id is the file's only while the page grants it. A run says only that the file was
-    // written; `ReadFile`'s revision says whether its text moved.
+    // written; `readFile`'s revision says whether its text moved.
     get run() {
       return get(labelOf(binding)) === null ? null : get(runOf(binding));
     },

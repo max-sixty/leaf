@@ -60,6 +60,7 @@ const standing = createStateAtom                     ([]);
 const owed = createStateAtom
 
 
+
           (null);
 
 /** Whether mode `id` stands. */
@@ -76,6 +77,9 @@ export const takeHandBack = () => {
   owed.set(null);
   return now;
 };
+
+
+
 
 
 
@@ -113,11 +117,11 @@ export class PageModes extends Context.Service                             ()(
           ]);
         yields?.({ views: !mode.keepsView });
       },
-      leave: (id, { back = false } = {}) => {
+      leave: (id, { back = false, after = null } = {}) => {
         const ended = standing.peek().find(({ mode }) => mode.id === id);
         if (!ended) return;
         end(ended);
-        if (back) owed.set({ opener: ended.opener, intent: retainUserIntent() });
+        if (back) owed.set({ opener: ended.opener, intent: retainUserIntent(), after });
       },
       leaveAll: () => {
         owed.set(null);

@@ -2,7 +2,15 @@
 import type { Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
-import { openPage } from "../harness/waits.ts";
+import {
+  openPage,
+  panelMenu,
+  scrollSettled,
+  select,
+  sending,
+  wordBox,
+} from "../harness/waits.ts";
+import { consumeBrowserErrors } from "../harness/watches.ts";
 
 const NOTES = leafPage(
   "Notes",
@@ -112,3 +120,191 @@ test("a search marks more matches than one call takes arguments", async ({
   await expect(status).toHaveText("1 of 150005");
   expect((await marks(page)).all).toHaveLength(150_005);
 });
+
+const ENGINES = { tag: ["@firefox", "@webkit"] };
+/** The words selected, and whether they run backward. */
+const selected = (page: Page) =>
+  page.evaluate(() => {
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection()!;
+    return {
+      words: String(getSelection()),
+      backward: anchorNode === focusNode && anchorOffset > focusOffset,
+    };
+  });
+
+test(
+  "Escape gives back the words selected as the search opened",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(NOTES);
+    await openPage(page, served.url);
+    const { x, right, y, height } = await wordBox(page.locator("#p1"), "Note 1 on");
+    const field = page.getByRole("searchbox", { name: "Search page text" });
+    const close = async () => {
+      await page.keyboard.press("Escape");
+      await expect(field).toHaveCount(0);
+      await expect.poll(() => selected(page)).toEqual({ words, backward: true });
+    };
+    await select(page, [right, y + height / 2], [x + 1, y + height / 2]);
+    const { words } = await selected(page);
+    expect(words).toBe("Note 1 on");
+
+    await page.keyboard.press("/");
+    await expect(field).toBeFocused();
+    await close();
+
+    await page.keyboard.press("/");
+    await field.fill("opening");
+    await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 1");
+    await close();
+
+    await panelMenu(page);
+    await page.getByRole("combobox", { name: "Search menu" }).click();
+    await page.keyboard.type("Search page");
+    await page.keyboard.press("Enter");
+    await expect(field).toBeFocused();
+    await close();
+
+    await page.keyboard.press("c");
+    await page.keyboard.type("About these words");
+    await sending(page, "the comment", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    expect((await served.readEvents()).at(-1)).toMatchObject({
+      text: "About these words",
+      anchor: { quote: words },
+    });
+
+    await select(page, [right, y + height / 2], [x + 1, y + height / 2]);
+    await page.keyboard.press("s");
+    await expect(page.locator(".lf-select-mode-hint").first()).toBeVisible();
+    await page.keyboard.press("/");
+    await expect(field).toBeFocused();
+    await close();
+  },
+);
+
+const LINES = Array.from({ length: 60 }, (_, n) => `<p>Reading line ${n}.</p>`).join(
+  "",
+);
+const TABS = leafPage(
+  "Tabs",
+  `<h1>Tabs</h1><lf-tabs id="views" flow="page">
+<lf-tab id="a" label="A"><p>The first view.</p>${LINES}</lf-tab>
+<lf-tab id="b" label="B">${LINES}<p>A lantern far down.</p>
+<details id="fold"><summary>More</summary><p>A folded kettle.</p></details></lf-tab>
+<lf-tab id="c" label="C">${LINES}<p>A zephyr and a lantern.</p></lf-tab>
+<lf-tab id="d" label="D"><p>Another zephyr.</p></lf-tab></lf-tabs>`,
+);
+const entry = (page: Page) =>
+  page.evaluate(() => ({ hash: location.hash, length: history.length }));
+const shownTab = (page: Page, name: string) =>
+  expect(page.getByRole("tab", { name, exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
+/** Stand 300px down tab B, with words selected and a search open there. */
+async function searchingFromB(page: Page, url: string) {
+  await openPage(page, url);
+  await page.getByRole("tab", { name: "B", exact: true }).click();
+  await expect.poll(() => entry(page)).toMatchObject({ hash: "#b" });
+  await page.evaluate(() => scrollTo(0, 300));
+  await scrollSettled(page);
+  const { length } = await entry(page);
+  const line = page.locator("#b > p").nth(12);
+  const { x, right, y, height } = await wordBox(line, "Reading line 12.");
+  await select(page, [right, y + height / 2], [x + 1, y + height / 2]);
+  const picked = await selected(page);
+  expect(picked).toEqual({ words: "Reading line 12.", backward: true });
+  await page.keyboard.press("/");
+  const field = page.getByRole("searchbox", { name: "Search page text" });
+  await expect(field).toBeFocused();
+  const status = page.locator(".lf-page-search-status");
+  // Back with the search still open closes it, which the words watch reports.
+  const returned = async (searched?: string) => {
+    await page.goBack();
+    await shownTab(page, "B");
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(300);
+    await expect.poll(() => selected(page)).toEqual(picked);
+    expect(await entry(page)).toEqual({ hash: "#b", length: length + 1 });
+    await expect(field).toHaveCount(0);
+    // A press before the step has ended goes on from the entry it leaves.
+    await page.waitForFunction(() => !window.navigation.transition);
+    if (searched)
+      await consumeBrowserErrors(page, { code: "words-left-screen", words: searched });
+  };
+  return { field, status, length, returned };
+}
+
+for (const width of [1200, 390])
+  test(
+    `Back returns from a match in another tab to the place left at ${width}`,
+    ENGINES,
+    async ({ page, serve }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const { field, status, length, returned } = await searchingFromB(
+        page,
+        (await serve(TABS)).url,
+      );
+      // Typed letter by letter, so earlier letters land on matches down tab B.
+      await page.keyboard.type("lantern");
+      await expect(status).toHaveText("1 of 2");
+      expect(await entry(page)).toEqual({ hash: "#b", length });
+      await page.keyboard.press("Tab");
+      await shownTab(page, "C");
+      expect(await entry(page)).toEqual({ hash: "#c", length: length + 1 });
+      await returned("lantern");
+
+      await page.keyboard.press("/");
+      await page.keyboard.type("zephyr");
+      await shownTab(page, "C");
+      await page.keyboard.press("Tab");
+      await shownTab(page, "D");
+      expect(await entry(page)).toEqual({ hash: "#d", length: length + 1 });
+      await page.keyboard.press("Escape");
+      await expect(field).toHaveCount(0);
+      await shownTab(page, "D");
+      await returned();
+
+      await page.keyboard.press("/");
+      await page.keyboard.type("zephyr");
+      await shownTab(page, "C");
+      await page.keyboard.press("Enter");
+      await expect.poll(() => selection(page)).toBe("zephyr");
+      await returned();
+      await page.goForward();
+      await shownTab(page, "C");
+      await expect.poll(() => selection(page)).toBe("zephyr");
+      await page.keyboard.press("n");
+      await shownTab(page, "D");
+      expect(await entry(page)).toEqual({ hash: "#d", length: length + 1 });
+      await returned();
+
+      await page.keyboard.press("/");
+      await page.keyboard.type("zephyr");
+      await shownTab(page, "C");
+      await returned("zephyr");
+      await page.keyboard.press("n");
+      await shownTab(page, "D");
+      await returned();
+
+      await page.keyboard.press("/");
+      await field.fill("zephyr");
+      await shownTab(page, "C");
+      await field.fill("");
+      await field.fill("The first view");
+      await shownTab(page, "A");
+      expect(await entry(page)).toEqual({ hash: "#a", length: length + 1 });
+      await page.keyboard.press("Escape");
+      await returned();
+
+      await page.keyboard.press("/");
+      await field.fill("kettle");
+      await expect(page.locator("#fold")).toHaveAttribute("open", "");
+      await page.keyboard.press("Enter");
+      await expect.poll(() => selection(page)).toBe("kettle");
+      await page.goBack();
+      await shownTab(page, "A");
+    },
+  );

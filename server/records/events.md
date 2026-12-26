@@ -421,10 +421,10 @@ An agent's message waits on the user only where it asks a question:
   action on the widget answers it ("Widget answers"). Leaf leaves `question: true` off a
   message that holds such a widget, so that the message asks one question.
 
-While the agent owes an answer in a thread, the widget questions that thread is about
-are the agent's to move, so they leave Questions: the question of a page widget the
-thread is anchored on, and those of widgets in its earlier messages. They return once
-the agent replies, unless an open task names them in `gates`. The delivery lists them as
+While the agent owes the user's words in a thread an answer, the widget questions that
+thread is about are the agent's to move, so they leave Questions: the question of a page
+widget the thread is anchored on, and those of widgets in its earlier messages. They
+return once the agent replies, unless an open task names them in `gates`. The delivery lists them as
 `discussed`, so the agent can choose which to gate. A thread on one item of the
 asking widget takes no question off the list, since the widget's other items still wait
 on the user (`questions.heldBy`): one `datum` or `part` it draws, or an element inside it

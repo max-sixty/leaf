@@ -138,7 +138,18 @@ const SPOTS = [
   ["p25", 620, "top", "top"],
 ] as const;
 
-for (const keyboard of ["covers the page", "shortens the window"] as const)
+/** Raise the keyboard by `height`: over the page, or as in Fleet, whose frame ends above
+ *  it. */
+const KEYBOARDS = {
+  "covers the page": cover,
+  "shortens the window": async (page: Page, height: number) => {
+    await page.setViewportSize({ width: 390, height: HEIGHT - height });
+    await rendered(page);
+  },
+} as const;
+const KEYBOARD_WAYS = ["covers the page", "shortens the window"] as const;
+
+for (const keyboard of KEYBOARD_WAYS)
   test(
     `a phone's thread opens at the end its words aren't in, and answers from there as the keyboard ${keyboard}`,
     { tag: "@webkit" },
@@ -148,12 +159,7 @@ for (const keyboard of ["covers the page", "shortens the window"] as const)
         SPOTS.map(([id]) => id),
       );
       const page = await openPhone(browser, served.url);
-      const raise = async (height: number) => {
-        if (keyboard === "covers the page") return cover(page, height);
-        // As in Fleet, whose frame ends above the keyboard.
-        await page.setViewportSize({ width: 390, height: HEIGHT - height });
-        await rendered(page);
-      };
+      const raise = (height: number) => KEYBOARDS[keyboard](page, height);
       for (const [id, y, opens, types] of SPOTS)
         await test.step(`${id} at ${y}`, async () => {
           const about = page.locator(`#${id}`);
@@ -458,47 +464,51 @@ test(
   },
 );
 
-test(
-  "a phone's thread shows an edit's Save where its words leave it little room",
-  { tag: "@webkit" },
-  async ({ browser, serve }) => {
-    const { served, roots } = await serveThreads(serve, ["p10"]);
-    const root = roots["p10"]!;
-    const { id: mine } = appendUserReply(served, root, "And the south one?");
-    appendAgentReply(served, root, "The south one too. ".repeat(20));
-    const page = await openPhone(browser, served.url);
-    const about = page.locator("#p10");
-    await about.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - 180));
-    await rendered(page);
-    await page.touchscreen.tap(60, 192);
-    await threadOpens(page, root);
-    const message = byEvent(panelThread(page, root), mine);
-    await message.getByRole("button", { name: "Edit message", exact: true }).tap();
-    await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
-    // An iPhone's keyboard and the bar Safari draws over it.
-    await cover(page, 420);
-    await page.keyboard.insertText("Or the one beside it? ");
-    await rendered(page);
-    const save = message.getByRole("button", { name: "Save" });
-    const at = (await save.boundingBox())!;
-    const { close, field } = await standing(about);
-    expect(at.y).toBeGreaterThanOrEqual(close.bottom);
-    expect(at.y + at.height).toBeLessThanOrEqual(field.top);
+for (const keyboard of KEYBOARD_WAYS)
+  test(
+    `a phone's thread shows an edit's Save where its words leave it little room, as the keyboard ${keyboard}`,
+    { tag: "@webkit" },
+    async ({ browser, serve }) => {
+      const { served, roots } = await serveThreads(serve, ["p10"]);
+      const root = roots["p10"]!;
+      const { id: mine } = appendUserReply(served, root, "And the south one?");
+      appendAgentReply(served, root, "The south one too. ".repeat(20));
+      const page = await openPhone(browser, served.url);
+      const raise = (height: number) => KEYBOARDS[keyboard](page, height);
+      const about = page.locator("#p10");
+      await about.evaluate((node) =>
+        scrollBy(0, node.getBoundingClientRect().top - 180),
+      );
+      await rendered(page);
+      await page.touchscreen.tap(60, 192);
+      await threadOpens(page, root);
+      const message = byEvent(panelThread(page, root), mine);
+      await message.getByRole("button", { name: "Edit message", exact: true }).tap();
+      await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+      // An iPhone's keyboard and the bar Safari draws over it.
+      await raise(420);
+      await page.keyboard.insertText("Or the one beside it? ");
+      await rendered(page);
+      const save = message.getByRole("button", { name: "Save" });
+      const at = (await save.boundingBox())!;
+      const { close, field } = await standing(about);
+      expect(at.y).toBeGreaterThanOrEqual(close.bottom);
+      expect(at.y + at.height).toBeLessThanOrEqual(field.top);
 
-    await sending(page, "the edit", () => save.tap());
-    // The words are in view again once the keyboard has gone.
-    await cover(page, 0);
-    expectStands(await standing(about), "foot");
+      await sending(page, "the edit", () => save.tap());
+      // The words are in view again once the keyboard has gone.
+      await raise(0);
+      expectStands(await standing(about), "foot");
 
-    // And as the user turns from an edit to a reply, with the keyboard still up.
-    await message.getByRole("button", { name: "Edit message", exact: true }).tap();
-    await cover(page, 420);
-    await page.locator(REPLY).tap();
-    await expect(page.locator(REPLY)).toBeFocused();
-    await rendered(page);
-    expectStands(await standing(about), "foot", { top: 0, bottom: HEIGHT - 420 });
-  },
-);
+      // And as the user turns from an edit to a reply, with the keyboard still up.
+      await message.getByRole("button", { name: "Edit message", exact: true }).tap();
+      await raise(420);
+      await page.locator(REPLY).tap();
+      await expect(page.locator(REPLY)).toBeFocused();
+      await rendered(page);
+      expectStands(await standing(about), "foot", { top: 0, bottom: HEIGHT - 420 });
+    },
+  );
 
 test(
   "a reply on a phone stays put for an answer once the keyboard has moved its thread",

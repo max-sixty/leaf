@@ -84,14 +84,16 @@ export const threadPlaceAtom = Atom.make((get)                     => {
   const height = above ?? layoutWindow().bottom;
   const last = Option.getOrNull(get.self                    ());
   const landing = travelling(get);
-  const editing = above !== null && get(editingAtom);
-  // A press moves focus before its click, which has to find the thread where it was.
+  const editing = get(editingAtom);
+  // A press moves focus before its click, which has to find the thread where it was. An
+  // edit started with no keyboard up holds it too: the keyboard to come covers part of the
+  // window, or in Fleet, whose frame ends above it, shortens the window.
   if (
     last?.opening === opening &&
     (clickOwed(get) ||
       (last.height === height &&
         (landing || !last.landing) &&
-        last.editing === editing))
+        (last.editing === editing || (editing && above === null))))
   )
     return last;
   const thread = panelThread(readAtom);

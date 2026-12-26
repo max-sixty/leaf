@@ -1591,7 +1591,13 @@ describe("what an undo or a later message leaves standing", () => {
   });
 
   test("an answer an undo restores takes its own place in the thread", () => {
-    const events = [comment, pick("a1", 2), reply("r1", 3), pick("a2", 4), undo("a2", 5)];
+    const events = [
+      comment,
+      pick("a1", 2),
+      reply("r1", 3),
+      pick("a2", 4),
+      undo("a2", 5),
+    ];
     const thread = buildThreads(events, new Map()).get("c1")!;
     expect(thread.resolved).toBeNull();
     expect(thread.closings.map(({ id }) => id)).toEqual(["a1"]);

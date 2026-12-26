@@ -30,12 +30,9 @@ UPLOADED = "1" * 64
 # does with a visitor's comment: `works` posts any progress the test gives and never
 # ends, `answers` answers, and a method's name ends the container at that request.
 CODEX = """#!{python}
-import json, os, signal, sys, threading, time
+import json, os, signal, subprocess, sys, threading, time
 from pathlib import Path
 
-from leaf.agents.delivery import read_delivery
-from leaf.agents.thread import post_answer
-from leaf.log.event_log import read_events
 from websockets.sync.server import unix_serve
 
 container = os.getppid()
@@ -48,20 +45,25 @@ def leave_with_the_container():
     os._exit(0)
 
 
+def leaf(*args):
+    return subprocess.check_output(["{leaf}", *args], text=True)
+
+
+def opened(page):
+    events = map(json.loads, (page / "events.jsonl").read_text().splitlines())
+    return any(e["kind"] == "pickup" and e["phase"] == "opened" for e in events)
+
+
 def take(delivery_id):
-    delivery = read_delivery(delivery_id)
-    [batch] = delivery["batches"]
-    while not any(
-        event["kind"] == "pickup" and event["phase"] == "opened"
-        for event in read_events(Path(batch["page"]))
-    ):
+    [batch] = json.loads(leaf("delivery", "read", "--no-ack", delivery_id))["batches"]
+    while not opened(Path(batch["page"])):
         time.sleep(0.01)
     for event in batch["events"]:
         ref = event["answer"]["ref"]
         if agent == "answers":
-            post_answer(ref, "Here is your answer.")
+            leaf("thread", "reply", ref, "--done", "--text", "Here is your answer.")
         elif progress := os.environ.get("PROGRESS"):
-            post_answer(ref, progress, ephemeral=True)
+            leaf("thread", "reply", ref, "--ephemeral", "--text", progress)
 
 
 def handle(socket):
@@ -106,7 +108,9 @@ class Containers:
         self.stored = stored
         self.count = 0
         self.codex = tmp_path / "codex"
-        self.codex.write_text(CODEX.format(python=sys.executable))
+        self.codex.write_text(
+            CODEX.format(python=sys.executable, leaf=ROOT / "bin" / "leaf")
+        )
         self.codex.chmod(0o755)
 
     def start(self, agent: str, **env) -> subprocess.Popen:

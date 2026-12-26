@@ -138,13 +138,20 @@ describe("agents/wait-hooks-journeys", () => {
             };
           }).pipe(Effect.provide(endCtx));
 
-          const endOk = Effect.fnUntraced(function* (session_id: string) {
+          const endOk = Effect.fnUntraced(function* (session_id: string, env = endEnv) {
             const r = yield* runLeaf(["session-end"], {
-              env: endEnv,
+              env,
               stdin: JSON.stringify({ hook_event_name: "SessionEnd", session_id }),
             });
             assert.deepStrictEqual([r.exitCode, r.stdout, r.stderr], [0, "", ""]);
           });
+
+          // A window closed after another process resumed its session ends nothing.
+          yield* endOk("ended-session", { ...endEnv, CLAUDE_PID: "1" });
+          yield* Effect.gen(function* () {
+            const claims = yield* Claims;
+            assert.isTrue(yield* claims.isActive(yield* claims.read(page)));
+          }).pipe(Effect.provide(endCtx));
 
           yield* endOk("ended-session");
           yield* Effect.gen(function* () {

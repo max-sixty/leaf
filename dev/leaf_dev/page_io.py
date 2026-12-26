@@ -73,7 +73,6 @@ IDENTITY_VARIABLES = (
     "ANTIGRAVITY_APP_DATA_DIR",
     "LEAF_AGENT",
 )
-NUDGE_OPENING = "leaf wake: "
 BROWSER_EXECUTABLE_VAR = "LEAF_BROWSER_EXECUTABLE"
 RENDER_VIEWPORT_VAR = "LEAF_RENDER_VIEWPORT"
 PATH_LOCKS = Path("/tmp") / f"leaf-path-locks-{os.getuid()}"
@@ -136,12 +135,6 @@ def authored_classes() -> frozenset[str]:
 def claude_code_config() -> Path:
     """Claude Code's configuration directory."""
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-
-
-def claude_code_transcript_path(session: str) -> Path | None:
-    """Locate a Claude Code session transcript under `claude_code_config()/projects/`."""
-    found = sorted(claude_code_config().glob(f"projects/*/{session}.jsonl"))
-    return found[0] if found else None
 
 
 def codex_home() -> Path:
@@ -260,15 +253,6 @@ def read_events(page_dir: Path) -> list[dict]:
     for event in events:
         event.pop("context", None)
     return events
-
-
-def revision_events(page_dir: Path) -> dict[int, dict]:
-    """Each live revision number mapped to the event that activated it, in log order."""
-    return {
-        event["revision"]: event
-        for event in read_events(page_dir)
-        if _REVISION_NAME.fullmatch(event.get("activation", ""))
-    }
 
 
 def is_answer(event: dict) -> bool:

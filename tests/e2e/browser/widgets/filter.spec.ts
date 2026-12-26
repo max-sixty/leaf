@@ -65,6 +65,39 @@ test("filter combines fields and search without closing rows", async ({
   await expect(reply).toBeVisible();
 });
 
+test("a number typed in Search finds the numbers that start with it", async ({
+  page,
+  serve,
+}) => {
+  const bookings = [
+    "Choir, 6 March, 09:30, £64.50",
+    "Judo, 16 March, 10:00, £264",
+    "Chess, 26 March, 19:30, £1,200",
+    "Yoga, 2026-03-06, 18:00, £40",
+  ];
+  const served = await serve(
+    leafPage(
+      "Bookings",
+      `<lf-filter id="hall"><ul>${bookings.map((row) => `<li>${row}</li>`).join("")}</ul></lf-filter>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const search = page.getByRole("searchbox", { name: "Search" });
+  for (const [typed, found] of [
+    ["6 march", ["Choir"]],
+    ["6", ["Choir", "Yoga"]],
+    ["£26", ["Judo"]],
+    ["9:30", ["Choir"]],
+    ["09:30", ["Choir"]],
+    ["1,200", ["Chess"]],
+    ["03-06", ["Yoga"]],
+  ] as const) {
+    await search.fill(typed);
+    await expect(page.getByRole("status")).toHaveText(`${found.length} of 4`);
+    for (const name of found) await expect(page.getByText(name)).toBeVisible();
+  }
+});
+
 test("following a link reveals a row without losing the search", async ({
   page,
   serve,

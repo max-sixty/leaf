@@ -13,7 +13,6 @@ import {
 } from "../records/observations";
 import { observeReader } from "../records/reader";
 import { boundPaths, readFile, saveFile } from "../source/file-bindings";
-import { inspectArtifact } from "../source/inspect";
 import { MEDIA_DIR, MEDIA_TYPES, quotePath } from "../source/urls";
 import {
   canonicalPath,
@@ -365,34 +364,6 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         if (Result.isFailure(seq)) return yield* jsonError(seq.failure, 400);
         return jsonOk(yield* ctx.source.viewComparison(rev.success, seq.success));
       }).pipe(catchRefused(400)),
-    );
-
-    yield* router.add(
-      "GET",
-      "/api/inspect",
-      Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const rev = requireViewRevision(ctx.requestUrl.searchParams, request.headers);
-        if (Result.isFailure(rev)) return yield* jsonError(rev.failure, 400);
-        const revNames = yield* ctx.source.revisionNames;
-        if (!revNames.has(rev.success)) {
-          return yield* jsonError(`unknown view revision r${rev.success}`, 400);
-        }
-        const executing = yield* ctx.source.executingFor(rev.success);
-        const report = inspectArtifact(
-          executing.artifact,
-          executing.layerFiles,
-          executing.registry,
-          ctx.runtime.publicModules,
-          rev.success,
-        );
-        return HttpServerResponse.setHeader(
-          jsonOk(report),
-          "Leaf-Layer",
-          executing.layerIdentity,
-        );
-      }),
     );
 
     yield* router.add(

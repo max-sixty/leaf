@@ -27,7 +27,9 @@
      keyboard's, the words the box is about (`subject`) come back with it, an element's
      head clear of a box that stands over it (`room`). A shrink moves
      only the window's foot, so it covers no box the user had scrolled out of the window,
-     and such a box stays where the user left it. A phone turned while its user types
+     and such a box stays where the user left it. Safari can scroll the page to the box
+     and away again as its keyboard rises, so the box comes back after each of its scrolls
+     until the user's next input. A phone turned while its user types
      wraps the whole page again, which can leave the box screens away whichever way the
      window's height went, so a turn brings it back from wherever it stands.
 
@@ -108,14 +110,21 @@ function follow(
   const judge = () => {
     if (!floats()) return;
     const about = withSubject ? subject() : null;
+    const clear = () =>
+      about instanceof Element
+        ? about.getBoundingClientRect().top - shownWindow({ item: about }).top
+        : Infinity;
+    // A question too long to show whole stands best with its head just clear of the box over
+    // it. Landing it again would put the head back under, and the scroll that made would
+    // have this judged again on every frame. The box follows a scroll a frame late, so it
+    // is left to come to its place.
+    if (room() > 0 && Math.abs(clear() - room()) < 1) return;
     let lands = about && !alreadyShown(about);
     if (lands) landTarget(about, { block: "nearest", sideways: false });
     if (about instanceof Element)
       for (const carrier of carriersOf(about)) {
-        const clear =
-          about.getBoundingClientRect().top - shownWindow({ item: about }).top;
-        if (Math.abs(clear) >= room()) break;
-        moveScrollerBy(carrier, clear - room());
+        if (Math.abs(clear()) > room() - 1) break;
+        moveScrollerBy(carrier, clear() - room());
         lands = true;
       }
     if (lands) return;
@@ -241,10 +250,11 @@ export const revealOnShrink = Layer.effectDiscard(
     let lastHeight = windowHeight();
     let lastWidth = layoutWindow().right;
     let frame = 0;
-    // The box being typed in as the phone was turned, until the user's next input. The
-    // browser scrolls the page more than once as it turns, and an editor scrolls it again
-    // by what its lines gained or lost at the new width, so each scroll is answered.
-    let turned                 = null;
+    // The box being typed in as the phone was turned or its keyboard rose, until the
+    // user's next input. The browser scrolls the page more than once meanwhile, and as the
+    // phone turns an editor scrolls it again by what its lines gained or lost at the new
+    // width, so each scroll is answered.
+    let settling                 = null;
     yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));
     const reveal = (box         ) => {
       cancelRender(frame);
@@ -255,8 +265,8 @@ export const revealOnShrink = Layer.effectDiscard(
         landTarget(caretIn(box) ?? whole(box), { block: "nearest", sideways: false });
       });
     };
-    const stopInputs = onUserInput(() => (turned = null));
-    const stopScrolls = watchScrolls(() => turned && reveal(turned));
+    const stopInputs = onUserInput(() => (settling = null));
+    const stopScrolls = watchScrolls(() => settling && reveal(settling));
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         stopInputs();
@@ -273,15 +283,17 @@ export const revealOnShrink = Layer.effectDiscard(
           lastWidth = layoutWindow().right;
           const active = focused(read);
           if (!active || !typesText(active)) return;
-          if (coarsePointer.matches && lastWidth !== width) turned = active;
-          if (turned === active) return reveal(active);
+          if (coarsePointer.matches && lastWidth !== width) settling = active;
+          if (settling === active) return reveal(active);
           if (lastHeight >= height) return;
           // A box beside its words stands where it stood before the shrink until a later
           // frame places it again, so a text box, or a caret, outside the window the
           // shrink started from is one the shrink didn't cover.
           const stood = (!offFlow(active) && caretIn(active)) || active;
           const { top, bottom } = stood.getBoundingClientRect();
-          if (bottom > 0 && top < height) reveal(active);
+          if (bottom <= 0 || top >= height) return;
+          if (coarsePointer.matches) settling = active;
+          reveal(active);
         },
         { passive: true, signal },
       );

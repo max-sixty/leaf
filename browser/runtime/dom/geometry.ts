@@ -68,15 +68,17 @@ const nativeViewport = window.visualViewport;
 if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
 export const visualViewport = nativeViewport;
 
-// Whether an on-screen keyboard is on its way out (dom/on-screen-keyboard.ts).
-const keyboard = { going: false };
-export const setKeyboardGoing = (going: boolean) => {
+// The height above an on-screen keyboard, infinite with none up, which Safari can give too
+// large, and whether the keyboard is on its way out (dom/on-screen-keyboard.ts).
+const keyboard = { above: Infinity, going: false };
+export const setAboveKeyboard = (height: number, going: boolean) => {
+  keyboard.above = height;
   keyboard.going = going;
 };
-// Of a window that shows `height`, what the keyboard leaves: all of it once the keyboard
-// is going, since what is placed then stands there without it.
-const aboveKeyboard = (height: number) =>
-  keyboard.going ? layoutWindow().bottom : height;
+// Of a window `height` tall, what the keyboard leaves: all of it once the keyboard is
+// going, since what is placed then stands there without it.
+const aboveKeyboard = (height: number, above = keyboard.above) =>
+  keyboard.going ? layoutWindow().bottom : Math.min(height, above);
 
 /* Shared readings of the boxes the page actually shows.
 
@@ -150,11 +152,13 @@ export const layoutWindow = (doc: Document = document) => ({
 // after a scroll down it reads as if it did.
 const visibleWindow = () => {
   const { pageLeft, pageTop, width, height } = visualViewport;
+  // Pinched in, it shows as much less of the room over the keyboard as of the page's width.
+  const above = (keyboard.above * width) / layoutWindow().right;
   return {
     offsetLeft: Math.round(pageLeft - scrollX),
     offsetTop: keyboard.going ? 0 : Math.max(0, Math.round(pageTop - scrollY)),
     width,
-    height: aboveKeyboard(height),
+    height: aboveKeyboard(height, above),
   };
 };
 // The layout viewport, less an on-screen keyboard drawn over its foot.
@@ -1210,7 +1214,7 @@ export const seenAtRest = (node: Element | Range) =>
 
 // Whether `box` stands wholly above or below the visible viewport, where none of it is
 // in front of the user. It answers for a box with no height too, such as an empty
-// outlet a comment box would stand in (annotations/composing/box-acts.js, `admits`).
+// outlet a comment box would stand in (annotations/composing/box.js, `admits`).
 export function outOfWindow({ top, bottom }: Box) {
   const { offsetTop, height } = visibleWindow();
   return bottom <= offsetTop || top >= offsetTop + height;

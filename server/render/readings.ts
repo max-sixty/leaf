@@ -5,7 +5,7 @@
  */
 import { Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
-import { sortJsonValue } from "../source/html";
+import { sortJsonValue } from "../platform/util";
 import { unreadyFinding, withHoldingPresses } from "./console";
 import {
   dedupeFindings,

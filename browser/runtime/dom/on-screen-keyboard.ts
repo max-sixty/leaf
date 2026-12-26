@@ -30,7 +30,7 @@ import { clickOwed } from "./press.js";
 import {
   fixedInWindow,
   layoutWindow,
-  setKeyboardGoing,
+  setAboveKeyboard,
   stuckBox,
   visualViewport,
 } from "./geometry.js";
@@ -57,6 +57,7 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
     let panned = 0;
     let up = false;
     let stands = false;
+    let first = Infinity;
     const stated = new Map<string, number | null>();
     // Safari folds its toolbar as the page scrolls. What is fixed then stands in the taller
     // window `dvh` gives, while `clientHeight` stays the shorter one.
@@ -73,8 +74,17 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
     // `scroll` on the visible viewport can take this loop's place.
     const follow = () => {
       const { right, bottom } = layoutWindow();
-      const height = windowHeight();
-      up = height < bottom;
+      const given = windowHeight();
+      const was = up;
+      up = given < bottom;
+      // About a second after the keyboard rises, iOS 27.2 can give the height above it again
+      // as if the bar Safari draws over the page there covered nothing. So the height given
+      // as the keyboard came up holds against a later rise, and an emoji keyboard, which is
+      // taller, still takes its room and gives it back. A rise past a quarter of the window
+      // is more than that bar, as a phone turned upright gives it: for its first second it
+      // still gives the height it had on its side.
+      if (!was || given > first + bottom / 4) first = given;
+      const height = Math.min(first, given);
       if (visualViewport.width > right - 1) panned = visualViewport.offsetTop;
       // A tap on a control moves focus to it before its click, which has to find it where
       // it was. A press as the keyboard goes brings nothing back.
@@ -82,7 +92,7 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
         up && (registry.get(typingAtom) || (stands && registry.get(clickOwedAtom)));
       cancelAnimation(frame);
       if (stands) frame = nextAnimation(follow);
-      setKeyboardGoing(up && !stands);
+      setAboveKeyboard(stands ? height : Infinity, up && !stands);
       state("--lf-keyboard", stands ? Math.round(height + panned) : null);
       state("--lf-keyboard-height", stands ? Math.round(height) : null);
     };

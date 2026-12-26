@@ -35,11 +35,22 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
     }
   }
 }
-/* The button whose answer stands wears Done's pressed face, over the page's own. */
+/* The button whose answer stands wears Done's pressed face, over the page's own, and the
+ * check a chosen answer wears in Questions, since nothing else in a playground is marked
+ * as picked. */
 [data-lf-playground-submit][aria-pressed="true"] {
   border-color: var(--lf-ok) !important;
   background: var(--lf-ok-wash) !important;
   color: var(--lf-ink) !important;
+
+  /* In the button's own padding, so neither its words nor its neighbours move. */
+  &::before {
+    content: "✓" / "";
+    display: inline-block;
+    inline-size: 1em;
+    margin-inline: -1.05em 0.05em;
+    color: var(--lf-ok);
+  }
 }
 /* A text box grows with its words, so a condition is sent and read whole. No rule can
  * read a box's sizing or its padding, so each size leaves room for the padding and border

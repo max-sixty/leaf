@@ -1866,7 +1866,7 @@ test(
         '<h1>Firing</h1><div style="height: 1000px"></div>' +
           glazes("tall", ["Celadon", "Tenmoku", "Shino", "Ash"]) +
           glazes("short", ["Celadon", "Tenmoku"]) +
-          `<div style="height: 330px; overflow: auto">${glazes("boxed", ["Shino", "Ash"])}</div>` +
+          `<div style="height: 330px; overflow: auto">${glazes("boxed", ["Celadon", "Shino", "Ash"])}</div>` +
           '<div style="height: 3000px"></div>',
       ),
     );
@@ -1903,6 +1903,15 @@ test(
           })
           .toBe(true);
         await rendered(page);
+        const scrolls = await page.evaluate(async () => {
+          let heard = 0;
+          const hear = () => heard++;
+          document.addEventListener("scroll", hear, true);
+          for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+          document.removeEventListener("scroll", hear, true);
+          return heard;
+        });
+        expect(scrolls, "once placed, the page is left alone").toBe(0);
         await expect(page.locator(".lf-writing-beacon")).toBeHidden({ timeout: 1000 });
       });
     }
@@ -2207,9 +2216,18 @@ test(
       await cover(height);
       await standsOn(714 - height);
     }
+    // The height without Safari's bar over the page, as iOS 27.2 can give it.
+    await cover(230);
+    await rendered(page);
+    await standsOn(384);
+    await cover(330);
     await page.evaluate(() => (window as ChromeTestWindow).__pinch!(1.7));
     await rendered(page);
     await standsOn(384);
+    await cover(230);
+    await standsOn(384);
+    expect(await chromeContracts.call("heightShown", page)).toBeCloseTo(384 / 1.7, 0);
+    await cover(330);
     await cover(385);
     await standsOn(329);
     await cover(330);
@@ -2304,6 +2322,8 @@ test(
     // One too tall to show whole stays where the browser put its caret, here its last line.
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
     await page.setViewportSize({ width: 402, height: 714 });
+    await page.waitForFunction(() => innerWidth === 402);
+    await rendered(page);
     const long = page.locator("#long");
     await long.evaluate((node) => {
       scrollBy(0, node.getBoundingClientRect().bottom - 213);
@@ -2500,6 +2520,48 @@ test(
     expect(inline.taken.middle).toBeCloseTo(inline.rest.middle, 0);
     // What the watch reads between a focus and the next frame is the held place.
     drainBrowserErrors(page, { code: "moved-without-input" });
+  },
+);
+
+test(
+  "a comment box stays in view as Safari scrolls past it for the keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const page = await openIphoneWithKeyboard(
+      browser,
+      (
+        await serve(
+          leafPage(
+            "Phone",
+            '<h1>Phone</h1><p id="words" style="position: absolute; top: 1650px; margin: 0">' +
+              'The kiln held its heat.</p><div style="height: 4000px"></div>',
+          ),
+        )
+      ).url,
+    );
+    await rendered(page);
+    await page.evaluate(() => scrollTo(0, 1000));
+    await rendered(page);
+    const words = page.locator("#words");
+    expect((await words.boundingBox())!.y).toBe(650);
+    await words.evaluate((node) => getSelection()!.selectAllChildren(node));
+    await selectionField(page).tap();
+    const field = page.locator(".lf-anchored-comment-box leaf-text");
+    await expect(field).toBeFocused();
+    // As the keyboard rises Safari takes the page to the box, then back past where it was.
+    await page.evaluate(() => {
+      scrollBy(0, 380);
+      (window as ChromeTestWindow).__cover!(330);
+    });
+    await rendered(page);
+    await page.evaluate(() => scrollBy(0, -760));
+    await expect
+      .poll(async () => {
+        const box = (await field.boundingBox())!;
+        return box.y >= 0 && box.y + box.height <= 384;
+      })
+      .toBe(true);
+    await expect(words).toBeInViewport();
   },
 );
 

@@ -1606,7 +1606,7 @@ test(
 );
 
 test(
-  "after a click on the chart the next point shows its preview",
+  "a click on a point keeps its preview, and the next point shows its own",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     await openPage(page, (await serve(VALUES_PAGE)).url);
@@ -1618,10 +1618,11 @@ test(
     await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
     await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
     await expect(details).toHaveText(["hours 14", "week w2"]);
-    await page.mouse.down();
-    await page.mouse.up();
-    await expect(preview).toBeHidden();
+    await page.mouse.click(...(await column(page, "hours", "w2", 0.15)));
     await expect(chart).toBeFocused();
+    await expect(details).toHaveText(["hours 14", "week w2"]);
+    await page.mouse.move(0, 0);
+    await expect(details).toHaveText(["hours 14", "week w2"]);
     await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));
     await expect(details).toHaveText(["hours 21", "week w1"]);
   },
@@ -1768,7 +1769,7 @@ test("Alt takes the point under the pointer while the ring is on another", async
     [
       "p-line",
       ["ArrowRight", "ArrowDown"],
-      "week 2026-05-04",
+      "week 2026-05-18",
       "frontend, week 2026-05-11, hours 21",
     ],
   ] as const) {
@@ -1976,7 +1977,7 @@ test("c after a click on a point takes that point", async ({ page, serve }) => {
       await expect(page.locator(PREVIEW)).toBeVisible();
       const words = (await said(page))!.join(", ");
       await page.mouse.click(x, y);
-      await expect(page.locator(PREVIEW)).toBeHidden();
+      await expect(page.locator(PREVIEW)).toBeVisible();
       await page.keyboard.press("c");
       await expect(quote).toHaveText(`\u00a7 chart \u00b7 ${words}`);
       await page.keyboard.press("Escape");

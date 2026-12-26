@@ -436,6 +436,11 @@ class Claude:
         # What was taken back before it was read goes unread (#11749).
         before -= {i for i in self.undone_at if not self.heard[i]}
         nothing = source != "user" and not cancel and not interrupted and not self.paused
+        # An interrupted turn left it: the transcript showed its words to the agent only as the
+        # wake went, so the prompt names the update and how to answer it.
+        if nothing and sum(self.heard.values()) == heard and "you were stopped doing" in text:
+            self.really["woken for what an interrupted turn had just heard"] += 1
+            nothing = False
         if nothing and sum(self.heard.values()) == heard and "your turn left" not in text and text not in self.raced:
             self.nothing.append([source, text[:400]])
             self.say("  NOTHING HERE for this wake")

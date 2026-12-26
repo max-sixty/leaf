@@ -229,6 +229,15 @@ class History(Races, Hands):
             hold(e["revision"] == len(self.live) + 1, "version-order", e)
             # The saves since the last version, of which one made and replaced before
             # anything read the page went live as nothing.
+            # `write` can stop a server that has read one save's document but not the files
+            # beside it, so a version may hold the notes of a save made since.
+            for i, older in enumerate(self.saves[:-1]):
+                mixed = older.copy()
+                mixed.notes = self.saves[-1].notes
+                if not mixed.same(older) and self.holds(e["activation"], mixed):
+                    self.really["version holding a later save's notes"] += 1
+                    self.saves[i] = mixed
+                    break
             while self.saves and not self.holds(e["activation"], self.saves[0]):
                 self.saves.pop(0)
             if not self.saves:

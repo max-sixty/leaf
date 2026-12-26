@@ -4,7 +4,7 @@
  * Pure TypeScript folds with zero I/O, zero Effect services, zero mutable
  * global `page_memory` caches, and zero in-place mutation of shared readings.
  */
-import { Equal, Predicate, type Types } from "effect";
+import { Predicate, type Types } from "effect";
 import type {
   ServedEventReference,
   ServedOwnTaskSource,
@@ -742,14 +742,18 @@ const pageActionClocks = (
   const coordSeq = new Map<string, number>();
   const reopenedSeq = new Map<string, number>();
   const settledWidgetSeq = new Map<string, number>();
-  const known = new Set<string>();
+  // A delivery queued before an undo may be read after it, so the whole log says which.
+  const known = new Set(
+    events.flatMap((event) =>
+      event.kind === "pickup" && event.phase === "opened"
+        ? event.events
+        : event.kind === "start" || event.kind === "task_status"
+          ? [event.item]
+          : [],
+    ),
+  );
 
   for (const event of events) {
-    if (event.kind === "pickup" && event.phase !== "failed") {
-      for (const id of event.events) known.add(id);
-    } else if (event.kind === "start" || event.kind === "task_status") {
-      known.add(event.item);
-    }
     if (event.kind === "task_status" && event.state === "done") {
       const action = byId.get(event.item);
       if (action?.kind === "action" && action.meaning.scope === "page") {
@@ -1279,8 +1283,8 @@ export class WorkReading {
 
 interface KeptWork {
   readonly revision: number;
-  readonly prior: EventRecord | undefined;
-  readonly newest: EventRecord | undefined;
+  readonly length: number;
+  readonly last: EventRecord | undefined;
   readonly reading: WorkReading;
 }
 const keptWork = new WeakMap<SourceReading, KeptWork>();
@@ -1290,30 +1294,22 @@ const keptWork = new WeakMap<SourceReading, KeptWork>();
  * taking a defensive copy of `events`. The latest reading of each source is kept, so
  * what a caller works out before it takes the page's log stands once it holds it,
  * unless the log moved (`Presence.readAhead`).
- *
- * `prior` is compared by reference identity (the tail cache shares earlier events) and
- * `newest` by structural equality (admission folds it as a candidate, then readers read
- * it back from the file).
  */
 export const pageWork = (
   events: ReadonlyArray<EventRecord>,
   source: SourceReading,
   revision: number,
 ): WorkReading => {
-  const prior = events.at(-2);
-  const newest = events.at(-1);
+  const { length } = events;
+  const last = events[length - 1];
   const kept = keptWork.get(source);
-  if (
-    kept?.revision === revision &&
-    kept.prior === prior &&
-    Equal.equals(kept.newest, newest)
-  ) {
+  if (kept?.revision === revision && kept.length === length && kept.last === last) {
     return kept.reading;
   }
   const snapshot = [...events];
   const reading = new WorkReading(snapshot, source.registry, () =>
     pageReading(source, snapshot, revision),
   );
-  keptWork.set(source, { revision, prior, newest, reading });
+  keptWork.set(source, { revision, length, last, reading });
   return reading;
 };

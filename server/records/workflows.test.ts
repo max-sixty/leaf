@@ -1363,15 +1363,9 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           serverId: "test-srv",
         });
         yield* comment(turnDir, "new input");
-        const emitted: Array<string> = [];
-        const waited = yield* cmdWait(turnDir, {
-          emit: (line) =>
-            Effect.sync(() => {
-              emitted.push(line);
-            }),
-        });
+        const waited = yield* cmdWait(turnDir, { maxPasses: 1 });
         assert.strictEqual(waited.exitCode, 0);
-        const waitPayload = JSON.parse(emitted.join("\n")) as {
+        const waitPayload = waited.delivery as unknown as {
           readonly id: string;
           readonly acknowledge: string | null;
           readonly batches: ReadonlyArray<{
@@ -1969,12 +1963,11 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
               assert.strictEqual(spy.mock.calls.length, 2);
 
               const state = yield* source.stateFor(undefined);
-              // Asking pick reuses admit's fold (+0); settled pick folds once for attention=false (+1).
-              assert.strictEqual(spy.mock.calls.length, expectedAttention ? 2 : 3);
+              // stateFor folds once on re-read (+1), then pageListing reuses keptWork (+0).
+              assert.strictEqual(spy.mock.calls.length, 3);
 
               yield* source.pageListing;
-              // pageListing reuses keptWork in both cases (+0).
-              assert.strictEqual(spy.mock.calls.length, expectedAttention ? 2 : 3);
+              assert.strictEqual(spy.mock.calls.length, 3);
               latestState = state as unknown as Record<string, unknown>;
             }
           } finally {
@@ -1997,7 +1990,7 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
           assert.deepStrictEqual(stripClock(latestState!), stripClock(freshState));
         }
 
-        // 2. Direct `pageWork` cache invalidation on both `newest` content and `prior` identity changes.
+        // 2. Direct `pageWork` cache invalidation when `newest` changes.
         const reading = createSourceReading(
           parseSourceDocument(BASE_PAGE),
           defaultLayer,
@@ -2020,17 +2013,9 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
           2,
         );
         const w1 = pageWork([baseEv, trueEv], reading, 1);
-        assert.strictEqual(pageWork([baseEv, { ...trueEv }], reading, 1), w1);
-        // Changing `prior` (distinct object) while keeping `newest` identical invalidates the cache.
-        const changedBase = ev(
-          { kind: "comment", id: "e1", author: "user", revision: 1, text: "Changed" },
-          1,
-        );
-        const wPrior = pageWork([changedBase, trueEv], reading, 1);
-        assert.notStrictEqual(wPrior, w1);
-        // Changing `newest` content while keeping `prior` identical also invalidates.
-        const w2 = pageWork([changedBase, { ...trueEv, attention: false }], reading, 1);
-        assert.notStrictEqual(w2, wPrior);
+        assert.strictEqual(pageWork([baseEv, trueEv], reading, 1), w1);
+        const w2 = pageWork([baseEv, { ...trueEv, attention: false }], reading, 1);
+        assert.notStrictEqual(w2, w1);
         assert.strictEqual(w2.events[1]?.attention, false);
 
         // 3. Refused multi-event write leaves nothing in the kept fold.

@@ -897,8 +897,9 @@ describe("records/questions", () => {
         .sort((a, b) => a[0].localeCompare(b[0]));
 
     assert.deepStrictEqual(rows(foldReading(doc, events)), [
+      ["message:r1", ["message:r2"]],
       ["message:r3", []],
-      ["widget:choice", ["message:r1", "message:r2"]],
+      ["widget:choice", []],
     ]);
     assert.deepStrictEqual(rows(foldReading(doc, [...events, choose(["a"])])), [
       ["message:r1", ["message:r2"]],
@@ -1005,8 +1006,8 @@ describe("records/questions", () => {
         { element: "shown-a", quote: "A" },
         ["widget:choice", "widget:y-choice"],
       ],
-      ["part", { element: "first" }, ["widget:choice"]],
-      ["section", { element: "case" }, ["widget:choice", "widget:y-choice"]],
+      ["part", { element: "first" }, ["widget:choice", "widget:y-choice"]],
+      ["section", { element: "case" }, []],
       ["section-words", { element: "case", quote: "Two weeks" }, []],
       ["section-row", { element: "case", datum: "row-1" }, []],
       ["elsewhere", { element: "intro", quote: "Context" }, []],

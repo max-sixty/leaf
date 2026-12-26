@@ -43,9 +43,10 @@
  * The editor reads the open file when it connects, when the tab is shown again, when
  * the reader opens it and when the page's state stamps its binding anew
  * (`boundFile().run`). A read asked for while another request on that file is in
- * flight, while a conflict holds it, or while a failure holds it with a draft or a
- * save whose answer was lost, stays owed until a later read or save covers it; a
- * clean file whose last request failed, as before the page bound it, reads again.
+ * flight, or while a conflict holds it, stays owed until a later read or save covers it.
+ * A file whose last request failed asks again, as Retry does, at each of these moments,
+ * at each pause in the typing and as the browser comes back online, since a signal is
+ * soon back and the reader types on without looking at the status.
  * At rest, a writable editor shows a quiet "Auto-saves" cue in the header's fixed
  * status slot once its file is loaded, and ordinary fast writes make no status
  * transition. A write pending for one second shows "Saving changes…" in that same slot
@@ -212,6 +213,7 @@ export const FileEditorMessage = UiSchema.TaggedEnum({
   Rested: { binding: Schema.String, generation: Schema.Number },
   SavePressed: {},
   RetryPressed: {},
+  CameOnline: {},
   FileChanged: { binding: Schema.String },
   VisibilityChanged: { visible: Schema.Boolean },
   Asked: { id: Schema.Number, key: Schema.String },
@@ -418,6 +420,7 @@ function begin(
     retry?: boolean;
   } = {},
 ): { model: Model; commands: FileCommand[] } {
+  if (file.failure && !file.latest && !retry) return again(model, file, props);
   const saving = kind === "save";
   const against = replace ? (file.latest ?? file.base) : file.base;
   if (saving) {
@@ -425,15 +428,11 @@ function begin(
       !props.writable ||
       file.request ||
       !against ||
-      (file.failure && !retry) ||
       (file.latest && !replace) ||
       !(dirty(file) || (replace && file.latest))
     )
       return { model, commands: [] };
-  } else if (
-    file.request ||
-    (!retry && (file.latest || (file.failure && (dirty(file) || file.sent !== null))))
-  ) {
+  } else if (file.request || (!retry && file.latest)) {
     return { model: withFile(model, { ...file, owed: true }), commands: [] };
   }
 
@@ -456,8 +455,8 @@ function begin(
   return { model: withFile({ ...model, sequence: request.id }, next), commands };
 }
 
-function retry($: Update) {
-  const file = $.model.open;
+// Asks again for a file whose last request failed.
+function again(model: Model, file: OpenFile, props: Props) {
   const replace = file.failure?.replace === true;
   // Read to settle a lost save before replacing its submitted words with a second send.
   const kind =
@@ -466,10 +465,25 @@ function retry($: Update) {
     (dirty(file) || (replace && file.latest))
       ? "save"
       : "read";
-  const next = begin($.model, file, $.props, kind, {
-    retry: true,
-    replace,
-  });
+  return begin(model, file, props, kind, { retry: true, replace });
+}
+
+function retry($: Update) {
+  const next = again($.model, $.model.open, $.props);
+  return $.set(next.model).run(
+    ...next.commands,
+    ...keepDrafts($.model, next.model, $.props),
+  );
+}
+
+// The open file's request, and one for each other whose last failed.
+function askEach($: Update, model: Model, kind: Request["kind"]) {
+  const next = begin(model, model.open, $.props, kind);
+  for (const file of Object.values(model.closed).filter((file) => file.failure)) {
+    const more = begin(next.model, file, $.props, kind);
+    next.model = more.model;
+    next.commands.push(...more.commands);
+  }
   return $.set(next.model).run(
     ...next.commands,
     ...keepDrafts($.model, next.model, $.props),
@@ -562,11 +576,14 @@ function ended(
       }),
     };
   }
-  // An owed read has priority over another save, provided the draft isn't held by
-  // a conflict or failure. The delay for later typing is still independent.
+  // An owed read has priority over another save, provided the draft isn't held by a
+  // conflict. It settles a failure too, so a save that landed without its answer isn't
+  // left reading "Not saved". The delay for later typing is still independent.
   const follow = settled.owed
-    ? begin(updated, settled, props, "read")
-    : begin(updated, settled, props, "save");
+    ? begin(updated, settled, props, "read", { retry: !settled.latest })
+    : settled.failure
+      ? { model: updated, commands: [] }
+      : begin(updated, settled, props, "save");
   return $.set(follow.model).run(
     ...commands,
     ...follow.commands,
@@ -694,6 +711,9 @@ export const FileEditor = Html.component({
     (unsettled(model.open) || Object.values(model.closed).some(unsettled)) &&
       protectDraft,
     HtmlSubscription.onVisibility((visible) => Msg.VisibilityChanged({ visible })),
+    Subscription.make("file-editor-online", null, () =>
+      Stream.as(Stream.fromEventListener(window, "online"), Msg.CameOnline()),
+    ),
     model.typing &&
       Subscription.make("file-editor-pause", model.open.generation, () =>
         Stream.fromEffect(
@@ -743,6 +763,7 @@ export const FileEditor = Html.component({
       );
     },
     RetryPressed: ($) => retry($),
+    CameOnline: ($) => askEach($, $.model, "read"),
     FocusedStatus: ($, { on }) => $.evolve({ on }),
     LeftStatus: ($) => $.run(LeaveStatus.make({})),
     FileChanged: ($, { binding }) => {
@@ -755,11 +776,7 @@ export const FileEditor = Html.component({
       const model = { ...$.model, visible };
       if ($.model.visible === null) return $.set(model);
       if ($.model.visible === visible) return $;
-      const next = begin(model, model.open, $.props, visible ? "read" : "save");
-      return $.set(next.model).run(
-        ...next.commands,
-        ...keepDrafts($.model, next.model, $.props),
-      );
+      return askEach($, model, visible ? "read" : "save");
     },
     Jumped: ($, { id }) =>
       $.model.jump?.id === id

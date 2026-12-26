@@ -419,38 +419,35 @@ const pageQuestionReadings = (params: {
   return records;
 };
 
-class ThreadAnswers {
-  readonly messages: ReadonlyArray<FoldedMessage>;
-  readonly position: ReadonlyMap<string, number>;
-  readonly said: ReadonlyArray<number>;
-  readonly owed: EventRecord | null;
-
-  constructor(thread: FoldedThread) {
-    this.messages = thread.msgs;
-    const position = new Map<string, number>();
-    const said: Array<number> = [];
-    for (let i = 0; i < this.messages.length; i++) {
-      const m = this.messages[i]!;
-      position.set(m.id, i);
-      if (m.author === "user" && Boolean(m.text || m.emoji) && !m.ephemeral) {
-        said.push(i);
-      }
-    }
-    this.position = position;
-    this.said = said;
-    this.owed = unansweredAgentTurn(thread);
-  }
-
-  seq(messageId: string): number {
-    return this.messages[this.position.get(messageId)!]!.seq;
-  }
-
-  firstAnswer(messageId: string): FoldedMessage | null {
-    const pos = this.position.get(messageId)!;
-    const at = this.said.find((index) => index > pos);
-    return at !== undefined ? this.messages[at]! : null;
-  }
+/** What follows a message in its thread. */
+interface Following {
+  readonly seq: number;
+  /** The user's first words after it. */
+  readonly answer: FoldedMessage | null;
+  /** Where the thread first closed after it. */
+  readonly closed: number | null;
 }
+
+const followings = (thread: FoldedThread): Map<string, Following> => {
+  const out = new Map<string, Following>();
+  const closings = thread.closings.map((closing) => closing.seq);
+  let answer: FoldedMessage | null = null;
+  let closed: number | null = null;
+  for (const message of thread.msgs.toReversed()) {
+    while (closings.length > 0 && closings.at(-1)! > message.seq) {
+      closed = closings.pop()!;
+    }
+    out.set(message.id, { seq: message.seq, answer, closed });
+    if (
+      message.author === "user" &&
+      Boolean(message.text || message.emoji) &&
+      !message.ephemeral
+    ) {
+      answer = message;
+    }
+  }
+  return out;
+};
 
 export const threadQuestionReadings = (
   events: ReadonlyArray<EventRecord>,
@@ -520,29 +517,28 @@ export const threadQuestionReadings = (
     });
   }
 
-  const readings = new Map<string, ThreadAnswers>();
+  const readings = new Map<
+    string,
+    { readonly after: Map<string, Following>; readonly owed: EventRecord | null }
+  >();
   for (const record of records) {
     const tid = record.thread!;
     const thread = threads.get(tid)!;
-    const answers = getOrInsert(readings, tid, () => new ThreadAnswers(thread));
+    const { after, owed } = getOrInsert(readings, tid, () => ({
+      after: followings(thread),
+      owed: unansweredAgentTurn(thread),
+    }));
     const inWords = answeredInWords(record);
-    const asked = answers.seq(record.message!);
-    let closed: number | null = null;
-    for (const closing of thread.closings) {
-      const place = Predicate.isNumber(closing.seq) ? closing.seq : Infinity;
-      if (place > asked && (closed === null || place < closed)) closed = place;
-    }
+    const { seq: asked, answer, closed } = after.get(record.message!)!;
     if (isOpen(record) && inWords) {
-      const answer = answers.firstAnswer(record.message!);
       if (closed === null || (answer !== null && answer.seq < closed)) {
         settleByWords(record, answer);
       }
     }
     if (record.next_actor === null) continue;
-    const turn = answers.owed;
     if (closed !== null) {
       record.next_actor = null;
-    } else if (!inWords && turn !== null && turn.seq > asked) {
+    } else if (!inWords && owed !== null && owed.seq > asked) {
       record.next_actor = "agent";
     }
   }

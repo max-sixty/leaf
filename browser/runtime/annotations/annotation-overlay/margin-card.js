@@ -1843,21 +1843,17 @@ export function createMarginCard({
   }
 
   // The card closing lets the thread it shows go (records/thread/destination.js,
-  // `release`) and ends the writing of its reply, keeping the draft, as the floating
-  // panel's view does. Escape from the box has ended it already, but a user a send, an
-  // undo or Tab left out of the box closes the card from there. A thread the reading
-  // moved elsewhere, as to the floating panel or a seat, retires only the card's own
-  // place, as the card stops drawing it (`Left`). A user the close holds is handed on as
-  // `landing` says once the draw that closed the card has committed (`LeaveCard`).
+  // `release`); one the reading moved elsewhere, as the floating panel or a seat taking
+  // it, retires only the card's own place, as the card stops drawing it (`Left`). A user
+  // the close holds is handed on as `landing` says once the draw that closed the card
+  // has committed (`LeaveCard`).
   function close(landing                 = null) {
     const closed = ownPlace();
     if (!closed) return;
     const showing = previewOpen();
     Atom.batch(() => {
       yieldPlace(landing);
-      if (!showing) return;
-      opening.release(closed.threadKey);
-      dismissReply(closed.threadKey);
+      if (showing) opening.release(closed.threadKey);
     });
     onClose(closed);
   }

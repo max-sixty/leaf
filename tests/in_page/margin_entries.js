@@ -30,7 +30,7 @@ const contribute = (id        , entry       ) =>
 export function contributeNamedControl()       {
   contribute("target", {
     key: "target",
-    icon: "dot",
+    symbol: "dot",
     label: "Read inline name",
     context: "Patch ready",
     title: "Reads at once",
@@ -42,7 +42,7 @@ export function contributeNamedControl()       {
 export function contributeStatus()       {
   contribute("target", {
     key: "target",
-    icon: "sent",
+    symbol: "sent",
     label: "Sent",
     behavior: "status",
   });
@@ -53,14 +53,14 @@ export function contributeStatus()       {
 export function contributeFaces()       {
   contribute("open", {
     key: "open",
-    icon: "inbox",
+    symbol: "inbox",
     label: "Open",
     behavior: "disclosure",
     relation: { kind: "element", id: "open", expanded: true },
   });
   contribute("shut", {
     key: "shut",
-    icon: "comment",
+    symbol: "comment",
     label: "Shut",
     behavior: "disclosure",
   });
@@ -70,10 +70,10 @@ export function contributeFaces()       {
     label: "Thinking",
     behavior: "disclosure",
   });
-  contribute("held", { key: "held", icon: "check", label: "Held", disabled: true });
+  contribute("held", { key: "held", symbol: "check", label: "Held", disabled: true });
   contribute("delivered", {
     key: "delivered",
-    icon: "comment",
+    symbol: "comment",
     label: "Delivered",
     behavior: "disclosure",
     workflowReceipt: receipt({
@@ -365,7 +365,7 @@ export async function offerUnplaced()
   const registration = standAt(
     "first-placement",
     { target: byId("how-cap") },
-    { entries: [{ key: "act", icon: "dot", label: "New margin action" }] },
+    { entries: [{ key: "act", symbol: "dot", label: "New margin action" }] },
   );
   // The annotations presenter draws the row; placement comes in a later task.
   await whenApplicationRegionsPresented(["annotations"]);
@@ -408,7 +408,7 @@ export function offerLifetime(kind                               )       {
   const registration = standAt(
     `target-lifetime-${kind}`,
     { target },
-    { entries: [{ key: "action", icon: "dot", label: `Target action ${kind}` }] },
+    { entries: [{ key: "action", symbol: "dot", label: `Target action ${kind}` }] },
   );
   lifetime = {
     holder,
@@ -570,7 +570,7 @@ export async function readShadowTargets()
 
 /** On the element `id`, an action "Go", standing under its id. */
 export function offerGo(id        )       {
-  stand(id, id, { entries: [{ key: "go", label: "Go", icon: "check" }] });
+  stand(id, id, { entries: [{ key: "go", label: "Go", symbol: "check" }] });
 }
 
 let partMoved = false;

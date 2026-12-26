@@ -134,9 +134,9 @@
  * is each page it holds but a developer preview. A session shows the user a preview,
  * such as an example for Leaf's catalog, from a page they work on together
  * (`hooks.cmd_pages`). A line holds the word Leaf in the tone the page's floating panel
- * gives the Leaf icon, a link to the page, how much waits on the user with the name of
+ * gives the icon, a link to the page, how much waits on the user with the name of
  * the first of it, the agent's status, and how many threads hold words the user hasn't
- * read. These are the marks the panel makes, the Leaf icon's count and its dot
+ * read. These are the marks the panel makes, the icon's count and its dot
  * for an unread reply; the panel makes no mark of the open threads, since Questions
  * lists each thread message that waits on the user, which the user chose
  * (`panel/panel.js`, "The row"). The user ranked
@@ -271,7 +271,7 @@ type Listing = { pages: Leaf[]; do: Instruction[]; waiting: boolean; title?: str
 
 // The color the word Leaf wears for where the agent's side of a page stands
 // (server/records/activity.ts), in Claude Code's theme: the tone the page's floating
-// panel paints the Leaf icon (`.lf-dot` in chrome.css, `toneOf` in
+// panel paints the icon (`.lf-dot` in chrome.css, `toneOf` in
 // state/activity-words.js), warning when the agent is away or updates wait on an unheld
 // page (`reclaim`), and muted otherwise where no session holds the page.
 function toneOf({ presence, state, intervention }: Leaf["activity"]) {

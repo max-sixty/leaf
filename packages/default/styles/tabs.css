@@ -234,10 +234,10 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         inline-size: 14px;
         block-size: 14px;
       }
-      & > [data-lf-icon="waiting"] {
+      & > [data-lf-symbol="waiting"] {
         color: var(--lf-accent);
       }
-      & > [data-lf-icon="check"] {
+      & > [data-lf-symbol="check"] {
         color: var(--lf-muted);
       }
     }

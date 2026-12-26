@@ -2792,7 +2792,7 @@ function fileEntry(h   , props           ) {
 // The place a walk stop in the file holds, without where in the file it stands.
 const placeOf = ({ key: _, heads: __, ...place }          ) => place;
 
-// The filter and its count, and Expand all after the count: a quiet icon, since
+// The filter and its count, and Expand all after the count: a quiet symbol, since
 // opening every file is rare beside opening one (styles/diff-drawn.css). Filtering changes
 // the count inside its room, never its containing field. With no query, Escape in the
 // box, its Expand all included, hands the user back to the patch: the box's own keys,

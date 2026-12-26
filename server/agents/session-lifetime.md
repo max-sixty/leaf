@@ -386,7 +386,7 @@ Then locks are taken in this order, and nothing is taken under the last:
 1. the page's serving lock (`acquireServing`). Whatever changes the page's server or the
    session holding the page takes it before reading the state it decides from, and keeps
    it until the change is complete, so a second change starts from what the first left.
-   The process it starts holds the lock too, until it is serving or has exited, so a
+   The process it starts holds the lock too, until it is serving or has refused, so a
    start whose starter was killed or left at its deadline is still the only change under
    way;
 2. the page lock, for `page init` and for a command that checks the page and then

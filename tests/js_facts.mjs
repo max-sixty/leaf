@@ -70,7 +70,7 @@ function text(node) {
 
 // The `keydown` listeners written as an `addEventListener` call or an `.on(…)`
 // handler whose event type is the literal "keydown", or the variable of an enclosing
-// `for (… of [...])` whose array lists "keydown" (tests/*/test_interact_layer.py). A
+// `for (… of [...])` whose array lists "keydown" (server/source/runtime-styles.test.ts). A
 // listener added through a helper, or a subscription to document events, is not among
 // them.
 function keydown() {

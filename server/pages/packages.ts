@@ -513,12 +513,15 @@ export const cmdPackageInit = Effect.fn("packages.cmdPackageInit")(function* (
       { recursive: true },
     );
     yield* atomicReplaceFiles(
-      writes.map(([rel, data]) => ({
-        path: pathService.join(root, rel),
-        data,
-        // The author's own files, which other accounts may read, unlike a page's.
-        mode: pkg.bytes.has(rel) ? undefined : 0o644,
-      })),
+      yield* Effect.forEach(writes, ([rel, data]) =>
+        Effect.map(canonicalPath(pathService.join(root, rel)), (path) => ({
+          // The author's own files, which they may keep elsewhere and link to, and which
+          // other accounts may read, unlike a page's.
+          path,
+          data,
+          mode: pkg.bytes.has(rel) ? undefined : 0o644,
+        })),
+      ),
     );
     return { package: root, ...(widgets.length > 0 ? { widgets } : {}) };
   });

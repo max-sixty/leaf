@@ -41,7 +41,6 @@ from leaf_support import (
     run_leaf,
     version_revisions,
 )
-from model.test_interact_layer import PLAIN_PAGE, layer_files, layer_files_of_revision
 from model_folds import leaf_page
 
 from leaf.agents import delivery as delivery_model
@@ -50,8 +49,26 @@ from leaf.pages import hosting as hosting_model
 from leaf.source import layer as layer_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source.layer import selected_layer
+from leaf.source.registry import storage as registry_storage
 from leaf.source.registry.contract import stamp_grammars
 from leaf.source.vocabulary import load_registry, page_layer
+
+PLAIN_PAGE = (
+    '<!doctype html><html lang="en"><head><title>t</title></head>'
+    "<body><main><h1>Title</h1><p>words</p></main></body></html>"
+)
+
+
+def layer_files(page: Path) -> dict[str, bytes]:
+    """The files the layer `page` selects serves, by rooted path."""
+    layer_2 = registry_storage.layer_record(page)
+    assert layer_2 is not None
+    return layer_model.selected_layer(layer_2, page).files
+
+
+def layer_files_of_revision(page: Path, revision: int) -> dict[str, bytes]:
+    manifest = json.loads(artifact_model.read_artifact(page, revision).manifest)
+    return layer_model.selected_layer(manifest["layer"], page).files
 
 
 def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_path):
@@ -844,7 +861,7 @@ def test_a_run_keeps_its_temporary_tree_out_of_the_candidate_payload(tmp_path):
 
     `--basetemp` is the whole reachable condition: it is the only way the run's
     temporary tree lands anywhere but `$TMPDIR`, and inside the checkout it would
-    hand the payload test (`test_claude_and_codex_load_the_same_plugin_payload`) every
+    hand payload-scanning tests (`test_each_owner_in_the_question_index_is_exported_by_its_module`) every
     page the run writes. The refusal happens at
     configure time, so collecting one node id is enough to ask for it, and the
     outside path is the control that says what is refused is where the basetemp
@@ -862,8 +879,8 @@ def test_a_run_keeps_its_temporary_tree_out_of_the_candidate_payload(tmp_path):
                 f"--basetemp={basetemp}",
                 "-o",
                 f"cache_dir={tmp_path / 'cache'}",
-                f"{ROOT / 'tests/model/test_interact_layer.py'}"
-                "::test_claude_and_codex_load_the_same_plugin_payload",
+                f"{ROOT / 'tests/model/test_owner_index.py'}"
+                "::test_each_owner_in_the_question_index_is_exported_by_its_module",
             ],
             capture_output=True,
             text=True,

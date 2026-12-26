@@ -1,9 +1,6 @@
 /* Authored margin content layout is inert until boot opens it and owns no annotation geometry. */
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { test } from "node:test";
-
-const { cache } = createRequire(import.meta.url);
 
 test("import and a closed readDocumentHeaders schedule start no document layout owner", async () => {
   let frames = 0;
@@ -17,7 +14,8 @@ test("import and a closed readDocumentHeaders schedule start no document layout 
     const before = frames;
     owner.scheduleDocumentLayout();
     assert.equal(frames, before);
-    const loaded = (path) => Object.keys(cache).some((file) => file.includes(path));
+    const loaded = (path) =>
+      Object.keys(import.meta.require.cache).some((file) => file.includes(path));
     assert.equal(loaded("/runtime/readings/content-layout."), true);
     assert.equal(loaded("/annotation-overlay/"), false);
     assert.equal(loaded("/page-map-dialog."), false);

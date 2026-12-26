@@ -38,11 +38,10 @@ for (const root of ROOTS)
     ON_DISK.add(`${root}/${file}`);
   }
 
-// The absolute file path, or undefined for an import outside the composition.
-export function served(specifier, parentURL) {
+// The absolute file path `specifier` names in the file `parent`, or undefined for an
+// import outside the composition.
+export function served(specifier, parent) {
   if (specifier.startsWith("./") || specifier.startsWith("../")) {
-    if (!parentURL?.startsWith("file:")) return;
-    const parent = fileURLToPath(parentURL);
     const root = ROOTS.find((root) => parent.startsWith(`${root}/`));
     if (!root) return;
     const from = parent.slice(root.length);

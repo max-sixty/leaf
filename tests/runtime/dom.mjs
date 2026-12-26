@@ -23,7 +23,7 @@
    This is not Chrome, and which readings may be asked of it is `tests/AGENTS.md`'s,
    under "Put each assertion at the boundary that owns it". */
 
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { dirname, resolve } from "node:path";
 import { file, plugin } from "bun";
 import { mock } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -353,26 +353,22 @@ const UNTRANSFORMED = { rotate: "none", scale: "none", transform: "none", zoom: 
 // The bundle a page serves, however a module spells its path, and what a test loads
 // in its place.
 const BUNDLE = served("/vendor/effect-ui.js");
-const EFFECT_UI = fileURLToPath(
-  new URL("../../build/entries/effect-ui/entry.mjs", import.meta.url),
-);
+const EFFECT_UI = resolve(import.meta.dir, "../../build/entries/effect-ui/entry.mjs");
 
 // `/widgets/<tag>.js` as a test registered it (test-widgets.mjs), by tag. Bun keeps a
 // module by its path, so each registration has a path of its own.
-const TEST_WIDGETS = Symbol.for("leaf.testWidgets");
-globalThis[TEST_WIDGETS] ??= new Map();
+export const testWidgets = new Map();
 
 // The file a specifier written in a test, the runtime or a package names, its `.ts`
 // source where it has one.
-function sourceOf(specifier, importer) {
-  const parent = pathToFileURL(importer).href;
+function sourceOf(specifier, parent) {
   const file =
     served(specifier, parent) ??
     // A new `.ts` module works even before its `.js` is compiled.
     (specifier.endsWith(".js")
       ? served(`${specifier.slice(0, -3)}.ts`, parent)
       : undefined) ??
-    (specifier.startsWith(".") ? fileURLToPath(new URL(specifier, parent)) : undefined);
+    (specifier.startsWith(".") ? resolve(dirname(parent), specifier) : undefined);
   return file === BUNDLE ? EFFECT_UI : file && typescriptSource(file);
 }
 
@@ -389,7 +385,7 @@ plugin({
         if (asked.importer.includes("/node_modules/")) return;
         const [specifier, query] = asked.path.split("?");
         const tag = /^\/widgets\/([a-z0-9-]+)\.js$/.exec(specifier)?.[1];
-        const registered = globalThis[TEST_WIDGETS].get(tag);
+        const registered = testWidgets.get(tag);
         if (registered)
           return {
             path: `${tag}/${registered.registration}`,
@@ -401,13 +397,10 @@ plugin({
     );
     build.onLoad({ filter: /./, namespace: "test-widget" }, ({ path }) => {
       const tag = path.split("/")[0];
-      const { source } = globalThis[TEST_WIDGETS].get(tag);
-      return {
-        loader: "js",
-        contents:
-          source ??
-          `export default globalThis[Symbol.for("leaf.testWidgets")].get(${JSON.stringify(tag)}).component;`,
-      };
+      const { source, component } = testWidgets.get(tag);
+      return source === undefined
+        ? { loader: "object", exports: { default: component } }
+        : { loader: "js", contents: source };
     });
     for (const edit of effectUiAdaptations())
       build.onLoad({ filter: edit.file }, async ({ path }) => ({

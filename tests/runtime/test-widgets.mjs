@@ -3,11 +3,11 @@
    `export default` loader path as served pages without adding a synchronous registry
    bypass to production runtime code. */
 import { defineWidget } from "/runtime/effect-widget.js";
+import { testWidgets } from "./dom.mjs";
 
-const TEST_WIDGETS = Symbol.for("leaf.testWidgets");
 let registrations = 0;
 const register = (tag, module) =>
-  globalThis[TEST_WIDGETS].set(tag, { ...module, registration: ++registrations });
+  testWidgets.set(tag, { ...module, registration: ++registrations });
 
 /** Register a raw ES module source string as `/widgets/<tag>.js` for loader tests. */
 export function registerTestWidgetSource(tag, source) {

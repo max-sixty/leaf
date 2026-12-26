@@ -7,6 +7,7 @@ import { QUESTION_PAGE, SETTLED_QUESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   compareWith,
+  holdMatching,
   openPage,
   rendered,
   roundTrip,
@@ -318,6 +319,64 @@ test("a pick states the whole set", async ({ page, serve }) => {
   await expect(
     page.locator('[data-lf-margin-for="bracket-decision"] .lf-margin-marker'),
   ).toHaveAttribute("data-lf-kinds", "question");
+});
+
+const WITHOUT_MOUNTS = QUESTION_PAGE.replace(/ *<lf-option id="job-mounts".*\n/, "");
+
+test("a question goes on taking answers once a version removes a picked option", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.baseUrl);
+  const done = jobsDone(page);
+  const picked = page.locator("#jobs lf-option[selected]");
+  const field = textField(page.locator("#jobs"), {
+    name: "Something else",
+    exact: true,
+  });
+  for (const id of ["job-mounts", "job-camera"])
+    await sending(page, id, () => page.locator(`#${id}`).click());
+  await writeField(field, "Oil the gate");
+  await sending(page, "the words", () => page.keyboard.press("Enter"));
+  await sending(page, "Done", () => done.click());
+
+  await served.publish(2, WITHOUT_MOUNTS, "Mounts replaced.");
+  await waitForRevision(page, 2);
+  await expect(page.locator("#job-mounts")).toHaveCount(0);
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await expectQuestionsAnswered(page, "1/3");
+
+  await sending(page, "another pick", () => page.locator("#job-heater").click());
+  await expect(picked).toHaveCount(3);
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await sending(page, "Done again", () => done.click());
+  await expectQuestionsAnswered(page, "1/3");
+  const sent = { value: ["job-camera", "job-heater"], words: ["Oil the gate"] };
+  expect(
+    (await loggedActions(served)).slice(-2).map(({ verb, detail }) => [verb, detail]),
+  ).toEqual([
+    ["choose", sent],
+    ["answer", sent],
+  ]);
+});
+
+test("a pick that arrives after its option was removed holds back no other", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.baseUrl);
+  let sends = 0;
+  const held = await holdMatching(page, () => (sends += 1) === 1);
+  await page.locator("#job-mounts").click();
+  const send = await held.next();
+  await served.publish(2, WITHOUT_MOUNTS, "Mounts replaced.");
+  await send.continue();
+  await waitForRevision(page, 2);
+  await sending(page, "another pick", () => page.locator("#job-camera").click());
+  await expect(page.locator("#job-camera")).toHaveAttribute("selected", "");
+  expect(await loggedValues(served)).toEqual([["job-mounts"], ["job-camera"]]);
 });
 
 test("a settled question withholds its options and field until it is opened", async ({

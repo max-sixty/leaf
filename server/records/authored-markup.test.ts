@@ -232,7 +232,7 @@ describe("Authored markup & sample contracts", () => {
     );
   });
 
-  it("preserves foreign SVG verbatim, isolates sample identities, and propagates layouts from sample templates, bare main children, and views", () => {
+  it("keeps a drawing's insides out of the authored tree, isolates sample identities, and propagates layouts from sample templates, bare main children, and views", () => {
     const graphic =
       '<svg id="plot" viewBox="0 0 10 10">\r\n<circle cx="5" cy="5" r="4"/>\r\n' +
       '<svg><text x="0">A &amp; B</text></svg><foreignObject><p>HTML <strong>inside</strong></p></foreignObject>\r\n</svg >';
@@ -244,13 +244,12 @@ describe("Authored markup & sample contracts", () => {
       AuthoringElement,
       AuthoringElement,
     ];
-    expect([
-      image.markup,
-      image.content,
-      image.line,
-      after.attrs["id"],
-      after.content,
-    ]).toEqual([graphic, [], 2, "after", ["After"]]);
+    expect([image.content, image.line, after.attrs["id"], after.content]).toEqual([
+      [],
+      2,
+      "after",
+      ["After"],
+    ]);
 
     const sampleDoc = parseSourceDocument(
       '<main><p id="visible">Visible words.</p><template id="practice" data-sample>' +

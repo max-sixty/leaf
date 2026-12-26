@@ -256,7 +256,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("handles --all/omitted, thread paging with --after/--limit, summaries, constructed thread markup, and source-not-activated", async () => {
+  it("handles --all/omitted, thread paging with --after/--limit, summaries, and source-not-activated", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {

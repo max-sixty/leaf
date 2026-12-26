@@ -8,11 +8,6 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setTimeout as nodeTimeout } from "node:timers";
-
-// A browser runs each task's microtasks before the next task. The DOM stub's timers run
-// the callbacks due together back to back, so the tasks here are Node's own timers.
-globalThis.setTimeout = nodeTimeout;
 
 const queued = new Map();
 let nextId = 1;

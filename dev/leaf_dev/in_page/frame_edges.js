@@ -1,6 +1,6 @@
 /* Compiled from frame_edges.ts by build/typescript.mjs; edit that file. */ // Leaf's boxes against the frames they stand in (browser/AGENTS.md, "A box inside a
 // frame either meets its edge or stands clear of it"), read in one page as it stands:
-// the in-page half of `leaf_dev.geometry`, whose header says how `leaf-dev stills`
+// the in-page half of `leaf-dev stills`' geometry check (`dev/ts/commands/stills.ts`)
 // compares two arms' readings.
 //
 // A box is an element Leaf draws whose own edge shows: a border, a ground unlike the

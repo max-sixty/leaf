@@ -463,6 +463,8 @@ const formatUtcArchivePrefix = (epochMs: number): string => {
 /**
  * Append diagnostic rows to `<pageDir>/observations.jsonl` under `flock(2)`,
  * rotating daily or past 20 MiB into `observations/*.jsonl.gz`.
+ * Returns the stamped records written, or `[]` when `wait: false` skipped on
+ * lock contention or a lock error.
  */
 export const appendObservations = Effect.fn("observations.appendObservations")(
   function* (
@@ -495,6 +497,7 @@ export const appendObservations = Effect.fn("observations.appendObservations")(
       options?.wait === false ? { deadline: "0 millis" as const } : undefined;
 
     let done = false;
+    let wrote = false;
     while (!done) {
       const outcome = yield* fileLock
         .withLock(
@@ -509,6 +512,7 @@ export const appendObservations = Effect.fn("observations.appendObservations")(
               if (todays) {
                 yield* appendFdAtomic(lock.fd, payload, Number(before.size));
                 sizeAfter = before.size + BigInt(payload.byteLength);
+                wrote = true;
               }
               if (!todays || sizeAfter >= BigInt(MAX_OBSERVATIONS_BYTES)) {
                 const archiveDir = pathService.join(pageDir, OBSERVATIONS_ARCHIVE_DIR);
@@ -537,7 +541,7 @@ export const appendObservations = Effect.fn("observations.appendObservations")(
     for (const item of rotated) {
       yield* compressArchive(item.archiveDir, item.pending, item.token);
     }
-    return stamped;
+    return wrote ? stamped : [];
   },
 );
 

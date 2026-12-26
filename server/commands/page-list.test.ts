@@ -32,13 +32,7 @@ import {
 import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE } from "../storage/files";
 import { sha256Hex, StateHome } from "../storage/state-home";
-import {
-  extractDocumentTitle,
-  latestTitle,
-  pageList,
-  pageListCommand,
-  type PageListEntry,
-} from "./page-list";
+import { pageList, pageListCommand, type PageListEntry } from "./page-list";
 
 const DeadHttpLayer = Layer.succeed(
   HttpClient.HttpClient,
@@ -125,30 +119,6 @@ const writeFakeRevision = (pageDir: string, revision: number, html: string) =>
   });
 
 describe("commands/page-list", () => {
-  it("extracts first HTML <title>, ignoring <template> and SVG <title> and collapsing ASCII whitespace", () => {
-    assert.strictEqual(
-      extractDocumentTitle(
-        "<!doctype html><html><head>" +
-          "<template><title>Template Title</title></template>" +
-          "<svg><title>SVG Title</title></svg>" +
-          "<title>  Hello\n\t\f\r  World  </title>" +
-          "<title>Second Title</title>" +
-          "</head><body></body></html>",
-      ),
-      "Hello World",
-    );
-    assert.strictEqual(
-      extractDocumentTitle(
-        "<!doctype html><html><head><title>   </title><title>Later</title></head></html>",
-      ),
-      "",
-    );
-    assert.strictEqual(
-      extractDocumentTitle("<html><body><p>None</p></body></html>"),
-      "",
-    );
-  });
-
   it.live(
     "readPageListing falls back to PageListing defaults and drops unreadable page/server_id/url",
     () =>
@@ -194,29 +164,6 @@ describe("commands/page-list", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("latestTitle reads the newest activated revision title", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-title-" });
-      const pageDir = yield* canonicalPath(pathService.join(dir, "demo"));
-      yield* fs.makeDirectory(pageDir);
-      assert.strictEqual(yield* latestTitle(pageDir), "");
-
-      yield* writeFakeRevision(
-        pageDir,
-        1,
-        "<html><head><title>First</title></head></html>",
-      );
-      yield* writeFakeRevision(
-        pageDir,
-        2,
-        "<html><head><title>Second  Title</title></head></html>",
-      );
-      assert.strictEqual(yield* latestTitle(pageDir), "Second Title");
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
   it.live(
     "tracks restarting pages (with/without access key), freshly bound servers, stale listing cleanup, and other-Leaf session fallback",
     () =>
@@ -233,11 +180,16 @@ describe("commands/page-list", () => {
           // 1. Unclaimed persistent page whose server is restarting (SERVING_LOCK held).
           const persistent = yield* canonicalPath(pathService.join(dir, "persistent"));
           yield* fs.makeDirectory(persistent);
-          yield* writeFakeRevision(
-            persistent,
-            1,
-            "<html><head><title>Persistent Page</title></head></html>",
-          );
+          for (const [revision, title] of [
+            [1, "An Earlier Title"],
+            [2, "Persistent Page"],
+          ] as const) {
+            yield* writeFakeRevision(
+              persistent,
+              revision,
+              `<html><head><title>${title}</title></head></html>`,
+            );
+          }
           yield* SERVICE.write(pathService.join(persistent, SERVICE_FILE), {
             host: "127.0.0.1",
             bind: "127.0.0.1",
@@ -341,7 +293,8 @@ describe("commands/page-list", () => {
             }),
           );
 
-          const duringLocks = yield* Effect.scoped(
+          const presence = yield* Presence;
+          const { duringLocks, midScan } = yield* Effect.scoped(
             Effect.gen(function* () {
               yield* fileLock.acquire(pathService.join(persistent, SERVING_LOCK));
 
@@ -353,7 +306,34 @@ describe("commands/page-list", () => {
               yield* fs.writeFileString(otherLockPath, "srv-other");
               yield* fileLock.acquire(otherLockPath);
 
-              return yield* pageList();
+              const initial = yield* pageList();
+
+              // Listing landing after `pageList`'s initial scan keeps `fresh` live.
+              const freshListing = home.pageListingPath(fresh);
+              const freshUrl = pageUrl(fresh, "127.0.0.1", 59102, token);
+              const publishAfterScan = Presence.of({
+                ...presence,
+                neighborCandidates: presence.neighborCandidates.pipe(
+                  Effect.tap(() =>
+                    fs.writeFileString(
+                      freshListing,
+                      JSON.stringify({
+                        page: fresh,
+                        server_id: "srv-fresh",
+                        url: freshUrl,
+                        title: "Fresh",
+                        questions: [],
+                        threads: { open: 0, unread: 0 },
+                      }),
+                    ),
+                  ),
+                ),
+              });
+              const afterMidScan = yield* pageList().pipe(
+                Effect.provideService(Presence, publishAfterScan),
+              );
+              yield* fs.remove(freshListing, { force: true });
+              return { duringLocks: initial, midScan: afterMidScan };
             }),
           );
 
@@ -374,6 +354,11 @@ describe("commands/page-list", () => {
           assert.isTrue(fEntry.restarting);
           assert.strictEqual(fEntry.url, pageUrl(fresh, "127.0.0.1", 59102, token));
           assert.isNull(fEntry.questions);
+
+          const fMid = midScan.find((entry) => entry.page === fresh)!;
+          assert.strictEqual(fMid.questions, 0);
+          assert.isFalse(fMid.restarting);
+          assert.strictEqual(fMid.url, pageUrl(fresh, "127.0.0.1", 59102, token));
 
           const oEntry = byPage.get(otherLeaf)!;
           assert.isFalse(oEntry.restarting);

@@ -15,7 +15,7 @@ import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { cmdInit } from "../pages/vendoring";
 import { ServingRuntime } from "../serving/runtime";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { WakeNotifier } from "../serving/services";
 import {
   type ComposedRegistry,
   KERNEL_PROTOCOL,
@@ -84,6 +84,7 @@ export const makeTestAgentsLayer = (
         ConfigProvider.fromEnvRecord({
           ...SESSIONLESS_ENV,
           XDG_STATE_HOME: stateHome,
+          XDG_CONFIG_HOME: `${stateHome}/config`,
           ...env,
         }),
       ),
@@ -102,16 +103,6 @@ export const makeServingTestLayer = (
       wakeRetryAt: () => Effect.succeed(null),
       nameAdmittedThread: () => Effect.void,
       titleUntitledThreads: () => Effect.succeed(false),
-    }),
-    Layer.succeed(HandoverRunner, {
-      runRenderPass: () =>
-        Effect.succeed({
-          outcome: "unread",
-          dataVersion: null,
-          findings: [],
-          visuals: {},
-          findingCodes: [],
-        }),
     }),
   ).pipe(Layer.provideMerge(makeTestAgentsLayer(stateHome, env)));
 

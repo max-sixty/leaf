@@ -222,7 +222,7 @@ const isInWindow = (loc: Locator) =>
     );
   });
 
-const isClearOfLeaf = (loc: Locator) =>
+const isClearOfIcon = (loc: Locator) =>
   loc.evaluate((node) => {
     const panel = document.querySelector(".lf-floating-panel");
     if (!panel) return false;
@@ -2724,7 +2724,7 @@ test("a choice made while the settings hold a retired field reads as chosen", as
   });
   await told(page);
 
-  // The folded panel's Leaf icon may stand over the submit's inline end in a
+  // The folded panel's icon may stand over the submit's inline end in a
   // workspace; a pointer press at the button's visible middle reaches it all the same.
   await choose.click();
   await expect(choose).toHaveAttribute("data-lf-playground-submit", "chosen");
@@ -3246,7 +3246,7 @@ again</button></footer></form><form><label>Theme <input name="theme"></label></f
             ]) {
               expect(await isInWindow(button)).toBe(true);
               expect(await isUncovered(button)).toBe(true);
-              expect(await isClearOfLeaf(button)).toBe(true);
+              expect(await isClearOfIcon(button)).toBe(true);
               boxes.push(await boxOf(button));
             }
           }

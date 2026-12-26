@@ -4,15 +4,15 @@ Every tracked byte ships in every install, so Leaf's tree is text and its images
 in a separate Git repository instead, each at the path its reader would look for it in
 the tree (`pinned_copy`):
 
-- `examples/` holds the catalog previews (`leaf_dev.commands.site.previews`),
-  `examples/media/` the images the example pages show (`leaf_dev.commands.site.media`),
+- `examples/` holds the catalog previews (`dev/ts/commands/_site/previews.ts`),
+  `examples/media/` the images the example pages show (`dev/ts/commands/_site/media.ts`),
   `examples/<stem>.page/` the files of a page's own that the tree can't hold, such as
   its typefaces, `examples/data/` its larger data, and `examples/traces/` the Playwright
   archives the examples link and the manifests imported from them. An example names
   its data or a manifest as an `asset` capture (`leaf_dev.example_data`);
 - `demo/` holds the README's recording and the site's card
-  (`leaf_dev.commands.site._demo`, published by `site demo` and `site previews`);
-- `film/` holds the film the site serves (`leaf_dev.commands.site._build`), recorded and
+  (`dev/ts/commands/_site/demo.ts`, published by `site demo` and `site previews`);
+- `film/` holds the film the site serves (`dev/ts/commands/_site/build.ts`), recorded and
   published by hand;
 - `evals/<case>/` holds what an instruction case hands its child
   (`leaf_dev.commands.eval.run`).
@@ -39,7 +39,6 @@ publication's copy, so publish that file again from the merged tree.
 
 import json
 import os
-import re
 import subprocess
 import tarfile
 import tempfile
@@ -54,7 +53,6 @@ CACHE = (
     / "leaf-dev"
     / "leaf-assets"
 )
-README = ROOT / "README.md"
 
 
 def specification(root: Path = ROOT) -> tuple[str, str]:
@@ -148,109 +146,3 @@ def run(*args: str, cwd: Path) -> str:
         output = f"{completed.stdout}{completed.stderr}".strip()
         raise RuntimeError(f"{' '.join(args)} failed:\n{output}")
     return completed.stdout.strip()
-
-
-def clone(staging: Path) -> Path:
-    """Clone the asset repository into `staging`, checked out at the revision Leaf pins,
-    so a writer changes the set this checkout reads."""
-    repository, revision = specification(ROOT)
-    path = staging / "leaf-assets"
-    run(
-        "git",
-        "clone",
-        "--depth",
-        "1",
-        f"https://github.com/{repository}.git",
-        str(path),
-        cwd=staging,
-    )
-    run("git", "fetch", "--depth", "1", "origin", revision, cwd=path)
-    run("git", "checkout", "--detach", revision, cwd=path)
-    return path
-
-
-def stage(directories: dict[str, dict[str, bytes]], staging: Path) -> Path:
-    """Clone the pinned assets into `staging` with each directory's direct files set
-    to its mapping, for a generator to verify before it publishes. A file the pin
-    holds and its mapping lacks is removed; one another branch published since the pin
-    is not there to remove. Subdirectories are left alone: `examples/media/` sits
-    inside the previews' `examples/`. Leaf's pin and README continue naming published
-    bytes."""
-    checkout = clone(staging)
-    for directory, files in directories.items():
-        target = checkout / directory
-        target.mkdir(parents=True, exist_ok=True)
-        for stale in target.iterdir():
-            if stale.is_file() and stale.name not in files:
-                stale.unlink()
-        for name, content in files.items():
-            (target / name).write_bytes(content)
-    return checkout
-
-
-# Where a clone keeps the change it publishes, so a retry replays the same change.
-CHANGE = "refs/leaf-assets/change"
-
-
-def replay(path: Path, branch: str) -> None:
-    """Check out the remote head with the change applied in the clone at `path`: each
-    file the change added or altered takes the change's copy, and each it removed is
-    removed, whatever another writer did to that file since the pin."""
-    run("git", "fetch", "--depth", "1", "origin", branch, cwd=path)
-    run("git", "checkout", "--detach", "FETCH_HEAD", cwd=path)
-    fields = run(
-        "git",
-        "diff",
-        "--name-status",
-        "--no-renames",
-        "-z",
-        f"{CHANGE}^",
-        CHANGE,
-        cwd=path,
-    ).split("\0")[:-1]
-    changed = dict(zip(fields[1::2], fields[0::2], strict=True))
-    if kept := [name for name, status in changed.items() if status != "D"]:
-        run("git", "checkout", CHANGE, "--", *kept, cwd=path)
-    if removed := [name for name, status in changed.items() if status == "D"]:
-        run("git", "rm", "-q", "--ignore-unmatch", "--", *removed, cwd=path)
-    if run("git", "status", "--porcelain", cwd=path):
-        run("git", "commit", "-C", CHANGE, cwd=path)
-
-
-def publish(path: Path, message: str) -> str:
-    """Commit the change in the clone at `path` to its pin, replay it onto the
-    repository's head and push it, then advance the pin the clone was made from and the
-    README's image links. Where another writer changed or removed the same file since
-    the pin, this change's copy stands, as it would have on the pin. A rejected push
-    leaves its change available for an explicit retry; an unchanged clone keeps its
-    pin."""
-    repository, pinned = specification(ROOT)
-    branch = run(
-        "git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD", cwd=path
-    ).removeprefix("origin/")
-    run("git", "add", "-A", cwd=path)
-    if run("git", "status", "--porcelain", cwd=path):
-        run("git", "commit", "-m", message, cwd=path)
-        run("git", "update-ref", CHANGE, "HEAD", cwd=path)
-    has_change = bool(run("git", "for-each-ref", CHANGE, cwd=path))
-    if has_change:
-        replay(path, branch)
-    revision = run("git", "rev-parse", "HEAD", cwd=path)
-    if revision != pinned:
-        run("git", "push", "origin", f"HEAD:refs/heads/{branch}", cwd=path)
-    lock = ROOT / LOCK
-    locked = json.loads(lock.read_text(encoding="utf-8"))
-    locked["revision"] = revision
-    lock.write_text(
-        json.dumps(locked, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    README.write_text(
-        re.sub(
-            rf"({re.escape(raw_prefix(repository))})[0-9a-f]{{40}}/",
-            rf"\g<1>{revision}/",
-            README.read_text(encoding="utf-8"),
-        ),
-        encoding="utf-8",
-    )
-    return revision

@@ -1218,6 +1218,7 @@ def test_a_reaction_on_a_visual_part_names_that_part(browser, serve):
     assert sent["emoji"] == "🎯" and sent["anchor"] == {
         "element": "flow",
         "part": "node:S",
+        "shown": {"label": "Start request"},
     }
     shown = painted(page, ["flow"])
     assert shown["washed"] == "", shown
@@ -1501,10 +1502,8 @@ def test_a_visual_fallback_yields_to_stable_targets_inside_the_picture(browser, 
     with sending(page, "the comment on the projected document"):
         write(field, "Keep the captured source coordinate.")
         page.keyboard.press("ControlOrMeta+Enter")
-    assert read_events(serve.page_dir)[-1]["anchor"] == {
-        "element": "source",
-        "datum": "document",
-    }
+    anchor = read_events(serve.page_dir)[-1]["anchor"]
+    assert (anchor["element"], anchor["datum"]) == ("source", "document")
 
 
 def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment(

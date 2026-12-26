@@ -502,7 +502,7 @@ test("first unread opens the exact message and exposure acknowledges it", async 
   const root = seedComment(served, "An answer for the user.", "agent");
   await openPage(page, served.url);
 
-  const mark = page.locator(".lf-fp-leaf");
+  const mark = page.locator(".lf-fp-icon");
   await expect(mark).toHaveAttribute("aria-label", /^Threads · 1 unread thread · /);
   await expect(mark.locator(".lf-fp-news-dot")).toBeVisible();
   const threadControlWidth = (await mark.boundingBox())!.width;

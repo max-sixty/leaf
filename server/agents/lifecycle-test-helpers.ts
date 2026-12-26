@@ -261,6 +261,7 @@ export const claimSession = Effect.fnUntraced(function* (
     readonly harness?: "claude-code" | "codex" | "pi" | "antigravity" | "embedded";
     readonly agent?: string;
     readonly pid?: number;
+    readonly cwd?: string;
     readonly job?: string;
     readonly appServerPid?: number;
     readonly turnOpened?: DateTime.Utc;
@@ -302,7 +303,7 @@ export const claimSession = Effect.fnUntraced(function* (
     acquisition: `acq-${sid}`,
     harness,
     agent: options.agent ?? (yield* Harnesses).specFor(harness).defaultAgent ?? "Agent",
-    cwd: (yield* Path.Path).dirname(pageDir),
+    cwd: options.cwd ?? (yield* Path.Path).dirname(pageDir),
   });
   if (deadPid) {
     yield* SESSION_LIFECYCLE.write(home.sessionFile(sid, LIFECYCLE_SUFFIX), {
@@ -316,6 +317,7 @@ export const claimSession = Effect.fnUntraced(function* (
 export const fakeServing = Effect.fnUntraced(function* (
   pageDir: string,
   serverId = "srv",
+  port = 8111,
 ) {
   const path = yield* Path.Path;
   const fileLock = yield* FileLock;
@@ -325,7 +327,7 @@ export const fakeServing = Effect.fnUntraced(function* (
   yield* services.writeService(pageDir, {
     host: "127.0.0.1",
     bind: "127.0.0.1",
-    port: 8111,
+    port,
     enabled: true,
     lifetime: "session",
     runtime: {},

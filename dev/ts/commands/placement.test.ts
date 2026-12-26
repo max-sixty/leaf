@@ -5,8 +5,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Effect } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { userError } from "../lib/cli.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import {
   CASES as CARD_CASES,
@@ -20,7 +21,14 @@ import {
   LAYOUTS as CARD_LAYOUTS,
   windowSections,
 } from "./_placement/cards.ts";
-import { frame, media, type PngEditor, shot, WINDOWS } from "./_placement/harness.ts";
+import {
+  captureOutcome,
+  frame,
+  media,
+  type PngEditor,
+  shot,
+  WINDOWS,
+} from "./_placement/harness.ts";
 import {
   CASES as MARK_CASES,
   cropBox,
@@ -80,6 +88,35 @@ describe("placement gallery harness", () => {
     expect(shot("s2", "pair", "/media/b.png", "/media/a.png")).toBe(
       '<lf-shot id="s2" before="/media/b.png" after="/media/a.png" alt="pair"></lf-shot>',
     );
+  });
+
+  it("captures both typed failures and thrown defects while propagating interrupts", async () => {
+    const typed = await Effect.runPromise(
+      captureOutcome(Effect.fail(userError("bad page\ndetails"))),
+    );
+    expect(typed.ok).toBe(false);
+    if (!typed.ok) {
+      expect(typed.message).toBe("bad page");
+      expect(typed.trace).toContain("bad page");
+    }
+
+    const defect = await Effect.runPromise(
+      captureOutcome(
+        Effect.sync(() => {
+          JSON.parse("{broken");
+        }),
+      ),
+    );
+    expect(defect.ok).toBe(false);
+    if (!defect.ok) {
+      expect(defect.message).toContain("JSON");
+      expect(defect.trace).toContain("SyntaxError");
+    }
+
+    const interrupted = await Effect.runPromiseExit(captureOutcome(Effect.interrupt));
+    expect(
+      Exit.isFailure(interrupted) && Cause.hasInterruptsOnly(interrupted.cause),
+    ).toBe(true);
   });
 });
 
@@ -309,6 +346,17 @@ describe("placement marks", () => {
     );
     const crop = cropBox([rec]);
     expect(crop[3] - crop[1]).toBeLessThanOrEqual(260);
+    // Tall holder (10..600 -> framed 0..616) with marked box well below the top (300..330):
+    // bottom uses original top + 120 (= 120), not reassigned top + 120 (= 384).
+    expect(
+      cropBox([
+        {
+          ...rec,
+          holder: box(10, 10, 90, 600),
+          reading: { ...rec.reading!, box: box(20, 300, 80, 330) },
+        },
+      ]),
+    ).toEqual([0, 264, 106, 366]);
     const outDir = path.join(tmpDir, "marks-run"),
       reportDir = path.join(tmpDir, "marks-report");
     fs.mkdirSync(outDir, { recursive: true });

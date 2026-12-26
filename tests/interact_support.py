@@ -8,7 +8,6 @@ Run from the repo root:
 import difflib
 import fcntl
 import functools
-import html
 import http.cookiejar
 import json
 import os
@@ -30,10 +29,8 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
-from datetime import UTC, datetime
 from functools import cache
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from importlib.metadata import packages_distributions, requires
 from pathlib import Path
 
 import psutil
@@ -68,8 +65,6 @@ from leaf_support import (
     version_revisions,
     write_json,
 )
-from packaging.requirements import Requirement
-from packaging.utils import canonicalize_name
 from pytest_regtest.snapshot_handler import (
     BaseSnapshotHandler,
     SnapshotHandlerRegistry,
@@ -91,7 +86,6 @@ from leaf.base.findings import Finding
 from leaf.base.harness import session_harness
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
-from leaf.base.standing import collection
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hook_transport as hook_transport_model
@@ -150,11 +144,6 @@ BUNDLED_PACKAGE_ROOTS = [
     ASSETS,
     *sorted(path for path in BUNDLED_PACKAGES.iterdir() if path.is_dir()),
 ]
-COMMAND_SUBJECTS = (
-    '<lf-test-worker id="worker" state="waiting" target="goal"><strong>Worker</strong>'
-    '<lf-test-tree id="tree" source="project-worktrees"></lf-test-tree>'
-    "</lf-test-worker>"
-)
 
 # No path work: `leaf` is installed into the environment this interpreter runs
 # in, so a child of it imports the same modules the tests do.
@@ -569,16 +558,6 @@ def js_facts(command: str, files) -> str:
     ).stdout
 
 
-def shipped_sheets() -> list[Path]:
-    """The core's stylesheets and the bundled packages', less what they vendor."""
-    return [
-        sheet
-        for root in (ASSETS, BUNDLED_PACKAGES)
-        for sheet in sorted(root.rglob("*.css"))
-        if "vendor" not in sheet.parts
-    ]
-
-
 def shipped_payload():
     """Tracked and unignored candidate files a completed change would ship."""
     listed = subprocess.run(
@@ -783,12 +762,6 @@ def refused_on(answer) -> Finding:
 def check_findings(d) -> tuple[int, list[Finding]]:
     """`page check`, in-process: its exit status and what it found, as records."""
     report = json.loads(check(d).stdout)
-    return report["status"], [Finding.loads(found) for found in report["findings"]]
-
-
-def package_findings(package) -> tuple[int, list[Finding]]:
-    """`package check` via `bin/leaf`: its exit status and what it found, as records."""
-    report = json.loads(run_leaf("package", "check", package, check=False).stdout)
     return report["status"], [Finding.loads(found) for found in report["findings"]]
 
 
@@ -1103,24 +1076,6 @@ def served_thread(browser: dict) -> dict:
     """The threads as the one view `browser` serves reads them."""
     [view] = browser["views"].values()
     return view["thread"]
-
-
-def served_questions(browser: dict, *, page: bool = False) -> dict:
-    """The questions the one view `browser` serves, by the selections
-    `standing.collection` makes: the threads' questions, or with `page` the document's.
-    The tasks the user's updates open are `served_updates`, and the agent's own
-    `served_own_tasks`."""
-    [view] = browser["views"].values()
-    return collection(
-        [item for item in view["questions"] if (item["thread"] is None) == page]
-    )
-
-
-def served_updates(browser: dict) -> list[dict]:
-    """The tasks the user's updates open (`workflows.handed_over`), in the one view
-    `browser` serves."""
-    [view] = browser["views"].values()
-    return [item for item in view["tasks"] if item["source"]["kind"] == "update"]
 
 
 def served_own_tasks(browser: dict) -> list[dict]:
@@ -2218,43 +2173,6 @@ def working(page_dir, line, subject="page"):
     return json.loads(started.output.splitlines()[-1])
 
 
-@pytest.fixture
-def comment_once_served():
-    """Post a user comment as soon as a server answers for the page, so a wait
-    that had to revive one has something to return on: the revival is the fact
-    under test and the comment is only what ends the wait.
-
-    A wait ends on someone speaking or on the leaf ending, and this owes the test
-    one of the two. With neither, `cmd_wait` holds forever and the run has to be
-    killed — which is how a revived server got stranded, the kill reaching
-    neither the wait's own stop nor a page that had declined the claim."""
-    stopped = threading.Event()
-    posting = []
-
-    def watch(page_dir):
-        deadline = time.monotonic() + STATED_TIMEOUT
-
-        def post():
-            while not stopped.wait(POLL_INTERVAL):
-                if server_model.running_server(page_dir):
-                    append_carried_log_record(
-                        page_dir, {"kind": "comment", "author": "user", "text": "hi"}
-                    )
-                    return
-                if time.monotonic() > deadline:
-                    drop_claim(page_dir)
-                    return
-
-        thread = threading.Thread(target=post, daemon=True)
-        thread.start()
-        posting.append(thread)
-
-    yield watch
-    stopped.set()
-    for thread in posting:
-        thread.join(timeout=STATED_TIMEOUT)
-
-
 def entered_contexts(harness, event_ids) -> list[str]:
     """What a harness's record shows entered the model's context where the inputs
     `event_ids` did (`Harness.entered_context`): one inline handover of them, from the
@@ -2506,56 +2424,6 @@ print(json.dumps({"url": serve_page(Path(sys.argv[1]))}))
     return page
 
 
-@pytest.fixture
-def session_process(spawn):
-    """A process for a session to be, so a test can end that session on purpose
-    without ending its own.
-
-    It reads a pipe this worker holds, and so ends when the worker does however
-    the worker ends: the write end closing is EOF, and a killed run would
-    otherwise leave both this and the server watching it running. The test releases
-    it by closing the pipe. A process that waits for a file the test has yet to
-    write, or polls in a loop, outlives a worker that dies or burns CPU while it
-    waits. To check a new held process, make the test fail right after starting it,
-    then confirm with `pgrep -fl <tmp_path>` that nothing it started still runs."""
-    return lambda: spawn(
-        [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
-    )
-
-
-@pytest.fixture
-def managed_server(spawn):
-    """A server whose lifetime is a session the test can end on purpose. Claude
-    Code's door, because that harness states its session's pid outright and the
-    test wants a process of its own in that role; which harness claimed the page is
-    nothing to the watcher that reads the claim."""
-
-    def start(page_dir, session_id, session_pid):
-        record_claim(page_dir, id=session_id, pid=session_pid)
-        process = spawn(
-            [
-                *LEAF_COMMAND,
-                "server",
-                "run",
-                str(page_dir),
-            ],
-            env=os.environ
-            | {
-                "CLAUDE_CODE_SESSION_ID": session_id,
-                "CLAUDE_PID": str(session_pid),
-            },
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        started = json.loads(process.stdout.readline())
-        assert started["url"].startswith("http://127.0.0.1:")
-        assert started["lifetime"] == "session"
-        return process
-
-    return start
-
-
 def server_processes(page_dir) -> list[psutil.Process]:
     """The processes `hosting` started to serve the page, whether or not they serve yet.
     None is a child of the process that started it (`detached.start_detached`)."""
@@ -2653,15 +2521,6 @@ def edit(page_dir, text, widget="note", version=1):
             "answered": bool(text),
         },
     )
-
-
-SUGGESTED = before_choice(PAGE, SUGGESTION)
-
-
-def suggested(page_dir):
-    """A stamped v1 carrying the sug-refill suggestion, both slots pending."""
-    (page_dir / "index.html").write_text(SUGGESTED)
-    return stamped(page_dir)
 
 
 def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
@@ -3180,68 +3039,6 @@ def app_server_fixture():
     )
 
 
-class CodexRollout:
-    """A Codex task's transcript at `path`, in the records Codex writes. Each method
-    appends one, stamped now or at the datetime `at`, in UTC to the millisecond."""
-
-    def __init__(self, path: Path, session: str = "codex-thread"):
-        self.path = path
-        self.session = session
-        self.write("session_meta", id=session)
-
-    def write(self, kind: str, at: datetime | None = None, **payload) -> None:
-        written = (at or datetime.now(UTC)).astimezone(UTC)
-        stamp = written.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        with self.path.open("a") as stream:
-            stream.write(
-                json.dumps({"timestamp": stamp, "type": kind, "payload": payload})
-                + "\n"
-            )
-
-    def started(self, turn: str, at: datetime | None = None) -> None:
-        self.write("event_msg", at=at, type="task_started", turn_id=turn)
-
-    def completed(self, turn: str) -> None:
-        self.write("event_msg", type="task_complete", turn_id=turn)
-
-    def aborted(self, turn: str) -> None:
-        self.write("event_msg", type="turn_aborted", turn_id=turn)
-
-    def hooked(self, output: str) -> None:
-        """What a hook printed, `output`, entering the model's context, in the records
-        Codex 0.177.4 wrote: a prompt or tool hook's context as a developer message, a
-        Stop hook's reason as a user message holding a `hook_prompt` element."""
-        answer = json.loads(output)
-        stopped = "decision" in answer
-        text = (
-            f'<hook_prompt hook_run_id="stop:0">{html.escape(answer["reason"])}</hook_prompt>'
-            if stopped
-            else answer["hookSpecificOutput"]["additionalContext"]
-        )
-        self.write(
-            "response_item",
-            type="message",
-            role="user" if stopped else "developer",
-            content=[{"type": "input_text", "text": text}],
-        )
-
-    def tool_output(self, turn: str, output: str) -> None:
-        """A `leaf_delivery` tool output starting `turn`, in the record Codex
-        wrote (`notes/codex-integration.md`)."""
-        self.write(
-            "event_msg",
-            type="item_completed",
-            thread_id=self.session,
-            turn_id=turn,
-            item={
-                "type": "FunctionCallOutput",
-                "id": f"fco_{turn}",
-                "name": "leaf_delivery",
-                "output": output,
-            },
-        )
-
-
 # A page whose suggestion answers c1, which is the one shipped shape where the
 # gesture that settles a thread is made on a widget standing outside it.
 SETTLING_PAGE = PAGE.replace(
@@ -3343,83 +3140,3 @@ def adapter_lease(session_id):
     lease = leases_model.take_adapter_lease(session_id, _this_leaf())
     assert lease
     return lease
-
-
-EVERY_TURN_DEPENDENCIES = frozenset({"click"})
-"""The runtime dependencies (`[project.dependencies]`) a Leaf process may load where a
-harness starts it at every turn of every session it is installed in: a hook in a
-session holding no page, and a tool hook with nothing new to deliver. Importing any
-other dependency costs each such process milliseconds to tens of milliseconds."""
-
-_IMPORTERS = """\
-import json, sys
-
-_importers = {}
-
-
-class _Importers:
-    def find_spec(self, name, path=None, target=None):
-        if name in _importers:
-            return None
-        chain, frame = [], sys._getframe(1)
-        while frame:
-            _, leaf, source = frame.f_code.co_filename.rpartition("/src/leaf/")
-            if leaf:
-                chain.insert(0, f"leaf/{source}:{frame.f_lineno}")
-                if frame.f_code.co_name != "<module>":
-                    break
-            frame = frame.f_back
-        _importers[name] = " -> ".join(chain)
-
-
-sys.meta_path.insert(0, _Importers())
-"""
-
-_IMPORTED = """
-print("\\n" + json.dumps({name: _importers.get(name, "") for name in sys.modules}))
-"""
-
-
-def fresh_imports(program: str) -> tuple[str, dict[str, str]]:
-    """Run `program` in a fresh interpreter, whose `sys.modules` is the process's own,
-    and return what it printed and each module it imported, mapped to the Leaf lines
-    that first imported it: the innermost Leaf function on the stack, then each Leaf
-    module whose import led there (empty where no Leaf code did)."""
-    done = subprocess.run(
-        [sys.executable, "-c", _IMPORTERS + program + _IMPORTED],
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-    )
-    assert done.returncode == 0, done.stdout + done.stderr
-    printed, _, imported = done.stdout.rstrip("\n").rpartition("\n")
-    return printed, json.loads(imported)
-
-
-def unlisted_dependencies(
-    imported: dict[str, str], listed: frozenset[str]
-) -> dict[str, str]:
-    """Each runtime dependency (`[project.dependencies]`) among the modules
-    `fresh_imports` returned that `listed` doesn't name, with the Leaf lines that first
-    imported it."""
-    dependency_of = _runtime_dependency_of()
-    return {
-        dependency_of[module]: importer
-        for module, importer in imported.items()
-        if module in dependency_of and dependency_of[module] not in listed
-    }
-
-
-@cache
-def _runtime_dependency_of() -> dict[str, str]:
-    """Each top-level module of Leaf's runtime dependencies, mapped to the name its
-    distribution has in `[project.dependencies]`."""
-    runtime = {
-        canonicalize_name(Requirement(line).name) for line in requires("leaf") or ()
-    }
-    return {
-        module: canonicalize_name(name)
-        for module, names in packages_distributions().items()
-        for name in names
-        if canonicalize_name(name) in runtime
-    }

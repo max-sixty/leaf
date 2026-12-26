@@ -97,21 +97,13 @@ export const foldReading = (
     .sort((a, b) => a - b);
 
   const readings = new Map<number, SourceReading>();
-  const revisionsForView = new Map<
-    number,
-    {
-      readonly document: ReturnType<typeof parseSourceDocument>;
-      readonly registry: ComposedRegistry;
-    }
-  >();
 
   for (const rev of revNumbers) {
     const doc = parseSourceDocument(documents[rev]!);
     readings.set(rev, createSourceReading(doc, registry));
-    revisionsForView.set(rev, { document: doc, registry });
   }
 
-  const view = createMemoryPageView({ revisions: revisionsForView });
+  const view = createMemoryPageView({ revisions: readings });
   const kinds = registry.$events.kinds as Readonly<
     Record<
       string,

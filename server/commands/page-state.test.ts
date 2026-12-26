@@ -110,7 +110,9 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           const text =
             'Which fig do you mean?\n\n<lf-options id="fig">' +
             '<lf-option id="left" label="Left">Left</lf-option>' +
-            '<lf-option id="right" label="Right">Right</lf-option></lf-options>';
+            '<lf-option id="right" label="Right">Right</lf-option></lf-options>' +
+            '<lf-options id="old" settled><lf-option id="was" label="Was">Was</lf-option>' +
+            "</lf-options>";
           const thread = yield* post({
             kind: "comment",
             author: "agent",
@@ -119,7 +121,9 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             text,
           });
           const asked = (yield* state()).questions;
-          expect(asked.map(({ prompt }) => prompt)).toEqual([{ text, target: "fig" }]);
+          expect(asked.map(({ prompt }) => prompt)).toEqual([
+            { text: "Which fig do you mean?", target: "fig" },
+          ]);
 
           // It waits on nobody, so an agent reads it only among the ended ones.
           yield* post({ kind: "resolve", author: "user", thread });

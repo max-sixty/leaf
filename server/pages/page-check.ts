@@ -5,7 +5,6 @@
  * loopback `PageServer`.
  */
 import {
-  Bytes,
   Config,
   Duration,
   Effect,
@@ -768,59 +767,20 @@ const EXAMPLE_WRAPPERS: ReadonlyArray<
   ],
 ];
 
-const pngChunk = (kind: string, data: Uint8Array): Uint8Array => {
-  const out = new Uint8Array(12 + data.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, data.length, false);
-  for (let i = 0; i < 4; i++) out[4 + i] = kind.charCodeAt(i);
-  out.set(data, 8);
-  view.setUint32(
-    8 + data.length,
-    Bun.hash.crc32(out.subarray(4, 8 + data.length)),
-    false,
-  );
-  return out;
-};
+/** A 1200 by 750 PNG, all #ddd. */
+const BLANK_PNG = Uint8Array.fromBase64(
+  "iVBORw0KGgoAAAANSUhEUgAABLAAAALuAQMAAACEu30xAAAAA1BMVEXd3d3u346CAAAAhElEQVR4" +
+    "2u3BAQEAAACCIP+vbkhAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+    "AAAAAAAAAAAAAMCjAbpxAAH3nhEVAAAAAElFTkSuQmCC",
+);
 
-const blankStandInImage = (suffix: string): Uint8Array => {
-  const width = 1200;
-  const height = 750;
-  if (suffix === ".svg") {
-    return new TextEncoder().encode(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`,
-    );
-  }
-  const raw = new Uint8Array((width + 1) * height);
-  for (let y = 0; y < height; y++) {
-    const rowStart = y * (width + 1);
-    raw[rowStart] = 0;
-    raw.fill(0xdd, rowStart + 1, rowStart + 1 + width);
-  }
-  const deflated = Bun.deflateSync(raw);
-  const zlibData = new Uint8Array(2 + deflated.length + 4);
-  zlibData[0] = 0x78;
-  zlibData[1] = 0x9c;
-  zlibData.set(deflated, 2);
-  new DataView(zlibData.buffer).setUint32(
-    2 + deflated.length,
-    Bun.hash.adler32(raw),
-    false,
-  );
-
-  const ihdr = new Uint8Array(13);
-  const ihdrView = new DataView(ihdr.buffer);
-  ihdrView.setUint32(0, width, false);
-  ihdrView.setUint32(4, height, false);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 0; // grayscale
-  const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  return Bytes.concat([
-    sig,
-    pngChunk("IHDR", ihdr),
-    pngChunk("IDAT", zlibData),
-    pngChunk("IEND", new Uint8Array(0)),
-  ]);
-};
+const blankStandInImage = (suffix: string): Uint8Array =>
+  suffix === ".svg"
+    ? new TextEncoder().encode(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750"/>',
+      )
+    : BLANK_PNG;
 
 const buildExamplePages = (
   registry: RegistryObject,

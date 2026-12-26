@@ -557,8 +557,11 @@ const keepTypingLayer = userInputLayer(
     const { key, ctrlKey, metaKey } = event                 ;
     const history = /^z$/i.test(key) ? ctrlKey || metaKey : ctrlKey && /^y$/i.test(key);
     if (!history || typesText(event.composedPath()[0])) return;
-    const last = (heard       ) => heard === event && event.preventDefault();
-    window.addEventListener("keydown", last, { once: true });
+    window.addEventListener(
+      "keydown",
+      (heard) => heard === event && event.preventDefault(),
+      { once: true },
+    );
   },
   ["keydown"],
 );

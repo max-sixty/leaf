@@ -23,7 +23,8 @@ import { authoredScope, elementById, pageDocument, pageQueryAll } from "./passag
 // Package code names in `Navigate` the `refers` attribute to follow, so an
 // undeclared one is that code's error, thrown at the call rather than read as a
 // reference to nothing. An input's `reference` attribute is declared by composition
-// (Python's `registry.contract.complete_declarations`), so its reader asks nothing here.
+// (`completeDeclarations` in server/source/registry.ts), so its reader asks nothing
+// here.
 export function requireReference(tag        , attribute        ) {
   if (
     typeof attribute !== "string" ||

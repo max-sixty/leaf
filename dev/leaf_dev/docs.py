@@ -55,7 +55,9 @@ SERVED_SCHEMA = ROOT / "server" / "serving" / "state.schema.json"
 INTERACTION_SCHEMA = ROOT / "server" / "records" / "interaction-batch.schema.json"
 # Where each event kind's meaning is written: its entry under "Event kinds", at the
 # anchor `kind-<kind>`.
-EVENTS_REFERENCE = "https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
+EVENTS_REFERENCE = (
+    "https://github.com/max-sixty/leaf/blob/main/server/records/events.md"
+)
 
 # The site's route bar, the brand first.
 SITE_NAV = (

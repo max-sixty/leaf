@@ -248,14 +248,13 @@ describe("agents/acks", () => {
         const eventsPath = path.join(pageDir, EVENTS_FILE);
         const spy = yield* makeSpyFileLock;
 
-        const payload = yield* Effect.gen(function* () {
+        const { payload, commentSeq } = yield* Effect.gen(function* () {
           const delivery = yield* Delivery;
           const claims = yield* Claims;
           yield* initPage(pageDir);
           yield* claimSession(pageDir, { id: "s1" });
-          const frozen = yield* freezeEvents(pageDir, [
-            yield* appendComment(pageDir, "Answer"),
-          ]);
+          const comment = yield* appendComment(pageDir, "Answer");
+          const frozen = yield* freezeEvents(pageDir, [comment]);
 
           const lock = yield* holdLock(eventsPath);
           spy.arm(eventsPath);
@@ -280,7 +279,7 @@ describe("agents/acks", () => {
           assert.instanceOf(directErr, DeliveryRefusedError);
           assert.include(directErr.reason, "delivery no longer owns its page");
           assert.strictEqual((yield* claims.read(pageDir))?.claim.id, "successor");
-          return frozen;
+          return { payload: frozen, commentSeq: comment.seq };
         }).pipe(
           Effect.provide(
             makeAgentTestLayer(envFor("claude-code", stateHome, "s1"), {
@@ -299,12 +298,17 @@ describe("agents/acks", () => {
           });
           const waited = yield* cmdWait();
           assert.strictEqual(waited.exitCode, 2);
-          assert.isTrue(
-            waited.findings.some((f) =>
-              f.text.includes("another `leaf wait` is already active"),
-            ),
-          );
-          assert.isAbove(yield* ackCursor(pageDir), 0);
+          assert.deepStrictEqual(waited.findings, [
+            {
+              code: "wait-active",
+              severity: "advice",
+              refuses: false,
+              values: { target: "this session" },
+              said: "another `leaf wait` is already active for this session",
+              text: "another `leaf wait` is already active for this session",
+            },
+          ]);
+          assert.strictEqual(yield* ackCursor(pageDir), commentSeq);
           yield* lease.release;
         }).pipe(
           Effect.provide(
@@ -325,18 +329,21 @@ describe("agents/acks", () => {
         const p2Events = path.join(p2Path, EVENTS_FILE);
         const spy = yield* makeSpyFileLock;
 
+        // 1. Wait after ack in a Codex session delivers only later input and preserves handover.
         yield* Effect.gen(function* () {
           const delivery = yield* Delivery;
           const leases = yield* Leases;
           const home = yield* StateHome;
           const presence = yield* Presence;
-          const claims = yield* Claims;
-          const waitLease = home.sessionLeasePath("s1", "wait");
+          const waitLease = home.sessionLeasePath("codex-thread", "wait");
 
-          // 1. Wait after ack delivers only later input and preserves handover.
           const p1 = yield* initPage(path.join(dir, "p1"));
           yield* fakeServing(p1, "srv-1");
-          yield* claimSession(p1, { id: "s1" });
+          yield* claimSession(p1, {
+            id: "codex-thread",
+            harness: "codex",
+            agent: "Codex",
+          });
           const first = yield* appendComment(p1, "one", "c1");
           yield* delivery.cmdDeliveryAck((yield* freezeEvents(p1, [first])).id);
 
@@ -350,6 +357,7 @@ describe("agents/acks", () => {
             assert.isUndefined(w1.pollUnsafe(), "wait exited prematurely");
             yield* Effect.sleep(Duration.millis(20));
           }
+          assert.strictEqual(yield* ackCursor(p1), first.seq);
           const handoverBefore = (yield* presence.presence(p1, yield* readEvents(p1)))
             .handover;
           assert.isDefined(handoverBefore.ts);
@@ -375,9 +383,24 @@ describe("agents/acks", () => {
             (yield* presence.presence(p1, yield* readEvents(p1))).handover,
             handoverBefore,
           );
+        }).pipe(
+          Effect.provide(
+            makeAgentTestLayer(
+              envFor("none", path.join(dir, "state-codex"), undefined, {
+                CODEX_THREAD_ID: "codex-thread",
+              }),
+            ),
+          ),
+        );
 
-          // 2. Sole page transfer after selection reports ownership loss, never server-down.
-          yield* claims.remove(p1);
+        // 2. Sole page transfer after selection reports ownership loss, never server-down.
+        yield* Effect.gen(function* () {
+          const delivery = yield* Delivery;
+          const leases = yield* Leases;
+          const home = yield* StateHome;
+          const claims = yield* Claims;
+          const waitLease = home.sessionLeasePath("s1", "wait");
+
           const p2 = yield* initPage(p2Path);
           yield* fakeServing(p2, "srv-2");
           yield* claimSession(p2, { id: "s1" });
@@ -396,12 +419,16 @@ describe("agents/acks", () => {
           yield* hold.release;
           const out2 = yield* Fiber.join(w2);
           assert.strictEqual(out2.exitCode, 2);
-          assert.isTrue(
-            out2.findings.some((f) =>
-              f.text.includes(`stopped watching ${p2}: this session no longer owns it`),
-            ),
-          );
-          assert.isFalse(out2.findings.some((f) => f.code === "server-down"));
+          assert.deepStrictEqual(out2.findings, [
+            {
+              code: "not-owned",
+              severity: "advice",
+              refuses: false,
+              values: { pages: [p2] },
+              said: `stopped watching ${p2}: this session no longer owns it`,
+              text: `stopped watching ${p2}: this session no longer owns it`,
+            },
+          ]);
           assert.strictEqual((yield* claims.read(p2))?.claim.id, "successor");
         }).pipe(
           Effect.provide(

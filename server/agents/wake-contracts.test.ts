@@ -225,7 +225,7 @@ describe("agents/wake-contracts — pure state machines", () => {
     }
   });
 
-  it("keeps a thread correction owed over a restated start and ignores stale markFailed endings", () => {
+  it("keeps a thread correction owed over a restated start", () => {
     const base = DateTime.makeUnsafe("2026-12-12T00:00:00.000Z");
     const at = (m: number) =>
       DateTime.formatIso(DateTime.addDuration(base, Duration.minutes(m)));

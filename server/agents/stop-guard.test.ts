@@ -46,6 +46,7 @@ import { newEventId } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
+import { cmdWait } from "./watch";
 
 const stampHtml = (pageDir: string, html: string, text: string) =>
   Effect.gen(function* () {
@@ -845,11 +846,15 @@ describe("agents/stop-guard", () => {
           }
           const reason = (yield* piStop("s-dedup"))!;
           assert.strictEqual(
-            reason.split("acknowledged user update with no answer").length - 1,
-            2,
+            reason,
+            [
+              "Leaf needs attention:",
+              `- ${pA}: 1 acknowledged user update with no answer (\`leaf thread reply ${answerRef(pA, "c1", "s-dedup")}\`).`,
+              `- ${pB}: 1 acknowledged user update with no answer (\`leaf thread reply ${answerRef(pB, "c2", "s-dedup")}\`).`,
+              "",
+              ANSWER_INSTRUCTION,
+            ].join("\n"),
           );
-          assert.strictEqual(reason.split(ANSWER_INSTRUCTION).length - 1, 1);
-          assert.isBelow(reason.indexOf(pB), reason.indexOf(ANSWER_INSTRUCTION));
         }).pipe(Effect.provide(makeAgentTestLayer(envFor("pi", stateHome, "s-dedup"))));
 
         // 4. Preview exempts watcher (even with corrupt preview file), still holds for user comments.
@@ -990,10 +995,46 @@ describe("agents/stop-guard", () => {
 
         // 1. `page close` refuses unacked comment, acked unanswered comment, and unacked agent report.
         yield* Effect.gen(function* () {
+          const claims = yield* Claims;
           const delivery = yield* Delivery;
           const sessions = yield* Sessions;
+          const thread = yield* Thread;
 
           const p = yield* initPage(path.join(dir, "close"), BASE_PAGE);
+          yield* claimSession(p, { id: "s1" });
+          const comment = yield* appendComment(p, "hi");
+          const unreadErr = yield* closeError(p);
+          assert.include(unreadErr, "1 event not acknowledged");
+          assert.include(unreadErr, "Leaf's hook puts them in your context");
+          assert.deepStrictEqual(
+            (yield* claims.held("s1")).map((r) => r.claim.page),
+            [p],
+          );
+
+          const waited = yield* cmdWait(p, { emit: () => Effect.void });
+          assert.strictEqual(waited.exitCode, 0);
+          assert.isDefined(waited.delivery);
+          yield* sessions.promptTurn("s1");
+          yield* delivery.cmdDeliveryAck(
+            String((waited.delivery as { id: string }).id),
+          );
+          assert.include(
+            yield* closeError(p),
+            "1 acknowledged user update with no answer",
+          );
+          assert.deepStrictEqual(
+            (yield* claims.held("s1")).map((r) => r.claim.page),
+            [p],
+          );
+
+          yield* thread.postAnswer(answerRef(p, comment.id, "s1"), {
+            text: "ok",
+            done: true,
+          });
+          yield* cmdClose(p);
+          assert.deepStrictEqual(yield* claims.held("s1"), []);
+          assert.strictEqual(yield* hook("claude-code", "Stop", "s1"), "");
+
           yield* claimSession(p, { id: "s1" });
           const report = yield* appendRawRecord(p, {
             kind: "report",

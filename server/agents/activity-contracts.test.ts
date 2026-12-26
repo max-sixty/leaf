@@ -1082,7 +1082,6 @@ describe("agents/activity-contracts", () => {
               yield* initPage(path.join(dir, "served")),
             );
             const first = yield* src.stateFor(undefined);
-            yield* TestClock.adjust(Duration.millis(5));
             const second = yield* src.stateFor(undefined);
             assert.isBelow(
               Math.abs(

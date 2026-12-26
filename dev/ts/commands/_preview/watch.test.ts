@@ -214,9 +214,9 @@ describe("preview input discovery and watching", () => {
     const snapBeforeCustom = snapshotWatched(initial);
     mkdirSync(path.dirname(custom), { recursive: true });
     writeFileSync(custom, "export {};");
-    expect(
-      diffSnapshots(snapBeforeCustom, snapshotWatched(initial)).has(custom),
-    ).toBe(true);
+    expect(diffSnapshots(snapBeforeCustom, snapshotWatched(initial)).has(custom)).toBe(
+      true,
+    );
     expect((await readWatched()).paths.has(custom)).toBe(true);
     unlinkSync(custom);
     expect((await readWatched()).paths.has(custom)).toBe(false);
@@ -295,7 +295,7 @@ describe("preview input discovery and watching", () => {
     writeFileSync(edited, "<p>authored</p>");
     const watched = { paths: new Set([edited]), trees: new Set([tmp]) };
     const snap1 = snapshotWatched(watched);
-    writeFileSync(path.join(tmp, ".source.tmp"), "staged");
+    writeFileSync(path.join(tmp, ".leaf-source.tmp"), "staged");
     expect(diffSnapshots(snap1, snapshotWatched(watched)).size).toBe(0);
     writeFileSync(edited, "<p>edited</p>");
     const snap2 = snapshotWatched(watched);

@@ -19,7 +19,16 @@ import {
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { ConfigProvider, Duration, Effect, Exit, Fiber, Layer, Scope } from "effect";
+import {
+  ConfigProvider,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Scope,
+} from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { Claims } from "../../../server/agents/claims.ts";
 import { Harnesses } from "../../../server/agents/harnesses/index.ts";
@@ -417,29 +426,33 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     const tmp = makeTemp();
     const source = write(
       path.join(tmp, "live.html"),
-      doc("<main><p>v1</p></main>", '<link rel="stylesheet" href="/page/app.css">'),
+      doc(
+        '<main><p>v1</p><lf-text-document id="c1" source="extra"></lf-text-document></main>',
+        '<link rel="stylesheet" href="/page/app.css">',
+      ),
     );
     const css = write(path.join(tmp, "live.page", "app.css"), "body { color: red; }\n");
     const extraCapture = write(path.join(tmp, "extra.txt"), "capture-v1\n");
-    write(path.join(tmp, "layer.json"), "[]\n");
+    write(path.join(tmp, "layer.json"), '["default"]\n');
     const pageDir = path.join(tmp, "slot-live");
 
     let step = 0;
     let watchDiscoveryCalls = 0;
     let workerThrowsOnce = true;
+    const done = Deferred.makeUnsafe<void>();
 
     const scriptedTick = (): Effect.Effect<void> =>
-      Effect.sync(() => {
+      Effect.suspend(() => {
         step += 1;
         if (step === 1) {
-          write(path.join(pageDir, "observations.jsonl"), "{}\n");
+          write(path.join(pageDir, "unrelated.txt"), "noise\n");
         } else if (step === 2) {
           write(css, "body { color: blue; }\n");
         } else if (step === 3) {
           write(
             source,
             doc(
-              "<main><p>v1b</p></main>",
+              '<main><p>v1b</p><lf-text-document id="c1" source="extra"></lf-text-document></main>',
               '<link rel="stylesheet" href="/page/app.css">',
             ),
           );
@@ -454,10 +467,7 @@ describe("servePreview scripted watch loop and slot leasing", () => {
           write(extraCapture, "capture-v2-updated\n");
         } else if (step === 7) {
           rmSync(path.join(tmp, "live.data.json"), { force: true });
-          write(
-            path.join(pageDir, "index.html"),
-            doc("<main><p>competing</p></main>"),
-          );
+          write(path.join(pageDir, "index.html"), doc("<main><p>competing</p></main>"));
           write(
             source,
             doc(
@@ -465,8 +475,12 @@ describe("servePreview scripted watch loop and slot leasing", () => {
               '<link rel="stylesheet" href="/page/app.css">',
             ),
           );
+        } else {
+          Deferred.doneUnsafe(done, Exit.void);
+          return Effect.never;
         }
-      }).pipe(Effect.andThen(Effect.sleep(Duration.millis(5))));
+        return Effect.sleep(Duration.millis(5));
+      });
 
     const fiber = Effect.runFork(
       servePreview(source, pageDir, LEAF_BIN, REPO_ROOT, false, {
@@ -484,17 +498,17 @@ describe("servePreview scripted watch loop and slot leasing", () => {
       }).pipe(Effect.provide(PreviewLiveLayer)),
     );
 
-    for (let i = 0; i < 400 && step < 8; i += 1) {
-      await Effect.runPromise(Effect.sleep(Duration.millis(50)));
-    }
+    await Effect.runPromise(
+      Effect.raceFirst(Deferred.await(done), Fiber.await(fiber).pipe(Effect.asVoid)),
+    );
     await Effect.runPromise(Fiber.interrupt(fiber));
 
     expect(step).toBeGreaterThanOrEqual(8);
     expect(readFileSync(path.join(pageDir, "page", "app.css"), "utf8")).toBe(
       "body { color: blue; }\n",
     );
-    const { registry } = await runLive(readPageCandidate(pageDir));
-    const data = await runLive(readData(pageDir, registry));
+    const candidate = await runLive(readPageCandidate(pageDir));
+    const data = await runLive(readData(pageDir, candidate!.registry));
     expect(data.sources["extra"]?.value).toBe("capture-v2-updated\n");
     expect(readFileSync(path.join(pageDir, "index.html"), "utf8")).toContain(
       "competing",

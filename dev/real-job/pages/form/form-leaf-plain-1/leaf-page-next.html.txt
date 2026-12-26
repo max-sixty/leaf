@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Start your free trial · Rotaly</title>
+    <link rel="stylesheet" href="signup.css" />
+    <link rel="stylesheet" href="size.css" />
+    <link rel="stylesheet" href="preview.css" />
+    <script src="preview.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="wordmark" href="/">Rotaly</a>
+    </header>
+
+    <main class="next">
+      <form class="card" action="/signup/company" method="post">
+        <h2>Your account is ready</h2>
+        <p class="lead">One question before your first rota.</p>
+
+        <fieldset class="sizes">
+          <legend>How many people work at your company?</legend>
+          <div class="size-row">
+            <label><input type="radio" name="company_size" value="1-9" required /><span>1–9</span></label>
+            <label><input type="radio" name="company_size" value="10-49" required /><span>10–49</span></label>
+            <label><input type="radio" name="company_size" value="50-249" required /><span>50–249</span></label>
+            <label><input type="radio" name="company_size" value="250+" required /><span>250+</span></label>
+          </div>
+        </fieldset>
+
+        <button class="button" type="submit">Continue</button>
+      </form>
+    </main>
+  </body>
+</html>

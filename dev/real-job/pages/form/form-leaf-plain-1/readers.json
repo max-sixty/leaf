@@ -1,0 +1,110 @@
+[
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "All four versions of our form stand side by side, live, each under its name and trade-off, so I could compare them at a glance without switching and remembering.",
+    "page": "left",
+    "where": "The first screen: the row of four 'Start your free trial' forms under Size buttons, Dropdown, Exact number and Ask after signup"
+   },
+   {
+    "what": "It recommends one and says when another would be better, then says what will be changed, that the server side is still to do and that the sizes are a guess. Together with a button to choose, that lets me decide and move on.",
+    "page": "left",
+    "where": "The intro sentence 'I'd use the size buttons' under the title, and the note beside the 'Build this one' button"
+   },
+   {
+    "what": "Each option appears straight away in our real full page at true size, with little around it, and the after-signup screen is well worked out with a skip link. But I see only one at a time, with one line of trade-off and no recommendation or next step, so comparing and deciding is left to me.",
+    "page": "right",
+    "where": "The grey strip at the top with tabs '1. Buttons' to '4. Ask after signup', and the page beneath it"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "All four working versions of our form sit side by side, each under its name and trade-off, so I could compare them at a glance without switching and remembering.",
+    "page": "right",
+    "where": "The opening view: the row of four 'Start your free trial' forms under Size buttons, Dropdown, Exact number and Ask after signup"
+   },
+   {
+    "what": "It recommends the size buttons, says why, and says when the exact number would be better. It also has a button to choose one and states what will be changed and what is still to do, so I could decide and move on.",
+    "page": "right",
+    "where": "The intro paragraph under the heading 'How should signup ask how big the company is?', and the 'Build this one' button with the note beside it"
+   },
+   {
+    "what": "Each option appears at full size in the real signup page, which is immediate and uncluttered, but only one shows at a time and there is only a one-line trade-off, with no recommendation or next step. I had to click back and forth to compare.",
+    "page": "left",
+    "where": "The grey strip at the very top with the tabs '1. Buttons' to '4. Ask after signup' and the single line beneath them"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "All four versions of our form stand side by side, working, each with its trade-off above it, so I can compare them at a glance without switching and remembering.",
+    "page": "left",
+    "where": "The opening view: the row of four 'Start your free trial' forms under Size buttons, Dropdown, Exact number and Ask after signup"
+   },
+   {
+    "what": "It recommends the size buttons, gives the reason, and says when the exact number would be better. It then lets me choose with a button and says which files change, what is still to do on the server, and that the sizes are a guess. That gets me to a decision.",
+    "page": "left",
+    "where": "The intro sentence under the main heading, and the 'Build this one' button with the note beside it"
+   },
+   {
+    "what": "Each option appears immediately in the real full signup page at true size, with a very light switcher, and the after-signup screen is a proper full page with a skip link. It is very realistic, but I see only one option at a time, with no recommendation or next step.",
+    "page": "right",
+    "where": "The grey strip of four numbered buttons at the top, with the Rotaly signup page below it"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "All four ways of asking are shown side by side as working copies of our form, including the follow-up screen, so I can compare them at a glance without switching and remembering.",
+    "page": "right",
+    "where": "The row of four 'Start your free trial' forms under the option cards on the opening view"
+   },
+   {
+    "what": "It recommends the size buttons, gives the reason and says when the exact number would be better. Picking one then shows it in the full page at desktop or phone width, with a Build button and honest notes about what is still to do and that the sizes are guesses. That helps me decide and act.",
+    "page": "right",
+    "where": "The intro sentence under the heading, and the 'Build this one' row and Window Desktop/Phone switch that appear after choosing a card"
+   },
+   {
+    "what": "Each option appears immediately at full size in the real signup page, with very little around it and a one-line tradeoff. It is realistic and easy to try, but only one is visible at a time and there is no recommendation or next step, so comparing is left to me.",
+    "page": "left",
+    "where": "The grey strip at the top with the tabs '1. Buttons' to '4. Ask after signup', above the Rotaly page"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

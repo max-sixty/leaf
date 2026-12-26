@@ -1,0 +1,88 @@
+{
+ "sides": {
+  "A": "leaf",
+  "B": "plain"
+ },
+ "rather_kind": "plain",
+ "A": {
+  "things": [
+   {
+    "thing": "Try each way as Ines and press the button",
+    "did": "Filled in name, email and password separately on all four forms. Chose 10–49 on Size buttons, 10–49 on Dropdown, typed 14 on Exact number, and on Ask after signup created the account, then chose 10–49 and pressed Continue.",
+    "done": "yes",
+    "answer": "All four ended with “Accepted. This is a preview, so nothing was sent.”"
+   },
+   {
+    "thing": "Pick the one to put live on Monday",
+    "did": "Selected Size buttons and pressed Build this one, which turned to a ticked state.",
+    "done": "yes",
+    "answer": "Size buttons"
+   },
+   {
+    "thing": "Change the wording of the question",
+    "did": "Opened the comment button at the top right, typed the change and pressed Enter. It shows as “Queued for Claude”. The form itself still shows the old wording.",
+    "done": "yes",
+    "answer": "On Size buttons: please word the question “How many people are on your rota?” instead of “How many people work at your company?”. Customers forget to count part-timers."
+   }
+  ],
+  "first_words_needed": "Pick one to see its whole page.",
+  "before_them": "Only the heading and one short sentence; nothing to scroll past or shut.",
+  "pressed_in_vain_or_twice": [
+   "Dropdown: my first Create account press was refused with “Please select an item in the list”, because the choice had not registered (a command problem, see setup_problem), so I chose and pressed again",
+   "After opening the comment box I clicked the question to attach the comment to it; that did nothing except take the cursor out of the box, so I had to click back into it"
+  ],
+  "worked_out_yourself": [
+   "That the small unlabelled speech-bubble icon is the comment button",
+   "That the comment applies to the whole page, so I had to name the version and quote the question in it"
+  ],
+  "wrong_hidden_or_left_out": [
+   "Details do not carry over between the four forms, so I typed them four times",
+   "The accepted message does not say what value would be sent",
+   "On Ask after signup, the second screen appears in the card after signing up while a copy of it still sits below, so it shows twice",
+   "10–49 is a wide range for cafés and shops; the page does say the sizes are a guess",
+   "The Build this one button and the phone view appear only after picking a version, though the chat mentions both"
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Try each way as Ines and press the button",
+    "did": "Filled in her details once; they carried over to every version. Chose 10–24 on Buttons and Dropdown, typed 14 on Exact number, and on Ask after signup opened the signup form first, pressed Create account, chose 10–24 and pressed Continue.",
+    "done": "yes",
+    "answer": "All four worked. The bar said “Preview only, nothing was sent. The form would submit company_size = 10-24” (14 for Exact number)."
+   },
+   {
+    "thing": "Pick the one to put live on Monday",
+    "did": "I saw no way to pick on the page, so I wrote it in the chat, using the page's own number and name.",
+    "done": "yes",
+    "answer": "Go with option 1, Buttons, to go live Monday."
+   },
+   {
+    "thing": "Change the wording of the question",
+    "did": "I saw no way to comment or edit on the page, so I put it in the same chat message.",
+    "done": "yes",
+    "answer": "One change: word the question “How many people are on your rota?” instead of “How many people work at your company?”, because customers forget to count part-timers."
+   }
+  ],
+  "first_words_needed": "1. Buttons",
+  "before_them": "Nothing on the page; the switcher is the first thing on it. Before that I read a fairly long chat message with a table and two questions.",
+  "pressed_in_vain_or_twice": [
+   "Nothing failed. Ask after signup opened on its second screen, so I had to press “Show the signup form before this” to go through it in order."
+  ],
+  "worked_out_yourself": [
+   "That the pick and the change had to go in the chat (the chat message does ask me to say which one there)",
+   "That the result of pressing Create account appears in the grey bar at the top, away from the button"
+  ],
+  "wrong_hidden_or_left_out": [
+   "The versions can only be seen one at a time, so comparing them means switching back and forth",
+   "No recommendation on the page itself; it is only in the chat",
+   "I saw no phone-width view",
+   "The size ranges are made up, which the chat says openly"
+  ]
+ },
+ "rather": "B",
+ "margin": "slight",
+ "reason": "Trying the versions was most of the work, and B made it easier: I typed Ines's details once, saw each version on the full-size signup page, and was told exactly what would be submitted. Its ranges also suit small cafés better (10–24 rather than 10–49), and its chat raised the company-versus-rota wording question before I did. A was better for comparing and deciding: all four side by side, a Build this one button, comments on the page and a phone view. But I had to fill in her details four times in narrow cards, and the comment attached to the whole page rather than to the question.",
+ "decided_by": "Filling in the customer's details once on the real full page and seeing the value that would be sent, against retyping them in four narrow cards.",
+ "setup_problem": "On A's dropdown, the pick command failed with an error (“Element is not an <input>, <textarea>, <select>…”), and clicking an item in the open list did not choose it either. I got round it by tabbing to the field and typing 10, so the job was still completed. I did not count this against A's page."
+}

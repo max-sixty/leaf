@@ -1,0 +1,15 @@
+// Preview only: nothing is sent.
+if (new URLSearchParams(location.search).has("card")) document.documentElement.classList.add("card-only");
+addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = event.target;
+  if (form.dataset.next) { location.href = form.dataset.next + location.search; return; }
+  let note = form.querySelector(".preview-note");
+  if (!note) {
+    note = document.createElement("p");
+    note.className = "preview-note";
+    note.setAttribute("role", "status");
+    form.querySelector(".button").after(note);
+  }
+  note.textContent = "Accepted. This is a preview, so nothing was sent.";
+});

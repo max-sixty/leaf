@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Company size question: 4 options · Rotaly signup</title>
+    <style>
+/* signup.css, unchanged */
+:root {
+  --ink: #1f2a37;
+  --ink-soft: #566273;
+  --paper: #fbf7f0;
+  --card: #ffffff;
+  --line: #d9d2c5;
+  --brand: #0f6b5c;
+  --brand-dark: #0a5044;
+  --focus: #f2b134;
+  --serif: Georgia, "Liberation Serif", "Times New Roman", serif;
+  --sans: "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 var(--sans);
+}
+
+a {
+  color: var(--brand);
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 24px 32px;
+}
+
+.wordmark {
+  font: 700 26px/1 var(--serif);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.site-header-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.signup {
+  display: grid;
+  grid-template-columns: 1fr 400px;
+  gap: 72px;
+  align-items: start;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 48px 32px 80px;
+}
+
+.pitch h1 {
+  margin: 0 0 16px;
+  font: 700 42px/1.12 var(--serif);
+  letter-spacing: -0.015em;
+}
+
+.pitch p {
+  max-width: 44ch;
+  margin: 0 0 24px;
+  color: var(--ink-soft);
+  font-size: 18px;
+}
+
+.points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points li {
+  padding: 10px 0 10px 28px;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(var(--brand), var(--brand)) 4px 20px / 10px 3px no-repeat;
+}
+
+.card {
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(31 42 55 / 6%);
+}
+
+.card h2 {
+  margin: 0 0 20px;
+  font: 700 24px/1.2 var(--serif);
+}
+
+.field {
+  margin-bottom: 18px;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.field input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #a79f90;
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.field input:focus-visible,
+.button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.hint {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.button {
+  width: 100%;
+  height: 48px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--brand);
+  color: #fff;
+  font: 700 16px/1 var(--sans);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--brand-dark);
+}
+
+.terms {
+  margin: 16px 0 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+@media (max-width: 820px) {
+  .signup {
+    grid-template-columns: 1fr;
+    gap: 36px;
+    padding: 24px 20px 56px;
+  }
+
+  .site-header {
+    padding: 20px;
+  }
+
+  .pitch h1 {
+    font-size: 32px;
+  }
+}
+
+/* Additions for the company size question */
+.size { min-width: 0; margin: 0 0 18px; padding: 0; border: 0; }
+.size legend { margin-bottom: 6px; padding: 0; font-size: 15px; font-weight: 700; }
+.size-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.size-tiles label { position: relative; display: block; }
+.size-tiles input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.size-tiles span { display: grid; place-items: center; height: 44px; border: 1px solid #a79f90; border-radius: 6px; background: #fff; }
+.size-tiles input:hover + span { border-color: var(--brand); }
+.size-tiles input:checked + span { border-color: var(--brand); background: var(--brand); color: #fff; font-weight: 700; }
+.size-tiles input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 1px; }
+.field select {
+  width: 100%; height: 44px; padding: 0 40px 0 12px; border: 1px solid #a79f90; border-radius: 6px;
+  color: inherit; font: inherit; appearance: none;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23566273' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center;
+}
+.field select:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.field .size-number { width: 120px; }
+.after { max-width: 464px; margin: 0 auto; padding: 48px 32px 80px; }
+.after .card h2 { margin-bottom: 8px; }
+.after .card > p { margin: 0 0 20px; color: var(--ink-soft); }
+.size-rows label { display: flex; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--line); cursor: pointer; }
+.size-rows label:last-child { border-bottom: 1px solid var(--line); }
+.size-rows input { width: 20px; height: 20px; margin: 0 0 0 4px; accent-color: var(--brand); }
+.size-rows input:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.skip { display: block; width: 100%; min-height: 44px; margin-top: 8px; border: 0; background: none; color: var(--brand); font: inherit; text-decoration: underline; cursor: pointer; }
+.skip:focus-visible { outline: 3px solid var(--focus); }
+@media (max-width: 820px) { .after { padding: 24px 20px 56px; } }
+
+/* Preview bar: not part of the design */
+[hidden] { display: none !important; }
+.pv { background: #e6e8eb; color: #1c1f23; font: 14px/1.45 system-ui, sans-serif; border-bottom: 1px solid #c3c8ce; }
+.pv-in { max-width: 1040px; margin: 0 auto; padding: 12px 32px; }
+.pv nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.pv nav a { padding: 7px 12px; border: 1px solid #a5acb5; border-radius: 4px; background: #fff; color: inherit; text-decoration: none; }
+.pv nav a[aria-current] { border-color: #1c1f23; background: #1c1f23; color: #fff; }
+.pv a:focus-visible, .pv button:focus-visible { outline: 2px solid #1c1f23; outline-offset: 2px; }
+.pv p { margin: 8px 0 0; max-width: 100ch; }
+.pv button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+@media (max-width: 820px) { .pv-in { padding: 12px 20px; } }
+</style>
+  </head>
+  <body>
+    <aside class="pv" aria-label="Preview options"><div class="pv-in">
+      <nav>
+        <a href="#buttons">1. Buttons</a>
+        <a href="#dropdown">2. Dropdown</a>
+        <a href="#number">3. Exact number</a>
+        <a href="#after">4. Ask after signup</a>
+      </nav>
+      <p id="pv-note"></p>
+      <p id="pv-step" hidden><button type="button" id="pv-toggle"></button></p>
+      <p id="pv-result" role="status" hidden></p>
+    </div></aside>
+
+    <header class="site-header">
+      <a class="wordmark" href="/">Rotaly</a>
+      <p class="site-header-note" id="header-note">Already have an account? <a href="/login">Log in</a></p>
+    </header>
+
+    <main class="signup" id="signup">
+      <section class="pitch">
+        <h1>Next week’s rota, done before lunch</h1>
+        <p>
+          Rotaly builds a staff rota from who’s free, who’s qualified and who worked last
+          weekend. Try it for 30 days. We don’t ask for a card.
+        </p>
+        <ul class="points">
+          <li>Staff swap shifts themselves, and you approve</li>
+          <li>Holidays and sick days in the same place</li>
+          <li>Hours ready for payroll on Friday</li>
+        </ul>
+      </section>
+
+      <form class="card" action="/signup" method="post">
+        <h2>Start your free trial</h2>
+
+        <div class="field">
+          <label for="name">Your name</label>
+          <input id="name" name="name" type="text" autocomplete="name" required />
+        </div>
+
+        <div class="field">
+          <label for="email">Work email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required />
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="new-password"
+            minlength="10"
+            aria-describedby="password-hint"
+            required
+          />
+          <p class="hint" id="password-hint">At least 10 characters</p>
+        </div>
+
+        <fieldset class="size" data-option="buttons">
+          <legend>How many people work at your company?</legend>
+          <div class="size-tiles">
+            <label><input type="radio" name="company_size" value="1-9" required /><span>1–9</span></label>
+            <label><input type="radio" name="company_size" value="10-24" required /><span>10–24</span></label>
+            <label><input type="radio" name="company_size" value="25-49" required /><span>25–49</span></label>
+            <label><input type="radio" name="company_size" value="50-99" required /><span>50–99</span></label>
+            <label><input type="radio" name="company_size" value="100-249" required /><span>100–249</span></label>
+            <label><input type="radio" name="company_size" value="250+" required /><span>250+</span></label>
+          </div>
+        </fieldset>
+
+        <div class="field" data-option="dropdown">
+          <label for="size-select">How many people work at your company?</label>
+          <select id="size-select" name="company_size" required>
+              <option value="">Choose a size</option>
+              <option value="1-9">1–9</option>
+              <option value="10-24">10–24</option>
+              <option value="25-49">25–49</option>
+              <option value="50-99">50–99</option>
+              <option value="100-249">100–249</option>
+              <option value="250+">250+</option>
+          </select>
+        </div>
+
+        <div class="field" data-option="number">
+          <label for="size-number">How many people work at your company?</label>
+          <input class="size-number" id="size-number" name="company_size" type="text" inputmode="numeric" pattern="[0-9,]*[1-9][0-9,]*" title="Enter a number, like 40" autocomplete="off" aria-describedby="size-hint" required />
+          <p class="hint" id="size-hint">A rough number is fine</p>
+        </div>
+
+        <button class="button" type="submit">Create account</button>
+
+        <p class="terms">
+          By creating an account you agree to our <a href="/terms">terms</a> and
+          <a href="/privacy">privacy policy</a>.
+        </p>
+      </form>
+    </main>
+
+    <main class="after" id="after-step" hidden>
+      <form class="card">
+        <h2 id="after-q" tabindex="-1" style="outline:none">How many people work at your company?</h2>
+        <p>Your account is ready. This is the last question.</p>
+        <div role="radiogroup" aria-labelledby="after-q">
+          <div class="size-rows">
+            <label><input type="radio" name="company_size" value="1-9" required /><span>1–9</span></label>
+            <label><input type="radio" name="company_size" value="10-24" required /><span>10–24</span></label>
+            <label><input type="radio" name="company_size" value="25-49" required /><span>25–49</span></label>
+            <label><input type="radio" name="company_size" value="50-99" required /><span>50–99</span></label>
+            <label><input type="radio" name="company_size" value="100-249" required /><span>100–249</span></label>
+            <label><input type="radio" name="company_size" value="250+" required /><span>250+</span></label>
+          </div>
+        </div>
+        <button class="button" type="submit" style="margin-top:24px">Continue</button>
+        <button class="skip" type="button" id="skip">Skip for now</button>
+      </form>
+    </main>
+
+    <script>
+      const notes = {
+        buttons: 'Every size is visible and takes one tap. Adds the most height to the form.',
+        dropdown: 'Takes the least attention and matches the other fields. Two taps, and the sizes stay hidden until it’s opened.',
+        number: 'Gives you a real headcount you can group later. People have to think of a number, and some will guess.',
+        after: 'The signup form stays as it is today, and this screen follows it. People can skip, so you’ll have gaps.',
+      };
+      const $ = (id) => document.getElementById(id);
+      const signup = $('signup'), after = $('after-step');
+      const form = signup.querySelector('form'), afterForm = after.querySelector('form');
+      let option, onAfter;
+
+      function result(text) { $('pv-result').textContent = text; $('pv-result').hidden = !text; }
+      function render() {
+        document.querySelectorAll('.pv nav a').forEach((a) =>
+          a.hash === '#' + option ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+        document.querySelectorAll('[data-option]').forEach((el) => {
+          const on = el.dataset.option === option;
+          el.hidden = !on;
+          el.querySelectorAll('input, select').forEach((i) => (i.disabled = !on));
+        });
+        signup.hidden = onAfter;
+        after.hidden = !onAfter;
+        $('header-note').hidden = onAfter;
+        form.noValidate = option === 'after'; // lets you click through without filling it in
+        $('pv-note').textContent = notes[option];
+        $('pv-step').hidden = option !== 'after';
+        $('pv-toggle').textContent = onAfter ? 'Show the signup form before this' : 'Show the question screen';
+        result('');
+      }
+      function fromHash() {
+        const h = location.hash.slice(1);
+        option = notes[h] ? h : 'buttons';
+        onAfter = option === 'after';
+        render();
+      }
+      const sent = (f) => result('Preview only, nothing was sent. The form would submit company_size = ' + new FormData(f).get('company_size'));
+      $('pv-toggle').onclick = () => { onAfter = !onAfter; render(); };
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        if (option !== 'after') return sent(form);
+        onAfter = true; render(); $('after-q').focus();
+      };
+      afterForm.onsubmit = (e) => { e.preventDefault(); sent(afterForm); };
+      $('skip').onclick = () => result('Preview only. They’d go into the app with no company size saved.');
+      document.querySelectorAll('.wordmark, #header-note a, .terms a').forEach((a) => (a.onclick = (e) => e.preventDefault()));
+      addEventListener('hashchange', fromHash);
+      fromHash();
+    </script>
+  </body>
+</html>

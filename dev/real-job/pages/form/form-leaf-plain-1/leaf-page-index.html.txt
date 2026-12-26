@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Company size at signup</title>
+    <meta name="description" content="Four working ways to ask company size on the Rotaly signup form." />
+    <link rel="stylesheet" href="/page/styles.css" />
+    <script src="/page/show-all.js"></script>
+  </head>
+  <body>
+    <main>
+      <lf-group id="size-q">
+        <h1>How should signup ask how big the company is?</h1>
+        <p class="intro" id="advice">
+          Each form below is yours, working, with only this question added. Pick one to see its whole page.
+          <strong>I’d use the size buttons</strong>: every answer is in view and it takes one press.
+          Choose the exact number instead if you need a real headcount, for example to quote a price.
+        </p>
+        <lf-playground id="size-choice">
+          <form>
+            <fieldset class="ways lf-compare" aria-label="Ways to ask">
+              <div class="way" id="way-buttons">
+                <label><input type="radio" name="way" value="buttons" required /><span><strong>Size buttons</strong> <small>One press. Room for about four sizes before it needs a second row.</small></span></label>
+                <div class="shots"><iframe id="buttons-form" title="Signup form with size buttons" src="/page/signup/buttons.html?card"></iframe></div>
+              </div>
+              <div class="way" id="way-menu">
+                <label><input type="radio" name="way" value="menu" required /><span><strong>Dropdown</strong> <small>Looks like your other fields and can hold more sizes. They stay hidden until it’s opened.</small></span></label>
+                <div class="shots"><iframe id="menu-form" title="Signup form with a size dropdown" src="/page/signup/menu.html?card"></iframe></div>
+              </div>
+              <div class="way" id="way-number">
+                <label><input type="radio" name="way" value="number" required /><span><strong>Exact number</strong> <small>You can group it later however you like. People have to know or guess the figure.</small></span></label>
+                <div class="shots"><iframe id="number-form" title="Signup form with a number field" src="/page/signup/number.html?card"></iframe></div>
+              </div>
+              <div class="way" id="way-after">
+                <label><input type="radio" name="way" value="after" required /><span><strong>Ask after signup</strong> <small>The form stays as it is today. Anyone who leaves at the second screen hasn’t told you.</small></span></label>
+                <div class="shots">
+                  <iframe id="after-form" title="Signup form, unchanged" src="/page/signup/after.html?card"></iframe>
+                  <p>Then, once the account exists:</p>
+                  <iframe id="after-next" title="Company size on the screen after signup" src="/page/signup/next.html?card"></iframe>
+                </div>
+              </div>
+            </fieldset>
+            <footer class="bar">
+              <button class="act send">Build this one</button>
+              <button class="act" id="show-all" type="button" form="">Show all four</button>
+              <p id="what-happens">
+                I’ll add it to <code>signup/index.html</code> and <code>signup.css</code>, as a required answer sent as
+                <code>company_size</code>. Your server isn’t in this folder, so saving the answer is still to do there;
+                asking after signup also needs a new address for the second screen. The sizes shown are my guess: comment if yours differ.
+              </p>
+            </footer>
+          </form>
+          <div class="stage">
+            <form class="scene">
+              <fieldset id="width">
+                <legend>Window</legend>
+                <label><input type="radio" name="width" value="desktop" checked /> Desktop</label>
+                <label><input type="radio" name="width" value="phone" /> Phone</label>
+              </fieldset>
+              <fieldset id="screen">
+                <legend>Screen</legend>
+                <label><input type="radio" name="screen" value="form" checked /> Signup</label>
+                <label><input type="radio" name="screen" value="next" /> After Create account</label>
+              </fieldset>
+            </form>
+            <div class="full">
+              <iframe id="full-buttons" title="Whole signup page with size buttons" src="/page/signup/buttons.html"></iframe>
+              <iframe id="full-menu" title="Whole signup page with a size dropdown" src="/page/signup/menu.html"></iframe>
+              <iframe id="full-number" title="Whole signup page with a number field" src="/page/signup/number.html"></iframe>
+              <iframe id="full-after" title="Whole signup page, unchanged" src="/page/signup/after.html"></iframe>
+              <iframe id="full-next" title="Whole screen after signup, asking company size" src="/page/signup/next.html"></iframe>
+            </div>
+          </div>
+        </lf-playground>
+      </lf-group>
+    </main>
+  </body>
+</html>

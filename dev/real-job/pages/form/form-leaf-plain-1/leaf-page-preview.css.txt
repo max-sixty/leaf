@@ -1,0 +1,6 @@
+/* Preview only: the form card without the page round it */
+.card-only .site-header, .card-only .pitch { display: none; }
+.card-only .signup, .card-only .next { display: block; max-width: none; padding: 0; }
+.card-only .card { box-shadow: none; }
+.preview-note { margin: 12px 0 0; font-size: 14px; color: var(--brand-dark); }
+.card-only body { background: transparent; }

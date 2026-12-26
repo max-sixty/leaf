@@ -1,0 +1,8 @@
+document.body.addEventListener("click", (event) => {
+  if (!event.target.closest("#show-all")) return;
+  const picked = document.querySelector('#size-choice input[name="way"]:checked');
+  if (!picked) return;
+  picked.checked = false;
+  picked.dispatchEvent(new Event("input", { bubbles: true }));
+  picked.focus();
+});

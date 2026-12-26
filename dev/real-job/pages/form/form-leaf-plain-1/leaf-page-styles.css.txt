@@ -1,0 +1,56 @@
+:root {
+  color-scheme: light;
+  --lf-paper: #eef0f1; --lf-ink: #1f2a37; --lf-accent: #0f6b5c;
+  --lf-sans: "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+  --soft: #4f5b6b; --edge: #c9ced3;
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 16px/1.5 var(--lf-sans); }
+main { max-width: 1480px; margin: 0 auto; padding: 24px 32px 96px; box-sizing: border-box; }
+h1 { margin: 0 0 6px; font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; }
+.intro { max-width: 120ch; margin: 0 0 20px; color: var(--soft); }
+.intro strong { color: var(--lf-ink); }
+#size-choice form:not(.scene) { margin: 0; }
+.ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 20px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.way { min-width: 0; }
+.way > label {
+  display: grid; grid-template-columns: 20px 1fr; gap: 0 10px; align-items: start; box-sizing: border-box;
+  height: 100%; padding: 12px 14px; border: 1px solid var(--edge); border-radius: 8px; background: #fff; cursor: pointer;
+}
+.way > label:hover { border-color: var(--lf-accent); }
+.way > label:has(:checked) { border-color: var(--lf-accent); box-shadow: inset 0 0 0 1px var(--lf-accent); }
+.way input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--lf-accent); }
+.way small { display: block; margin-top: 2px; color: var(--soft); font-size: 14px; line-height: 1.45; }
+.shots { margin-top: 10px; display: grid; gap: 8px; align-content: start; }
+.shots p { margin: 4px 0 0; color: var(--soft); font-size: 14px; }
+iframe { display: block; box-sizing: border-box; border: 0; }
+.shots iframe { width: 100%; height: 664px; }
+.shots #after-form { height: 524px; }
+.shots #after-next { height: 344px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 20px 0 0; }
+.bar p { flex: 1 1 32rem; margin: 0; color: var(--soft); font-size: 14px; }
+.bar .act { height: 42px; padding: 0 18px; border: 1px solid var(--lf-accent); border-radius: 6px; background: #fff; color: var(--lf-accent); font: 700 15px/1 var(--lf-sans); cursor: pointer; }
+.bar .send { background: var(--lf-accent); color: #fff; }
+.bar .act:focus-visible, .way input:focus-visible, .scene input:focus-visible { outline: 3px solid #f2b134; outline-offset: 2px; }
+.scene { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 24px 0 10px; }
+.scene fieldset { display: flex; gap: 16px; margin: 0; padding: 0; border: 0; font-size: 15px; }
+.scene legend { float: left; margin-right: 14px; padding: 0; font-weight: 700; }
+.scene input { accent-color: var(--lf-accent); }
+.full iframe { display: none; width: 100%; height: 780px; border: 1px solid var(--edge); border-radius: 8px; background: #fbf7f0; }
+[data-lf-playground-field-width="phone"] .full iframe { width: 390px; height: 844px; margin: 0 auto; }
+
+/* Nothing picked: all four forms. One picked: its whole page. */
+#size-choice:not([data-lf-playground-field-way="buttons"], [data-lf-playground-field-way="menu"], [data-lf-playground-field-way="number"], [data-lf-playground-field-way="after"]) :is(#show-all, .stage) { display: none; }
+#size-choice:is([data-lf-playground-field-way="buttons"], [data-lf-playground-field-way="menu"], [data-lf-playground-field-way="number"], [data-lf-playground-field-way="after"]) .shots { display: none; }
+#size-choice:not([data-lf-playground-field-way="after"]) #screen { display: none; }
+[data-lf-playground-field-way="buttons"] #full-buttons,
+[data-lf-playground-field-way="menu"] #full-menu,
+[data-lf-playground-field-way="number"] #full-number,
+[data-lf-playground-field-way="after"][data-lf-playground-field-screen="form"] #full-after,
+[data-lf-playground-field-way="after"][data-lf-playground-field-screen="next"] #full-next { display: block; }
+
+@media (max-width: 1360px) { .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  main { padding: 20px 16px 96px; }
+  .ways { grid-template-columns: minmax(0, 1fr); }
+  [data-lf-playground-field-width="phone"] .full iframe { width: 100%; }
+}

@@ -72,11 +72,6 @@ import {
 
 } from "./anchor-placement.js";
 
-
-
-
-
-
 // ---------- where a thread stands in the page's order ----------
 // The `t` walk steps through threads in the page's order, not the log's. A page is a
 // document with a beginning and an end, and the user walks the threads the way they

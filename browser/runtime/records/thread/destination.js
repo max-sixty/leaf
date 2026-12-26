@@ -113,7 +113,6 @@ import { tabEntry } from "../../state/storage.js";
 
 
 
-
 // The tab's keys for the last two threads the user was in (`lastIn`, `before`).
 // The thread the user was last in, and the one before it, which the tab keeps, since a
 // revision reloads the page (`lastIn`).

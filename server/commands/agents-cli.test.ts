@@ -24,7 +24,12 @@ import {
   KERNEL_PROTOCOL,
   PACKAGES_DIR,
 } from "../storage/files";
-import { getMainTs, runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
+import {
+  getMainTs,
+  runMainCli,
+  runMainCliWithStdin,
+  runProcess,
+} from "./cli-test-helpers";
 
 const SERVED_PAGE =
   '<!doctype html><html lang="en"><head><title>P</title></head><body><main class="layout-column"><h1 id="top">P</h1><p id="words">Some words.</p></main></body></html>';
@@ -553,6 +558,14 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(sessSet.exitCode, 0, sessSet.stderr || sessSet.stdout);
         assert.strictEqual(JSON.parse(sessSet.stdout).session, "cli-sess-1");
 
+        for (const path of [`${repoRoot}/no-such-folder`, yield* getMainTs]) {
+          const refused = yield* runMainCli(["session", "set", "--worktree", path], {
+            env: baseEnv,
+          });
+          assert.strictEqual(refused.exitCode, 2, refused.stdout);
+          assert.include(JSON.parse(refused.stdout).error, path);
+        }
+
         const sessList = yield* runMainCli(["session", "list"], { env: baseEnv });
         assert.strictEqual(sessList.exitCode, 0, sessList.stderr || sessList.stdout);
         assert.strictEqual(JSON.parse(sessList.stdout).sessions.length, 1);
@@ -1076,6 +1089,49 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server had died; restarted at ${url}`,
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a port past 65535 is refused before anything starts", () =>
+    Effect.gen(function* () {
+      for (const command of ["start", "run"]) {
+        const refused = yield* runMainCli(["server", command, "p", "--port", "65536"]);
+        assert.strictEqual(refused.exitCode, 2, refused.stdout);
+        assert.include(JSON.parse(refused.stdout).error, "65535");
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait prints only its JSON where stderr joins stdout", () =>
+    Effect.gen(function* () {
+      const { env, pageDir } = yield* madePage("<p>Thistle</p>");
+      const merged = yield* runProcess(
+        "sh",
+        [
+          ...["-c", 'exec "$@" 2>&1', "sh", process.execPath, yield* getMainTs],
+          ...["wait", pageDir],
+        ],
+        { env: sessionEnv(env.XDG_STATE_HOME, undefined) },
+      );
+      assert.deepStrictEqual(codes(JSON.parse(merged.stdout)), ["server-down"]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait and a refusal print one line, whatever breaks a line in them", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-line-" });
+      const env = sessionEnv(`${dir}/state`, undefined);
+      const page = yield* stampedPage(env, `${dir}/a\u2028b\u2029c\u0085d`);
+      const oneLine = Effect.fnUntraced(function* (...args: ReadonlyArray<string>) {
+        const { stdout } = yield* runMainCli(args, { env });
+        assert.notMatch(stdout.trimEnd(), /[\n\u2028\u2029\u0085]/);
+        return JSON.parse(stdout);
+      });
+      assert.deepStrictEqual(codes(yield* oneLine("wait", page)), ["server-down"]);
+      yield* comment(page, "Now?");
+      assert.strictEqual((yield* oneLine("wait", page)).batches[0].page, page);
+      assert.include((yield* oneLine("page", "state", `${page}-gone`)).error, page);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("a wait says at once that it started a page's server again", () =>

@@ -593,36 +593,6 @@ function choose($: Update, text: string) {
   return step($, next, CloseChoices.make({ restore: false }));
 }
 
-// Settles the open file's conflict: `text` stands over the version on disk.
-function choose($: Update, text: string) {
-  const { open, sequence, adoptions } = $.model;
-  if (!open.latest) return $.run(CloseChoices.make({ restore: true }));
-  const chosen = {
-    ...adopt(open, open.latest, text),
-    failure: null,
-    recovering: false,
-    comparing: false,
-    slow: false,
-  };
-  const id = sequence + 1;
-  const model: Model = {
-    ...$.model,
-    open: chosen,
-    heldText: text,
-    typing: false,
-    adoptions: { ...adoptions, [open.binding]: { kind: "choose", text, id } },
-    returned: id,
-    sequence: id,
-    menuOpen: false,
-  };
-  const next = begin(model, chosen, $.props, "save");
-  return $.set(next.model).run(
-    CloseChoices.make({ restore: false }),
-    ...next.commands,
-    ...keepDrafts($.model, next.model, $.props),
-  );
-}
-
 const MenuRef = Html.ref("FileEditor.choices", "div");
 const Conflict = Html.ref("FileEditor.conflict", "button");
 const Choice = Html.ref("FileEditor.choice", "button");

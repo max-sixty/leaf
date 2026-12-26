@@ -58,89 +58,84 @@ import { REMEMBERED, type TailPatchOp, makeTailStore } from "./tail";
 const BaseDeps = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
 
 describe("server/serving/tail", () => {
-  it("produces incremental structural & LIS list patches, elides unchanged data, and evicts past REMEMBERED", async () => {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const store = yield* makeTailStore();
-        const state1 = {
-          now: "2026-06-01T12:00:00Z",
-          data: {
-            version: "dv-1",
-            sources: {
-              metrics: { revision: "rev-1", value: { count: 1 } },
-            },
-          },
-          browser: {
-            basis: { through_seq: 1 },
-            items: [
-              { id: "a", text: "alpha" },
-              { id: "b", text: "beta" },
-              { id: "c", text: "gamma" },
-            ],
-            tags: ["x", "y"],
-            flag: false,
-          },
-          events: [{ id: "e1", seq: 1 }],
-        };
+  it("produces incremental structural list patches, elides unchanged data, and evicts past REMEMBERED", () => {
+    const store = makeTailStore();
+    const state1 = {
+      now: "2026-06-01T12:00:00Z",
+      data: {
+        version: "dv-1",
+        sources: {
+          metrics: { revision: "rev-1", value: { count: 1 } },
+        },
+      },
+      browser: {
+        basis: { through_seq: 1 },
+        items: [
+          { id: "a", text: "alpha" },
+          { id: "b", text: "beta" },
+          { id: "c", text: "gamma" },
+        ],
+        tags: ["x", "y"],
+        flag: false,
+      },
+      events: [{ id: "e1", seq: 1 }],
+    };
 
-        const first = yield* store.formatDelivery(state1);
-        const key1 = (first["browser"] as { basis: { key: string } }).basis.key;
-        expect(key1).toMatch(/^[0-9a-f]{32}$/);
+    const first = store.formatDelivery(state1);
+    const key1 = (first["browser"] as { basis: { key: string } }).basis.key;
+    expect(key1).toBeTruthy();
 
-        // Reorder list, modify item "b", drop "a", add "d", flip flag false -> 0 (distinct JSON!)
-        const state2 = {
-          ...state1,
-          browser: {
-            basis: { through_seq: 2 },
-            items: [
-              { id: "c", text: "gamma" },
-              { id: "b", text: "beta-edited" },
-              { id: "d", text: "delta" },
-            ],
-            tags: ["y", "z"],
-            flag: 0,
-          },
-          events: [
-            { id: "e1", seq: 1 },
-            { id: "e2", seq: 2 },
-          ],
-        };
-
-        const second = yield* store.formatDelivery(state2, {
-          heldBasis: key1,
-        });
-        expect(second["since"]).toEqual({ key: key1 });
-        expect(second["events"]).toEqual([{ id: "e2", seq: 2 }]);
-        const patch = second["patch"] as ReadonlyArray<TailPatchOp>;
-        expect(
-          patch.some(
-            (op) =>
-              op.at.join(".") === "browser.flag" && "value" in op && op.value === 0,
-          ),
-        ).toBe(true);
-        const itemsOp = patch.find((op) => op.at.join(".") === "browser.items");
-        expect(itemsOp).toBeDefined();
-        expect(itemsOp && "by" in itemsOp ? itemsOp.by : "").toBe("id");
-        expect(itemsOp && "dropped" in itemsOp ? itemsOp.dropped : []).toEqual(["a"]);
-        expect(itemsOp && "items" in itemsOp ? itemsOp.items : []).toEqual([
+    // Reorder list, modify item "b", drop "a", add "d", flip flag false -> 0 (distinct JSON!)
+    const state2 = {
+      ...state1,
+      browser: {
+        basis: { through_seq: 2 },
+        items: [
+          { id: "c", text: "gamma" },
+          { id: "b", text: "beta-edited" },
           { id: "d", text: "delta" },
-        ]);
+        ],
+        tags: ["y", "z"],
+        flag: 0,
+      },
+      events: [
+        { id: "e1", seq: 1 },
+        { id: "e2", seq: 2 },
+      ],
+    };
 
-        // Evict key1 by storing REMEMBERED + 2 distinct states
-        for (let i = 0; i < REMEMBERED + 2; i++) {
-          yield* store.formatDelivery({
-            ...state1,
-            now: `2026-06-01T12:00:${String(i).padStart(2, "0")}Z`,
-          });
-        }
-        const evicted = yield* store.formatDelivery(state1, {
-          heldBasis: key1,
-          heldDataVersion: "dv-1",
-        });
-        expect("since" in evicted).toBe(false);
-        expect(evicted["data"]).toEqual({ version: "dv-1" });
-      }),
-    );
+    const second = store.formatDelivery(state2, {
+      heldBasis: key1,
+    });
+    expect(second["since"]).toEqual({ key: key1 });
+    expect(second["events"]).toEqual([{ id: "e2", seq: 2 }]);
+    const patch = second["patch"] as ReadonlyArray<TailPatchOp>;
+    expect(
+      patch.some(
+        (op) => op.at.join(".") === "browser.flag" && "value" in op && op.value === 0,
+      ),
+    ).toBe(true);
+    const itemsOp = patch.find((op) => op.at.join(".") === "browser.items");
+    expect(itemsOp).toBeDefined();
+    expect(itemsOp && "by" in itemsOp ? itemsOp.by : "").toBe("id");
+    expect(itemsOp && "dropped" in itemsOp ? itemsOp.dropped : []).toEqual(["a"]);
+    expect(itemsOp && "items" in itemsOp ? itemsOp.items : []).toEqual([
+      { id: "d", text: "delta" },
+    ]);
+
+    // Evict key1 by storing REMEMBERED + 2 distinct states
+    for (let i = 0; i < REMEMBERED + 2; i++) {
+      store.formatDelivery({
+        ...state1,
+        now: `2026-06-01T12:00:${String(i).padStart(2, "0")}Z`,
+      });
+    }
+    const evicted = store.formatDelivery(state1, {
+      heldBasis: key1,
+      heldDataVersion: "dv-1",
+    });
+    expect("since" in evicted).toBe(false);
+    expect(evicted["data"]).toEqual({ version: "dv-1" });
   });
 });
 

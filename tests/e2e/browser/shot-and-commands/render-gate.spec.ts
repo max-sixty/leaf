@@ -27,7 +27,7 @@ const coveredWords = (
 const pairsOf = (found: readonly CoveredWords[]): string[] =>
   found.map(({ words, covered }) => [words, covered].sort().join(" / ")).sort();
 
-test("the render check passes collapsed words that overlap when visible", async ({
+test("the covered-words probe passes collapsed words that overlap when visible", async ({
   page,
   serve,
 }) => {
@@ -53,7 +53,7 @@ test("the render check passes collapsed words that overlap when visible", async 
   expect(await coveredWords(page)).toEqual([]);
 });
 
-test("the render check passes words set close or drawn as generated content", async ({
+test("the covered-words probe passes words set close or drawn as generated content", async ({
   page,
   serve,
 }) => {

@@ -253,17 +253,22 @@ for (const [region, given] of Object.entries(RETURNS)) {
       await page.mouse.move(...pointer(passage));
       await wheelBy(page, scroller, wheel);
       await rendered(page);
-      // The box followed the passage out of view, except that beside a code row it waits
-      // level with the block's top. This screenshot can settle outgoing layout but cannot
-      // erase a later returning frame.
+      // The box followed the passage out of view. This screenshot can settle outgoing
+      // layout but cannot erase a later returning frame.
       const [outgoing] = await markedFrames(page, [
         (await page.screenshot()).toString("base64"),
       ]);
       expect(outgoing!.subject).toBeNull();
       if (region === "code") {
-        const { y } = await boundsOf(page.locator("#paint-code"));
-        expectNear(outgoing!.follower!, y + offset, 1, { y, outgoing });
-      } else expect(outgoing!.follower).toBeNull();
+        test.fail(
+          dropped,
+          "#6539: code editor currently parks at the block top instead of leaving the window",
+        );
+      }
+      expect(
+        outgoing!.follower,
+        "The editor parked in the window instead of following",
+      ).toBeNull();
       if (region === "combined") {
         // Returning the document alone does not reveal the pane's subject.
         await page.mouse.move(880, 650);

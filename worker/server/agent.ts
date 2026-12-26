@@ -46,7 +46,7 @@ import {
 import { Harnesses, type HarnessInstance } from "../../server/agents/harnesses/index";
 import { Inference } from "../../server/agents/inference/index";
 import { CODEX_MODEL, isCodexRateLimited } from "../../server/agents/inference/types";
-import { formatUnanswered } from "../../server/agents/page-ops";
+import { formatOwnTaskChoices, formatUnanswered } from "../../server/agents/page-ops";
 import { Presence } from "../../server/agents/presence";
 import type { PageClaim, SessionLifecycle } from "../../server/agents/schemas";
 import {
@@ -866,8 +866,9 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       });
 
     /**
-     * Post `said`, a turn's last message, as the answer where one message waits for it.
-     * Return what to tell the agent of an update that still has no answer.
+     * Post `said`, a turn's last message, where one thing waits for it: a message with no
+     * answer, or an edit that the agent promised in its answer and left open as a task.
+     * Return what to tell the agent of anything that still waits.
      */
     const settle = (
       pageDir: string,
@@ -878,28 +879,53 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         const owed = withPageTransaction(pageDir, {}, (tx) =>
           presence.readWork(pageDir, tx.events),
         ).pipe(
-          Effect.map(({ work }) =>
-            work.answers.filter((item) => item.delivery_session === sessionId),
-          ),
+          Effect.map(({ work }) => ({
+            answers: work.answers.filter((item) => item.delivery_session === sessionId),
+            tasks: work.durable.log.openOwnTasks.filter(
+              ({ session, state, thread: on }) =>
+                session === sessionId && state === "waiting" && on !== null,
+            ),
+          })),
         );
         const told: Array<string> = [];
-        const [ref, ...others] = (yield* owed).flatMap(({ answer }) =>
-          answer.kind === "reply" && answer.ref !== undefined ? [answer.ref] : [],
-        );
+        const identity = { agent: WEBSITE_AGENT, session: sessionId };
+        const { answers, tasks } = yield* owed;
+        const [place, ...others] = [
+          ...answers.flatMap(({ answer }) =>
+            answer.kind === "reply" ? [{ address: answer, task: undefined }] : [],
+          ),
+          ...tasks.map(({ id, thread: on }) => ({
+            address: { parent: on ?? undefined },
+            task: id,
+          })),
+        ];
         if (said !== undefined && others.length > 0) {
           told.push(
             "Your last message is in no thread, since nothing says which of them it " +
               "answers. Say in each what it said there.",
           );
-        } else if (said !== undefined && ref !== undefined) {
-          yield* placed((place) =>
-            thread.postAnswer(ref, {
+        } else if (said !== undefined && place !== undefined) {
+          yield* placed((moved) =>
+            thread.postReply(pageDir, place.address, {
               text: said,
               done: true,
-              ...place,
-              identity: { agent: WEBSITE_AGENT, session: sessionId },
+              ...moved,
+              identity,
             }),
           ).pipe(
+            Effect.andThen(
+              place.task === undefined
+                ? Effect.void
+                : withPageTransaction(pageDir, {}, (tx) =>
+                    tx.appendAdmitted({
+                      kind: "task_status",
+                      author: "agent",
+                      ...identity,
+                      item: place.task,
+                      state: "done",
+                    }),
+                  ),
+            ),
             Effect.catch((error) =>
               Effect.sync(() =>
                 told.push(
@@ -911,8 +937,13 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           );
         }
         const left = yield* owed;
-        if (left.length === 0) return null;
-        return [`${formatUnanswered(left, pageDir)}.`, ...told].join(" ");
+        if (left.answers.length > 0) {
+          told.unshift(`${formatUnanswered(left.answers, pageDir)}.`);
+        }
+        if (left.tasks.length > 0) {
+          told.unshift(`${formatOwnTaskChoices(left.tasks, pageDir)}.`);
+        }
+        return left.answers.length + left.tasks.length === 0 ? null : told.join(" ");
       }).pipe(
         withDeps,
         Effect.orElseSucceed(() => null),

@@ -489,13 +489,24 @@ describe("worker/server/agent", () => {
 
           yield* Effect.gen(function* () {
             yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
-            // What each turn ends on, and what it was started with.
-            const ends: Array<{ readonly text?: string; readonly phase?: string }> = [];
+            // What each turn does first and ends on, and what it was started with.
+            const ends: Array<{
+              readonly text?: string;
+              readonly phase?: string;
+              readonly first?: Effect.Effect<
+                void,
+                never,
+                FileSystem.FileSystem | Path.Path
+              >;
+            }> = [];
             const told: Array<string> = [];
+            const run = Effect.runPromiseWith(
+              yield* Effect.context<FileSystem.FileSystem | Path.Path>(),
+            );
             let started = 0;
             const mockServer = yield* startMockUnixAppServer(
               pathService.join(root, "app-server.sock"),
-              (msg, sock) => {
+              async (msg, sock) => {
                 const id = msg["id"];
                 const params = (msg["params"] ?? {}) as Readonly<
                   Record<string, unknown>
@@ -519,8 +530,9 @@ describe("worker/server/agent", () => {
                   const output = params["toolOutput"] as { readonly output: string };
                   told.push(output.output);
                   const turnId = `turn-${(started += 1)}`;
-                  const { text, phase } = ends.shift() ?? {};
+                  const { text, phase, first = Effect.void } = ends.shift() ?? {};
                   sock.send({ id, result: { turn: { id: turnId } } });
+                  await run(first);
                   if (text !== undefined) {
                     sock.send({
                       method: "item/completed",
@@ -597,6 +609,40 @@ describe("worker/server/agent", () => {
             expect(
               yield* turn(["When?"], { text: "On Monday.", phase: "commentary" }),
             ).toEqual({ said: [["On Monday.", 0]], told: [] });
+
+            // An answer that only promises an edit leaves it open as a task, which the turn's
+            // last message ends.
+            const thread = yield* Thread;
+            const promise = Effect.gen(function* () {
+              const { id } = (yield* readEvents(pageDir)).findLast(
+                (e) => e.kind === "comment",
+              )!;
+              yield* thread.postReply(
+                pageDir,
+                { parent: id, responds: id },
+                {
+                  text: "I will cut it.",
+                  task: { title: "Cut it" },
+                  running: "Cutting it",
+                  element: "p1",
+                  identity: { agent: "Agent", session: "thread-last" },
+                },
+              );
+            }).pipe(Effect.orDie);
+            expect(
+              yield* turn(["Cut this."], { first: promise, text: "It is cut." }),
+            ).toEqual({
+              said: [
+                ["I will cut it.", 0],
+                ["It is cut.", null],
+              ],
+              told: [],
+            });
+            const { work } = yield* (yield* Presence).readWork(
+              pageDir,
+              yield* readEvents(pageDir),
+            );
+            expect(work.durable.log.openOwnTasks).toEqual([]);
 
             // What Leaf refuses goes back to the agent with the reason.
             const refused = yield* turn(

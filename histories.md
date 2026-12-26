@@ -48,6 +48,29 @@ Newest first within each part. Each command runs from the root of this branch;
   over it" (#11777), which began refusing late answers. Its parent holds 3 of 3.
 - **In an ordinary week**: rarely.
 
+### 4. Taking back a reply and then its comment sometimes loses the reply's words (#11940)
+
+- **The person**: sends a comment, sends a reply under it, and presses `Ctrl+Z` twice
+  within about a second, on a slow network or a busy machine.
+- **What they lose**: the reply's words. The comment's box holds only the comment's
+  words, and after a reload the reply is in no draft, no box and no notice.
+- **Known, with more here**: #11940 asks whether the test or the runtime is at fault.
+  It is the runtime: the words were gone from the server's drafts two seconds after a
+  reload, with the reply's undo in the log.
+- **Steps**: comment, reply, `Ctrl+Z`, `Ctrl+Z`, reload, with 50 to 400 ms on each
+  request.
+- **How often**: 3 losses in well over 1,000 tries, all in Chromium at phone width and on
+  a loaded machine, so no short command plays it. Seed 110090051 lost it in one of four
+  plays.
+- **Where**: not pinned. In the one loss whose requests were recorded, the comment's
+  draft was saved without the reply's words, and the reply's own draft was never saved
+  again after its undo. So look at `withdraw` in `browser/runtime/records/undo.ts` and at
+  `giveBackWords` in `browser/runtime/records/draft-delivery.ts`. The words have followed
+  the comment since d68ce42c67 (#11927), which is the likeliest commit, but wasn't
+  bisected. Delaying any one request by a second, before or after the server took it,
+  never lost them.
+- **In an ordinary week**: rarely.
+
 ## Older than the last day, not in an open issue
 
 ### 3. A comment's words are gone for good when it is taken back while its picture uploads
@@ -78,3 +101,44 @@ Newest first within each part. Each command runs from the root of this branch;
 - **`c` does nothing beside an open page search.** With the search left open and the focus
   out of it, selecting words with the mouse shows the comment box, and `c` doesn't go to
   it (`browser/runtime/dom/keyboard/key-reading.ts`). Also so on 9537fda3a7.
+- **The page moves 16 px as a version arrives, in Safari's engine.** A wide window, with
+  words typed in a question's field, and a version that adds a paragraph and changes a
+  list. What stands below moves down by a line's gap. 3 of 3 in WebKit, never in Chromium
+  or Firefox, and also so on 9537fda3a7. Play it with
+  `python dev/history_fuzz/reader.py --replay dev/history_fuzz/cases/fail-1101110006.json`.
+
+## What ran
+
+982 new histories of 6,541 steps, on eleven commits of `main` from 6867695ba to 761ade26c0,
+besides the 127 saved ones. 882 played a person in a browser: 457 in Chromium, 228 in
+Firefox and 197 in WebKit, 299 of them in a 390 px window with touch. The other 100 were
+`driver.py`'s. Some near the end ran on an overloaded machine, and their stops (a server
+that didn't start, a page that didn't open in 30 s) aren't counted as faults.
+
+How often each kind of step really ran:
+
+| Step | Times |
+| --- | ---: |
+| Undo pressed | 3,601 |
+| Rounds of quick undo | 1,040 |
+| Words begun in a box before an undo | 327 |
+| Undo after a reload, or from a new tab | 211 |
+| An undo lost with its tab | 101 |
+| Presses as a version arrived | 510 |
+| Two devices answering, one offline | 335 |
+| Leaving with something unanswered | 477 |
+| Search, Back and moving between threads | 346 |
+| Playground fields changed | 2,756 |
+| Playground forms sent | 1,015 |
+| Comments | 2,748 |
+| Replies | 2,473 |
+| Edits of a message | 638 |
+| Picks | 1,197 |
+| Answers in the person's words | 1,574 |
+| Done | 483 |
+| Resolve | 332 |
+| Letter edits | 801 |
+| Table rows and their Done | 522 |
+| Board moves | 138 |
+| Replies as the agent answers | 174 |
+| Resume writing, then send again | 71 |

@@ -20,14 +20,9 @@ import {
 } from "./activation";
 import type { AgentVoice } from "./admission";
 import type { EventRecord } from "./events";
-import type { EventRefusedError } from "./findings";
 import { attributeMarks, foldedValue, markupValue, pageReading } from "./projection";
 import { type SourceCheck, checkSource, checkedText } from "./source-checks";
-import {
-  type DuplicateEventIdError,
-  type PageTransactionHandle,
-  withPageTransaction,
-} from "./transaction";
+import { type PageTransactionHandle, withPageTransaction } from "./transaction";
 
 const pruneEmptyDirs = Effect.fnUntraced(function* (
   dir: string,
@@ -130,10 +125,7 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
   voice?: AgentVoice,
 ): Effect.fn.Return<
   EventRecord,
-  | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
-  | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   if (checked.errors.length > 0) {
@@ -189,12 +181,7 @@ export const cmdStamp = Effect.fn("stamping.cmdStamp")(function* (
   options?: StampOptions,
 ): Effect.fn.Return<
   EventRecord,
-  | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
-  | LockTimeoutError
-  | FileLockError
-  | PlatformError.PlatformError,
+  RefusedError | LockTimeoutError | FileLockError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > {
   const pathService = yield* Path.Path;

@@ -93,17 +93,15 @@ import { collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import type { DeliveryWriteError } from "./delivery";
 import {
   type ForkInstruction,
-  WordsSchema,
+  Words,
   completeInstruction,
   guidance,
   lightFork,
   readAnswer,
-  readAnswerSchema,
   referenceParagraph,
   runFacts,
   spawnFork,
@@ -115,7 +113,7 @@ import {
   passagesLines,
 } from "./page-ops";
 import {
-  REPAIRED_SCHEMA,
+  RepairAnswer,
   type RepairFindingItem,
   type WordChange,
   activatedLine,
@@ -192,8 +190,8 @@ export interface PageFacts {
 
 const CheckAskItemSchema = Schema.Struct({
   page: Schema.NonEmptyString,
-  title: WordsSchema,
-  text: WordsSchema,
+  title: Words,
+  text: Words,
   passage: Schema.String,
   again: Schema.String,
   quote: Schema.String,
@@ -209,12 +207,12 @@ const CheckAskItemSchema = Schema.Struct({
 const CheckFindingItemSchema = Schema.Struct({
   kind: Schema.Literals(["stale", "settled", "unshown", "overtaken"]),
   page: Schema.NonEmptyString,
-  summary: WordsSchema,
+  summary: Words,
   quote: Schema.String,
   edit: Schema.optional(
     Schema.NullOr(
       Schema.Struct({
-        words: WordsSchema,
+        words: Words,
         replacement: Schema.String,
       }),
     ),
@@ -268,7 +266,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
 
   const questionWords = (q: QuestionRecord): string => {
     const said = q.source.kind === "message" ? edited.get(q.message!) : undefined;
-    return collapse(said || (q.prompt.text ?? "")).slice(0, 300);
+    return [...collapse(said || (q.prompt.text ?? ""))].slice(0, 300).join("");
   };
 
   const describeQuestion = (q: QuestionRecord): string => {
@@ -703,6 +701,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   const fileLock = yield* FileLock;
   const home = yield* StateHome;
   const claims = yield* Claims;
+  const sessions = yield* Sessions;
   const threadService = yield* Thread;
 
   const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
@@ -886,7 +885,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
     if (skippedMissing) continue;
 
     if (lines.length > 0) {
-      yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);
+      yield* sessions.queueLines(sessionId, lines).pipe(Effect.ignore);
       told.push(...lines);
     }
     yield* noteCheck(pageDir, sessionId, asked, {
@@ -952,7 +951,7 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
     return { wrote: [], changed: [], told: [] };
   }
 
-  const answer: CheckAnswer = yield* readAnswerSchema(text, CheckAnswerSchema).pipe(
+  const answer: CheckAnswer = yield* readAnswer(text, CheckAnswerSchema).pipe(
     Effect.tapError((error) =>
       noteAll({ ...run, refused: error.reason, answer: text }),
     ),
@@ -1165,6 +1164,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
   DeliveryWriteError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Sessions
 > {
+  const sessions = yield* Sessions;
   const held = Predicate.isObject(payload["basis"])
     ? (payload["basis"] as Readonly<Record<string, unknown>>)
     : {};
@@ -1199,7 +1199,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
       `Leaf's turn-end check started a fork to repair ${pageDir}/index.html at ` +
       `revision ${startRevision} and couldn't read what came of it ` +
       `(${String(payload["failed"] ?? "")}). The page may hold edits Leaf hasn't activated${compare}`;
-    yield* queueAgentLines(sessionId, [line]).pipe(Effect.ignore);
+    yield* sessions.queueLines(sessionId, [line]).pipe(Effect.ignore);
     return { changed: [], told: [line], log: `the page repair: ${failed}` };
   }
 
@@ -1211,8 +1211,8 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
     why = stopped;
     left = `\n${stopped} Check what it left undone.`;
   } else {
-    const parsedUndone = yield* readAnswer(answer, REPAIRED_SCHEMA).pipe(
-      Effect.map((obj) => (typeof obj["undone"] === "string" ? obj["undone"] : null)),
+    const parsedUndone = yield* readAnswer(answer, RepairAnswer).pipe(
+      Effect.map(({ undone }) => undone),
       Effect.orElseSucceed(() => answer),
     );
     const account = parsedUndone || "it said nothing was left undone";
@@ -1264,7 +1264,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
     .pipe(Effect.catchIf(isAbsentError, () => Effect.void));
 
   if (lines.length > 0) {
-    yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);
+    yield* sessions.queueLines(sessionId, lines).pipe(Effect.ignore);
   }
 
   const ended =

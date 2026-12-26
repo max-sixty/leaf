@@ -17,6 +17,7 @@
  * viewport too, which moves nothing: what stands on the keyboard is zoomed with the page. */
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import { coarsePointer } from "../base/pointer.js";
 import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
@@ -47,6 +48,14 @@ const fieldAtom = Atom.make((get) => {
   const at = focused(get);
   return isHTML(at) && typesText(at) && !at.matches(TEXT_FIELD) ? at : null;
 });
+
+type KeyboardRoom = { readonly start: number; readonly height: number };
+const above = createStateAtom<KeyboardRoom | null>(null, {
+  equals: (a, b) => a?.start === b?.start && a?.height === b?.height,
+});
+/** What a standing keyboard leaves of the window: how far down it starts, which is as far
+ *  as Safari has panned the window up, and its height. */
+export const aboveKeyboardAtom = above.atom;
 
 export const onScreenKeyboardLayer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -94,6 +103,7 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       setAboveKeyboard(stands ? height : Infinity, up && !stands);
       state("--lf-keyboard", stands ? Math.round(height + panned) : null);
       state("--lf-keyboard-height", stands ? Math.round(height) : null);
+      above.set(stands ? { start: panned, height } : null);
     };
     yield* registered(() => {
       visualViewport.addEventListener("resize", follow);

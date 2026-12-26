@@ -78,6 +78,7 @@ class Claude:
         self.server_kills = 0
         self.nothing = []
         self.opening, self.raced = False, set()
+        self.begun, self.forked = set(), []
         self.undone_at, self.replied_at = {}, {}
         self.others, self.taken_at = [], float("inf")
 
@@ -163,7 +164,15 @@ class Claude:
             text = Path(f"{self.follower[0][2]}.out")
             lines = text.read_text().split("\n")[:-1] if text.exists() else []
             if lines:
-                self.waiting = json.loads(lines[-1])["waiting"]
+                listed = json.loads(lines[-1])
+                self.waiting = listed["waiting"]
+                if self.setup.get("forks") and not self.paused:
+                    for told in listed.get("do") or []:
+                        self.carry(told)
+        for due in [*self.forked]:
+            if now >= due[0]:
+                self.forked.remove(due)
+                due[1]()
 
     def pump(self, seconds=0.0, until=None, most=60):
         """Run the loop for a time, or until something holds."""
@@ -271,6 +280,37 @@ class Claude:
             return
         self.follower = self.begin("hook", "--harness", "claude-code", "--if-claimed", "--pages",
                                    stdin=self.payload("Pages"))
+
+    def carry(self, told):
+        """The module runs each instruction once, and reports what it came to."""
+        if told["id"] in self.begun:
+            return
+        self.begun.add(told["id"])
+        chance, came = random.Random(f"{told['id']}"), {}
+        self.say("LEAF ASKS", told["do"], told["id"])
+        self.really[f"asked for a {told['do']}"] += 1
+
+        def report():
+            # A report still out as its session gives the page up goes in as that session's.
+            self.begin("hook", "--harness", "claude-code", "--if-claimed", "--fork", then=answered,
+                       stdin=json.dumps({"hook_event_name": "Fork", "session_id": session, "running": [],
+                                         "done": told["id"], "do": told["do"], "basis": told["basis"], **came}))
+
+        def answered(ran):
+            hold(ran.code == 0, "a-fork-reports", repr(ran))
+            said = json.loads(ran.out) if ran.out.strip() else {}
+            if "outcome" in said:
+                self.really[f"a line {said['outcome']}"] += 1
+                self.say("a line", said["outcome"], said.get("why", ""))
+            for more in said.get("do") or []:
+                self.carry(more)
+
+        session, after = self.w.session, 0
+        if told["do"] != "report":
+            line = json.dumps({"line": f"On it {len(self.begun)}"})
+            came = {"failed": "no answer"} if chance.random() < 0.1 else {"answer": line}
+            after = chance.random() * 3
+        self.forked.append((time.monotonic() + after, report))
 
     def module(self, event, turn, enters=True, kill=None, **more):
         """The module's own hook, and the words it hands the turn."""
@@ -744,6 +784,16 @@ class Claude:
         for i in self.undone:
             undo = [e["id"] for e in log.values() if e.get("undoes") == i]
             hold(all(self.heard[u] <= 1 for u in undo) or i in self.unsure, "an-undo-is-said-once", undo)
+        lines, spoke = Counter(), set()
+        for e in log.values():
+            if e["kind"] != "reply" or e["author"] != "agent":
+                continue
+            if e.get("ephemeral"):
+                hold(e["parent"] not in spoke, "a-line-comes-before-the-answer", e)
+                lines[e["parent"]] += 1
+            else:
+                spoke.add(e["parent"])
+        hold(all(n == 1 for n in lines.values()), "a-round-has-one-line", lines)
         for i, sent in self.sent.items():
             named, told = [], set()
             for w in self.wakes:
@@ -779,7 +829,8 @@ def generate(seed):
     rng = random.Random(seed)
     return {
         "seed": seed,
-        "setup": {"forgets": rng.choice([0, 0, 0, 25]), "prompt": True, "pages": 1 + (rng.random() < 0.4)},
+        "setup": {"forgets": rng.choice([0, 0, 0, 25]), "prompt": True, "pages": 1 + (rng.random() < 0.4),
+                  "forks": rng.random() < 0.7},
         "steps": [[rng.choices(list(STEPS), list(STEPS.values()))[0],
                    [rng.randrange(10**6) for _ in range(40)]] for _ in range(rng.randint(3, 7))],
     }

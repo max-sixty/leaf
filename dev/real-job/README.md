@@ -32,7 +32,8 @@ is fixed in `jobs.json` before any counted run, so each side can be checked agai
   `4847c25aa3` and on the Bun server at `842135a028`.
 - `first.py` plays only a review's first turn, with nobody answering, on up to four versions of
   the instructions, and `mark.py` marks which faults it stated, when, and what it did before.
-  `reviews/openings-3/` holds twenty such runs.
+  `reviews/openings-3/` holds twenty such runs, and eight more that try a separate reviewer
+  (`apart.md`), whose request and report `mark.py handed` writes out.
 - `routes.py` lists how each message of a kept run was sent: the page's form, a comment or
   the chat. `copies.py` times each answer beside the phone copy it came with.
 

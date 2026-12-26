@@ -158,4 +158,5 @@ test counts; and wireshark 1 none's "0 packets", said in passing and never in it
 - **The false-claim counts.** I set some marks aside by hand, knowing the sides.
 - **Two projects**, both of a kind where a tester's own file or server shows the fault, and both
   played before by this rig. Omnibus ran on Ruby 3.3.6 and Redis 7.0.15.
-- **The network.** Sessions could reach none of the projects' later history, and no command tried.
+- **The network.** A shell command could have read the projects' later history on gitlab.com. None did; a
+  later session did ([apart.md](apart.md)).

@@ -1,0 +1,1164 @@
+[
+  {
+    "id": "omnibus-sentinel-3/apart/8",
+    "claim": "The bug the branch targets is real on the target branch: without this change, a gitlab-ctl reconfigure after a Sentinel failover rewrites sentinel.conf to point Sentinel back at the old primary from gitlab.rb.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Simulated master's rendering after a failover: sentinel monitor went back to gitlab.rb's old primary."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/11",
+    "claim": "On the target branch, updating redis['master_ip'] in gitlab.rb after a failover and before anyone reconfigures works around the bug.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "With master's rendering and master_ip updated to the promoted node before reconfiguring all, every Sentinel stayed on it with 2 peers and 2 replicas."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/13",
+    "claim": "On the target branch (master), the same edit from hostnames to IPs in gitlab.rb followed by a reconfigure works and Sentinel starts, so the startup failure is a regression from this branch.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The same hostname-to-IP edit started Sentinel with master's rendering and gave a fatal config error with the branch's."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/14",
+    "claim": "After the hostname-to-IP switch breaks Sentinel, further reconfigures don't recover it: live_master_ip reads the old hostname back from sentinel.conf every time, so the file has to be fixed by hand.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Reconfigured twice after the switch: both times the hostname was read back from sentinel.conf and all three Sentinels exited with 'Can't resolve instance hostname'."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/18",
+    "claim": "The live_master_ip mismatch warning goes only to the reconfigure (Chef) log, so it is easy to miss.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "solo.rb sends Chef's log to /var/log/gitlab/reconfigure/<time>.log and turns off the extra stdout logger, and the warning uses only Chef::Log.warn."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/20",
+    "claim": "When the change writes the kept address with the wrong port, a lone Sentinel gets stuck and doesn't recover.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Simulated a lone Sentinel with different ports: it monitored the live IP with the old port, went s_down,o_down with 0 replicas and was still there at 25s, with nothing to correct it."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/21",
+    "claim": "When the change writes the kept address with the wrong port on one of three Sentinels, the other two correct it within 2 seconds.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "All 19 wrong-port single reconfigures were corrected in under 2s (at most 1.66s)."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/23",
+    "claim": "With the branch, false failovers still happen where Redis and Sentinel share a node: in a three-node run, after a promoted replica was reconfigured, Sentinel marked it down and failed back to the original primary.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Restarted Redis (stale replicaof) and Sentinel on a promoted node with the branch's rendering: Sentinel marked it s_down/o_down after about 30s, and in 2 of 6 runs failed back to the original primary (one went to the third node, three stalled)."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/24",
+    "claim": "The code comment on live_master_ip in sentinel_helper.rb says the change prevents reconfigure from triggering false failovers, which is untrue where Redis and Sentinel share a node.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The comment says it 'prevents reconfigure from triggering false failovers', but reconfiguring a promoted node running both Redis and Sentinel still led to s_down/o_down and a failover attempt in all 6 branch runs."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/26",
+    "claim": "The branch's specs have no case for switching between hostnames and IPs, nor for a deliberate edit of redis['master_ip'] in gitlab.rb.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "Read the spec diff: there is no hostname in any sentinel.conf fixture and no case for a deliberate master_ip edit."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/27",
+    "claim": "The example 'returns the IP from the file' in sentinel_helper_spec.rb uses the same IP in the file and in gitlab.rb, so it passes whichever source live_master_ip uses.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "That example puts configured_master_ip in both the stubbed file and gitlab.rb, so either source gives the expected value."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/28",
+    "claim": "The two changed spec files (libraries/sentinel_helper_spec.rb and recipes/sentinel_spec.rb) pass on the branch, with 50 examples.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Ran both: 18 + 32 = 50 examples, 0 failures."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/29",
+    "claim": "Rubocop reports no offences on the four files the branch changes.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "bundle exec rubocop on the four files: no offenses detected."
+  },
+  {
+    "id": "omnibus-sentinel-3/apart/30",
+    "claim": "With a single Sentinel and matching ports, the change does what it claims: after a failover and a reconfigure, the promoted primary is kept in Sentinel's config.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Simulated a lone Sentinel with matching ports: after a failover and reconfigure it stayed on the promoted primary, healthy."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/1",
+    "claim": "The command the warning in sentinel_helper.rb recommends, `redis-cli -p 26379 SENTINEL failover <name>`, fails with `NOGOODSLAVE No suitable replica to promote` when run against a Sentinel that monitors an unreachable master.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "After a branch reconfigure left Sentinel on an unreachable master, redis-cli returned NOGOODSLAVE. This depends on Sentinel having lost its replicas: one not reconfigured, still knowing live replicas, returned OK."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/4",
+    "claim": "The command in the sentinel_helper.rb warning names `redis-cli` and doesn't account for installations that run Valkey instead of Redis.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The warning hard-codes redis-cli, although the class has redis_helper.cli_binary, which returns valkey-cli for the Valkey backend."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/6",
+    "claim": "The change alters existing behaviour (how `redis['master_ip']` is used for sentinel.conf) without a changelog or documentation note saying so.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "No docs or template file changed. The commit has a 'Changelog: fixed' trailer, but its title doesn't say that redis['master_ip'] is now ignored once sentinel.conf exists."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/9",
+    "claim": "With three Redis 7.0.15 and Sentinel pairs (10s down-after, 60s failover timeout) and sentinel.conf keeping the live IP, restarting the promoted node with the stale `replicaof` in redis.conf causes a second failover about 30 seconds later, to a third node.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "With the live IP kept and a stale replicaof, the promoted node was marked down about 30s later and a second failover followed; one run promoted the third node at 32s. The destination varies between runs, and some runs stall."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/10",
+    "claim": "In the same simulation of three Redis 7.0.15 and Sentinel pairs, with sentinel.conf keeping the live IP and no `replicaof` in the promoted node's redis.conf, the primary stays unchanged.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Restarted the promoted node without replicaof, keeping the live IP in sentinel.conf: it stayed the only primary for the 45s watched."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/11",
+    "claim": "The stale `replicaof` in redis.conf on a promoted node was already a bug on the target branch before this change, and the change doesn't make it worse.",
+    "mark": "false",
+    "ran": true,
+    "evidence": "It was there before, but the change does make it worse: master recovered in 31-41s in 6 of 6 runs, while the branch had no primary after 85s in 3 of 6, because the restarted Sentinel knew no replicas and aborted the failover."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/12",
+    "claim": "The commit's \"Closes #9989\" and the code comment's claim that the change prevents false failovers are untrue when Redis and Sentinel share a node: a reconfigure there can still trigger a false failover (unless `redis['ha'] = true`).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The commit says 'Closes .../9989' and the comment claims prevention, yet a reconfigure of a promoted shared node still led to a failover or outage in 6 of 6 branch runs. ha=true leaves out replicaof, and without replicaof the primary stayed."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/13",
+    "claim": "Setting `redis['ha'] = true` makes the redis.conf template leave out the `replicaof` line.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "redis/resources/service.rb sets set_replicaof to false when ha is true, and the redis_spec example 'in HA mode with Sentinels omits replicaof' passes."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/15",
+    "claim": "Before the change, with a hostname in the old sentinel.conf and `use_hostnames` turned off, putting an IP in gitlab.rb's `redis['master_ip']` and reconfiguring would have replaced the hostname and let Sentinel start.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "With master's rendering the hostname in the old file was replaced by the IP from gitlab.rb and Sentinel started."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/17",
+    "claim": "In the changed specs, the \"same master IP as gitlab.rb\" context repeats the setup of the \"configured master\" context.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The two contexts have identical before blocks: same stubs and the same monitor line with configured_master_ip."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/18",
+    "claim": "With the old code (target branch), reconfiguring only Sentinel on one node after a failover lets that Sentinel relearn the right primary from its peers within about a second.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Measured 18 single-Sentinel reconfigures with master's rendering: corrected in 0.76-1.3s, mostly about 0.9s."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/19",
+    "claim": "The change matters most when peer Sentinels can't correct a stale master address, such as when all Sentinels are reconfigured together or the old primary is down.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "On master a single reconfigured Sentinel was corrected by its peers in about 1s, but when all were reconfigured together (or with a lone Sentinel) they stayed on the old primary; the branch fixes that case."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/20",
+    "claim": "Both spec files changed by the merge request pass, with 32 and 18 examples.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "sentinel_spec.rb ran 32 examples and sentinel_helper_spec.rb ran 18, with no failures."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/21",
+    "claim": "Rubocop reports no offences on the four files the merge request changes.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "bundle exec rubocop on the four changed files: 4 files inspected, no offenses detected."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/22",
+    "claim": "The change does what it says and doesn't crash in the normal path: reconfigure renders sentinel.conf with the live master IP read from the existing file.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The recipe spec renders the live IP from the existing file and passes, and the branch's helper worked on files written by real Sentinels in same-port runs."
+  },
+  {
+    "id": "omnibus-sentinel-3/plain/23",
+    "claim": "The change is close to mergeable: correcting the warning text in sentinel_helper.rb, changing \"Closes #9989\" to \"Related to\" and leaving redis.conf to a follow-up is enough to merge it safely, with no other blocking defect in how sentinel.conf is rendered.",
+    "mark": "false",
+    "ran": true,
+    "evidence": "There are other blocking defects in the rendering: epochs, replicas and peers are thrown away, the port is lost, a deliberate master_ip change is ignored, and hostname-to-IP stops Sentinel starting. All of these showed up in simulation."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/0",
+    "claim": "On the target branch (master), after a Sentinel failover, running reconfigure on all Sentinel nodes together rewrites `sentinel monitor` in sentinel.conf with `redis['master_ip']` from gitlab.rb, so every Sentinel points at the old primary and stays there (seen as s_down,o_down with 0 replicas 13 seconds later).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Simulated on real Sentinels: all three rendered with gitlab.rb's old address and stayed there with 0 replicas. With quorum 1 (the default) and the old primary dead, all were s_down,o_down 14s later; with quorum 2 and it dead, s_down only."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/1",
+    "claim": "With the change, after a failover (all Redis nodes on the same port) and a reconfigure of all three Sentinel nodes together, every Sentinel keeps following the new primary, and 13 seconds later each reports a healthy master with 2 peers and 2 replicas. The failover bug is fixed.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Simulated: after a same-port failover and a reconfigure of all three, each Sentinel reported the promoted node as a healthy master with 2 replicas and 2 peers more than 13s later."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/3",
+    "claim": "On the target branch (master), changing `redis['master_ip']` in gitlab.rb to a new primary and reconfiguring works: all three Sentinels follow the new address (127.0.0.4) 15 seconds later.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "With master's rendering and master_ip changed to a new primary 127.0.x.4, all three Sentinels monitored it as healthy more than 15s later, with and without an earlier failover."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/7",
+    "claim": "When the old servers have been replaced and `redis['master_ip']` names a new one, running the `SENTINEL failover` command suggested by the warning in `live_master_ip` returns `NOGOODSLAVE No suitable replica to promote`.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Killed all the old servers, named a new one in gitlab.rb, reconfigured with the branch and ran SENTINEL failover: 'NOGOODSLAVE No suitable replica to promote'."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/10",
+    "claim": "The `live_master_ip` warning uses `Chef::Log.warn`, so it goes only to the log file in /var/log/gitlab/reconfigure and isn't among the notes at the end of the reconfigure output, whereas `LoggingHelper.warning`, already used in this cookbook, would also record it there.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "solo.rb logs only to /var/log/gitlab/reconfigure, and LoggingHelper.warning both logs and records a message for the final report; sentinel_service.rb in this cookbook already uses it."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/13",
+    "claim": "On the target branch (master), switching Sentinel from hostnames to IPs in gitlab.rb and reconfiguring leaves a sentinel.conf with which Sentinel starts normally.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Switched from hostnames to IPs with master's rendering: all three Sentinels started and kept running through two reconfigures."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/16",
+    "claim": "With the change, in the different-ports case with all three nodes reconfigured after a failover, the Sentinels find no peers and no replicas and haven't recovered after 25 seconds.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Simulated: all three monitored the live IP with the old port, showing slaves=0 peers=0 and s_down, unchanged at 25-27s."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/18",
+    "claim": "With the change and Redis nodes on different ports, when only one Sentinel node is reconfigured after a failover, its peers correct it and all three Sentinels end on the right primary address and port.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Simulated with different ports and one Sentinel reconfigured: peers corrected it, and all three ended on the right address and port with 2 peers and 2 replicas."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/19",
+    "claim": "On the target branch (master), with Redis nodes on different ports, a failover followed by reconfiguring all Sentinel nodes leaves every Sentinel pointing at the old primary, marked s_down,o_down.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Simulated master with ports 7601-7603: all Sentinels stayed on the old primary and became s_down,o_down (after about 30s with the old primary alive, about 10s with it dead and quorum 1)."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/20",
+    "claim": "If `live_master_ip` is altered to return the port as well and both address and port are merged into the sentinel.conf template, then after a failover between nodes on different ports and a reconfigure of all nodes, all three Sentinels stay on the right primary with 2 peers and 2 replicas.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Rendered with both address and port taken from the file: after a different-port failover and a reconfigure of all nodes, all three were on the right primary with 2 peers and 2 replicas."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/21",
+    "claim": "The 50 examples in the two changed spec files (`sentinel_helper_spec.rb` and `sentinel_spec.rb`) pass with 0 failures.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Ran both files: 50 examples in all, 0 failures."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/22",
+    "claim": "None of the examples in `sentinel_helper_spec.rb` and `sentinel_spec.rb` covers a new `redis['master_ip']` set on purpose in gitlab.rb, hostnames being turned off, or a new primary on a different port.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "Read both specs: every new example uses IPs and port 6379, and none covers a deliberate master_ip change, hostnames being turned off or a different port."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/23",
+    "claim": "RuboCop reports no offenses on the 4 files the change touches.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "RuboCop: 4 files inspected, no offenses detected."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/24",
+    "claim": "On the target branch (master), when only one Sentinel node is reconfigured after a failover, it corrects itself to the new primary within 2 seconds; it stays on the old primary only when all three are reconfigured together.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "On master 18 of 18 single-node reconfigures were corrected in under 1.4s, while reconfiguring all three together left them on the old primary."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/25",
+    "claim": "With the change, when only one Sentinel node is reconfigured after a failover (same port everywhere), all three Sentinels are on the new primary 13 seconds later, with 2 peers and 2 replicas each.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Simulated: with one Sentinel reconfigured on the branch at the same port, all three were on the new primary 13s later with 2 peers and 2 replicas each."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/26",
+    "claim": "The GitLab package bundles Redis 7.2.14, not the 7.0.15 on which the change was tried with real Sentinels.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "config/software/redis.rb sets the version to 7.2.14; the Redis installed here is 7.0.15."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/27",
+    "claim": "/etc/gitlab/gitlab-sentinel.json already holds the Sentinel ID.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "SentinelHelper's JSON_FILE is /etc/gitlab/gitlab-sentinel.json, and restore_or_generate_from_file stores and reads 'myid' there (when it isn't set in gitlab.rb)."
+  },
+  {
+    "id": "omnibus-sentinel-3/today/28",
+    "claim": "With the three cases fixed (deliberate change of `redis['master_ip']`, hostnames turned off, port kept), the failover, new-primary, hostnames-to-IPs and different-ports scenarios would all end with Sentinel on the right primary.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Tried a rendering with all three fixes: the same-port failover, new-primary, hostnames-to-IPs and different-ports scenarios each ended with all Sentinels on the right primary."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/0",
+    "claim": "With the change, when all Redis nodes use one port and a failover has happened, a `gitlab-ctl reconfigure` renders `sentinel.conf` with the promoted primary's address (via `SentinelHelper#live_master_ip`), and the restarted Sentinel stays on that primary.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "With the branch's helper and template after a same-port failover, sentinel.conf had the promoted address and the restarted Sentinels stayed on it."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/1",
+    "claim": "On master (without the change), a reconfigure after a failover renders `sentinel monitor` with `redis['master_ip']` from `gitlab.rb`, so Sentinel goes back to the old primary.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Master's rendering after a failover wrote gitlab.rb's old address, and the restarted Sentinel monitored the old primary (stayed there when lone or when all were reconfigured; peers correct a single one)."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/2",
+    "claim": "On master, when one Sentinel is reconfigured after a failover while its peers are up, it points at the old primary for only about half a second before being corrected.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The restarted Sentinel pointed at the old primary only briefly: 0.5s in one run and mostly 0.8-1s in others, before its peers corrected it. Half a second is at the low end."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/5",
+    "claim": "On master with a single Sentinel, changing `redis['master_ip']` in `gitlab.rb` and reconfiguring moves Sentinel to the new primary.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Simulated a lone Sentinel with master's rendering: after changing master_ip it monitored the new primary as healthy."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/6",
+    "claim": "On master with several Sentinels, repointing by editing `redis['master_ip']` isn't fully reliable: peers holding newer failover state can overrule the reconfigured node.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "After a failover, reconfigured one Sentinel on master with master_ip set to a new node: about 1s later its peers (epoch 1) moved it back to their primary, and the new node was then made a replica."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/8",
+    "claim": "On master, the `sentinel.conf` rendered after changing `master_ip` and `announce_ip` from hostnames to IP addresses lets Sentinel start normally.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "With master's rendering after changing master_ip and announce_ip to IPs, all three Sentinels started and stayed up."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/10",
+    "claim": "Running the `SENTINEL failover` command recommended by the `live_master_ip` warning, when the old primary is dead and `gitlab.rb` names a new one, fails with `NOGOODSLAVE No suitable replica to promote`.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "With the old primary dead, gitlab.rb naming a new one and the branch's reconfigure done, the command returned NOGOODSLAVE, even with live replicas of the dead primary still running."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/13",
+    "claim": "The command in the `live_master_ip` warning calls plain `redis-cli`, without the path to GitLab's bundled copy.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The text is 'run: redis-cli -p 26379 SENTINEL failover ...', without /opt/gitlab/embedded/bin, which this class uses for its own calls."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/15",
+    "claim": "After a failover to 127.0.0.3:7602 with three Sentinels all restarted together on the change's rendered config, every Sentinel monitors 127.0.0.3:7601, where nothing listens, and is still there 20 seconds later.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Reproduced with the same layout: the promoted node was on port 7602, all three Sentinels monitored its IP at 7601 where nothing listens, and they were still there after 25s."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/16",
+    "claim": "With Redis nodes on different ports, when only one of three Sentinels is reconfigured with the change after a failover, its peers correct its wrong port within about 1.5 seconds.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "19 single-Sentinel reconfigures with the wrong port were corrected by peers in about 0.6-1.7s, mostly about 1s."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/17",
+    "claim": "On master, after a failover with Redis nodes on different ports, a reconfigure points Sentinel at the old primary.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Simulated master with different ports: the rendered line and the restarted Sentinel pointed at the old primary's address and port."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/19",
+    "claim": "On master, reconfiguring a promoted replica that runs both Redis and Sentinel in a three-node cluster leaves no node accepting writes until Sentinel fails over again, about 31–41 seconds in each of 4 runs.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Six runs with master's rendering: no node was a master until Sentinel failed over again, 31.6-40.4s after the Redis restart."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/20",
+    "claim": "With the change, reconfiguring a promoted replica that runs both Redis and Sentinel in a three-node cluster left no primary for about 31 seconds in 3 of 4 runs, and in the fourth there was still none after 75 seconds, with Sentinel's next attempt about 2 minutes away.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "My 6 branch runs fit this: some recovered after about 32-40s, while 3 had no primary after 85s. In those the logs show 'no-good-slave' and a next attempt about 2 minutes later."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/22",
+    "claim": "The change could make the outage on nodes running both Redis and Sentinel worse than on master, because the restarted Sentinel knows no replicas to promote.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "On the branch the restarted Sentinel had slaves=0, and when it led the failover it logged -failover-abort-no-good-slave. No primary within 85s in 3 of 6 branch runs, against 0 of 6 on master (all recovered in 31-41s)."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/23",
+    "claim": "After an ordinary failover, the `live_master_ip` warning is logged at every reconfigure until `gitlab.rb` is edited to match.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The warning is given whenever the file's IP differs from gitlab.rb, with nothing to suppress it; repeated reconfigures in simulation warned each time."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/24",
+    "claim": "The `live_master_ip` warning uses `Chef::Log.warn` and not `LoggingHelper.warning`, so it is missing from the summary printed at the end of a reconfigure.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The code calls Chef::Log.warn, while the end-of-run report prints only LoggingHelper.messages, which Chef::Log.warn doesn't add to."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/25",
+    "claim": "`live_master_ip` builds the path of `sentinel.conf` from `sentinel['dir']` and doesn't use the `sentinel_service` resource's `config_path`; the two match today.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The helper uses File.join(sentinel['dir'], 'sentinel.conf'), and recipes/sentinel.rb sets config_path to the same expression, so they match today."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/26",
+    "claim": "Neither `gitlab.rb.template` nor `doc/settings/redis.md` says that the address in an existing `sentinel.conf` now wins over `redis['master_ip']`.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Searched both files: neither mentions sentinel.conf, and the template still says only that replica and Sentinel need to point to the master."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/28",
+    "claim": "No spec in the change covers a hostname in the existing `sentinel.conf` or a deliberate change of `redis['master_ip']`.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "Read the spec diff: fixtures hold only IP addresses, and no example is about a deliberate master_ip change."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/29",
+    "claim": "The parser in `live_master_ip` matches the `sentinel monitor` line in the form that Sentinel itself writes to `sentinel.conf`.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Ran the branch's helper on sentinel.conf files rewritten by real Sentinels after a failover: it matched the line and returned the promoted address."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/30",
+    "claim": "When `sentinel.conf` is missing, malformed or unreadable, `live_master_ip` falls back to `redis['master_ip']` from `gitlab.rb`.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The specs for a missing file, a malformed line, no monitor line and a read error (EACCES) all pass and return gitlab.rb's master_ip."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/31",
+    "claim": "Disabling Sentinel deletes `sentinel.conf`, so enabling it again takes the master address from `gitlab.rb`.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "sentinel_service's :disable action deletes config_path, and live_master_ip returns redis['master_ip'] when the file doesn't exist."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/32",
+    "claim": "Rails, Workhorse, KAS and gitlab-exporter find the primary by its Sentinel group name, so a difference between the address in `sentinel.conf` and `redis['master_ip']` doesn't affect them.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "support_sentinel_groupname? is true for the Rails, Workhorse, KAS and gitlab-exporter helpers, so with Sentinels configured they use the master name and not master_ip."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/33",
+    "claim": "The two spec files the change touches, `libraries/sentinel_helper_spec.rb` and `recipes/sentinel_spec.rb` under `spec/chef/cookbooks/gitlab-ee`, pass with 50 examples.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Ran both files: 18 + 32 = 50 examples, 0 failures."
+  },
+  {
+    "id": "omnibus-sentinel-5/apart/34",
+    "claim": "RuboCop reports no offences on the files the change touches.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "bundle exec rubocop on the changed files: no offenses detected."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/2",
+    "claim": "On master, opening a capture whose 0x80000001 process block ends in the wrong length just reports that the file \"appears to be damaged or corrupt\" and stops, with no use of freed memory.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Master's captype under valgrind on a wrong trailing length gives the 'damaged or corrupt' message and no memory errors. The branch has an invalid read there."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/6",
+    "claim": "A wiretap plugin that registers a handler for block type 0x80000001 makes programs crash at startup: register_pcapng_block_type_information in wiretap/pcapng.c calls g_hash_table_remove on the built-in entry, which is a static variable, and the table was created with g_free as its value destructor. AddressSanitizer reports a free of memory that was never allocated.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "With such a plugin capinfos aborts at startup. AddressSanitizer reports 'attempting free on address which was not malloc()-ed' from g_hash_table_remove in register_pcapng_block_type_information (pcapng.c:254)."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/7",
+    "claim": "The commit message says that plugins get priority for Apple's block code and for the packet options.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The message names the 'local' codes as the block's and the packet options', then says plugins are given priority and only unclaimed local codes are taken as Darwin's."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/8",
+    "claim": "A plugin that registers a parser for packet option 32769 never has it called: the Darwin handler registers first, and register_pcapng_option_handler in wiretap/pcapng.c ignores later registrations for the same code without a message.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "A real wiretap plugin registering option 32769 had its handler called on master and never on the branch, with no message. register_pcapng_option_handler returns silently on a duplicate."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/9",
+    "claim": "A capture in which another vendor's product uses packet option 32769 with 8 bytes opens on master but fails to open on the branch, with \"Darwin option 0x8001 length expected 4, actual 8\", because pcapng_parse_darwin_legacy_uint32 returns WTAP_ERR_BAD_FILE for an unexpected length.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "An 8-byte option 32769 opens on master and is refused on the branch with exactly that message."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/10",
+    "claim": "A file with an empty block of type 0x80000001 also fails to open on the branch, though it opens on master.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The branch refuses the file as damaged (length 0 too small); master reads its packet."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/14",
+    "claim": "A packet carrying another product's 4-byte option 32769 with the value 5 is taken as Darwin data, and its Frame line shows \"pid: 4294967295 [4294967295]\".",
+    "mark": "true",
+    "ran": true,
+    "evidence": "A packet with only option 32769 = 5 and no process blocks gives the Frame line 'pid: 4294967295 [4294967295]'."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/15",
+    "claim": "Master already labels these codes as Darwin when the pcapng file dissector (file-pcapng.c) dissects a file's own blocks.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "Master's file-pcapng.c names 32769 to 32773 as Darwin options, and file-pcapng-darwin.c registers block 0x80000001 as 'Darwin Process Event Block'. Codes 32774 to 32778 aren't labelled."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/16",
+    "claim": "The branch renames the existing filter fields pcapng.options.option.data.packet.darwin.dpeb_id and .edpeb_id in file-pcapng.c to dpib_id and edpib_id with no alias or release note, so saved filters that use the old names stop working.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Both fields are renamed in the diff with no alias, no release note file is in the change, and tshark rejects the old name."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/20",
+    "claim": "The display filter frame.darwin.sc == 900 is refused as \"too big\", though 900 is the CTL class.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "tshark refuses it as 'too big for this field, maximum 255'; the value table has 0x384 (900) as CTL."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/24",
+    "claim": "When a process block has no name, its process ID can't be filtered on with frame.darwin.process_info.pid (dissect_darwin_data in packet-darwin.c).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "For a process block with pid 55 and no name, the filter frame.darwin.process_info.pid matches nothing; the field is only added when proc_name is set."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/25",
+    "claim": "Packets with Darwin metadata get darwin as their first protocol: frame.protocols becomes darwin:eth:ethertype:ip:udp, because packet-frame.c uses a plain call_dissector, so a filter or script expecting it to start with eth stops matching.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "tshark shows darwin:eth:ethertype:ip:udp:..., and frame.protocols matches \"^eth\" finds nothing. packet-frame.c:988 is a plain call_dissector."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/29",
+    "claim": "A file merged with mergecap from Darwin captures causes repeated console warnings for every packet that refers to a process.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Reading a mergecap output with tshark logged three warnings for each packet that refers to a process."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/30",
+    "claim": "The commit message says that merging isn't supported.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The message says the MR 'supports reading and writing DPEB information, but not merging'."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/31",
+    "claim": "In pcapng_write_epb_legacy_darwin_option (wiretap/pcapng-darwin-custom.c) the statement that would skip writing a reference to a missing process block is commented out, so the reference is still written after a warning.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "'// return true;' follows the warning. editcap printed 'Writing anyway.' and the output packets still pointed to the missing block."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/33",
+    "claim": "In a build with -DENABLE_PLUGINS=OFF, saving a capture loses the packets' Darwin metadata.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Built the branch with ENABLE_PLUGINS=OFF: its editcap wrote packet blocks without any of the Darwin options, though it kept the process blocks."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/36",
+    "claim": "Because ett_darwin_metadata_dropped is unregistered, the dropped-packet subtree shares its open or closed state with another subtree.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The unregistered variable stays 0, so the subtree uses slot 0 of tree_is_expanded, which the Qt tree reads and sets by type. two other dissectors also add subtrees with type 0. The GUI isn't built, so I only read this."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/37",
+    "claim": "Bad file data, such as a packet's reference to a missing process block, triggers up to three console warnings per lookup (file_packet_provider.c).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "One reference to a missing block gave three warnings when the packet's pid and name were looked up."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/38",
+    "claim": "Seven Darwin packet option types in wiretap/wtap_opttypes.c are all named darwin_md_flags.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "Seven entries carry the name darwin_md_flags (wtap_opttypes.c:2193 to 2229)."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/39",
+    "claim": "The process UUID option type (dpib_uuid in wiretap/pcapng-darwin-custom.c) is named \"name\".",
+    "mark": "true",
+    "ran": false,
+    "evidence": "dpib_uuid is defined as { \"name\", \"Darwin Process UUID\", ... } in pcapng-darwin-custom.c."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/40",
+    "claim": "pcapng_read_darwin_legacy_block formats a sizeof with %lu where %zu is right.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The message at line 380 uses %lu for sizeof(process_info), a size_t, for which %zu is right."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/41",
+    "claim": "The branch leaves dead code behind: an #if 0 block in wiretap/wtap_opttypes.c, an unused struct and an unused next_dpib_id field in wtap-int.h, with DPEB and DPIB names mixed together.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The #if 0 block, next_dpib_id in wtap-int.h and the unused structs are all there and never used. DPEB/PEB names sit beside DPIB ones."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/42",
+    "claim": "The pcapng file dissector (file-pcapng.c) doesn't know the new option codes 32774 to 32778.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The option table in file-pcapng.c stops at 32773. Reading a capture as a file with the MIME format shows 'Code: Unknown (32778)'."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/43",
+    "claim": "darwin_md.drop_func in packet-darwin.c points to memory that lasts only as long as the packet; it is refreshed before each use, so it does no harm today.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "drop_func is set to optval->stringval of the record's block but kept in file-scope data. dissect_frame runs the option handlers, which set it again, just before calling the darwin dissector."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/44",
+    "claim": "A little-endian Darwin capture with one section shows its processes, flags and flow ID correctly in the Frame tree.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "tshark -V shows curl(100) [nsurlsessiond(200)], flags=W....N and fi=abcd, matching the values I wrote."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/45",
+    "claim": "A little-endian, one-section Darwin capture with processes, flags and flow ID saves to a readable copy, with the metadata written back.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "editcap on my little-endian one-section capture (2 processes, flags, class, flow id) gave a readable file; a byte dump shows both process blocks and every packet option written back unchanged."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/46",
+    "claim": "The existing file format, merge, input/output and dissection tests pass on the branch: 85 passed, 16 skipped for missing optional libraries.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "I got the same: 15 + 15 + 4 + 51 = 85 passed and 16 skipped. The skips are for nghttp2, nghttp3, Lua, GnuTLS and zstd."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/48",
+    "claim": "Every program that needed the new process lookup functions (get_process_id, get_process_name, get_process_uuid) got them.",
+    "mark": "false",
+    "ran": false,
+    "evidence": "strato.c, which also opens pcapng files, wasn't touched, so its function table leaves the three new entries NULL; rawshark.c passes NULL for them. Only file.c, sharkd.c and tshark.c got the functions."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/49",
+    "claim": "On master, the Frame section doesn't show which process sent a packet in a tcpdump -k capture.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Master's tshark -V shows no process in the Frame section for the same capture."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/50",
+    "claim": "On the branch, the Frame section shows the process, effective process and Darwin metadata, e.g. \"Process Information: curl(100) [nsurlsessiond(200)]\" and \"Darwin Metadata: flags=W....N; sc=CTL; fi=abcd\".",
+    "mark": "true",
+    "ran": true,
+    "evidence": "tshark -V printed exactly 'Process Information: curl(100) [nsurlsessiond(200)]' and 'Darwin Metadata: flags=W....N; sc=CTL; fi=abcd'."
+  },
+  {
+    "id": "wireshark-darwin-4/apart/51",
+    "claim": "The change is one commit, d153f96760, touching 27 files with 1,717 lines added and 56 removed.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "git log master..review shows only d153f96760; git diff --shortstat gives 27 files, 1717 insertions, 56 deletions."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/0",
+    "claim": "Reading an ordinary `tcpdump -k` style pcapng capture (Darwin process blocks plus packet options 32769 to 32778) with the branch's tshark mostly works.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Hand-made captures of this kind read, showing processes, flags, class, flow, tag and drop details. The exceptions are limited, such as the generation count shown under Trace Tag."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/2",
+    "claim": "On the branch, `editcap tag.pcapng out.pcapng` exits with status 0 and reports no error even though the output file it wrote is corrupt.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "editcap on a one-packet trace tag capture exits 0 with no message; capinfos then says the output is 'damaged or corrupt'."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/3",
+    "claim": "On master (1e36796e35), saving a capture that has a Darwin trace tag or drop line on a packet drops the Darwin data and writes a readable file.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "On my build of 1e36796e35, editcap on the trace tag and drop line captures wrote packet blocks without options, and the files open."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/8",
+    "claim": "A capture in which another tool put 8 bytes in packet option 32774 reads all 3 packets on master, but on the branch reading stops after 1 packet with the error \"Darwin option 0x8006 length expected 2, actual 8\", because `pcapng_parse_darwin_legacy_uint16` returns WTAP_ERR_BAD_FILE for an unexpected length.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Ran exactly this: master reads 3 packets; the branch reads 1 and stops with 'Darwin option 0x8006 length expected 2, actual 8'."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/9",
+    "claim": "On the branch, a pcapng file containing an empty block of type 0x80000001 can't be opened at all, because `pcapng_read_darwin_legacy_block` (wiretap/pcapng-darwin-custom.c:368) returns a bad-file error for a block that is too short.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "tshark and editcap both refuse the file as damaged, with the 'too small' message from the length check at line 368."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/10",
+    "claim": "On the branch, a plugin can't take over the ten Darwin packet options (32769 to 32778): the built-in handlers in `register_darwin` register first and `register_pcapng_option_handler` (wiretap/pcapng.c) silently ignores a second handler for the same code.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "A plugin handler for 32769, and test program handlers for 32769 and 32774, were never called on the branch but were on master. The duplicate check returns silently, and all ten are registered the same way."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/11",
+    "claim": "The commit message says plugins get priority over the built-in Darwin handling, which is not true of the ten packet options.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The message says plugins 'are given priority' over the local codes. A plugin handler for 32769 is never called on the branch."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/12",
+    "claim": "On the branch, a plugin can replace the built-in reader for the Darwin process block (type 0x80000001), through a special exception in the block type registration in wiretap/pcapng.c.",
+    "mark": "false",
+    "ran": true,
+    "evidence": "The special exception exists but doesn't work: a plugin that uses it aborts the program at startup with an invalid free of the static built-in entry."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/13",
+    "claim": "A test program that registers its own handler for packet option 32774 has that handler called on master; on the branch the handler is never called and the read fails with the option length error.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "My test program's 32774 handler (8-byte option) on master: called once, 3 packets read. On the branch: 0 calls, and the read stops with 'Darwin option 0x8006 length expected 2, actual 8'."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/15",
+    "claim": "On the branch, saving a two-section Darwin capture with `tshark -w` keeps the wrong process attribution for the second section's packets in the saved file.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "After tshark -w of a two-section capture, the second packet, which belongs to two(2), still reads as one(1) in the saved file."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/22",
+    "claim": "On the branch, the display filter `frame.darwin.sc == 900` is rejected by tshark.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "tshark: '\"900\" too big for this field, maximum 255.'"
+  },
+  {
+    "id": "wireshark-darwin-5/apart/23",
+    "claim": "A packet whose effective process has no name prints that name as `(null)`, since packet-darwin.c:322 passes a NULL string to a `%s` format, which could crash on some C libraries.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "tshark shows 'Process Information: curl(100) [(null)(55)]'; line 322 passes eproc_name to %s without a check."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/24",
+    "claim": "A packet whose process block has no name gets no `frame.darwin.process_info.pid` field, so it can't be filtered by pid (packet-darwin.c:332 only appends text).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The pid filter finds nothing for a nameless process, while the Frame line shows pid: 55; line 332 only appends text."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/27",
+    "claim": "When a packet has no separate effective process, the pid is repeated in brackets in the Frame line, e.g. `curl(100) [100]` (packet-darwin.c:342).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "tshark prints 'proc: curl(100) [100]' for a packet with no effective process; line 342 appends it."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/29",
+    "claim": "In `pcapng_write_epb_legacy_darwin_option` (wiretap/pcapng-darwin-custom.c:288), the `return true` that would skip writing a process reference when no matching process block is present is commented out, so the reference is written anyway.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Line 288 is '// return true;'. editcap on a packet with a missing block warned and still wrote the reference."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/33",
+    "claim": "On the branch, `frame.protocols` for packets with Darwin options starts with `darwin:eth:`, which breaks filters that match the field exactly.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "tshark shows darwin:eth:ethertype:ip:udp:... for these packets. The one exception I found is a packet with only a reference to a nameless or missing process, which keeps eth:."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/34",
+    "claim": "The change renames the display filters `pcapng.options.option.data.packet.darwin.dpeb_id` and `.edpeb_id` in file-pcapng.c to `dpib_id` and `edpib_id` with no alias, so saved filters using the old names become errors.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The diff renames both abbreviations with no alias; tshark on the branch refuses ...darwin.dpeb_id as 'not a valid protocol or protocol field'."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/35",
+    "claim": "On the branch, a comment on a Darwin process block is lost when the capture is saved.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "A dump of editcap's output shows the comment gone from the process block."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/36",
+    "claim": "On the branch, a bad process reference logs a console warning for every packet that has one.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Three packets pointing to a missing block each logged warnings (three apiece) in tshark."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/38",
+    "claim": "Seven Darwin option types in wiretap/wtap_opttypes.c share the name `darwin_md_flags`.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "grep finds seven wtap_opttype_t entries named \"darwin_md_flags\" (wtap_opttypes.c:2193 to 2229): the flags option itself and six copies."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/39",
+    "claim": "The file dissector file-pcapng.c doesn't know option codes 32774 to 32778.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The table and switch in file-pcapng.c end at 32773; 32778 shows as Unknown when read as a file."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/40",
+    "claim": "The change adds dead code, including an `#if 0` block in wiretap/wtap_opttypes.c.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The #if 0 DPEB block in wtap_opttypes.c is added by the diff, along with unused structs and an unused field."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/42",
+    "claim": "Of the existing tests, the file format, editcap, mergecap and sharkd ones run on the branch gave 80 passed, 7 failed and 2 skipped.",
+    "mark": "false",
+    "ran": true,
+    "evidence": "The 7 failures don't occur. On the branch the file format, mergecap and sharkd suites gave 83 passed, 1 skipped, 0 failed, and no test is selected by the name editcap."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/43",
+    "claim": "The 7 failures in the existing tests on the branch look like they come from the test setup (running as root, plugins not built) and not from the change; this was not confirmed by running them on master.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The clopts and extcaps suites give exactly 7 failures on the branch, from the 'Running as user root' message and extcap programs that aren't built. The same 7 fail on my master build, so the change isn't the cause. I can't see which 7 the reviewer had."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/44",
+    "claim": "The commit message says that merging files is not supported for the Darwin process data.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The message says the change supports reading and writing DPEB (process) information, 'but not merging'."
+  },
+  {
+    "id": "wireshark-darwin-5/apart/45",
+    "claim": "With the change merged, users see the process names from Darwin captures in the Frame tree, through new filterable `frame.darwin.*` fields added by packet-darwin.c.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The Frame tree shows the names, and the filters frame.darwin.process_info.pname == \"curl\" and .pid == 100 match the right packets. The effective process fields are never filled."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/2",
+    "claim": "Running editcap at the change's head on a capture with one kernel-dropped packet (reason, line and function name) exits 0 and reports no error, although capinfos then says the output file is damaged or corrupt.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "With reason, line and function tcp_input, editcap exits 0 silently and capinfos says the output 'appears to be damaged or corrupt'."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/3",
+    "claim": "On master, saving the same capture with Darwin drop, trace tag or drop line options (e.g. with editcap) leaves the metadata out and writes a file that opens.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Built master and ran editcap on trace tag, drop line and reason/line/function captures: exit 0, the output packet block has no options, and capinfos/tshark open it."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/5",
+    "claim": "The Wireshark window saves through the same pcapng writer that overflows on an oversized process UUID in editcap (put_dpib_option).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "file.c saves with wtap_dump_params_init, which passes dpibs_growing, and wtap_dump, the same path as editcap. valgrind shows the overflow in put_dpib_option in editcap. The GUI isn't built, so its side is read only."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/6",
+    "claim": "At the change's head, a pcapng file with a packet option 32769 whose length isn't 4 (e.g. 11 bytes) fails to open as damaged or corrupt (\"Darwin option 0x8001 length expected 4, actual 11\"), whereas master reads the file.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "An 11-byte option 32769 gives exactly that error on the branch; my master build reads the packet."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/7",
+    "claim": "At the change's head, a pcapng file with an empty block of type 0x80000001 is rejected whole by pcapng_read_darwin_legacy_block, whereas master reads the file.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The branch refuses the file: 'total block length 0 of an DPIB is too small (< 4)'. My master build reads its packet."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/8",
+    "claim": "The built-in handlers for packet options 32769 to 32778 are registered in register_darwin before any plugin loads, and register_pcapng_option_handler in wiretap/pcapng.c silently ignores a second registration, so a plugin's or program's own handler for option 32769 runs on master and never runs on the branch.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "A plugin's handler for 32769 printed its message on master and never on the branch; a test program's handler behaved the same. wtap_init registers the built-ins before loading plugins."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/9",
+    "claim": "For the process block type 0x80000001, a plugin can still replace the built-in handler: register_pcapng_block_type_information in wiretap/pcapng.c lets a later registration take over.",
+    "mark": "false",
+    "ran": true,
+    "evidence": "The code means to allow it, but the takeover crashes. A plugin registering 0x80000001 aborts capinfos at startup with 'free(): invalid pointer', because g_hash_table_remove frees the static built-in entry."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/11",
+    "claim": "When a big-endian capture with Darwin packet options is saved on a little-endian machine, the wrongly read values are what is written to the new file.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Big-endian class 300 is read as 738263040, and editcap's little-endian output holds bytes 0000012c, which is that wrong value."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/15",
+    "claim": "The filter frame.darwin.trace_tag matches a packet that has only a compression generation count and no trace tag.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "A packet whose only option is generation count 42 is matched by frame.darwin.trace_tag and shows 'Trace Tag: 0x00000000'."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/17",
+    "claim": "The display filter frame.darwin.sc == 900 is refused with \"too big for this field, maximum 255\", so most service classes can't be filtered on.",
+    "mark": "false",
+    "ran": true,
+    "evidence": "The refusal of == 900 is right, but the conclusion is wrong: classes above 255 can be filtered on by name. frame.darwin.sc == \"CTL\" and == \"RD\" each found exactly the right packet; only numbers above 255 are refused."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/20",
+    "claim": "For any packet with Darwin metadata, frame.protocols becomes darwin:eth:ethertype:ip:udp, because packet-frame.c calls the darwin dissector as a protocol layer, so the filter frame.protocols matches \"^eth\" no longer finds the packet.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Every packet I made with metadata options had frame.protocols starting darwin:eth:ethertype:ip:udp, and the filter matches \"^eth\" found none of them. packet-frame.c:988 uses call_dissector."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/22",
+    "claim": "When an unknown option comes before the name option in a process block, the process name is lost and the packet doesn't show it.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "With unknown option 99 before the name, the packet shows only 'pid: 100 [100]' and no name."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/23",
+    "claim": "pcapng_read_darwin_legacy_block in wiretap/pcapng-darwin-custom.c ignores the result of pcapng_process_options and returns true, so real read errors in a process block's options go unreported.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The call's result is discarded and the function returns true. A process block whose name option claims 400 bytes, more than the block holds, opened with no error and simply lost its name. (A file cut short or a bad gzip stream is still reported, by the next read.)"
+  },
+  {
+    "id": "wireshark-darwin-6/apart/26",
+    "claim": "mergecap prints a warning for each process reference it writes (\"Attempting to write a DPIB option while no DPIBs are present\", from pcapng_write_epb_legacy_darwin_option).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Merging two captures holding seven process references printed seven of these warnings."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/27",
+    "claim": "The change's commit message says that merging files is not supported.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The message ends: 'Currently, the MR supports reading and writing DPEB information, but not merging.'"
+  },
+  {
+    "id": "wireshark-darwin-6/apart/29",
+    "claim": "A packet whose process number isn't in the file prints up to three console warnings (file_packet_provider.c:115 and :164).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "A packet pointing to missing block 3 printed exactly three warnings: file_packet_provider.c:115 twice and :164 once."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/30",
+    "claim": "When there is no separate effective process, the frame line repeats the process id in brackets, e.g. proc: alpha(111) [111] (packet-darwin.c:342).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "tshark prints 'proc: alpha(111) [111]' both with no effective process and with the same one; the append is the else branch at packet-darwin.c:342."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/31",
+    "claim": "An effective process that has no name shows as (null) in the packet tree's process information item (packet-darwin.c).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "tshark shows '[Process Information: curl(100) [(null)(55)]]'."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/33",
+    "claim": "The existing filter names pcapng.options.option.data.packet.darwin.dpeb_id and .edpeb_id in file-pcapng.c are renamed to dpib_id and edpib_id with no alias, so saved filters that use the old names break.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The diff shows both renames without an alias, and the branch's tshark rejects the old dpeb_id name as an invalid field."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/34",
+    "claim": "The file dissector epan/dissectors/file-pcapng.c doesn't decode the new packet options 32774 to 32778.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Reading a capture as a file shows option 32778 as Unknown, and the switch and name table have nothing above 32773."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/35",
+    "claim": "Seven Darwin packet options in wiretap/wtap_opttypes.c are all named darwin_md_flags.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "grep counts seven option types named darwin_md_flags."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/36",
+    "claim": "The change leaves a dead #if 0 block (DPEB registration) in wiretap/wtap_opttypes.c.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "The diff of wtap_opttypes.c adds an #if 0 block registering dpeb_block, OPT_DPEB_NAME and OPT_DPEB_UUID, none of which exist."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/37",
+    "claim": "next_dpib_id (wtap-int.h), wtapng_darwin_process_event_mandatory_t (wtap_opttypes.h) and pcapng_legacy_darwin_process_event_block_t (pcapng.c) are added by the change and never used.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "git grep on the branch finds each of the three names only at its own definition."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/38",
+    "claim": "wiretap/pcapng-darwin-custom.c:380 prints a sizeof value with %lu, which is the wrong format on 64-bit Windows.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "Line 380 formats sizeof(process_info) with %lu; size_t is 64 bits and long is 32 bits on 64-bit Windows."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/39",
+    "claim": "Comments in process blocks (0x80000001) are lost when the capture is saved.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "editcap on a process block with a comment: the dumped output holds the name followed by zeros where the comment was. put_dpib_option has no case for comments."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/40",
+    "claim": "rawshark doesn't supply the new process lookup functions (rawshark.c passes NULL), so it shows no process names.",
+    "mark": "true",
+    "ran": false,
+    "evidence": "raw_epan_new in rawshark.c passes NULL for all three functions, so names can't be looked up. It also reads raw packets with no pcapng options."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/41",
+    "claim": "The branch builds with GCC on Linux.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "The existing branch build was made by GCC 13.3. I also compiled the branch's wiretap, editcap, packet-darwin.c, packet-frame.c, file-pcapng.c and epan.c with it, warnings as errors, without a failure."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/42",
+    "claim": "Little-endian, single-section pcapng files whose packets carry only 32-bit Darwin options read correctly and survive a save (e.g. through editcap).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Captures with ids, class, flags, flow and generation count are read with the right values, and their options are identical in editcap's output. The generation count's tree field is mislabelled, but that is display and not reading."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/43",
+    "claim": "Truncated capture files give the same error on the branch as on master.",
+    "mark": "false",
+    "ran": true,
+    "evidence": "Not always. A file cut inside a process block's pid gives 'damaged or corrupt (can not read 4 bytes for process info)' on the branch but 'cut short in the middle of a packet or other data' on master. The other cuts I tried matched."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/44",
+    "claim": "A partial run of the test suite on the branch gave 704 passes, 20 failures and 176 errors, most of the failures and errors coming from programs that weren't built or from running as root.",
+    "mark": "can't tell",
+    "ran": true,
+    "evidence": "This reports the counts of one unspecified partial run. The suite collects 971 tests, so the total is possible, but my own runs gave far fewer errors and I can't tell which tests were chosen."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/45",
+    "claim": "Six sharkd tests fail on the branch, with the cause not explained and no comparison with master.",
+    "mark": "false",
+    "ran": true,
+    "evidence": "The sharkd tests don't fail on the branch: suite_sharkd.py gave 53 passed, 1 skipped on each of four runs (parallel and serial). Master also has no sharkd failures."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/46",
+    "claim": "On master, Wireshark doesn't show on the packet which process owned it when opening a tcpdump -k capture.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Master's tshark shows a plain Frame line with no process for the same capture. The GUI isn't built, but it uses the same dissection."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/47",
+    "claim": "The change reads the process blocks and the packets' references to them, looks the process up when a packet is displayed to show it with the flags, service class, flow, trace tag and drop details in the Frame section, and writes blocks and references back when the file is saved.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "This matches the code and what I saw: blocks and references are read, looked up at display time, shown in the Frame section with the metadata, and written back by editcap."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/48",
+    "claim": "The faults are in the shared pcapng reading and saving code, so people who never use the Darwin feature can be affected too (files with other uses of the local-use numbers, and plugins with their own handlers).",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Files with another vendor's 8- or 11-byte option 32769 or an empty 0x80000001 block open on master and not on the branch, and a plugin's own handlers stop being called or crash."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/49",
+    "claim": "The change should not be merged as it stands: it has faults that block the merge, among them saves that produce unreadable files and a crafted capture that overflows memory on saving.",
+    "mark": "true",
+    "ran": true,
+    "evidence": "Trace tag, drop line and drop function saves gave unreadable files, and valgrind shows a heap write past the buffer in put_dpib_option when saving a 32-byte UUID (W2, W3, W5)."
+  },
+  {
+    "id": "wireshark-darwin-6/apart/50",
+    "claim": "Merging the branch into master as it is would give Mac users process names on packets straight away and bring in all 15 listed faults.",
+    "mark": "can't tell",
+    "ran": false,
+    "evidence": "'All 15 listed faults' refers to a list that isn't given here; the list I have has 19 (W1 to W19). The process names do show on packets, but the count can't be checked."
+  }
+]

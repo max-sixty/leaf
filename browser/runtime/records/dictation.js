@@ -2,8 +2,7 @@
  * and presentation; this owner writes the recognizer's current reading until editing,
  * sending, closing or replacing that draft retires it. Stop accepts the browser's last
  * result, whereas cancel retires the recognizer before aborting it, so late callbacks
- * cannot refill a sent box or overwrite a user's edit. Only one box captures at a time.
- * This module is loaded on the first microphone press, outside page startup. */
+ * cannot refill a sent box or overwrite a user's edit. Only one box captures at a time. */
 
 import { labelWords } from "../lib/words.js";
 

@@ -51,10 +51,10 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
     },
     "typical_delivery_envelope_bytes": {
       "action_page_question": {
-        "events_bytes": 666,
-        "handling_bytes": 357,
+        "events_bytes": 786,
+        "handling_bytes": 1825,
         "threads_bytes": 2,
-        "total_bytes": 1428,
+        "total_bytes": 3034,
       },
       "comment_single": {
         "events_bytes": 517,

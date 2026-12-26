@@ -36,7 +36,8 @@ export type SemanticNews =
   | { kind: "response_failure" }
   | { kind: "user_question"; message: string | null }
   | { kind: "questions_empty" };
-/** A publication as `leaf.source.data.read_source` serves it, before widget delivery. */
+/** A publication as `readSource` (server/source/data.ts) serves it, before widget
+ * delivery. */
 export type SourceReading = NonNullable<ServedReading["data"]["sources"]>[string];
 /** Where a widget input's value came from: the page source, the revision of it that
  *  was read, and `value`, which names the value the reading holds (lib/digest.js). Each

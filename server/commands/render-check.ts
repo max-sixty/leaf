@@ -1,6 +1,6 @@
 /**
  * Internal unlisted `leaf page _render-check [--engine chromium|firefox]`
- * command invoked one-way by Python callers over URL-on-stdin handoff.
+ * command invoked one-way by its callers over URL-on-stdin handoff.
  *
  * Launches the host browser eagerly as soon as Bun starts, reads one JSON
  * request line from stdin once the caller's preview server is live, executes

@@ -57,8 +57,8 @@ const eventKindWord = (event         ) => {
 };
 
 // What an answer says of the event sent under `attempt`, read the same way by both
-// senders: the log holds it, or it is refused for good (`final`, event_endpoint.py), or
-// null where the answer says neither.
+// senders: the log holds it, or it is refused for good (`final`,
+// server/serving/event-endpoint.ts), or null where the answer says neither.
 const outcomeOf = (
   { answer }             ,
   attempt                    ,

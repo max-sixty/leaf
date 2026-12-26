@@ -66,8 +66,8 @@ export type ObservationRecord = typeof ObservationRecord.Type;
 type Row = Readonly<Record<string, unknown>>;
 
 /**
- * Exact UTC instant in epoch microseconds, matching Python `datetime`
- * microsecond resolution for ordering and `[since, until)` comparisons.
+ * Exact UTC instant in epoch microseconds, which orders
+ * rows and `[since, until)` comparisons.
  */
 export type ObservationInstant = bigint;
 
@@ -96,10 +96,10 @@ const invalidTimeError = (value: string): InvalidObservationTimeError =>
   });
 
 /**
- * Pure RFC 3339 timestamp parser (`state.aware_instant`): requires an explicit
+ * Pure RFC 3339 timestamp parser: requires an explicit
  * timezone offset (`Z`, `z`, or `±HH:MM`), rejects rolled-over calendar dates
  * and out-of-range hours via `DateTime.formatIsoZoned` round-trip, and keeps
- * microsecond resolution matching Python's `fromisoformat`.
+ * microsecond resolution.
  */
 export const parseAwareInstant = (value: string): Option.Option<ObservationInstant> => {
   const match = RFC3339_DATE_TIME_RE.exec(value);
@@ -391,7 +391,7 @@ const INTERACTION_KEPT: Readonly<Record<string, unknown>> = {
 
 /**
  * Filter admitted browser interaction entries down to safe metadata unless
- * `full_trace = true` is set in `~/.config/leaf/config.toml` (`observation_log.kept`).
+ * `full_trace = true` is set in `~/.config/leaf/config.toml`.
  */
 export const keptInteractionEntries = Effect.fn("observations.keptInteractionEntries")(
   function* (
@@ -462,8 +462,7 @@ const formatUtcArchivePrefix = (epochMs: number): string => {
 
 /**
  * Append diagnostic rows to `<pageDir>/observations.jsonl` under `flock(2)`,
- * rotating daily or past 20 MiB into `observations/*.jsonl.gz`
- * (`observation_log.append_observations`).
+ * rotating daily or past 20 MiB into `observations/*.jsonl.gz`.
  */
 export const appendObservations = Effect.fn("observations.appendObservations")(
   function* (
@@ -542,7 +541,7 @@ export const appendObservations = Effect.fn("observations.appendObservations")(
   },
 );
 
-/** Best-effort CLI/server observation note (`observation_log.note`). */
+/** Best-effort CLI/server observation note. */
 export const noteObservation = Effect.fn("observations.noteObservation")(function* (
   pageDir: string,
   record: Readonly<Record<string, unknown>>,
@@ -576,7 +575,7 @@ const hasBrokenSymlinkInAncestry = Effect.fnUntraced(function* (targetPath: stri
 
 /**
  * Expire observation trace files older than `KEPT_DAYS` across `knownPageDirs`
- * unless `full_trace = true` or settings are unreadable (`observation_log.expire_observations`).
+ * unless `full_trace = true` or settings are unreadable.
  */
 export const expireObservations = Effect.fn("observations.expireObservations")(
   function* (

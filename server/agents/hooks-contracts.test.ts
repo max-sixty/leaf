@@ -117,15 +117,13 @@ const sessionEnv = (
 const layerFor = (stateHome: string, options: SessionOpts = {}) => {
   const { mode = "claude", session = "s1", extra, liveTurn, nudge, ...rest } = options;
   const wrapHarnesses: HooksLayerOptions["wrapHarnesses"] =
-    liveTurn || nudge || rest.wrapHarnesses
-      ? (real) => {
-          const base = rest.wrapHarnesses ? rest.wrapHarnesses(real) : real;
-          return Harnesses.of({
-            ...base,
+    liveTurn || nudge
+      ? (real) =>
+          Harnesses.of({
+            ...real,
             ...(liveTurn ? { liveTurn: () => Effect.sync(() => liveTurn()) } : {}),
             ...(nudge ? { nudge: (_h, line) => Effect.sync(() => nudge(line())) } : {}),
-          });
-        }
+          })
       : undefined;
   return makeHooksLayer(sessionEnv(stateHome, mode, session, extra), {
     ...rest,

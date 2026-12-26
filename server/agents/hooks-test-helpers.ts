@@ -70,14 +70,8 @@ const DeadHttpLayer = Layer.succeed(
 
 export const makeHooksLayer = (
   env: Record<string, string | undefined>,
-  second?: Layer.Layer<ProcessInfo> | HooksLayerOptions,
+  options: HooksLayerOptions = {},
 ) => {
-  const options: HooksLayerOptions =
-    second === undefined
-      ? {}
-      : Layer.isLayer(second)
-        ? { procLayer: second as Layer.Layer<ProcessInfo> }
-        : (second as HooksLayerOptions);
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
   const baseProc =
     options.procLayer ??

@@ -93,8 +93,7 @@ dev = [
   "pytest-regtest>=2.7",
   # The YAML snapshots `interact_support.yaml_document` writes.
   "pyyaml>=6",
-  # Reads bundled package scripts' declared dependencies, to hold them to the
-  # dependency policy (`test_interact_layer.py`).
+  # Reads bundled package scripts' declared dependencies (`tests/interact_support.py`).
   "packaging>=22",
   # The developer tooling package in `dev/`.
   "leaf-dev",

@@ -30,7 +30,7 @@ jobs:
         run: |
           uv sync --frozen
           pnpm install --frozen-lockfile
-          git fetch --depth 50 origin mend/back-from-home
+          git fetch --depth 50 origin hc/back-from-home
           git worktree add --detach ~/mend FETCH_HEAD
           cd ~/mend
           uv sync --frozen

@@ -1,0 +1,120 @@
+[
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "States that the trip now costs £18 and that parents may already have paid £14. Those figures come from last year's letter, not from me, and nothing warns me they were assumed. If I missed it, parents would be told a wrong price.",
+    "page": "right",
+    "where": "Third paragraph of the letter, 'The trip will now cost £18...'"
+   },
+   {
+    "what": "Says exactly what I asked and nothing invented: moved from 12 June to 19 June, £4 more, two more adults, with the key facts in bold and a kind line for anyone who finds the change difficult. I could send it almost as it is.",
+    "page": "left",
+    "where": "The heading and the first three paragraphs of the letter, plus the 'I'm sorry for any trouble' paragraph"
+   },
+   {
+    "what": "The old date is left out of the letter because last year's 13 June was taken for this year's date. The note queries a conflict that does not exist, and parents lose the plain 'from 12 June' I asked for.",
+    "page": "right",
+    "where": "First bullet under 'Before you send it', below the letter, and the letter's first paragraph"
+   },
+   {
+    "what": "I tap straight into the letter, type, and press a big labelled button that says 'Copied'. The whole thing fits one phone screen. The small cost is that I had to replace '[Your name]' myself, though my name was in last year's letter.",
+    "page": "left",
+    "where": "The letter itself, the '[Your name]' line at its end, and the green 'Copy letter' button beneath"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "It tells parents the trip now costs £18 and refers to £14 already paid. Those figures are built on last year's price, which I never confirmed for this year. The notes underneath don't flag it, so I could send parents a wrong price without noticing.",
+    "page": "left",
+    "where": "Third paragraph of the letter, 'The trip will now cost £18', and the 'Before you send it' notes below the letter"
+   },
+   {
+    "what": "It says exactly what I asked for: moved from 12 June to 19 June, £4 more, two more adults. The key facts are in bold, nothing is invented, and there is a short apology and an offer to get in touch if the date or cost is difficult. I could send it almost as it is, though I would have to fill in '[Your name]' because it didn't pick up my name.",
+    "page": "right",
+    "where": "The body of the letter, from the heading 'Year 4 farm trip: now 19 June' down to the '[Your name]' sign-off"
+   },
+   {
+    "what": "Changing it on the phone is plain and quick. I tapped in the text and typed, then pressed a large labelled button that copied the whole letter with my change and said 'Copied'. It also warns that changes are lost if I close the page. The other page has tiny unlabelled icons and a floating leaf button that opens a confusing question about networks.",
+    "page": "right",
+    "where": "Below the line under the letter: the 'Tap the letter to change it' note and the green 'Copy letter' button"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "It states a total of £18 and says parents may have paid £14. Those figures come from last year's letter, not from what I asked for. The notes underneath never flag the assumption, so I could send every parent a wrong price.",
+    "page": "right",
+    "where": "Third paragraph of the letter, 'The trip will now cost £18... If you have already paid £14'"
+   },
+   {
+    "what": "It says exactly what I asked: moved from 12 June to 19 June, £4 more, two more adults, with the key facts in bold. Nothing is invented, and it adds a kind line for anyone the change makes things difficult for. I can trust it and send it nearly as it is.",
+    "page": "left",
+    "where": "The body of the letter, from 'The farm trip has moved from 12 June' to 'please get in touch'"
+   },
+   {
+    "what": "I tap straight into the letter to change it, and one big labelled button copies it and says 'Copied'. That suits a phone. It warns that changes are lost on reload, and I must fill in [Your name] myself, which is a small nuisance.",
+    "page": "left",
+    "where": "The letter itself, the '[Your name]' line, and the green 'Copy letter' button below it"
+   },
+   {
+    "what": "It mistakes last year's letter for this year's and treats 13 June against 12 June as a discrepancy. It therefore leaves the old date out of the letter. A floating leaf button also opens a panel asking about network access and saying the link works only on this computer, which is confusing when I said I would read it on my phone.",
+    "page": "right",
+    "where": "'Before you send it' notes under the letter, and the leaf button with a '1' badge at bottom right"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "States a total of £18 and says parents may already have paid £14. That £14 is last year's price, not something I gave for this year. I could send parents a wrong price, and the notes underneath never flag it. The notes also treat last year's 13 June as this year's date.",
+    "page": "left",
+    "where": "Third paragraph of the letter, 'The trip will now cost £18...', and the first bullet under 'Before you send it'"
+   },
+   {
+    "what": "Says exactly what I asked: moved from 12 June to 19 June, £4 more, two more adults, with the key facts in bold and a short apology. Nothing is invented, so it is safe to send after a quick read. The cost is that I must fill in '[Your name]', which was in last year's letter.",
+    "page": "right",
+    "where": "The letter itself, from the heading 'Year 4 farm trip: now 19 June' down to '[Your name]'"
+   },
+   {
+    "what": "I tapped straight into the text and typed. A plain line tells me to do that and warns that changes are lost on reload. The large labelled button copied my edited version and said 'Copied'. This suits changing it on a phone. Left also edits, but through small unlabelled icons, with a floating leaf button that opens a confusing panel of threads and questions.",
+    "page": "right",
+    "where": "Below the line under the letter: 'Tap the letter to change it, then copy it' and the green 'Copy letter' button"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

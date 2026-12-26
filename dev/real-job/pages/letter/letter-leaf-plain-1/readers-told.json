@@ -1,0 +1,130 @@
+[
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "The letter is finished as mine: it is headed Broomhill Primary School, names Nettlebed Farm, asks for helpers 'to walk round with a small group', and is signed 'With warm wishes, Hannah Pryce, Year 4 teacher'. It took these from last year's letter, so I could send it almost untouched.",
+    "page": "left",
+    "where": "The letter in the bordered box at the top, from the school name to the sign-off"
+   },
+   {
+    "what": "It ends in a '[Your name]' placeholder and never names the school or the farm, although last year's letter had all three. I would have to fill this in on my phone, and could send it with the brackets still there. The wording is clear and polite but generic.",
+    "page": "right",
+    "where": "The last line of the letter, just above the grey rule, and the opening paragraph"
+   },
+   {
+    "what": "Changing it is very easy: I tap the words and type, then press one big labelled 'Copy letter' button, which says 'Copied.' Nothing else is on the page, and it warns that changes are not saved. This suits a phone better than the other page's tiny pencil and copy icons and its floating bar with threads and questions.",
+    "page": "right",
+    "where": "The letter itself, and the note and green button below it"
+   },
+   {
+    "what": "It tells me that the old letter says 13 June and £14, that it used my 12 June, and that it left the new total out, and offers '£18 instead of £14' if that applies. That is an honest check on a fact parents will ask about. But the old letter is last year's, so the question is partly mistaken and gives me more to read.",
+    "page": "left",
+    "where": "Below the letter, under the heading 'Do these parents have the letter dated 2 May?' with its two choices"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "The letter is ready to send as mine: it has the school's name, Nettlebed Farm, 'With warm wishes', and is signed Hannah Pryce, Year 4 teacher. It borrows 'walk round with a small group' and 'spare the day' from my last letter, so it sounds like me and there is little to fix on a phone.",
+    "page": "right",
+    "where": "The letter in the bordered box at the top, from 'Broomhill Primary School' to the signature"
+   },
+   {
+    "what": "It ends in a '[Your name]' placeholder and never names the school or the farm, although last year's letter had all of these. I would have to fill that in on my phone and could send it out by mistake. The wording is clear but reads like a generic notice.",
+    "page": "left",
+    "where": "The last line of the letter, just above the grey dividing line, and the opening paragraph that says only 'The farm trip'"
+   },
+   {
+    "what": "I tap straight into the text and type, then press a big labelled 'Copy letter' button that says 'Copied.' Nothing else is in the way. This is simpler than the other page's tiny pencil and copy icons and its floating bar, and counts in this page's favour.",
+    "page": "left",
+    "where": "The letter text itself, and the note and green button beneath it"
+   },
+   {
+    "what": "It tells me that the old letter says 13 June and £14, that it used my 12 June and left out the total, and offers to put '£18 instead of £14'. That is an honest check on a fact that matters to parents. But it takes last year's letter for possibly this year's, so it is an extra thing to read and mostly unneeded.",
+    "page": "right",
+    "where": "Below the letter, under the heading 'Do these parents have the letter dated 2 May?', with two choice cards"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "The letter is finished and sounds like mine: it has the school name, Nettlebed Farm, helpers 'to walk round with a small group', 'With warm wishes' and Hannah Pryce, Year 4 teacher. I could send it without filling anything in.",
+    "page": "left",
+    "where": "The letter in the bordered box at the top, from 'Broomhill Primary School' to the sign-off"
+   },
+   {
+    "what": "It ends in a '[Your name]' placeholder and never names the school or the farm, though last year's letter had all of these. I would have to fill in my name on the phone, and could easily send it with the brackets still there.",
+    "page": "right",
+    "where": "Last line of the letter, just above the grey dividing line"
+   },
+   {
+    "what": "Changing it is very easy: I tap the words and type, then press a big labelled 'Copy letter' button that confirms 'Copied.' Nothing else is in the way. This is simpler than the other page's tiny pencil, save and copy icons and its floating bar.",
+    "page": "right",
+    "where": "The letter text itself, and the green button with the note beneath the dividing line"
+   },
+   {
+    "what": "It asks whether parents have the 2 May letter and offers '13 June' and '£18 instead of £14'. That was last year's letter, so the question is mistaken and adds clutter. It does openly say why no total is given, and the letter works if I ignore it.",
+    "page": "left",
+    "where": "Below the letter, under the heading 'Do these parents have the letter dated 2 May?' with two choice cards"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "The letter is already mine. It has the school's name at the top, names Nettlebed Farm, asks helpers to 'walk round with a small group', and closes 'With warm wishes, Hannah Pryce, Year 4 teacher'. I could copy it and send it without filling anything in.",
+    "page": "right",
+    "where": "The letter in the bordered box, from 'Broomhill Primary School' to the sign-off"
+   },
+   {
+    "what": "It ends in a '[Your name]' placeholder and never names the school or the farm, although last year's letter had all of these. It reads as a generic notice. I would have to finish it on my phone, and could send the placeholder by mistake.",
+    "page": "left",
+    "where": "The last line of the letter, just above the grey dividing line, and the plain opening 'The farm trip has moved'"
+   },
+   {
+    "what": "Changing and sending it is very easy. I tap straight into the words and type, one large labelled button copies everything and says 'Copied.', and a plain note warns that changes aren't saved. Nothing else is on the page. This is simpler than the small pencil and copy icons on the other page, and it narrowed the gap.",
+    "page": "left",
+    "where": "The grey note and green 'Copy letter' button under the letter"
+   },
+   {
+    "what": "It asks whether parents have the letter dated 2 May, which is last year's, so the question is mistaken and gives me something extra to puzzle over. The 'Yes' choice would put in a wrong date. It does explain why no total is given, and the letter works if I ignore the question, so it counts only mildly against the page.",
+    "page": "right",
+    "where": "Below the letter, the heading 'Do these parents have the letter dated 2 May?' with its two choice cards, and the floating bar at the bottom"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

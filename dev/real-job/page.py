@@ -591,7 +591,9 @@ def keep(run: Path) -> None:
     (out / "readers.json").write_text(
         clean(json.dumps(heard, indent=1, ensure_ascii=False))
     )
-    if more := [json.loads(p.read_text()) for p in sorted(run.glob("told-*/said.json"))]:
+    if more := [
+        json.loads(p.read_text()) for p in sorted(run.glob("told-*/said.json"))
+    ]:
         (out / "readers-told.json").write_text(
             clean(json.dumps(more, indent=1, ensure_ascii=False))
         )
@@ -641,7 +643,15 @@ def total() -> None:
                       for calls in (model_calls, leaf_calls))
             for label, kind in sides(run).items() if (run / label / "claude").exists()
         }  # fmt: skip
-        parts["readers"] = sum(map(session_dollars, [*run.glob("reader-*/session.jsonl"), *run.glob("told-*/session.jsonl")]))
+        parts["readers"] = sum(
+            map(
+                session_dollars,
+                [
+                    *run.glob("reader-*/session.jsonl"),
+                    *run.glob("told-*/session.jsonl"),
+                ],
+            )
+        )
         parts["person"] = person(run) + sum(
             map(session_dollars, run.glob("person/session.jsonl"))
         )

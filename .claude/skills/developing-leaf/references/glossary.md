@@ -158,7 +158,7 @@ the events that activate and stamp them.
 | **Revision** | An activated source, numbered in order | `revision`, `--revision N`; “r8” |
 | **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” |
 | **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` |
-| **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`, `page export --draft`; “Showing Draft” |
+| **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`; “Showing Draft” |
 | **Last visit** | The newest draft the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” |
 | **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” |

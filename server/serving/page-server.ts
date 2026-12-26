@@ -26,6 +26,7 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
+import type { ServedReading } from "../../browser/types/contract";
 import type { Inference } from "../agents/inference/index";
 import type { Presence } from "../agents/presence";
 import type { FileLock } from "../platform/file-lock";
@@ -449,6 +450,7 @@ export type StartPageServerOptions = StartPageServerCommonOptions &
         readonly pageDir: string;
         readonly snapshot?: undefined;
         readonly preview?: PreviewRecord | undefined;
+        readonly publication?: ServedReading["publication"] | undefined;
       }
     | { readonly snapshot: PageSource }
   );
@@ -506,7 +508,10 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   } else {
     canonicalDir = yield* canonicalPath(options.pageDir);
     yield* judgePage(canonicalDir);
-    source = yield* makeLivePageSource(canonicalDir, { preview: options.preview });
+    source = yield* makeLivePageSource(canonicalDir, {
+      preview: options.preview,
+      publication: options.publication,
+    });
   }
 
   const token = options.token ?? randomHex(16);

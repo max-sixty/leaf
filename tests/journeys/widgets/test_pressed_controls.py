@@ -6,30 +6,26 @@ spinner or delivery status is not that result. A widget that keeps its own recor
 a send in flight breaks it twice: the control under the pointer flickers to a busy
 cursor or a disabled face for one round trip, and a second press in that window is
 swallowed. So this presses every control in every bundled package's worked examples
-(`preview.served_examples`) with the server's answer held."""
+with the server's answer held."""
+
+import json
+import re
+from urllib.parse import urljoin
 
 import pytest
 from in_page import widgets_pressed_controls
-from interact_support import BUNDLED_PACKAGE_ROOTS
+from interact_support import ASSETS, BUNDLED_PACKAGE_ROOTS
+from render_cases_interaction import live_url
+from render_cases_layout import solid_png
 from render_harness import (
     RENDER_VIEWPORT,
+    leaf_page,
     past_a_double_press,
     rendered,
     round_trip,
     wait_for_probe,
     wait_until_ready,
 )
-
-from leaf.pages.render_check.preview import (
-    WRAPPERS,
-    example_pages,
-    own_tags,
-    served_examples,
-)
-from leaf.pages.render_check.scheme import served
-from leaf.source.layer import compose_layer, package_layer
-from leaf.source.package import read_package
-from leaf.source.structure import SourceDocument
 
 # What a reader presses: a button, or a control that holds a choice.
 CONTROL = (
@@ -105,47 +101,73 @@ UNDER_POINTER = f"""([x, y, index]) => {{
 
 # Controls no worked example shows, by package directory: a `multiple` group's Done.
 STATES = {
-    "default": """<lf-options id="pressed-many" multiple>
+    "default": """<lf-group id="pressed-question" label="Which speedups?">
+<lf-options id="pressed-many" multiple>
   <lf-option id="pressed-first" label="Cache the parsed config"><strong>Cache the parsed config</strong></lf-option>
   <lf-option id="pressed-second" label="Parse it lazily"><strong>Parse it lazily</strong></lf-option>
-</lf-options>""",
+</lf-options></lf-group>""",
+}
+
+# What a worked example names and leaves to the page it is copied into, by package
+# directory: the diff a call diff is about.
+BESIDE = {
+    "diff": """<lf-diff id="request-patch"><pre>
+diff --git a/request.js b/request.js
+--- a/request.js
++++ b/request.js
+@@ -1 +1 @@
+-send(once);
++send(twice);
+</pre></lf-diff>""",
 }
 
 # The packages with widgets whose worked examples show no control to press, by
 # directory, so a sweep that finds none anywhere else has lost its controls.
-UNPRESSABLE = {"diagram", "file-tree", "inbox", "monitoring", "motion", "work"}
+UNPRESSABLE = {
+    "diagram",
+    "file-tree",
+    "inbox",
+    "monitoring",
+    "motion",
+    "work",
+}
 
 # The widgets whose presses could flicker, which the sweep must reach sending.
 REACHED = {"lf-playground", "lf-options", "lf-suggestion"}
 
 
-def _example_pages(package):
-    composition = compose_layer(package_layer(package))
-    tags = own_tags(package)
-    pages = [
-        (layout, SourceDocument(html))
-        for layout, html in example_pages(composition.vocabulary.registry, tags)
-        if layout == "column"
-    ]
+def own_registry(package):
+    """The declarations of the widget tags the package's own `registry.json` holds."""
+    path = package / "registry.json"
+    registry = json.loads(path.read_text()) if path.is_file() else {}
+    return {tag: entry for tag, entry in registry.items() if tag.startswith("lf-")}
+
+
+def example_pages(package, registry):
+    """The bodies of the pages to press: the worked examples in `registry`, gathered
+    into as few pages as their ids allow, then the package's `STATES`."""
+    pages, ids = [], set()
+    for entry in registry.values():
+        if (example := entry.get("example")) is None:
+            continue
+        own = set(re.findall(r"""\sid=["']?([\w-]+)""", example))
+        if not pages or own & ids:
+            pages.append([])
+            ids = set()
+        pages[-1].append(example)
+        ids |= own
+    if pages and (beside := BESIDE.get(package.name)):
+        pages[-1].append(beside)
     if state := STATES.get(package.name):
-        opening, closing = WRAPPERS["column"]
-        pages.append(
-            (
-                "column",
-                SourceDocument(
-                    "<!doctype html>\n<html lang='en'><head><title>States</title>"
-                    f"</head><body>{opening}{state}{closing}</body></html>"
-                ),
-            )
-        )
-    return tags, pages
+        pages.append([state])
+    return ["\n".join(examples) for examples in pages]
 
 
 def open_served(browser, url):
     """The page a Leaf server serves at `url`, ready to be pressed."""
     page = browser.new_page(viewport=RENDER_VIEWPORT)
     page.goto(url)
-    wait_until_ready(page, served(page, url, "/api/state").json())
+    wait_until_ready(page, page.request.get(urljoin(url, "/api/state")).json())
     rendered(page)
     return page
 
@@ -226,8 +248,7 @@ def press_each_control(page, within, restore=None):
                     failures.append(
                         f"{name}: a second press while the first travelled sent nothing"
                     )
-        # A read-only server refuses every gesture, which restores the page; a page
-        # that admits them moves on, and its new controls are read above.
+        # A page that admits the gesture moves on, and its new controls are read above.
         for route in held:
             route.continue_()
         held.clear()
@@ -247,22 +268,32 @@ def press_each_control(page, within, restore=None):
 @pytest.mark.parametrize(
     "package", BUNDLED_PACKAGE_ROOTS, ids=lambda package: package.name
 )
-def test_a_pressed_control_keeps_its_face_and_takes_the_next_press(browser, package):
+def test_a_pressed_control_keeps_its_face_and_takes_the_next_press(
+    browser, serve, package
+):
     """While a press's gesture travels, the control under the pointer keeps the cursor
     and the available, idle face it had before the press, whatever it now says, and
     where the same control stands there, a second press does what it then says rather
     than being swallowed. A control whose press sends nothing, such as one opening a
     menu, makes no claim."""
-    package = read_package(package)
-    tags, pages = _example_pages(package)
+    registry = own_registry(package)
+    tags = list(registry)
     failures, pressed, reached = [], set(), set()
-    with served_examples(package, pages) as served:
-        for _, url, _ in served:
-            page = open_served(browser.unwatched, url)
-            names, sent, found = press_each_control(page, ", ".join(tags))
-            pressed |= names
-            reached.update(name.split("#")[0] for name, _ in sent)
-            failures += found
+    for body in example_pages(package, registry):
+        url = serve(
+            leaf_page("Worked examples", f"<h1>Worked examples</h1>{body}"),
+            packages=() if package == ASSETS else (package,),
+            media={
+                name: solid_png(1200, 750, (221, 221, 221))
+                for name in re.findall(r"/media/[\w.-]+", body)
+            },
+            reading=False,
+        )
+        page = open_served(browser.unwatched, live_url(url))
+        names, sent, found = press_each_control(page, ", ".join(tags))
+        pressed |= names
+        reached.update(name.split("#")[0] for name, _ in sent)
+        failures += found
     assert bool(pressed) != (not tags or package.name in UNPRESSABLE), sorted(pressed)
     assert REACHED & set(tags) <= reached
     assert not failures, "\n".join(failures)

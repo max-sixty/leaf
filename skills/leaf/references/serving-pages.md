@@ -6,7 +6,7 @@ the flags; this reference says when to use them and what the user should know.
 
 ## Copies
 
-`leaf page export <page> --draft -o <file>` makes a copy in one file, which doesn't follow
+`leaf page export <page> -o <file>` makes a copy in one file, which doesn't follow
 the page, sends you nothing and locks its controls. For a copy the user will tick off or
 fill in as they go, add `--runtime` rather than writing a separate file: plain HTML
 controls then work while it stays open, and Leaf's own choices stay locked. An iPhone

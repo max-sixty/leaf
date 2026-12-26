@@ -1,16 +1,15 @@
 /**
  * Small Bun CLI bridge letting Python `leaf_dev` modules cross the selected arm's
  * live TypeScript `server/` boundaries (transaction admission, delivery/thread
- * actions, fork prompts, record/lease/completion readings, Antigravity summary
- * readings, declaration completion, anchor capture, sample event selection,
- * canonical candidate media discovery, and working data readings) without
- * importing `src/leaf/` or duplicating server rules.
+ * actions, fork prompts, record/lease readings, Antigravity summary readings,
+ * declaration completion, anchor capture, sample event selection, missing
+ * candidate media discovery, and working data readings) without importing
+ * `src/leaf/` or duplicating server rules.
  */
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { DateTime, Effect, Layer, Option, Path, Result, type Scope } from "effect";
 import type * as ClaimsMod from "../../server/agents/claims.ts";
-import type * as CompletionsMod from "../../server/agents/completions.ts";
 import type * as DeliveryMod from "../../server/agents/delivery.ts";
 import type * as ForksMod from "../../server/agents/forks.ts";
 import type * as AntigravityMod from "../../server/agents/harnesses/antigravity.ts";
@@ -40,6 +39,7 @@ import type * as HtmlMod from "../../server/source/html.ts";
 import type * as LayerMod from "../../server/source/layer.ts";
 import type * as RegistryMod from "../../server/source/registry.ts";
 import type * as RevisionsMod from "../../server/source/revisions.ts";
+import type * as UrlsMod from "../../server/source/urls.ts";
 import type * as FilesMod from "../../server/storage/files.ts";
 import type * as StateHomeMod from "../../server/storage/state-home.ts";
 
@@ -410,22 +410,6 @@ const dispatch = async (
       );
     }
 
-    case "list-completions": {
-      const [sessionId] = rest;
-      if (!sessionId) throw new Error("list-completions requires <sessionId>");
-      const completionsMod = await loadArm<typeof CompletionsMod>(
-        arm,
-        "agents/completions.ts",
-      );
-      return runWithAgents(
-        arm,
-        Effect.gen(function* () {
-          const completions = yield* completionsMod.Completions;
-          return yield* completions.listed(sessionId);
-        }),
-      );
-    }
-
     case "hold-lease": {
       const [kind, target] = rest;
       if (!kind || !target) throw new Error("hold-lease requires <kind> <target>");
@@ -524,21 +508,44 @@ const dispatch = async (
       const [pageDir] = rest;
       if (!pageDir) throw new Error("media-refs requires <pageDir>");
       const documents = await readStdinJson<Array<string>>();
-      const [htmlMod, layerMod, revisionsMod, fileLockMod] = await Promise.all([
-        loadArm<typeof HtmlMod>(arm, "source/html.ts"),
-        loadArm<typeof LayerMod>(arm, "source/layer.ts"),
-        loadArm<typeof RevisionsMod>(arm, "source/revisions.ts"),
-        loadArm<typeof FileLockMod>(arm, "platform/file-lock.ts"),
-      ]);
+      const [htmlMod, layerMod, revisionsMod, urlsMod, fileLockMod] = await Promise.all(
+        [
+          loadArm<typeof HtmlMod>(arm, "source/html.ts"),
+          loadArm<typeof LayerMod>(arm, "source/layer.ts"),
+          loadArm<typeof RevisionsMod>(arm, "source/revisions.ts"),
+          loadArm<typeof UrlsMod>(arm, "source/urls.ts"),
+          loadArm<typeof FileLockMod>(arm, "platform/file-lock.ts"),
+        ],
+      );
       const layer = Layer.provideMerge(fileLockMod.FileLock.layer, BunServices.layer);
+      const mediaPrefix = `/${urlsMod.MEDIA_DIR}/`;
       return Effect.runPromise(
         Effect.gen(function* () {
           const composed = yield* layerMod.readPageCandidate(pageDir);
           if (composed === null) {
             throw new Error(`page candidate layer missing in ${pageDir}`);
           }
-          const parsed = documents.map((html) => htmlMod.parseSourceDocument(html));
-          return yield* revisionsMod.discoverCandidateMedia(pageDir, parsed, composed);
+          const missing = new Set<string>();
+          for (const html of documents) {
+            const outcome = yield* revisionsMod
+              .captureCandidateArtifact(
+                pageDir,
+                htmlMod.parseSourceDocument(html),
+                composed,
+              )
+              .pipe(Effect.result);
+            if (Result.isFailure(outcome) && outcome.failure._tag === "RefusedError") {
+              for (const finding of outcome.failure.findings ?? []) {
+                if (finding.code === "missing-media") {
+                  const ref = finding.values["ref"];
+                  if (typeof ref === "string" && ref.startsWith(mediaPrefix)) {
+                    missing.add(ref.slice(mediaPrefix.length));
+                  }
+                }
+              }
+            }
+          }
+          return [...missing].sort();
         }).pipe(Effect.scoped, Effect.provide(layer)),
       );
     }

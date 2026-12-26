@@ -246,3 +246,15 @@ def test_media_refs_discovers_assets_from_unlinked_page_css(tmp_path):
 
     found = run_server_bridge(ROOT, "media-refs", str(page), input_data=[html], env=env)
     assert found == [asset_name]
+
+
+def test_read_events_skips_non_object_json_lines(tmp_path):
+    """Non-object JSON lines in events.jsonl are skipped, matching the server reader."""
+    from leaf_dev.page_io import read_events
+
+    (tmp_path / "events.jsonl").write_text(
+        '42\n["not-an-object"]\n{"kind": "ack", "through": 1}\n',
+        encoding="utf-8",
+    )
+    events = read_events(tmp_path)
+    assert events == [{"kind": "ack", "through": 1, "seq": 3}]

@@ -956,7 +956,7 @@ test("a secret typed in a playground stays in its field", async ({
 
   const copyPath = path.join(isolatedSession.dir, "copy.html");
   await runLeaf(
-    ["page", "export", served.pageDir, "--draft", "--runtime", "-o", copyPath],
+    ["page", "export", served.pageDir, "--runtime", "-o", copyPath],
     isolatedSession.env,
   );
   await onlyInTheirFields(fs.readFileSync(copyPath, "utf8"));
@@ -3808,22 +3808,26 @@ test("a select a page's script disables keeps its value", async ({ page, serve }
   });
 });
 
-test("a preset puts a select back on its disabled prompt", async ({ page, serve }) => {
+test("a preset with an empty value clears a pick", async ({ page, serve }) => {
   await openDoc(
     serve,
     page,
     "Tile",
     `<h1>Tile</h1><lf-playground id="tile" label="Which tile?"><form>
-<button id="undecided" commandfor="tile" command="--set" value="edge=">Undecided</button>
+<button id="undecided" commandfor="tile" command="--set" value="edge=&amp;glaze=">Undecided</button>
 <select name="edge" aria-label="Edge"><option value="" disabled selected>Choose</option><option>Round</option></select>
+<label><input type="radio" name="glaze" value="matt" required>Matt</label>
+<label><input type="radio" name="glaze" value="gloss">Gloss</label>
 <button>Build it</button></form></lf-playground>`,
   );
   const preset = btn(page, "Undecided");
   await expect(preset).toHaveAttribute("aria-pressed", "true");
   await page.getByLabel("Edge").selectOption("Round");
+  await page.getByRole("radio", { name: "Gloss" }).click();
   await expect(preset).toHaveAttribute("aria-pressed", "false");
   await preset.click();
   await expect(page.getByLabel("Edge")).toHaveValue("");
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
   await expect(preset).toHaveAttribute("aria-pressed", "true");
 });
 

@@ -66,8 +66,8 @@ is below it. Show a change to an existing design beside that design. Call the de
 it stands “Existing”, or by its branch, such as `main`, everywhere the page names it, a
 preset included. Call the one that follows the choices “Proposed”. Offer whole designs as
 `required` radio buttons with none picked, and draw them all at once until one is.
-Picking one shows it at full size to tune, and a “Show all” button with `form=""` clears
-the pick.
+Picking one enlarges that same preview in place, which keeps what was typed in it. A
+“Show all” preset with an empty value, such as `value="design="`, clears the pick.
 
 Where the page has no layout, `controls="rail"` stands the choices beside the preview,
 for one that is narrow or tall, such as a phone's screen or a card, and `controls="top"`

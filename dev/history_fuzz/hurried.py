@@ -530,7 +530,9 @@ class Hurried:
         if thread["id"] in view["threads"] or thread.get("fresh") and view["threads"]:
             if view["writing"]:
                 tab.key("Escape")
-            return True
+                self.pump(150)  # Escape can put the card away with its box.
+            if tab.view()["threads"]:
+                return True
         tab.quiet()
         tab.show("#" + thread["at"])
         self.pump(80)

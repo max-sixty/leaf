@@ -61,7 +61,7 @@ HELPER = r"""() => {
     return near(e, "[id]")?.id ?? null;
   };
   window.fz = {
-    said: [], pressed: [],
+    said: [], pressed: [], moves: [],
     // Whether a send of the page's has yet to be answered.
     waits: () => { const t = JSON.parse(document.documentElement.getAttribute("data-lf-traffic") ?? "{}"); return Boolean(t.pending?.length || t.acked !== t.sends || t.received !== t.applied); },
     view: () => {
@@ -74,7 +74,7 @@ HELPER = r"""() => {
         focus: a?.cloneNode(false).outerHTML?.replace(/ (data-lf-key-scope|data-lf-attempt|data-tooltip-trigger)="[^"]*"/g, "").slice(0, 200),
         thread: near(a, "[data-lf-thread]")?.dataset.lfThread ?? null,
         threads: [...new Set([...document.querySelectorAll("#lf-margin-preview [data-lf-thread], .lf-fp-view [data-lf-thread]")].filter(seen).map((t) => t.dataset.lfThread))],
-        said: fz.said.slice(-14), window: [innerWidth, innerHeight], scroll: Math.round(scrollY), url: location.href.replace(/\?.*?(#|$)/, "$1").slice(-40),
+        search: seen(document.querySelector(".lf-page-search-box")), said: fz.said.slice(-14), window: [innerWidth, innerHeight], scroll: Math.round(scrollY), url: location.href.replace(/\?.*?(#|$)/, "$1").slice(-40),
       };
     },
     page: () => ({
@@ -99,10 +99,12 @@ HELPER = r"""() => {
     },
     box: (at) => { const e = document.querySelector(at); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; },
     word: (id) => { const t = document.getElementById(id).firstChild, r = document.createRange(); r.setStart(t, 0); r.setEnd(t, t.data.indexOf(" ")); const b = r.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; },
+    away: (at) => { const b = document.querySelector(at)?.getBoundingClientRect(); return Boolean(b && (b.top < 60 || b.bottom > innerHeight - 140)); },
     show: (at) => { const e = document.querySelector(at), b = e.getBoundingClientRect(); if (b.top < 60 || b.bottom > innerHeight - 140) e.scrollIntoView({ block: "center", behavior: "instant" }); },
     clear: (x, y, at) => { let e = document.elementFromPoint(x, y), own = document.querySelector(at); own = own.closest('.lf-options-write') ?? own; for (; e; e = e.parentNode ?? e.host) if (e === own) return true; return false; },
     under: (x, y) => what(document.elementFromPoint(x, y)),
   };
+  addEventListener("scroll", () => { fz.moves.push([Math.round(performance.now()), Math.round(scrollY)]); if (fz.moves.length > 12) fz.moves.shift(); }, true);
   addEventListener("pointerdown", (e) => fz.pressed.push(["down", what(e.composedPath()[0]), Math.round(performance.now())]), true);
   addEventListener("click", (e) => fz.pressed.push(["click", what(e.composedPath()[0]), Math.round(performance.now())]), true);
   const hear = () => { for (const live of document.querySelectorAll(".lf-live, [role=alert]")) { const said = live.textContent.trim(); if (said && fz.said.at(-1) !== said) fz.said.push(said); } };
@@ -189,10 +191,26 @@ class Tab:
     def type(self, words):
         self.page.keyboard.type(words)
 
-    def press(self, at, spot=(20, 12), clicks=1):
-        """A press where the thing stands now, without waiting for it to rest."""
-        for turn in range(4):
+    def wheel(self):
+        """The person's own turn of the wheel, which a scroll by script isn't: Leaf's late
+        landings give way to it (dom/user-intent.ts)."""
+        self.page.mouse.wheel(0, 1)
+        self.h.pump(30)
+
+    def show(self, at):
+        """Scroll there, as the person does, where it is out of sight."""
+        if self.js("(at) => fz.away(at)", at):
+            self.wheel()
             self.js("(at) => fz.show(at)", at)
+            self.h.pump(40)
+
+    def press(self, at, spot=(20, 12), clicks=1, meets=None):
+        """A press where the thing stands now, without waiting for it to rest."""
+        # What was just sent is still being brought into sight, faster than a hand could
+        # scroll away from it.
+        self.h.pump(max(0, 130 - (time.monotonic() - self.h.sent_at) * 1000))
+        for turn in range(4):
+            self.show(at)
             box = self.js("(at) => fz.box(at)", at)
             hold(box, "driver:a-control-stands", at)
             x = box[0] + min(spot[0], box[2] / 2) if spot else box[0] + box[2] / 2
@@ -206,12 +224,36 @@ class Tab:
                 self.js("(at) => document.querySelector(at).scrollIntoView({ block: 'center', behavior: 'instant' })", at)
                 self.h.pump(150)
         else:
-            hold(False, "driver:a-control-is-in-reach", [at, x, y, self.view(), self.h.log[-6:]])
+            # At the page's end Leaf's bar can lie over it for good: the keyboard reaches it.
+            self.h.really["pressed by the keyboard, under Leaf's bar"] += 1
+            self.h.say("pressed by the keyboard", at)
+            self.js("(at) => document.querySelector(at).focus()", at)
+            if "leaf-text" not in at and "name=words" not in at and "name=size" not in at:
+                self.key("Space")
+            return
+        self.js("() => fz.moves.push([Math.round(performance.now()), 'press'])")
+        before = len(self.js("fz.pressed"))
         self.tap(x, y, clicks)
+        for _ in range(20 if meets else 0):
+            came = [w for k, w, _ in self.js("fz.pressed")[before:] if k == "click"]
+            if came:
+                if came[0] != meets and os.environ.get("HISTORY_FUZZ_TRACE"):
+                    print(*self.js("__tr"), sep="\n")
+                hold(came[0] == meets, "driver:a-press-lands", [at, meets, came, self.js("fz.moves"), self.view(), self.h.log[-6:]])
+                break
+            self.h.pump(20)
+        else:
+            hold(not meets, "driver:a-press-clicks", [at, self.js("fz.pressed")[before:], self.js("fz.moves"), self.h.log[-6:]])
 
     def hit(self, button):
         """A press on a button that stands in a card, which scrolls nothing."""
-        box = button.bounding_box()
+        box = was = None
+        for _ in range(20):
+            box = button.bounding_box()
+            if box and box == was:
+                break
+            was = box
+            self.h.pump(40)
         hold(box, "driver:a-button-stands", self.h.log[-6:])
         self.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
 
@@ -226,7 +268,7 @@ class Tab:
         """Back to the page, a layer at a time."""
         for _ in range(7):
             view = self.view()
-            if not view["writing"] and not view["threads"] and view["focus"].startswith("<body"):
+            if not view["writing"] and not view["threads"] and not view["search"] and view["focus"].startswith("<body"):
                 break
             self.key("Escape")
             self.h.pump(40)
@@ -259,7 +301,10 @@ class Hurried:
         self.began = time.monotonic()
         # Acts whose fate a closed tab leaves open.
         self.unsure = False
+        self.sent_at = 0.0
         self.both: set[str] = set()
+        # A letter typed in and not saved, which Escape or a press away saves.
+        self.open_letter: dict | None = None
 
     def say(self, *words):
         self.log.append(f"{time.monotonic() - self.began:6.2f} " + " ".join(str(w) for w in words))
@@ -396,7 +441,7 @@ class Hurried:
         """What stands, as the next round's beginning."""
         self.read_log()
         self.stack = [{"sign": self.sign(e), "id": e["id"], "old": True} for e in self.standing()]
-        self.undone = []
+        self.undone, self.open_letter = [], None
         self.first = len(self.events)
         for tab in self.tabs:
             tab.js("() => { fz.said.length = 0; fz.pressed.length = 0; }")
@@ -428,6 +473,7 @@ class Hurried:
     def did(self, tab, sign, **more):
         act = {"sign": sign, "tab": tab, **more}
         self.stack.append(act)
+        self.sent_at = time.monotonic()
         self.say(tab.name, "did", sign)
         return act
 
@@ -454,9 +500,17 @@ class Hurried:
         at = p.of(spare)
         self.drafted = self.drafted | {at}
         tab.quiet()
+        tab.wheel()
         tab.js("(i) => fz.select(i)", at)
         self.pump(60)
         tab.key("c")
+        self.pump(120)
+        if tab.view()["writing"] != "box":
+            self.really["the first c opened no box"] += 1
+            self.say("the first c opened no box", at, tab.js("[String(getSelection()), fz.moves.slice(-4)]"), tab.view()["focus"][:60])
+            tab.js("(i) => fz.select(i)", at)
+            self.pump(300)
+            tab.key("c")
         view = self.writing(tab, "box", at)
         hold(not view["text"], KEPT, ["a box opens on other words", view])
         words = self.fresh("Remark")
@@ -470,13 +524,15 @@ class Hurried:
 
     def into_thread(self, tab, thread):
         """Bring its card up by a press on the words it is about."""
+        # A card that the last press closes, or a message just sent brings, takes a moment.
+        self.pump(max(0, 160 - (time.monotonic() - self.sent_at) * 1000))
         view = tab.view()
         if thread["id"] in view["threads"] or thread.get("fresh") and view["threads"]:
             if view["writing"]:
                 tab.key("Escape")
             return True
         tab.quiet()
-        tab.js("(at) => fz.show('#' + at)", thread["at"])
+        tab.show("#" + thread["at"])
         self.pump(80)
         box = tab.js("(at) => fz.word(at)", thread["at"])
         tab.tap(box[0] + 5, box[1] + box[3] / 2)
@@ -590,7 +646,7 @@ class Hurried:
         group = group or p.of(["opt", "how", "optm"])
         option = option or p.of(self.source.options[group])
         _, _, held, own = self.value(group)
-        tab.press(f"#{option}")
+        tab.press(f"#{option}", meets=option)
         if group == "optm":
             value = tuple(sorted({*held} ^ {option}))
         else:
@@ -600,7 +656,7 @@ class Hurried:
     def act_own(self, tab, p, send=True, group=None):
         group = group or p.of(["opt", "how", "optm"])
         box = f"#{group} .lf-options-write leaf-text"
-        tab.press(box, (110, 10))
+        tab.press(box, (110, 10), meets=group)
         view = self.writing(tab, "own", group)
         held = view["text"] or ""
         words = self.fresh("Own")
@@ -623,13 +679,13 @@ class Hurried:
             return None
         if tab.js("fz.page()")["fields"]["optm"]:
             return None  # Done sends the words in the box too, which `worded` plays.
-        tab.press("#optm .lf-done", None)
+        tab.press("#optm .lf-done", None, meets="done")
         return self.did(tab, ("answer", "optm"))
 
     def act_letter(self, tab, p, send=True):
         tab.quiet()
         if tab.js("fz.page()")["editor"] is None:
-            tab.js("fz.show('#dr')")
+            tab.show("#dr")
             tab.js("getSelection().removeAllRanges()")
             if not self.touch:
                 tab.page.mouse.move(2, 2)
@@ -638,9 +694,14 @@ class Hurried:
                 tab.press("#dr", (30, 12))
             self.pump(80)
             if tab.js("fz.page()")["editor"] is None:
-                tab.page.locator('#dr [data-lf-draft-action="edit"]').click(timeout=5000)
+                tab.hit(tab.page.locator('#dr [data-lf-draft-action="edit"]'))
         else:
             tab.press("#dr leaf-text", (30, 12))
+        self.pump(40)
+        if tab.js("fz.page()")["editor"] is None:
+            # Its last save is still on its way, and Edit waits for it.
+            self.really["a letter's Edit still waits"] += 1
+            return None
         view = self.writing(tab, "letter", "edit")
         # A new edit takes the place of words an undo took back, which waited for Resume
         # writing (#11256).
@@ -654,20 +715,24 @@ class Hurried:
         tab.type(f" {words}.")
         words = f"{view['text']} {words}."
         if not send:
-            self.say(tab.name, "typed in the letter", words[-30:])
+            self.say(tab.name, "typed in the letter", words.split()[-1])
+            self.open_letter = {"sign": ("letter", words), "tab": tab, "text": words}
             return {"left": words}
         tab.key("Control+s")
         return self.did(tab, ("letter", words), text=words)
 
     def act_form(self, tab, p, send=True):
-        last = self.stack[-1] if self.stack else {}
-        if last.get("typed") and 0.4 < time.monotonic() - last["time"] < 1.5:
-            self.pump(1100)
         before = tab.js("fz.page().form")
-        kind = p.of(["take", "refuse", "thanks", "preset", "size"])
+        kind = p.of(["take", "refuse", "thanks", "preset", "size", "words", "words"])
         if kind in ("take", "refuse") and before.get("dust") == kind:
             kind = "thanks"
-        if kind in ("take", "refuse"):
+        if kind == "words":
+            tab.press("#play [name=words]", None)
+            tab.key("Control+End")
+            word = self.fresh("Typed")
+            tab.type(f" {word}.")
+            tab.key("Tab")
+        elif kind in ("take", "refuse"):
             tab.press(f"#play [value={kind}]", None)
         elif kind == "thanks":
             tab.press("#play [name=thanks]", None)
@@ -684,21 +749,12 @@ class Hurried:
         after = tab.js("fz.page().form")
         if after == before:
             self.really["a form press changed nothing"] += 1
-            self.say("a form press changed nothing", kind, tab.js("fz.pressed").copy()[-3:])
+            self.say("a form press changed nothing", kind, tab.js("fz.pressed")[-3:])
+            stray = [w for k, w, _ in tab.js("fz.pressed")[-1:]]
+            hold(stray == ["form"], "driver:a-form-press-lands", [kind, stray, tab.js("fz.moves"), self.log[-6:]])
             return None
-        # What is typed is recorded once the hands are off it for a second (`PAUSE_MS`), or
-        # with the next press, so two in a row are one act.
-        typed = kind in ("preset", "size")
-        last = self.stack[-1] if self.stack else {}
-        since = time.monotonic() - last.get("time", 0)
-        if typed and last.get("typed") and last["tab"] is tab:
-            if since < 0.8:
-                last |= {"after": after, "time": time.monotonic()}
-                self.say(tab.name, "goes on setting", kind)
-                return last
-            self.say("driver: too near a pause", since)
         self.say("form", kind, after)
-        return self.did(tab, ("form", "tune"), before=before, after=after, kind=kind, typed=typed, time=time.monotonic())
+        return self.did(tab, ("form", "tune"), before=before, after=after, kind=kind)
 
     def act_send(self, tab, p, send=True):
         if tab.js("fz.page()")["sent"]:
@@ -722,6 +778,10 @@ class Hurried:
         """One press of Undo. It takes back the newest thing the person did."""
         view = tab.view()
         if view["writing"] and view["text"]:
+            if view["writing"] == "letter" and self.open_letter:
+                self.stack.append(self.open_letter)
+                self.open_letter = None
+                self.say("Escape saves the letter")
             tab.key("Escape")
             self.pump(30)
             view = tab.view()
@@ -729,7 +789,7 @@ class Hurried:
                 tab.js("document.activeElement?.blur()")
         tab.key("Control+z")
         act = self.stack.pop() if self.stack else None
-        self.say(tab.name, "undid", act and act["sign"])
+        self.say(tab.name, "undid", act and act["sign"], "at", tab.js("Math.round(scrollY)"))
         if act:
             self.undone.append(act)
             act["undid_by"] = tab
@@ -777,6 +837,11 @@ class Hurried:
         hold(not lost, ONCE, ["an older act is gone", lost, *lines()])
         was = {a["id"] for a in old}
         came = [e for e in found if e["id"] not in was]
+        if self.open_letter:
+            saved = next((n for n, e in enumerate(came) if self.same(self.open_letter, e)), None)
+            if saved is not None:
+                new.insert(saved, self.open_letter)
+                self.really["a letter saved by leaving it"] += 1
         hold(len(came) == len(new) and all(map(self.same, new, came)), ONCE, ["did", *lines()])
 
     def places(self):
@@ -836,7 +901,7 @@ class Hurried:
             if (text or "") != held.get(group, ""):
                 wrong.append([group, "field", text, "draft", held.get(group)])
         form = [e for e in self.standing() if e["kind"] == "action" and e["widget"] == "play"]
-        want = {"words": "Keep it down.", "size": "1", "thanks": False} | (form[-1]["detail"]["values"] if form else {})
+        want = {"words": "Keep it down.", "size": "1", "close": "", "thanks": False} | (form[-1]["detail"]["values"] if form else {})
         want = {k: v for k, v in want.items() if v is not None}
         if shown["form"] != want:
             wrong.append(["form", shown["form"], "log", want])
@@ -937,7 +1002,11 @@ class Hurried:
             for route in tab.held[: 1 + p.below(2)]:
                 with suppress(Error):
                     route.fetch()
-        tab.held = []
+        held, tab.held = tab.held, []
+        if not isinstance(tab.mode, str) and p.chance(50):
+            for _, route in held:  # A slow network had them already.
+                with suppress(Error):
+                    route.continue_()
         if how == "reload":
             with suppress(Error):
                 tab.page.evaluate("setTimeout(() => location.reload(), 0)")
@@ -956,6 +1025,10 @@ class Hurried:
             self.pump(p.of([0, 300, 1500]))
             tab.mode = "pass"
             tab.open()
+        # A request the browser goes on with after its tab has gone would wait here for good.
+        for route in held:
+            with suppress(Error):
+                (route[1] if isinstance(route, tuple) else route).abort()
         self.pump(500)
         said = " / ".join(tab.js("fz.said"))
         self.settle()
@@ -967,6 +1040,8 @@ class Hurried:
         ids = {a["id"] for a in self.stack if a.get("old")}
         came = [e for e in found if e["id"] not in ids]
         acts = [a for a in self.stack if not a.get("old")]
+        if self.open_letter and any(self.same(self.open_letter, e) for e in came):
+            acts.append(self.open_letter)
         later = {}
         for a in acts:
             later[self.place(a)] = a
@@ -1026,7 +1101,7 @@ class Hurried:
         group = p.of(["opt", "how", "optm"])
         option = p.of(self.source.options[group])
         tab.quiet()
-        tab.js("(at) => fz.show(at)", f"#{option}")
+        tab.show(f"#{option}")
         self.pump(100)
         x, y, *_ = tab.js("(at) => fz.box(at)", f"#{option}")
         x, y = x + 20, y + 14
@@ -1145,6 +1220,11 @@ class Hurried:
             if view["writing"] and what not in ("version", "back"):
                 tab.key("Escape")
                 self.pump(p.of([0, 30, 200]))
+                if tab.view()["writing"]:
+                    # Letters would go into the box.
+                    self.pump(200)
+                    if tab.view()["writing"]:
+                        tab.quiet()
             if what.startswith("search"):
                 tab.key("/")
                 self.pump(p.of([0, 80, 200]))
@@ -1170,7 +1250,8 @@ class Hurried:
             elif what == "resume":
                 tab.key("g")
                 self.pump(150)
-                tab.key("i")
+                if not tab.view()["writing"]:
+                    tab.key("i")
             elif what == "link":
                 tab.js("location.hash = '#p7'")
             elif what == "version":
@@ -1229,6 +1310,9 @@ class Hurried:
         size = {"width": 390, "height": 760} if self.touch else {"width": 1280, "height": 800}
         context = self.browser.new_context(viewport=size, has_touch=self.touch)
         context.add_init_script(f"({HELPER})()")
+        if os.environ.get("HISTORY_FUZZ_TRACE"):
+            # What scrolls the page or moves the focus, and from where.
+            context.add_init_script(path=HERE / "trace.js")
         self.contexts.append(context)
         return context
 
@@ -1372,6 +1456,7 @@ def main():
             for _ in range(options.times):
                 result = play(history, playwright, browser)
                 ended.append("held" if result["ok"] else result["rule"])
+                print(ended[-1], result.get("said", "")[:900], flush=True)
             browser.close()
         print(*(s[0] for s in history["steps"]))
         if not options.quiet:

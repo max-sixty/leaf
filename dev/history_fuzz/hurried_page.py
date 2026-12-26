@@ -10,7 +10,7 @@ SCRIPT = """<script>
   form.addEventListener("change", ({ target }) => {
     if (target.name === "dust" && target.value === "take") form.words.value = "Hang a sheet.";
     if (target.name === "dust" && target.value === "refuse") form.words.value = "Leave it be.";
-    if (target.name === "thanks" && target.checked) form.words.value += " Thanks.";
+    if (target.name === "thanks") form.close.value = target.checked ? "With thanks" : "";
   });
   document.getElementById("preset").addEventListener("click", () => {
     form.size.value = "9"; form.words.value = "Nine sheets.";
@@ -84,7 +84,7 @@ class Source:
             '<label>Size <input name="size" value="1"></label>'
             '<fieldset><legend>Dust</legend><label><input type="radio" name="dust" value="take"> Take it</label>'
             '<label><input type="radio" name="dust" value="refuse"> Refuse it</label></fieldset>'
-            '<label><input type="checkbox" name="thanks"> Add thanks</label>'
+            '<label>Close <input name="close"></label><label><input type="checkbox" name="thanks"> Add thanks</label>'
             '<button type="button" id="preset">Nine</button><button>Use it</button></form></lf-playground></lf-group>\n'
             + para("p7") + para("p8") + SCRIPT + "</main></body></html>\n"
         )

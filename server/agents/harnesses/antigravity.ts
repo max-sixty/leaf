@@ -6,7 +6,7 @@
  * `antigravity-app@67.json` sidecar URL check, and `agentapi send-message`
  * wake launcher.
  */
-import { Database } from "bun:sqlite";
+import { Database, constants } from "bun:sqlite";
 import {
   Cache,
   DateTime,
@@ -260,12 +260,23 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       appData: string,
     ): Effect.Effect<SummaryRow | null> =>
       Effect.gen(function* () {
-        const dbPath = pathService.join(appData, "conversation_summaries.db");
+        const dbPath = pathService.resolve(appData, "conversation_summaries.db");
         if (!(yield* isRegularFile(fs, dbPath))) return null;
+        const hasWal = yield* fs
+          .exists(`${dbPath}-wal`)
+          .pipe(Effect.orElseSucceed(() => false));
         return yield* Effect.acquireUseRelease(
-          Effect.try(() => new Database(dbPath, { readonly: true })),
+          Effect.try(() =>
+            hasWal
+              ? new Database(dbPath, { readonly: true })
+              : new Database(
+                  `${Bun.pathToFileURL(dbPath).href}?immutable=1`,
+                  constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI,
+                ),
+          ),
           (db) =>
             Effect.try(() => {
+              db.exec("PRAGMA busy_timeout = 500");
               const row = db
                 .query<
                   {
@@ -305,35 +316,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
               } satisfies SummaryRow;
             }),
           (db) => Effect.sync(() => db.close()),
-        ).pipe(
-          Effect.catch(() =>
-            // Fallback for minimal summary tables carrying only (conversation_id, title).
-            Effect.acquireUseRelease(
-              Effect.try(() => new Database(dbPath, { readonly: true })),
-              (db) =>
-                Effect.try(() => {
-                  const row = db
-                    .query<{ title: unknown }, [string]>(
-                      "SELECT title FROM conversation_summaries WHERE conversation_id = ?",
-                    )
-                    .get(sessionId);
-                  if (row === null) return null;
-                  const title =
-                    typeof row.title === "string" && row.title.trim().length > 0
-                      ? row.title.trim()
-                      : null;
-                  return {
-                    status: "",
-                    notFullyIdle: false,
-                    hasActiveChild: false,
-                    updated: null,
-                    title,
-                  } satisfies SummaryRow;
-                }),
-              (db) => Effect.sync(() => db.close()),
-            ).pipe(Effect.orElseSucceed(() => null)),
-          ),
-        );
+        ).pipe(Effect.orElseSucceed(() => null));
       });
 
     const summaryCache = yield* Cache.make({

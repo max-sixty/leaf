@@ -11,6 +11,7 @@ import {
   FileSystem,
   Layer,
   Path,
+  Stream,
 } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -990,6 +991,179 @@ console.log(resp);
         );
         // Scope exit drained the pending nudge watcher and invoked onFailure cleanly!
         assert.isTrue(failureCalled);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "reads WAL conversation_summaries.db without leaving -wal/-shm, sees uncheckpointed WAL rows, and waits on busy_timeout",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-agy-db-" });
+
+        const seedSummaryDb = (
+          subdir: string,
+          journalMode: "WAL" | "DELETE",
+          row: [string, string, number, string],
+        ) =>
+          Effect.gen(function* () {
+            const folder = pathService.join(dir, subdir);
+            yield* fs.makeDirectory(folder, { recursive: true });
+            const dbPath = pathService.join(folder, "conversation_summaries.db");
+            const db = new Database(dbPath);
+            db.exec(`PRAGMA journal_mode = ${journalMode}`);
+            if (journalMode === "WAL") db.exec("PRAGMA wal_autocheckpoint = 0");
+            db.run(`
+              CREATE TABLE conversation_summaries (
+                conversation_id TEXT PRIMARY KEY,
+                parent_conversation_id TEXT,
+                status TEXT NOT NULL DEFAULT '',
+                not_fully_idle INTEGER NOT NULL DEFAULT 0,
+                last_modified_time TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL DEFAULT ''
+              )
+            `);
+            db.run(
+              "INSERT INTO conversation_summaries VALUES (?, NULL, ?, ?, '2026-12-24T02:00:00Z', ?)",
+              row,
+            );
+            return { folder, dbPath, db };
+          });
+
+        // 1. WAL DB with no -wal/-shm in a read-only dir with URI-special characters.
+        const immutable = yield* seedSummaryDb("agy #1?%20 data", "WAL", [
+          "agy-immutable",
+          "CASCADE_RUN_STATUS_RUNNING",
+          1,
+          "URI Escaped WAL Title",
+        ]);
+        immutable.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+        immutable.db.close();
+        yield* fs.remove(`${immutable.dbPath}-wal`, { force: true });
+        yield* fs.remove(`${immutable.dbPath}-shm`, { force: true });
+        yield* fs.chmod(immutable.dbPath, 0o444);
+        yield* fs.chmod(immutable.folder, 0o555);
+        yield* Effect.addFinalizer(() =>
+          fs
+            .chmod(immutable.folder, 0o755)
+            .pipe(Effect.andThen(fs.chmod(immutable.dbPath, 0o644)), Effect.ignore),
+        );
+
+        // 2. Active WAL DB with an open writer and an uncheckpointed row in -wal.
+        const liveWal = yield* Effect.acquireRelease(
+          seedSummaryDb("agy-live-wal", "WAL", [
+            "agy-wal",
+            "CASCADE_RUN_STATUS_IDLE",
+            0,
+            "Uncheckpointed WAL Title",
+          ]),
+          ({ db }) => Effect.sync(() => db.close()),
+        );
+        assert.isTrue(yield* fs.exists(`${liveWal.dbPath}-wal`));
+
+        // 3. Transient writer lock on the read-only path (resolved by busy_timeout = 500).
+        const locked = yield* seedSummaryDb("agy-locked", "DELETE", [
+          "agy-locked",
+          "CASCADE_RUN_STATUS_IDLE",
+          0,
+          "Locked Title",
+        ]);
+        locked.db.close();
+        yield* fs.writeFileString(`${locked.dbPath}-wal`, "");
+
+        const fakeProc = Layer.succeed(
+          ProcessInfo,
+          ProcessInfo.of({
+            pidAlive: (pid) => Effect.succeed(pid === process.pid),
+            processInfo: () => Effect.succeed({ ppid: 1, name: "language_server" }),
+            ancestry: () =>
+              Effect.succeed([{ pid: process.pid, name: "language_server" }]),
+            processArgv: () => Effect.succeed(["agy"]),
+          }),
+        );
+
+        yield* Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const harnesses = yield* Harnesses;
+          const bindSession = (sessionId: string, appData: string) =>
+            sessions.updateState(sessionId, (cur) =>
+              Effect.succeed([
+                {
+                  ...cur,
+                  antigravityEndpoint: {
+                    address: "127.0.0.1:58802",
+                    token: "",
+                    pid: process.pid,
+                    appData,
+                  },
+                },
+                undefined,
+              ] as const),
+            );
+
+          yield* bindSession("agy-immutable", immutable.folder);
+          assert.strictEqual(
+            yield* harnesses.sessionName(
+              { harness: "antigravity", id: "agy-immutable", generation: "g1" },
+              null,
+            ),
+            "URI Escaped WAL Title",
+          );
+          assert.deepStrictEqual(yield* fs.readDirectory(immutable.folder), [
+            "conversation_summaries.db",
+          ]);
+
+          yield* bindSession("agy-wal", liveWal.folder);
+          assert.strictEqual(
+            yield* harnesses.sessionName(
+              { harness: "antigravity", id: "agy-wal", generation: "g1" },
+              null,
+            ),
+            "Uncheckpointed WAL Title",
+          );
+
+          yield* bindSession("agy-locked", locked.folder);
+          const lockCode = `
+import { Database } from "bun:sqlite";
+const db = new Database(process.argv[1]);
+db.exec("BEGIN EXCLUSIVE");
+process.stdout.write("LOCKED\\n");
+await Bun.sleep(150);
+db.exec("ROLLBACK");
+db.close();
+`;
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const locker = yield* spawner.spawn(
+                ChildProcess.make(process.execPath, ["-e", lockCode, locked.dbPath], {
+                  stdin: "ignore",
+                  stdout: "pipe",
+                  stderr: "ignore",
+                }),
+              );
+              yield* locker.stdout.pipe(
+                Stream.decodeText(),
+                Stream.splitLines,
+                Stream.take(1),
+                Stream.runDrain,
+              );
+              assert.strictEqual(
+                yield* harnesses.sessionName(
+                  { harness: "antigravity", id: "agy-locked", generation: "g1" },
+                  null,
+                ),
+                "Locked Title",
+              );
+              assert.strictEqual(Number(yield* locker.exitCode), 0);
+            }),
+          );
+        }).pipe(
+          Effect.provide(
+            makeTestLayer({ XDG_STATE_HOME: dir }, DeadHttpLayer, fakeProc),
+          ),
+        );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

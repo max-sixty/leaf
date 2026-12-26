@@ -27,6 +27,7 @@ from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.commands.hook_transport import ATTENTION_OPENING
 from leaf.log.observation_log import read_observations
 from leaf_dev import ROOT
+from leaf_dev.commands.journey import _antigravity as journey_antigravity
 from leaf_dev.commands.journey import _claude_code as journey_claude_code
 from leaf_dev.commands.journey import _journey as journey
 from leaf_dev.commands.journey import _pi as journey_pi
@@ -1236,3 +1237,89 @@ def test_release_name_matches_its_words_whatever_joins_them():
         assert journey.names_release(f"Release {written} passed", "valley-summit")
     assert not journey.names_release("Summit valley passed", "valley-summit")
     assert not journey.names_release("Valley passed; summit next", "valley-summit")
+
+
+def test_antigravity_journey_reads_idle_and_listening_from_page_state(
+    tmp_path, monkeypatch
+):
+    """`Antigravity.idle` and `Antigravity.listening` read `leaf page state`
+    rather than `src/leaf/` records, so they see Bun's `state@1.json` endpoint
+    and turn lifecycle without any `@66.antigravity` file."""
+    from leaf_dev.arms import environment, run_leaf
+    from leaf_dev.page_io import session_key
+    from leaf_dev.review_scenario import prepare
+
+    state, page = tmp_path / "state", tmp_path / "page"
+    prepare(ROOT, state, page)
+    stub_exe = tmp_path / "agentapi"
+    stub_exe.write_text("#!/bin/sh\nexit 0\n")
+    stub_exe.chmod(0o755)
+
+    session_id = "agy-journey-state-test"
+    state_file = state / "leaf" / "sessions" / f"{session_key(session_id)}.state@1.json"
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.write_text(
+        json.dumps(
+            {
+                "format": "leaf-session-state/1",
+                "antigravityEndpoint": {
+                    "address": "127.0.0.1:1",
+                    "token": "",
+                    "pid": os.getpid(),
+                    "exe": str(stub_exe),
+                },
+            }
+        )
+    )
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    agy_env = environment(
+        XDG_STATE_HOME=str(state),
+        ANTIGRAVITY_CONVERSATION_ID=session_id,
+        ANTIGRAVITY_LS_ADDRESS="127.0.0.1:1",
+        ANTIGRAVITY_CSRF_TOKEN="",
+        ANTIGRAVITY_AGENTAPI_EXE=str(stub_exe),
+    )
+    run_leaf(ROOT, state, "page", "claim", str(page), env=agy_env, check=True)
+    run_leaf(
+        ROOT,
+        state,
+        "hook",
+        "--harness",
+        "antigravity",
+        env=agy_env,
+        input_text=json.dumps(
+            {
+                "hookEventName": "PreInvocation",
+                "conversationId": session_id,
+                "invocationNum": 0,
+            }
+        ),
+        check=True,
+    )
+
+    agy = journey_antigravity.Antigravity.__new__(journey_antigravity.Antigravity)
+    journey.Terminal.__init__(agy)
+    agy.session = session_id
+    agy.page = page
+    agy.pending_prompt_id = None
+
+    assert not agy.idle()
+    assert not agy.listening()
+
+    run_leaf(
+        ROOT,
+        state,
+        "hook",
+        "--harness",
+        "antigravity",
+        env=agy_env,
+        input_text=json.dumps({"hookEventName": "Stop", "conversationId": session_id}),
+        check=True,
+    )
+    assert not list((state / "leaf" / "sessions").glob("*.antigravity"))
+    assert agy.idle()
+    assert agy.listening()
+
+    state_file.unlink()
+    assert not agy.listening()

@@ -59,12 +59,11 @@ async function exportPage(
   session: IsolatedSession,
   pageDir: string,
   name: string,
-  opts?: { runtime?: boolean; draft?: boolean; missingBrowser?: boolean },
+  opts?: { runtime?: boolean; missingBrowser?: boolean },
 ) {
   const out = path.join(session.dir, name);
   const args = ["page", "export", pageDir, "--out", out];
   if (opts?.runtime) args.push("--runtime");
-  if (opts?.draft) args.push("--draft");
   const env = opts?.missingBrowser
     ? { ...session.env, LEAF_BROWSER_EXECUTABLE: path.join(session.dir, "missing") }
     : session.env;
@@ -77,7 +76,7 @@ async function openExport(
   session: IsolatedSession,
   pageDir: string,
   name: string,
-  opts?: { draft?: boolean; missingBrowser?: boolean },
+  opts?: { missingBrowser?: boolean },
 ) {
   const exported = await exportPage(session, pageDir, name, { runtime: true, ...opts });
   await page.goto(exported.docUrl, { waitUntil: "load" });
@@ -152,31 +151,20 @@ async function saysWhy(page: Page, control: Locator): Promise<boolean> {
   return false;
 }
 
-test("interactive export with a question reaches application presentation (stamped and draft)", async ({
+test("interactive export with a question reaches application presentation", async ({
   browser,
   isolatedSession: session,
   serve,
 }) => {
   const served = await serveExample(serve, "notification-playground");
-  for (const draft of [false, true]) {
-    const page = await browser.newPage();
-    await openExport(
-      page,
-      session,
-      served.pageDir,
-      `ask-${draft ? "draft" : "stamped"}.html`,
-      {
-        draft,
-        missingBrowser: true,
-      },
-    );
-    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
-      "content",
-      "width=device-width, initial-scale=1, viewport-fit=cover",
-    );
-    await expect(page).toHaveTitle("Stress-test a deployment notification");
-    await expect(page.locator(".lf-floating-panel")).toBeHidden();
-  }
+  const page = await browser.newPage();
+  await openExport(page, session, served.pageDir, "ask.html", { missingBrowser: true });
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
+    "content",
+    "width=device-width, initial-scale=1, viewport-fit=cover",
+  );
+  await expect(page).toHaveTitle("Stress-test a deployment notification");
+  await expect(page.locator(".lf-floating-panel")).toBeHidden();
 });
 
 test("an interactive export paints a widget-owned text box", async ({

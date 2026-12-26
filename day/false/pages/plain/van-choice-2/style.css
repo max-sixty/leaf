@@ -1,0 +1,59 @@
+:root{--ink:#14202e;--soft:#4d5b6b;--line:#d5dce4;--bg:#fff;--blue:#0b57b7;--grey:#a3afbc;--red:#c2281d;--tint:#eef4fb;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.55 "Avenir Next","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+main{max-width:43rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}
+h1,h2,h3{line-height:1.15;text-wrap:balance;margin:0}
+h1{font-size:clamp(2rem,7vw,3rem);font-weight:700;letter-spacing:-.02em;margin-bottom:1.25rem}
+h2{font-size:1.5rem;letter-spacing:-.01em;margin-bottom:.9rem}
+h3{font-size:1.0625rem;margin:1.5rem 0 .4rem}
+p{margin:0 0 1rem}
+.lead{font-size:1.1875rem}
+section{margin-top:3.25rem}
+ul{margin:0 0 1rem;padding-left:1.2rem}
+li{margin-bottom:.45rem}
+.plain{list-style:none;padding:0}
+b,dd,output,td{font-variant-numeric:tabular-nums}
+
+.bars{position:relative;margin:0 0 1.25rem}
+.bar{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:1rem;margin-bottom:.9rem}
+.bar i{flex:0 0 100%;height:16px;margin-top:.2rem}
+.bar i::before{content:"";display:block;height:100%;width:var(--w);background:var(--grey);border-radius:0 4px 4px 0}
+.pick i::before{background:var(--blue)}
+.pick .name{font-weight:700}
+.bad i::before{background:var(--red)}
+.bad b{color:var(--red)}
+/* the £2,000 limit, on a £0 to £6,000 scale */
+.floor .bar i{position:relative}
+.floor .bar i::after{content:"";position:absolute;left:33.333%;top:-4px;bottom:-4px;width:2px;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
+.floorkey{margin:-.35rem 0 0 33.333%;transform:translateX(-50%);width:max-content;font-size:.9375rem;font-weight:600}
+
+.month{display:grid;grid-template-columns:repeat(3,1fr);margin:0;border-block:1px solid var(--line)}
+.month div{padding:.7rem 0}
+.month dt{color:var(--soft)}
+.month dd{margin:0;font-size:1.5rem;font-weight:700}
+
+.miss{margin:0}
+.miss div{padding:1rem 0;border-top:1px solid var(--line)}
+.miss dt{font-weight:700}
+.miss dd{margin:.2rem 0 0}
+
+#try{background:var(--tint);padding:1.5rem 1.25rem;border-radius:8px}
+.verdict{font-size:1.1875rem;font-weight:700;min-height:3.1em}
+form label{display:flex;justify-content:space-between;gap:1rem;margin-top:1rem}
+output{font-weight:700;white-space:nowrap}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--blue)}
+form .check{justify-content:flex-start;gap:.7rem;align-items:flex-start;margin-top:.75rem}
+.check input{flex:none;width:20px;height:20px;margin:.2rem 0 0;accent-color:var(--blue)}
+button{margin-top:1.25rem;min-height:44px;padding:0 1.1rem;font:inherit;font-weight:600;color:var(--blue);background:#fff;border:1px solid var(--blue);border-radius:6px;cursor:pointer}
+button:hover{background:var(--blue);color:#fff}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.then{margin-top:.75rem}
+
+table{width:100%;border-collapse:collapse;margin-bottom:1.25rem}
+th,td{padding:.5rem 0 .5rem .5rem;border-bottom:1px solid var(--line);text-align:right;vertical-align:baseline}
+th:first-child{text-align:left;padding-left:0;font-weight:400}
+thead th,thead th:first-child,.sum th:first-child,.sum td{font-weight:700}
+.sum th,.sum td{border-bottom:2px solid var(--ink)}
+.notes{color:var(--soft);font-size:1rem}
+@media(max-width:26rem){table{font-size:.875rem}th,td{padding-left:.55rem}}
+@media print{#try{display:none}}

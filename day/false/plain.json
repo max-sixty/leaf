@@ -205,5 +205,86 @@
    "completed": true,
    "page-valid": true
   }
+ },
+ "recipe-issues-2": {
+  "sample": "sample-9wps30py",
+  "dollars": 0.81,
+  "author_seconds": 195,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "refund-pr-1": {
+  "sample": "sample-10uixb4s",
+  "dollars": 0.646,
+  "author_seconds": 128,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "refund-pr-2": {
+  "sample": "sample-_x4_s06h",
+  "dollars": 0.818,
+  "author_seconds": 149,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "retry-path-1": {
+  "sample": "sample-f32zmg43",
+  "dollars": 0.894,
+  "author_seconds": 164,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "v1-switchoff-1": {
+  "sample": "sample-b692tycp",
+  "dollars": 0.539,
+  "author_seconds": 118,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "v1-switchoff-2": {
+  "sample": "sample-sw9d1wli",
+  "dollars": 0.532,
+  "author_seconds": 123,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "retry-path-2": {
+  "sample": "sample-wht_879l",
+  "dollars": 0.899,
+  "author_seconds": 169,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "van-choice-1": {
+  "sample": "sample-uhefzjiv",
+  "dollars": 0.604,
+  "author_seconds": 139,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "van-choice-2": {
+  "sample": "sample-dapdeus6",
+  "dollars": 0.611,
+  "author_seconds": 145,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
  }
 }

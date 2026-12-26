@@ -1,0 +1,54 @@
+:root{color-scheme:light dark;
+--bg:#f6f8f8;--ink:#16292e;--soft:#51656a;--line:#cfd9da;--bar:#2f7480;--late:#b3401f;--track:#e5ebec}
+@media(prefers-color-scheme:dark){:root{
+--bg:#122023;--ink:#e6eeee;--soft:#a2b5b8;--line:#33474b;--bar:#5fa9b5;--late:#f08a66;--track:#1d2f33}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Avenir Next",Avenir,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+main{max-width:880px;margin:0 auto;padding:56px 24px 80px}
+h1{font-size:clamp(1.9rem,5vw,2.75rem);line-height:1.12;letter-spacing:-.02em;margin:0 0 20px;font-weight:700;text-wrap:balance}
+h2{font-size:1.45rem;line-height:1.25;margin:60px 0 12px;letter-spacing:-.01em}
+h3{font-size:1.12rem;line-height:1.35;margin:0}
+p{margin:0 0 12px;max-width:66ch}
+.lead{font-size:1.15rem}
+ul{padding-left:1.1em;margin:0;max-width:66ch}li+li{margin-top:10px}
+.missing,.lane.late .res{color:var(--late);font-weight:600}
+
+/* timeline */
+.send{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:20px 0 24px}
+.send input{flex:1 1 220px;max-width:340px;height:28px;accent-color:var(--bar)}
+.send output{font-weight:600;min-width:10.5em}
+#chart{position:relative;padding-top:28px}
+.offline{z-index:1;position:absolute;top:0;bottom:26px;left:var(--off);border-left:2px solid var(--ink)}
+.offline span{position:absolute;top:-4px;left:8px;white-space:nowrap;font-size:.9rem;font-weight:600}
+.lane{padding:8px 0 10px}
+.lane p{display:flex;flex-wrap:wrap;gap:0 12px;margin:0 0 4px;max-width:none;font-size:.95rem;position:relative;z-index:2;width:fit-content;background:var(--bg);padding-right:8px}
+.lane b{font-weight:600}
+.lane .res{color:var(--soft)}
+.track{height:14px;background:var(--track)}
+.bar{position:relative;height:100%;background:var(--bar)}
+.late .bar{background:var(--late)}
+#months{position:relative;height:26px;font-size:.85rem;color:var(--soft)}
+#months span{position:absolute;top:4px;border-left:1px solid var(--line);padding-left:5px}
+
+/* contact order */
+.step{margin-top:36px}
+.step header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 20px;margin-bottom:6px}
+.when{font-weight:600;color:var(--bar)}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:.95rem;table-layout:fixed}
+th,td{text-align:left;vertical-align:top;padding:8px 14px 8px 0;font-weight:400;border-top:1px solid var(--line)}
+thead th{font-size:.85rem;color:var(--soft);border:0;padding-bottom:4px}
+tbody .name{font-weight:600}
+.note{display:block;font-weight:400;color:var(--soft);font-size:.9rem;line-height:1.4}
+th.uses{width:25%}th.calls{width:17%}th.last{width:12%}
+.calls{text-align:right;font-variant-numeric:tabular-nums;padding-right:28px}
+.last{padding-right:0;white-space:nowrap}
+.unit{display:none}
+@media(max-width:640px){
+main{padding:32px 18px 56px}
+table,tbody{display:block}
+thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+tbody tr{display:flex;flex-wrap:wrap;gap:0 14px;border-top:1px solid var(--line);padding:9px 0}
+tbody th,tbody td{border:0;padding:0}
+tbody .name{flex:0 0 100%}
+tbody td,tbody .calls{color:var(--soft);font-size:.9rem;padding:0}.unit{display:inline}
+}

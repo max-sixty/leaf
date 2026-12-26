@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Turning off v1: who to tell, and when</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1>31 March still works for everyone except Osterlund &amp; Vik</h1>
+<p class="lead">It only works if the other five enterprise customers have notice in writing by <strong>Thursday 31 December</strong>. Send it on Monday 28 December.</p>
+<p class="lead">Osterlund &amp; Vik are owed 180 days. For 31 March, that notice had to go out by 2 October. If it goes out on Monday, v1 has to stay up for them until 26 June, unless they agree in writing to leave sooner.</p>
+
+<h2>What to tell Joost</h2>
+<ul>
+<li>The date holds, with one exception: v1 labels, track and manifests may have to keep running for Osterlund &amp; Vik until 26 June. Can we switch v1 off for everybody else and leave it on for one customer?</li>
+<li>Manifests in v2 can’t slip past the end of February. Five customers use it, and four of them would have just 31 days to move before 31 March. The fifth is Osterlund &amp; Vik.</li>
+<li>If manifests is late, I’d keep v1 manifests running for those customers, whatever the contracts allow. They’d have nothing to move to.</li>
+</ul>
+
+<h2>How much room the notice periods leave</h2>
+<p>Move the date to see what happens if the notices go out later.</p>
+<div class="send">
+<label for="sent">Notices sent</label>
+<input id="sent" type="range" min="0" max="36" value="2" autocomplete="off">
+<output id="sentOut" for="sent"></output>
+</div>
+<div id="chart">
+<div class="offline"><span>31 March</span></div>
+<div class="lane" data-days="180"><p><b>Osterlund &amp; Vik, 180 days</b><span class="res"></span></p><div class="track"><div class="bar"></div></div></div>
+<div class="lane" data-days="90"><p><b>Other enterprise, 90 days</b><span class="res"></span></p><div class="track"><div class="bar"></div></div></div>
+<div class="lane" data-days="30"><p><b>Business, 30 days</b><span class="res"></span></p><div class="track"><div class="bar"></div></div></div>
+<div id="months" aria-hidden="true"></div>
+</div>
+
+<h2>Who to talk to, in order</h2>
+<p>Within each step, the heaviest users come first. <span class="missing">Manifests</span> is marked because it isn’t in v2 yet.</p>
+
+<section class="step" id="g1">
+<header><h3 id="g1h">1. Osterlund &amp; Vik</h3><span class="when">Monday 28 December</span></header>
+<p>Send the written notice and phone them the same day. The notice starts the 180 days. The call is to ask whether they’d agree to an earlier date, which they’re free to refuse.</p>
+</section>
+
+<section class="step" id="g2">
+<header><h3 id="g2h">2. The other five enterprise customers</h3><span class="when">Monday 28 December, 31st at the latest</span></header>
+<p>Send all the notices on Monday, then follow up by phone in this order. Halvard’s business account is here too, next to the enterprise one. Each day past the 31st pushes their switch-off a day past 31 March.</p>
+</section>
+
+<section class="step" id="g3">
+<header><h3 id="g3h">3. Two business customers on manifests</h3><span class="when">Week of 4 January, 1 March at the latest</span></header>
+<p>Tell them what they can move now, and that manifests follows at the end of February.</p>
+</section>
+
+<section class="step" id="g4">
+<header><h3 id="g4h">4. The other 16 business customers</h3><span class="when">Week of 4 January, 1 March at the latest</span></header>
+<p>One email will do. Everything they use is already in v2, so telling them in January gives them about 12 weeks instead of 30 days.</p>
+</section>
+
+<section class="step" id="g5">
+<header><h3 id="g5h">5. All 20 free customers</h3><span class="when">Week of 4 January, no deadline</span></header>
+<p>Send them the same email as the business customers, with a reminder in early March. Everything they use is in v2. Only Studio Okkerse needs a personal message.</p>
+</section>
+
+<h2>Check before you send</h2>
+<ul>
+<li><strong>The contracts themselves.</strong> I’ve gone by the notice periods you gave me. See whether email counts as “in writing”, where notice has to be sent, and whether the days run from sending or from receipt. With offices shut until January, that could use up the three spare days.</li>
+<li><strong>Which Halvard is which.</strong> There’s a business account and an enterprise account under nearly the same name. Until you know, give both the 90 days.</li>
+<li><strong>Who isn’t on this list.</strong> It only shows customers who called v1 in those 30 days. Anyone who calls it quarterly or seasonally is missing. Pull the last 12 months, enterprise first, before Thursday.</li>
+<li><strong>Your own smoke tests.</strong> They’re one of the 46 rows, so this is 45 customer accounts. They made 412,880 v1 calls, more than any customer. Get them running against v2, but keep the v1 ones for as long as Osterlund &amp; Vik are on it.</li>
+</ul>
+<noscript><p>The customer lists and the timeline need JavaScript.</p></noscript>
+</main>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

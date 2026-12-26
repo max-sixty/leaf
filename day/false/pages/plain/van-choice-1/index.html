@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Repair, Harlow's or lease: the van over two years</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+  <h1>Repairing your van is cheapest, by about <mark>£1,530</mark></h1>
+  <p class="lead">That's against the van at Harlow's. Leasing costs about £5,900 more than repairing. I'd repair, as long as the garage tells you no other big job is coming. If they won't say that, go to Harlow's, but not with £3,500 down: that deal takes you below your £2,000.</p>
+</header>
+
+<section class="charts" aria-label="The three options compared">
+  <div>
+    <h2>Total cost over two years</h2>
+    <p class="sub">Everything you listed, plus diesel, less what the van is worth to you at the end.</p>
+    <dl class="bars">
+      <div class="win"><dt>Repair</dt><dd><i style="width:64.3%"></i><b>£10,662</b></dd></div>
+      <div><dt>Harlow's</dt><dd><i style="width:73.5%"></i><b>£12,192</b></dd></div>
+      <div><dt>Lease</dt><dd><i style="width:100%"></i><b>£16,577</b></dd></div>
+    </dl>
+  </div>
+  <div>
+    <h2>Savings left once you're on the road</h2>
+    <p class="sub">Out of £6,000. The line is your £2,000 limit.</p>
+    <dl class="bars floor">
+      <div class="win"><dt>Repair</dt><dd><i style="width:61%"></i><b>£3,660</b><small>£2,880 after the clutch</small></dd></div>
+      <div class="bad"><dt>Harlow's</dt><dd><i style="width:30.8%"></i><b>£1,850</b><small>£150 under your limit</small></dd></div>
+      <div><dt>Lease</dt><dd><i style="width:57.8%"></i><b>£3,469</b><small>after 6 months up front and the refit</small></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section>
+  <h2>What you're missing</h2>
+  <div class="points">
+    <article>
+      <h3>Harlow's costs £4,150 on day one, not £3,500</h3>
+      <p>Moving the bath and dryer adds £650. Ask to put £3,000 down instead. At the same interest rate that's about £192 a month instead of £179.50, and leaves you £2,350. It adds about £66 to the two-year cost.</p>
+    </article>
+    <article>
+      <h3>The £6,500 at the end isn't all yours</h3>
+      <p>The finance runs four years. After two you'd still owe about £3,950, so selling at £6,500 puts about £2,550 in your pocket. If you keep the van, there's another £4,308 to pay. The finance works out at roughly 8.7% APR, £1,316 in interest over the four years.</p>
+    </article>
+    <article>
+      <h3>Repairing uses up your way out</h3>
+      <p>If the old van dies after the repair and clutch, you'd have about £2,880 left and next to nothing to trade in. That won't cover £4,150 for a deal like Harlow's. This is the main risk in repairing, and why the garage's answer matters.</p>
+    </article>
+    <article>
+      <h3>Repairing leaves you with no van in two years</h3>
+      <p>It costs about £127 a month less to run than Harlow's would with its finance. Put that aside every month and you'd have about £5,900 by then, close to what you have today. You'd also pay to move the kit then. Allow £650 for that and the lead over keeping the Harlow's van drops to about £880.</p>
+    </article>
+    <article>
+      <h3>The lease is dearer than it looks</h3>
+      <p>You can't claim the VAT back, so £289 is really £346.80. Your 11,000 miles is 3,000 a year over the limit, which adds £648. You hand the van back with nothing to show for it, and may be charged for holes where the bath was fixed. Some leases don't allow the fitting at all.</p>
+    </article>
+    <article>
+      <h3>Days off the road aren't in any of these figures</h3>
+      <p>No van, no work. Ask how many days the repair takes, and how many the handover and refit take. Divide £1,530 by what you clear in a day: if repairing costs you that many more days off than swapping, Harlow's catches up.</p>
+    </article>
+  </div>
+</section>
+
+<section id="try">
+  <h2>What would change the answer</h2>
+  <p class="sub">Repairing stops being cheapest if your van needs more than about £1,530 of other work, or if Harlow's van would sell for more than about £8,030. Move a slider to try your own guess.</p>
+  <div class="try">
+    <form id="form">
+      <label for="extra"><span>Other repairs on your van</span><output id="o-extra">£0</output></label>
+      <input type="range" id="extra" min="0" max="4000" step="50" value="0">
+      <label for="res"><span>Harlow's van sells for</span><output id="o-res">£6,500</output></label>
+      <input type="range" id="res" min="3000" max="9000" step="50" value="6500">
+      <label for="dep"><span>Harlow's cash down</span><output id="o-dep">£3,500</output></label>
+      <input type="range" id="dep" min="1500" max="5000" step="50" value="3500">
+      <label for="miles"><span>Miles a year</span><output id="o-miles">11,000</output></label>
+      <input type="range" id="miles" min="6000" max="20000" step="500" value="11000">
+      <label for="diesel"><span>Diesel, per litre</span><output id="o-diesel">£1.42</output></label>
+      <input type="range" id="diesel" min="1.2" max="2" step="0.01" value="1.42">
+      <button type="reset">Back to your figures</button>
+    </form>
+    <div class="result">
+      <p id="verdict" aria-live="polite">Repairing is cheapest, £1,530 less than Harlow's.</p>
+      <dl class="bars" id="live">
+        <div class="win"><dt>Repair</dt><dd><i style="width:64.3%"></i><b>£10,662</b></dd></div>
+        <div><dt>Harlow's</dt><dd><i style="width:73.5%"></i><b>£12,192</b></dd></div>
+        <div><dt>Lease</dt><dd><i style="width:100%"></i><b>£16,577</b></dd></div>
+      </dl>
+      <p id="note">Harlow's: £179.50 a month, £1,850 left in savings on day one, under your £2,000.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Ask before you pay anyone</h2>
+  <p class="sub">The 27th is the Sunday after Christmas, so you may not reach everyone. You can still pick one that night and hold the money until you have the answers.</p>
+  <div class="asks">
+    <div>
+      <h3>The garage</h3>
+      <ul>
+        <li>Apart from the clutch, what else will it need in two years? Any rust, engine or gearbox trouble?</li>
+        <li>Does £2,340 include VAT and the MOT retest?</li>
+        <li>What would it cost to do the clutch in the same visit, and how many days off the road?</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Harlow's</h3>
+      <ul>
+        <li>Will you take £3,000 down, and what's the monthly?</li>
+        <li>Is £7,300 the amount borrowed, and is there a final payment or fee on top?</li>
+        <li>What would it cost to settle after two years?</li>
+        <li>What warranty and MOT does it come with, and is the £600 firm with a failed MOT?</li>
+      </ul>
+    </div>
+    <div>
+      <h3>The lease company, only if you're still tempted</h3>
+      <ul>
+        <li>Can I fit a bath and dryer, and what do you charge for on return?</li>
+        <li>What's the price for 11,000 miles a year from the start?</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>The full sums</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="Full two-year sums">
+  <table>
+    <thead><tr><th scope="col">Two years</th><th scope="col">Repair</th><th scope="col">Harlow's</th><th scope="col">Lease</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Repair and clutch</th><td>£3,120</td><td>–</td><td>–</td></tr>
+      <tr><th scope="row">Cash down</th><td>–</td><td>£3,500</td><td>–</td></tr>
+      <tr><th scope="row">Monthly payments</th><td>–</td><td>£4,308</td><td>£10,057</td></tr>
+      <tr><th scope="row">Extra miles</th><td>–</td><td>–</td><td>£648</td></tr>
+      <tr><th scope="row">Moving the kit</th><td>–</td><td>£650</td><td>£650</td></tr>
+      <tr><th scope="row">Diesel, 22,000 miles</th><td>£5,072</td><td>£3,550</td><td>£3,381</td></tr>
+      <tr><th scope="row">Insurance</th><td>£1,780</td><td>£2,040</td><td>£2,040</td></tr>
+      <tr><th scope="row">Road tax</th><td>£690</td><td>£690</td><td>included</td></tr>
+      <tr><th scope="row">Money back</th><td>£0</td><td>−£2,546</td><td>−£200</td></tr>
+    </tbody>
+    <tfoot><tr><th scope="row">Total</th><td>£10,662</td><td>£12,192</td><td>£16,577</td></tr></tfoot>
+  </table>
+  </div>
+  <div class="notes">
+    <h3>How I worked it out</h3>
+    <ul>
+      <li>Harlow's: £11,400 less £600 for yours and £3,500 down leaves £7,300 borrowed. Money back is £6,500 less the £3,954 I estimate you'd still owe. Their actual settlement figure may be a bit higher.</li>
+      <li>Lease: 6 payments up front plus 23 more is 29 payments, each £346.80 with VAT. Extra miles are 6,000 at 10.8p with VAT. Money back is your scrap money.</li>
+      <li>Lines are rounded to the pound, so a column can be £1 out.</li>
+    </ul>
+    <h3>Not included</h3>
+    <ul>
+      <li>Servicing, tyres and future MOTs. You gave no figures, and an old van usually needs more.</li>
+      <li>Insurance and road tax falling due early. If you change vans you must tax the new one from day one. You get back any full months left on yours. Insurers often charge to switch or want the year up front, and £1,020 at once would break your limit with Harlow's even at £3,000 down.</li>
+      <li>Income tax. What you can claim depends on how you do your books, so ask whoever does your return.</li>
+    </ul>
+  </div>
+</section>
+</main>
+<script src="script.js"></script>
+</body>
+</html>

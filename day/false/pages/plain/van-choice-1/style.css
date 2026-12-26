@@ -1,0 +1,57 @@
+:root{color-scheme:light;--ink:#15191e;--soft:#535c66;--line:#d5dade;--panel:#f0f3f5;--bar:#8b98a5;--plate:#ffcd1c;--red:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:1.0625rem/1.55 "Avenir Next",Avenir,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+main{max-width:66rem;margin:0 auto;padding:clamp(1.75rem,5vw,4rem) clamp(1.125rem,4vw,2.5rem) 4rem}
+h1,h2,h3,p,ul,dl,dd{margin:0}
+h1{font-size:clamp(2rem,5.6vw,3.5rem);line-height:1.12;letter-spacing:-.025em;font-weight:700;max-width:19ch;text-wrap:balance}
+mark{background:var(--plate);color:inherit;padding:0 .14em;border-radius:.1em}
+.lead{font-size:clamp(1.125rem,2vw,1.3rem);line-height:1.5;max-width:58ch;margin-top:1.25rem}
+h2{font-size:1.5rem;line-height:1.25;letter-spacing:-.012em}
+h3{font-size:1.0625rem;line-height:1.35}
+section{margin-top:clamp(3rem,6vw,4.5rem)}
+.sub{color:var(--soft);max-width:64ch;margin-top:.4rem}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem 4rem;margin-top:2.75rem}
+.charts h2{font-size:1.1875rem}
+.bars{margin-top:1.25rem;display:grid;gap:1rem}
+.bars>div{display:grid;grid-template-columns:5.5rem 1fr;align-items:start}
+.bars dt{font-weight:600;line-height:1.5rem}
+.bars dd{position:relative;display:flex;flex-wrap:wrap;column-gap:.6rem;align-items:baseline}
+.bars i{display:block;height:1.5rem;background:var(--bar);border-radius:0 4px 4px 0;flex:none}
+.bars .win i{background:var(--plate);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.bars .bad i{background:var(--red)}
+.bars b,.bars small{line-height:1.6rem}
+.bars b{flex:none}
+.bars dd::after{content:"";order:1;flex-basis:100%;height:0}
+.bars b,.bars small{order:2}
+.bars small{font-size:.9375rem;color:var(--soft)}
+.bars .bad small{color:var(--red);font-weight:600}
+.floor dd::before{content:"";position:absolute;left:33.333%;top:-.25rem;height:2rem;border-left:2px solid var(--ink);z-index:1}
+.points{display:grid;grid-template-columns:1fr 1fr;gap:0 4rem;margin-top:1rem}
+.points article{border-top:1px solid var(--line);padding:1.15rem 0 1.5rem}
+.points p{margin-top:.35rem;max-width:58ch}
+.try{display:grid;grid-template-columns:1fr 1fr;gap:2rem 3.5rem;background:var(--panel);border-radius:10px;padding:clamp(1.1rem,3vw,2rem);margin-top:1.25rem}
+label{display:flex;justify-content:space-between;gap:1rem}
+output{font-weight:700;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:2rem;margin:0 0 .6rem;accent-color:var(--ink);cursor:pointer}
+button{font:inherit;font-weight:600;color:var(--ink);background:#fff;border:1.5px solid var(--ink);border-radius:6px;padding:.5rem 1rem;min-height:2.75rem;cursor:pointer}
+button:hover{background:var(--plate)}
+:focus-visible{outline:3px solid #1b5fc1;outline-offset:3px}
+#verdict{font-size:1.25rem;font-weight:700;line-height:1.35;min-height:2.7em}
+#note{margin-top:1.25rem}
+.asks{display:grid;grid-template-columns:repeat(3,1fr);gap:2rem 2.5rem;margin-top:1.5rem}
+ul{padding-left:1.1rem}
+li{margin-top:.5rem}
+.scroll{overflow-x:auto;margin-top:1rem}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:.55rem .4rem;border-bottom:1px solid var(--line);text-align:right}
+th:first-child{text-align:left;padding-left:0}
+tbody th{font-weight:400}
+thead th{border-color:var(--ink)}
+tfoot th,tfoot td{font-weight:700;border:0;border-top:2px solid var(--ink)}
+.notes{margin-top:1.75rem;max-width:66ch}
+.notes ul+h3{margin-top:1.5rem}
+@media(max-width:760px){
+ .charts,.points,.try,.asks{grid-template-columns:1fr}
+ .result{order:-1}
+ table{font-size:.9375rem}
+}

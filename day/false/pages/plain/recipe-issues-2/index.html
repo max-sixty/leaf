@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Larderbook 2.6: pick the weekend</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+  <main>
+    <header>
+      <p class="kicker">Larderbook 2.6</p>
+      <h1>Do the backup first. Then pick what you like.</h1>
+      <div class="first" id="i84">
+        <p>Settings &gt; Backup saves the database and leaves out the photos. Anyone who moves machine and trusts it loses every picture, and may not notice until the old disk has gone. It has one vote, so it’s easy to miss in the list.</p>
+        <p>You guessed an hour. Restore has to put the photos back as well, so it could be nearer two.</p>
+        <div class="firstline">
+          <button type="button" class="add" data-n="84"></button>
+          <span class="facts"><b>#84</b> Photos not in the backup?</span>
+        </div>
+        <div data-said="84"></div>
+      </div>
+    </header>
+
+    <section class="intro">
+      <h2>The other 24 that fit in a weekend</h2>
+      <p>Your 36 issues come down to 25 jobs you could finish by Sunday lunch, counting the backup. Two more get fixed along the way by other jobs, six would each take the whole weekend, and three you can’t do now.</p>
+      <label class="fits"><input type="checkbox" id="fits"> Only show what still fits in my hours</label>
+    </section>
+
+    <div id="groups"></div>
+    <p id="nofit" hidden>Nothing else fits in the hours you have left.</p>
+
+    <details class="more">
+      <summary>Six that would each be the whole weekend</summary>
+      <p>These have some of the most votes. Pick one and it’s the only thing in 2.6, and if it isn’t finished by Sunday lunch there’s nothing to release.</p>
+      <ul class="rows" id="big"></ul>
+    </details>
+    <details class="more">
+      <summary>Three you can’t do this weekend</summary>
+      <ul class="rows" id="cant"></ul>
+    </details>
+  </main>
+
+  <aside id="mine" aria-labelledby="mineh" tabindex="-1">
+    <div class="minehead"><h2 id="mineh">My weekend</h2><p id="total"></p></div>
+    <div class="strip" id="strip" aria-hidden="true"></div>
+    <p id="status" role="status"></p>
+    <div id="list"></div>
+    <div class="out">
+      <button type="button" id="copy" class="solid">Copy as a checklist</button>
+      <button type="button" id="clear" class="plain">Clear</button>
+    </div>
+    <textarea id="text" readonly hidden rows="8" aria-label="Your list as text"></textarea>
+    <p class="small">Counts 8 hours for Saturday and 4 for Sunday morning. Your picks are saved in this browser.</p>
+  </aside>
+</div>
+<a class="bar" href="#mine"><span id="bartotal"></span><span class="barlink">See my list</span></a>
+<script src="issues.js"></script>
+<script src="notes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

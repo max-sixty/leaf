@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What a tenacity retry does, from call to return</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1>From calling a <code>@retry</code> function to getting the value back</h1>
+<p class="src">tenacity 9.2.1. Line numbers are for <code>tenacity/__init__.py</code> in <code>files/retry-path</code> unless another file is named.</p>
+
+<p class="lead">Your function runs three times with two 2-second sleeps in between, and the third result comes back about 4 seconds after you called. You never see the first two exceptions.</p>
+<p class="lead">The list in <code>iter()</code> grows because some of the functions in it add more functions to the end while the loop is still running. After a failure it starts at 2 and ends at 8.</p>
+
+<h2>The whole call</h2>
+<p>I'll call the function <code>flaky</code>. The name <code>flaky</code> now points at a wrapper (line 390). The wrapper copies the <code>Retrying</code> object that <code>@retry</code> built and calls the copy, which lands in this loop:</p>
+<pre tabindex="0" aria-label="Source lines 549 to 562"><code><span class="l"><span class="n">549</span>while True:</span><span class="l"><span class="n">550</span>    do = self.iter(retry_state=retry_state)</span><span class="l"><span class="n">551</span>    if isinstance(do, DoAttempt):</span><span class="l"><span class="n">552</span>        try:</span><span class="l"><span class="n">553</span>            result = fn(*args, **kwargs)</span><span class="l"><span class="n">554</span>        except BaseException:</span><span class="l"><span class="n">555</span>            retry_state.set_exception(sys.exc_info())  # type: ignore[arg-type]</span><span class="l"><span class="n">556</span>        else:</span><span class="l"><span class="n">557</span>            retry_state.set_result(result)</span><span class="l"><span class="n">558</span>    elif isinstance(do, DoSleep):</span><span class="l"><span class="n">559</span>        retry_state.prepare_for_next_attempt()</span><span class="l"><span class="n">560</span>        self.sleep(do)</span><span class="l"><span class="n">561</span>    else:</span><span class="l"><span class="n">562</span>        return do  # type: ignore[no-any-return]</span></code></pre>
+<p><code>iter()</code> only decides what to do next. It never runs your function and never sleeps. It returns one of three things, and this loop acts on it: a <code>DoAttempt</code> means run the function, a <code>DoSleep</code> means sleep, and anything else is the final value.</p>
+<p>What <code>iter()</code> decides depends on <code>retry_state.outcome</code>, which holds the last attempt's result or exception. It is <code>None</code> before each attempt. In your scenario <code>iter()</code> is called six times:</p>
+
+<table class="calls">
+<thead><tr><th>iter() call</th><th>Time</th><th>Outcome going in</th><th>List length</th><th>Returns</th><th>Then the loop</th></tr></thead>
+<tbody>
+<tr><th scope="row">1</th><td data-l="Time">0 s</td><td data-l="Outcome going in">None</td><td data-l="List length">2</td><td data-l="Returns"><code>DoAttempt</code></td><td data-l="Then the loop">runs <code>flaky</code>, which raises</td></tr>
+<tr><th scope="row">2</th><td data-l="Time">0 s</td><td data-l="Outcome going in">exception</td><td data-l="List length">2, grows to 8</td><td data-l="Returns"><code>DoSleep(2.0)</code></td><td data-l="Then the loop">resets the outcome, sleeps 2 s</td></tr>
+<tr><th scope="row">3</th><td data-l="Time">2 s</td><td data-l="Outcome going in">None</td><td data-l="List length">2</td><td data-l="Returns"><code>DoAttempt</code></td><td data-l="Then the loop">runs <code>flaky</code>, which raises</td></tr>
+<tr><th scope="row">4</th><td data-l="Time">2 s</td><td data-l="Outcome going in">exception</td><td data-l="List length">2, grows to 8</td><td data-l="Returns"><code>DoSleep(2.0)</code></td><td data-l="Then the loop">resets the outcome, sleeps 2 s</td></tr>
+<tr><th scope="row">5</th><td data-l="Time">4 s</td><td data-l="Outcome going in">None</td><td data-l="List length">2</td><td data-l="Returns"><code>DoAttempt</code></td><td data-l="Then the loop">runs <code>flaky</code>, which returns <code>"ok"</code></td></tr>
+<tr><th scope="row">6</th><td data-l="Time">4 s</td><td data-l="Outcome going in">result</td><td data-l="List length">2, grows to 3</td><td data-l="Returns"><code>"ok"</code></td><td data-l="Then the loop">returns <code>"ok"</code> to you</td></tr>
+</tbody>
+</table>
+<p class="note">Recorded by running this copy of the code with your decorator settings. The measured total was 4.005 s.</p>
+
+<h2>Why the list grows</h2>
+<pre tabindex="0" aria-label="Source lines 436 to 441"><code><span class="l"><span class="n">436</span>def iter(self, retry_state: "RetryCallState") -&gt; DoAttempt | DoSleep | t.Any:</span><span class="l"><span class="n">437</span>    self._begin_iter(retry_state)</span><span class="l"><span class="n">438</span>    result = None</span><span class="l"><span class="n">439</span>    for action in self.iter_state.actions:</span><span class="l"><span class="n">440</span>        result = action(retry_state)</span><span class="l"><span class="n">441</span>    return result</span></code></pre>
+<p><code>_begin_iter</code> empties the list and puts two functions in it. The <code>for</code> loop then calls each one. A Python <code>for</code> loop over a list doesn't fix the length at the start. It checks for a next item each time round, so anything appended during the loop gets its turn too.</p>
+<p>Two of the functions, <code>_post_retry_check_actions</code> and <code>_post_stop_check_actions</code>, exist only to append. Each one looks at the answer just computed and queues whatever should follow. This is the list after a failed attempt, in the order it runs:</p>
+
+<table class="grow">
+<thead><tr><th>#</th><th>Function</th><th>What it does here</th></tr></thead>
+<tbody>
+<tr class="g"><th colspan="3" scope="rowgroup">There when the loop starts</th></tr>
+<tr><td>1</td><td><code>_run_retry</code></td><td>Asks “is this outcome one to retry?” By default, any <code>Exception</code> is. Stores <code>True</code>.</td></tr>
+<tr class="ap"><td>2</td><td><code>_post_retry_check_actions</code></td><td>Sees <code>True</code>, so <strong>appends 3 to 6</strong>.</td></tr>
+</tbody><tbody>
+<tr class="g"><th colspan="3" scope="rowgroup">Appended by 2</th></tr>
+<tr><td>3</td><td><code>after</code></td><td>Your <code>after=</code> hook. You didn't set one, so it does nothing.</td></tr>
+<tr><td>4</td><td><code>_run_wait</code></td><td>Asks <code>wait_fixed(2)</code> how long to wait. Stores 2.0, doesn't sleep.</td></tr>
+<tr><td>5</td><td><code>_run_stop</code></td><td>Asks <code>stop_after_attempt(3)</code> whether to give up. 1 ≥ 3 and 2 ≥ 3 are both <code>False</code>.</td></tr>
+<tr class="ap"><td>6</td><td><code>_post_stop_check_actions</code></td><td>Sees <code>False</code>, so <strong>appends 7 and 8</strong>.</td></tr>
+</tbody><tbody>
+<tr class="g"><th colspan="3" scope="rowgroup">Appended by 6</th></tr>
+<tr><td>7</td><td><code>next_action</code></td><td>Bookkeeping: adds 2.0 to the idle time and bumps the attempt number in the statistics.</td></tr>
+<tr><td>8</td><td>lambda, line 500</td><td>Returns <code>DoSleep(2.0)</code>.</td></tr>
+</tbody>
+</table>
+<p>Each function's return value overwrites <code>result</code>, so <code>iter()</code> returns whatever the <em>last</em> one returned. The earlier ones pass information along by storing it on <code>self.iter_state</code> or <code>retry_state</code>.</p>
+<p>After the successful third attempt, <code>_run_retry</code> stores <code>False</code>. Function 2 then appends just one lambda (line 462), which returns the value. The stop and wait settings aren't consulted at all.</p>
+
+<h2 id="step">Step through it</h2>
+<p>This is the same run, one function at a time. The values shown are from just after the highlighted step.</p>
+<section class="stepper" aria-label="Step through the retry" hidden>
+  <div class="jump" role="group" aria-label="Jump to an iter() call"><span>iter() call</span></div>
+  <div class="ctl">
+    <button id="prev" type="button">Back</button><button id="next" type="button">Next</button>
+    <span id="pos"></span>
+  </div>
+  <p id="say" aria-live="polite"></p>
+  <div class="cols">
+    <div>
+      <h3>self.iter_state.actions <span id="len"></span></h3>
+      <ol id="list"></ol>
+    </div>
+    <div>
+      <h3>Source</h3>
+      <div id="code"></div>
+    </div>
+  </div>
+  <dl id="vals"></dl>
+</section>
+<noscript><p>The stepper needs JavaScript. The two tables above cover the same run.</p></noscript>
+
+<h2>If the third attempt failed too</h2>
+<p>Everything is the same up to the sixth <code>iter()</code> call. There, <code>_run_stop</code> gets 3 ≥ 3 and stores <code>True</code>, so <code>_post_stop_check_actions</code> appends <code>exc_check</code> (line 478) and not 7 and 8. The list ends at 7. <code>exc_check</code> raises <code>RetryError</code>, with your exception as its cause, so <code>iter()</code> never returns. There is no third sleep. With <code>reraise=True</code> you would get your own exception.</p>
+<p><code>_run_wait</code> still runs on that last failure, because the wait is worked out before the stop check. <code>stop_before_delay</code> depends on that order: it reads the upcoming sleep to decide (<code>stop.py</code>, line 136).</p>
+
+<h2>Following it in your debugger</h2>
+<ul>
+<li>Break on line 440 and watch <code>action</code>, <code>len(self.iter_state.actions)</code> and <code>retry_state.outcome</code>. Step <em>over</em> most actions, and <em>into</em> only the two <code>_post_…</code> functions.</li>
+<li>Three different actions all show up as <code>&lt;lambda&gt;</code>. <code>action.__code__.co_firstlineno</code> tells them apart: 450 returns <code>DoAttempt</code>, 462 returns your value, 500 returns <code>DoSleep</code>.</li>
+<li>For the big picture only, break on line 551 and watch <code>do</code>. It stops six times, once per row in the first table.</li>
+</ul>
+
+<h2>One for Thursday</h2>
+<p>The code shows how the list works but not why it was built that way. One visible benefit is that the async version replaces <code>iter()</code> with one that awaits each action (<code>asyncio/__init__.py</code>, line 167) and inherits <code>_begin_iter</code> and both <code>_post_…</code> functions unchanged. Whether that was the reason is a question for the maintainer.</p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Van: fix, buy or lease</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+  <h1>Fix the van. It’s the cheapest by about £1,900.</h1>
+  <p class="lead">That’s against Harlow’s, over two years, with the £780 clutch already counted. The lease costs about £5,900 more than fixing. Fixing also keeps you above £2,000 in savings, and Harlow’s deposit doesn’t.</p>
+  <p class="lead">The risk is the van itself. Another £1,600 to £1,900 of repairs, or lost work, would wipe out the saving. So before you pay, ask the garage what else is likely to go.</p>
+</header>
+
+<section aria-labelledby="h-cost">
+  <h2 id="h-cost">What each one costs over two years</h2>
+  <div class="bars" id="static-bars">
+    <div class="bar pick"><span class="name">Fix yours</span><b>£10,662</b><i style="--w:64.3%"></i></div>
+    <div class="bar"><span class="name">Buy at Harlow’s</span><b>£12,546</b><i style="--w:75.7%"></i></div>
+    <div class="bar"><span class="name">Lease</span><b>£16,577</b><i style="--w:100%"></i></div>
+  </div>
+  <p>Includes diesel, insurance, road tax, moving the bath and dryer, and what you’d get back at the end. For Harlow’s, that’s the £6,500 sale less the £4,308 of payments still to come.</p>
+</section>
+
+<section aria-labelledby="h-save">
+  <h2 id="h-save">Harlow’s takes you under £2,000 on day one</h2>
+  <p>What’s left of your £6,000 after the up-front costs:</p>
+  <div class="bars floor">
+    <div class="bar pick"><span class="name">Fix yours</span><b>£3,660</b><i style="--w:61%"></i></div>
+    <div class="bar bad"><span class="name">Buy at Harlow’s</span><b>£1,850, below your limit</b><i style="--w:30.8%"></i></div>
+    <div class="bar"><span class="name">Lease</span><b>£3,469</b><i style="--w:57.8%"></i></div>
+    <p class="floorkey">£2,000 limit</p>
+  </div>
+  <ul class="plain">
+    <li><strong>Fix:</strong> the clutch takes you to £2,880. Pay your next insurance and road tax out of earnings: from savings, they’d take you to £1,645.</li>
+    <li><strong>Harlow’s:</strong> the £3,500 deposit plus £650 to move the kit is £4,150. Pay a year’s insurance and tax up front too and you’re down to £485.</li>
+    <li><strong>Lease:</strong> six months up front is £2,081 with VAT. Add the kit move and take off the scrap money. A year’s insurance up front leaves £2,449.</li>
+  </ul>
+  <p>After that, a typical month of payments, diesel, insurance and tax comes to:</p>
+  <dl class="month">
+    <div><dt>Fix</dt><dd>£314</dd></div>
+    <div><dt>Harlow’s</dt><dd>£441</dd></div>
+    <div><dt>Lease</dt><dd>£573</dd></div>
+  </dl>
+</section>
+
+<section aria-labelledby="h-miss">
+  <h2 id="h-miss">What you’re missing</h2>
+  <dl class="miss">
+    <div><dt>In two years, fixing leaves you with no van</dt>
+      <dd>It’s cheapest, but you’ll need another van then, and you’ll pay the £650 kit move then too. Put away the £127 a month you’d save against Harlow’s and you’d have about £3,000 towards it.</dd></div>
+    <div><dt>You’d still owe Harlow’s £4,308</dt>
+      <dd>The deal runs four years, so at two years you’re halfway through the payments. Of the £6,500 sale, about £2,190 is yours. Paying the finance off early should save you roughly £300 in interest.</dd></div>
+    <div><dt>VAT on the lease is a real cost to you</dt>
+      <dd>You can’t claim it back, so £289 is really £346.80 a month. Over the lease, VAT on the payments comes to £1,676.</dd></div>
+    <div><dt>You drive more than the lease allows</dt>
+      <dd>You’d be 3,000 miles over each year. That’s £648 with VAT over two years, and it’s in the total above.</dd></div>
+    <div><dt>A leased van has to go back as it came</dt>
+      <dd>A bath and dryer usually mean drilling. You’d need the lease company’s permission, and you could be charged for holes. Taking the kit out at the end is extra, and isn’t in the total.</dd></div>
+    <div><dt>Days you can’t work</dt>
+      <dd>No van means no takings, whether it’s in for repair, having a clutch fitted or having the kit moved. I don’t know what you take in a day, so this isn’t counted for any option.</dd></div>
+    <div><dt>There’s another MOT next year</dt>
+      <dd>Your van has to get through that one as well. Servicing, tyres and other repairs aren’t in any total, and an older van will probably need more of them.</dd></div>
+  </dl>
+</section>
+
+<section aria-labelledby="h-try" id="try">
+  <h2 id="h-try">Try the numbers you’re unsure about</h2>
+  <p id="verdict" class="verdict" aria-live="polite">Fixing is cheapest, by £1,884 over Harlow’s.</p>
+  <div class="bars" id="live"></div>
+  <form>
+    <label for="extra">More repairs or lost work on your van <output id="o-extra"></output></label>
+    <input type="range" id="extra" min="0" max="4000" step="50" value="0">
+    <label for="sale">What Harlow’s van sells for in two years <output id="o-sale"></output></label>
+    <input type="range" id="sale" min="3000" max="10000" step="100" value="6500">
+    <label for="miles">Miles you do a year <output id="o-miles"></output></label>
+    <input type="range" id="miles" min="5000" max="20000" step="500" value="11000">
+    <label class="check"><input type="checkbox" id="early"> Pay Harlow’s finance off early (saves about £300)</label>
+    <label class="check"><input type="checkbox" id="move"> Count the £650 kit move at the end of fixing too</label>
+    <button type="reset">Back to your figures</button>
+  </form>
+</section>
+
+<section aria-labelledby="h-ask">
+  <h2 id="h-ask">Ask before you hand over money</h2>
+  <p>Tomorrow is Sunday and Monday is a bank holiday, so you may not reach anyone until Tuesday. You can still agree a direction tomorrow night and pay once you have answers.</p>
+  <h3>The garage</h3>
+  <ul>
+    <li>Is £2,340 a fixed price including VAT, the parts and the retest?</li>
+    <li>What else will it need in two years? Ask about rust, the timing belt, brakes and any advisories.</li>
+    <li>Would doing the clutch at the same time cost less, and how many days off the road is it?</li>
+  </ul>
+  <p class="then"><strong>If they expect more than about £1,600 on top of the clutch,</strong> Harlow’s becomes the better buy, once you’ve got the deposit down.</p>
+  <h3>Harlow’s</h3>
+  <ul>
+    <li>Will they take £3,350 down or less? £3,350 leaves you exactly £2,000, and adds roughly £4 a month.</li>
+    <li>What would it cost to pay the finance off after two years?</li>
+    <li>What warranty and MOT does it come with? Will they collect your van, as it’s failed?</li>
+  </ul>
+  <h3>The lease company, if you’re still tempted</h3>
+  <ul>
+    <li>Can you fit a bath and dryer, and what do they charge for holes?</li>
+    <li>What does it cost to end the lease early?</li>
+  </ul>
+</section>
+
+<section aria-labelledby="h-work">
+  <h2 id="h-work">The working</h2>
+  <table>
+    <thead><tr><th scope="col">Two years</th><th scope="col">Fix</th><th scope="col">Harlow’s</th><th scope="col">Lease</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Repair and clutch</th><td>£3,120</td><td>–</td><td>–</td></tr>
+      <tr><th scope="row">Deposit</th><td>–</td><td>£3,500</td><td>–</td></tr>
+      <tr><th scope="row">Payments</th><td>–</td><td>£4,308</td><td>£10,057</td></tr>
+      <tr><th scope="row">Extra miles</th><td>–</td><td>–</td><td>£648</td></tr>
+      <tr><th scope="row">Moving the kit</th><td>–</td><td>£650</td><td>£650</td></tr>
+      <tr><th scope="row">Diesel</th><td>£5,072</td><td>£3,550</td><td>£3,381</td></tr>
+      <tr><th scope="row">Insurance</th><td>£1,780</td><td>£2,040</td><td>£2,040</td></tr>
+      <tr><th scope="row">Road tax</th><td>£690</td><td>£690</td><td>included</td></tr>
+      <tr><th scope="row">Scrap money</th><td>–</td><td>–</td><td>−£200</td></tr>
+      <tr class="sum"><th scope="row">Paid out</th><td>£10,662</td><td>£14,738</td><td>£16,577</td></tr>
+      <tr><th scope="row">Back when you sell</th><td>£0</td><td>−£2,192</td><td>£0</td></tr>
+      <tr class="sum"><th scope="row">Real cost</th><td>£10,662</td><td>£12,546</td><td>£16,577</td></tr>
+    </tbody>
+  </table>
+  <ul class="notes">
+    <li>Rounded to the pound, so a column can look £1 out.</li>
+    <li>I’ve taken the £600 for your van as already off Harlow’s price: £11,400 less £600 less £3,500 leaves £7,300 to borrow. You’d repay £8,616, about 8.7% APR. Check that’s how they’ve done it.</li>
+    <li>Lease: 29 payments of £346.80, six of them up front.</li>
+    <li>Diesel: 22,000 miles at £1.42 a litre, 4.546 litres to the gallon.</li>
+    <li>I’ve assumed your £2,340 and £780 quotes include VAT. If they don’t, fixing costs £624 more and is still cheapest.</li>
+    <li>All before income tax. Tax relief works differently for repairs, buying and leasing, so the gaps after tax will differ.</li>
+  </ul>
+</section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

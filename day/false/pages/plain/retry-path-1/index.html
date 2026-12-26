@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What one tenacity call does: two failures, then a value</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>What happens between calling a <code>@retry</code> function and getting the value back</h1>
+<p class="meta">tenacity 9.2.1, <code>stop_after_attempt(3)</code>, <code>wait_fixed(2)</code>, a function that raises twice and then returns <code>"ok"</code></p>
+</header>
+
+<section>
+<p class="lead">Your function runs three times with a 2-second sleep after each failure, so you get the value back after about 4 seconds. Neither exception reaches you.</p>
+<p>The list grows because <strong>some of the items in it are functions that add more items to it</strong>. <code>iter()</code> starts with two, and one of those looks at how the attempt went and appends the next steps while the loop is still running. A Python <code>for</code> loop over a list checks for a next item each time round, so it picks up the new ones.</p>
+<pre tabindex="0"><span class="n">436</span>def iter(self, retry_state: "RetryCallState") -&gt; DoAttempt | DoSleep | t.Any:
+<span class="n">437</span>    self._begin_iter(retry_state)
+<span class="n">438</span>    result = None
+<span class="n">439</span>    for action in self.iter_state.actions:
+<span class="n">440</span>        result = action(retry_state)
+<span class="n">441</span>    return result</pre>
+<p>Two things make this easier to follow:</p>
+<ul>
+<li><code>iter()</code> never calls your function and never sleeps. It works out what should happen next and returns that. <code>Retrying.__call__</code> does it, then asks again.</li>
+<li>It returns the result of the <em>last</em> item in the list. Results from the earlier items are thrown away.</li>
+</ul>
+</section>
+
+<section>
+<h2>The whole call: six trips through <code>iter()</code></h2>
+<p>The outer loop is in <code>Retrying.__call__</code> (<a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L549-L562">lines 549–562</a>). It calls <code>iter()</code> once before each attempt and once after it, and three attempts make six.</p>
+<div class="scroll"><table class="trips">
+<thead><tr><th>Trip</th><th>Clock</th><th>What <code>iter()</code> is looking at</th><th>List length</th><th>Returns</th><th>What <code>__call__</code> does with it</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>0 s</td><td>no outcome yet</td><td>2</td><td><code>DoAttempt</code></td><td>runs your function, stores the exception</td></tr>
+<tr class="grow"><td>2</td><td>0 s</td><td>attempt 1 failed</td><td>2 → 6 → 8</td><td><code>DoSleep(2.0)</code></td><td>clears the outcome, sleeps 2 s</td></tr>
+<tr><td>3</td><td>2 s</td><td>no outcome yet</td><td>2</td><td><code>DoAttempt</code></td><td>runs your function, stores the exception</td></tr>
+<tr class="grow"><td>4</td><td>2 s</td><td>attempt 2 failed</td><td>2 → 6 → 8</td><td><code>DoSleep(2.0)</code></td><td>clears the outcome, sleeps 2 s</td></tr>
+<tr><td>5</td><td>4 s</td><td>no outcome yet</td><td>2</td><td><code>DoAttempt</code></td><td>runs your function, stores <code>"ok"</code></td></tr>
+<tr class="grow"><td>6</td><td>4 s</td><td>attempt 3 succeeded</td><td>2 → 3</td><td><code>"ok"</code></td><td>returns it to you</td></tr>
+</tbody></table></div>
+<p>The list is thrown away and rebuilt at the start of every trip (<a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L444">line 444</a>), so nothing carries over from one to the next. What does carry over is <code>retry_state</code>, which holds the attempt number and the last outcome.</p>
+</section>
+
+<section>
+<h2>Where the extra items come from</h2>
+<p>This is the list in trip 2, just after the first failure. It is probably the one you were stepping through. Items 2 and 6 are the ones that add to it.</p>
+<table class="batches">
+<thead><tr><th>#</th><th>Item</th><th>What it does</th></tr></thead>
+<tbody><tr class="b"><th colspan="3">Put there by <code>_begin_iter</code> before the loop starts (<a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L456-L458">lines 456–458</a>)</th></tr>
+<tr><td>1</td><td><code>_run_retry</code></td><td>Asks “is this outcome one we retry?” and saves the answer: yes, any <code>Exception</code> by default.</td></tr>
+<tr class="key"><td>2</td><td><code>_post_retry_check_actions</code></td><td>Reads that answer. Yes, so it <strong>appends items 3–6</strong>.</td></tr></tbody>
+<tbody><tr class="b"><th colspan="3">Appended by item 2 (<a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L465-L470">lines 465–470</a>)</th></tr>
+<tr><td>3</td><td><code>after_nothing</code></td><td>The default <code>after=</code> hook. Does nothing, but still takes a slot.</td></tr>
+<tr><td>4</td><td><code>_run_wait</code></td><td>Asks <code>wait_fixed(2)</code> how long to wait and saves 2.0. No sleeping here.</td></tr>
+<tr><td>5</td><td><code>_run_stop</code></td><td>Asks <code>stop_after_attempt(3)</code> whether to give up and saves the answer: 1 ≥ 3 is false.</td></tr>
+<tr class="key"><td>6</td><td><code>_post_stop_check_actions</code></td><td>Reads that answer. Not stopping, so it <strong>appends items 7–8</strong>.</td></tr></tbody>
+<tbody><tr class="b"><th colspan="3">Appended by item 6 (<a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L495-L500">lines 495–500</a>)</th></tr>
+<tr><td>7</td><td><code>next_action</code></td><td>Bookkeeping: adds 2.0 to the total time slept and bumps the attempt count in <code>statistics</code>.</td></tr>
+<tr><td>8</td><td>a <code>lambda</code></td><td>Returns <code>DoSleep(2.0)</code>. It is last, so this is what <code>iter()</code> returns.</td></tr></tbody>
+</table>
+<p>So the pattern is: ask a question, then an item reads the answer and queues what follows from it. The rest of the list can’t be written up front because it depends on those answers. After a success, item 2 appends just one thing, a lambda that returns your value (<a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L462">line 462</a>), and the wait and stop checks never run.</p>
+</section>
+
+<section class="wide" id="walk">
+<h2>Step through it</h2>
+<p>Every step of the same call, in order. The list lengths and values match a recorded run of your copy.</p>
+<noscript><p>The stepper needs JavaScript. The two tables above cover the same ground.</p></noscript>
+<div class="stepper" id="stepper" hidden>
+  <div class="tabs" id="tabs" role="group" aria-label="Jump to"></div>
+  <div class="ctl"><button id="prev">← Back</button><button id="next" class="pri">Next →</button><span id="count"></span></div>
+  <div class="say" aria-live="polite"><h3 id="title"></h3><p id="text"></p></div>
+  <div class="panes">
+    <div><h4>The list <span id="len"></span></h4><ol id="list"></ol></div>
+    <div><h4 id="where"></h4><pre id="code" tabindex="0"></pre>
+      <h4>State after this step</h4><dl id="state"></dl></div>
+  </div>
+</div>
+</section>
+
+<section>
+<h2>Before the loop starts</h2>
+<p>The name you call is a wrapper, <code>wrapped_f</code> (<a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L390-L404">lines 390–404</a>). It makes a fresh copy of the <code>Retrying</code> object for this one call, and the copy runs the loop. That matters in a debugger: <code>your_function.retry</code> is the original, and its <code>iter_state</code> stays empty. Look at <code>self</code> inside the frame instead.</p>
+</section>
+
+<section>
+<h2>If the third attempt had failed too</h2>
+<p>Trip 6 would start like trips 2 and 4. This time <code>_run_stop</code> gets 3 ≥ 3, which is true, so item 6 appends one item, <code>exc_check</code> (<a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L478-L485">lines 478–485</a>), for a total of 7. That raises <code>RetryError</code> from inside <code>iter()</code>, with your exception as its <code>__cause__</code>. With <code>reraise=True</code> you get your own exception instead.</p>
+<p>Two details that are easy to get wrong:</p>
+<ul>
+<li>The 3 counts calls to your function, not retries. That makes at most two sleeps.</li>
+<li>The wait is worked out <em>before</em> the stop check, so on the last failure tenacity computes a 2-second wait and never uses it.</li>
+</ul>
+</section>
+
+<section>
+<h2>Following it in your debugger</h2>
+<p>Put one breakpoint on <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L551">line 551</a>, the line after <code>iter()</code> returns, and look at <code>do</code>. It stops six times, matching the six rows in the first table.</p>
+<p>To watch the list grow, break on <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L440">line 440</a> and evaluate this:</p>
+<pre tabindex="0">[a.__qualname__ for a in self.iter_state.actions]</pre>
+<p>The lambdas all show up as <code>&lt;lambda&gt;</code>, but the part of the name before it tells you which method added them. “Step into” on one jumps back up to the line where it was written, which can look like the code has gone backwards.</p>
+</section>
+
+<footer><p>Line numbers link to <code>tenacity/__init__.py</code> at commit <code>4410996</code>. I traced real runs of the copy in <code>files/retry-path</code> on Python 3.13, with the third attempt succeeding, failing, and failing with <code>reraise=True</code>. This page covers ordinary functions. <code>async def</code> functions go through <code>AsyncRetrying</code>, which has its own <code>iter()</code> but builds the list with the same methods.</p></footer>
+</main>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

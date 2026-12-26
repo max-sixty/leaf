@@ -9,9 +9,11 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -19,7 +21,7 @@ import order
 from desk import Desk, sweep
 
 from leaf_dev import ROOT
-from leaf_dev.sandbox import scratch
+from leaf_dev.sandbox import child_home, stop_left_running
 from leaf_dev.sessions import run_agent
 from leaf_dev.traces import trace_result, trace_summary
 
@@ -28,6 +30,19 @@ MATERIAL = ROOT / "day/seconds/requests"
 MODEL = re.search(r"--model (\S+)", (ROOT / "day/seconds/kit/write.sh").read_text())[1]  # the authors' own
 RULES = (HERE / "CLAIMS.md").read_text().split("## The rule\n")[1].split("## The numbers")[0].strip()
 SETS = {"today": (order.CODES, 0), "tuesday": (order.codes(("now", "plain4"), order.SEED + 10), 10)}
+
+
+@contextmanager
+def folder():
+    """leaf_dev's `scratch` under a name that says nothing."""
+    with tempfile.TemporaryDirectory(prefix="desk-") as directory:
+        work = Path(directory) / "work"
+        work.mkdir()
+        child_home(work).mkdir(mode=0o700)
+        try:
+            yield work
+        finally:
+            stop_left_running(Path(directory))
 
 
 def places(which):
@@ -254,7 +269,7 @@ def session(which, code, prompt, schema, evidence):
     evidence.mkdir(parents=True, exist_ok=True)
     used, desk = [], None
     try:
-        with scratch() as cwd:
+        with folder() as cwd:
             facts = material(request, cwd)
             shots = sorted((work / "pictures" / code).glob("page-*.jpg"))
             for shot in shots:

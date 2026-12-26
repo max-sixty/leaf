@@ -26,14 +26,13 @@ import {
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
 import type { EventRecord } from "../records/events";
-import type { EventRefusedError } from "../records/findings";
+import { type EventRefusedError, elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
 import { answerRef } from "../records/tasks-workflows";
 import {
   activeSummaries,
   isAnswer,
-  loggedFragment,
   threadNames,
   threadStructure,
   turnMessage,
@@ -144,13 +143,6 @@ export const threadQuestions = (
   for (const [messageId, fragment] of structure.fragments) {
     if (names.get(messageId) === threadId && widgetAsks(fragment, registry)) {
       asked.set(`message:${messageId}`, false);
-    }
-  }
-  for (const ev of events) {
-    if (names.get(ev.id) !== threadId) continue;
-    if (asked.has(`message:${ev.id}`)) continue;
-    if (widgetAsks(loggedFragment(ev), registry)) {
-      asked.set(`message:${ev.id}`, false);
     }
   }
   return asked;
@@ -302,8 +294,7 @@ const answeredWidgetsAdvice = (
   }
   const out: Array<StructuredFinding> = [];
   for (const [widget, ids] of rests) {
-    const rec = drawn.byId.get(widget);
-    const at = rec !== undefined ? `<${rec.tag} id="${widget}">` : `#${widget}`;
+    const at = elementAt(drawn.byId.get(widget)!.tag, widget);
     const allKept = [...ids].every((id) => rewritten.ids.has(id));
     out.push(agentFindings.editAnsweredWidget(at, message, allKept));
   }
@@ -1027,26 +1018,20 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   txn.events,
                 );
                 if (text !== undefined) {
-                  const target = txn.events.find((e) => e.id === message);
-                  if (target === undefined) {
-                    return yield* refusedFromFindings([
-                      agentFindings.unknownComment(
-                        message,
-                        yield* provide(loggedHere(txn.pageDir, work, message)),
-                        messageIdsOf(txn.events),
-                      ),
-                    ]);
+                  const { structure, threadByName } = work.durable.thread;
+                  // Admission says why any other message can't be edited.
+                  if (structure.wordedBy.has(message)) {
+                    const checked = yield* provide(
+                      checkMessageMarkup(txn.pageDir, "edit", text, txn.events, {
+                        threadId: threadByName.get(message),
+                        replacing: message,
+                        active,
+                      }),
+                    );
+                    notes.push(
+                      ...answeredWidgetsAdvice(txn.events, message, checked.fragment),
+                    );
                   }
-                  const checked = yield* provide(
-                    checkMessageMarkup(txn.pageDir, "edit", text, txn.events, {
-                      threadId: work.durable.thread.threadByName.get(message),
-                      replacing: message,
-                      active,
-                    }),
-                  );
-                  notes.push(
-                    ...answeredWidgetsAdvice(txn.events, message, checked.fragment),
-                  );
                   for (const summaries of activeSummaries(
                     txn.events,
                     work.durable.threads,

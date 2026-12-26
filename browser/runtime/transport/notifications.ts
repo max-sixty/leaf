@@ -96,7 +96,7 @@ export type Moment =
 export type NoticePremise = (get: AtomRead) => boolean;
 export type NoticePress = {
   action: string;
-  command: string | null;
+  command: string | null | ((get: AtomRead) => string | null);
   run?: () => unknown;
   // Whether the press acts the same wherever the user stands, as Open latest does, so
   // it stands where none of its keys would make it, as its word alone.

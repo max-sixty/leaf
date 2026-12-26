@@ -1,7 +1,7 @@
 /** What an `lf-file-editor` does with a reader's words when a save doesn't land. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Route } from "playwright/test";
+import type { Page, Route } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
@@ -208,4 +208,48 @@ test("Save draft keeps the reader's words on the line both changed, and the file
     code: "words-left-screen",
     words: "GateSignsPavement, kerbPumpLights",
   } as const);
+});
+
+test("words typed with no signal are there when the page is opened again", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "a.md");
+  fs.writeFileSync(file, "One\nTwo\n", "utf8");
+  await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
+  const context = await browser.newContext();
+  const offline = (route: Route) => route.abort();
+  const line = (page: Page, text: string) =>
+    page.locator("#notes .cm-line", { hasText: text });
+  const status = (page: Page) => page.locator("#notes .lf-file-editor-status");
+  const first = await openPage(await context.newPage(), served.baseUrl);
+  await context.route("**/api/**", offline);
+  await line(first, "Two").click();
+  await first.keyboard.press("End");
+  await first.keyboard.type(" and a half");
+  await expect(status(first)).toContainText("Not saved");
+  await consumeBrowserErrors(first, NO_ANSWER);
+  await first.close();
+  await context.unroute("**/api/**", offline);
+
+  const second = await openPage(await context.newPage(), served.baseUrl);
+  await expect(line(second, "Two and a half")).toBeVisible();
+  await expect.poll(() => fs.readFileSync(file, "utf8")).toBe("One\nTwo and a half\n");
+  await expect(status(second)).toContainText("Auto-saves");
+
+  // Once they're in the file, a later opening has the file alone.
+  fs.writeFileSync(file, "One\n", "utf8");
+  await expect(line(second, "Two")).toHaveCount(0);
+  const third = await openPage(await context.newPage(), served.baseUrl);
+  await expect(status(third)).toContainText("Auto-saves");
+  await expect(line(third, "Two")).toHaveCount(0);
+  await context.close();
 });

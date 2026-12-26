@@ -9,8 +9,8 @@ import {
   CloseChoices,
   FileEditor,
   FileEditorMessage as Msg,
+  KeepWords,
   WaitForFile,
-  draftsOf,
 } from "../../packages/file-editor/widgets/lf-file-editor.js";
 
 const binding = "notes";
@@ -31,20 +31,12 @@ test("a lost receipt is settled by a read before sending later typing", () =>
     story.resolve(ReadFile, base);
     typed(submitted).send(Msg.Rested({ binding, generation: 1 }));
     assert.equal(story.model.heldText, submitted);
-    // The tab keeps the words while they are not yet the file's own, with the words a
-    // save sent.
-    assert.deepEqual(draftsOf(story.model, props), {
-      [binding]: { base, text: submitted, sent: submitted },
-    });
     story.expectHas(
       SaveFile.make({ binding, revision: base.revision, text: submitted }),
     );
     story.keepPending(SaveFile).keepPending(WaitForFile);
     typed(later).fail(SaveFile, new Error("The response was lost."));
     story.resolve(Announce, Component.noop);
-    assert.deepEqual(draftsOf(story.model, props), {
-      [binding]: { base, text: later, sent: submitted },
-    });
     assert.equal(story.model.open.sent, submitted);
     assert.equal(story.model.open.text, later);
     assert.equal(story.model.heldText, submitted);
@@ -62,17 +54,6 @@ test("a lost receipt is settled by a read before sending later typing", () =>
     story.resolve(SaveFile, { ...written, revision: "later", text: later });
     story.expectNone();
     assert.equal(story.model.open.sent, null);
-    // Saved words are the file's own, so the tab keeps none. A draft it kept for a
-    // file this editor doesn't name stays as the tab had it.
-    assert.deepEqual(draftsOf(story.model, props), {});
-    const other = { base, text: "Elsewhere\n", sent: null };
-    assert.deepEqual(
-      draftsOf(story.model, {
-        ...props,
-        kept: { drafts: { other, [binding]: other } },
-      }),
-      { other },
-    );
   }).pipe(Effect.scoped, Effect.runSync));
 
 for (const [name, end, left] of [
@@ -138,16 +119,6 @@ test("Save draft sends the reader's line over the newest file, with every other 
       file("", "gate", "signs", mine, "pump on").text,
     );
     assert.equal(story.model.open.latest?.revision, "second");
-    // A reload finds the same conflict from what the tab keeps.
-    const again = yield* Story.make(FileEditor, {
-      ...props,
-      kept: { drafts: draftsOf(story.model, props) },
-    });
-    again.resolve(ReadFile, file("second", "gate", "signs", "path", "pump on"));
-    again.resolve(Announce, Component.noop);
-    assert.equal(again.model.open.latest?.revision, "second");
-    assert.equal(again.model.open.text, story.model.open.text);
-
     // Pressed while the file is being read again, it waits for that answer.
     story
       .send(Msg.FileChanged({ binding }))
@@ -162,22 +133,38 @@ test("Save draft sends the reader's line over the newest file, with every other 
     assert.equal(story.model.open.latest, null);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("an editor that may not write leaves the tab the drafts it kept", () =>
+test("words a save hasn't put in the file are kept until one has", () =>
   Effect.gen(function* () {
-    const draft = { base, text: "Unsaved words\n", sent: null };
     const props = {
+      id: "editor",
       bindings: [binding],
       labels: { [binding]: base.label },
-      writable: false,
-      kept: { drafts: { [binding]: draft } },
+      writable: true,
     };
+    const words = { base, text: "Unsaved words\n", sent: null };
+    const keep = (/** @type {typeof words | null} */ kept) =>
+      KeepWords.make({ id: "editor", binding, words: kept });
     const story = yield* Story.make(FileEditor, props);
-    // It draws the file as it stands, and gives the draft as the tab holds it, so no
-    // update takes the words from the tab.
-    assert.deepEqual(draftsOf(story.model, props), { [binding]: draft });
-    story.resolve(ReadFile, base);
-    assert.equal(story.model.open.text, base.text);
-    assert.deepEqual(draftsOf(story.model, props), { [binding]: draft });
+    story
+      .resolve(ReadFile, base)
+      .send(Msg.Typed({ binding, text: words.text }))
+      .send(Msg.Rested({ binding, generation: 1 }))
+      .keepPending(WaitForFile);
+    // Words a save is taking to the file are kept nowhere else.
+    assert.ok(!story.pending.some(({ command }) => command.name === KeepWords.key));
+    const sent = { ...words, sent: words.text };
+    story
+      .fail(SaveFile, new Error("No signal."))
+      .expectHas(keep(sent))
+      .resolve(KeepWords, Component.noop)
+      .resolve(Announce, Component.noop);
+
+    // A save that lands takes them off again.
+    story
+      .send(Msg.RetryPressed())
+      .resolve(ReadFile, { ...base, revision: "written", text: words.text })
+      .expectHas(keep(null))
+      .resolve(KeepWords, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("unsaved typed words survive every interleaving of reads, saves, conflicts and retries", () => {
@@ -246,10 +233,6 @@ test("unsaved typed words survive every interleaving of reads, saves, conflicts 
         pendingSave,
         "in-flight save request matches pending SaveFile command",
       );
-      const kept = draftsOf(model, props)[binding];
-      if (open.base !== null && open.text !== open.base.text) {
-        assert.equal(kept?.text, open.text);
-      }
     },
     depth: 5,
   });

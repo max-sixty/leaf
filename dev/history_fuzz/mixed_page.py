@@ -153,8 +153,9 @@ class Page:
             self.touched.add(q)
         elif kind == "add":
             self.count += 1
-            options.insert(p.below(len(options) + 1), f"{q}n{self.count}")
-            self.names[f"{q}n{self.count}"] = self.words(2)
+            new = f"{q}n{self.count}"
+            options.insert(p.below(len(options) + 1), new)
+            self.names[new] = self.words(2)
         elif kind == "reword":
             self.names[option] = self.words(2)
         elif kind == "restate":

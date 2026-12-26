@@ -1,6 +1,11 @@
 """What the player passes by: finds that are known, or settled as they stand. Each is
 counted in the table as `KNOWN`, so one that comes up too often is seen."""
 
+import re
+
+from mixed_page import PLACE
+
+
 def stop(h, wrong, rule, *what):
     """Stop the history on what is wrong, unless it is known."""
     if not wrong:
@@ -14,10 +19,48 @@ def stop(h, wrong, rule, *what):
     raise Stop(rule, *what)
 
 
+# A message as far as someone had typed it: "r3.ally w".
+SO_FAR = re.compile(r"(.*\s)?r\d+(\.(a(l(ly?( w?\d*)?)?)?)?)?", re.DOTALL)
+
+
 def excused(h, rule, what):
+    """Why something wrong is no fault, if it isn't."""
+    if rule in ("a message nobody wrote", "a message holds letters nobody typed there") and SO_FAR.fullmatch(what[0]["text"]):
+        # Resolve sends what the box holds, which on a device away from the network is the
+        # other's words as far as they had come.
+        return "words half typed on one device, sent by Resolve on the other"
     return None
 
 
 def lost(h, word, entry):
     """Why a word that stands nowhere is no fault, if it isn't."""
+    if "cut" in entry and entry["trouble"] == f"the other device writes {entry['kind']}":
+        # One person's draft is one draft: sent from one device, it closes on the other.
+        return "a box typed in on both devices at once, and sent from one"
+    pressed = entry["trouble"].startswith("the other device presses")
+    if "cut" in entry and pressed and PLACE.get(entry["thing"]) == "deck" and (entry["moment"] == "open" or entry["trouble"].endswith("done")):
+        return "a deck that moves on under an empty box, or for the other device's Done"
+    events = h.events()
+    gone = {e["undoes"] for e in events if e["kind"] == "undo"}
+    undone = any(e["id"] in gone and f" {word}" in str(e.get("detail")) for e in events)
+    later = any(int(w[1:]) > int(word[1:]) and x["kind"] == entry["kind"] for w, x in h.typed.items())
+    if undone and entry["kind"] == "field":
+        return "a form's field taken back by an undo"
+    if undone and entry["kind"] == "letter" and later:
+        return "an undone edit of the letter, with a later edit in its place"
     return None
+
+
+def cause(h, word, entry):
+    """What met the words that were lost, in a few words, which names the fault."""
+    device = next(d for d in h.devices if d.name == entry["device"])
+    trouble = entry["trouble"]
+    if "cut" in entry:
+        return f"{trouble} as {entry['moment'] == 'open' and 'the box had just opened' or 'they typed'}"
+    if entry["state"] == "sent" and device.js("mx.said.some((x) => x.startsWith('Not saved'))"):
+        return "its save was refused"
+    if entry["ending"] == "leave, undo":
+        return "undo pressed outside the box"
+    if entry["ending"] == "leave, keys":
+        return f"keys pressed after leaving the box, in {entry['engine']}"
+    return trouble if trouble != "none" and not trouble.startswith("none,") else entry["ending"]

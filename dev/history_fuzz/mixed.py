@@ -40,7 +40,9 @@ def generate(seed):
     hot = ids.get(about) or rng.choice([q for q, part in PLACE.items() if part == about])
     if rng.random() < 0.15:
         hot = "p1"
-    steps = [[rng.choices(list(STEPS), list(STEPS.values()))[0], [rng.randrange(10**6) for _ in range(24)]] for _ in range(rng.randint(6, 13))]
+    steps = [[rng.choices(list(STEPS), list(STEPS.values()))[0], [rng.randrange(10**6) for _ in range(24)]] for _ in range(rng.randint(8, 16))]
+    if rng.random() < 0.6:
+        steps.insert(0, ["thread", [rng.randrange(10**6) for _ in range(24)]])
     return {"player": "mixed", "seed": seed, "setup": {"devices": devices, "parts": parts, "hot": hot}, "steps": steps}
 
 
@@ -65,7 +67,7 @@ def play(history):
     """Play a history through, and say how it ended."""
     from mixed_play import Play, Stop
 
-    root = Path(tempfile.mkdtemp(prefix="mx", dir=os.environ.get("MIXED_TMP")))
+    root = Path(tempfile.mkdtemp(prefix="mx", dir="/tmp")).resolve()
     began, h, result = time.monotonic(), None, {"history": history, "rule": None, "at": None}
 
     def late(*_):
@@ -98,18 +100,18 @@ def play(history):
             drop()
     result["seconds"] = round(time.monotonic() - began, 1)
     if result["rule"]:
-        result["fault"] = named(result)
+        plain = lambda what: json.loads(json.dumps(what, default=str))
+        faults = [named(x.rule, plain(x.what)) for x in (h.found if h else [])] or [named(result["rule"], result["what"])]
+        result.update(fault=faults[0], faults=sorted(set(faults)))
     return result
 
 
-def named(result):
+def named(rule, what):
     """A fault by its rule and by what it was that met."""
-    rule, what = result["rule"], result.get("what") or []
     entry = next((x for x in what if isinstance(x, dict) and "place" in x), None)
     owed = next((x for x in what if isinstance(x, dict) and "press" in x), None)
     if entry:
-        meeting = entry["trouble"] if entry["trouble"] != "none" and not entry["trouble"].startswith("none,") else entry["ending"]
-        return f"{rule}: {entry['kind']}, {meeting}"
+        return f"{rule}: {entry['kind']}, {entry.get('cause') or entry['trouble']}"
     if owed:
         return f"{rule}: {owed['press']}, {owed['trouble']}"
     return rule
@@ -166,7 +168,6 @@ def one(task):
     elif result["rule"]:
         (out / "player" / f"{seed}.json").write_text(json.dumps(result, indent=1))
     result.pop("log", None)
-    result.pop("typed", None)
     with open(out / "results.jsonl", "a") as f:
         f.write(json.dumps(result) + "\n")
     return result
@@ -181,7 +182,8 @@ def table(results, out, seconds):
         if r["rule"] and r["rule"].startswith("player"):
             own[r["rule"]] += 1
         elif r["rule"]:
-            faults.setdefault(r["fault"], []).append(r)
+            for fault in r["faults"]:
+                faults.setdefault(fault, []).append(r)
     steps = sum(len(r["history"]["steps"]) for r in results)
     lines = [f"{len(results)} histories, {steps} steps, {seconds / 60:.0f} minutes, {len(results) / max(seconds, 1) * 3600:.0f} histories an hour", ""]
     lines += ["| what came up | times | histories |", "| --- | --- | --- |"]
@@ -189,7 +191,7 @@ def table(results, out, seconds):
     lines += ["", "| fault | histories | shortest that shows it |", "| --- | --- | --- |"]
     for fault, rs in sorted(faults.items(), key=lambda x: -len(x[1])):
         best = min(rs, key=lambda r: len(r["history"]["steps"]))
-        lines.append(f"| {fault} | {len(rs)} | {out}/stopped/{slug(fault)}-{best['history']['seed']}.json ({len(best['history']['steps'])} steps) |")
+        lines.append(f"| {fault} | {len(rs)} | {out}/stopped/{slug(best['fault'])}-{best['history']['seed']}.json ({len(best['history']['steps'])} steps) |")
     if not faults:
         lines.append("| none | 0 | |")
     if own:
@@ -229,7 +231,7 @@ def main():
     with multiprocessing.get_context("spawn").Pool(options.jobs) as pool:
         for result in pool.imap_unordered(one, tasks):
             results.append(result)
-            print(f"{len(results)}/{len(tasks)} seed {result['history']['seed']} {result['seconds']} s {result.get('fault') or 'held'}", flush=True)
+            print(f"{len(results)}/{len(tasks)} seed {result['history']['seed']} {result['seconds']} s {'; '.join(result.get('faults') or ['held'])}", flush=True)
             (out / "table.md").write_text(table(results, out, time.monotonic() - began))
     print((out / "table.md").read_text())
     sys.exit(any(r["rule"] and not r["rule"].startswith("player") for r in results))

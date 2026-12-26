@@ -3,6 +3,7 @@ its own. It knows how to press, select, type and look; what is worth doing is in
 `mixed_acts.py`."""
 
 import json
+import re
 import time
 from contextlib import suppress
 
@@ -174,7 +175,16 @@ class Device:
     # Looking
 
     def js(self, script, *args):
-        return self.page.evaluate(script, *args)
+        for turn in range(4):
+            try:
+                return self.page.evaluate(script, *args)
+            except Error as error:
+                # The page loads itself again for another Leaf.
+                if turn == 3 or not re.search("context was destroyed|mx is not defined|navigat", str(error)):
+                    raise
+                self.h.count_as("asked a page as it loaded itself again")
+                with suppress(Error):
+                    self.page.wait_for_function("document.body?.hasAttribute('data-lf-presented') && window.mx", timeout=20000)
 
     def view(self):
         return self.js("mx.view()")

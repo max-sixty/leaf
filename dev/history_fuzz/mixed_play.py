@@ -62,7 +62,8 @@ class Pick:
 
 
 def words_in(text):
-    return re.findall(r"\bw\d+\b", text if isinstance(text, str) else json.dumps(text))
+    # What two devices typed at once can run together, as in "r3.ally w3lly w4".
+    return re.findall(r"\bw\d+(?=\b|lly |r\d)", text if isinstance(text, str) else json.dumps(text))
 
 
 class Play(Troubles):
@@ -87,7 +88,8 @@ class Play(Troubles):
         self.waiter = None
         self.heard: Counter = Counter()
         self.commands: list = []
-        self.context: dict = {}
+        # The words lost at the last rest: one history can lose several, each its own way.
+        self.found: list[Stop] = []
         super().__init__()
 
     def start(self):
@@ -205,7 +207,7 @@ class Play(Troubles):
         things = [t for t in self.source.there() if t not in self.source.gone]
         threads = self.threads()
         hot = self.setup["hot"]
-        about = [hot] * (hot in things) + ["thread:" + t["id"] for t in threads if t["on"] == hot]
+        about = [hot] * (2 * (hot in things)) + ["thread:" + t["id"] for t in threads if t["on"] in (hot, "p1")] * 2
         for pool in ([about, things] if p.chance(60) else [things]):
             pool = [t for t in pool if can(t)] + (["thread:" + t["id"] for t in threads[-3:]] if pool is things else [])
             pool = [t for t in pool if can(t)]
@@ -267,7 +269,9 @@ class Play(Troubles):
         self.say(d.name, f"({d.engine}, {d.hand})", "types", word, "as", name, "on", thing, got, "after", repr(view["text"]) if view["text"] else "nothing")
         if moment == "open":
             entry["trouble"] = self.trouble(d, thing, p, "a box just opened")
-        d.type(lead + "Rea")
+        # Numbered from its first letters on, since where two devices write in one box Leaf
+        # takes a text that holds the other for both of them.
+        d.type(f"{lead}r{self.count}.a")
         if moment == "typing":
             entry["trouble"] = self.trouble(d, thing, p, "half a word typed")
         if amid:
@@ -328,6 +332,7 @@ class Play(Troubles):
             self.pump(p.of([50, 400]))
             self.undo(d)
         elif how == "leave, keys" and d.hand != "touch":
+            self.count_as(f"keys pressed after leaving a box, in {d.engine}")
             self.pump(p.of([20, 60, 300]))
             keys = p.of([["Backspace"], ["Backspace", "z"], ["z", "9"], ["Space"]])
             if not d.view()["place"]:
@@ -336,7 +341,9 @@ class Play(Troubles):
                 self.forget(thing)
 
     def press(self, d, name, thing, p, quick=False):
-        times = 2 if d.hand != "keys" and name in ("done", "pick", "use", "rowdone") and p.chance(30) else 1
+        # Playwright's taps in WebKit and Firefox can't be a double one, so there are none.
+        twice = d.hand == "mouse" or d.hand == "touch" and d.engine == "chromium"
+        times = 2 if twice and name in ("done", "pick", "use", "rowdone") and p.chance(30) else 1
         moment = "none" if quick else p.by_weight({"sent": 5, "none": 3})
         if d.view()["place"]:
             d.quiet()
@@ -350,9 +357,12 @@ class Play(Troubles):
             for key in [k for k in self.expect if (SLICES[k[0]] or k[1]) == thing and k[0] != "fields"]:
                 if not (key[0] == "rows" and name in ("row", "rowdone")) and not (key[0] == "chosen" and name == "done"):
                     del self.expect[key]
-        trouble = self.trouble(d, thing, p, "pressed and not answered", soon=True) if moment == "sent" else "none"
-        if owed and alone and (self.last[thing][0] is d):
-            self.expect[owed] = {"value": value, "press": name, "times": times, "device": d.name, "engine": d.engine, "hand": d.hand, "trouble": trouble, "thing": thing}
+        if owed and alone:
+            self.expect[owed] = {"value": value, "press": name, "times": times, "device": d.name, "engine": d.engine, "hand": d.hand, "trouble": "none", "thing": thing}
+        if moment == "sent":
+            trouble = self.trouble(d, thing, p, "pressed and not answered", soon=True)
+            if owed in self.expect:
+                self.expect[owed]["trouble"] = trouble
 
     def undo(self, d):
         if d.hand == "touch":
@@ -393,6 +403,11 @@ class Play(Troubles):
             self.write(d, *self.draw(p, acts.WRITES), p)
         else:
             self.press(d, *self.draw(p, acts.PRESSES), p)
+
+    def step_thread(self, p):
+        """A comment on what the history is about, so that a thread stands there."""
+        thing = self.setup["hot"]
+        self.write(self.someone(p), "comment", thing if acts.comment_places(self, thing) else "p1", p, quick=True, ending="send")
 
     def step_both(self, p):
         """One device loses its signal, both act on one thing, and the signal comes back as
@@ -528,7 +543,7 @@ class Play(Troubles):
                     if w in self.typed:
                         known.stop(self, self.typed[w]["thing"] != e["widget"], "words sent to the wrong place", w, self.typed[w], e)
             elif e["kind"] in ("comment", "reply", "edit"):
-                rest = re.sub(r"\s*Really w\d+\s*", "", e["text"])
+                rest = re.sub(r"r\d+\.a|lly w\d+|\s+", "", e["text"])
                 cut = any("cut" in x for x in self.typed.values())
                 known.stop(self, not words and not cut, "a message nobody wrote", e)
                 known.stop(self, rest and not cut, "a message holds letters nobody typed there", e)
@@ -561,7 +576,11 @@ class Play(Troubles):
                 entry["state"] = "forgiven"
                 continue
             rule = "letters typed in a box ran as keys" if "cut" in entry else "words lost"
-            raise Stop(rule, w, entry, "drafts", self.drafts(), "in the log", [e for e in self.events() if w in words_in(e)][-3:], "the page said", [d.js("mx.said.slice(-6)") for d in self.devices])
+            entry["cause"] = known.cause(self, w, entry)
+            log = [e for e in self.events() if w in words_in(e)][-3:]
+            self.found.append(Stop(rule, w, entry, "drafts", self.drafts(), "in the log", log, "the page said", [d.js("mx.said.slice(-6)") for d in self.devices]))
+        if self.found:
+            raise self.found[0]
         for w, places in found.items():
             entry = self.typed.get(w)
             if not entry or entry["state"] == "forgiven" or entry["place"] not in ("comment", "reply"):

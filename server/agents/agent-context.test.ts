@@ -290,117 +290,118 @@ const sectionText = (markdown: string, heading: string): string => {
     `^## ${escaped}\\n([\\s\\S]*?)(?=\\n## |(?![\\s\\S]))`,
     "m",
   ).exec(markdown);
-  assert.isNotNull(match, `missing section ## ${heading} in server/agents/agent-context.md`);
+  assert.isNotNull(
+    match,
+    `missing section ## ${heading} in server/agents/agent-context.md`,
+  );
   return match![1]!;
 };
 
 describe("agents/agent-context", () => {
-  it.live(
-    "agent-context.md map matches hooks, paths, symbols, and CLI commands",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const root = yield* pluginRoot();
-        const mapPath = pathService.join(root, "server/agents/agent-context.md");
-        const text = yield* fs.readFileString(mapPath);
+  it.live("agent-context.md map matches hooks, paths, symbols, and CLI commands", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = yield* pluginRoot();
+      const mapPath = pathService.join(root, "server/agents/agent-context.md");
+      const text = yield* fs.readFileString(mapPath);
 
-        // 1. Delivery paths match every context-carrying hook event across all 4 harnesses (two-way).
-        const deliveryPaths = sectionText(text, "Delivery paths");
-        const read = (file: string) => fs.readFileString(pathService.join(root, file));
-        const claudeModule = yield* read("hooks/claude-code.ts");
-        const piModule = yield* read("hooks/pi.ts");
-        const piEvents = [...piModule.matchAll(/pi\.on\("([^"]+)"/g)].map((m) => m[1]!);
-        assert.isNotEmpty(piEvents, "expected pi.on(...) registrations in hooks/pi.ts");
-        const expectedHookEvents = new Set(
-          [
-            ...Object.values(REGISTRATIONS).flatMap((events) => Object.keys(events)),
-            ...[...claudeModule.matchAll(/deliver\(\$, "(\w+)"/g)].map((m) => m[1]!),
-            ...piEvents,
-          ].filter((event) => !NON_CONTEXT_EVENTS.has(event)),
-        );
+      // 1. Delivery paths match every context-carrying hook event across all 4 harnesses (two-way).
+      const deliveryPaths = sectionText(text, "Delivery paths");
+      const read = (file: string) => fs.readFileString(pathService.join(root, file));
+      const claudeModule = yield* read("hooks/claude-code.ts");
+      const piModule = yield* read("hooks/pi.ts");
+      const piEvents = [...piModule.matchAll(/pi\.on\("([^"]+)"/g)].map((m) => m[1]!);
+      assert.isNotEmpty(piEvents, "expected pi.on(...) registrations in hooks/pi.ts");
+      const expectedHookEvents = new Set(
+        [
+          ...Object.values(REGISTRATIONS).flatMap((events) => Object.keys(events)),
+          ...[...claudeModule.matchAll(/deliver\(\$, "(\w+)"/g)].map((m) => m[1]!),
+          ...piEvents,
+        ].filter((event) => !NON_CONTEXT_EVENTS.has(event)),
+      );
 
-        const documentedHookEvents = new Set(
-          [...deliveryPaths.matchAll(/^- \*\*[^*]+\*\* \(([^)]+)\)/gm)].flatMap(
-            (block) => [...block[1]!.matchAll(/`([^`]+)`/g)].map((token) => token[1]!),
-          ),
-        );
-        assert.deepStrictEqual(
-          [...documentedHookEvents].sort(),
-          [...expectedHookEvents].sort(),
-        );
+      const documentedHookEvents = new Set(
+        [...deliveryPaths.matchAll(/^- \*\*[^*]+\*\* \(([^)]+)\)/gm)].flatMap((block) =>
+          [...block[1]!.matchAll(/`([^`]+)`/g)].map((token) => token[1]!),
+        ),
+      );
+      assert.deepStrictEqual(
+        [...documentedHookEvents].sort(),
+        [...expectedHookEvents].sort(),
+      );
 
-        // 2. Every backticked repository path exists.
-        const citedCode = [
-          ...new Set([...text.matchAll(/`([^`]+)`/g)].map((m) => m[1]!)),
-        ].sort();
-        const repoPaths = citedCode.filter((item) =>
-          /^(hooks\.json|(src|server|browser|hooks|skills|tests|worker)\/\S*)$/.test(
-            item,
-          ),
-        );
-        assert.isNotEmpty(repoPaths);
-        for (const cited of repoPaths) {
-          assert.isTrue(yield* fs.exists(pathService.join(root, cited)), cited);
-        }
+      // 2. Every backticked repository path exists.
+      const citedCode = [
+        ...new Set([...text.matchAll(/`([^`]+)`/g)].map((m) => m[1]!)),
+      ].sort();
+      const repoPaths = citedCode.filter((item) =>
+        /^(hooks\.json|(src|server|browser|hooks|skills|tests|worker)\/\S*)$/.test(
+          item,
+        ),
+      );
+      assert.isNotEmpty(repoPaths);
+      for (const cited of repoPaths) {
+        assert.isTrue(yield* fs.exists(pathService.join(root, cited)), cited);
+      }
 
-        // 3. Every cited `module.ts` is one of the server's, and defines each name the
-        //    map says is in it.
-        const files = yield* fs.readDirectory(pathService.join(root, "server"), {
-          recursive: true,
-        });
-        const modules = citedCode.filter((item) => /^[a-z-]+\.ts$/.test(item));
-        assert.isNotEmpty(modules);
-        const sources = new Map(
-          yield* Effect.forEach(modules, (module) =>
-            Effect.forEach(
-              files.filter((file) => pathService.basename(file) === module),
-              (file) => read(`server/${file}`),
-            ).pipe(Effect.map((found) => [module, found] as const)),
-          ),
+      // 3. Every cited `module.ts` is one of the server's, and defines each name the
+      //    map says is in it.
+      const files = yield* fs.readDirectory(pathService.join(root, "server"), {
+        recursive: true,
+      });
+      const modules = citedCode.filter((item) => /^[a-z-]+\.ts$/.test(item));
+      assert.isNotEmpty(modules);
+      const sources = new Map(
+        yield* Effect.forEach(modules, (module) =>
+          Effect.forEach(
+            files.filter((file) => pathService.basename(file) === module),
+            (file) => read(`server/${file}`),
+          ).pipe(Effect.map((found) => [module, found] as const)),
+        ),
+      );
+      for (const [module, found] of sources) {
+        assert.isNotEmpty(found, `${module} is no module of the server's`);
+      }
+      const names = [...text.matchAll(/`(\w+)`\s+in\s+`([a-z-]+\.ts)`/g)];
+      assert.isNotEmpty(names);
+      for (const [, name, module] of names) {
+        const defines = new RegExp(`\\bconst ${name}\\b`);
+        assert.isTrue(
+          sources.get(module!)!.some((source) => defines.test(source)),
+          `no ${module} defines ${name}`,
         );
-        for (const [module, found] of sources) {
-          assert.isNotEmpty(found, `${module} is no module of the server's`);
-        }
-        const names = [...text.matchAll(/`(\w+)`\s+in\s+`([a-z-]+\.ts)`/g)];
-        assert.isNotEmpty(names);
-        for (const [, name, module] of names) {
-          const defines = new RegExp(`\\bconst ${name}\\b`);
-          assert.isTrue(
-            sources.get(module!)!.some((source) => defines.test(source)),
-            `no ${module} defines ${name}`,
-          );
-        }
+      }
 
-        // 4. Every cited `leaf <cmd>` resolves against the live TS CLI help tree.
-        const cited = citedCode.filter((item) => item.startsWith("leaf "));
-        assert.isNotEmpty(cited);
-        const commands = cited.map((invocation) =>
-          invocation
-            .split(/\s+/)
-            .slice(1)
-            .filter((word) => !/^[<-]/.test(word)),
+      // 4. Every cited `leaf <cmd>` resolves against the live TS CLI help tree.
+      const cited = citedCode.filter((item) => item.startsWith("leaf "));
+      assert.isNotEmpty(cited);
+      const commands = cited.map((invocation) =>
+        invocation
+          .split(/\s+/)
+          .slice(1)
+          .filter((word) => !/^[<-]/.test(word)),
+      );
+      const groups = new Set(
+        commands.flatMap((words) => words.map((_, i) => words.slice(0, i).join(" "))),
+      );
+      const helps = yield* Effect.forEach(
+        groups,
+        (group) => runMainCli([...group.split(" ").filter(Boolean), "--help"]),
+        { concurrency: 4 },
+      );
+      const subcommands = [...groups].flatMap((group, i) =>
+        (helps[i]!.stdout.split("\nSUBCOMMANDS\n")[1]?.split("\n\n")[0] ?? "")
+          .split("\n")
+          .map((line) => `${group} ${line.trim().split(/\s+/)[0]}`.trim()),
+      );
+      for (const words of commands) {
+        assert.isNotEmpty(words);
+        words.forEach((_, i) =>
+          assert.include(subcommands, words.slice(0, i + 1).join(" ")),
         );
-        const groups = new Set(
-          commands.flatMap((words) => words.map((_, i) => words.slice(0, i).join(" "))),
-        );
-        const helps = yield* Effect.forEach(
-          groups,
-          (group) => runMainCli([...group.split(" ").filter(Boolean), "--help"]),
-          { concurrency: 4 },
-        );
-        const subcommands = [...groups].flatMap((group, i) =>
-          (helps[i]!.stdout.split("\nSUBCOMMANDS\n")[1]?.split("\n\n")[0] ?? "")
-            .split("\n")
-            .map((line) => `${group} ${line.trim().split(/\s+/)[0]}`.trim()),
-        );
-        for (const words of commands) {
-          assert.isNotEmpty(words);
-          words.forEach((_, i) =>
-            assert.include(subcommands, words.slice(0, i + 1).join(" ")),
-          );
-        }
-      }).pipe(Effect.provide(BunServices.layer)),
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
   );
 
   it.effect(

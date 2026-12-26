@@ -14,3 +14,21 @@ overwritten by a later run, so this is what the terminal kept. The list of draft
 requests is whole, but the bodies stop at the reply's draft. The last three requests (the
 comment's draft at 9.04 s, the undo at 9.23 s) have only the fields in the list. Answers
 weren't recorded, nor were requests sent as the page went.
+
+## The cause, from the new recordings
+
+The first `Ctrl+Z`, on the reply, gives no words back when it falls just as the page hears
+the server's answer to the comment. In that moment the reply is being sent, and
+`nameEvents` (`browser/runtime/state/semantic-application.ts`) has already renamed its
+`parent` from the comment's pending id to its logged one, keeping the old name as
+`pendingName`. The page's threads still hold the comment under the pending id until the
+next reading is in. So `writtenIn` (`browser/runtime/records/undo.ts`) looks for the thread
+by the new name, finds none, returns null, and `withdraw` has no words to give back.
+The undo itself is sent and lands, so the words are then in no draft and no message.
+
+The second `Ctrl+Z` and the reload aren't needed. `loss-4-main-40a93bbb5a.json` is a loss
+on `main` with #11927 in. In the two `not-given-back-*` files the same thing happened, but
+the reload came before the undo was sent, so the reply still stands in the log.
+
+`python dev/history_fuzz/shortest.py reply-undone-as-its-comment-lands --window phone`
+plays the one undo alone, at seven gaps after the answer.

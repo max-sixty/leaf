@@ -8,6 +8,8 @@ A history is a list of steps, each a name and the numbers it chooses by, so a fa
 one shrinks by leaving steps out. A failure is written beside `--out` as JSON."""
 
 import argparse
+import datetime
+import hashlib
 import http.client
 import json
 import os
@@ -158,6 +160,7 @@ class History(Races, Hands):
         self.live: list[Source] = []
         self.saved: Any = None
         self.written = {}
+        self.wrote: list[dict] = []
         self.sent: list[dict] = []
         self.raw = b""
         self.events: list[dict] = []
@@ -478,6 +481,11 @@ class History(Races, Hands):
         if paused:
             os.kill(paused, signal.SIGSTOP)
             self.explain(())
+        self.wrote.append({
+            "at": datetime.datetime.now(datetime.UTC).isoformat(timespec="milliseconds"),
+            "server stopped": bool(paused),
+            "files": {n: hashlib.sha256(d).hexdigest()[:16] for n, d in files.items()},
+        })
         self.saved = source or self.saved
         if self.saved.bad is None:
             self.saves.append(self.saved)
@@ -3175,6 +3183,20 @@ def generate(seed, marks=False, hands=None):
 REALLY: dict = {}
 
 
+def keep_files(h, into, fault):
+    """The page's log and files at a stop, and each save the player made, by its digests."""
+    into.mkdir(parents=True, exist_ok=True)
+    shutil.copy(h.w.page / "events.jsonl", into)
+    (into / "stop.txt").write_text(str(fault))
+    for name in h.written:
+        (into / "page" / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(h.w.page / name, into / "page" / name)
+    for manifest in (h.w.page / "revisions").glob("*.json"):
+        (into / "revisions").mkdir(exist_ok=True)
+        shutil.copy(manifest, into / "revisions")
+    (into / "saves.json").write_text(json.dumps(h.wrote, indent=1))
+
+
 def play(history, root=None):
     """None where every rule held, else the rule broken and what was read."""
     root = Path(tempfile.mkdtemp(prefix="lh", dir="/dev/shm" if root is None else root))
@@ -3216,6 +3238,8 @@ def play(history, root=None):
             "known": h.known,
         }
     except Fault as fault:
+        if h and (keep := os.environ.get("HISTORY_FUZZ_KEEP")):
+            keep_files(h, Path(keep), fault)
         return {
             "ok": False,
             "rule": fault.rule,

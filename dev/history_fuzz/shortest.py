@@ -142,7 +142,45 @@ def undo_as_an_image_uploads(h, tab):
     return not any("Picture words" in x for x in kept) and ["drafts and messages, after Redo too", kept, "said", tab.js("fz.said")]
 
 
-PLAYS = {"undo-as-an-image-uploads": undo_as_an_image_uploads, "done-yet-asked": done_yet_asked, "refused-words-twice": refused_words_twice, "undone-setting": undone_setting, "undone-words": undone_words}
+def reply_undone_as_its_comment_lands(h, tab):
+    """Comment, and reply under it before the server has the comment. Take the reply back
+    just as the server's answer to the comment comes. Reads where the reply's words are
+    3 s later, for seven gaps between the answer and the press, on seven passages. No
+    reload, and no second undo."""
+    lost, held = [], []
+
+    def wait(route):
+        said = route.request.post_data_json
+        if said.get("kind") == "comment":
+            held.append(route)
+        else:
+            route.continue_()
+
+    tab.page.route("**/api/event", wait)
+    for gap in (0, 4, 8, 12, 18, 26, 40):
+        p = Pick([0] * 60)
+        h.act_comment(tab, p)
+        h.pump(60)
+        reply = h.act_reply(tab, p)
+        h.pump(150)
+        route = held.pop()
+        answer = route.fetch()
+        route.fulfill(response=answer)
+        tab.page.wait_for_timeout(gap)
+        tab.key("Control+z")
+        h.pump(3000)
+        h.read_log()
+        words = reply["text"]
+        kept = [d["text"] for d in h.drafts().values() if words in d["text"]]
+        log = [e["kind"] for e in h.standing() if e.get("text") == words]
+        if not kept and not log:
+            lost.append([f"{gap} ms", words, tab.js("fz.said")])
+        tab.quiet()
+        h.stack.clear()
+    return lost
+
+
+PLAYS = {"reply-undone-as-its-comment-lands": reply_undone_as_its_comment_lands, "undo-as-an-image-uploads": undo_as_an_image_uploads, "done-yet-asked": done_yet_asked, "refused-words-twice": refused_words_twice, "undone-setting": undone_setting, "undone-words": undone_words}
 
 
 def main():

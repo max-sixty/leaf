@@ -1,0 +1,1135 @@
+{
+ "seed": 201003,
+ "try": 0,
+ "slow": 0.4,
+ "gaps": [
+  60,
+  0,
+  200,
+  60
+ ],
+ "deep": true,
+ "where": "LOST",
+ "load": 38.81298828125,
+ "comment alone before the reload": true,
+ "comment": "Remark w1",
+ "reply": "Reply w2",
+ "drafts before the reload": {
+  "comment:[[\"element\",\"p0\"],[\"prefix\",\"Hurried\"],[\"quote\",\"basil1x0\"],[\"suffix\",\"cedar1x1 delta1x2 ember1\"]]": {
+   "attempt": "1bc2580ac34aea03e92804f1578dbf93bfd1edebbb118eea476397fcca7b7323",
+   "text": "Remark w1",
+   "payload": {
+    "format": "leaf-draft/55",
+    "anchor": {
+     "element": "p0",
+     "quote": "basil1x0",
+     "prefix": "Hurried",
+     "suffix": "cedar1x1 delta1x2 ember1"
+    },
+    "revision": 1,
+    "suggest": false,
+    "about": null,
+    "drawing": null,
+    "touched": 1798289954812
+   },
+   "version": 8
+  }
+ },
+ "drafts after": {
+  "comment:[[\"element\",\"p0\"],[\"prefix\",\"Hurried\"],[\"quote\",\"basil1x0\"],[\"suffix\",\"cedar1x1 delta1x2 ember1\"]]": {
+   "attempt": "1bc2580ac34aea03e92804f1578dbf93bfd1edebbb118eea476397fcca7b7323",
+   "text": "Remark w1",
+   "payload": {
+    "format": "leaf-draft/55",
+    "anchor": {
+     "element": "p0",
+     "quote": "basil1x0",
+     "prefix": "Hurried",
+     "suffix": "cedar1x1 delta1x2 ember1"
+    },
+    "revision": 1,
+    "suggest": false,
+    "about": null,
+    "drawing": null,
+    "touched": 1798289954812
+   },
+   "version": 8
+  }
+ },
+ "said after": [
+  "Not undone: Commented “Remark w1”. Not undone: Replied “Reply w2”"
+ ],
+ "log": [
+  {
+   "text": "Remark w1",
+   "anchor": {
+    "element": "p0",
+    "quote": "basil1x0",
+    "prefix": "Hurried",
+    "suffix": "cedar1x1 delta1x2 ember1"
+   },
+   "kind": "comment",
+   "revision": 1,
+   "attempt": "1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa",
+   "author": "user",
+   "id": "6fe666d9",
+   "ts": "2026-12-26T12:59:13.052+00:00",
+   "attention": true,
+   "facts": {
+    "element": {
+     "tag": "p",
+     "name": "",
+     "says": "basil1x0 cedar1x1 delta1x2 ember1x3 fjord1x4 grove1x5 hazel1x6 iris1x7 jade1x8 kelp1x9 lotus1x10 amber1x11 basil1x12 cedar1x13 delta1x14 ember1x15 fjord1x16 grove1x17"
+    }
+   },
+   "seq": 2
+  },
+  {
+   "kind": "reply",
+   "revision": 1,
+   "parent": "6fe666d9",
+   "text": "Reply w2",
+   "attempt": "1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7",
+   "author": "user",
+   "id": "4460ba6c",
+   "ts": "2026-12-26T12:59:14.771+00:00",
+   "attention": true,
+   "seq": 3
+  },
+  {
+   "kind": "undo",
+   "undoes": "4460ba6c",
+   "attempt": "1bc2580ac34aea03e92804f1578dbf93320dcca66fcae42da1bb36f73f32af77",
+   "author": "user",
+   "id": "5aeb3a6b",
+   "ts": "2026-12-26T12:59:16.068+00:00",
+   "attention": true,
+   "seq": 4
+  }
+ ],
+ "did": [
+  " 15.98 [taken back]",
+  " 18.66 A did ('comment', 'Remark w1')",
+  " 19.96 A did ('reply', 'Reply w2', 'Remark w1')",
+  " 20.38 A undid ('reply', 'Reply w2', 'Remark w1') at 0",
+  " 20.91 A undid ('comment', 'Remark w1') at 0",
+  " 21.14 A leaves by reload"
+ ],
+ "seen by the driver": [
+  [
+   1798289952305,
+   "asks",
+   "POST",
+   "draft",
+   "{\"context\":\"comment:[[\\\"element\\\",\\\"p0\\\"],[\\\"prefix\\\",\\\"Hurried\\\"],[\\\"quote\\\",\\\"basil1x0\\\"],[\\\"suffix\\\",\\\"cedar1x1 delta1x2 ember1\\\"]]\",\"expect\":[],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93be8c85ca507ebda7f133995fb9d7b8c8\",\"text\":\"R\",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952270}}}"
+  ],
+  [
+   1798289952362,
+   "asks",
+   "GET",
+   "drafts",
+   null
+  ],
+  [
+   1798289952413,
+   "answered",
+   "POST",
+   "draft",
+   200,
+   "\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952270}}}"
+  ],
+  [
+   1798289952438,
+   "answered",
+   "GET",
+   "drafts",
+   200,
+   null
+  ],
+  [
+   1798289952447,
+   "asks",
+   "POST",
+   "draft",
+   "{\"context\":\"comment:[[\\\"element\\\",\\\"p0\\\"],[\\\"prefix\\\",\\\"Hurried\\\"],[\\\"quote\\\",\\\"basil1x0\\\"],[\\\"suffix\\\",\\\"cedar1x1 delta1x2 ember1\\\"]]\",\"expect\":[\"1bc2580ac34aea03e92804f1578dbf93be8c85ca507ebda7f133995fb9d7b8c8\"],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf932dd80d932ad47e58808713e948ce66f2\",\"text\":\"Remark \",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952428}}}"
+  ],
+  [
+   1798289952552,
+   "asks",
+   "POST",
+   "event",
+   "{\"text\":\"Remark w1\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"kind\":\"comment\",\"revision\":1,\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\"}"
+  ],
+  [
+   1798289952876,
+   "answered",
+   "POST",
+   "draft",
+   200,
+   "\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952428}}}"
+  ],
+  [
+   1798289952878,
+   "asks",
+   "GET",
+   "drafts",
+   null
+  ],
+  [
+   1798289952945,
+   "answered",
+   "GET",
+   "drafts",
+   200,
+   null
+  ],
+  [
+   1798289952975,
+   "asks",
+   "POST",
+   "draft",
+   "{\"context\":\"comment:[[\\\"element\\\",\\\"p0\\\"],[\\\"prefix\\\",\\\"Hurried\\\"],[\\\"quote\\\",\\\"basil1x0\\\"],[\\\"suffix\\\",\\\"cedar1x1 delta1x2 ember1\\\"]]\",\"expect\":[\"1bc2580ac34aea03e92804f1578dbf932dd80d932ad47e58808713e948ce66f2\"],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"text\":\"Remark w1\",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952480}}}"
+  ],
+  [
+   1798289953086,
+   "asks",
+   "GET",
+   "drafts",
+   null
+  ],
+  [
+   1798289953102,
+   "answered",
+   "POST",
+   "draft",
+   200,
+   "\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952480}}}"
+  ],
+  [
+   1798289953322,
+   "answered",
+   "GET",
+   "drafts",
+   200,
+   null
+  ],
+  [
+   1798289953404,
+   "answered",
+   "POST",
+   "event",
+   200,
+   "1x2 ember1\"},\"kind\":\"comment\",\"revision\":1,\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\"}"
+  ],
+  [
+   1798289953519,
+   "asks",
+   "POST",
+   "draft",
+   "{\"context\":\"reply:1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"expect\":[],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf9377996b7c11ac32201c8ecd1c26f25331\",\"text\":\"R\"}}"
+  ],
+  [
+   1798289954139,
+   "press",
+   "undo the reply"
+  ],
+  [
+   1798289954173,
+   "asks",
+   "GET",
+   "drafts",
+   null
+  ],
+  [
+   1798289954173,
+   "answered",
+   "POST",
+   "draft",
+   200,
+   "4b0e1fa\",\"expect\":[],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf9377996b7c11ac32201c8ecd1c26f25331\",\"text\":\"R\"}}"
+  ],
+  [
+   1798289954250,
+   "asks",
+   "POST",
+   "event",
+   "{\"kind\":\"reply\",\"revision\":1,\"parent\":\"6fe666d9\",\"text\":\"Reply w2\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\"}"
+  ],
+  [
+   1798289954351,
+   "answered",
+   "GET",
+   "drafts",
+   200,
+   null
+  ],
+  [
+   1798289954605,
+   "asks",
+   "POST",
+   "draft",
+   "{\"context\":\"reply:1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"expect\":[\"1bc2580ac34aea03e92804f1578dbf9377996b7c11ac32201c8ecd1c26f25331\"],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"text\":\"Reply w2\"}}"
+  ],
+  [
+   1798289954748,
+   "asks",
+   "GET",
+   "drafts",
+   null
+  ],
+  [
+   1798289954767,
+   "press",
+   "undo the comment"
+  ],
+  [
+   1798289954785,
+   "answered",
+   "POST",
+   "draft",
+   200,
+   "d1c26f25331\"],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"text\":\"Reply w2\"}}"
+  ],
+  [
+   1798289955019,
+   "asks",
+   "POST",
+   "draft",
+   "{\"context\":\"comment:[[\\\"element\\\",\\\"p0\\\"],[\\\"prefix\\\",\\\"Hurried\\\"],[\\\"quote\\\",\\\"basil1x0\\\"],[\\\"suffix\\\",\\\"cedar1x1 delta1x2 ember1\\\"]]\",\"expect\":[],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93bfd1edebbb118eea476397fcca7b7323\",\"text\":\"Remark w1\",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"suggest\":false,\"about\":null,\"drawing\":null,\"touched\":1798289954812}}}"
+  ],
+  [
+   1798289955078,
+   "answered",
+   "GET",
+   "drafts",
+   200,
+   null
+  ],
+  [
+   1798289955115,
+   "asks",
+   "GET",
+   "state",
+   null
+  ],
+  [
+   1798289955120,
+   "asks",
+   "GET",
+   "drafts",
+   null
+  ],
+  [
+   1798289955170,
+   "answered",
+   "POST",
+   "draft",
+   200,
+   "\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"suggest\":false,\"about\":null,\"drawing\":null,\"touched\":1798289954812}}}"
+  ],
+  [
+   1798289955266,
+   "answered",
+   "POST",
+   "event",
+   200,
+   "n\":1,\"parent\":\"6fe666d9\",\"text\":\"Reply w2\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\"}"
+  ],
+  [
+   1798289955324,
+   "reload"
+  ],
+  [
+   1798289955393,
+   "asks",
+   "POST",
+   "event",
+   "{\"kind\":\"undo\",\"undoes\":\"4460ba6c\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93320dcca66fcae42da1bb36f73f32af77\"}"
+  ],
+  [
+   1798289955397,
+   "asks",
+   "POST",
+   "draft",
+   "{\"context\":\"reply:1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"expect\":[\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\"],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"settled\":true}}"
+  ],
+  [
+   1798289955415,
+   "answered",
+   "GET",
+   "drafts",
+   200,
+   null
+  ],
+  [
+   1798289955436,
+   "answered",
+   "GET",
+   "state",
+   200,
+   null
+  ],
+  [
+   1798289955484,
+   "asks",
+   "GET",
+   "drafts",
+   null
+  ],
+  [
+   1798289955494,
+   "answered",
+   "POST",
+   "draft",
+   200,
+   "1deef53ac220f7\"],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"settled\":true}}"
+  ],
+  [
+   1798289955590,
+   "answered",
+   "GET",
+   "drafts",
+   200,
+   null
+  ],
+  [
+   1798289955943,
+   "failed",
+   "GET",
+   "news",
+   "net::ERR_ABORTED"
+  ],
+  [
+   1798289955944,
+   "failed",
+   "POST",
+   "event",
+   "net::ERR_ABORTED"
+  ],
+  [
+   1798289961939,
+   "asks",
+   "GET",
+   "news",
+   null
+  ],
+  [
+   1798289962278,
+   "answered",
+   "GET",
+   "news",
+   200,
+   null
+  ],
+  [
+   1798289962384,
+   "asks",
+   "GET",
+   "state",
+   null
+  ],
+  [
+   1798289962624,
+   "answered",
+   "GET",
+   "state",
+   200,
+   null
+  ]
+ ],
+ "seen in the page": [
+  [
+   1798289951768,
+   "key",
+   "c"
+  ],
+  [
+   1798289952242,
+   "key",
+   "R"
+  ],
+  [
+   1798289952283,
+   "asks",
+   2,
+   "draft",
+   "POST",
+   "{\"context\":\"comment:[[\\\"element\\\",\\\"p0\\\"],[\\\"prefix\\\",\\\"Hurried\\\"],[\\\"quote\\\",\\\"basil1x0\\\"],[\\\"suffix\\\",\\\"cedar1x1 delta1x2 ember1\\\"]]\",\"expect\":[],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93be8c85ca507ebda7f133995fb9d7b8c8\",\"text\":\"R\",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952270}}}",
+   false
+  ],
+  [
+   1798289952335,
+   "asks",
+   3,
+   "drafts",
+   "GET",
+   null,
+   false
+  ],
+  [
+   1798289952336,
+   "hears",
+   0,
+   "news",
+   "event: news\ndata: {\"reading\":\"df1dd1c71f543818.854fe233\",\"drafts\":{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":1}}\n\n"
+  ],
+  [
+   1798289952336,
+   "key",
+   "e"
+  ],
+  [
+   1798289952368,
+   "key",
+   "m"
+  ],
+  [
+   1798289952382,
+   "key",
+   "a"
+  ],
+  [
+   1798289952392,
+   "key",
+   "r"
+  ],
+  [
+   1798289952411,
+   "answered",
+   2,
+   "draft",
+   200
+  ],
+  [
+   1798289952412,
+   "key",
+   "k"
+  ],
+  [
+   1798289952420,
+   "key",
+   " "
+  ],
+  [
+   1798289952435,
+   "answered",
+   3,
+   "drafts",
+   200
+  ],
+  [
+   1798289952440,
+   "hears",
+   2,
+   "draft",
+   "{\"written\":true,\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":1,\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93be8c85ca507ebda7f133995fb9d7b8c8\",\"text\":\"R\",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952270},\"version\":1}}"
+  ],
+  [
+   1798289952441,
+   "hears",
+   3,
+   "drafts",
+   "{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":1,\"drafts\":{\"comment:[[\\\"element\\\",\\\"p0\\\"],[\\\"prefix\\\",\\\"Hurried\\\"],[\\\"quote\\\",\\\"basil1x0\\\"],[\\\"suffix\\\",\\\"cedar1x1 delta1x2 ember1\\\"]]\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93be8c85ca507ebda7f133995fb9d7b8c8\",\"text\":\"R\",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952270},\"version\":1}}}"
+  ],
+  [
+   1798289952442,
+   "asks",
+   15,
+   "draft",
+   "POST",
+   "{\"context\":\"comment:[[\\\"element\\\",\\\"p0\\\"],[\\\"prefix\\\",\\\"Hurried\\\"],[\\\"quote\\\",\\\"basil1x0\\\"],[\\\"suffix\\\",\\\"cedar1x1 delta1x2 ember1\\\"]]\",\"expect\":[\"1bc2580ac34aea03e92804f1578dbf93be8c85ca507ebda7f133995fb9d7b8c8\"],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf932dd80d932ad47e58808713e948ce66f2\",\"text\":\"Remark \",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952428}}}",
+   false
+  ],
+  [
+   1798289952447,
+   "key",
+   "w"
+  ],
+  [
+   1798289952473,
+   "key",
+   "1"
+  ],
+  [
+   1798289952496,
+   "key",
+   "Control"
+  ],
+  [
+   1798289952497,
+   "key",
+   "Enter"
+  ],
+  [
+   1798289952523,
+   "asks",
+   20,
+   "event",
+   "POST",
+   "{\"text\":\"Remark w1\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"kind\":\"comment\",\"revision\":1,\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\"}",
+   true
+  ],
+  [
+   1798289952872,
+   "asks",
+   21,
+   "drafts",
+   "GET",
+   null,
+   false
+  ],
+  [
+   1798289952873,
+   "hears",
+   0,
+   "news",
+   "event: news\ndata: {\"reading\":\"df1dd1c71f543818.854fe233\",\"drafts\":{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":2}}\n\n"
+  ],
+  [
+   1798289952874,
+   "answered",
+   15,
+   "draft",
+   200
+  ],
+  [
+   1798289952935,
+   "hears",
+   15,
+   "draft",
+   "{\"written\":true,\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":2,\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf932dd80d932ad47e58808713e948ce66f2\",\"text\":\"Remark \",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952428},\"version\":2}}"
+  ],
+  [
+   1798289952938,
+   "answered",
+   21,
+   "drafts",
+   200
+  ],
+  [
+   1798289952964,
+   "asks",
+   26,
+   "draft",
+   "POST",
+   "{\"context\":\"comment:[[\\\"element\\\",\\\"p0\\\"],[\\\"prefix\\\",\\\"Hurried\\\"],[\\\"quote\\\",\\\"basil1x0\\\"],[\\\"suffix\\\",\\\"cedar1x1 delta1x2 ember1\\\"]]\",\"expect\":[\"1bc2580ac34aea03e92804f1578dbf932dd80d932ad47e58808713e948ce66f2\"],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"text\":\"Remark w1\",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952480}}}",
+   false
+  ],
+  [
+   1798289952967,
+   "hears",
+   21,
+   "drafts",
+   "{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":2,\"drafts\":{\"comment:[[\\\"element\\\",\\\"p0\\\"],[\\\"prefix\\\",\\\"Hurried\\\"],[\\\"quote\\\",\\\"basil1x0\\\"],[\\\"suffix\\\",\\\"cedar1x1 delta1x2 ember1\\\"]]\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf932dd80d932ad47e58808713e948ce66f2\",\"text\":\"Remark \",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952428},\"version\":2}}}"
+  ],
+  [
+   1798289953074,
+   "asks",
+   28,
+   "drafts",
+   "GET",
+   null,
+   false
+  ],
+  [
+   1798289953074,
+   "hears",
+   0,
+   "news",
+   "event: news\ndata: {\"reading\":\"df1dd1c71f543818.854fe233\",\"drafts\":{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":3}}\n\n"
+  ],
+  [
+   1798289953097,
+   "answered",
+   26,
+   "draft",
+   200
+  ],
+  [
+   1798289953098,
+   "hears",
+   26,
+   "draft",
+   "{\"written\":true,\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":3,\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"text\":\"Remark w1\",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"about\":null,\"suggest\":false,\"drawing\":null,\"touched\":1798289952480},\"version\":3}}"
+  ],
+  [
+   1798289953127,
+   "hears",
+   0,
+   "news",
+   "event: news\ndata: {\"reading\":\"df1dd1c71f543818.854fe233\",\"drafts\":{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":4}}\n\n"
+  ],
+  [
+   1798289953136,
+   "key",
+   "c"
+  ],
+  [
+   1798289953314,
+   "hears",
+   0,
+   "news",
+   "event: news\ndata: {\"reading\":\"84794bb28ab63dd0.854fe233\",\"drafts\":{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":4}}\n\n"
+  ],
+  [
+   1798289953314,
+   "answered",
+   28,
+   "drafts",
+   200
+  ],
+  [
+   1798289953376,
+   "hears",
+   28,
+   "drafts",
+   "{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":4,\"drafts\":{}}"
+  ],
+  [
+   1798289953384,
+   "key",
+   "Control"
+  ],
+  [
+   1798289953393,
+   "answered",
+   20,
+   "event",
+   200
+  ],
+  [
+   1798289953410,
+   "key",
+   "End"
+  ],
+  [
+   1798289953461,
+   "key",
+   "R"
+  ],
+  [
+   1798289953494,
+   "asks",
+   41,
+   "draft",
+   "POST",
+   "{\"context\":\"reply:1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"expect\":[],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf9377996b7c11ac32201c8ecd1c26f25331\",\"text\":\"R\"}}",
+   false
+  ],
+  [
+   1798289953554,
+   "key",
+   "e"
+  ],
+  [
+   1798289953596,
+   "key",
+   "p"
+  ],
+  [
+   1798289953646,
+   "key",
+   "l"
+  ],
+  [
+   1798289953715,
+   "key",
+   "y"
+  ],
+  [
+   1798289953767,
+   "key",
+   " "
+  ],
+  [
+   1798289953816,
+   "key",
+   "w"
+  ],
+  [
+   1798289953871,
+   "key",
+   "2"
+  ],
+  [
+   1798289953904,
+   "key",
+   "Control"
+  ],
+  [
+   1798289953910,
+   "key",
+   "Enter"
+  ],
+  [
+   1798289954146,
+   "hears",
+   20,
+   "event",
+   "{\"ok\":true,\"event\":{\"text\":\"Remark w1\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"kind\":\"comment\",\"revision\":1,\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"author\":\"user\",\"id\":\"6fe666d9\",\"ts\":\"2026-12-26T12:59:13.052+00:00\",\"attention\":true,\"seq\":2},\"needs_reply\":true,\"state\":{\"since\":{\"key\":\"Qx59JoNR0U8IC0oqNwyr6Q\"},\"patch\":[{\"at\":[\"now\"],\"value\":\"2026-12-26T12:59:13.283+00:00\"},{\"at\":[\"taken\"],\"value\":1798289953.329},{\"at\":[\"user_unacknowledged\"],\"value\":1},{\"at\":[\"activity\",\"counts\",\"undelivered\"],\"value\":1},{\"at\":[\"activity\",\"next_transition_at\"],\"value\":\"2026-12-26T13:01:13.052+00:00\"},{\"at\":[\"activity\",\"state\"],\"value\":\"waiting\"},{\"at\":[\"activity\",\"intervention\"],\"value\":\"reclaim\"},{\"at\":[\"activity\",\"answers\"],\"by\":\"self\",\"items\":[\"6fe666d9\"],\"after\":[[\"6fe666d9\",null]]},{\"at\":[\"workflows\"],\"by\":\"id\",\"items\":[{\"id\":\"6fe666d9\",\"input\":\"6fe666d9\",\"message\":\"6fe666d9\",\"seq\":2,\"coordinate\":[\"thread\",\"6fe666d9\"],\"task\":\"6fe666d9\",\"ts\":\"2026-12-26T12:59:13.052+00:00\",\"delivery_seq\":null,\"delivery_session\":null,\"delivery_turn\":null,\"handed_seq\":null,\"agent\":null,\"session\":null,\"failure\":null,\"started_by\":[],\"detail\":null,\"detail_seq\":null,\"state\":\"waiting\",\"reason\":null,\"taken_in\":false,\"thread\":\"6fe666d9\",\"subject\":{\"kind\":\"thread\",\"id\":\"6fe666d9\"},\"revision\":1}],\"after\":[[\"6fe666d9\",null]]},{\"at\":[\"browser\",\"basis\",\"through_seq\"],\"value\":2},{\"at\":[\"browser\",\"history\"],\"by\":\"id\",\"items\":[{\"id\":\"6fe666d9\",\"ts\":\"2026-12-26T12:59:13.052+00:00\",\"kind\":\"comment\",\"author\":\"user\",\"agent\":null,\"withdrawn\":false,\"thread\":{\"id\":\"6fe666d9\"},\"excerpt\":\"Remark w1\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"about\":null,\"holds\":null,\"drawing\":false}],\"after\":[[\"6fe666d9\",null]]},{\"at\":[\"browser\",\"views\",\"1\",\"basis\",\"through_seq\"],\"value\":2},{\"at\":[\"browser\",\"views\",\"1\",\"thread\",\"threads\"],\"by\":\"id\",\"items\":[{\"id\":\"6fe666d9\",\"title\":null,\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"msgs\":[{\"text\":\"Remark w1\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"kind\":\"comment\",\"revision\":1,\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"author\":\"user\",\"id\":\"6fe666d9\",\"ts\":\"2026-12-26T12:59:13.052+00:00\",\"attention\":true,\"seq\":2,\"content_version\":\"6fe666d9\"}],\"resolved\":null,\"gone_element\":null,\"outlet\":null,\"summaries\":[],\"unread\":{},\"leading\":\"6fe666d9\",\"drawn_on\":null}],\"after\":[[\"6fe666d9\",null]]},{\"at\":[\"browser\",\"views\",\"1\",\"tasks\"],\"by\":\"id\",\"items\":[{\"id\":\"6fe666d9\",\"source\":{\"kind\":\"update\",\"id\":\"6fe666d9\",\"subject\":{\"kind\":\"thread\",\"id\":\"6fe666d9\"}},\"thread\":\"6fe666d9\",\"message\":\"6fe666d9\",\"prompt\":{\"text\":null,\"target\":\"6fe666d9\"},\"answer\":null,\"end\":null,\"next_actor\":\"agent\",\"state\":\"waiting\",\"reason\":null,\"outcome\":null,\"taken_in\":false,\"workflow\":\"6fe666d9\",\"answered\":false}],\"after\":[[\"6fe666d9\",null]]},{\"at\":[\"browser\",\"views\",\"1\",\"undo\"],\"by\":\"event\",\"items\":[{\"event\":{\"text\":\"Remark w1\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"kind\":\"comment\",\"revision\":1,\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"author\":\"user\",\"id\":\"6fe666d9\",\"ts\":\"2026-12-26T12:59:13.052+00:00\",\"attention\":true,\"seq\":2},\"newest\":true}],\"after\":[[\"6fe666d9\",null]]},{\"at\":[\"browser\",\"views\",\"1\",\"work_lists\",\"tasks\"],\"by\":\"id\",\"items\":[{\"kind\":\"task\",\"id\":\"6fe666d9\",\"owner\":\"agent\",\"subject\":{\"kind\":\"thread\",\"id\":\"6fe666d9\"},\"thread\":\"6fe666d9\",\"also\":[]}],\"after\":[[\"6fe666d9\",null]]},{\"at\":[\"browser\",\"thread_memberships\",\"6fe666d9\"],\"value\":[\"6fe666d9\"]},{\"at\":[\"reading\"],\"value\":\"84794bb28ab63dd0.854fe233\"},{\"at\":[\"browser\",\"basis\",\"key\"],\"value\":\"ELI92397dFquIl-htT6JEw\"}],\"events\":[{\"text\":\"Remark w1\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"kind\":\"comment\",\"revision\":1,\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"author\":\"user\",\"id\":\"6fe666d9\",\"ts\":\"2026-12-26T12:59:13.052+00:00\",\"attention\":true,\"seq\":2}]}}"
+  ],
+  [
+   1798289954147,
+   "asks",
+   52,
+   "drafts",
+   "GET",
+   null,
+   false
+  ],
+  [
+   1798289954151,
+   "hears",
+   0,
+   "news",
+   "event: news\ndata: {\"reading\":\"84794bb28ab63dd0.854fe233\",\"drafts\":{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":5}}\n\n"
+  ],
+  [
+   1798289954152,
+   "answered",
+   41,
+   "draft",
+   200
+  ],
+  [
+   1798289954181,
+   "key",
+   "Control"
+  ],
+  [
+   1798289954225,
+   "asks",
+   56,
+   "event",
+   "POST",
+   "{\"kind\":\"reply\",\"revision\":1,\"parent\":\"6fe666d9\",\"text\":\"Reply w2\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\"}",
+   true
+  ],
+  [
+   1798289954230,
+   "key",
+   "z"
+  ],
+  [
+   1798289954346,
+   "hears",
+   41,
+   "draft",
+   "{\"written\":true,\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":5,\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf9377996b7c11ac32201c8ecd1c26f25331\",\"text\":\"R\",\"version\":5}}"
+  ],
+  [
+   1798289954350,
+   "answered",
+   52,
+   "drafts",
+   200
+  ],
+  [
+   1798289954562,
+   "asks",
+   60,
+   "draft",
+   "POST",
+   "{\"context\":\"reply:1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"expect\":[\"1bc2580ac34aea03e92804f1578dbf9377996b7c11ac32201c8ecd1c26f25331\"],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"text\":\"Reply w2\"}}",
+   false
+  ],
+  [
+   1798289954569,
+   "hears",
+   52,
+   "drafts",
+   "{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":5,\"drafts\":{\"reply:1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf9377996b7c11ac32201c8ecd1c26f25331\",\"text\":\"R\",\"version\":5}}}"
+  ],
+  [
+   1798289954737,
+   "asks",
+   62,
+   "drafts",
+   "GET",
+   null,
+   false
+  ],
+  [
+   1798289954738,
+   "hears",
+   0,
+   "news",
+   "event: news\ndata: {\"reading\":\"84794bb28ab63dd0.854fe233\",\"drafts\":{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":6}}\n\n"
+  ],
+  [
+   1798289954777,
+   "answered",
+   60,
+   "draft",
+   200
+  ],
+  [
+   1798289954778,
+   "hears",
+   60,
+   "draft",
+   "{\"written\":true,\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":6,\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"text\":\"Reply w2\",\"version\":6}}"
+  ],
+  [
+   1798289954787,
+   "key",
+   "Control"
+  ],
+  [
+   1798289954800,
+   "key",
+   "z"
+  ],
+  [
+   1798289954869,
+   "asks",
+   68,
+   "draft",
+   "POST",
+   "{\"context\":\"comment:[[\\\"element\\\",\\\"p0\\\"],[\\\"prefix\\\",\\\"Hurried\\\"],[\\\"quote\\\",\\\"basil1x0\\\"],[\\\"suffix\\\",\\\"cedar1x1 delta1x2 ember1\\\"]]\",\"expect\":[],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93bfd1edebbb118eea476397fcca7b7323\",\"text\":\"Remark w1\",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"suggest\":false,\"about\":null,\"drawing\":null,\"touched\":1798289954812}}}",
+   false
+  ],
+  [
+   1798289955064,
+   "answered",
+   62,
+   "drafts",
+   200
+  ],
+  [
+   1798289955071,
+   "hears",
+   0,
+   "news",
+   "event: news\ndata: {\"reading\":\"84794bb28ab63dd0.854fe233\",\"drafts\":{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":7}}\n\nevent: news\ndata: {\"reading\":\"3c43bb430238b9ad.854fe233\",\"drafts\":{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":7}}\n\n"
+  ],
+  [
+   1798289955084,
+   "asks",
+   71,
+   "state",
+   "GET",
+   null,
+   false
+  ],
+  [
+   1798289955096,
+   "hears",
+   62,
+   "drafts",
+   "{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":6,\"drafts\":{\"reply:1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"text\":\"Reply w2\",\"version\":6}}}"
+  ],
+  [
+   1798289955097,
+   "asks",
+   73,
+   "drafts",
+   "GET",
+   null,
+   false
+  ],
+  [
+   1798289955116,
+   "hears",
+   0,
+   "news",
+   "event: news\ndata: {\"reading\":\"3c43bb430238b9ad.854fe233\",\"drafts\":{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":8}}\n\n"
+  ],
+  [
+   1798289955168,
+   "answered",
+   68,
+   "draft",
+   200
+  ],
+  [
+   1798289955170,
+   "hears",
+   68,
+   "draft",
+   "{\"written\":true,\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":8,\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93bfd1edebbb118eea476397fcca7b7323\",\"text\":\"Remark w1\",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"suggest\":false,\"about\":null,\"drawing\":null,\"touched\":1798289954812},\"version\":8}}"
+  ],
+  [
+   1798289955253,
+   "answered",
+   56,
+   "event",
+   200
+  ],
+  [
+   1798289955266,
+   "hears",
+   56,
+   "event",
+   "{\"ok\":true,\"event\":{\"kind\":\"reply\",\"revision\":1,\"parent\":\"6fe666d9\",\"text\":\"Reply w2\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"author\":\"user\",\"id\":\"4460ba6c\",\"ts\":\"2026-12-26T12:59:14.771+00:00\",\"attention\":true,\"seq\":3},\"needs_reply\":true,\"state\":{\"since\":{\"key\":\"Qx59JoNR0U8IC0oqNwyr6Q\"},\"patch\":[{\"at\":[\"now\"],\"value\":\"2026-12-26T12:59:15.178+00:00\"},{\"at\":[\"taken\"],\"value\":1798289955.221},{\"at\":[\"user_unacknowledged\"],\"value\":2},{\"at\":[\"activity\",\"counts\",\"undelivered\"],\"value\":1},{\"at\":[\"activity\",\"next_transition_at\"],\"value\":\"2026-12-26T13:01:13.052+00:00\"},{\"at\":[\"activity\",\"state\"],\"value\":\"waiting\"},{\"at\":[\"activity\",\"intervention\"],\"value\":\"reclaim\"},{\"at\":[\"activity\",\"answers\"],\"by\":\"self\",\"items\":[\"4460ba6c\"],\"after\":[[\"4460ba6c\",null]]},{\"at\":[\"workflows\"],\"by\":\"id\",\"items\":[{\"id\":\"4460ba6c\",\"input\":\"4460ba6c\",\"message\":\"4460ba6c\",\"seq\":3,\"coordinate\":[\"thread\",\"6fe666d9\"],\"task\":\"4460ba6c\",\"ts\":\"2026-12-26T12:59:14.771+00:00\",\"delivery_seq\":null,\"delivery_session\":null,\"delivery_turn\":null,\"handed_seq\":null,\"agent\":null,\"session\":null,\"failure\":null,\"started_by\":[],\"detail\":null,\"detail_seq\":null,\"state\":\"waiting\",\"reason\":null,\"taken_in\":false,\"thread\":\"6fe666d9\",\"subject\":{\"kind\":\"thread\",\"id\":\"6fe666d9\"},\"revision\":1},{\"id\":\"6fe666d9\",\"input\":\"6fe666d9\",\"message\":\"6fe666d9\",\"seq\":2,\"coordinate\":[\"thread\",\"6fe666d9\"],\"task\":\"4460ba6c\",\"ts\":\"2026-12-26T12:59:13.052+00:00\",\"delivery_seq\":null,\"delivery_session\":null,\"delivery_turn\":null,\"handed_seq\":null,\"agent\":null,\"session\":null,\"failure\":null,\"started_by\":[],\"detail\":null,\"detail_seq\":null,\"state\":\"waiting\",\"reason\":null,\"taken_in\":false,\"thread\":\"6fe666d9\",\"subject\":{\"kind\":\"thread\",\"id\":\"6fe666d9\"},\"revision\":1}],\"after\":[[\"4460ba6c\",null],[\"6fe666d9\",\"4460ba6c\"]]},{\"at\":[\"browser\",\"basis\",\"through_seq\"],\"value\":3},{\"at\":[\"browser\",\"history\"],\"by\":\"id\",\"items\":[{\"id\":\"4460ba6c\",\"ts\":\"2026-12-26T12:59:14.771+00:00\",\"kind\":\"reply\",\"author\":\"user\",\"agent\":null,\"withdrawn\":false,\"thread\":{\"id\":\"6fe666d9\"},\"excerpt\":\"Reply w2\"},{\"id\":\"6fe666d9\",\"ts\":\"2026-12-26T12:59:13.052+00:00\",\"kind\":\"comment\",\"author\":\"user\",\"agent\":null,\"withdrawn\":false,\"thread\":{\"id\":\"6fe666d9\"},\"excerpt\":\"Remark w1\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"about\":null,\"holds\":null,\"drawing\":false}],\"after\":[[\"4460ba6c\",null],[\"6fe666d9\",\"4460ba6c\"]]},{\"at\":[\"browser\",\"views\",\"1\",\"basis\",\"through_seq\"],\"value\":3},{\"at\":[\"browser\",\"views\",\"1\",\"thread\",\"threads\"],\"by\":\"id\",\"items\":[{\"id\":\"6fe666d9\",\"title\":null,\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"msgs\":[{\"text\":\"Remark w1\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"kind\":\"comment\",\"revision\":1,\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"author\":\"user\",\"id\":\"6fe666d9\",\"ts\":\"2026-12-26T12:59:13.052+00:00\",\"attention\":true,\"seq\":2,\"content_version\":\"6fe666d9\"},{\"kind\":\"reply\",\"revision\":1,\"parent\":\"6fe666d9\",\"text\":\"Reply w2\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"author\":\"user\",\"id\":\"4460ba6c\",\"ts\":\"2026-12-26T12:59:14.771+00:00\",\"attention\":true,\"seq\":3,\"content_version\":\"4460ba6c\"}],\"resolved\":null,\"gone_element\":null,\"outlet\":null,\"summaries\":[],\"unread\":{},\"leading\":\"4460ba6c\",\"drawn_on\":null}],\"after\":[[\"6fe666d9\",null]]},{\"at\":[\"browser\",\"views\",\"1\",\"tasks\"],\"by\":\"id\",\"items\":[{\"id\":\"4460ba6c\",\"source\":{\"kind\":\"update\",\"id\":\"4460ba6c\",\"subject\":{\"kind\":\"thread\",\"id\":\"6fe666d9\"}},\"thread\":\"6fe666d9\",\"message\":\"4460ba6c\",\"prompt\":{\"text\":null,\"target\":\"6fe666d9\"},\"answer\":null,\"end\":null,\"next_actor\":\"agent\",\"state\":\"waiting\",\"reason\":null,\"outcome\":null,\"taken_in\""
+  ],
+  [
+   1798289955268,
+   "hears",
+   56,
+   "event",
+   ":false,\"workflow\":\"4460ba6c\",\"answered\":false}],\"after\":[[\"4460ba6c\",null]]},{\"at\":[\"browser\",\"views\",\"1\",\"undo\"],\"by\":\"event\",\"items\":[{\"event\":{\"kind\":\"reply\",\"revision\":1,\"parent\":\"6fe666d9\",\"text\":\"Reply w2\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"author\":\"user\",\"id\":\"4460ba6c\",\"ts\":\"2026-12-26T12:59:14.771+00:00\",\"attention\":true,\"seq\":3},\"newest\":true}],\"after\":[[\"4460ba6c\",null]]},{\"at\":[\"browser\",\"views\",\"1\",\"work_lists\",\"tasks\"],\"by\":\"id\",\"items\":[{\"kind\":\"task\",\"id\":\"4460ba6c\",\"owner\":\"agent\",\"subject\":{\"kind\":\"thread\",\"id\":\"6fe666d9\"},\"thread\":\"6fe666d9\",\"also\":[]}],\"after\":[[\"4460ba6c\",null]]},{\"at\":[\"browser\",\"thread_memberships\",\"6fe666d9\"],\"value\":[\"6fe666d9\"]},{\"at\":[\"browser\",\"thread_memberships\",\"4460ba6c\"],\"value\":[\"6fe666d9\"]},{\"at\":[\"reading\"],\"value\":\"3c43bb430238b9ad.854fe233\"},{\"at\":[\"browser\",\"basis\",\"key\"],\"value\":\"mqxHOcG5SdDED072ov-qpw\"}],\"events\":[{\"text\":\"Remark w1\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"kind\":\"comment\",\"revision\":1,\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"author\":\"user\",\"id\":\"6fe666d9\",\"ts\":\"2026-12-26T12:59:13.052+00:00\",\"attention\":true,\"seq\":2},{\"kind\":\"reply\",\"revision\":1,\"parent\":\"6fe666d9\",\"text\":\"Reply w2\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"author\":\"user\",\"id\":\"4460ba6c\",\"ts\":\"2026-12-26T12:59:14.771+00:00\",\"attention\":true,\"seq\":3}]}}"
+  ],
+  [
+   1798289955284,
+   "asks",
+   80,
+   "event",
+   "POST",
+   "{\"kind\":\"undo\",\"undoes\":\"4460ba6c\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93320dcca66fcae42da1bb36f73f32af77\"}",
+   true
+  ],
+  [
+   1798289955373,
+   "asks",
+   81,
+   "draft",
+   "POST",
+   "{\"context\":\"reply:1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"expect\":[\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\"],\"record\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"settled\":true}}",
+   false
+  ],
+  [
+   1798289955407,
+   "answered",
+   73,
+   "drafts",
+   200
+  ],
+  [
+   1798289955409,
+   "hears",
+   73,
+   "drafts",
+   "{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":8,\"drafts\":{\"comment:[[\\\"element\\\",\\\"p0\\\"],[\\\"prefix\\\",\\\"Hurried\\\"],[\\\"quote\\\",\\\"basil1x0\\\"],[\\\"suffix\\\",\\\"cedar1x1 delta1x2 ember1\\\"]]\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93bfd1edebbb118eea476397fcca7b7323\",\"text\":\"Remark w1\",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"suggest\":false,\"about\":null,\"drawing\":null,\"touched\":1798289954812},\"version\":8}}}"
+  ],
+  [
+   1798289955432,
+   "answered",
+   71,
+   "state",
+   200
+  ],
+  [
+   1798289955453,
+   "hears",
+   71,
+   "state",
+   "{\"since\":{\"key\":\"ELI92397dFquIl-htT6JEw\"},\"patch\":[{\"at\":[\"now\"],\"value\":\"2026-12-26T12:59:15.350+00:00\"},{\"at\":[\"taken\"],\"value\":1798289955.388},{\"at\":[\"user_unacknowledged\"],\"value\":2},{\"at\":[\"activity\",\"answers\"],\"by\":\"self\",\"items\":[\"4460ba6c\"],\"dropped\":[\"6fe666d9\"],\"after\":[[\"4460ba6c\",null]]},{\"at\":[\"workflows\"],\"by\":\"id\",\"items\":[{\"id\":\"4460ba6c\",\"input\":\"4460ba6c\",\"message\":\"4460ba6c\",\"seq\":3,\"coordinate\":[\"thread\",\"6fe666d9\"],\"task\":\"4460ba6c\",\"ts\":\"2026-12-26T12:59:14.771+00:00\",\"delivery_seq\":null,\"delivery_session\":null,\"delivery_turn\":null,\"handed_seq\":null,\"agent\":null,\"session\":null,\"failure\":null,\"started_by\":[],\"detail\":null,\"detail_seq\":null,\"state\":\"waiting\",\"reason\":null,\"taken_in\":false,\"thread\":\"6fe666d9\",\"subject\":{\"kind\":\"thread\",\"id\":\"6fe666d9\"},\"revision\":1}],\"changed\":[[\"6fe666d9\",[{\"at\":[\"task\"],\"value\":\"4460ba6c\"}]]],\"after\":[[\"4460ba6c\",null]]},{\"at\":[\"browser\",\"basis\",\"through_seq\"],\"value\":3},{\"at\":[\"browser\",\"history\"],\"by\":\"id\",\"items\":[{\"id\":\"4460ba6c\",\"ts\":\"2026-12-26T12:59:14.771+00:00\",\"kind\":\"reply\",\"author\":\"user\",\"agent\":null,\"withdrawn\":false,\"thread\":{\"id\":\"6fe666d9\"},\"excerpt\":\"Reply w2\"}],\"after\":[[\"4460ba6c\",null]]},{\"at\":[\"browser\",\"views\",\"1\",\"basis\",\"through_seq\"],\"value\":3},{\"at\":[\"browser\",\"views\",\"1\",\"thread\",\"threads\"],\"by\":\"id\",\"changed\":[[\"6fe666d9\",[{\"at\":[\"msgs\"],\"by\":\"id\",\"items\":[{\"kind\":\"reply\",\"revision\":1,\"parent\":\"6fe666d9\",\"text\":\"Reply w2\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"author\":\"user\",\"id\":\"4460ba6c\",\"ts\":\"2026-12-26T12:59:14.771+00:00\",\"attention\":true,\"seq\":3,\"content_version\":\"4460ba6c\"}],\"after\":[[\"4460ba6c\",\"6fe666d9\"]]},{\"at\":[\"leading\"],\"value\":\"4460ba6c\"}]]]},{\"at\":[\"browser\",\"views\",\"1\",\"tasks\"],\"by\":\"id\",\"items\":[{\"id\":\"4460ba6c\",\"source\":{\"kind\":\"update\",\"id\":\"4460ba6c\",\"subject\":{\"kind\":\"thread\",\"id\":\"6fe666d9\"}},\"thread\":\"6fe666d9\",\"message\":\"4460ba6c\",\"prompt\":{\"text\":null,\"target\":\"6fe666d9\"},\"answer\":null,\"end\":null,\"next_actor\":\"agent\",\"state\":\"waiting\",\"reason\":null,\"outcome\":null,\"taken_in\":false,\"workflow\":\"4460ba6c\",\"answered\":false}],\"dropped\":[\"6fe666d9\"],\"after\":[[\"4460ba6c\",null]]},{\"at\":[\"browser\",\"views\",\"1\",\"undo\"],\"by\":\"event\",\"items\":[{\"event\":{\"kind\":\"reply\",\"revision\":1,\"parent\":\"6fe666d9\",\"text\":\"Reply w2\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"author\":\"user\",\"id\":\"4460ba6c\",\"ts\":\"2026-12-26T12:59:14.771+00:00\",\"attention\":true,\"seq\":3},\"newest\":true}],\"dropped\":[\"6fe666d9\"],\"after\":[[\"4460ba6c\",null]]},{\"at\":[\"browser\",\"views\",\"1\",\"work_lists\",\"tasks\"],\"by\":\"id\",\"items\":[{\"kind\":\"task\",\"id\":\"4460ba6c\",\"owner\":\"agent\",\"subject\":{\"kind\":\"thread\",\"id\":\"6fe666d9\"},\"thread\":\"6fe666d9\",\"also\":[]}],\"dropped\":[\"6fe666d9\"],\"after\":[[\"4460ba6c\",null]]},{\"at\":[\"browser\",\"thread_memberships\",\"4460ba6c\"],\"value\":[\"6fe666d9\"]},{\"at\":[\"reading\"],\"value\":\"3c43bb430238b9ad.854fe233\"},{\"at\":[\"browser\",\"basis\",\"key\"],\"value\":\"gGhzLFiMQWEKOhaPGXduIQ\"}],\"events\":[{\"kind\":\"reply\",\"revision\":1,\"parent\":\"6fe666d9\",\"text\":\"Reply w2\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93d92ae29c7e0d22acb21deef53ac220f7\",\"author\":\"user\",\"id\":\"4460ba6c\",\"ts\":\"2026-12-26T12:59:14.771+00:00\",\"attention\":true,\"seq\":3}]}"
+  ],
+  [
+   1798289955457,
+   "asks",
+   86,
+   "drafts",
+   "GET",
+   null,
+   false
+  ],
+  [
+   1798289955461,
+   "hears",
+   0,
+   "news",
+   "event: news\ndata: {\"reading\":\"3c43bb430238b9ad.854fe233\",\"drafts\":{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":9}}\n\n"
+  ],
+  [
+   1798289955486,
+   "answered",
+   81,
+   "draft",
+   200
+  ],
+  [
+   1798289955486,
+   "hears",
+   81,
+   "draft",
+   "{\"written\":true,\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":9,\"record\":null}"
+  ],
+  [
+   1798289955582,
+   "answered",
+   86,
+   "drafts",
+   200
+  ],
+  [
+   1798289955586,
+   "hears",
+   86,
+   "drafts",
+   "{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":9,\"drafts\":{\"comment:[[\\\"element\\\",\\\"p0\\\"],[\\\"prefix\\\",\\\"Hurried\\\"],[\\\"quote\\\",\\\"basil1x0\\\"],[\\\"suffix\\\",\\\"cedar1x1 delta1x2 ember1\\\"]]\":{\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93bfd1edebbb118eea476397fcca7b7323\",\"text\":\"Remark w1\",\"payload\":{\"format\":\"leaf-draft/55\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"revision\":1,\"suggest\":false,\"about\":null,\"drawing\":null,\"touched\":1798289954812},\"version\":8}}}"
+  ],
+  [
+   1798289955665,
+   "pagehide"
+  ],
+  [
+   1798289961574,
+   "asks",
+   93,
+   "news",
+   "GET",
+   null,
+   false
+  ],
+  [
+   1798289962234,
+   "answered",
+   93,
+   "news",
+   200
+  ],
+  [
+   1798289962264,
+   "asks",
+   95,
+   "state",
+   "GET",
+   null,
+   false
+  ],
+  [
+   1798289962264,
+   "hears",
+   93,
+   "news",
+   "event: news\ndata: {\"reading\":\"50c384a41e8bf54a.854fe233\",\"drafts\":{\"store\":\"5b751d982709aaaddfd5e9a2f99b73db\",\"version\":9}}\n\n"
+  ],
+  [
+   1798289962599,
+   "answered",
+   95,
+   "state",
+   200
+  ],
+  [
+   1798289962600,
+   "hears",
+   95,
+   "state",
+   "{\"since\":{\"key\":\"Xl_fa9W5k8uOmfqHKyLlCA\"},\"patch\":[{\"at\":[\"now\"],\"value\":\"2026-12-26T12:59:22.500+00:00\"},{\"at\":[\"taken\"],\"value\":1798289962.503},{\"at\":[\"activity\",\"answers\"],\"by\":\"self\",\"items\":[\"6fe666d9\"],\"dropped\":[\"4460ba6c\"],\"after\":[[\"6fe666d9\",null]]},{\"at\":[\"workflows\"],\"by\":\"id\",\"changed\":[[\"6fe666d9\",[{\"at\":[\"task\"],\"value\":\"6fe666d9\"}]]],\"dropped\":[\"4460ba6c\"]},{\"at\":[\"browser\",\"basis\",\"through_seq\"],\"value\":4},{\"at\":[\"browser\",\"history\"],\"by\":\"id\",\"changed\":[[\"4460ba6c\",[{\"at\":[\"withdrawn\"],\"value\":true}]]]},{\"at\":[\"browser\",\"views\",\"1\",\"basis\",\"through_seq\"],\"value\":4},{\"at\":[\"browser\",\"views\",\"1\",\"thread\",\"threads\"],\"by\":\"id\",\"changed\":[[\"6fe666d9\",[{\"at\":[\"msgs\"],\"by\":\"id\",\"dropped\":[\"4460ba6c\"]},{\"at\":[\"leading\"],\"value\":\"6fe666d9\"}]]]},{\"at\":[\"browser\",\"views\",\"1\",\"tasks\"],\"by\":\"id\",\"items\":[{\"id\":\"6fe666d9\",\"source\":{\"kind\":\"update\",\"id\":\"6fe666d9\",\"subject\":{\"kind\":\"thread\",\"id\":\"6fe666d9\"}},\"thread\":\"6fe666d9\",\"message\":\"6fe666d9\",\"prompt\":{\"text\":null,\"target\":\"6fe666d9\"},\"answer\":null,\"end\":null,\"next_actor\":\"agent\",\"state\":\"waiting\",\"reason\":null,\"outcome\":null,\"taken_in\":false,\"workflow\":\"6fe666d9\",\"answered\":false}],\"dropped\":[\"4460ba6c\"],\"after\":[[\"6fe666d9\",null]]},{\"at\":[\"browser\",\"views\",\"1\",\"undo\"],\"by\":\"event\",\"items\":[{\"event\":{\"text\":\"Remark w1\",\"anchor\":{\"element\":\"p0\",\"quote\":\"basil1x0\",\"prefix\":\"Hurried\",\"suffix\":\"cedar1x1 delta1x2 ember1\"},\"kind\":\"comment\",\"revision\":1,\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93b4f18728b926b5286ab3651d14b0e1fa\",\"author\":\"user\",\"id\":\"6fe666d9\",\"ts\":\"2026-12-26T12:59:13.052+00:00\",\"attention\":true,\"seq\":2},\"newest\":true}],\"dropped\":[\"4460ba6c\"],\"after\":[[\"6fe666d9\",null]]},{\"at\":[\"browser\",\"views\",\"1\",\"work_lists\",\"tasks\"],\"by\":\"id\",\"items\":[{\"kind\":\"task\",\"id\":\"6fe666d9\",\"owner\":\"agent\",\"subject\":{\"kind\":\"thread\",\"id\":\"6fe666d9\"},\"thread\":\"6fe666d9\",\"also\":[]}],\"dropped\":[\"4460ba6c\"],\"after\":[[\"6fe666d9\",null]]},{\"at\":[\"browser\",\"thread_memberships\",\"5aeb3a6b\"],\"value\":[\"6fe666d9\"]},{\"at\":[\"reading\"],\"value\":\"50c384a41e8bf54a.854fe233\"},{\"at\":[\"browser\",\"basis\",\"key\"],\"value\":\"JN9LdVjoBSF1eZZnIqVadQ\"}],\"events\":[{\"kind\":\"undo\",\"undoes\":\"4460ba6c\",\"attempt\":\"1bc2580ac34aea03e92804f1578dbf93320dcca66fcae42da1bb36f73f32af77\",\"author\":\"user\",\"id\":\"5aeb3a6b\",\"ts\":\"2026-12-26T12:59:16.068+00:00\",\"attention\":true,\"seq\":4}]}"
+  ],
+  [
+   1798289966072,
+   "hears",
+   93,
+   "news",
+   ":\n\n"
+  ],
+  [
+   1798289968081,
+   "hears",
+   93,
+   "news",
+   ":\n\n"
+  ],
+  [
+   1798289970091,
+   "hears",
+   93,
+   "news",
+   ":\n\n"
+  ]
+ ]
+}

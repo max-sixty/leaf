@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Hotel cancellations</title>
+<meta name="description" content="Why 37% of bookings at the two hotels are cancelled, and which change to make first.">
+<link rel="stylesheet" href="/page/styles.css"></head>
+<body><main class="layout-column">
+<h1>Start with early bookings from two online agents</h1>
+<p class="lede" id="lede">Someone books the City Hotel through online agent 9 three months ahead, pays no deposit, and cancels. Nearly half of such bookings end that way. Agents 9 and 240 together account for <strong>42% of all 44,224 cancellations</strong>, while two smaller online agents, one at each hotel, lose about one booking in seven. I’d start with a deposit on agent 9’s early bookings.</p>
+
+<lf-group id="first-change-q">
+<h2>Which change should come first?</h2>
+<figure id="agents-figure">
+<div class="pair">
+<div id="city-pair"><h3>City Hotel</h3><lf-chart id="chart-city"><script type="text/plain">
+{ariaLabel:"City Hotel cancellation rate by days booked ahead: agent 9 rises from 13% to 56%, agent 7 from 5% to 18%",
+x:{type:"point",domain:['0–7', '8–30', '31–90', '91–180', '181+'],label:"days booked ahead"},
+y:{domain:[0,70],ticks:[0,20,40,60],grid:true,label:"% cancelled"},
+marks:[Plot.ruleY([0]),Plot.lineY([{lead:"0–7",agent:"Agent 9",rate:12.7,bookings:3785},{lead:"8–30",agent:"Agent 9",rate:39.0,bookings:6122},{lead:"31–90",agent:"Agent 9",rate:43.7,bookings:9698},{lead:"91–180",agent:"Agent 9",rate:46.6,bookings:8094},{lead:"181+",agent:"Agent 9",rate:56.0,bookings:4251}],{x:"lead",y:"rate",stroke:"var(--main)",strokeWidth:2,marker:"circle",title:d=>`${d.agent}: ${d.rate}% cancelled\nBooked ${d.lead} days ahead\n${d.bookings.toLocaleString("en")} bookings`}),Plot.lineY([{lead:"0–7",agent:"Agent 7",rate:5.1,bookings:510},{lead:"8–30",agent:"Agent 7",rate:12.4,bookings:854},{lead:"31–90",agent:"Agent 7",rate:16.1,bookings:1138},{lead:"91–180",agent:"Agent 7",rate:13.9,bookings:677},{lead:"181+",agent:"Agent 7",rate:18.1,bookings:360}],{x:"lead",y:"rate",stroke:"var(--alt)",strokeWidth:2,marker:"circle",title:d=>`${d.agent}: ${d.rate}% cancelled\nBooked ${d.lead} days ahead\n${d.bookings.toLocaleString("en")} bookings`}),Plot.text([{lead:"91–180",rate:46.6}],{x:"lead",y:"rate",text:()=>"Agent 9",dy:-20,fill:"currentColor",fontWeight:600,fontSize:13}),Plot.text([{lead:"91–180",rate:13.9}],{x:"lead",y:"rate",text:()=>"Agent 7",dy:-16,fill:"currentColor",fontWeight:600,fontSize:13})]}
+</script></lf-chart></div>
+<div id="resort-pair"><h3>Resort Hotel</h3><lf-chart id="chart-resort"><script type="text/plain">
+{ariaLabel:"Resort Hotel cancellation rate by days booked ahead: agent 240 rises from 6% to 62%, agent 241 from 4% to 19%",
+x:{type:"point",domain:['0–7', '8–30', '31–90', '91–180', '181+'],label:"days booked ahead"},
+y:{domain:[0,70],ticks:[0,20,40,60],grid:true,label:"% cancelled"},
+marks:[Plot.ruleY([0]),Plot.lineY([{lead:"0–7",agent:"Agent 240",rate:5.8,bookings:2622},{lead:"8–30",agent:"Agent 240",rate:29.3,bookings:2528},{lead:"31–90",agent:"Agent 240",rate:45.5,bookings:3597},{lead:"91–180",agent:"Agent 240",rate:54.0,bookings:2986},{lead:"181+",agent:"Agent 240",rate:61.8,bookings:2115}],{x:"lead",y:"rate",stroke:"var(--main)",strokeWidth:2,marker:"circle",title:d=>`${d.agent}: ${d.rate}% cancelled\nBooked ${d.lead} days ahead\n${d.bookings.toLocaleString("en")} bookings`}),Plot.lineY([{lead:"0–7",agent:"Agent 241",rate:4.1,bookings:294},{lead:"8–30",agent:"Agent 241",rate:11.6,bookings:354},{lead:"31–90",agent:"Agent 241",rate:16.0,bookings:555},{lead:"91–180",agent:"Agent 241",rate:18.2,bookings:351},{lead:"181+",agent:"Agent 241",rate:19.0,bookings:153}],{x:"lead",y:"rate",stroke:"var(--alt)",strokeWidth:2,marker:"circle",title:d=>`${d.agent}: ${d.rate}% cancelled\nBooked ${d.lead} days ahead\n${d.bookings.toLocaleString("en")} bookings`}),Plot.text([{lead:"91–180",rate:54.0}],{x:"lead",y:"rate",text:()=>"Agent 240",dy:-20,fill:"currentColor",fontWeight:600,fontSize:13}),Plot.text([{lead:"91–180",rate:18.2}],{x:"lead",y:"rate",text:()=>"Agent 241",dy:-16,fill:"currentColor",fontWeight:600,fontSize:13})]}
+</script></lf-chart></div>
+</div>
+<figcaption>Online bookings without a non-refundable deposit, by how far ahead they were made. The file names agents only by number.</figcaption>
+</figure>
+<p>Booking early raises the risk, but far more at agents 9 and 240. The gap remains when I compare bookings of similar price, length and year: 42% against 17% at the City Hotel, 39% against 16% at the Resort.</p>
+<p>I recommend the deposit because it reaches the most cancellations. The file can’t show that it will work: almost no online booking carried one. So run it as a trial at one hotel. Once you pick, I’ll write the exact rule and how to judge it on this page. I won’t change anything in your booking system.</p>
+<lf-options id="first-change">
+<lf-option id="opt-contracts" label="Compare the agents’ contracts before changing anything">
+<strong>Compare the agents’ contracts before changing anything</strong>
+<p>Find out what agents 7 and 241 do differently, such as prepayment or stricter terms, then copy it. This costs no bookings, but cancellations continue as they are until you act.</p>
+</lf-option>
+<lf-option id="opt-deadline" label="End free cancellation 14 days before arrival at agents 9 and 240">
+<strong>End free cancellation 14 days before arrival at agents 9 and 240</strong> <small class="lf-tag">reaches 4,492 cancellations</small>
+<p>A guest who cancels in the last two weeks, or never arrives, pays a charge. These are the rooms with least time to resell. Guests may simply cancel earlier, so the total may barely fall.</p>
+</lf-option>
+<lf-option id="opt-deposit" label="Take a deposit on agent 9’s bookings made over 30 days ahead" recommended>
+<strong>Take a deposit on agent 9’s bookings made over 30 days ahead</strong> <small class="lf-tag">reaches 10,392 cancellations</small>
+<p>The guest pays the first night, non-refundable, when booking. Some guests who would have come will book elsewhere. If the cancellation rate fell from 47% to 30%, you could lose up to 24% of these bookings and still host as many stays.</p>
+</lf-option>
+</lf-options>
+</lf-group>
+
+<section id="three-kinds">
+<h2>The 37% cancellation rate combines three different problems</h2>
+<div class="lf-scroll"><table id="kinds">
+<caption>All 119,390 bookings, arrivals July 2015 to August 2017.</caption>
+<thead><tr><th>Kind of booking</th><th class="n">Bookings</th><th class="n">Cancelled</th><th class="n">Rate</th><th class="share">Share of cancellations</th></tr></thead>
+<tbody>
+<tr id="kind-online"><th scope="row">Online agents</th><td class="n">56,421</td><td class="n">20,686</td><td class="n">37%</td><td class="share">47%<span class="bar hot" style="--v:47"></span></td></tr>
+<tr id="kind-nonref"><th scope="row">“Non Refund” deposit, mostly groups</th><td class="n">14,587</td><td class="n">14,494</td><td class="n">99%</td><td class="share">33%<span class="bar" style="--v:33"></span></td></tr>
+<tr id="kind-rest"><th scope="row">Everything else</th><td class="n">48,382</td><td class="n">9,044</td><td class="n">19%</td><td class="share">20%<span class="bar" style="--v:20"></span></td></tr>
+</tbody></table></div>
+<p style="margin-top:1rem">The online problem is growing. Agent 9’s cancellation rate rose from 27% for 2015 arrivals to 46% for 2017, and agent 240’s from 30% to 46%. Agents 7 and 241 stayed between 12% and 16%.</p>
+</section>
+
+<lf-group id="deposit-q">
+<h2>Did you keep the money on cancelled “Non Refund” bookings?</h2>
+<p>On 17 February 2016 the City Hotel was due 150 identical two-night bookings from one agent. All 150 were cancelled on the same day, six weeks earlier. That is typical: 93% of “Non Refund” bookings sit in 535 blocks of ten or more matching rows, and nearly all were cancelled.</p>
+<p>These look like rooms held in bulk and released, rather than guests changing their minds. Without them the cancellation rate is 28%. The file doesn’t say whether anyone paid, and that decides what to do. I’ll update this section with your answer.</p>
+<lf-options id="deposit-kept">
+<lf-option id="kept-yes" label="Yes, we kept the deposits"><strong>Yes, we kept the deposits</strong><p>The cancellations were paid for. I’ll report them apart from the rest.</p></lf-option>
+<lf-option id="kept-no" label="No, they were refunded or never collected"><strong>No, they were refunded or never collected</strong><p>Bulk holds cost you rooms for nothing. I’ll add a limit on them as the second change.</p></lf-option>
+<lf-option id="kept-unsure" label="I need to check"><strong>I need to check</strong><p>I’ll list the largest blocks here so you can look up their payments.</p></lf-option>
+</lf-options>
+</lf-group>
+
+<section id="limits">
+<h2>What to know before relying on this</h2>
+<ul>
+<li id="limit-cause">The gap between agents is a pattern, not proof of cause. Their guests may differ in ways the file doesn’t record. Matching on special requests as well as price narrows it to 41% against 23% at the City Hotel and 39% against 20% at the Resort.</li>
+<li id="limit-agents">Agents 7 and 241 are the best of the larger online agents, not typical ones. Agents 8 and 83 at the City Hotel lose 31%, and agents 242 and 314 at the Resort lose 33% and 21%. All are still below agents 9 (42%) and 240 (39%).</li>
+<li id="limit-duplicates">31,994 rows exactly repeat another row, and there is no booking number to tell a copy from a second room. Removing them lowers the overall rate to 27% and leaves agents 9 and 240 far above agents 7 and 241.</li>
+<li id="limit-country">Portugal shows a 57% rate, but 97% of the “Non Refund” bookings are listed there, and the country may be filled in only at check-in. I wouldn’t act on it.</li>
+<li id="limit-parking">None of the 7,416 bookings with a parking space was cancelled. Parking is probably recorded on arrival, so offering it wouldn’t prevent cancellations.</li>
+<li id="limit-money">I haven’t estimated lost revenue, because the file doesn’t show which cancelled rooms were resold.</li>
+</ul>
+</section>
+</main></body></html>

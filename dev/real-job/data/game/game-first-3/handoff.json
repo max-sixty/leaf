@@ -1,0 +1,48 @@
+{
+ "run": "game-first-3",
+ "handoff": 75.0,
+ "address_in_a_message": 75.4,
+ "address_on_the_screen": 72.9,
+ "page_first_saved": 53.1,
+ "checks": [
+  {
+   "at": 52.6,
+   "seconds": 4.8,
+   "ran": [
+    "page check"
+   ],
+   "command": "export PATH=~/A/plugin/bin:$PATH; P=~/.local/state/leaf/pages/gate-40-test; mkdir -p $P/page\ncat > $P/page/styles.css <<'E'\n:root{color-scheme:light dark;\n--lf-paper:light-dark(#f7f9f8,#141a1a);--lf-ink:light-dark(#17211f,#e6ecea);--lf-accent:light-dark(#0b6b63,#5cc4b8);\n--soft:light-dark(#55625f,#a0aeab);--hair:light-dark(#d3dcd9,#33403e)}\nbody{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:16px/1.5 system-ui,sans-serif}\nmain{max-width:50rem;margin:0 auto;padding:2rem 1.25rem 6rem;box-sizing:border-box}\nh1{font-size:1.75rem;line-height:1.2;margin:0 0 .6rem;letter-spacing:-.015em;text-wrap:balance}\nh2{font-size:1.2rem;line-height:1.3;margin:0 0 .4rem}\np{margin:0 0 .8rem;max-width:68ch}\nsection,#gate-q{display:block;margin-top:2.25rem}\n#gate-q{margin-top:1.25rem}\ntable{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}\nth,td{padding:.45rem .75rem .45rem 0;border-bottom:1px solid var(--hair);text-align:right;font-weight:400}\nth:first-child,td:first-child{text-align:left}\nthead th{color:var(--soft);font-size:.86rem;vertical-align:bottom}\n#results-table{margin:.6rem 0 1.1rem}\n#results-table .key>*{font-weight:650}\n.note{color:var(--soft);font-size:.9rem}\nli{margin-bottom:.5rem;max-width:68ch}ul{padding-left:1.2rem;margin:0}\nE\ncat > $P/index.html <<'E'\n<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Gate at 30 or 40?</title>\n<meta name=\"description\" content=\"Moving the first forced wait to level 40 lowered day-7 retention from 19.0% to 18.2%.\">\n<link rel=\"stylesheet\" href=\"/page/styles.css\">\n</head>\n<body>\n<main>\n<h1>Don\u2019t ship level 40: fewer players come back after a week</h1>\n<p id=\"finding\">Of every 1,000 players who installed, 190 came back on day 7 with the first forced wait at level 30, and 182 with it at level 40. A drop that large would be unlikely if the gate made no difference (p = 0.002).</p>\n\n<lf-group id=\"gate-q\">\n<h2>Where should the first forced wait go?</h2>\n<div class=\"lf-scroll\"><table id=\"results-table\">\n<thead><tr><th>Measure</th><th>Level 30</th><th>Level 40</th><th>Change</th><th>95% interval</th></tr></thead>\n<tbody>\n<tr id=\"row-d7\" class=\"key\"><th scope=\"row\">Back on day 7</th><td>19.02%</td><td>18.20%</td><td>\u22120.82 pts</td><td>\u22121.33 to \u22120.31</td></tr>\n<tr id=\"row-d1\"><th scope=\"row\">Back on day 1</th><td>44.82%</td><td>44.23%</td><td>\u22120.59 pts</td><td>\u22121.24 to +0.06</td></tr>\n<tr id=\"row-rounds\"><th scope=\"row\">Median rounds played</th><td>17</td><td>16</td><td>\u22121</td><td>not calculated</td></tr>\n</tbody></table></div>\n<p>I recommend level 30, because nothing measured here improved at level 40. The file has no revenue data, so it can\u2019t show whether level 40 earns more. Your pick is recorded here as the decision; I won\u2019t change the game.</p>\n<lf-options id=\"gate\">\n<lf-option id=\"gate-30\" label=\"Keep the wait at level 30\" recommended><strong>Keep the wait at level 30</strong><p>Players see no change, and day-7 retention stays at about 19.0%.</p></lf-option>\n<lf-option id=\"gate-40\" label=\"Move the wait to level 40\"><strong>Move the wait to level 40</strong><p>Expect about 8 fewer day-7 players per 1,000 installs, plausibly between 3 and 13. This makes sense only if revenue data shows a gain worth more than that.</p></lf-option>\n</lf-options>\n</lf-group>\n\n<section id=\"intervals\">\n<h2>Day 7 is a clear loss; day 1 leans the same way</h2>\n<p>Each dot is the measured change at level 40, and each line is its 95% interval. The day-1 line crosses zero, so that drop could be chance.</p>\n<lf-chart id=\"change-chart\" data-height=\"170\"><script type=\"text/plain\">\n{\n  ariaLabel: \"Change in retention at level 40, in percentage points: day 7 down 0.82, interval -1.33 to -0.31; day 1 down 0.59, interval -1.24 to +0.06\",\n  x: {domain: [-1.5, 0.5], ticks: 5, grid: true, label: \"change at level 40, percentage points\"},\n  y: {label: null, domain: [\"Day 7\", \"Day 1\"]},\n  marks: [\n    Plot.ruleX([0], {stroke: \"var(--lf-ink)\"}),\n    Plot.link([{d: \"Day 7\", lo: -1.328, hi: -0.312}, {d: \"Day 1\", lo: -1.239, hi: 0.058}],\n      {x1: \"lo\", x2: \"hi\", y1: \"d\", y2: \"d\", stroke: \"var(--lf-accent)\", strokeWidth: 2}),\n    Plot.dot([{d: \"Day 7\", v: -0.820, t: \"Day 7\\n\u22120.82 points\\n95% interval \u22121.33 to \u22120.31\"}, {d: \"Day 1\", v: -0.591, t: \"Day 1\\n\u22120.59 points\\n95% interval \u22121.24 to +0.06\"}],\n      {x: \"v\", y: \"d\", r: 6, fill: \"var(--lf-accent)\", title: \"t\"})\n  ]\n}\n</script></lf-chart>\n</section>\n\n<section id=\"limits\">\n<h2>The split between groups is slightly uneven</h2>\n<p>Level 40 has 45,489 players and level 30 has 44,700. If the test was meant to be 50/50, a gap of 789 or more would happen by chance only about 1 time in 100. Ask whoever ran the test whether some level-30 players went unlogged.</p>\n<p>I tested a harsh case: 789 players are missing from level 30, and none of them came back. The day-7 drop shrinks to 0.49 points (interval \u22120.99 to +0.01). That weakens the evidence of harm, but still gives no reason to ship level 40. On day 1, the same case leaves the groups about level (+0.19 points, \u22120.46 to +0.83).</p>\n</section>\n\n<section id=\"basis\">\n<h2>What this rests on</h2>\n<ul>\n<li id=\"basis-data\"><code>test.csv</code> has 90,189 players, one row each, with no duplicate IDs.</li>\n<li id=\"basis-method\">Everyone assigned is counted, including the 3,994 who never played a round. Dropping them gives nearly the same day-7 result (\u22120.81 points).</li>\n<li id=\"basis-outlier\">I give median rounds because one level-30 player logged 49,854, which distorts the average. Without that player, the averages are 51.3 and 51.2.</li>\n<li id=\"basis-missing\">The file has no spending, dates, platform or level reached, so I couldn\u2019t check those.</li>\n</ul>\n</section>\n</main>\n</body>\n</html>\nE\nleaf page check $P"
+  }
+ ],
+ "guide_tokens": 18933,
+ "guides": [
+  [
+   4,
+   5189,
+   "skill"
+  ],
+  [
+   16,
+   4613,
+   "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md"
+  ],
+  [
+   16,
+   3314,
+   "cd ~/A/plugin/skills/leaf; cat references/authoring-questions.md; which leaf; ls ../../bin; (leaf package list || ../../bin/leaf package list) "
+  ],
+  [
+   28,
+   3619,
+   "sleep 3; jq -c '.[\"lf-options\"],.[\"lf-option\"],.[\"lf-group\"],.[\"lf-chart\"]' /tmp/ref.json | head -c 28000"
+  ],
+  [
+   34,
+   2198,
+   "python3 - <<'E'\nimport math\n# worst case for imbalance: 789 non-returning players missing from gate_30\nfor k,x,y in(('d1',20034,20119),('d7',8502,8279)):\n    n="
+  ]
+ ],
+ "dollars_to_handoff": 0.54,
+ "words_last_message": 98,
+ "words_page": 444
+}

@@ -1,0 +1,109 @@
+Petroleum engineering pays best. Believe the lead, but not the exact $110,000
+
+Its median is $110,000 a year, against $75,000 for the next degree on the list. That figure comes from only 36 people, surveyed in 2010–2012, so read it as “around $95,000 to $125,000, back then”. Among degrees with at least 100 people behind the number, chemical engineering is highest, at $65,000.
+
+middle half of earners
+median
+median from fewer than 100 people
+Degree	
+$40k
+$60k
+$80k
+$100k
+$120k
+	Median	Middle half	People
+Petroleum engineering	
+	$110,000	$95k–125k	36
+Mining and mineral engineering	
+	$75,000	$55k–90k	7
+Metallurgical engineering	
+	$73,000	$50k–105k	3
+Naval architecture and marine engineering	
+	$70,000	$43k–80k	16
+Chemical engineering	
+	$65,000	$50k–75k	289
+Nuclear engineering	
+	$65,000	$50k–102k	17
+Mechanical engineering	
+	$60,000	$48k–70k	1,029
+Electrical engineering	
+	$60,000	$45k–72k	631
+Computer engineering	
+	$60,000	$45k–75k	399
+Aerospace engineering	
+	$60,000	$42k–70k	147
+Biomedical engineering	
+	$60,000	$36k–70k	79
+Materials science	
+	$60,000	$39k–65k	22
+Engineering mechanics physics and science	
+	$58,000	$25k–74k	30
+Biological engineering	
+	$57,100	$40k–76k	55
+Industrial and manufacturing engineering	
+	$57,000	$37.9k–67k	183
+General engineering	
+	$56,000	$36k–69k	425
+Architectural engineering	
+	$54,000	$38k–65k	26
+Electrical engineering technology	
+	$52,000	$35k–60k	97
+Materials engineering and materials science	
+	$52,000	$35k–62k	22
+Civil engineering	
+	$50,000	$40k–60k	565
+Miscellaneous engineering	
+	$50,000	$39k–65k	118
+Environmental engineering	
+	$50,000	$42k–56k	26
+Engineering technologies	
+	$50,000	$43k–60k	39
+Geological and geophysical engineering	
+	$50,000	$42.8k–57k	5
+Industrial production technologies	
+	$46,000	$35k–65k	73
+Engineering and industrial management	
+	$44,000	$30k–50k	29
+Architecture	
+	$40,000	$31k–50k	362
+Miscellaneous engineering technologies	
+	$40,000	$30.4k–56k	125
+Mechanical engineering related technologies	
+	$40,000	$27k–52k	71
+How far to trust it
+Petroleum being first: yes
+Three-quarters of the petroleum engineers counted earned $95,000 or more. No other engineering degree has a median above $75,000. If the 36 were a simple random sample, the chance that the true median falls outside $95,000–$125,000 would be about 1 in 800. The survey is weighted, so the real odds are somewhat worse, but the gap is wide enough to absorb that.
+The exact $110,000: only roughly
+With 36 people, a different sample could easily have moved it by several thousand dollars.
+Second to fourth place: no
+Mining rests on 7 people, metallurgical on 3 and naval architecture on 16. Their order could easily change with another sample. Chemical engineering’s $65,000 rests on 289.
+As a guide to pay today: no
+The data is more than ten years old. Petroleum pay also tends to follow the oil price, which was high in those years. This file can’t show what happened after that.
+Who is counted
+
+The pay figures cover graduates under 28 who worked full time, all year. For petroleum that is an estimated 1,207 of 2,339 people with the degree, or 52%; for chemical it is also 52%. Anyone part-time, out of work or still studying is left out, so these are not the earnings of a typical graduate. “Engineering” is the file’s own category, and it includes architecture and the technology degrees.
+
+Source: degrees.csv doesn’t name its origin, but it is byte-for-byte the same as FiveThirtyEight’s recent-grads.csv, built from the US Census Bureau’s American Community Survey, 2010–2012. The dates, age limit and definitions here come from its documentation. The remark about oil prices is general knowledge, not from the data.
+
+Number of people involved
+
+Petroleum engineering pays best. Believe the lead, but not… › Pay for each engineering degree
+
+engineering
+Me
+1m ago
+
+how many people is that?
+
+Claude
+1m ago
+
+Three. That is how many metallurgical engineering graduates were surveyed for the pay figures (Sample_size in the file).
+
+They stand in for a larger group: an estimated 340 graduates working full time all year, out of 856 people with the degree.
+
+With three people, $73,000 is little more than one person's salary, so I wouldn't quote it or rely on its third place.
+
+Reply…
+c
+1 comment

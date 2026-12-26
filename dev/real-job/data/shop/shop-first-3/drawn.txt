@@ -1,0 +1,17 @@
+   2.7 ● Skill(leaf:leaf)
+  10.0 ● The file has 806 rows with only some fields filled. I'll work out what those are before trusting any totals.
+  24.5 ● Skill(dataviz)
+  42.6 ● The cause looks like two extra tables (regional managers and returns) pasted below the orders. I'm testing that against returns, order volume and one-off orders before writing it up. · summary
+  42.6 ● Running 1 shell command…
+  71.7 ● The explanation holds. Product by product, list price and unit cost are identical everywhere, and only the discount changes. I'll build the page now.
+ 108.1 ● Building the Leaf page and checking it
+ 112.9 ● Rebuilding the page and checking it
+ 120.2 ● Clean check. Next I'll look at the whole page on desktop, on a phone and in dark mode.
+ 123.8 ● Screenshotting a copy of the page at desktop, phone and dark settings
+ 131.1 ● Screenshotting the copy with headless Chrome, then removing the copy
+ 138.4 ● Reading /tmp/desk.png
+ 139.6 ● Finding the saved check screens and any browser driver
+ 150.9 ● leaf page check --render does this itself.
+ 173.9 ● On a phone, the net figures overlap the bars and the small tables get cut off, so I'll fix both.
+ 181.3 ● Fixing the phone layout and rechecking the live page · 3s
+ 208.3 ● You lose money in ten states: Texas, Ohio, Pennsylvania, Illinois, North Carolina, Colorado, Tennessee, Arizona, Florida and Oregon. Together they lost $98,247 over four years because discounts there, up to 80%, push many products below cost. The page shows the figures by state and product, and what a 20% cap on discounts could recover:

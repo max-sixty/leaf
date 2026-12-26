@@ -1,0 +1,24 @@
+{
+ "leaf": {
+  "first_turn_seconds": 204.3,
+  "arrived_chat": 265,
+  "arrived_page_shown": 988,
+  "arrived_page_held": 1156,
+  "all_chat": 729,
+  "all_page_shown": 1377,
+  "all_page_held": 1658,
+  "approvals": 0,
+  "dollars": 2.15
+ },
+ "plain": {
+  "first_turn_seconds": 60.8,
+  "arrived_chat": 604,
+  "arrived_page_shown": 0,
+  "arrived_page_held": 0,
+  "all_chat": 1676,
+  "all_page_shown": 0,
+  "all_page_held": 0,
+  "approvals": 0,
+  "dollars": 0.52
+ }
+}

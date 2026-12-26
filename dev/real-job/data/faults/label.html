@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="description" content="x" />
+    <title>Label</title>
+  </head>
+  <body>
+    <main>
+      <h1 id="top">Which states lose money</h1>
+      <lf-chart id="states" data-height="160"
+        ><script type="text/plain">
+          {ariaLabel:"profit by state",marginLeft:80,marginRight:80,marks:[Plot.barX([["Texas",25729],["Ohio",16971]],{y:d=>d[0],x:d=>d[1]}),Plot.text([["Texas",25729],["Ohio",16971]],{y:d=>d[0],x:d=>d[1],text:d=>"−$"+d[1].toLocaleString("en-US"),textAnchor:"start",dx:6})]}
+        </script></lf-chart
+      >
+    </main>
+  </body>
+</html>

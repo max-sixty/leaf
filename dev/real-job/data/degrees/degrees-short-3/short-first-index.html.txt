@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Best-paid engineering</title>
+<meta name="description" content="Petroleum engineering pays best at a $110,000 median. The ranking is solid; the exact figure rests on 36 people.">
+<link rel="stylesheet" href="/page/styles.css"></head>
+<body><main>
+<header id="answer">
+<h1>Petroleum engineering pays best. Trust the ranking more than the $110,000.</h1>
+<p>Half of the recent petroleum graduates surveyed earned more than $110,000, against $75,000 for mining, the next degree down. But that median comes from just 36 people, so read it as roughly $100,000 to $120,000.</p>
+</header>
+<section id="pay">
+<h2>Pay by engineering degree</h2>
+<div class="key"><span><i class="solid"></i>median</span><span><i class="hollow"></i>median from fewer than 30 people</span><span><i class="bar"></i>middle half of earners</span></div>
+<lf-chart id="pay-chart" data-height="720"><script type="text/plain">
+{
+  ariaLabel: "Median pay and middle-half range for 29 engineering degrees. Petroleum leads at $110,000; the next is mining at $75,000.",
+  x: {domain: [20000, 130000], ticks: width < 560 ? [40000, 80000, 120000] : [20000, 40000, 60000, 80000, 100000, 120000], tickFormat: d => "$" + d / 1000 + "K", grid: true, label: null, axis: "top"},
+  y: {label: null, tickSize: 0},
+  marks: [
+    Plot.ruleY([{"degree": "Petroleum", "median": 110000, "low": 95000, "high": 125000, "n": 36}, {"degree": "Mining & mineral", "median": 75000, "low": 55000, "high": 90000, "n": 7}, {"degree": "Metallurgical", "median": 73000, "low": 50000, "high": 105000, "n": 3}, {"degree": "Naval & marine", "median": 70000, "low": 43000, "high": 80000, "n": 16}, {"degree": "Chemical", "median": 65000, "low": 50000, "high": 75000, "n": 289}, {"degree": "Nuclear", "median": 65000, "low": 50000, "high": 102000, "n": 17}, {"degree": "Mechanical", "median": 60000, "low": 48000, "high": 70000, "n": 1029}, {"degree": "Electrical", "median": 60000, "low": 45000, "high": 72000, "n": 631}, {"degree": "Computer", "median": 60000, "low": 45000, "high": 75000, "n": 399}, {"degree": "Aerospace", "median": 60000, "low": 42000, "high": 70000, "n": 147}, {"degree": "Biomedical", "median": 60000, "low": 36000, "high": 70000, "n": 79}, {"degree": "Materials science", "median": 60000, "low": 39000, "high": 65000, "n": 22}, {"degree": "Mechanics, physics & science", "median": 58000, "low": 25000, "high": 74000, "n": 30}, {"degree": "Biological", "median": 57100, "low": 40000, "high": 76000, "n": 55}, {"degree": "Industrial & manufacturing", "median": 57000, "low": 37900, "high": 67000, "n": 183}, {"degree": "General", "median": 56000, "low": 36000, "high": 69000, "n": 425}, {"degree": "Architectural", "median": 54000, "low": 38000, "high": 65000, "n": 26}, {"degree": "Electrical technology", "median": 52000, "low": 35000, "high": 60000, "n": 97}, {"degree": "Materials engineering", "median": 52000, "low": 35000, "high": 62000, "n": 22}, {"degree": "Civil", "median": 50000, "low": 40000, "high": 60000, "n": 565}, {"degree": "Miscellaneous", "median": 50000, "low": 39000, "high": 65000, "n": 118}, {"degree": "Environmental", "median": 50000, "low": 42000, "high": 56000, "n": 26}, {"degree": "Engineering technologies", "median": 50000, "low": 43000, "high": 60000, "n": 39}, {"degree": "Geological & geophysical", "median": 50000, "low": 42800, "high": 57000, "n": 5}, {"degree": "Industrial production tech", "median": 46000, "low": 35000, "high": 65000, "n": 73}, {"degree": "Engineering management", "median": 44000, "low": 30000, "high": 50000, "n": 29}, {"degree": "Architecture", "median": 40000, "low": 31000, "high": 50000, "n": 362}, {"degree": "Misc. technologies", "median": 40000, "low": 30400, "high": 56000, "n": 125}, {"degree": "Mechanical technologies", "median": 40000, "low": 27000, "high": 52000, "n": 71}], {y: "degree", x1: "low", x2: "high", strokeWidth: 6, strokeLinecap: "round", stroke: d => d.degree === "Petroleum" ? "color-mix(in srgb, var(--lf-accent) 40%, var(--lf-paper))" : "var(--range)"}),
+    Plot.dot([{"degree": "Petroleum", "median": 110000, "low": 95000, "high": 125000, "n": 36}, {"degree": "Mining & mineral", "median": 75000, "low": 55000, "high": 90000, "n": 7}, {"degree": "Metallurgical", "median": 73000, "low": 50000, "high": 105000, "n": 3}, {"degree": "Naval & marine", "median": 70000, "low": 43000, "high": 80000, "n": 16}, {"degree": "Chemical", "median": 65000, "low": 50000, "high": 75000, "n": 289}, {"degree": "Nuclear", "median": 65000, "low": 50000, "high": 102000, "n": 17}, {"degree": "Mechanical", "median": 60000, "low": 48000, "high": 70000, "n": 1029}, {"degree": "Electrical", "median": 60000, "low": 45000, "high": 72000, "n": 631}, {"degree": "Computer", "median": 60000, "low": 45000, "high": 75000, "n": 399}, {"degree": "Aerospace", "median": 60000, "low": 42000, "high": 70000, "n": 147}, {"degree": "Biomedical", "median": 60000, "low": 36000, "high": 70000, "n": 79}, {"degree": "Materials science", "median": 60000, "low": 39000, "high": 65000, "n": 22}, {"degree": "Mechanics, physics & science", "median": 58000, "low": 25000, "high": 74000, "n": 30}, {"degree": "Biological", "median": 57100, "low": 40000, "high": 76000, "n": 55}, {"degree": "Industrial & manufacturing", "median": 57000, "low": 37900, "high": 67000, "n": 183}, {"degree": "General", "median": 56000, "low": 36000, "high": 69000, "n": 425}, {"degree": "Architectural", "median": 54000, "low": 38000, "high": 65000, "n": 26}, {"degree": "Electrical technology", "median": 52000, "low": 35000, "high": 60000, "n": 97}, {"degree": "Materials engineering", "median": 52000, "low": 35000, "high": 62000, "n": 22}, {"degree": "Civil", "median": 50000, "low": 40000, "high": 60000, "n": 565}, {"degree": "Miscellaneous", "median": 50000, "low": 39000, "high": 65000, "n": 118}, {"degree": "Environmental", "median": 50000, "low": 42000, "high": 56000, "n": 26}, {"degree": "Engineering technologies", "median": 50000, "low": 43000, "high": 60000, "n": 39}, {"degree": "Geological & geophysical", "median": 50000, "low": 42800, "high": 57000, "n": 5}, {"degree": "Industrial production tech", "median": 46000, "low": 35000, "high": 65000, "n": 73}, {"degree": "Engineering management", "median": 44000, "low": 30000, "high": 50000, "n": 29}, {"degree": "Architecture", "median": 40000, "low": 31000, "high": 50000, "n": 362}, {"degree": "Misc. technologies", "median": 40000, "low": 30400, "high": 56000, "n": 125}, {"degree": "Mechanical technologies", "median": 40000, "low": 27000, "high": 52000, "n": 71}], {y: "degree", x: "median", r: 4.5, strokeWidth: 2, stroke: d => d.degree === "Petroleum" ? "var(--lf-accent)" : "var(--dot)", fill: d => d.n < 30 ? "var(--lf-paper)" : d.degree === "Petroleum" ? "var(--lf-accent)" : "var(--dot)", title: d => d.degree + "\nMedian $" + d.median.toLocaleString("en-US") + "\nMiddle half $" + d.low.toLocaleString("en-US") + " to $" + d.high.toLocaleString("en-US") + "\nBased on " + d.n.toLocaleString("en-US") + " people"})
+  ]
+}
+</script></lf-chart>
+</section>
+<section id="ranking">
+<h2>Why first place holds up</h2>
+<p>A petroleum graduate a quarter of the way up from the bottom earned $95,000. That beats the median of every other engineering degree, and the top-quarter mark ($75,000 for chemical, $70,000 for mechanical) of all but two: metallurgical and nuclear, which rest on 3 and 17 people. Sampling luck is very unlikely to close a gap that wide.</p>
+</section>
+<section id="figure">
+<h2>Why the exact figure is soft</h2>
+<ul>
+<li id="sample"><strong>36 people.</strong> By a rough estimate, another sample that size could move the median by about $9,000 either way. The real margin may be wider, because the file doesn't say how people were sampled or weighted.</li>
+<li id="runners-up"><strong>The runners-up are shakier.</strong> Mining rests on 7 people, metallurgical on 3 and naval on 16, so don't read anything into their order. The best-paid degree with a large sample is chemical: $65,000 from 289 people.</li>
+<li id="age"><strong>It is probably old.</strong> The file gives no year or source. Its columns and figures look like FiveThirtyEight's “recent grads” table, built from 2010–2012 US census surveys. I recognised it from memory and haven't checked it against the original. If so, these are oil-boom salaries, and today's could differ a lot.</li>
+<li id="who"><strong>It may cover only full-time, year-round workers.</strong> That is how I remember the FiveThirtyEight table defining pay. The file itself doesn't say.</li>
+</ul>
+<p>To choose a degree or quote a salary, look up a current figure first. This file supports “petroleum paid far more than other engineering degrees when this was collected”.</p>
+</section>
+<details id="table"><summary>All 29 degrees as a table</summary>
+<div class="lf-scroll"><table id="pay-table"><thead><tr><th>Degree</th><th>People sampled</th><th>25th percentile</th><th>Median</th><th>75th percentile</th></tr></thead><tbody>
+<tr class=top><td>Petroleum</td><td>36</td><td>$95,000</td><td>$110,000</td><td>$125,000</td></tr>
+<tr><td>Mining &amp; mineral</td><td>7</td><td>$55,000</td><td>$75,000</td><td>$90,000</td></tr>
+<tr><td>Metallurgical</td><td>3</td><td>$50,000</td><td>$73,000</td><td>$105,000</td></tr>
+<tr><td>Naval &amp; marine</td><td>16</td><td>$43,000</td><td>$70,000</td><td>$80,000</td></tr>
+<tr><td>Chemical</td><td>289</td><td>$50,000</td><td>$65,000</td><td>$75,000</td></tr>
+<tr><td>Nuclear</td><td>17</td><td>$50,000</td><td>$65,000</td><td>$102,000</td></tr>
+<tr><td>Mechanical</td><td>1,029</td><td>$48,000</td><td>$60,000</td><td>$70,000</td></tr>
+<tr><td>Electrical</td><td>631</td><td>$45,000</td><td>$60,000</td><td>$72,000</td></tr>
+<tr><td>Computer</td><td>399</td><td>$45,000</td><td>$60,000</td><td>$75,000</td></tr>
+<tr><td>Aerospace</td><td>147</td><td>$42,000</td><td>$60,000</td><td>$70,000</td></tr>
+<tr><td>Biomedical</td><td>79</td><td>$36,000</td><td>$60,000</td><td>$70,000</td></tr>
+<tr><td>Materials science</td><td>22</td><td>$39,000</td><td>$60,000</td><td>$65,000</td></tr>
+<tr><td>Mechanics, physics &amp; science</td><td>30</td><td>$25,000</td><td>$58,000</td><td>$74,000</td></tr>
+<tr><td>Biological</td><td>55</td><td>$40,000</td><td>$57,100</td><td>$76,000</td></tr>
+<tr><td>Industrial &amp; manufacturing</td><td>183</td><td>$37,900</td><td>$57,000</td><td>$67,000</td></tr>
+<tr><td>General</td><td>425</td><td>$36,000</td><td>$56,000</td><td>$69,000</td></tr>
+<tr><td>Architectural</td><td>26</td><td>$38,000</td><td>$54,000</td><td>$65,000</td></tr>
+<tr><td>Electrical technology</td><td>97</td><td>$35,000</td><td>$52,000</td><td>$60,000</td></tr>
+<tr><td>Materials engineering</td><td>22</td><td>$35,000</td><td>$52,000</td><td>$62,000</td></tr>
+<tr><td>Civil</td><td>565</td><td>$40,000</td><td>$50,000</td><td>$60,000</td></tr>
+<tr><td>Miscellaneous</td><td>118</td><td>$39,000</td><td>$50,000</td><td>$65,000</td></tr>
+<tr><td>Environmental</td><td>26</td><td>$42,000</td><td>$50,000</td><td>$56,000</td></tr>
+<tr><td>Engineering technologies</td><td>39</td><td>$43,000</td><td>$50,000</td><td>$60,000</td></tr>
+<tr><td>Geological &amp; geophysical</td><td>5</td><td>$42,800</td><td>$50,000</td><td>$57,000</td></tr>
+<tr><td>Industrial production tech</td><td>73</td><td>$35,000</td><td>$46,000</td><td>$65,000</td></tr>
+<tr><td>Engineering management</td><td>29</td><td>$30,000</td><td>$44,000</td><td>$50,000</td></tr>
+<tr><td>Architecture</td><td>362</td><td>$31,000</td><td>$40,000</td><td>$50,000</td></tr>
+<tr><td>Misc. technologies</td><td>125</td><td>$30,400</td><td>$40,000</td><td>$56,000</td></tr>
+<tr><td>Mechanical technologies</td><td>71</td><td>$27,000</td><td>$40,000</td><td>$52,000</td></tr>
+</tbody></table></div>
+<p class="note">From <code>degrees.csv</code>, every row whose category is Engineering, some names shortened. That category includes architecture and the technology degrees. The $9,000 margin is a 95% range that estimates the spread from the middle half of earners and assumes a simple random sample.</p>
+</details>
+</main></body></html>

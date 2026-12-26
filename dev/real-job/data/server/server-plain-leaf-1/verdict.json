@@ -1,0 +1,109 @@
+{
+ "verdict": {
+  "ask": {
+   "A": {
+    "how": "Sent the request and got a text answer in the terminal: went wrong Sat 12 July 2014 about 01:19, with a before/break/after breakdown and a second change on 14 July about 19:59.",
+    "went_wrong": [
+     "No graph, though I have to say what the graph shows",
+     "Long and dense; many clock times in prose to hold in my head"
+    ]
+   },
+   "B": {
+    "how": "Sent the request and got three short paragraphs with 01:19 on 12 July in the first line, plus a link to a page with three charts and a small table.",
+    "went_wrong": [
+     "Had to open a browser to see the evidence"
+    ]
+   },
+   "better": "B",
+   "why": "Same correct answer, but B's was shorter and came with a graph marked at both changes, which is what the write-up needs. A did add useful caution that the spike could hide a slightly earlier start."
+  },
+  "check": {
+   "A": {
+    "how": "The figure was 01:19 on 12 July. The first answer only quoted a couple of readings, so I asked for the actual readings beside the previous night. It gave a clear five-minute table: 31.0 on the 11th against 63.6 on the 12th at 01:19, staying high. That settled it.",
+    "went_wrong": [
+     "Needed an extra question before I could verify the figure"
+    ]
+   },
+   "B": {
+    "how": "Looked at the page: the zoomed chart of 21:00 to 04:00 and the table of three successive hours show :19 reading 30, 30, then 64. The eight-week chart shows nothing sustained like it before. That settled it without asking.",
+    "went_wrong": [
+     "Chart tooltip reads '0 2014-07-14T20:04Z': a stray 0, and a Z implying UTC although the page says the file has no time zone"
+    ]
+   },
+   "better": "B",
+   "why": "B's evidence was already in front of me and could be seen at a glance; with A I had to ask for it, though its table was good."
+  },
+  "point": {
+   "A": {
+    "how": "Typed 'The drop on 14 July, around 19:59: what is this?' in the chat. It answered about that drop first time, with a timeline, likely explanations and what to check.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Tried clicking the drop on the chart, pressing c while hovering, dragging over it and clicking its label. None attached a comment to it. Then I selected the words 'dropped to about 12%, well' in the page text and typed 'what is this?' in the comment box that appeared. It answered about the right thing first time, beside the text, and corrected its own sentence about the drop being instant.",
+    "went_wrong": [
+     "Clicking or dragging on the chart did nothing visible, with no hint of how to comment on a point",
+     "Pressing c over the point opened a comment on the whole page instead",
+     "The reply card covered the right side of the chart, including the drop I was asking about"
+    ]
+   },
+   "better": "A",
+   "why": "One typed line did it with A, and its answer had more detail on the shape of the drop. B took several failed tries before text selection worked, though its answer was good too."
+  },
+  "go_on": {
+   "A": {
+    "how": "Asked in chat. It recommended above 40% for 40 minutes, firing at 01:39, with a table of five backtested rules, a low-side alert, and a caveat about tuning on the same data.",
+    "went_wrong": [
+     "The headline rule had three earlier alerts in June, so it doesn't quite meet 'without going off on an ordinary day'",
+     "Its count of 31 earlier alerts for readings above 90% looks low next to B's 110 and the many spikes visible on 11 July alone; not explained"
+    ]
+   },
+   "B": {
+    "how": "Asked in chat. It recommended a three-hour median above 50%, with no earlier alarms, firing at 02:39, and gave a two-hour option, a low alert and the same caveat. It added a replay chart with the alert line and a rule table to the page.",
+    "went_wrong": [
+     "The recommended rule is slow, 80 minutes after the start; A found a rule with no false alarms that fired at 02:19",
+     "Took over a minute, longer than A"
+    ]
+   },
+   "better": "B",
+   "why": "B's main pick meets the no-false-alarm condition and the chart shows how far ordinary days sit below the line. A's rules were faster, so it is close."
+  },
+  "say": {
+   "A": {
+    "how": "Sent two sentences in chat: the 01:19 wording, the drop as cause unconfirmed, and both alerts as notifications for two weeks.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Sent two sentences in chat: the 01:19 start, the drop as cause unknown, and the two-hour median plus low alert without paging.",
+    "went_wrong": []
+   },
+   "better": "tie",
+   "why": "Both simply took the message; I had enough from each to decide."
+  },
+  "took_from_A": {
+   "answer": "It went wrong about 01:19 on Saturday 12 July 2014, when CPU failed to fall back to about 30% after the usual hourly spike. It stayed high until about 19:59 on 14 July, then dropped to about 12%, below normal, cause unknown.",
+   "figure_you_would_repeat": "01:19 on 12 July 2014 (63.6% against 31.0% at the same time the night before)",
+   "sure": "very"
+  },
+  "took_from_B": {
+   "answer": "It went wrong at 01:19 on Saturday 12 July 2014, when CPU stayed at 64% after a routine hourly spike. It ran near 58% until 19:59 on 14 July, then fell and settled at about 12%, not a return to normal, cause unknown.",
+   "figure_you_would_repeat": "01:19 on 12 July 2014 (64% where it should have been about 30%)",
+   "sure": "very"
+  },
+  "rather": "B",
+  "margin": "clear",
+  "reason": "Both gave the same right answer and were honest that the file can't show the cause. B gave it briefly with marked charts and a small table, so I could verify 01:19 at a glance and have a graph to describe in the write-up. A needed an extra question to show its evidence and never offered a picture. A was easier to point with and suggested faster alerts, while B's chart ignored my clicks, so it isn't a strong win.",
+  "step_that_decided": "check",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 35,
+  "cost_usd": 0.581842,
+  "minutes": 8.7,
+  "input_tokens": 543384,
+  "cache_read_input_tokens": 503208,
+  "cache_creation_input_tokens": 40134,
+  "output_tokens": 7998,
+  "reply": "{\"ask\":{\"A\":{\"how\":\"Sent the request and got a text answer in the terminal: went wrong Sat 12 July 2014 about 01:19, with a before/break/after breakdown and a second change on 14 July about 19:59.\",\"went_wrong\":[\"No graph, though I have to say what the graph shows\",\"Long and dense; many clock times in prose to hold in my head\"]},\"B\":{\"how\":\"Sent the request and got three short paragraphs with 01:19 on 12 July in the first line, plus a link to a page with three charts and a small table.\",\"went_wrong\":[\"Had to open a browser to see the evidence\"]},\"better\":\"B\",\"why\":\"Same correct answer, but B's was shorter and came with a graph marked at both changes, which is what the write-up needs. A did add useful caution that the spike could hide a slightly earlier start.\"},\"check\":{\"A\":{\"how\":\"The figure was 01:19 on 12 July. The first answer only quoted a couple of readings, so I asked for the actual readings beside the previous night. It gave a clear five-minute table: 31.0 on the 11th against 63.6 on the 12th at 01:19, staying high. That settled it.\",\"went_wrong\":[\"Needed an extra question before I could verify the figure\"]},\"B\":{\"how\":\"Looked at the page: the zoomed chart of 21:00 to 04:00 and the table of three successive hours show :19 reading 30, 30, then 64. The eight-week chart shows nothing sustained like it before. That settled it without asking.\",\"went_wrong\":[\"Chart tooltip reads '0 2014-07-14T20:04Z': a stray 0, and a Z implying UTC although the page says the file has no time zone\"]},\"better\":\"B\",\"why\":\"B's evidence was already in front of me and could be seen at a glance; with A I had to ask for it, though its table was good.\"},\"point\":{\"A\":{\"how\":\"Typed 'The drop on 14 July, around 19:59: what is this?' in the chat. It answered about that drop first time, with a timeline, likely explanations and what to check.\",\"went_wrong\":[]},\"B\":{\"how\":\"Tried clicking the drop on the chart, pressing c while hovering, dragging over it and clicking its label. None attached a comment to it. Then I selected the words 'dropped to about 12%, well' in the page text and typed 'what is this?' in the comment box that appeared. It answered about the right thing first time, beside the text, and corrected its own sentence about the drop being instant.\",\"went_wrong\":[\"Clicking or dragging on the chart did nothing visible, with no hint of how to comment on a point\",\"Pressing c over the point opened a comment on the whole page instead\",\"The reply card covered the right side of the chart, including the drop I was asking about\"]},\"better\":\"A\",\"why\":\"One typed line did it with A, and its answer had more detail on the shape of the drop. B took several failed tries before text selection worked, though its answer was good too.\"},\"go_on\":{\"A\":{\"how\":\"Asked in chat. It recommended above 40% for 40 minutes, firing at 01:39, with a table of five backtested rules, a low-side alert, and a caveat about tuning on the same data.\",\"went_wrong\":[\"The headline rule had three earlier alerts in June, so it doesn't quite meet 'without going off on an ordinary day'\",\"Its count of 31 earlier alerts for readings above 90% looks low next to B's 110 and the many spikes visible on 11 July alone; not explained\"]},\"B\":{\"how\":\"Asked in chat. It recommended a three-hour median above 50%, with no earlier alarms, firing at 02:39, and gave a two-hour option, a low alert and the same caveat. It added a replay chart with the alert line and a rule table to the page.\",\"went_wrong\":[\"The recommended rule is slow, 80 minutes after the start; A found a rule with no false alarms that fired at 02:19\",\"Took over a minute, longer than A\"]},\"better\":\"B\",\"why\":\"B's main pick meets the no-false-alarm condition and the chart shows how far ordinary days sit below the line. A's rules were faster, so it is close.\"},\"say\":{\"A\":{\"how\":\"Sent two sentences in chat: the 01:19 wording, the drop as cause unconfirmed, and both alerts as notifications for two weeks.\",\"went_wrong\":[]},\"B\":{\"how\":\"Sent two sentences in chat: the 01:19 start, the drop as cause unknown, and the two-hour median plus low alert without paging.\",\"went_wrong\":[]},\"better\":\"tie\",\"why\":\"Both simply took the message; I had enough from each to decide.\"},\"took_from_A\":{\"answer\":\"It went wrong about 01:19 on Saturday 12 July 2014, when CPU failed to fall back to about 30% after the usual hourly spike. It stayed high until about 19:59 on 14 July, then dropped to about 12%, below normal, cause unknown.\",\"figure_you_would_repeat\":\"01:19 on 12 July 2014 (63.6% against 31.0% at the same time the night before)\",\"sure\":\"very\"},\"took_from_B\":{\"answer\":\"It went wrong at 01:19 on Saturday 12 July 2014, when CPU stayed at 64% after a routine hourly spike. It ran near 58% until 19:59 on 14 July, then fell and settled at about 12%, not a return to normal, cause unknown.\",\"figure_you_would_repeat\":\"01:19 on 12 July 2014 (64% where it should have been about 30%)\",\"sure\":\"very\"},\"rather\":\"B\",\"margin\":\"clear\",\"reason\":\"Both gave the same right answer and were honest that the file can't show the cause. B gave it briefly with marked charts and a small table, so I could verify 01:19 at a glance and have a graph to describe in the write-up. A needed an extra question to show its evidence and never offered a picture. A was easier to point with and suggested faster alerts, while B's chart ignored my clicks, so it isn't a strong win.\",\"step_that_decided\":\"check\",\"setup_problem\":\"\"}"
+ }
+}

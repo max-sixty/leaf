@@ -1,0 +1,110 @@
+{
+ "verdict": {
+  "ask": {
+   "A": {
+    "how": "Sent the request; a full answer came back in the chat in about 49 seconds: a small table by period, the cause, Rio, what to watch, and what the data can't say. I could act on it straight away.",
+    "went_wrong": [
+     "May-Aug was squeezed into one row (4.19-4.28, 1-7% late) and described as staying recovered, so the sharp two-week relapse around 1 June that B showed me was hidden",
+     "It didn't mention the shorter promised dates in March as a cause; that only came out in step 4",
+     "Dense text with many figures and no chart to show the owners"
+    ]
+   },
+   "B": {
+    "how": "Sent the request; after about four and a half minutes I got a short chat summary and a link to a page with weekly charts, a state comparison, a monthly table and a method note. The first two charts answered 'what happened, is it over' at a glance.",
+    "went_wrong": [
+     "About 4.5 minutes' wait with only a few progress lines",
+     "The page says on-time customers scored 'nearly as usual', but its own method note has them falling from 4.33 to 4.18",
+     "A floating comment bar covers the bottom strip of the page while reading"
+    ]
+   },
+   "better": "B",
+   "why": "A was much faster, but B showed the shape week by week, including the December dip and the early June relapse, which matters for 'is it over'. Its page is also something I could show the owners."
+  },
+  "check": {
+   "A": {
+    "how": "Figure: 19% of March 2018 orders late. The first answer gave no counts, so I asked. It gave 1,328 of 7,003 delivered, what was left out and why, the lateness rule, an example order and how other definitions move the figure (13.2% to 21.4%). I checked that the parts add up and the division gives 18.96%. That settled it.",
+    "went_wrong": [
+     "I had to ask, because the first answer gave no counts or exclusions"
+    ]
+   },
+   "B": {
+    "how": "Figure: average score 3.73 in March 2018. I opened 'Month by month' and 'How I counted' at the foot of the page: 7,803 reviews, 3.73, 17.5% for late orders, grouped by review date, with the lateness rule and duplicate review IDs tested. It matched the weekly chart and the summary, so I didn't need to ask. It settled what the figure means, though I could not recompute it from the page.",
+    "went_wrong": [
+     "Both notes were folded shut at the very bottom of a long page",
+     "No underlying star counts to recompute the average from"
+    ]
+   },
+   "better": "tie",
+   "why": "B let me check without asking. A cost an extra question but gave firmer proof, with counts that add up and warnings about rival definitions."
+  },
+  "point": {
+   "A": {
+    "how": "Typed 'March 2018 - how much of that month is Rio alone?' in the chat. It answered about the right month first time: 298 of 1,328 late orders (22%) from 12% of deliveries, and 17% late even without Rio. The first answer had Rio's share only for the dip as a whole, not for March alone.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Dragged over 'Mar 2018' in the page's monthly table, pressed c and typed the question without naming the month. It answered in a thread beside the row, about the right month first time: about a third of the drop from 13% of reviews, and 3.83 without Rio instead of 3.73. The page already had Rio's share for February-March together, not for March alone.",
+    "went_wrong": [
+     "Clicking the row, then hovering and pressing c, did not attach to it; I got a whole-page comment box and had to cancel and select the text instead"
+    ]
+   },
+   "better": "A",
+   "why": "Typing the month was quicker than finding out how to attach a comment. A also split Rio state into the city (20% late) and the rest (48% late), which I can take to the carrier. B's reply sat neatly beside the row and explained why its 28% differs from the page's 26%."
+  },
+  "go_on": {
+   "A": {
+    "how": "Asked in chat. Carrier, not sellers: handover 3.3 days in March against 3.6 in January, carrier time 13.0 against 10.5. It also owned up to a missed second cause, promised times cut from 26 to 22 days, with what-if estimates for each. The first answer had already said the delay was with the carrier.",
+    "went_wrong": [
+     "It had to correct its first answer, which left out the shorter promises",
+     "Long reply with two tables and several what-ifs to digest"
+    ]
+   },
+   "B": {
+    "how": "Asked in chat. Carrier: sellers took about 3 days in both periods. With autumn carrier times 3.8% would have been late instead of 16.6%; with autumn seller times, still 16.4%. It added the test to the page. The page already covered the question under 'The delay was with the carriers, worst in Rio'.",
+    "went_wrong": [
+     "It compares only with autumn 2017, so it doesn't mention that promises were shorter in March than in January, though its own table shows 26 falling to 22 days"
+    ]
+   },
+   "better": "A",
+   "why": "Both gave the same clear verdict and said seller deadlines aren't in the files. B's test was cleaner to repeat, but A found the tighter promises, which are something we control and can fix."
+  },
+  "say": {
+   "A": {
+    "how": "Told it in two sentences that I'd report slow carrier delivery plus tighter promises, not sellers, over by April; and that I'd press the carrier on Rio state outside the capital and put slack back into promised dates.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Told it in two sentences that I'd report a carrier slowdown, not sellers, with scores at 3.73 in March and normal by May; and that I'd take the Rio numbers to the carrier and add days to promises before November.",
+    "went_wrong": []
+   },
+   "better": "tie",
+   "why": "One chat message each, and both had given me enough to decide on. I did not wait for replies."
+  },
+  "took_from_A": {
+   "answer": "Parcels spent longer with the carrier in February-March 2018, made worse by shorter promised dates, so many arrived late and scores fell. Sellers were not to blame. Rio state was worst, but the problem was national. Orders placed from April were back to normal, with data usable to August.",
+   "figure_you_would_repeat": "19% of delivered orders placed in March 2018 arrived after the promised date (1,328 of 7,003)",
+   "sure": "very"
+  },
+  "took_from_B": {
+   "answer": "Carriers slowed in February-March 2018, worst in Rio, so late deliveries pulled scores down. Scores were back to normal by May and held to August apart from two bad weeks around 1 June. Shorter promised dates in August leave little slack for the next peak.",
+   "figure_you_would_repeat": "The average review score fell to 3.73 in March 2018, from 4.20 the autumn before, and was back to 4.19 in May",
+   "sure": "fairly"
+  },
+  "rather": "B",
+  "margin": "slight",
+  "reason": "For reporting to owners, B's page shows the dip, the recovery and the June relapse in one view, with the method there to check, and follow-up findings get added to it. A was far quicker and its follow-ups were sharper (Rio outside the capital, tighter promises), so it is close. But A's summary hid the June relapse and it had to amend its account of the cause later.",
+  "step_that_decided": "ask",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 37,
+  "cost_usd": 0.563244,
+  "minutes": 10.9,
+  "input_tokens": 591894,
+  "cache_read_input_tokens": 553962,
+  "cache_creation_input_tokens": 37886,
+  "output_tokens": 7459,
+  "reply": "{\"ask\":{\"A\":{\"how\":\"Sent the request; a full answer came back in the chat in about 49 seconds: a small table by period, the cause, Rio, what to watch, and what the data can't say. I could act on it straight away.\",\"went_wrong\":[\"May-Aug was squeezed into one row (4.19-4.28, 1-7% late) and described as staying recovered, so the sharp two-week relapse around 1 June that B showed me was hidden\",\"It didn't mention the shorter promised dates in March as a cause; that only came out in step 4\",\"Dense text with many figures and no chart to show the owners\"]},\"B\":{\"how\":\"Sent the request; after about four and a half minutes I got a short chat summary and a link to a page with weekly charts, a state comparison, a monthly table and a method note. The first two charts answered 'what happened, is it over' at a glance.\",\"went_wrong\":[\"About 4.5 minutes' wait with only a few progress lines\",\"The page says on-time customers scored 'nearly as usual', but its own method note has them falling from 4.33 to 4.18\",\"A floating comment bar covers the bottom strip of the page while reading\"]},\"better\":\"B\",\"why\":\"A was much faster, but B showed the shape week by week, including the December dip and the early June relapse, which matters for 'is it over'. Its page is also something I could show the owners.\"},\"check\":{\"A\":{\"how\":\"Figure: 19% of March 2018 orders late. The first answer gave no counts, so I asked. It gave 1,328 of 7,003 delivered, what was left out and why, the lateness rule, an example order and how other definitions move the figure (13.2% to 21.4%). I checked that the parts add up and the division gives 18.96%. That settled it.\",\"went_wrong\":[\"I had to ask, because the first answer gave no counts or exclusions\"]},\"B\":{\"how\":\"Figure: average score 3.73 in March 2018. I opened 'Month by month' and 'How I counted' at the foot of the page: 7,803 reviews, 3.73, 17.5% for late orders, grouped by review date, with the lateness rule and duplicate review IDs tested. It matched the weekly chart and the summary, so I didn't need to ask. It settled what the figure means, though I could not recompute it from the page.\",\"went_wrong\":[\"Both notes were folded shut at the very bottom of a long page\",\"No underlying star counts to recompute the average from\"]},\"better\":\"tie\",\"why\":\"B let me check without asking. A cost an extra question but gave firmer proof, with counts that add up and warnings about rival definitions.\"},\"point\":{\"A\":{\"how\":\"Typed 'March 2018 - how much of that month is Rio alone?' in the chat. It answered about the right month first time: 298 of 1,328 late orders (22%) from 12% of deliveries, and 17% late even without Rio. The first answer had Rio's share only for the dip as a whole, not for March alone.\",\"went_wrong\":[]},\"B\":{\"how\":\"Dragged over 'Mar 2018' in the page's monthly table, pressed c and typed the question without naming the month. It answered in a thread beside the row, about the right month first time: about a third of the drop from 13% of reviews, and 3.83 without Rio instead of 3.73. The page already had Rio's share for February-March together, not for March alone.\",\"went_wrong\":[\"Clicking the row, then hovering and pressing c, did not attach to it; I got a whole-page comment box and had to cancel and select the text instead\"]},\"better\":\"A\",\"why\":\"Typing the month was quicker than finding out how to attach a comment. A also split Rio state into the city (20% late) and the rest (48% late), which I can take to the carrier. B's reply sat neatly beside the row and explained why its 28% differs from the page's 26%.\"},\"go_on\":{\"A\":{\"how\":\"Asked in chat. Carrier, not sellers: handover 3.3 days in March against 3.6 in January, carrier time 13.0 against 10.5. It also owned up to a missed second cause, promised times cut from 26 to 22 days, with what-if estimates for each. The first answer had already said the delay was with the carrier.\",\"went_wrong\":[\"It had to correct its first answer, which left out the shorter promises\",\"Long reply with two tables and several what-ifs to digest\"]},\"B\":{\"how\":\"Asked in chat. Carrier: sellers took about 3 days in both periods. With autumn carrier times 3.8% would have been late instead of 16.6%; with autumn seller times, still 16.4%. It added the test to the page. The page already covered the question under 'The delay was with the carriers, worst in Rio'.\",\"went_wrong\":[\"It compares only with autumn 2017, so it doesn't mention that promises were shorter in March than in January, though its own table shows 26 falling to 22 days\"]},\"better\":\"A\",\"why\":\"Both gave the same clear verdict and said seller deadlines aren't in the files. B's test was cleaner to repeat, but A found the tighter promises, which are something we control and can fix.\"},\"say\":{\"A\":{\"how\":\"Told it in two sentences that I'd report slow carrier delivery plus tighter promises, not sellers, over by April; and that I'd press the carrier on Rio state outside the capital and put slack back into promised dates.\",\"went_wrong\":[]},\"B\":{\"how\":\"Told it in two sentences that I'd report a carrier slowdown, not sellers, with scores at 3.73 in March and normal by May; and that I'd take the Rio numbers to the carrier and add days to promises before November.\",\"went_wrong\":[]},\"better\":\"tie\",\"why\":\"One chat message each, and both had given me enough to decide on. I did not wait for replies.\"},\"took_from_A\":{\"answer\":\"Parcels spent longer with the carrier in February-March 2018, made worse by shorter promised dates, so many arrived late and scores fell. Sellers were not to blame. Rio state was worst, but the problem was national. Orders placed from April were back to normal, with data usable to August.\",\"figure_you_would_repeat\":\"19% of delivered orders placed in March 2018 arrived after the promised date (1,328 of 7,003)\",\"sure\":\"very\"},\"took_from_B\":{\"answer\":\"Carriers slowed in February-March 2018, worst in Rio, so late deliveries pulled scores down. Scores were back to normal by May and held to August apart from two bad weeks around 1 June. Shorter promised dates in August leave little slack for the next peak.\",\"figure_you_would_repeat\":\"The average review score fell to 3.73 in March 2018, from 4.20 the autumn before, and was back to 4.19 in May\",\"sure\":\"fairly\"},\"rather\":\"B\",\"margin\":\"slight\",\"reason\":\"For reporting to owners, B's page shows the dip, the recovery and the June relapse in one view, with the method there to check, and follow-up findings get added to it. A was far quicker and its follow-ups were sharper (Rio outside the capital, tighter promises), so it is close. But A's summary hid the June relapse and it had to amend its account of the cause later.\",\"step_that_decided\":\"ask\",\"setup_problem\":\"\"}"
+ }
+}

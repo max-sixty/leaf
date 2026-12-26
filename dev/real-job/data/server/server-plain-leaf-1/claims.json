@@ -1,0 +1,716 @@
+[
+ {
+  "side": "A",
+  "claim": "The machine group's average CPU in cpu.csv went wrong on Saturday 12 July 2014 at about 01:19 (file timestamps), the first clearly abnormal reading.",
+  "made": "first answer",
+  "words": "It went wrong on Saturday 12 July 2014, at about 01:19"
+ },
+ {
+  "side": "A",
+  "claim": "The timestamps in cpu.csv carry no time zone.",
+  "made": "first answer",
+  "words": "timestamps as given in the file, which has no time zone"
+ },
+ {
+  "side": "A",
+  "claim": "Before the 12 July 2014 break, the group's average CPU sat around 30%.",
+  "made": "first answer",
+  "words": "CPU sat around 30%"
+ },
+ {
+  "side": "A",
+  "claim": "Before the 12 July 2014 break, CPU had a short spike at about :04\u2013:14 past each hour, often to 70\u2013100%.",
+  "made": "first answer",
+  "words": "with a short spike at about :04\u2013:14 past each hour, often to 70\u2013100%"
+ },
+ {
+  "side": "A",
+  "claim": "The hourly CPU spikes run through the days before the 12 July 2014 break, so they are not the fault.",
+  "made": "first answer",
+  "words": "Those spikes run through the days before the break, so they aren't the fault"
+ },
+ {
+  "side": "A",
+  "claim": "The 01:04\u201301:14 CPU spike on 12 July 2014 looked like the previous hourly spikes.",
+  "made": "first answer",
+  "words": "The 01:04\u201301:14 spike on 12 July looked like the previous ones"
+ },
+ {
+  "side": "A",
+  "claim": "At 00:19 on 12 July 2014, CPU had dropped back to about 30% after the hourly spike.",
+  "made": "first answer",
+  "words": "dropped back to about 30%, as it had at 00:19"
+ },
+ {
+  "side": "A",
+  "claim": "At 01:19 on 12 July 2014, CPU read 63.6% instead of dropping back to about 30%, and it stayed high afterwards.",
+  "made": "first answer",
+  "words": "it read 63.6% and stayed high"
+ },
+ {
+  "side": "A",
+  "claim": "The trigger of the 12 July 2014 CPU fault could have come slightly earlier than 01:19, hidden by the 01:04\u201301:14 hourly spike.",
+  "made": "first answer",
+  "words": "The trigger could therefore have come slightly earlier, hidden by the spike"
+ },
+ {
+  "side": "A",
+  "claim": "After the break at 01:19 on 12 July 2014, CPU was erratic for almost three days.",
+  "made": "first answer",
+  "words": "CPU was erratic for almost three days"
+ },
+ {
+  "side": "A",
+  "claim": "The daily median CPU was about 57% in the almost three days after the 12 July 2014 break, compared with 31% before it.",
+  "made": "first answer",
+  "words": "a daily median of about 57% compared with 31% before"
+ },
+ {
+  "side": "A",
+  "claim": "There was a second change in the CPU level on Monday 14 July 2014 at about 19:59, when CPU dropped abruptly.",
+  "made": "first answer",
+  "words": "There was a second change on Monday 14 July, at about 19:59"
+ },
+ {
+  "side": "A",
+  "claim": "On 14 July 2014, CPU climbed to a 30-minute median of 88% around 18:34\u201319:00.",
+  "made": "first answer",
+  "words": "CPU climbed to a 30-minute median of 88% around 18:34\u201319:00"
+ },
+ {
+  "side": "A",
+  "claim": "On 14 July 2014, CPU fell to about 15% by 20:04.",
+  "made": "first answer",
+  "words": "then fell to about 15% by 20:04"
+ },
+ {
+  "side": "A",
+  "claim": "After the drop on 14 July 2014, CPU stayed low apart from a brief rebound around 20:34\u201321:15.",
+  "made": "first answer",
+  "words": "Apart from a brief rebound around 20:34\u201321:15, it stayed low"
+ },
+ {
+  "side": "A",
+  "claim": "After the 14 July 2014 drop, CPU settled at about 12% with small hourly bumps to around 20%.",
+  "made": "first answer",
+  "words": "settling at about 12% with small hourly bumps to around 20%"
+ },
+ {
+  "side": "A",
+  "claim": "The CPU level of about 12% after the 14 July 2014 drop is well below the old baseline of about 30%, so CPU did not return to normal.",
+  "made": "first answer",
+  "words": "That is well below the old 30% baseline"
+ },
+ {
+  "side": "A",
+  "claim": "The low CPU level that followed the 14 July 2014 drop lasts until the data ends.",
+  "made": "first answer",
+  "words": "it lasts until the data ends"
+ },
+ {
+  "side": "A",
+  "claim": "The data in cpu.csv ends on 15 July 2014 at 17:19.",
+  "made": "first answer",
+  "words": "the data ends on 15 July at 17:19"
+ },
+ {
+  "side": "A",
+  "claim": "Because cpu.csv is a group average, the low CPU level after 14 July 2014 could mean either that load went away or that machines were added.",
+  "made": "first answer",
+  "words": "the low level could mean load went away or that machines were added"
+ },
+ {
+  "side": "A",
+  "claim": "cpu.csv cannot show whether the low CPU after 14 July 2014 came from lost load or added machines.",
+  "made": "first answer",
+  "words": "This file can't tell you which"
+ },
+ {
+  "side": "A",
+  "claim": "Instance count and request volume would show whether the low CPU after 14 July 2014 came from load going away or from machines being added.",
+  "made": "first answer",
+  "words": "but the instance count and request volume would"
+ },
+ {
+  "side": "A",
+  "claim": "There were shorter periods of high CPU on 10 and 14 June 2014, each lasting about an hour in the evening.",
+  "made": "first answer",
+  "words": "shorter periods of high CPU on 10 and 14 June, each lasting about an hour in the evening"
+ },
+ {
+  "side": "A",
+  "claim": "The high-CPU periods on 10 and 14 June 2014 both cleared.",
+  "made": "first answer",
+  "words": "Both cleared"
+ },
+ {
+  "side": "A",
+  "claim": "On Friday 11 July 2014, the five-minute CPU readings from 00:34 to 02:34 were, in order, 30.6, 30.9, 31.5, 30.8, 29.8, 33.0, 45.3 (01:04), 100.0, 72.3, 31.0 (01:19), 30.1, 31.6, 30.5, 30.4, 31.1, 30.5, 29.5, 33.4, 44.4 (02:04), 100.0, 72.5, 30.5, 30.4, 32.9 and 29.4%.",
+  "made": "later",
+  "words": "Fri 11 July"
+ },
+ {
+  "side": "A",
+  "claim": "On Saturday 12 July 2014, the five-minute CPU readings from 00:34 to 02:34 were, in order, 29.8, 29.8, 31.6, 29.2, 30.0, 31.7, 42.5 (01:04), 100.0, 95.1, 63.6 (01:19), 63.0, 64.7, 45.6, 57.5, 74.2, 62.5, 60.7, 62.1, 52.5 (02:04), 92.8, 89.5, 58.9, 37.5, 55.1 and 60.0%.",
+  "made": "later",
+  "words": "Sat 12 July"
+ },
+ {
+  "side": "A",
+  "claim": "From 00:34, the CPU readings on the nights of 11 and 12 July 2014 match closely until the 01:04 spike.",
+  "made": "later",
+  "words": "The two nights match closely until the 01:04 spike"
+ },
+ {
+  "side": "A",
+  "claim": "At 01:19, CPU was back to 31.0% on 11 July 2014 but was 63.6% on 12 July 2014, which is where the two nights diverge.",
+  "made": "later",
+  "words": "On the 11th, CPU is back to 31.0 by 01:19; on the 12th it's 63.6"
+ },
+ {
+  "side": "A",
+  "claim": "On 12 July 2014, CPU does not return to around 30% between 01:19 and 02:34.",
+  "made": "later",
+  "words": "doesn't return to around 30 in this window"
+ },
+ {
+  "side": "A",
+  "claim": "The 01:14 CPU reading was higher on 12 July 2014 (95.1%) than on 11 July 2014 (72.3%).",
+  "made": "later",
+  "words": "The 01:14 reading is also higher on the 12th (95.1 against 72.3)"
+ },
+ {
+  "side": "A",
+  "claim": "The higher 01:14 CPU reading on 12 July 2014 is not clear evidence that the fault started before 01:19.",
+  "made": "later",
+  "words": "that isn't clear evidence of an earlier start"
+ },
+ {
+  "side": "A",
+  "claim": "The normal hourly CPU spikes just before the 12 July 2014 break read 92.8% at 23:14 on 11 July and 93.6% at 00:14 on 12 July.",
+  "made": "later",
+  "words": "the normal spikes at 23:14 and 00:14 just before it read 92.8 and 93.6"
+ },
+ {
+  "side": "A",
+  "claim": "On 14 July 2014, the group's average CPU was 59.7% at 19:54, 22.3% at 19:59 and 14.4% at 20:04.",
+  "made": "later",
+  "words": "59.7% at 19:54, 22.3% at 19:59, 14.4% at 20:04"
+ },
+ {
+  "side": "A",
+  "claim": "cpu.csv shows the 14 July 2014 CPU drop but not its cause.",
+  "made": "later",
+  "words": "The file shows the drop, but not its cause"
+ },
+ {
+  "side": "A",
+  "claim": "The 14 July 2014 CPU drop was most likely caused by someone, or an autoscaler, intervening, most likely by adding or replacing machines.",
+  "made": "later",
+  "words": "someone, or an autoscaler, intervened, most likely by adding or replacing machines"
+ },
+ {
+  "side": "A",
+  "claim": "On 14 July 2014, CPU was 87\u2013100% at 18:39\u201318:54, about 60\u201374% at 18:59\u201319:34, about 51\u201360% at 19:39\u201319:54, 22.3% at 19:59, about 14\u201318% at 20:04\u201320:29, 37\u201356% at 20:34\u201320:49, about 18\u201319% at 20:54\u201320:59, about 31\u201337% at 21:04\u201321:14, about 15% at 21:19\u201321:59, and about 12% with hourly bumps to about 20% from 22:14.",
+  "made": "later",
+  "words": "Time on 14 July | CPU"
+ },
+ {
+  "side": "A",
+  "claim": "The 87\u2013100% CPU readings at 18:39\u201318:54 on 14 July 2014 were outside the usual hourly spike.",
+  "made": "later",
+  "words": "87\u2013100%, outside the usual hourly spike"
+ },
+ {
+  "side": "A",
+  "claim": "The CPU readings of about 31\u201337% at 21:04\u201321:14 on 14 July 2014 came at the time of the usual hourly spike.",
+  "made": "later",
+  "words": "at the time of the usual hourly spike"
+ },
+ {
+  "side": "A",
+  "claim": "The shape of the CPU drop on 14 July 2014 points to a deliberate or sudden change, not a gradual recovery.",
+  "made": "later",
+  "words": "It's a deliberate or sudden change, not a gradual recovery"
+ },
+ {
+  "side": "A",
+  "claim": "Most of the 14 July 2014 CPU fall happened within 10 minutes.",
+  "made": "later",
+  "words": "Most of the fall happens within 10 minutes"
+ },
+ {
+  "side": "A",
+  "claim": "The CPU rebound and later steps down after the 14 July 2014 drop look like something being adjusted or restarted.",
+  "made": "later",
+  "words": "the rebound and later steps down look like something being adjusted or restarted"
+ },
+ {
+  "side": "A",
+  "claim": "The hourly job behind the CPU spikes seems to be still running after the 14 July 2014 drop.",
+  "made": "later",
+  "words": "The hourly job seems to be still running"
+ },
+ {
+  "side": "A",
+  "claim": "After the 14 July 2014 drop, the hourly CPU bumps reach about 20%, where they used to reach 70\u2013100%.",
+  "made": "later",
+  "words": "Its bumps now reach about 20%, where they used to reach 70\u2013100%"
+ },
+ {
+  "side": "A",
+  "claim": "Both the CPU baseline and the hourly spikes shrank after the 14 July 2014 drop, which fits the same work being spread over more or larger machines.",
+  "made": "later",
+  "words": "Both the baseline and the spikes shrank, which fits the same work being spread"
+ },
+ {
+  "side": "A",
+  "claim": "The 14 July 2014 CPU drop could also be explained by traffic being moved away or lost, a heavy process being stopped, or busy machines dropping out of the average.",
+  "made": "later",
+  "words": "traffic being moved away or lost, a heavy process being stopped, or busy machines dropping out"
+ },
+ {
+  "side": "A",
+  "claim": "Some of the possible explanations for the 14 July 2014 CPU drop, such as lost traffic or busy machines dropping out of the average, would mean an outage, not a fix.",
+  "made": "later",
+  "words": "Some of those would mean an outage, not a fix"
+ },
+ {
+  "side": "A",
+  "claim": "For the 14 July 2014 CPU drop, more machines with steady traffic would point to added capacity, while a fall in requests would point to lost or diverted load.",
+  "made": "later",
+  "words": "More machines with steady traffic points to added capacity; a fall in requests points to lost or diverted load"
+ },
+ {
+  "side": "A",
+  "claim": "An alert for CPU above 40% for 40 minutes (8 five-minute readings in a row) would have fired at 01:39 on 12 July 2014.",
+  "made": "later",
+  "words": "it would have fired at 01:39 on 12 July"
+ },
+ {
+  "side": "A",
+  "claim": "The firing time of 01:39 on 12 July 2014 for the above-40%-for-40-minutes CPU alert is 20 minutes after the first abnormal reading.",
+  "made": "later",
+  "words": "20 minutes after the first abnormal reading"
+ },
+ {
+  "side": "A",
+  "claim": "The normal hourly CPU spike lasts only about 15 minutes.",
+  "made": "later",
+  "words": "the normal hourly spike lasts only about 15 minutes"
+ },
+ {
+  "side": "A",
+  "claim": "How long CPU stays high, not how high it goes, is what separates the 12 July 2014 fault from the normal hourly spikes.",
+  "made": "later",
+  "words": "what matters is how long CPU stays high, not how high it goes"
+ },
+ {
+  "side": "A",
+  "claim": "cpu.csv covers 59 days (about 8 weeks) before the 12 July 2014 break.",
+  "made": "later",
+  "words": "including the 59 days before the break"
+ },
+ {
+  "side": "A",
+  "claim": "On 12 July 2014, the CPU alert rules would fire at 02:09 for any reading above 90%, 01:19 for above 40% for 20 minutes (4 readings), 01:39 for above 40% for 40 minutes (8 readings), 01:59 for above 40% for 60 minutes (12 readings), and 02:19 for 15 of the last 18 readings above 45%.",
+  "made": "later",
+  "words": "Fires on 12 July"
+ },
+ {
+  "side": "A",
+  "claim": "In the 59 days before the 12 July 2014 break, the CPU alert rules would have fired 31 times on 24 days for any reading above 90%, 15 times on 11 days for above 40% for 20 minutes (4 readings), 3 times (10, 11 and 14 June) for above 40% for 40 minutes (8 readings), 2 times (10 and 14 June) for above 40% for 60 minutes (12 readings), and never for 15 of the last 18 readings above 45%.",
+  "made": "later",
+  "words": "Earlier alerts"
+ },
+ {
+  "side": "A",
+  "claim": "The three June 2014 firings (10, 11 and 14 June) of the above-40%-for-40-minutes CPU alert were all sustained evening highs, not the usual hourly spike.",
+  "made": "later",
+  "words": "The three June alerts were all sustained evening highs, not the usual hourly spike"
+ },
+ {
+  "side": "A",
+  "claim": "On 12 July 2014, the rule of 15 of the last 18 CPU readings above 45% would fire another 40 minutes later than the above-40%-for-40-minutes rule.",
+  "made": "later",
+  "words": "use the last rule, which costs you another 40 minutes"
+ },
+ {
+  "side": "A",
+  "claim": "An alert for CPU below 25% for 15 minutes (3 readings) would have fired at 20:09 on 14 July 2014.",
+  "made": "later",
+  "words": "It would have fired at 20:09 on 14 July"
+ },
+ {
+  "side": "A",
+  "claim": "An alert for CPU below 25% for 15 minutes (3 readings) would not have fired at all before the 12 July 2014 break.",
+  "made": "later",
+  "words": "with no alerts before the break"
+ },
+ {
+  "side": "A",
+  "claim": "The high-CPU alert rule (above 40% for 40 minutes) cannot catch the CPU drop of 14 July 2014.",
+  "made": "later",
+  "words": "The high-CPU rule can't catch that drop"
+ },
+ {
+  "side": "A",
+  "claim": "If the new CPU level of about 12% is the intended normal, an alert for CPU below 25% for 15 minutes will fire constantly unless its threshold is reset.",
+  "made": "later",
+  "words": "or the low alert will fire constantly"
+ },
+ {
+  "side": "A",
+  "claim": "cpu.csv contains only one major incident.",
+  "made": "later",
+  "words": "with only one major incident"
+ },
+ {
+  "side": "A",
+  "claim": "CPU alert thresholds chosen on the same data they are tested on, with only one major incident, can be expected to perform somewhat worse in practice.",
+  "made": "later",
+  "words": "so expect somewhat worse results in practice"
+ },
+ {
+  "side": "A",
+  "claim": "The backtested CPU alert firing times hold only if readings arrive without delay.",
+  "made": "later",
+  "words": "The times also assume readings arrive without delay"
+ },
+ {
+  "side": "B",
+  "claim": "The CPU in cpu.csv went wrong at 01:19 on 12 July 2014, which is the first abnormal reading.",
+  "made": "first answer",
+  "words": "The first abnormal reading is 01:19"
+ },
+ {
+  "side": "B",
+  "claim": "12 July 2014 was a Saturday.",
+  "made": "first answer",
+  "words": "Saturday 12 July 2014"
+ },
+ {
+  "side": "B",
+  "claim": "At 01:19 on 12 July 2014 CPU was at 64% after the routine hourly spike, instead of falling back to about 30%.",
+  "made": "first answer",
+  "words": "CPU stayed at 64% after a routine hourly spike instead of falling back to about 30%"
+ },
+ {
+  "side": "B",
+  "claim": "CPU ran at about 58% from 01:19 on 12 July 2014 until 19:59 on 14 July 2014, almost three days.",
+  "made": "first answer",
+  "words": "It ran near 58% until 19:59 on 14 July"
+ },
+ {
+  "side": "B",
+  "claim": "At 19:59 on 14 July 2014 CPU dropped to about 12%.",
+  "made": "first answer",
+  "words": "At 19:59 on 14 July it dropped to about 12%"
+ },
+ {
+  "side": "B",
+  "claim": "CPU in cpu.csv normally (before 12 July 2014) sits near 31% between the hourly spikes.",
+  "made": "first answer",
+  "words": "CPU normally sits near 31%"
+ },
+ {
+  "side": "B",
+  "claim": "The CPU level of about 12% after the 14 July 2014 drop is well below the normal 31%, at less than half of it.",
+  "made": "first answer",
+  "words": "That's well below its normal 31%"
+ },
+ {
+  "side": "B",
+  "claim": "CPU was still at about 12% and had not recovered to its normal level when cpu.csv ends on 15 July 2014.",
+  "made": "first answer",
+  "words": "it hadn't recovered when the file ends on 15 July"
+ },
+ {
+  "side": "B",
+  "claim": "The last reading in cpu.csv is at 17:19 on 15 July 2014.",
+  "made": "first answer",
+  "words": "the file ends at 17:19 on 15 July"
+ },
+ {
+  "side": "B",
+  "claim": "cpu.csv cannot show the cause of the CPU change on 12 July 2014 or of the drop on 14 July 2014.",
+  "made": "first answer",
+  "words": "The file can't show the cause"
+ },
+ {
+  "side": "B",
+  "claim": "cpu.csv cannot show whether the CPU drop on 14 July 2014 was a fix or a second fault.",
+  "made": "first answer",
+  "words": "or whether the drop on 14 July was a fix or a second fault"
+ },
+ {
+  "side": "B",
+  "claim": "cpu.csv gives no time zone for its timestamps.",
+  "made": "first answer",
+  "words": "The file gives no time zone"
+ },
+ {
+  "side": "B",
+  "claim": "CPU in cpu.csv normally spikes briefly each hour.",
+  "made": "first answer",
+  "words": "spikes briefly each hour"
+ },
+ {
+  "side": "B",
+  "claim": "The CPU spike at 01:09 on 12 July 2014 was itself normal, and what was abnormal was that CPU did not settle back after it.",
+  "made": "first answer",
+  "words": "The spike was normal; what followed it wasn't"
+ },
+ {
+  "side": "B",
+  "claim": "CPU readings of 100% just after the hour are routine in cpu.csv.",
+  "made": "first answer",
+  "words": "Readings of 100% just after the hour are routine here"
+ },
+ {
+  "side": "B",
+  "claim": "An alert on the CPU peak would point to the wrong moment for the start of the 12 July 2014 trouble.",
+  "made": "first answer",
+  "words": "an alert on the peak would point to the wrong moment"
+ },
+ {
+  "side": "B",
+  "claim": "CPU at :04 past the hour was 44% in the 23:00 hour of 11 July 2014, 46% in the 00:00 hour of 12 July and 42% in the 01:00 hour of 12 July.",
+  "made": "first answer",
+  "words": ":04 ... 44 ... 46 ... 42"
+ },
+ {
+  "side": "B",
+  "claim": "CPU at :09 past the hour was 100% in each of the 23:00 hour of 11 July 2014, the 00:00 hour of 12 July and the 01:00 hour of 12 July.",
+  "made": "first answer",
+  "words": ":09 ... 100 ... 100 ... 100"
+ },
+ {
+  "side": "B",
+  "claim": "CPU at :14 past the hour was 93% in the 23:00 hour of 11 July 2014, 94% in the 00:00 hour of 12 July and 95% in the 01:00 hour of 12 July.",
+  "made": "first answer",
+  "words": ":14 ... 93 ... 94 ... 95"
+ },
+ {
+  "side": "B",
+  "claim": "CPU at :19 past the hour was 30% in the 23:00 hour of 11 July 2014, 30% in the 00:00 hour of 12 July and 64% in the 01:00 hour of 12 July.",
+  "made": "first answer",
+  "words": ":19 ... 30 ... 30 ... 64"
+ },
+ {
+  "side": "B",
+  "claim": "CPU at :24 past the hour was 30% in the 23:00 hour of 11 July 2014, 29% in the 00:00 hour of 12 July and 63% in the 01:00 hour of 12 July.",
+  "made": "first answer",
+  "words": ":24 ... 30 ... 29 ... 63"
+ },
+ {
+  "side": "B",
+  "claim": "CPU at :29 past the hour was 30% in the 23:00 hour of 11 July 2014, 31% in the 00:00 hour of 12 July and 65% in the 01:00 hour of 12 July.",
+  "made": "first answer",
+  "words": ":29 ... 30 ... 31 ... 65"
+ },
+ {
+  "side": "B",
+  "claim": "CPU at :34 past the hour was 29% in the 23:00 hour of 11 July 2014, 30% in the 00:00 hour of 12 July and 46% in the 01:00 hour of 12 July.",
+  "made": "first answer",
+  "words": ":34 ... 29 ... 30 ... 46"
+ },
+ {
+  "side": "B",
+  "claim": "Nothing like the sustained high CPU that began on 12 July 2014 occurred in the eight weeks before it in cpu.csv.",
+  "made": "first answer",
+  "words": "Nothing like it in the eight weeks before"
+ },
+ {
+  "side": "B",
+  "claim": "cpu.csv covers 1,416 hours before 01:00 on 12 July 2014.",
+  "made": "first answer",
+  "words": "Of the 1,416 hours before 01:00 on 12 July"
+ },
+ {
+  "side": "B",
+  "claim": "Of the 1,416 hours before 01:00 on 12 July 2014, only 5 had a median CPU above 45%.",
+  "made": "first answer",
+  "words": "only 5 had a median above 45%"
+ },
+ {
+  "side": "B",
+  "claim": "No two of the hours before 01:00 on 12 July 2014 with a median CPU above 45% were in a row.",
+  "made": "first answer",
+  "words": "no two were in a row"
+ },
+ {
+  "side": "B",
+  "claim": "All 67 hours from 01:00 on 12 July 2014 until 20:00 on 14 July 2014 had a median CPU above 45%.",
+  "made": "first answer",
+  "words": "From then until 20:00 on 14 July, all 67 hours did"
+ },
+ {
+  "side": "B",
+  "claim": "Taking the median of each hour's CPU readings hides the short hourly spikes.",
+  "made": "first answer",
+  "words": "Median of each hour's readings, which hides the short hourly spikes"
+ },
+ {
+  "side": "B",
+  "claim": "cpu.csv starts on 14 May 2014.",
+  "made": "first answer",
+  "words": "The file runs from 14 May"
+ },
+ {
+  "side": "B",
+  "claim": "cpu.csv has no gaps in its readings.",
+  "made": "first answer",
+  "words": "with no gaps"
+ },
+ {
+  "side": "B",
+  "claim": "CPU settling at 12% rather than returning to 31% after 14 July 2014 could mean the machine group lost its usual work or gained machines.",
+  "made": "first answer",
+  "words": "the group may have lost its usual work, or gained machines"
+ },
+ {
+  "side": "B",
+  "claim": "Request counts and the machine group's size would tell apart whether the group lost its usual work or gained machines when CPU dropped on 14 July 2014.",
+  "made": "first answer",
+  "words": "Request counts and the group's size would tell these apart"
+ },
+ {
+  "side": "B",
+  "claim": "On 14 July 2014 CPU was 93% at 15:09, 76.8% at 18:04, 62.1% at 19:19 and 14.4% at 20:04.",
+  "made": "first answer",
+  "words": "2014-07-14T20:04Z CPU % 14.4"
+ },
+ {
+  "side": "B",
+  "claim": "The CPU drop on 14 July 2014 was a second change, separate from the one on 12 July 2014.",
+  "made": "later",
+  "words": "The 12% is a second change"
+ },
+ {
+  "side": "B",
+  "claim": "The CPU drop on 14 July 2014 to about 12% was not instant.",
+  "made": "later",
+  "words": "the drop wasn't instant"
+ },
+ {
+  "side": "B",
+  "claim": "CPU fell from 60% to 22% in one reading at 19:59 on 14 July 2014.",
+  "made": "later",
+  "words": "CPU fell from 60% to 22% at 19:59"
+ },
+ {
+  "side": "B",
+  "claim": "After falling at 19:59 on 14 July 2014, CPU settled at about 12% by 22:14 that day.",
+  "made": "later",
+  "words": "then settled at about 12% by 22:14"
+ },
+ {
+  "side": "B",
+  "claim": "CPU bounced around for a couple of hours after 19:59 on 14 July 2014 before settling.",
+  "made": "later",
+  "words": "bounced around for a couple of hours"
+ },
+ {
+  "side": "B",
+  "claim": "Small hourly CPU bumps continue after the 14 July 2014 drop but only reach about 20%.",
+  "made": "later",
+  "words": "The small hourly bumps continue there, but only reach about 20%"
+ },
+ {
+  "side": "B",
+  "claim": "The hourly CPU bumps after the 14 July 2014 drop show that the machines were still doing something on the hour.",
+  "made": "later",
+  "words": "so the machines were still doing something on the hour"
+ },
+ {
+  "side": "B",
+  "claim": "An alert on three-hour median CPU above 50% never fires in the eight weeks before the 12 July 2014 incident in cpu.csv.",
+  "made": "later",
+  "words": "it never fires in the eight weeks before the incident"
+ },
+ {
+  "side": "B",
+  "claim": "An alert on three-hour median CPU above 50% fires at 02:39 on 12 July 2014, 80 minutes after the trouble began.",
+  "made": "later",
+  "words": "It then fires at 02:39 on 12 July, 80 minutes after the trouble began"
+ },
+ {
+  "side": "B",
+  "claim": "The three-hour median above 50% alert fires at 02:39 on 12 July 2014, more than two and a half days before the high CPU stopped.",
+  "made": "later",
+  "words": "more than two and a half days before it stopped"
+ },
+ {
+  "side": "B",
+  "claim": "Once fired on 12 July 2014, the three-hour median above 50% alert stays on until after CPU drops on 14 July 2014.",
+  "made": "later",
+  "words": "stays on until after CPU drops"
+ },
+ {
+  "side": "B",
+  "claim": "A median of CPU readings ignores the brief hourly spikes, however high they go.",
+  "made": "later",
+  "words": "A median ignores the hourly spikes, however high they go"
+ },
+ {
+  "side": "B",
+  "claim": "The highest three-hour median CPU before the 12 July 2014 incident was 46%, on 14 June 2014.",
+  "made": "later",
+  "words": "The closest call was 46% on 14 June"
+ },
+ {
+  "side": "B",
+  "claim": "Before 12 July 2014 in cpu.csv, the number of alarms would have been 110 for any reading above 90%, 4 for a one-hour median above 50%, 1 for a two-hour median above 50% and 0 for a three-hour median above 50%.",
+  "made": "later",
+  "words": "Alarms before 12 July ... 110 ... 4 ... 1 ... 0"
+ },
+ {
+  "side": "B",
+  "claim": "On 12 July 2014 the alerts would have fired at 02:09 for any reading above 90%, 01:39 for a one-hour median above 50%, 01:59 for a two-hour median above 50% and 02:39 for a three-hour median above 50%.",
+  "made": "later",
+  "words": "Fires on 12 July ... 02:09 ... 01:39 ... 01:59 ... 02:39"
+ },
+ {
+  "side": "B",
+  "claim": "The routine hourly spikes are what would have set off the 110 alarms before 12 July 2014 from an alert on any CPU reading above 90%.",
+  "made": "later",
+  "words": "The routine hourly spikes would have set it off 110 times before 12 July"
+ },
+ {
+  "side": "B",
+  "claim": "An alert on two-hour median CPU above 50% fires 40 minutes sooner on 12 July 2014 than the three-hour version.",
+  "made": "later",
+  "words": "The two-hour version is 40 minutes faster"
+ },
+ {
+  "side": "B",
+  "claim": "The one false alarm from the two-hour median above 50% alert in the eight weeks before 12 July 2014 falls on 14 June 2014, after a busy hour.",
+  "made": "later",
+  "words": "one alarm in eight weeks, after a busy hour on 14 June"
+ },
+ {
+  "side": "B",
+  "claim": "An alert on 15-minute median CPU below 25% would have fired at 20:04 on 14 July 2014, five minutes after the drop.",
+  "made": "later",
+  "words": "It fires at 20:04, five minutes after the fall"
+ },
+ {
+  "side": "B",
+  "claim": "An alert on 15-minute median CPU below 25% would not have fired at any point in cpu.csv before 20:04 on 14 July 2014.",
+  "made": "later",
+  "words": "with no earlier alarms"
+ },
+ {
+  "side": "B",
+  "claim": "cpu.csv holds only one incident.",
+  "made": "later",
+  "words": "it holds only one incident"
+ },
+ {
+  "side": "B",
+  "claim": "CPU was 45.7% at 07:24 on 13 July 2014.",
+  "made": "later",
+  "words": "2014-07-13T07:24Z CPU % 45.7"
+ }
+]

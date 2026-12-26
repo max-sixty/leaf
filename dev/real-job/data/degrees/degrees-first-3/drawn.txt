@@ -1,0 +1,16 @@
+   2.7 ● Skill(leaf:leaf)
+   2.7 ● Inspecting the data file and its engineering rows
+   3.9 ● Petroleum engineering tops the file at a $110,000 median, but that comes from only 36 survey responses. I'll check how far that holds up, then put it on a page.
+   3.9 ● Running 1 shell command…
+   5.1 ● Running 2 shell commands…
+   7.6 ● Listing Leaf packages and computing rough sampling error
+  19.7 ● Creating the page directory and read its widget reference
+  20.9 ● Reading 1 file, running 4 shell commands…
+  20.9 ● Skill(dataviz)
+  52.5 ● Building the page from the CSV and checking it
+  65.3 ● Reading ~/.local/state/leaf/screens/engineering-pay-6aa224045597/desktop-1280px-1.png
+  66.5 ● Seeing options for phone and dark renders
+  69.0 ● The chart reads well. I'll move the pay axis to the top so it shows on the first screen, and mention the data's age in the intro.
+  71.4 ● Applying fixes and checking layout from phone to wide
+  84.9 ● Fixing phone axis labels, rechecking, and serving the page
+ 100.6 ● Petroleum engineering pays best, with a median of $110,000. You can believe its lead, but not the exact figure: it rests on 36 people, so read it as roughly $95,000 to $125,000. The page compares it with the other engineering degrees: http://127.0.0.1:41901/…/?t=…

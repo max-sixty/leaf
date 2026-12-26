@@ -1,0 +1,74 @@
+{
+ "run": "hotels-short-3",
+ "handoff": 201.5,
+ "address_in_a_message": 201.9,
+ "address_on_the_screen": 199.5,
+ "page_first_saved": 136.5,
+ "checks": [
+  {
+   "at": 135.6,
+   "seconds": 18.1,
+   "ran": [
+    "page check --render"
+   ],
+   "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/hotel-cancellations; mkdir -p $P/page; cp /tmp/a.py /tmp/b.py /tmp/c.py /tmp/d.py $P/ 2>/dev/null\ncat > $P/page/styles.css <<'E'\n:root{color-scheme:light dark;\n--lf-paper:light-dark(#fbfcfb,#151a19);--lf-ink:light-dark(#17211f,#e6ece9);--lf-accent:light-dark(#1f66b8,#6fb0f5);\n--soft:light-dark(#56635f,#a0aeaa);--hair:light-dark(#d5dcd9,#35403d);\n--main:light-dark(#d9571a,#e76624);--alt:light-dark(#257de0,#338ced);--idle:light-dark(#a9b4b0,#5d6a66);\n--lf-col:47rem;--lf-wide:64rem}\nbody{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:1rem/1.55 var(--lf-sans)}\nmain{padding-block:1.75rem 5rem}\nh1{font-size:clamp(1.6rem,3.6vw,2.15rem);line-height:1.15;letter-spacing:-.02em;margin:0 0 .6rem;text-wrap:balance}\nh2{font-size:1.35rem;line-height:1.25;letter-spacing:-.01em;margin:0 0 .5rem;text-wrap:balance}\nh3{font-size:1rem;margin:0}\np{margin:0 0 .8rem}\n.lede{font-size:1.08rem}\nsection,lf-group{display:block;margin-top:2.6rem}\n#first-change-q,#deposit-q{margin-top:1.8rem;padding-top:1.4rem;border-top:1px solid var(--hair)}\n.soft,figcaption,caption{color:var(--soft);font-size:.875rem}\nfigure{margin:1rem 0 1.2rem}\n.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr));gap:1rem 2rem}\nlf-chart{display:block;height:15rem}\ntable{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.94rem}\ncaption{text-align:left;padding-bottom:.4rem}\nth,td{padding:.45rem .9rem .45rem 0;border-bottom:1px solid var(--hair);text-align:left;vertical-align:top}\nthead th{font-size:.8rem;font-weight:500;color:var(--soft);vertical-align:bottom}\ntbody th{font-weight:600}\n.n{text-align:right}\n.bar{display:block;height:.5rem;margin-top:.35rem;border-radius:0 4px 4px 0;background:var(--idle);width:calc(var(--v)*1%)}\n.bar.hot{background:var(--main)}\n.share{min-width:8rem}\nlf-option p{margin:.35rem 0 .5rem}\ndetails{margin-top:1rem}summary{cursor:pointer;font-weight:600}\nli{margin-bottom:.5rem}\nE\ncat > /tmp/build.py <<'E'\nimport sys\ndef chart(id,main,alt,mr,ar,mn,an,aria):\n    L=[\"0\u20137\",\"8\u201330\",\"31\u201390\",\"91\u2013180\",\"181+\"]\n    rows=lambda a,r,n:\"[\"+\",\".join(f'{{lead:\"{l}\",agent:\"{a}\",rate:{x},bookings:{k}}}' for l,x,k in zip(L,r,n))+\"]\"\n    def m(a,r,n,col): return f'''Plot.lineY({rows(a,r,n)},{{x:\"lead\",y:\"rate\",stroke:\"{col}\",strokeWidth:2,marker:\"circle\",title:d=>`${{d.agent}}: ${{d.rate}}% cancelled\\\\nBooked ${{d.lead}} days ahead\\\\n${{d.bookings.toLocaleString(\"en\")}} bookings`}})'''\n    def t(a,y,dy): return f'Plot.text([{{lead:\"91\u2013180\",rate:{y}}}],{{x:\"lead\",y:\"rate\",text:()=>\"{a}\",dy:{dy},fill:\"currentColor\",fontWeight:600,fontSize:13}})'\n    return f'''<lf-chart id=\"{id}\"><script type=\"text/plain\">\n{{ariaLabel:\"{aria}\",\nx:{{type:\"point\",domain:{L},label:\"days booked ahead\"}},\ny:{{domain:[0,70],ticks:[0,20,40,60],grid:true,label:\"% cancelled\"}},\nmarks:[Plot.ruleY([0]),{m(main,mr,mn,\"var(--main)\")},{m(alt,ar,an,\"var(--alt)\")},{t(main,mr[3],-20)},{t(alt,ar[3],-16)}]}}\n</script></lf-chart>'''\nc1=chart(\"chart-city\",\"Agent 9\",\"Agent 7\",[12.7,39.0,43.7,46.6,56.0],[5.1,12.4,16.1,13.9,18.1],[3785,6122,9698,8094,4251],[510,854,1138,677,360],\"City Hotel cancellation rate by days booked ahead: agent 9 rises from 13% to 56%, agent 7 from 5% to 18%\")\nc2=chart(\"chart-resort\",\"Agent 240\",\"Agent 241\",[5.8,29.3,45.5,54.0,61.8],[4.1,11.6,16.0,18.2,19.0],[2622,2528,3597,2986,2115],[294,354,555,351,153],\"Resort Hotel cancellation rate by days booked ahead: agent 240 rises from 6% to 62%, agent 241 from 4% to 19%\")\nhtml=f'''<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Hotel cancellations</title>\n<meta name=\"description\" content=\"Why 37% of bookings at the two hotels are cancelled, and which change to make first.\">\n<link rel=\"stylesheet\" href=\"/page/styles.css\"></head>\n<body><main class=\"layout-column\">\n<h1>Start with early bookings from two online agents</h1>\n<p class=\"lede\" id=\"lede\">Someone books the City Hotel through online agent 9 three months ahead, pays no deposit, and cancels. Nearly half of such bookings end that way. Agents 9 and 240 together account for <strong>42% of all 44,224 cancellations</strong>, while smaller online agents selling the same hotels lose about one booking in seven. I\u2019d start with a deposit on agent 9\u2019s early bookings.</p>\n\n<lf-group id=\"first-change-q\">\n<h2>Which change should come first?</h2>\n<figure id=\"agents-figure\">\n<div class=\"pair\">\n<div id=\"city-pair\"><h3>City Hotel</h3>{c1}</div>\n<div id=\"resort-pair\"><h3>Resort Hotel</h3>{c2}</div>\n</div>\n<figcaption>Online bookings without a non-refundable deposit, by how far ahead they were made. The file names agents only by number.</figcaption>\n</figure>\n<p>Booking early raises the risk, but far more at agents 9 and 240. The gap remains when I compare bookings of similar price, length and year: 42% against 17% at the City Hotel, 39% against 16% at the Resort.</p>\n<p>I recommend the deposit because it reaches the most cancellations. The file can\u2019t show that it will work: almost no online booking carried one. So run it as a trial at one hotel. Once you pick, I\u2019ll write the exact rule and how to judge it on this page. I won\u2019t change anything in your booking system.</p>\n<lf-options id=\"first-change\">\n<lf-option id=\"opt-contracts\" label=\"Compare the agents\u2019 contracts before changing anything\">\n<strong>Compare the agents\u2019 contracts before changing anything</strong>\n<p>Find out what agents 7 and 241 do differently, such as prepayment or stricter terms, then copy it. This costs no bookings, but cancellations continue as they are until you act.</p>\n</lf-option>\n<lf-option id=\"opt-deadline\" label=\"End free cancellation 14 days before arrival at agents 9 and 240\">\n<strong>End free cancellation 14 days before arrival at agents 9 and 240</strong> <small class=\"lf-tag\">reaches 4,492 cancellations</small>\n<p>A guest who cancels in the last two weeks, or never arrives, pays a charge. These are the rooms with least time to resell. Guests may simply cancel earlier, so the total may barely fall.</p>\n</lf-option>\n<lf-option id=\"opt-deposit\" label=\"Take a deposit on agent 9\u2019s bookings made over 30 days ahead\" recommended>\n<strong>Take a deposit on agent 9\u2019s bookings made over 30 days ahead</strong> <small class=\"lf-tag\">reaches 10,392 cancellations</small>\n<p>The guest pays the first night, non-refundable, when booking. Some guests who would have come will book elsewhere. If the cancellation rate fell from 47% to 30%, you could lose up to 24% of these bookings and still host as many stays.</p>\n</lf-option>\n</lf-options>\n</lf-group>\n\n<section id=\"three-kinds\">\n<h2>The 37% cancellation rate combines three different problems</h2>\n<table id=\"kinds\">\n<caption>All 119,390 bookings, arrivals July 2015 to August 2017.</caption>\n<thead><tr><th>Kind of booking</th><th class=\"n\">Bookings</th><th class=\"n\">Cancelled</th><th class=\"n\">Rate</th><th class=\"share\">Share of all cancellations</th></tr></thead>\n<tbody>\n<tr id=\"kind-online\"><th scope=\"row\">Online agents</th><td class=\"n\">56,421</td><td class=\"n\">20,686</td><td class=\"n\">37%</td><td class=\"share\">47%<span class=\"bar hot\" style=\"--v:47\"></span></td></tr>\n<tr id=\"kind-nonref\"><th scope=\"row\">\u201cNon Refund\u201d deposit, mostly groups</th><td class=\"n\">14,587</td><td class=\"n\">14,494</td><td class=\"n\">99%</td><td class=\"share\">33%<span class=\"bar\" style=\"--v:33\"></span></td></tr>\n<tr id=\"kind-rest\"><th scope=\"row\">Everything else</th><td class=\"n\">48,382</td><td class=\"n\">9,044</td><td class=\"n\">19%</td><td class=\"share\">20%<span class=\"bar\" style=\"--v:20\"></span></td></tr>\n</tbody></table>\n<p style=\"margin-top:1rem\">The online problem is growing. Agent 9\u2019s cancellation rate rose from 27% for 2015 arrivals to 46% for 2017, and agent 240\u2019s from 30% to 46%. Agents 7 and 241 stayed between 12% and 16%.</p>\n</section>\n\n<lf-group id=\"deposit-q\">\n<h2>Did you keep the money on cancelled \u201cNon Refund\u201d bookings?</h2>\n<p>On 17 February 2016 the City Hotel was due 150 identical two-night bookings from one agent. All 150 were cancelled on the same day, six weeks earlier. That is typical: 93% of \u201cNon Refund\u201d bookings sit in 535 blocks of ten or more matching rows, and nearly all were cancelled.</p>\n<p>These look like rooms held in bulk and released, rather than guests changing their minds. Without them the cancellation rate is 28%. The file doesn\u2019t say whether anyone paid, and that decides what to do. I\u2019ll update this section with your answer.</p>\n<lf-options id=\"deposit-kept\">\n<lf-option id=\"kept-yes\" label=\"Yes, we kept the deposits\"><strong>Yes, we kept the deposits</strong><p>The cancellations were paid for. I\u2019ll report them apart from the rest.</p></lf-option>\n<lf-option id=\"kept-no\" label=\"No, they were refunded or never collected\"><strong>No, they were refunded or never collected</strong><p>Bulk holds cost you rooms for nothing. I\u2019ll add a limit on them as the second change.</p></lf-option>\n<lf-option id=\"kept-unsure\" label=\"I need to check\"><strong>I need to check</strong><p>I\u2019ll list the largest blocks here so you can look up their payments.</p></lf-option>\n</lf-options>\n</lf-group>\n\n<section id=\"limits\">\n<h2>What to know before relying on this</h2>\n<ul>\n<li id=\"limit-cause\">The gap between agents is a pattern, not proof of cause. Their guests may differ in ways the file doesn\u2019t record. Matching on special requests as well as price narrows it to 41% against 23% at the City Hotel and 39% against 20% at the Resort.</li>\n<li id=\"limit-duplicates\">31,994 rows exactly repeat another row, and there is no booking number to tell a copy from a second room. Removing them lowers the overall rate to 27% and leaves agents 9 and 240 far above agents 7 and 241.</li>\n<li id=\"limit-country\">Portugal shows a 57% rate, but half of the \u201cNon Refund\u201d effect sits there and the country may be filled in only at check-in. I wouldn\u2019t act on it.</li>\n<li id=\"limit-parking\">None of the 7,416 bookings with a parking space was cancelled. Parking is probably recorded on arrival, so offering it wouldn\u2019t prevent cancellations.</li>\n<li id=\"limit-money\">I haven\u2019t estimated lost revenue, because the file doesn\u2019t show which cancelled rooms were resold.</li>\n</ul>\n</section>\n</main></body></html>'''\n# Portugal: state only what was measured\nhtml=html.replace(\"but half of the \u201cNon Refund\u201d effect sits there and the country\",\"but 97% of the \u201cNon Refund\u201d bookings are listed there, and the country\")\nopen(sys.argv[1],'w').write(html)\nE\npython3 -I /tmp/build.py $P/index.html\nrm -f $P/[abcd].py; leaf page check $P --render | tee /tmp/chk.json | head -c 7000"
+  },
+  {
+   "at": 161.5,
+   "seconds": 18.0,
+   "ran": [
+    "page check --render"
+   ],
+   "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/hotel-cancellations\nsed -i 's|<table id=\"kinds\">|<div class=\"lf-scroll\"><table id=\"kinds\">|; s|</tbody></table>|</tbody></table></div>|; s|class=\"share\">Share of all cancellations|class=\"share\">Share of cancellations|' /tmp/build.py\nsed -i 's|^\\.share{min-width:8rem}|.share{min-width:8rem}\\n@media(max-width:480px){#kinds{font-size:.82rem}#kinds th,#kinds td{padding-right:.55rem}.share{min-width:5rem}}|' $P/page/styles.css\npython3 -I /tmp/build.py $P/index.html; leaf page check $P --render > /tmp/chk.json; jq -c '.status,.findings,.browser.screens.directory' /tmp/chk.json\nD=$(jq -r .browser.screens.directory /tmp/chk.json); rm -rf /tmp/shots; cp -r $D /tmp/shots; ls /tmp/shots\npython3 -c \"import PIL\" && cd /tmp/shots && python3 -I - <<'E'\nfrom PIL import Image,glob\nE\ncd /tmp/shots; python3 -I -c \"\nfrom PIL import Image;import glob\ndef m(pat,out):\n  f=sorted(glob.glob(pat));i=[Image.open(x).convert('RGB') for x in f];w=sum(x.width for x in i)+10*len(i);o=Image.new('RGB',(w,max(x.height for x in i)),'red');p=0\n  for x in i:o.paste(x,(p,0));p+=x.width+10\n  o.save(out)\nm('phone*.png','m-phone.png');m('desktop-1280px-[34].png','m-desk.png')\""
+  },
+  {
+   "at": 191.7,
+   "seconds": 6.3,
+   "ran": [
+    "page check"
+   ],
+   "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/hotel-cancellations\npython3 -I - <<'E'\ns=open('/tmp/build.py').read()\ndef r(a,b):\n    global s; assert s.count(a)==1,a; s=s.replace(a,b)\nr(\"while smaller online agents selling the same hotels lose about one booking in seven.\",\"while two smaller online agents, one at each hotel, lose about one booking in seven.\")\nr('<li id=\"limit-duplicates\">','<li id=\"limit-agents\">Agents 7 and 241 are the best of the larger online agents, not typical ones. Agents 8 and 83 at the City Hotel lose 31%, and agents 242 and 314 at the Resort lose 33% and 21%. All are still below agents 9 (42%) and 240 (39%).</li>\\n<li id=\"limit-duplicates\">')\nopen('/tmp/build.py','w').write(s)\nE\npython3 -I /tmp/build.py $P/index.html; leaf page check $P | jq -c '.status,.findings'; leaf server start $P"
+  }
+ ],
+ "guide_tokens": 25619,
+ "guides": [
+  [
+   4,
+   5287,
+   "skill"
+  ],
+  [
+   18,
+   4231,
+   "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin"
+  ],
+  [
+   18,
+   3023,
+   "cd ~/A/plugin/skills/leaf; cat references/authoring-questions.md; export PATH=$PATH:~/A/plugin/bin; leaf package list | jq -r "
+  ],
+  [
+   55,
+   2630,
+   "cd ~/A/work; cat > /tmp/b.py <<'E'\nimport pandas as pd, numpy as np\nd=pd.read_csv('hotels.csv',keep_default_na=False,na_values=['NULL','NA']);c"
+  ],
+  [
+   55,
+   3756,
+   "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/hotel-cancellations; leaf page init $P; leaf page reference $P > /tmp/ref.json; j"
+  ],
+  [
+   80,
+   4766,
+   "cd ~/A/plugin/skills/leaf; sed -n 120,400p references/page-layout.md; cat references/page-checkpoints.md | head -80; jq -r '.[\"$public-styling\""
+  ],
+  [
+   102,
+   1926,
+   "cd ~/A/work; cat > /tmp/d.py <<'E'\nimport pandas as pd, numpy as np\nexec(open('/tmp/b.py').read().split(\"print(d.arr.min()\")[0])\nB=[-1,7,30,90,"
+  ]
+ ],
+ "dollars_to_handoff": 1.13,
+ "words_last_message": 105,
+ "words_page": 835
+}

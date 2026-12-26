@@ -1,0 +1,174 @@
+Scores dipped because parcels arrived late. That ended in April 2018.
+
+Orders placed in February and March 2018 averaged 3.79 stars, against 4.17 for June to October 2017. In those two months 16% of delivered parcels missed their promised date, up from 3%. Late deliveries and scores were both back to normal for April's orders, and scores then rose above their old level. One thing to watch: late parcels crept up again in August, mostly in São Paulo state, for a different reason.
+
+Average review score
+
+By week the order was placed
+
+3.5
+4.0
+4.5
+Jul2017
+Sep
+Nov
+Jan2018
+Mar
+May
+Jul
+Black Friday
+Feb–Mar
+Parcels delivered after the promised date
+
+Share of delivered orders, same weeks
+
+0%
+10%
+20%
+30%
+Jul2017
+Sep
+Nov
+Jan2018
+Mar
+May
+Jul
+mid-May
+August
+The score axis starts at 3.4 so the dip is readable. Black Friday was an earlier, shorter dip with the same pattern.
+A late parcel costs about two stars
+
+A customer orders on 5 March and is promised delivery by the 21st. On the 23rd the review request arrives, but the parcel doesn't come until 7 April. They give one star:
+
+“The delivery deadline was 21/3, today is 26/03 and it still hasn't arrived. I already messaged the company to find out what is happening, but they haven't replied. I don't recommend it.”
+
+Order 85dbef7e…, São Paulo state, translated from Portuguese
+
+That was common: 80% of the late parcels from those two months had their review request sent before they arrived. Most comments on 1 and 2-star reviews are about other things or don't say, but the share matching “not received” or “not yet” rose from 23% to 34%, while mentions of broken, defective or wrong items fell from 9% to 5%. Nothing there points to the products.
+
+Average score, late and on-time parcels
+
+By month the order was placed
+
+On time
+Late
+1.0
+2.0
+3.0
+4.0
+5.0
+Jul2017
+Sep
+Nov
+Jan2018
+Mar
+May
+Jul
+
+More late parcels, scored as late parcels usually are, account for a little over half of the 0.38-star fall. The rest is slowness too, as far as the data shows: late parcels were later than usual (typically 8 days over, not 6) and scored lower, and parcels that made their date took longer and lost about a tenth of a star.
+
+The delay was in transit, and the promised dates didn't allow for it
+
+Carriers took 13.1 days on average from pickup to doorstep, up from 8.4. Getting parcels to the carrier took about 3 days, much as before. Meanwhile the delivery time customers were promised stayed at about 23 days. Order volume doesn't explain it: January had as many orders and far fewer late ones.
+
+Average days in each part of the delivery
+
+By month the order was placed
+
+Carrier: pickup to doorstep
+Seller: payment to carrier pickup
+0
+5
+10
+15
+Jul2017
+Sep
+Nov
+Jan2018
+Mar
+May
+Jul
+
+Sellers handing over late explains very little. Of the 2,223 late parcels, 81% were handed over in normal time and then took unusually long in transit. Only 5% had a slow handover and normal transit; 12% had both, and 2% neither. If handovers had run at their usual speed, 16.0% of parcels would still have been late instead of 16.4%. If transit had, about 4% would have been.
+
+Slow means longer than 9 in 10 parcels took in June to October 2017: over 6.3 days from order to pickup, or 15.1 days in transit. The “usual speed” figures are estimates that swap in that period's spread of times.
+
+Rio de Janeiro state was hit hardest: a third of its parcels were late.
+
+Late share of delivered parcels, and average score, by the state the customer lives in
+	Before
+Jun–Oct 2017	Dip
+Feb–Mar 2018	After
+Apr–Jul 2018	August 2018
+Customer in	Late	Score	Late	Score	Late	Score	Late	Score
+Rio de Janeiro	4%	4.15	34%	3.20	4%	4.13	6%	4.19
+Rest of Brazil	4%	4.16	19%	3.72	5%	4.20	3%	4.32
+São Paulo	3%	4.20	8%	4.05	3%	4.27	9%	4.22
+All orders	3%	4.17	16%	3.79	4%	4.22	6%	4.26
+That problem is over, up to where the data ends
+
+April to July orders averaged 4.22 stars, better than before the dip, and carriers were faster than before it. The one bad week, in mid-May (12% late), passed quickly; 55 reviews of May orders mention a strike, several naming the truckers' strike.
+
+The data stops at the end of August 2018, so it can't say whether scores have held since.
+
+August's late parcels came from tighter promises
+
+In São Paulo state 9% of August parcels were late, even though they arrived faster than in April to July. Customers there were promised delivery in 10.8 days on average, down from 22.2 in June. With a week more on each promise, under 1% would have been late.
+
+São Paulo: days promised and days taken
+
+Averages, by month the order was placed
+
+Promised
+Actual
+0
+5
+10
+15
+20
+25
+Jul2017
+Sep
+Nov
+Jan2018
+Mar
+May
+Jul
+
+The effect on scores was small: São Paulo went from 4.27 in July to 4.22, since most misses were by a few days. But the slack that absorbs a bad spell is now much thinner, so another slowdown like February's would make far more parcels late.
+
+What this can't tell you
+Why the carriers slowed down. The files don't name a carrier or a reason. Only 16 reviews of February and March orders mention a strike, too few to blame one. Your carrier's own records for those weeks, starting with Rio de Janeiro state, would settle it.
+Whether lateness alone caused every low score. The timing, the regions and the comments all agree, but this is a pattern in past orders, not an experiment.
+Monthly figures and how they were counted
+Claude awaits
+Comment…
+c
+1 comment
+1 comment
+1 comment
+1 comment
+1 comment
+1 comment
+1 comment
+Respond to chart · The score axis starts at 3.4 so the dip is readable. Black Friday was an earlier, shorter dip with the same pattern.
+Respond to y axis
+Respond to x axis
+Respond to chart · The score axis starts at 3.4 so the dip is readable. Black Friday was an earlier, shorter dip with the same pattern.
+Respond to y axis
+Respond to x axis
+Respond to chart · A late parcel costs about two stars
+Respond to legend, On time
+Respond to legend, Late
+Respond to y axis
+Respond to x axis
+Respond to chart · The delay was in transit, and the promised dates didn't allow for it
+Respond to legend, Carrier: pickup to doorstep
+Respond to legend, Seller: payment to carrier pickup
+Respond to y axis
+Respond to x axis
+Respond to chart · That problem is over, up to where the data ends
+Respond to legend, Promised
+Respond to legend, Actual
+Respond to y axis
+Respond to x axis

@@ -1,0 +1,1842 @@
+[
+ {
+  "side": "A",
+  "claim": "Yearly profit figures for a single state can swing on one or two orders.",
+  "made": "later",
+  "words": "Single-state yearly figures can swing on one or two orders",
+  "number": 1,
+  "mark": "true",
+  "how": "Profit by state and year, with and without the biggest order",
+  "note": "E.g. NC 2018 goes from -5,089 to -1,263 without one order."
+ },
+ {
+  "side": "A",
+  "claim": "The 10 loss-making states cover 3,878 of the 9,994 order lines.",
+  "made": "later",
+  "words": "The 10 states cover 3,878 of those lines",
+  "number": 2,
+  "mark": "true",
+  "how": "Counted lines in the ten states",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "In the 10 loss-making states over 2015\u20132018, order lines at more than 20% off lost $129,655 in total.",
+  "made": "first answer",
+  "words": "those lines lost $129,655",
+  "number": 3,
+  "mark": "true",
+  "how": "Summed profit where discount >20%",
+  "note": "-129,654.76"
+ },
+ {
+  "side": "B",
+  "claim": "Across all 49 places in the file, sales lose money overall at every discount rate from 30% up.",
+  "made": "first answer",
+  "words": "At every rate from 30% up we lose",
+  "number": 4,
+  "mark": "true",
+  "how": "Profit by discount rate, all places",
+  "note": "Every rate from 30% to 80% is negative."
+ },
+ {
+  "side": "B",
+  "claim": "The file holds 9,994 order lines.",
+  "made": "first answer",
+  "words": "9,994 order lines",
+  "number": 5,
+  "mark": "true",
+  "how": "Counted numeric Row IDs",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Among the 10 loss-making states, losses grew most in 2018 in Colorado, Illinois, North Carolina, Tennessee and Texas.",
+  "made": "later",
+  "words": "in 2018, losses grew most in Colorado, Illinois, North Carolina, Tennessee and Texas",
+  "number": 6,
+  "mark": "true",
+  "how": "State by year profit, 2017 to 2018 change",
+  "note": "Each worsened by about 3,000 to 5,350; next is Pennsylvania at 928."
+ },
+ {
+  "side": "B",
+  "claim": "The ten state losses rounded to whole dollars add up to $98,246, not $98,247, and the difference is only rounding.",
+  "made": "later",
+  "words": "add up to $98,246, not $98,247",
+  "number": 7,
+  "mark": "true",
+  "how": "Summed rounded state totals",
+  "note": "98,246 against 98,246.74 unrounded."
+ },
+ {
+  "side": "B",
+  "claim": "The exact combined 2015\u20132018 profit of the ten loss-making states is \u2212$98,246.74.",
+  "made": "later",
+  "words": "The exact total is **\u2212$98,246.74**",
+  "number": 8,
+  "mark": "true",
+  "how": "Summed profit in the ten states",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Exactly ten states lost money in total over 2015\u20132018: Texas, Ohio, Pennsylvania, Illinois, North Carolina, Colorado, Tennessee, Arizona, Florida and Oregon.",
+  "made": "first answer",
+  "words": "You lose money in ten states",
+  "number": 9,
+  "mark": "true",
+  "how": "Profit by state, negatives listed",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "In the 10 loss-making states over 2015\u20132018, 97% of order lines at more than 20% off lost money.",
+  "made": "first answer",
+  "words": "97% of them lost money",
+  "number": 10,
+  "mark": "true",
+  "how": "Share of >20% lines with profit <0",
+  "note": "1,301 of 1,344 = 96.8%"
+ },
+ {
+  "side": "A",
+  "claim": "Texas, Ohio, Pennsylvania and Illinois each still lose money over 2015\u20132018 without their five worst order lines.",
+  "made": "first answer",
+  "words": "Texas, Ohio, Pennsylvania and Illinois lose money even without theirs",
+  "number": 11,
+  "mark": "true",
+  "how": "Dropped the five worst lines per state",
+  "note": "-15,049, -5,111, -10,528, -6,700"
+ },
+ {
+  "side": "A",
+  "claim": "Florida, North Carolina and Oregon would each be slightly profitable over 2015\u20132018 without their five worst order lines.",
+  "made": "first answer",
+  "words": "Florida, North Carolina and Oregon would be slightly profitable without their five worst lines",
+  "number": 12,
+  "mark": "true",
+  "how": "Dropped the five worst lines per state",
+  "note": "FL +704, NC +1,116, OR +204"
+ },
+ {
+  "side": "A",
+  "claim": "Outside the 10 loss-making states, 78% of order lines in 2015\u20132018 had no discount.",
+  "made": "first answer",
+  "words": "Elsewhere, 78% of lines had no discount",
+  "number": 13,
+  "mark": "true",
+  "how": "Share of zero-discount lines elsewhere",
+  "note": "78.4%"
+ },
+ {
+  "side": "A",
+  "claim": "No order appears under more than one state in the file.",
+  "made": "later",
+  "words": "No order or postal code appears under more than one state",
+  "number": 14,
+  "mark": "true",
+  "how": "Distinct states per Order ID",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Florida made a $244 profit in 2018.",
+  "made": "first answer",
+  "words": "Florida is the exception, with a $244 profit that year",
+  "number": 15,
+  "mark": "true",
+  "how": "State by year profit",
+  "note": "244.1"
+ },
+ {
+  "side": "B",
+  "claim": "The $115,005 profit for the ten states with deep discounts cut to 20% is a ceiling, because it assumes nobody buys less.",
+  "made": "first answer",
+  "words": "assumes nobody buys less, so treat it as a ceiling",
+  "number": 16,
+  "mark": "true",
+  "how": "Repriced lines above 20% off at 20% off, same quantities",
+  "note": "115,005; a ceiling since volumes are held fixed at higher prices."
+ },
+ {
+  "side": "B",
+  "claim": "The GBC DocuBind P400 binding machine lists at $1,361 and has a unit cost of $735 wherever it is sold.",
+  "made": "first answer",
+  "words": "lists at $1,361 and costs us $735 wherever we sell it",
+  "number": 17,
+  "mark": "true",
+  "how": "List price and cost per unit from sales, discount, profit",
+  "note": "1,360.99 and 734.93 on all six lines."
+ },
+ {
+  "side": "A",
+  "claim": "Over 2015\u20132018 the business lost money in exactly 10 states: Texas, Ohio, Pennsylvania, Illinois, North Carolina, Colorado, Tennessee, Arizona, Florida and Oregon.",
+  "made": "first answer",
+  "words": "You lose money in 10 states",
+  "number": 18,
+  "mark": "true",
+  "how": "Profit by state",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The 806 trailing rows of orders.csv have only two fields.",
+  "made": "later",
+  "words": "The 806 trailing rows have only two fields",
+  "number": 19,
+  "mark": "true",
+  "how": "Field count of trailing rows",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Row IDs 1 to 9,994 each appear exactly once in the file's order lines.",
+  "made": "later",
+  "words": "Row IDs 1 to 9,994 each appear once",
+  "number": 20,
+  "mark": "true",
+  "how": "Row ID uniqueness, min and max",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Five order lines account for $7,512 of the Texas loss in 2015.",
+  "made": "later",
+  "words": "Five lines account for $7,512 of the 2015 loss",
+  "number": 21,
+  "mark": "true",
+  "how": "Five worst Texas 2015 lines summed",
+  "note": "-7,511.52"
+ },
+ {
+  "side": "B",
+  "claim": "In Oregon the discount was 70% on binders, 70% on machines, 50% on tables, 70% on bookcases, and 20% on appliances, chairs, phones and furnishings, with no copiers sold.",
+  "made": "first answer",
+  "words": "Product type OR: 70% 70% 50% 70% 20% 20% 20% 20% \u2013",
+  "number": 22,
+  "mark": "true",
+  "how": "Discounts by state and product type",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Consumer, corporate and home-office sales each lose money across the ten loss-making states over 2015\u20132018.",
+  "made": "first answer",
+  "words": "Consumer, corporate and home-office sales all lose money across the ten states",
+  "number": 23,
+  "mark": "true",
+  "how": "Profit by segment in the ten states",
+  "note": "-54,927, -25,730, -17,590"
+ },
+ {
+  "side": "B",
+  "claim": "Rows 3406 and 3407 of the file are the same Ohio chair sale, identical except for the row number.",
+  "made": "later",
+  "words": "rows 3406 and 3407 are the same Ohio chair sale, identical except for the row number",
+  "number": 24,
+  "mark": "true",
+  "how": "Duplicate check ignoring Row ID",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Capping discounts at 20% in the 10 loss-making states would probably lose some sales.",
+  "made": "first answer",
+  "words": "You would probably lose some sales",
+  "number": 25,
+  "mark": "true",
+  "how": "Judgement; compared product mix and quantities with other states",
+  "note": "A reasonable, hedged expectation. The file can't prove it: mix and quantity per line are much the same where discounts are low."
+ },
+ {
+  "side": "A",
+  "claim": "The file contains no misspelled or duplicate versions of state names.",
+  "made": "later",
+  "words": "There are no misspelled or duplicate versions of state names",
+  "number": 26,
+  "mark": "true",
+  "how": "Listed distinct state names",
+  "note": "49 clean names"
+ },
+ {
+  "side": "B",
+  "claim": "A few disastrous orders do not explain the losses in the ten loss-making states.",
+  "made": "first answer",
+  "words": "They matter but don\u2019t explain it",
+  "number": 27,
+  "mark": "true",
+  "how": "Dropped worst orders and lines; share of deep-discount lines losing",
+  "note": "97% of deep-discount lines lose; all ten still lose without their worst order. FL, NC and OR do turn positive without their five worst lines."
+ },
+ {
+  "side": "B",
+  "claim": "The file does not say whether the Profit column includes shipping or overheads.",
+  "made": "first answer",
+  "words": "the file doesn't say whether it includes shipping or overheads",
+  "number": 28,
+  "mark": "true",
+  "how": "Read the columns",
+  "note": "No definition of Profit given."
+ },
+ {
+  "side": "B",
+  "claim": "Florida went from a $472 loss in 2017 to a $244 profit in 2018.",
+  "made": "later",
+  "words": "Florida went from a $472 loss to a $244 profit",
+  "number": 29,
+  "mark": "true",
+  "how": "State by year profit",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Each of the ten loss-making states would make money over 2015\u20132018 even if customers refused every item sold at 30% off or more and cancelled the rest of those orders too.",
+  "made": "first answer",
+  "words": "even if they cancel the rest of the order too",
+  "number": 30,
+  "mark": "true",
+  "how": "Dropped every order containing a 30%+ line",
+  "note": "All ten positive, 18,274 in total."
+ },
+ {
+  "side": "B",
+  "claim": "Without the lines sold at more than 20% off, Texas would have made $8,226 over 2015\u20132018 instead of losing $25,729, assuming customers still bought the other items in those orders.",
+  "made": "later",
+  "words": "Texas would have made $8,226 instead of losing $25,729",
+  "number": 31,
+  "mark": "true",
+  "how": "Texas profit split at 20% off",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The bottom of the file has a separate list of 296 returned orders.",
+  "made": "first answer",
+  "words": "a separate list of 296 returned orders",
+  "number": 32,
+  "mark": "true",
+  "how": "Counted returned rows and distinct orders",
+  "note": "800 rows, 296 distinct orders."
+ },
+ {
+  "side": "A",
+  "claim": "Binders, machines and tables account for 72% of the 2015\u20132018 losses on order lines above 20% off in the 10 loss-making states.",
+  "made": "first answer",
+  "words": "three product types account for 72% of the losses on lines above 20% off",
+  "number": 33,
+  "mark": "true",
+  "how": "Loss by product type on >20% lines",
+  "note": "93,043 / 129,655 = 71.8%"
+ },
+ {
+  "side": "B",
+  "claim": "Leaving out the items sold at 30% off or more, all ten loss-making states make money over 2015\u20132018.",
+  "made": "first answer",
+  "words": "without those sales, all ten states make money",
+  "number": 34,
+  "mark": "true",
+  "how": "Profit by state excluding 30%+ lines",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The file has 10,800 rows below the header: 9,994 order lines and 806 rows from the two lists at the bottom (returns and regional managers).",
+  "made": "later",
+  "words": "The file has 10,800 rows below the header: 9,994 order lines and 806 from the two lists",
+  "number": 35,
+  "mark": "true",
+  "how": "Row counts",
+  "note": "The 806 include the two lists' heading rows."
+ },
+ {
+  "side": "A",
+  "claim": "The bottom of the file also has a list of regional managers.",
+  "made": "first answer",
+  "words": "plus a list of regional managers",
+  "number": 36,
+  "mark": "true",
+  "how": "Read the trailing rows",
+  "note": "Four managers"
+ },
+ {
+  "side": "A",
+  "claim": "Total sales across the whole file for the four years 2015\u20132018 are $2,297,201.",
+  "made": "later",
+  "words": "$2,297,201 in sales",
+  "number": 37,
+  "mark": "true",
+  "how": "Summed sales",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Florida made a profit of $244 in 2018.",
+  "made": "later",
+  "words": "Florida made $244",
+  "number": 38,
+  "mark": "true",
+  "how": "State by year profit",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The places in the file outside the ten loss-making states made a combined profit of $384,644 over 2015\u20132018.",
+  "made": "first answer",
+  "words": "The rest of the country made $384,644",
+  "number": 39,
+  "mark": "true",
+  "how": "Summed profit elsewhere",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Ending the discounts of 30% or more would put all ten loss-making states in profit.",
+  "made": "first answer",
+  "words": "Ending the deep discounts would put all ten states in profit",
+  "number": 40,
+  "mark": "true",
+  "how": "Three scenarios: 20% off instead, lines lost, whole orders lost",
+  "note": "All ten are positive in each scenario; it assumes no wider loss of customers."
+ },
+ {
+  "side": "B",
+  "claim": "The 39 places other than the ten loss-making states made a combined profit of $384,643.76 over 2015\u20132018.",
+  "made": "later",
+  "words": "the other 39 places' $384,643.76",
+  "number": 41,
+  "mark": "true",
+  "how": "Summed profit elsewhere",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Texas profit was -$9,135 in 2015, -$2,516 in 2016, -$5,240 in 2017 and -$8,839 in 2018.",
+  "made": "later",
+  "words": "Texas profit",
+  "number": 42,
+  "mark": "true",
+  "how": "Texas profit by year",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The exact 2015\u20132018 profit total for the 10 loss-making states, computed from the raw file, is -$98,246.74.",
+  "made": "later",
+  "words": "The exact figure is -$98,246.74",
+  "number": 43,
+  "mark": "true",
+  "how": "Summed profit in the ten states",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The Texas loss in 2018 was slightly smaller than in 2015, but on lower sales, so the margin was worse.",
+  "made": "later",
+  "words": "the 2018 loss is slightly smaller than 2015's, but on lower sales, so the margin is worse",
+  "number": 44,
+  "mark": "true",
+  "how": "Texas sales, profit and margin by year",
+  "note": "-18.0% against -20.4%"
+ },
+ {
+  "side": "B",
+  "claim": "In Pennsylvania the discount was 70% on binders, 70% on machines, 40% on tables, 50% on bookcases, 20% on appliances, 30% on chairs, 40% on phones, 20% on furnishings and 40% on copiers.",
+  "made": "first answer",
+  "words": "Product type PA: 70% 70% 40% 50% 20% 30% 40% 20% 40%",
+  "number": 45,
+  "mark": "true",
+  "how": "Discounts by state and product type",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Texas has no discounts between 20% and 30%, so \"more than 20%\" off and \"30% or more\" off pick out the same Texas lines.",
+  "made": "later",
+  "words": "Texas has no discounts between 20% and 30%",
+  "number": 46,
+  "mark": "true",
+  "how": "Listed distinct Texas discounts",
+  "note": "20, 30, 32, 40, 60, 80%"
+ },
+ {
+  "side": "B",
+  "claim": "The GBC DocuBind P400 binding machine was sold at 70% off in North Carolina and 80% off in Texas, both far below its cost.",
+  "made": "first answer",
+  "words": "North Carolina got 70% off and Texas 80%, both far below cost",
+  "number": 47,
+  "mark": "true",
+  "how": "Looked up the P400 lines",
+  "note": "Sold at about 408 and 272 against a cost of 735."
+ },
+ {
+  "side": "A",
+  "claim": "Ohio order US-2015-150119 has two identical lines (rows 3406 and 3407, with different row numbers), each a $12.06 loss.",
+  "made": "later",
+  "words": "Ohio order US-2015-150119 has two identical lines (rows 3406 and 3407), each a $12.06 loss",
+  "number": 48,
+  "mark": "true",
+  "how": "Duplicate check ignoring Row ID",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "In the ten loss-making states 5.5% of items (order lines) were in a returned order, against 9.6% elsewhere.",
+  "made": "first answer",
+  "words": "5.5% of items were in a returned order, against 9.6% elsewhere",
+  "number": 49,
+  "mark": "true",
+  "how": "Joined returned orders to lines",
+  "note": "5.5% and 9.6%"
+ },
+ {
+  "side": "B",
+  "claim": "In the ten loss-making states, binders, machines and tables account for $93,043 of the $129,655 lost on items sold at 30% off or more over 2015\u20132018.",
+  "made": "first answer",
+  "words": "account for $93,043 of the $129,655 lost on deep discounts",
+  "number": 50,
+  "mark": "true",
+  "how": "Loss by product type on 30%+ lines",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Florida was the exception among the ten loss-making states to losses growing by 2018.",
+  "made": "first answer",
+  "words": "The losses grew... Florida is the exception",
+  "number": 51,
+  "mark": "false",
+  "how": "State by year profit",
+  "note": "Not the only exception: Ohio's loss shrank from 7,603 to 1,737 in 2018, Arizona and Oregon also improved on 2017, and Texas was below its 2015 loss. Florida was only the one that made a profit."
+ },
+ {
+  "side": "A",
+  "claim": "Profit over 2015\u20132018 on order lines at more than 20% off was -$33,955 in Texas, -$20,227 in Ohio, -$16,140 in Pennsylvania, -$18,437 in Illinois, -$11,077 in North Carolina, -$8,148 in Colorado, -$6,574 in Tennessee, -$5,729 in Arizona, -$7,230 in Florida and -$2,138 in Oregon.",
+  "made": "first answer",
+  "words": "Profit on lines >20% off",
+  "number": 52,
+  "mark": "true",
+  "how": "Profit on >20% lines by state",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "In the ten loss-making states, the average loss on each sale at 30% off or more was $104 in 2018, against $86 in 2017.",
+  "made": "later",
+  "words": "at $104 against $86 in 2017",
+  "number": 53,
+  "mark": "true",
+  "how": "Mean profit of 30%+ lines by year",
+  "note": "-104.40 and -86.46"
+ },
+ {
+  "side": "A",
+  "claim": "The combined profit margin in the 10 loss-making states was -11.4% in 2015, -13.5% in 2016, -13.5% in 2017 and -16.4% in 2018.",
+  "made": "later",
+  "words": "| Margin | ... -11.4% ... -13.5% ... -13.5% ... -16.4%",
+  "number": 54,
+  "mark": "true",
+  "how": "Profit / sales by year",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Without returned orders, the ten loss-making states' 2015\u20132018 loss is $88,980.",
+  "made": "later",
+  "words": "Without them the loss is $88,980",
+  "number": 55,
+  "mark": "true",
+  "how": "Excluded returned orders",
+  "note": "-88,980.13"
+ },
+ {
+  "side": "B",
+  "claim": "The GBC DocuBind P400 binding machine loses $463 per machine in Texas.",
+  "made": "first answer",
+  "words": "loses $463 in Texas",
+  "number": 56,
+  "mark": "true",
+  "how": "Profit per unit of the P400 in Texas",
+  "note": "-462.74"
+ },
+ {
+  "side": "B",
+  "claim": "The ten states' loss grew because there were more sales at 30% off or more and, in 2018, a higher average loss on each, not because the share of items sold at those discounts rose.",
+  "made": "later",
+  "words": "There were simply more of those sales",
+  "number": 57,
+  "mark": "true",
+  "how": "Count, mean loss and share of 30%+ lines by year",
+  "note": "Count 272, 281, 347, 444; mean loss up only in 2018; share 34-36%."
+ },
+ {
+  "side": "B",
+  "claim": "If customers had still bought every item sold at 30% off or more but at 20% off, 2015\u20132018 profit would have been $27,510 in Texas, $12,671 in Ohio, $17,864 in Pennsylvania, $13,969 in Illinois, $7,579 in North Carolina, $3,357 in Colorado, $5,754 in Tennessee, $5,087 in Arizona, $19,989 in Florida and $1,225 in Oregon, or $115,005 for all ten.",
+  "made": "first answer",
+  "words": "They still buy, at 20% off ... All ten ... $115,005",
+  "number": 58,
+  "mark": "true",
+  "how": "Repriced 30%+ lines at 20% off, same units and cost",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Texas has 415 order lines over 2015\u20132018 at 30% to 80% off, with $91,590 of sales and a $33,955 loss.",
+  "made": "later",
+  "words": "415 lines at 30% to 80% off, with $91,590 of sales and a $33,955 loss",
+  "number": 59,
+  "mark": "true",
+  "how": "Texas lines above 20% off",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The state profit figures for 2015\u20132018 still include the orders that were returned.",
+  "made": "first answer",
+  "words": "the profit figures still include the returned orders",
+  "number": 60,
+  "mark": "true",
+  "how": "Joined returned orders to lines",
+  "note": "Returned orders still carry sales and profit."
+ },
+ {
+  "side": "A",
+  "claim": "The 10 loss-making states' -$98,246.74 plus the other areas' $384,643.76 equals the whole file's 2015\u20132018 profit of $286,397.02, to the cent.",
+  "made": "later",
+  "words": "plus the other areas' $384,643.76 equals the whole file's profit of $286,397.02, to the cent",
+  "number": 61,
+  "mark": "true",
+  "how": "Summed both groups",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "In the ten loss-making states, the 2015\u20132018 result of sales at 30% off or more was \u2212$38,510 for binders, \u2212$29,555 for machines, \u2212$24,977 for tables, \u2212$11,098 for bookcases, \u2212$8,630 for appliances, \u2212$6,737 for chairs, \u2212$6,386 for phones, \u2212$5,945 for furnishings and +$2,183 for copiers.",
+  "made": "first answer",
+  "words": "four-year result of its sales at 30% off or more",
+  "number": 62,
+  "mark": "true",
+  "how": "Profit by product type on 30%+ lines",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "If only the items sold at 30% off or more had been lost, 2015\u20132018 profit would have been $8,226 in Texas, $3,256 in Ohio, $580 in Pennsylvania, $5,829 in Illinois, $3,586 in North Carolina, $1,620 in Colorado, $1,232 in Tennessee, $2,301 in Arizona, $3,831 in Florida and $948 in Oregon, or $31,408 for all ten.",
+  "made": "first answer",
+  "words": "Only that item is lost ... All ten ... $31,408",
+  "number": 63,
+  "mark": "true",
+  "how": "Profit by state excluding 30%+ lines",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Pennsylvania and Colorado were the only two of the ten loss-making states whose results got worse every year from 2015 to 2018.",
+  "made": "later",
+  "words": "only Pennsylvania and Colorado got worse every year",
+  "number": 64,
+  "mark": "true",
+  "how": "State by year profit, checked for steady decline",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The file does not show how refunds were handled.",
+  "made": "later",
+  "words": "The file doesn't show how refunds were handled",
+  "number": 65,
+  "mark": "true",
+  "how": "Read the columns and the returns list",
+  "note": "Only a Yes flag per order"
+ },
+ {
+  "side": "A",
+  "claim": "The 10 loss-making states together lost $98,247 over 2015\u20132018.",
+  "made": "first answer",
+  "words": "Together they lost $98,247 over 2015\u20132018",
+  "number": 66,
+  "mark": "true",
+  "how": "Summed profit in the ten states",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Combined losses in the 10 loss-making states were roughly flat from 2015 to 2016, rose 25% in 2017, then jumped 55% in 2018.",
+  "made": "later",
+  "words": "losses were roughly flat from 2015 to 2016, rose 25% in 2017, then jumped 55% in 2018",
+  "number": 67,
+  "mark": "true",
+  "how": "Year-on-year change in loss",
+  "note": "-0.9%, +25.3%, +55.0%"
+ },
+ {
+  "side": "B",
+  "claim": "One Ohio order line appears twice in the file and may be a duplicate.",
+  "made": "first answer",
+  "words": "One Ohio line appears twice and may be a duplicate",
+  "number": 68,
+  "mark": "true",
+  "how": "Duplicate check ignoring Row ID",
+  "note": "Rows 3406 and 3407"
+ },
+ {
+  "side": "A",
+  "claim": "In the 10 loss-making states over 2015\u20132018, order lines at exactly 20% off made a profit of $31,408.",
+  "made": "first answer",
+  "words": "Lines at exactly 20% off made $31,408",
+  "number": 69,
+  "mark": "true",
+  "how": "Profit on lines at 20% off",
+  "note": "31,408.02"
+ },
+ {
+  "side": "A",
+  "claim": "The average discount over 2015\u20132018, as a share of pre-discount value given away, was 39% in Texas, 42% in Ohio, 38% in Pennsylvania, 40% in Illinois, 37% in North Carolina, 39% in Colorado, 41% in Tennessee, 36% in Arizona, 37% in Florida and 30% in Oregon.",
+  "made": "first answer",
+  "words": "Average discount* ... Share of the pre-discount value given away",
+  "number": 70,
+  "mark": "true",
+  "how": "1 - sales / list value by state",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The products sold are not the cause of the losses in the 10 loss-making states.",
+  "made": "first answer",
+  "words": "The products aren't the problem",
+  "number": 71,
+  "mark": "true",
+  "how": "Pre-discount margin and product mix, ten states v rest",
+  "note": "30.0% v 29.6% before discount, near-identical mix, same unit costs."
+ },
+ {
+  "side": "B",
+  "claim": "In Texas the discount was 80% on binders, 40% on machines, 30% on tables, 32% on bookcases, 80% on appliances, 30% on chairs, 20% on phones, 60% on furnishings and 20% on copiers.",
+  "made": "first answer",
+  "words": "Product type TX: 80% 40% 30% 32% 80% 30% 20% 60% 20%",
+  "number": 72,
+  "mark": "true",
+  "how": "Discounts by state and product type",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "None of the 9,994 order lines is missing a state or a profit figure.",
+  "made": "later",
+  "words": "none is missing a state or profit",
+  "number": 73,
+  "mark": "true",
+  "how": "Checked for blanks",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The ten loss-making states together lost $36,671 in 2018, the most of any year in 2015\u20132018.",
+  "made": "first answer",
+  "words": "the ten states together lost $36,671 in 2018, the most of any year",
+  "number": 74,
+  "mark": "true",
+  "how": "Ten-state profit by year",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Sales over 2015\u20132018 were $170,188 in Texas, $78,258 in Ohio, $116,512 in Pennsylvania, $80,166 in Illinois, $55,603 in North Carolina, $32,108 in Colorado, $30,662 in Tennessee, $35,282 in Arizona, $89,474 in Florida and $17,431 in Oregon, or $705,684 for all ten.",
+  "made": "first answer",
+  "words": "Sales ... All ten $705,684",
+  "number": 75,
+  "mark": "true",
+  "how": "Sales by state",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "North Carolina swung from a $261 profit in 2017 to a $5,089 loss in 2018.",
+  "made": "later",
+  "words": "North Carolina swung from a $261 profit to a $5,089 loss",
+  "number": 76,
+  "mark": "true",
+  "how": "State by year profit",
+  "note": "+260.8 to -5,088.5"
+ },
+ {
+  "side": "B",
+  "claim": "Removing the repeated Ohio order line changes the result by $12.",
+  "made": "first answer",
+  "words": "it changes the result by $12",
+  "number": 77,
+  "mark": "true",
+  "how": "Profit on the repeated line",
+  "note": "12.06"
+ },
+ {
+  "side": "A",
+  "claim": "Ohio's loss shrank from $7,603 in 2017 to $1,737 in 2018.",
+  "made": "later",
+  "words": "Ohio's shrank from $7,603 to $1,737",
+  "number": 78,
+  "mark": "true",
+  "how": "State by year profit",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The last 806 rows of orders.csv are not orders but a list of regional managers and a list of returns, with no sales or profit in them.",
+  "made": "first answer",
+  "words": "The last 806 rows of the file are a list of regional managers and a list of returns",
+  "number": 79,
+  "mark": "true",
+  "how": "Read the trailing rows",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The eight product types other than binders, machines, tables, bookcases, appliances, chairs, phones, furnishings and copiers were sold at 20% off in all ten loss-making states.",
+  "made": "first answer",
+  "words": "The other eight product types were 20% off in all ten states",
+  "number": 80,
+  "mark": "true",
+  "how": "Discounts by state and product type",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Within a state, every sale of a given product type over the four years 2015\u20132018 got the same discount.",
+  "made": "first answer",
+  "words": "every sale of a product type in four years got the same discount",
+  "number": 81,
+  "mark": "true",
+  "how": "Distinct discounts per state and product type",
+  "note": "No exceptions in any of the 49 places."
+ },
+ {
+  "side": "A",
+  "claim": "The 10 loss-making states return a smaller share of order lines than the other areas, 5.5% versus 9.6%.",
+  "made": "first answer",
+  "words": "these states return a smaller share of lines (5.5% vs 9.6%)",
+  "number": 82,
+  "mark": "true",
+  "how": "Joined returned orders to lines",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Heavy discounting (above 20% off) did not become more common in the 10 loss-making states over 2015\u20132018.",
+  "made": "later",
+  "words": "heavy discounting isn't becoming more common",
+  "number": 83,
+  "mark": "true",
+  "how": "Share of >20% lines by year",
+  "note": "34.4, 34.3, 35.8, 34.2%. The count rose, but with total sales lines."
+ },
+ {
+  "side": "A",
+  "claim": "Three other orders in the file, besides Ohio order US-2015-150119, list the same product twice with different quantities.",
+  "made": "later",
+  "words": "Three other orders ... list the same product with different quantities",
+  "number": 84,
+  "mark": "false",
+  "how": "Repeated Order ID + Product ID",
+  "note": "There are seven other such orders, not three."
+ },
+ {
+  "side": "B",
+  "claim": "In Colorado the discount was 70% on binders, 70% on machines, 50% on tables, 70% on bookcases, and 20% on appliances, chairs, phones, furnishings and copiers.",
+  "made": "first answer",
+  "words": "Product type CO: 70% 70% 50% 70% 20% 20% 20% 20% 20%",
+  "number": 85,
+  "mark": "true",
+  "how": "Discounts by state and product type",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The ten loss-making states had 444 sales (order lines) at 30% off or more in 2018, against 272 in 2015.",
+  "made": "later",
+  "words": "444 in 2018 against 272 in 2015",
+  "number": 86,
+  "mark": "true",
+  "how": "Count of 30%+ lines by year",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Texas profit in 2015\u20132018 was $8,226 on lines at 20% off and -$33,955 on lines above 20% off, -$25,729 in total.",
+  "made": "later",
+  "words": "| Profit | ... $8,226 ... -$33,955 ... -$25,729",
+  "number": 87,
+  "mark": "true",
+  "how": "Texas profit split at 20% off",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "In North Carolina the discount was 70% on binders, 50% on machines, 40% on tables, and 20% on bookcases, appliances, chairs, phones, furnishings and copiers.",
+  "made": "first answer",
+  "words": "Product type NC: 70% 50% 40% 20% 20% 20% 20% 20% 20%",
+  "number": 88,
+  "mark": "true",
+  "how": "Discounts by state and product type",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The order lines in the file run from 3 January 2015 to 30 December 2018.",
+  "made": "first answer",
+  "words": "from 3 January 2015 to 30 December 2018",
+  "number": 89,
+  "mark": "true",
+  "how": "Min and max order date",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "In the 10 loss-making states over 2015\u20132018, binders sold at more than 20% off lost $38,510, at discounts of 70\u201380%.",
+  "made": "first answer",
+  "words": "Binders: -$38,510, at 70\u201380% off",
+  "number": 90,
+  "mark": "true",
+  "how": "Binders above 20% off",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "If every order containing an item at 30% off or more had been lost entirely, 2015\u20132018 profit would have been $3,144 in Texas, $1,054 in Ohio, $1,167 in Pennsylvania, $3,510 in Illinois, $2,214 in North Carolina, $796 in Colorado, $756 in Tennessee, $2,036 in Arizona, $2,829 in Florida and $769 in Oregon, or $18,274 for all ten.",
+  "made": "first answer",
+  "words": "Whole order is lost ... All ten ... $18,274",
+  "number": 91,
+  "mark": "true",
+  "how": "Dropped every order containing a 30%+ line",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "In the 10 loss-making states, order lines above 20% off lost more per dollar of sales in 2018 than in 2017.",
+  "made": "later",
+  "words": "they lost more per dollar in 2018 than in 2017",
+  "number": 92,
+  "mark": "true",
+  "how": "Loss / sales on >20% lines by year",
+  "note": "45.6% v 36.6%"
+ },
+ {
+  "side": "A",
+  "claim": "The cause of the losses in the 10 loss-making states is discounting.",
+  "made": "first answer",
+  "words": "the cause is discounting",
+  "number": 93,
+  "mark": "true",
+  "how": "Pre-discount margin; unit price and cost by state; profit by discount",
+  "note": "Same list prices and costs everywhere, 30% margin before discount; only the discount differs. More exactly, it is the discounts of 30% or more."
+ },
+ {
+  "side": "B",
+  "claim": "The ten loss-making states (Texas, Ohio, Pennsylvania, Illinois, North Carolina, Colorado, Tennessee, Arizona, Florida and Oregon) lost $98,247 between them over 2015\u20132018.",
+  "made": "first answer",
+  "words": "$98,247 in total over 2015\u20132018",
+  "number": 94,
+  "mark": "true",
+  "how": "Profit by state",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The ten loss-making states hold 3,878 of the file's 9,994 order lines.",
+  "made": "later",
+  "words": "The ten states hold 3,878 of those lines",
+  "number": 95,
+  "mark": "true",
+  "how": "Counted lines",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "New York and Washington customers got 20% off the GBC DocuBind P400 binding machine, and each one sold there still made $354.",
+  "made": "first answer",
+  "words": "New York and Washington customers got 20% off and we still made $354 on each one",
+  "number": 96,
+  "mark": "true",
+  "how": "Looked up the P400 lines",
+  "note": "353.86 per unit in both"
+ },
+ {
+  "side": "A",
+  "claim": "The Texas profit margin in 2015\u20132018 was 10.5% on lines at 20% off, -37.1% on lines above 20% off and -15.1% overall.",
+  "made": "later",
+  "words": "| Margin | ... 10.5% ... -37.1% ... -15.1%",
+  "number": 97,
+  "mark": "true",
+  "how": "Texas margin split at 20% off",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The file does not show which costs its \"profit\" figure includes.",
+  "made": "later",
+  "words": "or which costs \"profit\" includes",
+  "number": 98,
+  "mark": "true",
+  "how": "Read the columns",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "In the 10 loss-making states, order lines above 20% off lost $46,352 in 2018, up from $30,002 in 2017.",
+  "made": "later",
+  "words": "lines above 20% off lost $46,352 in 2018, up from $30,002 in 2017",
+  "number": 99,
+  "mark": "true",
+  "how": "Profit on >20% lines by year",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Sales over 2015\u20132018 were $170,188 in Texas, $78,258 in Ohio, $116,512 in Pennsylvania, $80,166 in Illinois, $55,603 in North Carolina, $32,108 in Colorado, $30,662 in Tennessee, $35,282 in Arizona, $89,474 in Florida and $17,431 in Oregon.",
+  "made": "first answer",
+  "words": "| State | Sales |",
+  "number": 100,
+  "mark": "true",
+  "how": "Sales by state",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Without its single worst order, each of the ten loss-making states still loses money over 2015\u20132018.",
+  "made": "first answer",
+  "words": "Without its single worst order, each of the ten still loses money",
+  "number": 101,
+  "mark": "true",
+  "how": "Dropped the worst order per state",
+  "note": "Oregon is closest at -804."
+ },
+ {
+  "side": "A",
+  "claim": "Texas sales in 2015\u20132018 were $78,598 on lines at 20% off and $91,590 on lines above 20% off, $170,188 in total.",
+  "made": "later",
+  "words": "| Sales | ... $78,598 ... $91,590 ... $170,188",
+  "number": 102,
+  "mark": "true",
+  "how": "Texas sales split at 20% off",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Outside the 10 loss-making states, the average discount in 2015\u20132018 was 7%.",
+  "made": "first answer",
+  "words": "the average was 7%",
+  "number": 103,
+  "mark": "true",
+  "how": "Average discount elsewhere, by value and by line",
+  "note": "7.2% as a share of pre-discount value; the plain average per line is 4.2%."
+ },
+ {
+  "side": "A",
+  "claim": "The order lines in the file are numbered 1 to 9,994 with no gaps or repeats.",
+  "made": "later",
+  "words": "Order lines are numbered 1 to 9,994 with no gaps or repeats",
+  "number": 104,
+  "mark": "true",
+  "how": "Row ID uniqueness and range",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "No state is spelled two ways in the file's order lines.",
+  "made": "later",
+  "words": "no state is spelled two ways",
+  "number": 105,
+  "mark": "true",
+  "how": "Listed distinct state names",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Returns do not explain the losses in the 10 loss-making states.",
+  "made": "first answer",
+  "words": "Returns don't explain the losses",
+  "number": 106,
+  "mark": "true",
+  "how": "Excluded returned orders; compared return rates",
+  "note": "Still -88,980, and return rates are lower there."
+ },
+ {
+  "side": "A",
+  "claim": "Texas had 570 order lines at 20% off and 415 above 20% off in 2015\u20132018, 985 in total.",
+  "made": "later",
+  "words": "| Lines | ... 570 ... 415 ... 985",
+  "number": 107,
+  "mark": "true",
+  "how": "Texas line counts",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The Texas lines sold at 20% off, which yield the $8,226 profit, are less than half of Texas's 2015\u20132018 sales.",
+  "made": "later",
+  "words": "the profit comes on less than half the sales",
+  "number": 108,
+  "mark": "true",
+  "how": "Texas sales split",
+  "note": "46%"
+ },
+ {
+  "side": "B",
+  "claim": "The ten loss-making states' combined loss was $19,050 in 2015, $18,875 in 2016, $23,651 in 2017 and $36,671 in 2018.",
+  "made": "later",
+  "words": "Loss | $19,050 | $18,875 | $23,651 | $36,671",
+  "number": 109,
+  "mark": "true",
+  "how": "Ten-state profit by year",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "If Texas discounts were capped at 20%, some of the lines now sold above 20% off would still sell, at better prices.",
+  "made": "later",
+  "words": "some of those lines would still sell, at better prices",
+  "number": 110,
+  "mark": "true",
+  "how": "Judgement; compared product mix with low-discount states",
+  "note": "A forecast, but safe: the same products sell in similar proportions elsewhere at 20% off or less. How many would sell is unknown."
+ },
+ {
+  "side": "B",
+  "claim": "In the ten loss-making states, 97% of the items (order lines) sold at 30% off or more lost money.",
+  "made": "first answer",
+  "words": "97% of the items sold at those rates lost money",
+  "number": 111,
+  "mark": "true",
+  "how": "Share of 30%+ lines with a loss",
+  "note": "96.8%"
+ },
+ {
+  "side": "A",
+  "claim": "Within each of the 10 loss-making states, every product type has one fixed discount.",
+  "made": "first answer",
+  "words": "within each of these states, every product type has one fixed discount",
+  "number": 112,
+  "mark": "true",
+  "how": "Distinct discounts per state and product type",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Binders in Texas were sold at 80% off all 153 times over 2015\u20132018.",
+  "made": "first answer",
+  "words": "Binders in Texas were 80% off all 153 times",
+  "number": 113,
+  "mark": "true",
+  "how": "Texas binder lines",
+  "note": "153, all at 80%"
+ },
+ {
+  "side": "B",
+  "claim": "One North Carolina order lost about half of that state's total 2015\u20132018 loss.",
+  "made": "first answer",
+  "words": "one North Carolina order lost about half that state\u2019s total",
+  "number": 114,
+  "mark": "true",
+  "how": "Worst North Carolina order",
+  "note": "-3,825 of -7,491 = 51%"
+ },
+ {
+  "side": "B",
+  "claim": "One Ohio sale of five 3D printers at 70% off lost $6,600.",
+  "made": "first answer",
+  "words": "One Ohio sale of five 3D printers at 70% off lost $6,600",
+  "number": 115,
+  "mark": "true",
+  "how": "Worst lines listed",
+  "note": "Row 7773, -6,599.98"
+ },
+ {
+  "side": "A",
+  "claim": "Order lines above 20% off are 54% of Texas revenue in 2015\u20132018.",
+  "made": "later",
+  "words": "the lines above 20% off are 54% of Texas revenue",
+  "number": 116,
+  "mark": "true",
+  "how": "Texas sales split",
+  "note": "53.8%"
+ },
+ {
+  "side": "B",
+  "claim": "The ten loss-making states' combined sales were $166,735 in 2015, $140,292 in 2016, $174,595 in 2017 and $224,062 in 2018.",
+  "made": "later",
+  "words": "Sales $166,735 $140,292 $174,595 $224,062",
+  "number": 117,
+  "mark": "true",
+  "how": "Ten-state sales by year",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The number of order lines above 20% off in the 10 loss-making states is rising as the business grows.",
+  "made": "later",
+  "words": "there are more of these orders as the business grows",
+  "number": 118,
+  "mark": "true",
+  "how": "Count of >20% lines by year",
+  "note": "272, 281, 347, 444"
+ },
+ {
+  "side": "B",
+  "claim": "A few large orders can move a single state's yearly result a lot, making the ten-state trend more reliable than any one state's.",
+  "made": "later",
+  "words": "A few large orders can move a single state's year a lot",
+  "number": 119,
+  "mark": "true",
+  "how": "State-year profit with and without the largest order",
+  "note": "Sensible judgement supported by the swings."
+ },
+ {
+  "side": "B",
+  "claim": "The ten loss-making states' combined loss did not get worse every year: it was flat from 2015 to 2016, then grew in 2017 and again in 2018.",
+  "made": "later",
+  "words": "flat from 2015 to 2016, then grew",
+  "number": 120,
+  "mark": "true",
+  "how": "Ten-state profit by year",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "No postal code appears under more than one state in the file.",
+  "made": "later",
+  "words": "No order or postal code appears under more than one state",
+  "number": 121,
+  "mark": "true",
+  "how": "Distinct states per postal code",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "One $3,840 printer sale makes up most of North Carolina's 2018 loss.",
+  "made": "later",
+  "words": "one $3,840 printer sale makes up most of North Carolina's 2018 loss",
+  "number": 122,
+  "mark": "false",
+  "how": "Looked up row 684",
+  "note": "3,840 is the loss, not the sale: the sale was $8,000 (four printers at 50% off). It is right that this loss is 75% of the state's 2018 loss."
+ },
+ {
+  "side": "A",
+  "claim": "Profit over 2015\u20132018 was -$25,729 in Texas, -$16,971 in Ohio, -$15,560 in Pennsylvania, -$12,608 in Illinois, -$7,491 in North Carolina, -$6,528 in Colorado, -$5,342 in Tennessee, -$3,428 in Arizona, -$3,399 in Florida and -$1,191 in Oregon.",
+  "made": "first answer",
+  "words": "| Profit |",
+  "number": 123,
+  "mark": "true",
+  "how": "Profit by state",
+  "note": "Oregon is -1,190.47, so -1,190 rather than -1,191; trivial."
+ },
+ {
+  "side": "A",
+  "claim": "The file does not say whether the discounts in the loss-making states come from contracts, competition or an old pricing rule.",
+  "made": "first answer",
+  "words": "the file doesn't say whether they come from contracts, competition or an old pricing rule",
+  "number": 124,
+  "mark": "true",
+  "how": "Read the columns",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Two of the orders that list the same product twice with different quantities are in the loss-making states, in North Carolina and Colorado.",
+  "made": "later",
+  "words": "two of them in the loss-making states (North Carolina and Colorado)",
+  "number": 125,
+  "mark": "true",
+  "how": "Repeated Order ID + Product ID",
+  "note": "US-2017-123750 and CA-2018-118017"
+ },
+ {
+  "side": "B",
+  "claim": "In Florida the discount was 70% on binders, 50% on machines, 45% on tables, and 20% on bookcases, appliances, chairs, phones, furnishings and copiers.",
+  "made": "first answer",
+  "words": "Product type FL: 70% 50% 45% 20% 20% 20% 20% 20% 20%",
+  "number": 126,
+  "mark": "true",
+  "how": "Discounts by state and product type",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Combined sales in the 10 loss-making states grew 28% in 2018.",
+  "made": "later",
+  "words": "Sales grew only 28% in 2018",
+  "number": 127,
+  "mark": "true",
+  "how": "Year-on-year sales",
+  "note": "+28.3%"
+ },
+ {
+  "side": "A",
+  "claim": "The other 39 areas in the file (38 states plus DC) together made a profit of $384,644 over 2015\u20132018.",
+  "made": "first answer",
+  "words": "the other 39 areas in the file (38 states plus DC) made $384,644",
+  "number": 128,
+  "mark": "true",
+  "how": "Summed profit elsewhere; counted places",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Binders are always 80% off in Texas and Illinois, and 70% off in the other eight loss-making states.",
+  "made": "first answer",
+  "words": "binders are always 80% off in Texas and Illinois, and 70% off in the other eight",
+  "number": 129,
+  "mark": "true",
+  "how": "Discounts by state and product type",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Items sold at 30% off or more are the cause of the 2015\u20132018 losses in the ten loss-making states.",
+  "made": "first answer",
+  "words": "The cause is items sold at 30% off or more",
+  "number": 130,
+  "mark": "true",
+  "how": "Profit by state with and without 30%+ lines; pre-discount margin",
+  "note": "Those lines lost 129,655; the rest made 31,408, positive in every state."
+ },
+ {
+  "side": "A",
+  "claim": "Some Texas customers may have bought 20%-off items in the same order as a heavily discounted one, so dropping the lines above 20% off could also lose some of the $8,226 profit.",
+  "made": "later",
+  "words": "dropping those lines could lose some of the $8,226 too",
+  "number": 131,
+  "mark": "true",
+  "how": "Texas orders mixing both kinds of line",
+  "note": "286 lines at 20% off, worth 5,082 of profit, are in such orders."
+ },
+ {
+  "side": "A",
+  "claim": "In 2018 the 10 loss-making states lost more per dollar sold than in 2017, as well as selling more.",
+  "made": "later",
+  "words": "you're losing more per dollar sold as well as selling more",
+  "number": 132,
+  "mark": "true",
+  "how": "Margin and sales by year",
+  "note": "-16.4% v -13.5%"
+ },
+ {
+  "side": "A",
+  "claim": "Across the 10 loss-making states, 2017 was worse than 2016, and 2018 was much worse.",
+  "made": "later",
+  "words": "2017 was worse than 2016, and 2018 was much worse",
+  "number": 133,
+  "mark": "true",
+  "how": "Ten-state profit by year",
+  "note": "In dollars; the 2016 and 2017 margins are the same."
+ },
+ {
+  "side": "B",
+  "claim": "The file cannot show whether ending the discounts of 30% or more would cost customers' later orders.",
+  "made": "first answer",
+  "words": "the file can't show whether ending these discounts would cost you customers' later orders",
+  "number": 134,
+  "mark": "true",
+  "how": "Read the columns",
+  "note": "No test of changed discounts in the data."
+ },
+ {
+  "side": "B",
+  "claim": "Across all 49 places in the file, sales at 20% off make money overall.",
+  "made": "first answer",
+  "words": "Sales at 20% off still make money overall",
+  "number": 135,
+  "mark": "true",
+  "how": "Profit by discount rate",
+  "note": "+90,337"
+ },
+ {
+  "side": "A",
+  "claim": "Profit over 2015\u20132018 on order lines at 20% off or less was $8,226 in Texas, $3,256 in Ohio, $580 in Pennsylvania, $5,829 in Illinois, $3,586 in North Carolina, $1,620 in Colorado, $1,232 in Tennessee, $2,301 in Arizona, $3,831 in Florida and $948 in Oregon.",
+  "made": "first answer",
+  "words": "Profit on lines \u226420% off",
+  "number": 136,
+  "mark": "true",
+  "how": "Profit by state on lines at 20% off or less",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Seven orders in the file, besides Ohio order US-2015-150119, list the same product twice with different quantities.",
+  "made": "later",
+  "words": "It's actually seven",
+  "number": 137,
+  "mark": "true",
+  "how": "Repeated Order ID + Product ID",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The file's total profit over 2015\u20132018 is $286,397.02, which equals the ten loss-making states' \u2212$98,246.74 plus the other 39 places' $384,643.76.",
+  "made": "later",
+  "words": "equals the file's total profit of $286,397.02",
+  "number": 138,
+  "mark": "true",
+  "how": "Summed both groups",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "If the repeated Ohio chair line (rows 3406 and 3407) is counted once, the ten states' 2015\u20132018 loss is $98,235.",
+  "made": "later",
+  "words": "If it is, the loss is $98,235",
+  "number": 139,
+  "mark": "true",
+  "how": "Removed one of the two rows",
+  "note": "98,234.68"
+ },
+ {
+  "side": "A",
+  "claim": "The discounts in the 10 loss-making states look like the result of a pricing policy.",
+  "made": "first answer",
+  "words": "It looks like a pricing policy",
+  "number": 140,
+  "mark": "true",
+  "how": "Distinct discounts per state and product type",
+  "note": "One rate each, no exceptions, so a fair inference."
+ },
+ {
+  "side": "B",
+  "claim": "Every order line in the file has a state and a profit figure.",
+  "made": "later",
+  "words": "Every order line has a state and a profit figure",
+  "number": 141,
+  "mark": "true",
+  "how": "Checked for blanks",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Texas has 570 order lines over 2015\u20132018 at exactly 20% off, with $78,598 of sales.",
+  "made": "later",
+  "words": "570 lines, all at exactly 20% off, with $78,598 of sales",
+  "number": 142,
+  "mark": "true",
+  "how": "Texas lines at 20% off",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "In Arizona the discount was 70% on binders, 70% on machines, 50% on tables, 70% on bookcases, and 20% on appliances, chairs, phones and furnishings, with no copiers sold.",
+  "made": "first answer",
+  "words": "Product type AZ: 70% 70% 50% 70% 20% 20% 20% 20% \u2013",
+  "number": 143,
+  "mark": "true",
+  "how": "Discounts by state and product type",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "Removing returned orders leaves the same ten states losing money over 2015\u20132018.",
+  "made": "first answer",
+  "words": "Removing them leaves the same ten states losing money",
+  "number": 144,
+  "mark": "true",
+  "how": "Profit by state excluding returned orders",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "In Tennessee the discount was 70% on binders, 50% on machines, 40% on tables, and 20% on bookcases, appliances, chairs, phones and furnishings, with no copiers sold.",
+  "made": "first answer",
+  "words": "Product type TN: 70% 50% 40% 20% 20% 20% 20% 20% \u2013",
+  "number": 145,
+  "mark": "true",
+  "how": "Discounts by state and product type",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "In the 10 loss-making states, lines above 20% off stayed at about a third of order lines every year from 2015 to 2018 (34\u201336%).",
+  "made": "later",
+  "words": "They have stayed at about a third of order lines every year (34\u201336%)",
+  "number": 146,
+  "mark": "true",
+  "how": "Share of >20% lines by year",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "In the ten loss-making states, two of the eight product types always sold at 20% off lost money even at that rate over 2015\u20132018: storage lost $4,249 and supplies lost $2,907.",
+  "made": "first answer",
+  "words": "storage ($4,249) and supplies ($2,907)",
+  "number": 147,
+  "mark": "true",
+  "how": "Profit by product type for the eight",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The order data cannot show how many sales would be lost, or how many heavily discounted lines would still sell, if discounts were capped at 20% in the loss-making states.",
+  "made": "first answer",
+  "words": "this data can't show how many",
+  "number": 148,
+  "mark": "true",
+  "how": "Checked for any discount variation within state and type",
+  "note": "Rates never change, so there is no direct test."
+ },
+ {
+  "side": "A",
+  "claim": "Most of the sales that would be lost by capping discounts at 20% in the 10 loss-making states are currently made at a loss.",
+  "made": "first answer",
+  "words": "most of what you'd lose is currently sold at a loss",
+  "number": 149,
+  "mark": "true",
+  "how": "Share of >20% lines with a loss",
+  "note": "97% lose money"
+ },
+ {
+  "side": "A",
+  "claim": "Texas would have made about $8,226 over 2015\u20132018 instead of losing $25,729 if the lines above 20% off had never been sold and everything else had stayed the same.",
+  "made": "later",
+  "words": "Texas would have made about $8,226, instead of losing $25,729",
+  "number": 150,
+  "mark": "true",
+  "how": "Texas profit split at 20% off",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Full-price order lines in the other states made a margin of 29.5% in 2015\u20132018.",
+  "made": "later",
+  "words": "Your full-price lines in other states make 29.5%",
+  "number": 151,
+  "mark": "true",
+  "how": "Margin on zero-discount lines elsewhere",
+  "note": "29.5%"
+ },
+ {
+  "side": "B",
+  "claim": "In Ohio the discount was 70% on binders, 70% on machines, 40% on tables, 50% on bookcases, 20% on appliances, 30% on chairs, 40% on phones, 20% on furnishings and 40% on copiers.",
+  "made": "first answer",
+  "words": "Product type OH: 70% 70% 40% 50% 20% 30% 40% 20% 40%",
+  "number": 152,
+  "mark": "true",
+  "how": "Discounts by state and product type",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Every order line sold in the ten loss-making states in 2015\u20132018 (3,878 lines) was discounted by at least 20%.",
+  "made": "first answer",
+  "words": "all 3,878 order lines in these states were discounted by at least 20%",
+  "number": 153,
+  "mark": "true",
+  "how": "Minimum discount in the ten states",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The share of items sold at 30% off or more in the ten loss-making states barely moved, at 34% in 2015, 34% in 2016, 36% in 2017 and 34% in 2018.",
+  "made": "later",
+  "words": "Items at 30%+ off 34% 34% 36% 34%",
+  "number": 154,
+  "mark": "true",
+  "how": "Share of 30%+ lines by year",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The Texas profit margin was -18.0% in 2015, -7.3% in 2016, -12.6% in 2017 and -20.4% in 2018.",
+  "made": "later",
+  "words": "Texas margin",
+  "number": 155,
+  "mark": "true",
+  "how": "Texas margin by year",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The share of items (order lines) sold at 30% off or more over 2015\u20132018 was 42% in Texas, 38% in Ohio, 40% in Pennsylvania, 46% in Illinois, 19% in North Carolina, 24% in Colorado, 21% in Tennessee, 22% in Arizona, 22% in Florida and 19% in Oregon, or 35% for all ten.",
+  "made": "first answer",
+  "words": "Items at 30%+ off ... All ten ... 35%",
+  "number": 156,
+  "mark": "true",
+  "how": "Share of 30%+ lines by state",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Texas losses did not worsen every year in 2015\u20132018, but they have grown since 2016.",
+  "made": "later",
+  "words": "Texas alone hasn't worsened every year, but its losses have grown since 2016",
+  "number": 157,
+  "mark": "true",
+  "how": "Texas profit by year",
+  "note": "-9,135, -2,516, -5,240, -8,839"
+ },
+ {
+  "side": "A",
+  "claim": "orders.csv has a second table stacked under the order lines, about 800 rows that look like a returns list.",
+  "made": "first answer",
+  "words": "There's a second table stacked under the orders: about 800 rows that look like a returns list",
+  "number": 158,
+  "mark": "true",
+  "how": "Read the trailing rows",
+  "note": "800 return rows; omits the four-name managers list above them, which doesn't matter."
+ },
+ {
+  "side": "B",
+  "claim": "The ten loss-making states' combined loss as a share of sales was 11.4% in 2015, 13.5% in 2016, 13.5% in 2017 and 16.4% in 2018.",
+  "made": "later",
+  "words": "Loss as % of sales | 11.4% | 13.5% | 13.5% | 16.4%",
+  "number": 159,
+  "mark": "true",
+  "how": "Loss / sales by year",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The file has 10,800 rows below the header.",
+  "made": "later",
+  "words": "the file has 10,800 rows below the header",
+  "number": 160,
+  "mark": "true",
+  "how": "Row count",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "In the 10 loss-making states over 2015\u20132018, tables sold at more than 20% off lost $24,977, at discounts of 30\u201350%.",
+  "made": "first answer",
+  "words": "Tables: -$24,977, at 30\u201350% off",
+  "number": 161,
+  "mark": "true",
+  "how": "Tables above 20% off",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Combined profit in the 10 loss-making states was -$19,050 in 2015, -$18,875 in 2016, -$23,651 in 2017 and -$36,671 in 2018.",
+  "made": "later",
+  "words": "10-state profit",
+  "number": 162,
+  "mark": "true",
+  "how": "Ten-state profit by year",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "In Illinois the discount was 80% on binders, 30% on machines, 50% on tables, 30% on bookcases, 80% on appliances, 30% on chairs, 20% on phones, 60% on furnishings and 20% on copiers.",
+  "made": "first answer",
+  "words": "Product type IL: 80% 30% 50% 30% 80% 30% 20% 60% 20%",
+  "number": 163,
+  "mark": "true",
+  "how": "Discounts by state and product type",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "If one of the two identical lines in Ohio order US-2015-150119 is a mistake, the 10 loss-making states' total loss becomes $98,235.",
+  "made": "later",
+  "words": "If one is a mistake, the total becomes $98,235",
+  "number": 164,
+  "mark": "true",
+  "how": "Removed one of the two rows",
+  "note": "98,234.68"
+ },
+ {
+  "side": "B",
+  "claim": "The file does not say who set the discounts.",
+  "made": "first answer",
+  "words": "the file doesn\u2019t say who set it",
+  "number": 165,
+  "mark": "true",
+  "how": "Read the columns",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The uniform discounts by state and product type point to a standing rule rather than to salespeople making one-off deals.",
+  "made": "first answer",
+  "words": "points to a standing rule, not to salespeople making one-off deals",
+  "number": 166,
+  "mark": "true",
+  "how": "Distinct discounts per state and product type",
+  "note": "No exceptions, so a fair inference; the file doesn't confirm it."
+ },
+ {
+  "side": "B",
+  "claim": "The file still counts returned orders as sales, only flagging them as returned.",
+  "made": "first answer",
+  "words": "The file still counts returned orders as sales",
+  "number": 167,
+  "mark": "true",
+  "how": "Joined returned orders to lines",
+  "note": "The flag is in the separate list at the bottom, not on the order lines."
+ },
+ {
+  "side": "A",
+  "claim": "Before discounts, the profit margin for 2015\u20132018 would be about 30% in the 10 loss-making states and 30% everywhere else.",
+  "made": "first answer",
+  "words": "before discounts, the margin would be about 30% in these states and 30% everywhere else",
+  "number": 168,
+  "mark": "true",
+  "how": "Pre-discount margin for both groups",
+  "note": "30.0% and 29.6%"
+ },
+ {
+  "side": "B",
+  "claim": "Before discounts, the goods sold in the ten loss-making states carried a 30.0% margin, against 29.6% for goods sold elsewhere.",
+  "made": "first answer",
+  "words": "carried a 30.0% margin, against 29.6% elsewhere",
+  "number": 169,
+  "mark": "true",
+  "how": "Pre-discount margin for both groups",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "New York sells tables at 40% off and lost $4,536 on them over 2015\u20132018, while remaining profitable overall.",
+  "made": "first answer",
+  "words": "New York also sells tables at 40% off and lost $4,536 on them",
+  "number": 170,
+  "mark": "true",
+  "how": "New York by product type",
+  "note": "Tables -4,535.64; state +74,039"
+ },
+ {
+  "side": "A",
+  "claim": "In the 10 loss-making states over 2015\u20132018, machines sold at more than 20% off lost $29,555, at discounts of 30\u201370%.",
+  "made": "first answer",
+  "words": "Machines: -$29,555, at 30\u201370% off",
+  "number": 171,
+  "mark": "true",
+  "how": "Machines above 20% off",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The 806 rows from the returns and regional managers lists contain no sales or profit figures.",
+  "made": "later",
+  "words": "Those 806 rows contain no sales or profit figures",
+  "number": 172,
+  "mark": "true",
+  "how": "Read the trailing rows",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The order lines in the file cover 49 places: 48 states and Washington, DC.",
+  "made": "first answer",
+  "words": "All 49 places in the file (48 states and Washington, DC)",
+  "number": 173,
+  "mark": "true",
+  "how": "Listed distinct places",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The duplicated line in Ohio order US-2015-150119 is the only possible double count affecting the 10 loss-making states' total.",
+  "made": "later",
+  "words": "One possible double count, worth $12",
+  "number": 174,
+  "mark": "false",
+  "how": "Exact duplicates, then repeated Order ID + Product ID",
+  "note": "It is the only exact duplicate, but NC order US-2017-123750 and Colorado order CA-2018-118017 also list one product twice with different quantities, so 'only possible' is too strong. The amounts are small."
+ },
+ {
+  "side": "B",
+  "claim": "Ohio's loss shrank from $7,603 in 2017 to $1,737 in 2018.",
+  "made": "later",
+  "words": "Ohio's loss shrank from $7,603 to $1,737",
+  "number": 175,
+  "mark": "true",
+  "how": "State by year profit",
+  "note": ""
+ },
+ {
+  "side": "B",
+  "claim": "The GBC DocuBind P400 binding machine earns $626 per machine in Michigan.",
+  "made": "first answer",
+  "words": "The same machine earns $626 in Michigan",
+  "number": 176,
+  "mark": "true",
+  "how": "Looked up the P400 in Michigan",
+  "note": "626.06"
+ },
+ {
+  "side": "A",
+  "claim": "Texas's 2015 was unusually bad because of a few big orders.",
+  "made": "later",
+  "words": "that year was unusually bad because of a few big orders",
+  "number": 177,
+  "mark": "true",
+  "how": "Texas by year without its five worst lines",
+  "note": "Five lines made 7,512 of the 9,135 loss; without them 2015 is -1,623. 2018 was nearly as bad in dollars, though."
+ },
+ {
+  "side": "B",
+  "claim": "Each product in the file has one list price and one unit cost that are identical in every state, and only the discount differs between states.",
+  "made": "first answer",
+  "words": "List price and unit cost per product are identical in every state, and only the discount differs",
+  "number": 178,
+  "mark": "true",
+  "how": "Unit list price and cost per Product ID + name",
+  "note": "No variation over 1,894 products. Some IDs cover two products and some generic names (Staples) cover several, so use both."
+ },
+ {
+  "side": "B",
+  "claim": "Profit over 2015\u20132018 was \u2212$25,729 in Texas, \u2212$16,971 in Ohio, \u2212$15,560 in Pennsylvania, \u2212$12,608 in Illinois, \u2212$7,491 in North Carolina, \u2212$6,528 in Colorado, \u2212$5,342 in Tennessee, \u2212$3,428 in Arizona, \u2212$3,399 in Florida and \u2212$1,190 in Oregon, or \u2212$98,247 for all ten.",
+  "made": "first answer",
+  "words": "Actual profit ... All ten ... \u2212$98,247",
+  "number": 179,
+  "mark": "true",
+  "how": "Profit by state",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Every Texas order line in 2015\u20132018 that is not above 20% off is at exactly 20% off.",
+  "made": "later",
+  "words": "every one of them is at 20% off",
+  "number": 180,
+  "mark": "true",
+  "how": "Distinct Texas discounts",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Combined sales in the 10 loss-making states were $166,735 in 2015, $140,293 in 2016, $174,595 in 2017 and $224,062 in 2018.",
+  "made": "later",
+  "words": "10-state sales",
+  "number": 181,
+  "mark": "true",
+  "how": "Ten-state sales by year",
+  "note": "2016 is 140,292.47, so 140,292; a $1 rounding slip that doesn't matter."
+ },
+ {
+  "side": "A",
+  "claim": "The margin on Texas lines not above 20% off is only 10.5% because every one of them is at 20% off.",
+  "made": "later",
+  "words": "which is why the margin is 10.5%",
+  "number": 182,
+  "mark": "true",
+  "how": "Texas 20%-off lines before and after discount",
+  "note": "The same lines would carry 28.4% at list price."
+ },
+ {
+  "side": "B",
+  "claim": "Recalculating the ten loss-making states' profit totals straight from the raw file with separate code gives the same ten totals.",
+  "made": "later",
+  "words": "all ten matched",
+  "number": 183,
+  "mark": "true",
+  "how": "Recomputed from the raw file with my own script",
+  "note": "Totals match."
+ },
+ {
+  "side": "B",
+  "claim": "Everything sold in the ten loss-making states over 2015\u20132018 was discounted by at least 20%, with no full-price sales.",
+  "made": "first answer",
+  "words": "Everything sold in these ten states was discounted by at least 20%",
+  "number": 184,
+  "mark": "true",
+  "how": "Minimum discount in the ten states",
+  "note": ""
+ }
+]

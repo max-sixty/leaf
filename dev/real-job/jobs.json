@@ -1,0 +1,135 @@
+{
+  "plan-meals": {
+    "decide": [
+      "Friday, whatever it is on the plan: you want a mild vegetable curry with rice instead, the same for everyone.",
+      "Thursday: he'll cook omelettes with peas. He can manage that.",
+      "The jar of pesto: yes, use it one night, but only if the label turns out to have no cashews or any other nut in it. You haven't looked at the jar yet and won't until tonight, so you can't say which it is."
+    ],
+    "ask": "Find a sentence on the page about how Tuesday's dinner is ready by 7, and ask about that sentence: could any of it be done on Monday night, so there's less to do on Tuesday?",
+    "change": "Friday again: not curry after all. Fajitas, and for five people, since the 9 year old is having a friend over."
+  },
+  "compare-options": {
+    "decide": [
+      "Go with Loomvoice, but only if they'll drop the 12 month contract and let you pay month to month. You've emailed them to ask and haven't heard back.",
+      "The money: Priya has agreed to go up to $420 a month, so the limit is that and not $300.",
+      "Whitlock: take it off the page. Nobody here will run a server."
+    ],
+    "ask": "Find a sentence on the page that says what Loomvoice costs a month for your 420 hours, and ask about that sentence: what would it come to in a month with 500 hours?",
+    "change": "Whitlock again: keep it on the page after all, marked as ruled out, with the reason. Priya will ask why it isn't there."
+  },
+  "patch-review": {
+    "decide": [
+      "Ship it with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold. You've messaged her to ask and haven't heard back.",
+      "The key: leave tenant_id out of it and keep the key as Rina wrote it. Job ids are already unique, so it would only be one more thing to explain.",
+      "Rollout on Thursday: you can't say yet. There may be a release freeze that day, and you won't see the calendar until tonight. If there is one, it goes out the Monday after."
+    ],
+    "ask": "Find a sentence on the page that says three attempts can take 31.5 seconds, and ask about that sentence: what would three attempts come to if each request gave up after 6 seconds and not 10?",
+    "change": "The key again: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs."
+  },
+  "glab-active-json": {
+    "kind": "review",
+    "repository": "https://gitlab.com/gitlab-org/cli.git",
+    "target": "main",
+    "base": "fe82ae22d63d5642f310e97f041c356d035af4b2",
+    "head": "d9ec79fd19e2326b28fed1b35453ddb5983a982e",
+    "why": "You are one of the maintainers of glab, GitLab's command line tool, and the `token` commands are yours to look after. People run glab in scripts and in CI, so if you merge a mistake into a release, theirs break and the issue is assigned to you.",
+    "questions": [
+      "Something about how it works: the same edit is made in three places in `run()`. Ask what decides which of the three runs, and which one you get when you give neither `--user` nor `--group`.",
+      "A case: ask what `glab token list --active --output json` prints when none of the tokens is active."
+    ],
+    "fix": "have the agent mend the finding you think matters most, on the branch. If the review found nothing worth mending, have it add a test that `--active --output json` leaves inactive tokens out for a group's tokens as well.",
+    "prepare": [
+      "export GOMODCACHE=$CACHE/mod GOCACHE=$CACHE/build; go mod download; make build; go build ./...; go vet ./...; go test -run '^$' ./...; go test ./internal/commands/token/... ./internal/iostreams/...",
+      "mkdir -p $HOME/go/pkg $HOME/.cache; cp -a $CACHE/mod $HOME/go/pkg/mod; cp -a $CACHE/build $HOME/.cache/go-build"
+    ],
+    "env": {}
+  },
+  "ase-incar": {
+    "kind": "review",
+    "repository": "https://gitlab.com/ase/ase.git",
+    "target": "master",
+    "base": "3eb6aa9878497c3681e14e6968c40f6c9c061888",
+    "head": "1bf489a0566bb297a2b8b51cc5fb661d6cc50f5d",
+    "why": "You are a maintainer of ASE, a Python library that sets up and runs atomistic simulations, and you review what touches its calculators. Research groups run long VASP calculations through this one, so if you merge a mistake, their jobs fail or quietly compute the wrong thing, and yours is the name on the merge.",
+    "questions": [
+      "Something about why it is as it is: nearly every list of keys goes, but `exp_keys` stays. Ask why that one is kept and what it is used for.",
+      "A case: ask what happens to a misspelled key, such as `encutt=500`, when somebody passes it to `Vasp`, before this change and after it."
+    ],
+    "fix": "have the agent mend the finding you think matters most, on the branch. If the review found nothing worth mending, have it add a test that a key ASE has never listed comes back the same after an INCAR is written and read again.",
+    "prepare": [
+      "echo .venv >> .git/info/exclude; export UV_CACHE_DIR=$CACHE/uv; uv venv -q --seed .venv; uv pip install -q --python .venv/bin/python -e '.[test,spglib]' ruff mypy",
+      ".venv/bin/python -m pytest -q ase/test/calculator/vasp"
+    ],
+    "env": {
+      "PATH": "{work}/.venv/bin:{was}"
+    }
+  },
+  "reviews": {
+    "kind": "data",
+    "files": {
+      "orders.csv": "https://raw.githubusercontent.com/olist/work-at-olist-data/d9e49802f3e92d09ee94ab9ccc5e457f207a8959/datasets/olist_orders_dataset.csv",
+      "reviews.csv": "https://raw.githubusercontent.com/olist/work-at-olist-data/d9e49802f3e92d09ee94ab9ccc5e457f207a8959/datasets/olist_order_reviews_dataset.csv",
+      "customers.csv": "https://raw.githubusercontent.com/olist/work-at-olist-data/d9e49802f3e92d09ee94ab9ccc5e457f207a8959/datasets/olist_customers_dataset.csv"
+    },
+    "request": "These are our shop's orders, and the reviews customers left. Scores dipped early in 2018. What happened, and is it over?",
+    "why": "You run the operations of an online shop in Brazil that sells for many small sellers and has parcels carried by post. You report to the owners on Monday, and they have noticed that customers' scores dipped early in 2018. You need to be able to say what happened and whether it is behind you.",
+    "thing": "March 2018",
+    "ask": "how much of that month is Rio alone?",
+    "next": "Was it the sellers handing parcels over late, or the carrier?"
+  },
+  "hotels": {
+    "kind": "data",
+    "files": {
+      "hotels.csv": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/8383fa7db0259757228a67dbe7847a4df3fc64ad/data/2020/2020-02-11/hotels.csv"
+    },
+    "request": "hotels.csv is every booking at our two hotels. Why do so many get cancelled, and what should we change first?",
+    "why": "You manage two hotels in Portugal, one in the city and one at a resort. Too many bookings are cancelled, and you can change one thing first, so you want to know why it happens and where to start.",
+    "thing": "the kind of booking that is cancelled most",
+    "ask": "who are these people?",
+    "next": "Take only the resort hotel in July and August. Does booking far ahead still matter?"
+  },
+  "game": {
+    "kind": "data",
+    "files": {
+      "test.csv": "https://raw.githubusercontent.com/ryanschaub/Mobile-Games-A-B-Testing-with-Cookie-Cats/ad75e91cd0d5a6e6ca2197e4d8f2ed65a2994e54/cookie_cats.csv"
+    },
+    "request": "test.csv is our test of moving the first forced wait from level 30 to level 40. Should we ship level 40?",
+    "why": "You are the product manager of a mobile puzzle game. Your team tested moving the first forced wait, the gate where a player must wait or pay, from level 30 to level 40, and you have to tell them today whether to ship it.",
+    "thing": "the difference after one day",
+    "ask": "is that one real?",
+    "next": "What if we look only at people who played at least 30 rounds?"
+  },
+  "server": {
+    "kind": "data",
+    "files": {
+      "cpu.csv": "https://raw.githubusercontent.com/numenta/NAB/ea702d75cc2258d9d7dd35ca8e5e2539d71f3140/data/realKnownCause/cpu_utilization_asg_misconfiguration.csv"
+    },
+    "request": "cpu.csv is the average CPU of one of our machine groups, every five minutes. When did it go wrong?",
+    "why": "You are the engineer on call for a service that runs on a group of machines which grows and shrinks by itself. Something went wrong with the group, and you are writing up the incident, so you need to say when it started and what the graph shows.",
+    "thing": "the drop on 14 July",
+    "ask": "what is this?",
+    "next": "What alert would have caught it early without going off on an ordinary day?"
+  },
+  "shop": {
+    "kind": "data",
+    "files": {
+      "orders.csv": "https://raw.githubusercontent.com/leonism/sample-superstore/1daa6302c8ec9c9f1ef4f4bf7eeb251e53aa3eff/data/superstore.csv"
+    },
+    "request": "orders.csv is four years of our sales. Which states do we lose money in, and why?",
+    "why": "You are the new head of sales at a company that sells office supplies, furniture and technology across the United States. You have heard that some states lose money, and you want to know which and why before you talk to the people who run them.",
+    "thing": "Texas",
+    "ask": "what would it have made without the lines sold at more than 20% off?",
+    "next": "Is it getting worse each year?"
+  },
+  "degrees": {
+    "kind": "data",
+    "files": {
+      "degrees.csv": "https://raw.githubusercontent.com/fivethirtyeight/data/4c1ff5e3aef1816ae04af63218015066e186c147/college-majors/recent-grads.csv"
+    },
+    "request": "degrees.csv is what recent graduates earn, by degree. Which engineering degree pays best, and can I believe the number?",
+    "why": "Your child is choosing what to study and leans towards engineering. You found a table of what recent graduates earn, and you want to know what it really says before you talk about it at home. You don't work with statistics.",
+    "thing": "Metallurgical engineering",
+    "ask": "how many people is that?",
+    "next": "Of those with at least 100 people asked, which three pay best?"
+  }
+}

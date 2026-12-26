@@ -1,0 +1,26 @@
+:root{color-scheme:light dark;
+--lf-paper:light-dark(#f7f8fb,#14171f);--lf-ink:light-dark(#1b2130,#e6e9f1);--lf-accent:light-dark(#2f5fc4,#86aaf5);
+--soft:light-dark(#566076,#a3acc0);--rule:light-dark(#d5dae5,#343b4b)}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:46rem;margin:0 auto;padding:1.1rem 1.25rem 6rem}
+h1{font-size:1.55rem;line-height:1.2;margin:0 0 .5rem;}
+h2{font-size:1.2rem;line-height:1.3;margin:1.75rem 0 .4rem}
+p{margin:0 0 .8rem}
+figure{margin:.5rem 0 .75rem}
+figcaption,caption{color:var(--soft);font-size:.875rem;text-align:left}
+caption{padding-bottom:.4rem}
+.plot{display:block;width:100%;max-width:30rem;height:auto;font-family:inherit}
+.plot text{fill:var(--soft);font-size:12.5px}
+.plot .name{fill:var(--lf-ink);font-weight:600;font-size:14px}
+.plot .grid{stroke:var(--rule)}
+.plot .zero{stroke:var(--soft);stroke-width:1.5}
+.plot .ci{stroke:var(--lf-accent);stroke-width:2;stroke-linecap:round}
+.plot .pt{fill:var(--lf-accent);stroke:var(--lf-paper);stroke-width:2}
+table{border-collapse:collapse;font-size:.9375rem;font-variant-numeric:tabular-nums}
+th,td{padding:.45rem .8rem .45rem 0;border-bottom:1px solid var(--rule);text-align:right;vertical-align:top}
+th:first-child{text-align:left}
+thead th{color:var(--soft);font-weight:500}
+tbody th{font-weight:500}
+#gate-q h2{margin-top:.75rem}
+p a{color:var(--lf-accent)}
+.plot g text{paint-order:stroke;stroke:var(--lf-paper);stroke-width:5px}

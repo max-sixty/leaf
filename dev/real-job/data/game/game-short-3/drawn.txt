@@ -1,0 +1,6 @@
+   2.7 ● Skill(leaf:leaf)
+  17.3 ● The 7-day retention drop looks clear, but the group sizes are slightly off. I'll quantify how much that could matter while I set up the page.
+  25.8 ● Skill(dataviz)
+  43.9 ● Running 1 shell command…
+  64.5 ● Readable, but the choices fall below the fold. I'll tighten the top, then serve it.
+  76.7 ● No, don't ship level 40: day 7 retention fell from 19.0% to 18.2%, and nothing else in the file improved to make up for it. The evidence is on this page, where you can pick keep, retest or move: http://127.0.0.1:35697/…/?t=…

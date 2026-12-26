@@ -1,0 +1,45 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798279593.6775115, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798279596.3354628, "code": 0, "seconds": 95.4}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798279694.3957913, "code": 0, "seconds": 16.8}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798279711.2896338, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:45087/…/?t=…"], "at": 1798279714.44952, "code": 0, "seconds": 5.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798279719.591378, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798279720.4156768, "code": 0, "seconds": 2.0}
+{"label": "A", "tool": "browser", "args": ["mousemove", "500", "500"], "at": 1798279725.9068418, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798279728.0571904, "code": 0, "seconds": 2.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798279731.961418, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "browser", "args": ["click", "e170"], "at": 1798279732.978712, "code": 0, "seconds": 4.1}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "1500"], "at": 1798279737.1495116, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798279740.911645, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798279747.2971954, "code": 0, "seconds": 2.8}
+{"label": "A", "tool": "browser", "args": ["mousemove", "668", "474"], "at": 1798279751.1633823, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a4.png"], "at": 1798279754.6857615, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798279755.520274, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798279758.1995041, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798279761.7987843, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798279767.5066028, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798279768.3461723, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "browser", "args": ["mousemove", "664", "475"], "at": 1798279773.2873604, "code": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["mousemove", "668", "474"], "at": 1798279775.1875036, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798279777.3658376, "code": 0, "seconds": 3.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a7.png"], "at": 1798279781.1658702, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["type", "how many people is that?"], "at": 1798279784.3134506, "code": 0, "seconds": 3.0}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798279787.4221516, "code": 0, "seconds": 4.5}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798279792.010546, "code": 0, "seconds": 7.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a8.png"], "at": 1798279799.674501, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "chat", "args": ["Of those with at least 100 people asked, which three pay best?"], "at": 1798279802.6206572, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798279805.2792406, "code": 0, "seconds": 13.6}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798279822.9927928, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["mousemove", "500", "600"], "at": 1798279826.2903922, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "1150"], "at": 1798279828.4119978, "code": 0, "seconds": 3.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a9.png"], "at": 1798279832.4666173, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "chat", "args": ["I'll tell my kid petroleum tops the list at around 110k, but it's only 36 people, probably old data, and tied to oil, so not a reason to choose it. I'd steer the talk to chemical, mechanical, electrical, computer or aerospace at about 60-65k, where enough people were asked, and pick on interest."], "at": 1798279833.343326, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798279836.1964016, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["58"], "at": 1798279838.895851, "code": 0, "seconds": 13.6}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798279854.7046049, "code": 0, "seconds": 0.3}
+{"label": "B", "tool": "chat", "args": ["metallurgical - how many people is that?"], "at": 1798279855.05448, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798279857.7116983, "code": 0, "seconds": 4.0}
+{"label": "B", "tool": "chat", "args": ["Of those with at least 100 people asked, which three pay best?"], "at": 1798279864.090206, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798279866.8823442, "code": 0, "seconds": 6.0}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798279872.9485927, "code": 0, "seconds": 0.3}
+{"label": "B", "tool": "chat", "args": ["I'll tell my kid petroleum tops the list at around 110k, but it's only 36 people, probably old data, and tied to oil, so not a reason to choose it. I'd steer the talk to chemical, mechanical, electrical, computer or aerospace at about 60-65k, where enough people were asked, and pick on interest."], "at": 1798279878.308351, "code": 0, "seconds": 2.6}

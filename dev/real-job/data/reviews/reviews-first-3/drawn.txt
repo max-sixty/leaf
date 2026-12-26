@@ -1,0 +1,16 @@
+   2.7 ● Skill(leaf:leaf)
+  17.2 ● Profiling the data by month
+  22.1 ● The shape is already clear: late deliveries, not the on-time experience. Next I'm testing that explanation and how solid the recovery is.
+  22.1 ● Running 1 shell command…
+  36.6 ● Running 2 shell commands…
+  39.0 ● Skill(dataviz)
+  60.8 ● The late-delivery explanation holds. Two loose ends before I build: early August, where late deliveries rose again, and whether the final weeks of data can be trusted.
+  89.9 ● Reading styling tokens, palette and width rules
+ 162.5 ● Understood: I'll run independent slow steps in parallel from here, without dropping any checks. Now looking at the rendered page.
+ 165.0 ● Combine screenshots into contact sheets
+ 167.4 ● Reading ~/A/s3.png
+ 173.6 ● The page reads well. I'm fixing the title break and cramped phone tables, and removing one claim the data doesn't support (that late deliveries show trouble before scores do).
+ 181.0 ● Applying fixes, rechecking the page, and serving it · 3s
+ 205.6 ● Combine the updated screenshots
+ 206.8 ● Reading ~/A/s4.png
+ 208.1 ● Late deliveries caused the dip, and it was over for orders placed from April 2018. The page has the charts, the breakdown by state, and a warning sign from August: http://127.0.0.1:37939/…/?t=…

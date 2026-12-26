@@ -1,0 +1,120 @@
+Petroleum engineering pays best, at a $110,000 median
+
+Believe that it came first. Treat the $110,000 as a rough, dated figure.
+
+The lead holds up
+
+A petroleum graduate at the lower quartile earned $95,000. That is more than the upper quartile in chemical engineering ($75,000), the highest-paid degree with a large sample.
+
+The exact figure is loose
+
+It rests on 36 people. With so few, the true median could plausibly be anywhere from about $101,000 to $119,000.
+
+It describes 2010–2012
+
+The file gives no date, but it matches FiveThirtyEight’s published dataset, built from US census surveys of those years. Oil prices were high then and fell sharply from 2014, so don’t use this as today’s salary.
+
+Median pay by engineering degree
+
+People surveyed in brackets. median rough margin of error middle half of earners under 10 people, no margin
+
+Petroleum (36)
+Mining & mineral (7)
+Metallurgical (3)
+Naval & marine (16)
+Chemical (289)
+Nuclear (17)
+Mechanical (1,029)
+Electrical (631)
+Computer (399)
+Aerospace (147)
+Biomedical (79)
+Materials Science (22)
+Mechanics, physics & science (30)
+Biological (55)
+Industrial & manufacturing (183)
+General (425)
+Architectural (26)
+Electrical technology (97)
+Materials eng. & science (22)
+Civil (565)
+Miscellaneous (118)
+Engineering Technologies (39)
+Environmental (26)
+Geological & geophysical (5)
+Production technologies (73)
+Engineering management (29)
+Architecture (362)
+Misc. technologies (125)
+Mechanical technologies (71)
+$25k
+$50k
+$75k
+$100k
+$125k
+Second place can’t be called
+
+Mining ($75,000) comes next, but on only 7 people surveyed. Metallurgical ($73,000) follows on only 3. Naval and marine ($70,000) has 16. Chemical, at $65,000 from 289 people, is the best-paid degree whose figure is firm, give or take about $2,700.
+
+What the pay figures cover
+
+They count only graduates under 28 who worked full time, all year. For petroleum that is about 1,200 of an estimated 2,339 graduates. Anyone unemployed, part-time or working part of the year is left out, so these are not the pay a typical graduate can expect.
+
+I estimated the margins (95%) from each degree’s quartiles and sample size, because the file has none. They assume a simple random sample. The census survey is weighted, so the real margins are probably somewhat wider.
+
+All 29 degrees as a table
+Degree	Median	Lower quartile	Upper quartile	People surveyed	Rough margin
+Petroleum Engineering	$110,000	$95,000	$125,000	36	±$9,000
+Mining and Mineral Engineering	$75,000	$55,000	$90,000	7	too few
+Metallurgical Engineering	$73,000	$50,000	$105,000	3	too few
+Naval Architecture and Marine Engineering	$70,000	$43,000	$80,000	16	±$17,000
+Chemical Engineering	$65,000	$50,000	$75,000	289	±$3,000
+Nuclear Engineering	$65,000	$50,000	$102,000	17	±$23,000
+Mechanical Engineering	$60,000	$48,000	$70,000	1,029	±$1,000
+Electrical Engineering	$60,000	$45,000	$72,000	631	±$2,000
+Computer Engineering	$60,000	$45,000	$75,000	399	±$3,000
+Aerospace Engineering	$60,000	$42,000	$70,000	147	±$4,000
+Biomedical Engineering	$60,000	$36,000	$70,000	79	±$7,000
+Materials Science	$60,000	$39,000	$65,000	22	±$10,000
+Engineering Mechanics Physics and Science	$58,000	$25,000	$74,000	30	±$16,000
+Biological Engineering	$57,100	$40,000	$76,000	55	±$9,000
+Industrial and Manufacturing Engineering	$57,000	$37,900	$67,000	183	±$4,000
+General Engineering	$56,000	$36,000	$69,000	425	±$3,000
+Architectural Engineering	$54,000	$38,000	$65,000	26	±$10,000
+Electrical Engineering Technology	$52,000	$35,000	$60,000	97	±$5,000
+Materials Engineering and Materials Science	$52,000	$35,000	$62,000	22	±$10,000
+Civil Engineering	$50,000	$40,000	$60,000	565	±$2,000
+Miscellaneous Engineering	$50,000	$39,000	$65,000	118	±$4,000
+Engineering Technologies	$50,000	$43,000	$60,000	39	±$5,000
+Environmental Engineering	$50,000	$42,000	$56,000	26	±$5,000
+Geological and Geophysical Engineering	$50,000	$42,800	$57,000	5	too few
+Industrial Production Technologies	$46,000	$35,000	$65,000	73	±$6,000
+Engineering and Industrial Management	$44,000	$30,000	$50,000	29	±$7,000
+Architecture	$40,000	$31,000	$50,000	362	±$2,000
+Miscellaneous Engineering Technologies	$40,000	$30,400	$56,000	125	±$4,000
+Mechanical Engineering Related Technologies	$40,000	$27,000	$52,000	71	±$5,000
+Meaning of metallurgical salary figure
+
+Changed · Second place can’t be called
+
+metallurgical ($73,000) come
+Me
+2m ago
+
+how many people is that?
+
+Claude
+2m ago
+
+Three. The $73,000 for metallurgical engineering comes from 3 people surveyed; the 7 is mining.
+
+Those 3 stand in for an estimated 340 graduates working full time all year, out of 856 with the degree. One different answer could move the median by thousands, so I wouldn't rely on it.
+
+The sentence made you work out which number went with which degree, so I've reworded it to give each its own.
+
+Reply…
+c
+1 comment
+Respond to chart · Median pay by engineering degree
+Respond to y axis
+Respond to x axis

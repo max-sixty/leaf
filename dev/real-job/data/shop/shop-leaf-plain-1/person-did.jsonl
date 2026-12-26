@@ -1,0 +1,78 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798280704.0217552, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280706.5867069, "code": 0, "seconds": 32.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280741.4450824, "code": 0, "seconds": 18.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280761.495174, "code": 0, "seconds": 50.1}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798280813.4175773, "code": 0, "seconds": 48.2}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:43797/…/?t=…"], "at": 1798280864.0865078, "code": 0, "seconds": 12.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798280878.5790126, "code": 0, "seconds": 1.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280880.0803463, "code": 0, "seconds": 4.3}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798280884.598926, "code": 0, "seconds": 0.3}
+{"label": "A", "tool": "browser", "args": ["mousemove", "640", "400"], "at": 1798280888.650163, "code": 0, "seconds": 3.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "600"], "at": 1798280892.2477634, "code": 0, "seconds": 3.7}
+{"label": "A", "tool": "browser", "args": ["click", "e348"], "at": 1798280896.0877624, "code": 0, "seconds": 5.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798280901.519242, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280902.616729, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798280910.1387923, "code": 0, "seconds": 5.8}
+{"label": "A", "tool": "browser", "args": ["mousemove", "700", "354"], "at": 1798280916.058572, "code": 0, "seconds": 4.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798280922.0958438, "code": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798280923.6708806, "code": 0, "seconds": 4.4}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798280928.1809685, "code": 0, "seconds": 4.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a4.png"], "at": 1798280933.353702, "code": 0, "seconds": 1.1}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280934.4938526, "code": 0, "seconds": 2.3}
+{"label": "A", "tool": "browser", "args": ["mousemove", "212", "782"], "at": 1798280942.476965, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798280945.656804, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "browser", "args": ["dblclick", "e93"], "at": 1798280946.748422, "code": 0, "seconds": 4.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798280952.1469557, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280953.166962, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "browser", "args": ["mousemove", "192", "782"], "at": 1798280961.1874545, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798280963.7152803, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "215", "783"], "at": 1798280966.2480147, "code": 0, "seconds": 4.6}
+{"label": "A", "tool": "browser", "args": ["mousemove", "234", "783"], "at": 1798280970.9497354, "code": 0, "seconds": 4.4}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798280975.4117832, "code": 0, "seconds": 4.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a7.png"], "at": 1798280980.783498, "code": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280982.037129, "code": 0, "seconds": 3.0}
+{"label": "A", "tool": "browser", "args": ["mousemove", "1150", "400"], "at": 1798280990.242001, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798280992.650493, "code": 0, "seconds": 4.9}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798280997.6884634, "code": 0, "seconds": 5.5}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798281003.2947476, "code": 0, "seconds": 4.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a8.png"], "at": 1798281008.4828427, "code": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["dblclick", "e93", "--help"], "at": 1798281010.167637, "code": 0, "seconds": 2.2}
+{"label": "A", "tool": "browser", "args": ["mousemove", "212", "783"], "at": 1798281012.4261758, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798281014.614734, "code": 0, "seconds": 2.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a9.png"], "at": 1798281017.872724, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798281018.7961252, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "400"], "at": 1798281025.3007538, "code": 0, "seconds": 3.0}
+{"label": "A", "tool": "browser", "args": ["mousemove", "193", "382"], "at": 1798281029.3562675, "code": 0, "seconds": 2.2}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798281031.5697098, "code": 0, "seconds": 2.0}
+{"label": "A", "tool": "browser", "args": ["mousemove", "215", "383"], "at": 1798281033.6834185, "code": 0, "seconds": 3.0}
+{"label": "A", "tool": "browser", "args": ["mousemove", "235", "383"], "at": 1798281036.759508, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798281038.907855, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a10.png"], "at": 1798281043.1666598, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798281044.0047069, "code": 0, "seconds": 2.0}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798281049.0107834, "code": 0, "seconds": 3.6}
+{"label": "A", "tool": "browser", "args": ["type", "what would it have made without the lines sold at more than 20% off?"], "at": 1798281052.7297232, "code": 0, "seconds": 5.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a11.png"], "at": 1798281058.343344, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798281059.2980719, "code": 0, "seconds": 5.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a12.png"], "at": 1798281065.9096432, "code": 0, "seconds": 1.4}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798281067.3820038, "code": 0, "seconds": 8.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a13.png"], "at": 1798281077.7266586, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "chat", "args": ["Is it getting worse each year?"], "at": 1798281078.6735222, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798281081.4717538, "code": 0, "seconds": 30.1}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798281115.8778508, "code": 0, "seconds": 4.3}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798281120.3083427, "code": 0, "seconds": 3.8}
+{"label": "A", "tool": "browser", "args": ["click", "e499"], "at": 1798281124.1954982, "code": 0, "seconds": 4.6}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "300"], "at": 1798281128.8761275, "code": 0, "seconds": 3.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a14.png"], "at": 1798281133.297046, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "chat", "args": ["I'm going to take the 30-80% discounts on binders, machines and tables to the managers of Texas, Ohio, Pennsylvania and Illinois first, and ask who set those rates and why. Unless they have a good reason I'll cap discounts at 20% in all ten states and look at the volume after a quarter."], "at": 1798281134.2609396, "code": 0, "seconds": 2.5}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798281136.8975317, "code": 0, "seconds": 2.5}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798281139.4871583, "code": 0, "seconds": 10.8}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798281152.644809, "code": 0, "seconds": 9.2}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798281163.6356537, "code": 0, "seconds": 7.6}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798281172.8127863, "code": 0, "seconds": 6.0}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798281182.4545004, "code": 0, "seconds": 0.3}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798281182.831791, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "chat", "args": ["Texas - what would it have made without the lines sold at more than 20% off?"], "at": 1798281183.7964575, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798281186.4690404, "code": 0, "seconds": 5.6}
+{"label": "B", "tool": "chat", "args": ["Is it getting worse each year?"], "at": 1798281193.6262324, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798281196.4112756, "code": 0, "seconds": 12.4}
+{"label": "B", "tool": "chat", "args": ["I'm going to take the 30-80% discounts on binders, machines and tables to the managers of Texas, Ohio, Pennsylvania and Illinois first, and ask who set those rates and why. Unless they have a good reason I'll cap discounts at 20% in all ten states and look at the volume after a quarter."], "at": 1798281214.2900872, "code": 0, "seconds": 2.6}

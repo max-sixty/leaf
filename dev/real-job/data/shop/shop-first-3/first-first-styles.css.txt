@@ -1,0 +1,23 @@
+:root{color-scheme:light dark;--lf-paper:light-dark(#fff,#191919);--lf-ink:light-dark(#191919,#efefef);--lf-accent:light-dark(#257de0,#338ced);
+--gain:light-dark(#257de0,#338ced);--loss:light-dark(#f47230,#e76624);--soft:light-dark(#5f5f5f,#a6a6a6);--rule:light-dark(#dedede,#3a3a3a);
+--gain-bg:light-dark(#e6f0fc,#1b2d42);--loss-bg:light-dark(#fddccb,#58301c)}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:32px 20px 96px}
+h1{font-size:clamp(1.6rem,4vw,2.1rem);line-height:1.15;margin:0 0 10px;letter-spacing:-.015em;text-wrap:balance}
+h2{font-size:1.2rem;line-height:1.3;margin:0 0 8px;text-wrap:balance}
+section{margin-top:44px}#by-state{margin-top:24px}
+p{margin:0 0 12px;max-width:68ch}.lede{font-size:1.1rem}
+.note,.key{color:var(--soft);font-size:.875rem}.note{margin-top:8px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;max-width:none}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.key .g{background:var(--gain)}.key .l{background:var(--loss)}.key .net{margin-left:auto}
+#rates .key .g{background:var(--gain-bg);outline:1px solid var(--gain)}#rates .key .l{background:var(--loss-bg);outline:1px solid var(--loss)}
+table{border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums;margin:8px 0 14px}
+th,td{padding:6px 12px;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child{text-align:left;padding-left:0}thead th{color:var(--soft);font-weight:500;font-size:.8rem;vertical-align:bottom}
+tbody th{font-weight:500}td.loss{background:var(--loss-bg);font-weight:700}td.gain{background:var(--gain-bg)}
+#rate-table{width:100%}#rate-table td{padding:5px 8px;text-align:center}#rate-table thead th:not(:first-child){text-align:center;padding:6px 8px;white-space:normal}
+#rate-table td.loss,#rate-table td.gain{border:2px solid var(--lf-paper)}#rate-table td.tot{text-align:right}.none,.be{color:var(--soft)}
+abbr{text-decoration:none}#cap-table th[scope]{white-space:normal}
+ul{padding-left:20px;max-width:68ch}li{margin-bottom:8px}
+details{margin-top:14px}summary{cursor:pointer;font-weight:600}
+@media(max-width:520px){#binder,#cap-table{width:100%}#binder th,#binder td,#cap-table th,#cap-table td{padding:6px 4px}#binder thead th,#cap-table th{white-space:normal}#binder th:first-child,#cap-table th:first-child{padding-left:0}}

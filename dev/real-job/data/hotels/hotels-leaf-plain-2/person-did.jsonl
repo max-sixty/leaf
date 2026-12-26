@@ -1,0 +1,45 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798281290.9974334, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281293.7602808, "code": 0, "seconds": 42.9}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798281339.4344459, "code": 0, "seconds": 55.3}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798281396.5688112, "code": 0, "seconds": 55.3}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798281452.1218534, "code": 0, "seconds": 0.1}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798281454.194745, "code": 0, "seconds": 30.1}
+{"label": "A", "tool": "browser", "args": ["--help"], "at": 1798281484.3479986, "code": 0, "seconds": 1.9}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798281487.9327636, "code": 0, "seconds": 5.2}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798281494.7822118, "code": 0, "seconds": 5.2}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:38689/…/?t=…"], "at": 1798281502.2711608, "code": 0, "seconds": 6.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798281508.4137173, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798281509.401663, "code": 0, "seconds": 2.9}
+{"label": "A", "tool": "browser", "args": ["click", "e229"], "at": 1798281516.3781338, "code": 0, "seconds": 4.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798281520.4234383, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798281521.2650378, "code": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "-9000"], "at": 1798281528.2847564, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["mousemove", "500", "411"], "at": 1798281532.5364974, "code": 0, "seconds": 2.9}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798281535.4801195, "code": 0, "seconds": 3.5}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798281539.018202, "code": 0, "seconds": 3.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798281543.5274634, "code": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798281544.7672715, "code": 0, "seconds": 2.3}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798281549.5727928, "code": 0, "seconds": 3.3}
+{"label": "A", "tool": "browser", "args": ["type", "who are these people?"], "at": 1798281552.9629955, "code": 0, "seconds": 3.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a4.png"], "at": 1798281556.711443, "code": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798281560.5181897, "code": 0, "seconds": 5.3}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798281565.9004743, "code": 0, "seconds": 20.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798281586.4094808, "code": 0, "seconds": 1.2}
+{"label": "A", "tool": "chat", "args": ["Take only the resort hotel in July and August. Does booking far ahead still matter?"], "at": 1798281590.1766047, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798281592.658389, "code": 0, "seconds": 55.4}
+{"label": "A", "tool": "wait", "args": ["40"], "at": 1798281649.7402794, "code": 0, "seconds": 18.5}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:38689/…/?t=…#resort-summer"], "at": 1798281671.31296, "code": 0, "seconds": 6.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798281679.0041785, "code": 0, "seconds": 1.1}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "500"], "at": 1798281680.199476, "code": 0, "seconds": 3.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a7.png"], "at": 1798281684.741469, "code": 0, "seconds": 1.1}
+{"label": "A", "tool": "chat", "args": ["I'd check agent 7's contract against agent 9's, and if the terms do differ, trial a non-refundable first night with agent 9 on city stays booked more than 30 days ahead. Meanwhile I'll get reservations to tell us what those Non Refund records really are, and leave the resort's other summer guests alone."], "at": 1798281689.522463, "code": 0, "seconds": 2.5}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798281692.1514037, "code": 0, "seconds": 2.5}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798281694.7156365, "code": 0, "seconds": 50.1}
+{"label": "B", "tool": "wait", "args": ["45"], "at": 1798281746.7005312, "code": 0, "seconds": 10.4}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798281757.2108965, "code": 0, "seconds": 0.3}
+{"label": "B", "tool": "chat", "args": ["the \"Non Refund\" row, 99% cancelled - who are these people?"], "at": 1798281762.104196, "code": 0, "seconds": 2.5}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798281764.6717548, "code": 0, "seconds": 20.4}
+{"label": "B", "tool": "chat", "args": ["Take only the resort hotel in July and August. Does booking far ahead still matter?"], "at": 1798281787.3698714, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798281790.0545979, "code": 0, "seconds": 18.1}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798281812.163175, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "chat", "args": ["I'd compare the contracts for 9 and 240 with 7 and 241, then test a cheaper prepaid rate or deposit with 9 and 240 on stays booked more than 30 days ahead. While that's running I'll ask finance and the City groups team about the Non Refund blocks and agent 1, and leave direct and tour operator guests alone."], "at": 1798281812.9409175, "code": 0, "seconds": 2.7}

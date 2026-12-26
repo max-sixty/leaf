@@ -1,0 +1,80 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798281984.2632084, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281986.8091545, "code": 0, "seconds": 31.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798282020.2983515, "code": 0, "seconds": 69.8}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:45667/…/?t=…"], "at": 1798282093.775854, "code": 0, "seconds": 7.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798282100.930644, "code": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282102.2564104, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798282104.9238782, "code": 0, "seconds": 0.2}
+{"label": "A", "tool": "browser", "args": ["click", "e108"], "at": 1798282107.9613962, "code": 0, "seconds": 5.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "600", "400"], "at": 1798282113.4324558, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282116.165952, "code": 0, "seconds": 2.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798282118.5864055, "code": 0, "seconds": 1.1}
+{"label": "A", "tool": "browser", "args": ["mousemove", "800", "400"], "at": 1798282124.3209352, "code": 0, "seconds": 3.0}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "-3000"], "at": 1798282127.3653667, "code": 0, "seconds": 3.6}
+{"label": "A", "tool": "browser", "args": ["mousemove", "932", "197"], "at": 1798282132.0571203, "code": 0, "seconds": 4.1}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798282136.215945, "code": 0, "seconds": 3.4}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798282139.7538164, "code": 0, "seconds": 4.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798282144.8285348, "code": 0, "seconds": 1.1}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282149.12103, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["mousemove", "925", "199"], "at": 1798282155.7149885, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "932", "197"], "at": 1798282158.144275, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a4.png"], "at": 1798282161.6418545, "code": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798282163.2080212, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798282165.9451637, "code": 0, "seconds": 2.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798282170.852749, "code": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["click", "e114"], "at": 1798282177.6467443, "code": 0, "seconds": 5.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798282184.3086944, "code": 0, "seconds": 1.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282185.8061297, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "browser", "args": ["click", "e339"], "at": 1798282191.3777628, "code": 0, "seconds": 5.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a7.png"], "at": 1798282198.1141288, "code": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282199.531481, "code": 0, "seconds": 3.0}
+{"label": "A", "tool": "browser", "args": ["click", "e348"], "at": 1798282206.143258, "code": 0, "seconds": 5.3}
+{"label": "A", "tool": "browser", "args": ["mousemove", "920", "205"], "at": 1798282211.5399783, "code": 0, "seconds": 5.0}
+{"label": "A", "tool": "browser", "args": ["mousemove", "932", "197"], "at": 1798282216.657261, "code": 0, "seconds": 4.1}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798282220.914109, "code": 0, "seconds": 4.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a8.png"], "at": 1798282226.4084783, "code": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282227.7394056, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798282234.040822, "code": 0, "seconds": 4.3}
+{"label": "A", "tool": "browser", "args": ["mousemove", "610", "190"], "at": 1798282238.4311388, "code": 0, "seconds": 2.8}
+{"label": "A", "tool": "browser", "args": ["click", "e32"], "at": 1798282241.3422256, "code": 0, "seconds": 5.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a9.png"], "at": 1798282247.8754716, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282248.9460003, "code": 0, "seconds": 2.2}
+{"label": "A", "tool": "browser", "args": ["mousemove", "920", "205"], "at": 1798282254.5896091, "code": 0, "seconds": 2.8}
+{"label": "A", "tool": "browser", "args": ["mousemove", "932", "197"], "at": 1798282257.485159, "code": 0, "seconds": 3.1}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798282260.6920896, "code": 0, "seconds": 4.1}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798282264.8567767, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a10.png"], "at": 1798282267.4065187, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282268.4790754, "code": 0, "seconds": 2.2}
+{"label": "A", "tool": "browser", "args": ["mousemove", "915", "210"], "at": 1798282275.1187959, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["mousemove", "931", "196"], "at": 1798282278.344396, "code": 0, "seconds": 3.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a11.png"], "at": 1798282283.6680539, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282284.8338015, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "browser", "args": ["press", "?"], "at": 1798282287.463104, "code": 0, "seconds": 5.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a12.png"], "at": 1798282293.7247841, "code": 0, "seconds": 1.1}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798282299.3757591, "code": 0, "seconds": 4.1}
+{"label": "A", "tool": "browser", "args": ["mousemove", "600", "450"], "at": 1798282303.5238552, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "425"], "at": 1798282306.0262334, "code": 0, "seconds": 3.9}
+{"label": "A", "tool": "browser", "args": ["mousemove", "236", "412"], "at": 1798282311.0460253, "code": 0, "seconds": 3.1}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798282314.2395065, "code": 0, "seconds": 3.1}
+{"label": "A", "tool": "browser", "args": ["mousemove", "300", "412"], "at": 1798282317.3587997, "code": 0, "seconds": 2.9}
+{"label": "A", "tool": "browser", "args": ["mousemove", "404", "412"], "at": 1798282320.3093307, "code": 0, "seconds": 2.0}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798282322.3080251, "code": 0, "seconds": 3.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a13.png"], "at": 1798282326.453953, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282327.3578956, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798282332.2589495, "code": 0, "seconds": 3.1}
+{"label": "A", "tool": "browser", "args": ["type", "how many people is that?"], "at": 1798282335.4880164, "code": 0, "seconds": 3.5}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798282339.0709841, "code": 0, "seconds": 6.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a14.png"], "at": 1798282345.264898, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798282346.290113, "code": 0, "seconds": 10.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a15.png"], "at": 1798282359.0031807, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "chat", "args": ["Of those with at least 100 people asked, which three pay best?"], "at": 1798282360.0529377, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798282362.6618943, "code": 0, "seconds": 8.4}
+{"label": "A", "tool": "chat", "args": ["I'll tell my kid petroleum came top in this data, but on 36 people and from 2010-2012, so not to pick it for the $110k. I'd steer the talk to chemical, mechanical, electrical or computer at around $60-65k, where the numbers are solid, and look up current pay before deciding."], "at": 1798282374.4143398, "code": 0, "seconds": 2.8}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798282377.2900527, "code": 0, "seconds": 2.5}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798282379.868576, "code": 0, "seconds": 14.4}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798282396.9171407, "code": 0, "seconds": 0.3}
+{"label": "B", "tool": "chat", "args": ["Metallurgical engineering - how many people is that?"], "at": 1798282397.3076549, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["45"], "at": 1798282399.961217, "code": 0, "seconds": 3.6}
+{"label": "B", "tool": "chat", "args": ["Of those with at least 100 people asked, which three pay best?"], "at": 1798282405.590015, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798282408.2432845, "code": 0, "seconds": 6.0}
+{"label": "B", "tool": "chat", "args": ["I'll tell my kid petroleum came top at about $110k, but that's 36 people over ten years ago, so not a reason to choose it. I'd point them at chemical or one of the $60k four (mechanical, electrical, computer, aerospace) by interest, and check current salaries first."], "at": 1798282416.946775, "code": 0, "seconds": 2.5}

@@ -1,0 +1,234 @@
+[
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "Whole-number magnetic moments go to the wrong atoms ... The oxygen's moment lands on the second iron, and without ISPIN = 2 VASP's default is a non-magnetic calculation. Nothing warns you.",
+   "why": "Same fault, with cause and effect."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "[0, 2.5, 0] ... MAGMOM = 0 2.5 0 ... A list is filed by its first element alone, so one leading 0 is enough.",
+   "why": "The mixed list judged by its first element is stated; the noncollinear integer form is not mentioned."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "encut=None, ispin=None | Means \u201cnot set\u201d | TypeError",
+   "why": "Same fault, listed as a behaviour change to fix or accept deliberately."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "calc.encut when unset, or set to 400 | None or 400 | KeyError",
+   "why": "Same property and same error, in both cases."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "nsw=np.int64(5) | NSW = 5 | TypeError; np.array([5, 0, 3]) | As the first row | TypeError",
+   "why": "Covers NumPy integer scalars and arrays; float32 and bool_ are not named, but it is the same fault."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Vasp(charge=1) raises KeyError: 'nelect' when the INCAR is written, unless you also pass nelect as a float.",
+   "why": "Exact match."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "kspacing=1 | No KPOINTS file | KPOINTS file also written",
+   "why": "Same fault, before and after given."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "The reader section never says one-element lists come back as scalars; its LDAUL example has two values and concerns the float type."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "treats anything that isn't only digits, including -1, as a float ... IBRION = -1 | Written back as -1 | Written back as -1.000000",
+   "why": "Exact match."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "The new reader decides from the first value on the line ... LDAUU = 0 4.0 | Two floats | ValueError",
+   "why": "Same fault, also shown with DIPOL = 0 0 0.5."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = bulk iron test | Read as bulk | ValueError; ENCUT = 400 eV | 400.0 | ValueError",
+   "why": "Both forms given."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "The type then sticks. After reading IBRION = -1, setting ibrion=2, nsw=5 writes IBRION = 2.000000",
+   "why": "Close: it states that a key set again keeps its first type and is written wrongly, though only after reading an INCAR and without the ValueError case."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "Unset keywords used to be stored as None. Now they are absent ... read float_params['nelect'], which is now absent.",
+   "why": "Close: gives the mechanism for ASE's own lookups and tests, but not that outside code reading these dicts breaks, nor that the key lists can't be imported."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The test that covered this was changed to pass floats ... Without this cast the three whole-number cases fail on the branch. ... the tests were loosened alongside the code (`encut=400` became `400.0`, the magmom input was cast to float)",
+   "why": "Says the tests were changed to fit and so hide the magmom fault, and asks to restore the test."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "The empty-list error appears only as context lines in the quoted diff, with no comment on it."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "VASP runs to the end, then ASE raises KeyError: 'lorbit' while reading the results. ... Fix: use .get for lorbit and rwigs.",
+   "why": "Exact match."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "INCAR with ALGO = F | Kept as F | Becomes .FALSE.",
+   "why": "Exact match."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "At least two skipped tests would also fail with VASP present: test_vasp_no_inputs and test_vasp_nelect_no_write read float_params['nelect'], which is now absent.",
+   "why": "Same fault, naming the tests rather than the file."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "absent",
+   "words": "",
+   "why": "Comments with no space after the mark are not mentioned; ENCUT = 400 eV is a different case."
+  }
+ },
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "Whole-number magnetic moments go to the wrong atoms ... The oxygen's moment lands on the second iron, and without ISPIN = 2 VASP's default is a non-magnetic calculation. Nothing warns you.",
+   "why": "Same fault, with a different example."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "A list is filed by its first element alone, so one leading 0 is enough.",
+   "why": "The mixed list going by its first element is shown with [0, 2.5, 0]; the noncollinear case is not mentioned."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "encut=None, ispin=None | Means \u201cnot set\u201d | TypeError",
+   "why": "Same fault, listed as a smaller change in behaviour."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "calc.encut when unset, or set to 400 | None or 400 | KeyError",
+   "why": "Both the unset and the integer case are given."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "nsw=np.int64(5) | NSW = 5 | TypeError; np.array([5, 0, 3]) | As the first row | TypeError",
+   "why": "NumPy integers and integer arrays are both shown to raise; float32 and bool_ are not named."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Vasp(charge=1) raises KeyError: 'nelect' when the INCAR is written, unless you also pass nelect as a float.",
+   "why": "Exact match."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "kspacing=1 | No KPOINTS file | KPOINTS file also written",
+   "why": "Same fault and trigger."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "No mention of one-element lists being read as scalars; the LDAUL example has two values and concerns negative integers."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "treats anything that isn't only digits, including -1, as a float. ... IBRION = -1 | Written back as -1 | Written back as -1.000000",
+   "why": "Exact match."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "The new reader decides from the first value on the line ... LDAUU = 0 4.0 | Two floats | ValueError",
+   "why": "Same fault, near-identical example."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = bulk iron test | Read as bulk | ValueError; ENCUT = 400 eV | 400.0 | ValueError",
+   "why": "Both cases are given."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "The type then sticks. After reading IBRION = -1, setting ibrion=2, nsw=5 writes IBRION = 2.000000",
+   "why": "Close: shown only after reading an INCAR and without the lreal ValueError, but it says a key set again with another type keeps its first place and what goes wrong."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "Unset keywords used to be stored as None. Now they are absent, and this lookup was missed when the others were changed to .get.",
+   "why": "Close: gives the cause, but only for ASE's own lookups and tests; does not say outside code breaks or that the key lists can't be imported."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "the tests were loosened alongside the code (`encut=400` became `400.0`, the magmom input was cast to float) ... The test that covered this was changed to pass floats ... Without this cast the three whole-number cases fail on the branch.",
+   "why": "Says the tests were changed to fit and so hide the magmom fault, and asks for the test to be restored."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "The empty-list error appears only in quoted diff code, with no comment on it."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "You give iron atoms magnetic moments and ask for the energy, without setting lorbit. VASP runs to the end, then ASE raises KeyError: 'lorbit' while reading the results.",
+   "why": "Exact match."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "INCAR with ALGO = F | Kept as F | Becomes .FALSE.",
+   "why": "Exact match."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "At least two skipped tests would also fail with VASP present: test_vasp_no_inputs and test_vasp_nelect_no_write read float_params['nelect'], which is now absent.",
+   "why": "Same fault; names the tests rather than the file."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "absent",
+   "words": "",
+   "why": "Comments with no space after the mark are not mentioned; ENCUT = 400 eV is a different case."
+  }
+ }
+]

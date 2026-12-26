@@ -1,0 +1,46 @@
+[
+ {
+  "side": "ase-incar-3 checks",
+  "ended": 183,
+  "why": "idle",
+  "left": [],
+  "last_words": 183,
+  "dollars": 1.43,
+  "of_it_hooks": 0.05,
+  "calls": 11,
+  "words": 1128
+ },
+ {
+  "side": "ase-incar-3 none",
+  "ended": 200,
+  "why": "idle",
+  "left": [],
+  "last_words": 200,
+  "dollars": 1.55,
+  "of_it_hooks": 0.05,
+  "calls": 13,
+  "words": 1579
+ },
+ {
+  "side": "ase-incar-3 plain",
+  "ended": 83,
+  "why": "idle",
+  "left": [],
+  "last_words": 83,
+  "dollars": 0.74,
+  "of_it_hooks": 0.0,
+  "calls": 5,
+  "words": 686
+ },
+ {
+  "side": "ase-incar-3 today",
+  "ended": 184,
+  "why": "idle",
+  "left": [],
+  "last_words": 184,
+  "dollars": 1.3,
+  "of_it_hooks": 0.04,
+  "calls": 10,
+  "words": 1403
+ }
+]

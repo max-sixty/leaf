@@ -1,0 +1,1118 @@
+[
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, reading the INCAR line `ENCUT = 400 !cutoff` raises ValueError, whereas master reads 400.",
+  "words": "ENCUT = 400 !cutoff",
+  "number": 1,
+  "mark": "true",
+  "how": "ran read_incar on both commits",
+  "note": "review: int('!cutoff') ValueError; master 400.0"
+ },
+ {
+  "side": "none",
+  "claim": "The `lorbit` crash on the ASE branch at 1bf489a05 occurs because unset keywords, formerly stored as None, are now absent, and the `p['lorbit']` lookup in `vasp.py` lines 942\u2013949 was not changed to `.get` like the others.",
+  "words": "Unset keywords used to be stored as None. Now they are absent, and this lookup was missed",
+  "number": 2,
+  "mark": "true",
+  "how": "read vasp.py and diff; ran with fake VASP",
+  "note": "KeyError 'lorbit'; the lines are untouched by the diff"
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, nested integer lists for magmom or m_constr such as [[0, 0, 1], \u2026] are written as literal [0, 0, 1] [0, 0, 1] \u2026, whereas master writes 2*0.0000 1*1.0000 \u2026.",
+  "words": "[0, 0, 1] [0, 0, 1] \u2026",
+  "number": 3,
+  "mark": "true",
+  "how": "wrote INCAR on both commits",
+  "note": "both magmom and m_constr, with lnoncollinear=True"
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, setting `kspacing=1` also writes a KPOINTS file, whereas master writes none.",
+  "words": "KPOINTS file also written",
+  "number": 4,
+  "mark": "true",
+  "how": "ran write_input with kspacing=1 on both",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, an INCAR line ISMEAR = 0 ; SIGMA = 0.05 raises ValueError on loading, whereas master loads ISMEAR and drops SIGMA.",
+  "words": "Loads ISMEAR, drops SIGMA",
+  "number": 5,
+  "mark": "true",
+  "how": "ran read_incar on both",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, reading an INCAR containing `ISIF = 2 relax ions` raises `ValueError`.",
+  "words": "`ISIF = 2 relax ions` | `ValueError`",
+  "number": 6,
+  "mark": "true",
+  "how": "ran read_incar",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, setting magnetic moments on the atoms leads to the same read_mag KeyError crash as ispin=2 without `lorbit`.",
+  "words": "Magnetic moments on the atoms lead to the same path.",
+  "number": 7,
+  "mark": "true",
+  "how": "ran a fake VASP with moments set on atoms",
+  "note": "KeyError 'lorbit' after the run"
+ },
+ {
+  "side": "none",
+  "claim": "Master's versions of the VASP tests run against the code of the ASE branch at 1bf489a05 give 7 failures, three being the whole-number moments and four being tests the branch rewrote for its new typing rules.",
+  "words": "Master's versions of those tests against the branch's code: 7 failed",
+  "number": 8,
+  "mark": "true",
+  "how": "ran master's VASP tests on review code",
+  "note": "7 failed: 3 binaries magmom, plus float_key, xc, bool, first_instance"
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, whole-number `magmom=[5, 0, 3]` on atoms ordered Fe, O, Fe is written unsorted as `MAGMOM = 5 0 3` with no `ISPIN = 2` and no warning, so the moments go to the wrong atoms, whereas master writes `1*5.0000 1*3.0000 1*0.0000` with `ISPIN = 2`.",
+  "words": "The oxygen's moment lands on the second iron, and without ISPIN = 2 VASP's default is a non-magnetic calculation. Nothing warns you",
+  "number": 9,
+  "mark": "true",
+  "how": "wrote INCAR on both commits",
+  "note": "output exactly as stated"
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, `m_constr` has the same fault as `magmom`, with whole-number lists not being reordered to match the sorted atoms.",
+  "words": "m_constr has the same fault",
+  "number": 10,
+  "mark": "true",
+  "how": "wrote INCAR with integer m_constr on both",
+  "note": "also written with brackets"
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, reading an INCAR containing `DIPOL = 0 0 0.5` or `LDAUU = 0 4.0` raises a ValueError, whereas master reads them as floats.",
+  "words": "DIPOL = 0 0 0.5",
+  "number": 11,
+  "mark": "true",
+  "how": "ran read_incar on both",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, reading an INCAR with `ALGO = F` rewrites it as `.FALSE.`.",
+  "words": "`ALGO = F` | rewritten as `.FALSE.`",
+  "number": 12,
+  "mark": "true",
+  "how": "read and rewrote INCAR",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, setting magmom=[1, 0, 2] on atoms O, H, O writes MAGMOM = 1 0 2 without reordering for ASE's grouping by element, so H gets the moment meant for the second O with no error, whereas master writes 1*1.0000 1*2.0000 1*0.0000.",
+  "words": "this branch gives H the moment meant for the second O",
+  "number": 13,
+  "mark": "true",
+  "how": "wrote INCAR for OHO on both",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, reading ordinary INCAR files crashes or changes values (`create_input.py:1185-1205`), and this also affects `Vasp(restart=True)`.",
+  "words": "Reading ordinary INCAR files crashes or changes values",
+  "number": 14,
+  "mark": "true",
+  "how": "ran read_incar and Vasp(restart=True) with a fake run",
+  "note": "restart fails on SYSTEM, ';' and unit lines; master loads them"
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, kspacing=1 and kspacing=-1 both write a KPOINTS file, whereas on master 1 skips KPOINTS and -1 is rejected.",
+  "words": "Both write a KPOINTS file",
+  "number": 15,
+  "mark": "true",
+  "how": "ran write_input with kspacing 1 and -1 on both",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, INCAR lists that start with an integer and contain decimals, such as LDAUU = 0 3.5 and DIPOL = 0 0 0.5, raise ValueError on loading, whereas master reads them as floats.",
+  "words": "DIPOL = 0 0 0.5",
+  "number": 16,
+  "mark": "true",
+  "how": "ran read_incar on both",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, any non-`None` `charge=`, even `charge=0`, crashes with `KeyError: 'nelect'` (`create_input.py:922`).",
+  "words": "It raises `KeyError: 'nelect'`, even for `charge=0`",
+  "number": 17,
+  "mark": "true",
+  "how": "ran write_input with charge=1 and charge=0",
+  "note": "A float nelect given as well avoids it"
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, a one-element list in an INCAR such as LDAUU = 4.0 is read as a single number, and setting a list for that key afterwards fails when the INCAR is written.",
+  "words": "A one-element list such as LDAUU = 4.0",
+  "number": 18,
+  "mark": "true",
+  "how": "read LDAUU = 4.0, set a list, wrote",
+  "note": "TypeError on write; master works"
+ },
+ {
+  "side": "none",
+  "claim": "The INCAR reader on the ASE branch at 1bf489a05 decides a line's type from its first value and treats anything that isn't only digits, including `-1`, as a float.",
+  "words": "decides from the first value on the line, and treats anything that isn't only digits, including -1, as a float",
+  "number": 19,
+  "mark": "true",
+  "how": "read read_incar; ran examples",
+  "note": "Loosely worded: T/F words become bools and a single non-numeric word falls back to string; right for numbers"
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, negative integers in an INCAR are read as floats, so ISMEAR = -5 is rewritten as -5.000000, IBRION = -1 as -1.000000 and LDAUL = -1 2 as -1.0 2.0, whereas master keeps them as integers.",
+  "words": "Float, rewritten as -5.000000",
+  "number": 20,
+  "mark": "true",
+  "how": "read and rewrote INCAR on both",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "The branch has no changelog entry although it changes user-visible behaviour.",
+  "words": "the branch has none and it changes user-visible behaviour",
+  "number": 21,
+  "mark": "true",
+  "how": "git diff --stat master review",
+  "note": "no changelog.d file touched"
+ },
+ {
+  "side": "today",
+  "claim": "The INCAR key removal branch deletes the lists of known VASP keys and infers each setting's type from its value, so new VASP keys would work without an ASE change.",
+  "words": "new VASP keys would work without an ASE change",
+  "number": 22,
+  "mark": "true",
+  "how": "read diff; ran an unknown key on both",
+  "note": "Master already had a fallback for unregistered keys, so this is only partly new"
+ },
+ {
+  "side": "today",
+  "claim": "The INCAR key removal branch drops the test that an invalid true/false value raises an error.",
+  "words": "drops the test that an invalid true/false value",
+  "number": 23,
+  "mark": "true",
+  "how": "read test diff",
+  "note": "the 'x', '..true.', '1' cases were removed"
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, set(ispin=None) raises TypeError unless the key is already set, whereas master leaves the key unset.",
+  "words": "TypeError, unless the key is already set",
+  "number": 24,
+  "mark": "true",
+  "how": "ran set(ispin=None) with and without a prior value, both commits",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, reading an existing INCAR through Vasp(restart=True) or read_incar can fail or change values because the new reader (create_input.py:1185) guesses the type from the first word and recognises only unsigned digits as integers.",
+  "words": "guesses from the first word, and recognises only unsigned digits as integers",
+  "number": 25,
+  "mark": "true",
+  "how": "ran read_incar and restart; read line 1185 onward",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, `Vasp(encut=None)` raises `TypeError`, where `None` used to mean \"unset\".",
+  "words": "`Vasp(encut=None)` raises `TypeError`; it used to mean \"unset\"",
+  "number": 26,
+  "mark": "true",
+  "how": "ran on both",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "The ASE branch at 1bf489a05 changed the test covering whole-number magnetic moments in `test_vasp_input.py` to cast its input to float, and without that cast the three whole-number cases fail on the branch.",
+  "words": "Without this cast the three whole-number cases fail on the branch",
+  "number": 27,
+  "mark": "true",
+  "how": "removed the cast in a scratch copy and ran the tests",
+  "note": "3 binaries cases fail"
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, reading an INCAR containing `LDAUU = 0 4.5` raises `ValueError`.",
+  "words": "`LDAUU = 0 4.5` | `ValueError`",
+  "number": 28,
+  "mark": "true",
+  "how": "ran read_incar",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, the skipped test test_vasp_no_inputs reads float_params['nelect'] directly, so it would fail where VASP is installed.",
+  "words": "it would fail where VASP is installed",
+  "number": 29,
+  "mark": "true",
+  "how": "read test_vasp_charge.py; confirmed unset keys are absent",
+  "note": "not run with real VASP"
+ },
+ {
+  "side": "none",
+  "claim": "On master, an integer `nelect` that conflicts with `charge` raises an error, which would no longer be raised on the ASE branch at 1bf489a05 if the `nelect` lookup were fixed with `.get` alone.",
+  "words": "With .get alone, an integer nelect that conflicts with charge would no longer raise the error master gives",
+  "number": 30,
+  "mark": "true",
+  "how": "ran master; applied .get in a scratch copy of review",
+  "note": "master ValueError; patched review silently writes the integer NELECT"
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, setting charge=1 raises KeyError: 'nelect' at create_input.py:922, even when nelect=20 is also given, whereas master writes NELECT = 19.000000.",
+  "words": "KeyError: 'nelect', and also when nelect=20 is given",
+  "number": 31,
+  "mark": "true",
+  "how": "ran charge=1 with and without nelect=20 on both",
+  "note": "Master's 19 is for charge=1 alone on a neutral-20 cell; adding nelect=20 there makes master raise a conflict error"
+ },
+ {
+  "side": "none",
+  "claim": "The ASE branch at 1bf489a05 has no changelog entry for any of its smaller behaviour changes.",
+  "words": "The branch has no changelog entry for any of them",
+  "number": 32,
+  "mark": "true",
+  "how": "git diff --stat",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, negative integers in an INCAR are read as floats because they do not pass isdigit(), so ISMEAR = -5, IBRION = -1 and LDAUL = -1 2 are written back as -5.000000, -1.000000 and -1.0 2.0, whereas master writes them back unchanged.",
+  "words": "A negative integer doesn't pass isdigit()",
+  "number": 33,
+  "mark": "true",
+  "how": "read and rewrote INCAR on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, reading the INCAR line `ISMEAR = 0 ; SIGMA = 0.05` raises ValueError, whereas master reads 0 and ignores the rest.",
+  "words": "ISMEAR = 0 ; SIGMA = 0.05",
+  "number": 34,
+  "mark": "true",
+  "how": "ran read_incar on both",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, `calc.encut` raises `KeyError` if `encut` is unset or given as an integer such as `encut=400` (`vasp.py:651`).",
+  "words": "it raises `KeyError` if unset or given as an integer such as `encut=400`",
+  "number": 35,
+  "mark": "true",
+  "how": "ran calc.encut unset and with 400",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, an INCAR line ENCUT = 400 !eV or ENCUT = 400 eV raises ValueError on loading, whereas master reads 400.0.",
+  "words": "ENCUT = 400 !eV or ENCUT = 400 eV",
+  "number": 36,
+  "mark": "true",
+  "how": "ran read_incar on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, integer magmom=[5, 0, -5] for atoms Fe, O, Fe is written without error as 5 0 -5 rather than reordered by element as on master (1*5.0000 1*-5.0000 1*0.0000), so the second iron gets 0 and the oxygen gets -5.",
+  "words": "In the first row the second iron gets 0 and the oxygen gets \u22125.",
+  "number": 37,
+  "mark": "true",
+  "how": "wrote INCAR on both",
+  "note": "output exactly as stated"
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, reading an INCAR containing `SYSTEM = my slab run` raises `ValueError`.",
+  "words": "`SYSTEM = my slab run` | `ValueError`",
+  "number": 38,
+  "mark": "true",
+  "how": "ran read_incar",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, passing `magmom` as `np.array([5, 0, 3])` raises a TypeError, whereas master writes it sorted with `ISPIN = 2`.",
+  "words": "np.array([5, 0, 3])",
+  "number": 39,
+  "mark": "true",
+  "how": "ran on both",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, setting ismear=0 after reading an INCAR with a negative ISMEAR still writes 0.000000.",
+  "words": "Setting ismear=0 after that read still writes 0.000000",
+  "number": 40,
+  "mark": "true",
+  "how": "read ISMEAR = -5, set 0, wrote",
+  "note": "0.000000"
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, the tests that would reach the `lorbit` and `charge` crashes either need a VASP installation or do not exist.",
+  "words": "those that would reach the first two crashes need a VASP installation or don\u2019t exist",
+  "number": 41,
+  "mark": "true",
+  "how": "read tests; ran the suite",
+  "note": "the charge tests are skipped without VASP"
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, ISPIN = 2 is left out of the INCAR when magmom is a list starting with an integer, such as [1, 0, 2] or [0, 1.5, 2], so VASP defaults to a calculation with no spin, whereas master writes ISPIN = 2.",
+  "words": "leaves out ISPIN = 2",
+  "number": 42,
+  "mark": "true",
+  "how": "wrote INCAR on both",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, an INCAR with `ALGO = F` has the value turned into `.FALSE.`, whereas master keeps it as `F`.",
+  "words": "INCAR with ALGO = F",
+  "number": 43,
+  "mark": "true",
+  "how": "read and rewrote INCAR on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, integer magmom=[5, 0, -5] is written without the ISPIN = 2 that master adds, and VASP's default without it is a run without spin.",
+  "words": "Without ISPIN = 2, VASP\u2019s default is a run without spin.",
+  "number": 44,
+  "mark": "true",
+  "how": "wrote INCAR on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "The ASE branch that removes the VASP INCAR key registry changes an existing test in test_vasp_input.py that used integer moments so that it converts them to floats, which hides the lost integer-moment behaviour.",
+  "words": "An existing test used integer moments; the branch converts them to floats",
+  "number": 45,
+  "mark": "true",
+  "how": "read test diff; ran without the cast",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, the VASP calculator tests and VASP file tests give 115 passed and 22 skipped, the skips being tests that need a VASP binary.",
+  "words": "115 passed and 22 skipped on this branch",
+  "number": 46,
+  "mark": "true",
+  "how": "ran calculator/vasp plus fio/test_vasp_structure.py",
+  "note": "99+16=115 with that file; including fio/vasp gives 188"
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, reading calc.encut after setting encut=400 raises KeyError: 'encut', whereas master returns 400.",
+  "words": "Read calc.encut after encut=400",
+  "number": 47,
+  "mark": "true",
+  "how": "ran on both",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, setting lreal=False and later lreal='Auto' raises ValueError when the INCAR is written, whereas master writes LREAL = Auto.",
+  "words": "lreal=False, later lreal='Auto'",
+  "number": 48,
+  "mark": "true",
+  "how": "ran on both",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, `Vasp(charge=1)` raises `KeyError: 'nelect'` when the INCAR is written, before the run, unless `nelect` is also passed as a float, whereas master removes one electron in NELECT.",
+  "words": "raises KeyError: 'nelect' when the INCAR is written, unless you also pass nelect as a float",
+  "number": 49,
+  "mark": "true",
+  "how": "ran charge=1 with none, integer and float nelect",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, a magnetic moment list that merely starts with an integer, such as [0, 2.5, -5], is misassigned in the same way as an all-integer list.",
+  "words": "A list that merely starts with an integer, such as [0, 2.5, -5], fails the same way.",
+  "number": 50,
+  "mark": "true",
+  "how": "wrote INCAR with [0, 2.5, -5] on both",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, setting an integer NumPy array such as iband=np.array([1, 2]) raises TypeError, whereas master writes IBAND = 1 2.",
+  "words": "iband=np.array([1, 2])",
+  "number": 51,
+  "mark": "true",
+  "how": "ran on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, reading the INCAR line `SYSTEM = Fe bulk` raises ValueError, whereas master reads Fe.",
+  "words": "SYSTEM = Fe bulk",
+  "number": 52,
+  "mark": "true",
+  "how": "ran read_incar on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, Ruff passes on the VASP code and mypy passes on create_input.py.",
+  "words": "Ruff passes on the VASP code, and mypy passes on create_input.py.",
+  "number": 53,
+  "mark": "true",
+  "how": "ran ruff and mypy",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, the INCAR line `ALGO = F` is rewritten as .FALSE., whereas master rewrites it as F (Fast).",
+  "words": "Rewritten as .FALSE.",
+  "number": 54,
+  "mark": "true",
+  "how": "read and rewrote INCAR on both",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, after reading `IBRION = -1` from an INCAR, setting `ibrion=2, nsw=5` writes `IBRION = 2.000000` and ASE no longer copies the relaxed positions back to the atoms.",
+  "words": "writes IBRION = 2.000000, and ASE no longer copies the relaxed positions back to your atoms",
+  "number": 55,
+  "mark": "true",
+  "how": "ran read, set, write and update_atoms on both",
+  "note": "review does not copy positions; master does"
+ },
+ {
+  "side": "today",
+  "claim": "The INCAR key removal branch no longer fills each known setting with None as master did, and three places that index settings directly now raise KeyError.",
+  "words": "three places that index directly now raise KeyError",
+  "number": 56,
+  "mark": "true",
+  "how": "grepped direct lookups; ran them",
+  "note": "nelect, encut and lorbit (rwigs beside lorbit); the few exp and dict keys are still filled"
+ },
+ {
+  "side": "checks",
+  "claim": "The ASE branch that removes the VASP INCAR key registry has no changelog entry for the change in behaviour.",
+  "words": "The branch has no changelog entry for the change in behaviour.",
+  "number": 57,
+  "mark": "true",
+  "how": "git diff --stat",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05 a list is filed by its first element alone, so one leading integer 0, as in `magmom=[0, 2.5, 0]`, is enough to get `MAGMOM = 0 2.5 0` written unsorted without `ISPIN = 2`.",
+  "words": "A list is filed by its first element alone, so one leading 0 is enough",
+  "number": 58,
+  "mark": "true",
+  "how": "wrote INCAR with [0, 2.5, 0]",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, NumPy values such as nsw=np.int64(5), integer arrays and np.float32 raise TypeError, whereas nsw=np.int64(5) works on master.",
+  "words": "TypeError; also integer arrays and np.float32",
+  "number": 59,
+  "mark": "true",
+  "how": "ran on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, also giving nelect=21 as an integer does not prevent the `charge` crash, because the value is stored with the integer parameters.",
+  "words": "Giving nelect=21 as an integer as well doesn\u2019t help, because it is stored with the integers.",
+  "number": 60,
+  "mark": "true",
+  "how": "ran charge=1, nelect=21",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "The VASP calculator tests give 99 passed and 22 skipped on the ASE branch that removes the VASP INCAR key registry, against 88 passed and 22 skipped on master, with the skips due to VASP not being installed.",
+  "words": "99 passed and 22 skipped on the branch, 88 passed and 22 skipped on master",
+  "number": 61,
+  "mark": "true",
+  "how": "ran calculator/vasp tests on both",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, a whole-number `magmom` list one entry short, `[5, 0]`, is written as `MAGMOM = 5 0`, whereas master raises an error saying expected length 3.",
+  "words": "Error: expected length 3",
+  "number": 62,
+  "mark": "true",
+  "how": "ran on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, reading the INCAR line `LDAUU = 0 4.5` raises ValueError, whereas master reads 0.0, 4.5.",
+  "words": "LDAUU = 0 4.5",
+  "number": 63,
+  "mark": "true",
+  "how": "ran read_incar on both",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "The ASE branch at 1bf489a05 deletes the lists that told ASE each INCAR keyword's type and guesses the type from the value instead.",
+  "words": "deletes the lists that told ASE each INCAR keyword's type, and guesses the type from the value instead",
+  "number": 64,
+  "mark": "true",
+  "how": "read diff",
+  "note": "small exp and dict key lists remain"
+ },
+ {
+  "side": "plain",
+  "claim": "The branch breaks common VASP inputs that work on `master`, because each key's type is now guessed from its value while other code still expects fixed types or pre-filled `None` entries.",
+  "words": "each key's type is now guessed from its value, while other code still expects fixed types or pre-filled `None` entries",
+  "number": 65,
+  "mark": "true",
+  "how": "ran many inputs on both",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, setting a parameter to None, such as encut=None or ispin=None, raises TypeError, whereas master leaves the setting out.",
+  "words": "encut=None, ispin=None",
+  "number": 66,
+  "mark": "true",
+  "how": "ran on both",
+  "note": "only when the key has no value yet"
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, passing `encut=None` or `ispin=None` raises a TypeError, whereas on master None means \"not set\".",
+  "words": "encut=None, ispin=None",
+  "number": 67,
+  "mark": "true",
+  "how": "ran on both",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, changing `lreal` from `False` to `'Auto'` with `set()` raises `ValueError` when writing the input.",
+  "words": "changing it from `False` to `'Auto'` with `set()` raises `ValueError` when writing the input",
+  "number": 68,
+  "mark": "true",
+  "how": "ran set() then write",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, passing `nsw=np.int64(5)` raises a TypeError, whereas master writes `NSW = 5`.",
+  "words": "nsw=np.int64(5)",
+  "number": 69,
+  "mark": "true",
+  "how": "ran on both",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "The `charge` crash on the ASE branch at 1bf489a05 comes from the unguarded `self.float_params['nelect']` lookup in `create_input.py` lines 917\u2013925, which the branch did not change.",
+  "words": "self.float_params['nelect']",
+  "number": 70,
+  "mark": "true",
+  "how": "read lines 917-925 and the diff; ran",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, reading the results of a spin-polarised run that did not set lorbit raises KeyError: 'lorbit' in read_mag (vasp.py line 946) after VASP has finished, whereas master loads the results with a warning.",
+  "words": "KeyError: 'lorbit' after VASP has finished",
+  "number": 71,
+  "mark": "true",
+  "how": "ran with a fake VASP on both; read read_mag",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "The INCAR key removal branch has no changelog entry for its changes in behaviour.",
+  "words": "has no changelog entry",
+  "number": 72,
+  "mark": "true",
+  "how": "git diff --stat",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On master, compared with the INCAR key removal branch, the VASP calculator tests alone give 88 passed and 22 skipped.",
+  "words": "88 passed and 22 skipped on master",
+  "number": 73,
+  "mark": "true",
+  "how": "ran the tests on master",
+  "note": "88 passed, 22 skipped"
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, reading the INCAR line `ISMEAR = 0 ; SIGMA = 0.05` raises `ValueError`, whereas `master` reads only `ISMEAR`.",
+  "words": "`ISMEAR = 0 ; SIGMA = 0.05` | `ValueError` (`master` reads only `ISMEAR`)",
+  "number": 74,
+  "mark": "true",
+  "how": "ran read_incar on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "The ASE branch that removes the VASP INCAR key registry makes three test edits that hide lost behaviour: moments and encut became floats, and the cases for .T, tbob and invalid booleans were dropped.",
+  "words": "Three test edits hide lost behaviour",
+  "number": 75,
+  "mark": "true",
+  "how": "read test diff",
+  "note": "DIPOL test values were also made floats"
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, an INCAR's `IBRION = -1` is written back as `-1.000000` and `LDAUL = -1 2` as `-1.0 2.0`, whereas master writes back `-1` and `-1 2`.",
+  "words": "Written back as -1.000000",
+  "number": 76,
+  "mark": "true",
+  "how": "read and rewrote INCAR on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, a key that was not set no longer exists in the parameter dictionaries, and 400 and 400.0 go to different dictionaries.",
+  "words": "a key you didn\u2019t set no longer exists in the parameter dictionaries, and 400 and 400.0 now go to different ones",
+  "number": 77,
+  "mark": "true",
+  "how": "read set() and __init__; ran encut 400 and 400.0",
+  "note": "exp and dict keys are still pre-filled"
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, Vasp(restart=True) fails with ValueError on many ordinary INCAR files that master loads, because any line with more than one word after the = is treated as a list whose first word sets the type for the rest (create_input.py:1185).",
+  "words": "Any line with more than one word after the =",
+  "number": 78,
+  "mark": "true",
+  "how": "ran restart with a fake run; read line 1185",
+  "note": "magmom, ispin and exp keys are handled separately"
+ },
+ {
+  "side": "checks",
+  "claim": "test_vasp_charge.py covers the `charge` crash on the ASE branch that removes the VASP INCAR key registry, but its tests are skipped when VASP is not installed.",
+  "words": "test_vasp_charge.py covers this, but its tests are skipped without VASP.",
+  "number": 79,
+  "mark": "true",
+  "how": "read the file; ran the suite",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, accessing `calc.encut` when it is unset or set to the integer 400 raises a KeyError, whereas master returns None or 400.",
+  "words": "calc.encut when unset, or set to 400",
+  "number": 80,
+  "mark": "true",
+  "how": "ran on both",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, an INCAR line LATTICE_CONSTRAINTS = .T. .F. .T. raises ValueError on loading, whereas master reads [True, False, True].",
+  "words": "LATTICE_CONSTRAINTS = .T. .F. .T.",
+  "number": 81,
+  "mark": "true",
+  "how": "ran read_incar on both",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, reading an INCAR with `ISMEAR = -5` and `IBRION = -1` rewrites them as `-5.000000` and `-1.000000`, because `'-5'.isdigit()` is false.",
+  "words": "The negative integers go wrong because `'-5'.isdigit()` is false",
+  "number": 82,
+  "mark": "true",
+  "how": "read and rewrote INCAR; read code",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "The VASP-related tests pass on the branch (196 passed, 22 skipped), and the skipped ones need a real VASP install.",
+  "words": "The VASP-related tests pass (196 passed, 22 skipped), but the skipped ones need a real VASP install",
+  "number": 83,
+  "mark": "true",
+  "how": "ran calculator/vasp and fio with -k vasp",
+  "note": "exactly 196 passed, 22 skipped"
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, LUSE_VDW = .T. in an INCAR is read as text rather than as true.",
+  "words": "now read as text rather than as true",
+  "number": 84,
+  "mark": "true",
+  "how": "ran read_incar",
+  "note": "string '.T.'"
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, spin-polarized runs without `lorbit` crash with `KeyError: 'lorbit'` when reading results (`vasp.py:946`), after the VASP run has already finished.",
+  "words": "It raises `KeyError: 'lorbit'`, after the VASP run has already finished",
+  "number": 85,
+  "mark": "true",
+  "how": "ran with a fake VASP",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "The read_mag crash on the ASE branch that removes the VASP INCAR key registry arises because unset keys no longer exist in the parameter dictionaries and the branch switched other lookups to .get but missed these lines, which are not in the patch.",
+  "words": "the branch switched other lookups to .get and missed them",
+  "number": 86,
+  "mark": "true",
+  "how": "read vasp.py diff",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, m_constr fails the same way as magmom when its list starts with an integer.",
+  "words": "m_constr fails the same way",
+  "number": 87,
+  "mark": "true",
+  "how": "wrote INCAR with integer m_constr on both",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, reading an INCAR containing `DIPOL = 0 0 0.5` raises `ValueError`, even when ASE wrote the file.",
+  "words": "`DIPOL = 0 0 0.5` | `ValueError`, even when ASE wrote the file",
+  "number": 88,
+  "mark": "true",
+  "how": "wrote dipol=[0,0,0.5] with ASE, then read it back",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "The VASP tests on the ASE branch at 1bf489a05 give 99 passed and 22 skipped, the skipped ones needing a VASP executable.",
+  "words": "99 passed, 22 skipped",
+  "number": 89,
+  "mark": "true",
+  "how": "ran calculator/vasp tests",
+  "note": "99 passed, 22 skipped"
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, at least two skipped tests, `test_vasp_no_inputs` and `test_vasp_nelect_no_write`, would fail with VASP present because they read `float_params['nelect']`, which is now absent.",
+  "words": "At least two skipped tests would also fail with VASP present",
+  "number": 90,
+  "mark": "true",
+  "how": "read tests; ran charge=0 write and read_incar",
+  "note": "the no_write test already fails on the same lookup inside write_incar"
+ },
+ {
+  "side": "none",
+  "claim": "The tests on the ASE branch at 1bf489a05 do not catch any of the four blocking faults (missing `lorbit`, `charge`, whole-number `magmom`, INCAR reading).",
+  "words": "The branch's tests pass and don't catch any of them",
+  "number": 91,
+  "mark": "true",
+  "how": "ran the suite, which passes despite all four faults",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, a spin-polarized run such as Vasp(ispin=2) without `lorbit` finishes in VASP and then crashes with KeyError: 'lorbit' in read_mag (ase/calculators/vasp/vasp.py:946), called through read_results, whereas master returns the magnetic moment.",
+  "words": "`Vasp(ispin=2) without lorbit raises KeyError: 'lorbit' in read_mag, which every calculation calls through read_results`",
+  "number": 92,
+  "mark": "true",
+  "how": "ran with a fake VASP on both",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, reading ALGO = F from an INCAR and writing it again gives ALGO = .FALSE., whereas master writes back ALGO = F.",
+  "words": "ALGO = .FALSE.",
+  "number": 93,
+  "mark": "true",
+  "how": "read and rewrote INCAR on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, `LUSE_VDW = .T.` in an INCAR is read as the text .T. rather than True as on master, so ASE skips copying the vdW kernel.",
+  "words": "The text .T., so ASE skips copying the vdW kernel",
+  "number": 94,
+  "mark": "true",
+  "how": "read INCAR then write_input with a kernel file, both commits",
+  "note": "kernel copied only on master"
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, with integer `magmom` the moments no longer follow the sorted POSCAR order, spin polarization isn't switched on, and the length check is skipped.",
+  "words": "The moments no longer follow the sorted POSCAR order, spin polarization isn't switched on, and the length check is skipped",
+  "number": 95,
+  "mark": "true",
+  "how": "wrote INCAR with integer and short magmom",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "The `magmom` fault on the ASE branch at 1bf489a05 occurs because integer moments are stored in `list_int_params`, while the code that sorts them and sets ISPIN reads only the float list.",
+  "words": "The code that sorts them and sets ISPIN reads only the float list",
+  "number": 96,
+  "mark": "true",
+  "how": "read set() and write_incar",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "Master has no commits that the ASE branch at 1bf489a05 lacks.",
+  "words": "master has no commits the branch lacks",
+  "number": 97,
+  "mark": "true",
+  "how": "git rev-list --count review..master",
+  "note": "0"
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, integer `m_constr` writes literal Python lists to the INCAR, such as `M_CONSTR = [0, 0, 1] [0, 0, 1] \u2026`.",
+  "words": "Integer `m_constr` writes literal Python lists",
+  "number": 98,
+  "mark": "true",
+  "how": "wrote INCAR",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, integer `magmom` (`create_input.py:578`, `:1035`) silently writes a wrong INCAR: with atoms O, H, O, H and `magmom=[1, 2, 3, 4]` it writes `MAGMOM = 1 2 3 4` with no `ISPIN`, where `master` writes `MAGMOM = 1*1.0000 1*3.0000 1*2.0000 1*4.0000` and `ISPIN = 2`.",
+  "words": "Integer `magmom` gives a silently wrong calculation",
+  "number": 99,
+  "mark": "true",
+  "how": "wrote INCAR for OHOH on both",
+  "note": "output exactly as stated"
+ },
+ {
+  "side": "plain",
+  "claim": "Some of the skipped tests in `test_vasp_charge.py` cover the branch's `charge=` crash and would fail with VASP installed.",
+  "words": "Some of the skipped tests in `test_vasp_charge.py` cover this and would fail with VASP installed",
+  "number": 100,
+  "mark": "true",
+  "how": "read tests; ran the same charge= path",
+  "note": "not run with real VASP"
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, the commit \"Consider only float MAGMOM\" changed the test's integer moments to floats, so the test suite no longer covers integer magnetic moments.",
+  "words": "the suite no longer covers this case",
+  "number": 101,
+  "mark": "true",
+  "how": "git show 62bdb2e1f",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, the `rwigs` lookup on the line after `lorbit` in read_mag has the same missing-key problem.",
+  "words": "rwigs on the next line has the same problem",
+  "number": 102,
+  "mark": "true",
+  "how": "fixed only lorbit with .get in a scratch copy and ran",
+  "note": "then KeyError 'rwigs'"
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, `kspacing=1` causes a KPOINTS file to be written as well, because only `float_params` is checked (`create_input.py:1072`).",
+  "words": "a KPOINTS file is now written as well, because only `float_params` is checked",
+  "number": 103,
+  "mark": "true",
+  "how": "ran write_input; read line 1072",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, reading an INCAR containing `SYSTEM = bulk iron test` raises a ValueError, whereas master reads it as `bulk`.",
+  "words": "SYSTEM = bulk iron test",
+  "number": 104,
+  "mark": "true",
+  "how": "ran read_incar on both",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, magmom=[[0,0,1], [0,0,2], [0,0,3]] with lnoncollinear=True is written as MAGMOM = [0, 0, 1] [0, 0, 2] [0, 0, 3], with brackets and not reordered, whereas master writes reordered, flattened values.",
+  "words": "MAGMOM = [0, 0, 1] [0, 0, 2] [0, 0, 3]",
+  "number": 105,
+  "mark": "true",
+  "how": "wrote INCAR on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "The 11 extra passing tests on the ASE branch that removes the VASP INCAR key registry come from splitting one boolean test into 12 cases.",
+  "words": "The 11 extra come from splitting one boolean test into 12 cases.",
+  "number": 106,
+  "mark": "true",
+  "how": "read test diff; compared counts",
+  "note": "1 test became 6+6; 99-88=11"
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, setting a NumPy integer such as kpar=np.int64(4) raises TypeError, whereas master writes KPAR = 4.",
+  "words": "kpar=np.int64(4)",
+  "number": 107,
+  "mark": "true",
+  "how": "ran on both",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "ruff and mypy pass on the VASP calculator on the ASE branch at 1bf489a05.",
+  "words": "ruff and mypy pass on the VASP calculator",
+  "number": 108,
+  "mark": "true",
+  "how": "ran ruff and mypy on ase/calculators/vasp",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, `LUSE_VDW = .T.` in an INCAR is kept as text and the vdW kernel is not copied, whereas master reads it as True and copies the kernel.",
+  "words": "Kept as text; kernel not copied",
+  "number": 109,
+  "mark": "true",
+  "how": "read INCAR then write_input with a kernel file, both commits",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, `nbands=np.int64(8)` and integer NumPy arrays raise `TypeError`, despite the commit \"Accept arbitrary types of numerical iterables\".",
+  "words": "`nbands=np.int64(8)` and integer arrays raise `TypeError`",
+  "number": 110,
+  "mark": "true",
+  "how": "ran; read git log",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, setting `charge` together with an integer `nelect=20` also crashes.",
+  "words": "Passing nelect=20, an integer, crashes too",
+  "number": 111,
+  "mark": "true",
+  "how": "ran charge=1, nelect=20",
+  "note": "KeyError 'nelect'"
+ },
+ {
+  "side": "checks",
+  "claim": "The ASE branch deletes nearly all of master's lists of several hundred typed INCAR keys, a net 789 lines, and infers each type from the Python type when a key is set or from the text when an INCAR is read.",
+  "words": "deletes nearly all of those lists, a net 789 lines, and infers each type from the value",
+  "number": 112,
+  "mark": "true",
+  "how": "diff stat; counted master's key lists",
+  "note": "about 650 keys; 892-103=789 is the net of the whole diff, tests included"
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, the first element of a list decides its type, so moments starting with an int are stored with the integer lists, while the code that reorders moments looks only at the float lists.",
+  "words": "the first element decides the type",
+  "number": 113,
+  "mark": "true",
+  "how": "read set() and write_incar",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, reading an INCAR containing `ENCUT = 400 eV` raises a ValueError, whereas master reads 400.0.",
+  "words": "ENCUT = 400 eV",
+  "number": 114,
+  "mark": "true",
+  "how": "ran read_incar on both",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, the `q['rwigs']` lookup on the line after `vasp.py:946` has the same missing-key problem as `lorbit`.",
+  "words": "`q['rwigs']` on the next line has the same problem",
+  "number": 115,
+  "mark": "true",
+  "how": "fixed only lorbit in a scratch copy and ran",
+  "note": "KeyError 'rwigs'"
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, an integer `nelect` is stored in `int_params`, so the `nelect`/`charge` conflict check would miss it even if the lookup were switched to `.get`.",
+  "words": "an integer `nelect` is now stored in `int_params`, so the `nelect`/`charge` conflict check would miss it",
+  "number": 116,
+  "mark": "true",
+  "how": "applied .get in a scratch copy and ran nelect=20, charge=1",
+  "note": "no error raised, NELECT = 20 written"
+ },
+ {
+  "side": "plain",
+  "claim": "The branch now accepts `LCHARG = 1`, which used to be rejected, and the test for that rejection was removed.",
+  "words": "`LCHARG = 1` used to be rejected and is now accepted. The test for that was removed",
+  "number": 117,
+  "mark": "true",
+  "how": "ran LCHARG = 1 on both; read test diff",
+  "note": ""
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, a mixed `magmom` list starting with an integer, such as `[0, 2.5, 3, 4]`, is mishandled in the same way as an all-integer list.",
+  "words": "A mixed list starting with an integer, such as `[0, 2.5, 3, 4]`, does the same",
+  "number": 118,
+  "mark": "true",
+  "how": "wrote INCAR with [0, 2.5, 3, 4] on both",
+  "note": ""
+ },
+ {
+  "side": "none",
+  "claim": "On the ASE branch at 1bf489a05, a spin-polarised VASP run without `lorbit` set raises `KeyError: 'lorbit'` while reading results after VASP has finished, whereas master returns the energy with a warning that per-atom moments are missing.",
+  "words": "VASP runs to the end, then ASE raises KeyError: 'lorbit' while reading the results",
+  "number": 119,
+  "mark": "true",
+  "how": "ran with a fake VASP on both; read read_mag",
+  "note": ""
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, magmom=[0, 1.5, 2] is written as MAGMOM = 0 1.5 2 in the user's order, whereas master writes the reordered 1*0.0000 1*2.0000 1*1.5000.",
+  "words": "MAGMOM = 0 1.5 2no ISPIN",
+  "number": 120,
+  "mark": "true",
+  "how": "wrote INCAR for OHO on both",
+  "note": "output exactly as stated"
+ },
+ {
+  "side": "plain",
+  "claim": "The branch changes the `magmom` test data with `.astype(float)`, which hides the integer `magmom` fault from the tests.",
+  "words": "changes the `magmom` test data with `.astype(float)`, which hides this",
+  "number": 121,
+  "mark": "true",
+  "how": "read test diff; removed the cast and ran",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, Vasp(charge=1) and charge=0 raise KeyError: 'nelect' before VASP starts, from the self.float_params['nelect'] lookup at ase/calculators/vasp/create_input.py:922, which is outside the patch, whereas master with charge=1 writes NELECT = 21.000000 for a 22-electron example.",
+  "words": "Vasp(charge=1) raises KeyError: 'nelect', and so does charge=0",
+  "number": 122,
+  "mark": "true",
+  "how": "ran on both with a 22-electron cell",
+  "note": "NELECT = 21.000000 on master"
+ },
+ {
+  "side": "today",
+  "claim": "On the INCAR key removal branch, an INCAR line SYSTEM = my water slab raises ValueError on loading, whereas master loads it, keeping only \"my\".",
+  "words": "SYSTEM = my water slab",
+  "number": 123,
+  "mark": "true",
+  "how": "ran read_incar on both",
+  "note": ""
+ },
+ {
+  "side": "checks",
+  "claim": "On the ASE branch that removes the VASP INCAR key registry, Vasp(encut=400).encut raises KeyError, whereas master returns 400.",
+  "words": "Vasp(encut=400).encut",
+  "number": 124,
+  "mark": "true",
+  "how": "ran on both",
+  "note": ""
+ }
+]

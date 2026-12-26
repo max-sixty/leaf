@@ -1,0 +1,13 @@
+{"step": "faults checks-raw", "dollars": 0.08443999999999999}
+{"step": "faults checks-raw", "dollars": 0.08543999999999999}
+{"step": "faults none-raw", "dollars": 0.095924}
+{"step": "faults none-raw", "dollars": 0.097084}
+{"step": "list plain-raw", "dollars": 0.0708264}
+{"step": "list today-raw", "dollars": 0.0927944}
+{"step": "list checks-raw", "dollars": 0.0986384}
+{"step": "list none-raw", "dollars": 0.10139440000000001}
+{"step": "faults plain-raw", "dollars": 0.081428}
+{"step": "faults today-raw", "dollars": 0.09466}
+{"step": "faults plain-raw", "dollars": 0.08486}
+{"step": "faults today-raw", "dollars": 0.0485048}
+{"step": "claims", "dollars": 1.2313778000000002}

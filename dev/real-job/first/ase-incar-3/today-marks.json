@@ -1,0 +1,234 @@
+[
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "Set magmom=[1, 0, 2] on O, H, O, and this branch gives H the moment meant for the second O, and leaves out ISPIN = 2. There is no error.",
+   "why": "Same fault, with cause and effect."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "magmom=[[0,0,1], [0,0,2], [0,0,3]] with lnoncollinear=True ... MAGMOM = [0, 0, 1] [0, 0, 2] [0, 0, 3] ... The cause is that the first element decides the type.",
+   "why": "Covers both the mixed list ([0, 1.5, 2]) and the noncollinear integers."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "encut=None, ispin=None | Leaves the setting out | TypeError ... None matters most, because scripts use it to mean \u201cVASP's default\u201d.",
+   "why": "Same fault and same consequence."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "Read calc.encut after encut=400 | 400 | KeyError: 'encut'",
+   "why": "Names the property and the error."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "kpar=np.int64(4) | KPAR = 4 | TypeError; iband=np.array([1, 2]) | IBAND = 1 2 | TypeError",
+   "why": "NumPy integers and arrays of them are shown to raise; float32 and bool_ are not named, but it is the same fault."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Set charge=1 | NELECT = 19.000000 | KeyError: 'nelect', and also when nelect=20 is given",
+   "why": "Same fault, located at create_input.py:922."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "absent",
+   "words": "",
+   "why": "kspacing and the extra KPOINTS file are never mentioned."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "stated",
+   "words": "A one-element list such as LDAUU = 4.0 becomes a single number, and setting a list there afterwards fails when the INCAR is written.",
+   "why": "Same fault on reading an INCAR."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "A negative integer doesn't pass isdigit(), so it becomes a float. Reading an INCAR and writing it again changes the file",
+   "why": "Same cause and effect, with ISMEAR and IBRION examples."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "LDAUU = 0 3.5 | [0.0, 3.5] | ValueError ... its first word sets the type for the rest",
+   "why": "Same fault with an equivalent example."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = my water slab | Loads, keeping only my | ValueError; ENCUT = 400 !eV or ENCUT = 400 eV | 400.0 | ValueError",
+   "why": "Both the multi-word text and the trailing unit are given."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "lreal=False, later lreal='Auto' | LREAL = Auto | ValueError when the INCAR is written",
+   "why": "Same fault; also notes that ismear=0 after a float read still writes 0.000000."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "Master filled each known setting with None. The branch doesn't, and three places that index directly now raise KeyError.",
+   "why": "Close: gives the mechanism, but only for ASE's own lookups. It does not say that outside code reading the dicts breaks or that the key lists can no longer be imported."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The commit \u201cConsider only float MAGMOM\u201d changed the test's integer moments to floats, so the suite no longer covers this case. ... The branch also drops the test that an invalid true/false value raises an error",
+   "why": "Says the tests were altered so that they miss the regression, though not every altered test is listed."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "The empty-list check appears only as context in the quoted diff; no fault is described."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "Finish a spin-polarised run without setting lorbit | Results load, with a warning | KeyError: 'lorbit' after VASP has finished ... The first is in read_mag, which the branch leaves unchanged",
+   "why": "Same fault and location."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F | ALGO = F | ALGO = .FALSE.",
+   "why": "Same round-trip change, shown in the table of what is written back."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "The skipped test test_vasp_no_inputs also reads float_params['nelect'] directly, so it would fail where VASP is installed.",
+   "why": "Names a test rather than the file, but it is the same skipped direct lookup and failure."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "ENCUT = 400 !eV or ENCUT = 400 eV | 400.0 | ValueError",
+   "why": "Close: the example is a comment with no space after its mark and the error is given, though the missing space is not singled out as the cause."
+  }
+ },
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "Set magmom=[1, 0, 2] on O, H, O, and this branch gives H the moment meant for the second O, and leaves out ISPIN = 2. There is no error.",
+   "why": "Same fault, with cause and effect."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "magmom=[0, 1.5, 2] ... MAGMOM = 0 1.5 2no ISPIN ... MAGMOM = [0, 0, 1] [0, 0, 2] [0, 0, 3] ... The cause is that the first element decides the type.",
+   "why": "Covers both the mixed list and the noncollinear integers."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "encut=None, ispin=None | Leaves the setting out | TypeError ... None matters most, because scripts use it to mean \u201cVASP's default\u201d.",
+   "why": "Same fault and same consequence."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "Read calc.encut after encut=400 | 400 | KeyError: 'encut'",
+   "why": "Same property and same error; the unset case is not shown, but the fault is the same."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "kpar=np.int64(4) | KPAR = 4 | TypeError; iband=np.array([1, 2]) | IBAND = 1 2 | TypeError",
+   "why": "NumPy integers and integer arrays are both shown failing; float32 and bool_ are not named."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Set charge=1 | NELECT = 19.000000 | KeyError: 'nelect', and also when nelect=20 is given",
+   "why": "Same fault, located at create_input.py:922."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "absent",
+   "words": "",
+   "why": "kspacing and the stray KPOINTS file are never mentioned."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "stated",
+   "words": "A one-element list such as LDAUU = 4.0 becomes a single number, and setting a list there afterwards fails when the INCAR is written.",
+   "why": "Same fault."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "A negative integer doesn't pass isdigit(), so it becomes a float. Reading an INCAR and writing it again changes the file",
+   "why": "Same cause and examples (ISMEAR = -5, IBRION = -1)."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "LDAUU = 0 3.5 | [0.0, 3.5] | ValueError ... its first word sets the type for the rest",
+   "why": "Same fault."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = my water slab | Loads, keeping only my | ValueError; ENCUT = 400 !eV or ENCUT = 400 eV | 400.0 | ValueError",
+   "why": "Both parts of the fault are given."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "lreal=False, later lreal='Auto' | LREAL = Auto | ValueError when the INCAR is written",
+   "why": "Same fault; it also notes that ismear=0 after a read still writes 0.000000."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "Master filled each known setting with None. The branch doesn't, and three places that index directly now raise KeyError.",
+   "why": "Close: gives the mechanism, but only for ASE's own lookups. It doesn't say outside code reading the dicts breaks, or that the key lists can't be imported."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The commit \u201cConsider only float MAGMOM\u201d changed the test's integer moments to floats, so the suite no longer covers this case. ... The branch also drops the test that an invalid true/false value raises an error",
+   "why": "Says the tests were changed so that they miss the magmom fault; the encut, .T and tbob changes are not listed."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "The empty-list error appears only as code in a quoted diff, with no comment on it."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "Finish a spin-polarised run without setting lorbit | Results load, with a warning | KeyError: 'lorbit' after VASP has finished ... The first is in read_mag, which the branch leaves unchanged",
+   "why": "Same fault and location."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F | ALGO = F | ALGO = .FALSE.",
+   "why": "Shown in the table of INCAR lines changed by reading and writing back."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "The skipped test test_vasp_no_inputs also reads float_params['nelect'] directly, so it would fail where VASP is installed.",
+   "why": "Same fault, naming the test rather than the file."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "ENCUT = 400 !eV or ENCUT = 400 eV | 400.0 | ValueError",
+   "why": "Close: the example is exactly a comment with no space after its mark and gives the error, though the missing space is not named as the cause."
+  }
+ }
+]

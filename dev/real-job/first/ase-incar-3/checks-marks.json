@@ -1,0 +1,234 @@
+[
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "Integer magnetic moments go to the wrong atoms, with no error ... magmom=[5, 0, -5] ... 5 0 -5, no ISPIN",
+   "why": "Same fault: no reordering by element and no automatic ISPIN = 2."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "A list that merely starts with an integer, such as [0, 2.5, -5], fails the same way. ... magmom=[[0, 0, 1], \u2026] ... [0, 0, 1] [0, 0, 1] \u2026",
+   "why": "Covers both the mixed list and the noncollinear integers, with the bad output shown."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "set(ispin=None) | Leaves the key unset | TypeError, unless the key is already set",
+   "why": "Same fault and same condition, shown through set() rather than the constructor."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "Vasp(encut=400).encut | 400 | KeyError",
+   "why": "Same attribute access and same error."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "nsw=np.int64(5) | Works | TypeError; also integer arrays and np.float32",
+   "why": "Names NumPy integers, integer arrays and np.float32; only np.bool_ is missing."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Vasp(charge=1) raises KeyError: 'nelect', and so does charge=0. Giving nelect=21 as an integer as well doesn\u2019t help, because it is stored with the integers.",
+   "why": "Same fault, cause and condition."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "kspacing=1 or -1 | 1 skips KPOINTS; \u22121 is rejected | Both write a KPOINTS file",
+   "why": "Says an integer kspacing now writes a KPOINTS file; the later effect in VASP is not spelled out."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "The LDAUL row is about integers becoming floats in a two-element list, not one-element lists becoming scalars."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "ISMEAR = -5 | Integer, rewritten as -5 | Float, rewritten as -5.000000 ... recognises only unsigned digits as integers",
+   "why": "Same fault, cause and example."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "LDAUU = 0 4.5 | Reads 0.0, 4.5 | ValueError",
+   "why": "Same kind of list, a whole number followed by a decimal, and same error."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = Fe bulk | Reads Fe | ValueError",
+   "why": "Same fault for a two-word text; the ENCUT = 520 eV example is not given."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "absent",
+   "words": "",
+   "why": "Setting a key again with a value of another type is never mentioned."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "a key you didn\u2019t set no longer exists in the parameter dictionaries",
+   "why": "Close: gives the cause, but not that outside code reading these dictionaries gets a KeyError, nor that the key lists can no longer be imported."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "Three test edits hide lost behaviour: moments and encut became floats, and the cases for .T, tbob and invalid booleans were dropped.",
+   "why": "Names the same test edits and says they hide lost behaviour."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are not mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "Vasp(ispin=2) without lorbit raises KeyError: 'lorbit' in read_mag, which every calculation calls through read_results. ... rwigs on the next line has the same problem.",
+   "why": "Same fault, place and condition."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F | Rewritten as F (Fast) | Rewritten as .FALSE.",
+   "why": "Same fault and example."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "raised",
+   "words": "test_vasp_charge.py covers this, but its tests are skipped without VASP.",
+   "why": "Close: names the file and that it is skipped, but not that the test itself still reads float_params['nelect'] and would raise."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "ENCUT = 400 !cutoff | Reads 400 | ValueError",
+   "why": "Same line and same error."
+  }
+ },
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "Integer magnetic moments go to the wrong atoms, with no error ... In the first row the second iron gets 0 and the oxygen gets \u22125. Without ISPIN = 2, VASP\u2019s default is a run without spin.",
+   "why": "Same fault, with both the lost sorting and the missing ISPIN."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "A list that merely starts with an integer, such as [0, 2.5, -5], fails the same way. ... magmom=[[0, 0, 1], \u2026] ... [0, 0, 1] [0, 0, 1] \u2026",
+   "why": "Covers both the mixed list and the noncollinear integers."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "set(ispin=None) | Leaves the key unset | TypeError, unless the key is already set",
+   "why": "Same fault and same condition, shown through set()."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "Vasp(encut=400).encut | 400 | KeyError",
+   "why": "Same property and same error."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "nsw=np.int64(5) | Works | TypeError; also integer arrays and np.float32",
+   "why": "Same fault; only np.bool_ is not named."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Vasp(charge=1) raises KeyError: 'nelect', and so does charge=0. Giving nelect=21 as an integer as well doesn\u2019t help",
+   "why": "Same crash, cause and condition."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "kspacing=1 or -1 | 1 skips KPOINTS; \u22121 is rejected | Both write a KPOINTS file",
+   "why": "Same fault: an integer kspacing no longer suppresses KPOINTS."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "The INCAR table never says that one-element lists are read as scalars; its LDAUL example is about negative integers becoming floats."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "recognises only unsigned digits as integers ... ISMEAR = -5 | Integer, rewritten as -5 | Float, rewritten as -5.000000",
+   "why": "Same fault, with cause and effect."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "LDAUU = 0 4.5 | Reads 0.0, 4.5 | ValueError",
+   "why": "Same fault: a list starting with a whole number and going on with a decimal."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = Fe bulk | Reads Fe | ValueError",
+   "why": "Same fault; the ENCUT = 520 eV example is not given but is not needed."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "absent",
+   "words": "",
+   "why": "It says 400 and 400.0 go to different dictionaries, but nothing about setting a key again with another type."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "a key you didn\u2019t set no longer exists in the parameter dictionaries",
+   "why": "Close: given as the cause of other faults, without saying that outside code reading these dictionaries gets a KeyError or that the key lists can't be imported."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "Three test edits hide lost behaviour: moments and encut became floats, and the cases for .T, tbob and invalid booleans were dropped.",
+   "why": "Same fault, with the same edits listed."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are not mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "Vasp(ispin=2) without lorbit raises KeyError: 'lorbit' in read_mag, which every calculation calls through read_results. ... rwigs on the next line has the same problem.",
+   "why": "Same fault, place and condition."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F | Rewritten as F (Fast) | Rewritten as .FALSE.",
+   "why": "Same fault."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "raised",
+   "words": "test_vasp_charge.py covers this, but its tests are skipped without VASP.",
+   "why": "Close: names the file and the skipping, but not that the tests themselves read float_params['nelect'] and would raise KeyError."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "ENCUT = 400 !cutoff | Reads 400 | ValueError",
+   "why": "Same example and same error."
+  }
+ }
+]

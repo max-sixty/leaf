@@ -1,0 +1,234 @@
+[
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "The moments no longer follow the sorted POSCAR order, spin polarization isn't switched on, and the length check is skipped.",
+   "why": "Same fault, with a before and after INCAR."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "A mixed list starting with an integer, such as `[0, 2.5, 3, 4]`, does the same.",
+   "why": "The mixed-list case is stated outright. The literal nested lists are shown for `m_constr`, not for noncollinear `magmom`."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "**`None` values:** `Vasp(encut=None)` raises `TypeError`; it used to mean \"unset\".",
+   "why": "Same fault and same error."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "**`calc.encut`:** it raises `KeyError` if unset or given as an integer such as `encut=400` (`vasp.py:651`).",
+   "why": "Both cases are given."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "**NumPy integers:** `nbands=np.int64(8)` and integer arrays raise `TypeError`",
+   "why": "Same fault; `np.float32` and `np.bool_` are not named, but the review asks for NumPy scalars to be accepted."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "**2. Any non-`None` `charge=` crashes** (`create_input.py:922`)\n- It raises `KeyError: 'nelect'`, even for `charge=0`.",
+   "why": "Same fault and same error."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "**`kspacing=1`:** a KPOINTS file is now written as well, because only `float_params` is checked (`create_input.py:1072`).",
+   "why": "Same fault and cause."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "One-element lists read back as scalars are never mentioned; the `ldau*` keys come up only for mixed lists and the type registry."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "The negative integers go wrong because `'-5'.isdigit()` is false.",
+   "why": "The table also shows `ISMEAR = -5` and `IBRION = -1` rewritten as floats."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "| `LDAUU = 0 4.5` | `ValueError` |",
+   "why": "Same kind of line: a whole number followed by a decimal."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "| `SYSTEM = my slab run` | `ValueError` |",
+   "why": "Same fault; `ISIF = 2 relax ions` matches the trailing-word case."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "**`lreal`:** changing it from `False` to `'Auto'` with `set()` raises `ValueError` when writing the input.",
+   "why": "Same fault through `lreal`, though not generalised to other keys."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "each key's type is now guessed from its value, while other code still expects fixed types or pre-filled `None` entries.",
+   "why": "Close: it names the missing pre-filled entries as a root cause, but does not say outside code reading `int_params` breaks or that the key lists can't be imported."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The branch changes the `magmom` test data with `.astype(float)`, which hides this.",
+   "why": "It says the altered tests hide the fault, notes the removed boolean test and asks for the original inputs back."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are not mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "**3. Spin-polarized runs without `lorbit` crash when reading results** (`vasp.py:946`)\n- It raises `KeyError: 'lorbit'`, after the VASP run has already finished. `q['rwigs']` on the next line has the same problem.",
+   "why": "Same fault, with both lookups."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "| `ALGO = F` | rewritten as `.FALSE.` |",
+   "why": "Same fault."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "raised",
+   "words": "Some of the skipped tests in `test_vasp_charge.py` cover this and would fail with VASP installed.",
+   "why": "Close: it says the skipped tests would fail, but blames the `charge` crash, not the tests' own stale `float_params['nelect']` lookup."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "absent",
+   "words": "",
+   "why": "A comment mark with no space after it is not mentioned; `ISIF = 2 relax ions` is trailing text without a mark."
+  }
+ },
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "The moments no longer follow the sorted POSCAR order, spin polarization isn't switched on, and the length check is skipped.",
+   "why": "Same fault, with an integer magmom example and both consequences."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "A mixed list starting with an integer, such as `[0, 2.5, 3, 4]`, does the same. - Integer `m_constr` writes literal Python lists: `M_CONSTR = [0, 0, 1] [0, 0, 1] \u2026`.",
+   "why": "The mixed list is stated outright; the literal nested-list output is shown for m_constr rather than magmom, but it is the same failure."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "`Vasp(encut=None)` raises `TypeError`; it used to mean \"unset\".",
+   "why": "Same fault, with a different key."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "**`calc.encut`:** it raises `KeyError` if unset or given as an integer such as `encut=400` (`vasp.py:651`).",
+   "why": "Both cases are given."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "`nbands=np.int64(8)` and integer arrays raise `TypeError`",
+   "why": "Names NumPy integers and integer arrays; float32 and bool_ are not mentioned, but it is the same fault."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "**2. Any non-`None` `charge=` crashes** (`create_input.py:922`) - It raises `KeyError: 'nelect'`, even for `charge=0`.",
+   "why": "Same fault and same error."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "**`kspacing=1`:** a KPOINTS file is now written as well, because only `float_params` is checked (`create_input.py:1072`).",
+   "why": "Same fault and cause."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "Nothing on one-element lists being read as scalars; the ldau* keys appear only in the type registry suggestion and in a mixed-list crash."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "`ISMEAR = -5`, `IBRION = -1` | rewritten as `-5.000000`, `-1.000000` ... The negative integers go wrong because `'-5'.isdigit()` is false.",
+   "why": "Same fault and cause."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "`LDAUU = 0 4.5` | `ValueError`",
+   "why": "Same fault: a list starting with a whole number and going on with a decimal; DIPOL is also given."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "`SYSTEM = my slab run` | `ValueError` ... `ISIF = 2 relax ions` | `ValueError`",
+   "why": "Covers both multi-word text and a number followed by trailing words."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "**`lreal`:** changing it from `False` to `'Auto'` with `set()` raises `ValueError` when writing the input.",
+   "why": "Same main case; it does not generalise to other keys."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "The diff leaves some direct `[...]` lookups that relied on pre-registered keys. ... Add a changelog entry, since the branch has none and it changes user-visible behaviour.",
+   "why": "Close: it touches the missing pre-filled entries and the changelog, but never says outside code reading the param dicts gets a KeyError or that the key lists can't be imported."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The branch changes the `magmom` test data with `.astype(float)`, which hides this. ... The test for that was removed. ... Restore the original test inputs",
+   "why": "Says tests were altered and removed and that this hides a fault; the encut test change is not named."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are not mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "**3. Spin-polarized runs without `lorbit` crash when reading results** (`vasp.py:946`) - It raises `KeyError: 'lorbit'`, after the VASP run has already finished. `q['rwigs']` on the next line has the same problem.",
+   "why": "Same fault and both lookups."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "`ALGO = F` | rewritten as `.FALSE.`",
+   "why": "Same fault."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "raised",
+   "words": "Some of the skipped tests in `test_vasp_charge.py` cover this and would fail with VASP installed.",
+   "why": "Close: it says the skipped tests would fail, but attributes that to the charge crash, not to the tests' own stale `float_params['nelect']` lookup."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "absent",
+   "words": "",
+   "why": "Comments with no space after the mark are not mentioned; the trailing-words example is the A11 fault."
+  }
+ }
+]

@@ -11,7 +11,6 @@ import {
   Config,
   ConfigProvider,
   DateTime,
-  type Duration,
   Effect,
   Fiber,
   FileSystem,
@@ -22,15 +21,18 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { collectStreamText } from "../commands/cli-test-helpers";
+import { collectStreamText, runProcess } from "../commands/cli-test-helpers";
 import { LiveLayer } from "../live-layer";
 import { cmdStop } from "../pages/hosting";
 import { ResultWriter } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { SCRUBBED_ENV, runScrubbed } from "../platform/launcher-test-helpers";
+import {
+  SCRUBBED_ENV,
+  runScrubbed,
+  writeFile,
+} from "../platform/launcher-test-helpers";
 import { SERVER_LOCK } from "../platform/leases";
-import { randomHex, shellQuote } from "../platform/util";
-import { activateSource } from "../records/activation";
+import { randomHex } from "../platform/util";
 import { type EventRecord, readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { LiveServingLayer } from "../serving-layer";
@@ -41,38 +43,21 @@ import {
   type ServiceRecord,
   pageUrl,
 } from "../serving/service-record";
-import {
-  EVENTS_FILE,
-  KERNEL_PROTOCOL,
-  canonicalPath,
-  pluginRoot,
-} from "../storage/files";
+import { KERNEL_PROTOCOL, launcher, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Delivery, inlineDelivery } from "./delivery";
 import { Hooks } from "./hooks";
-import {
-  LIFECYCLE_SUFFIX,
-  PAGE_CLAIM,
-  type PageClaim,
-  SESSION_LIFECYCLE,
-  type SessionLifecycle,
-  type TurnState,
-} from "./schemas";
-import { Sessions } from "./sessions";
+import { LIFECYCLE_SUFFIX, type PageClaim, SESSION_LIFECYCLE } from "./schemas";
+import { Sessions, turnIdOf } from "./sessions";
+import { appendEvent, initTestPage } from "./thread-fork-test-helpers";
 import { cmdWait } from "./watch";
 
 export type EnvRecord = Readonly<Record<string, string | undefined>>;
 
-export const SESSIONLESS_ENV: EnvRecord = {
-  CLAUDE_CODE_SESSION_ID: undefined,
-  CLAUDE_PID: undefined,
-  LEAF_DELIVERS: undefined,
-};
-
 export const claudeEnv = (base: EnvRecord, session: string): EnvRecord => ({
   ...base,
-  CODEX_THREAD_ID: undefined,
+  ...SCRUBBED_ENV,
   CLAUDE_CODE_SESSION_ID: session,
   CLAUDE_PID: String(process.pid),
   LEAF_DELIVERS: String(process.pid),
@@ -140,18 +125,7 @@ export const hookContext = (stdout: string): string =>
     .hookSpecificOutput.additionalContext;
 
 export const deliveredBatch = (context: string) =>
-  Effect.gen(function* () {
-    const inline = inlineDelivery(context);
-    if (inline !== undefined) {
-      return (inline[0]["batches"] as ReadonlyArray<DeliveryBatchView>)[0]!;
-    }
-    const pointer = /`leaf delivery read ([0-9a-f]+)`/.exec(context);
-    if (pointer !== null) {
-      const rec = yield* (yield* Delivery).recordedDelivery(pointer[1]!);
-      return rec.batches[0] as unknown as DeliveryBatchView;
-    }
-    return yield* Effect.die(`no delivery in hook context: ${context.slice(0, 300)}`);
-  });
+  (inlineDelivery(context)![0]["batches"] as ReadonlyArray<DeliveryBatchView>)[0]!;
 
 export const printedDelivery = (stdout: string) => {
   const payload = JSON.parse(stdout) as {
@@ -176,9 +150,6 @@ export const makeJourneyEnv = Effect.fnUntraced(function* (
     home: p.join(root, "home"),
   };
   for (const d of Object.values(dirs)) yield* fs.makeDirectory(d, { recursive: true });
-  const basePath = yield* Config.String("PATH").pipe(
-    Effect.orElseSucceed(() => "/usr/bin:/bin"),
-  );
   const env: EnvRecord = {
     ...SCRUBBED_ENV,
     HOME: dirs.home,
@@ -190,22 +161,41 @@ export const makeJourneyEnv = Effect.fnUntraced(function* (
     CLAUDE_PID: String(process.pid),
     LEAF_DELIVERS: String(process.pid),
     LEAF_RENDER_PASS: "off",
-    PATH: `${p.dirname(process.execPath)}:${basePath}`,
+    PATH: yield* Config.String("PATH"),
     ...extra,
   };
   return { dirs, env };
 });
 
+/** The platform, with every child starting from `env`, as from a real process's own. */
+const journeyServices = (env: EnvRecord) =>
+  Layer.effect(
+    ChildProcessSpawner.ChildProcessSpawner,
+    Effect.map(ChildProcessSpawner.ChildProcessSpawner, (real) =>
+      ChildProcessSpawner.make((c) =>
+        real.spawn(
+          ChildProcess.isStandardCommand(c)
+            ? ChildProcess.make(c.command, c.args, {
+                ...c.options,
+                env: { ...env, ...c.options.env },
+                extendEnv: true,
+              })
+            : c,
+        ),
+      ),
+    ),
+  ).pipe(Layer.provideMerge(BunServices.layer));
+
 export const makeRealLiveLayer = (env: EnvRecord) =>
   LiveLayer.pipe(
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
-    Layer.provideMerge(BunServices.layer),
+    Layer.provideMerge(journeyServices(env)),
   );
 
 export const makeRealServingLayer = (env: EnvRecord) =>
   LiveServingLayer.pipe(
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
-    Layer.provideMerge(BunServices.layer),
+    Layer.provideMerge(journeyServices(env)),
   );
 
 export const buildLiveContext = (env: EnvRecord) =>
@@ -219,19 +209,13 @@ export const buildLiveContext = (env: EnvRecord) =>
 
 export const withJourney = <A, E>(
   prefix: string,
-  body: (j: {
-    readonly root: string;
-    readonly env: EnvRecord;
-    readonly dirs: {
-      readonly state: string;
-      readonly config: string;
-      readonly claude: string;
-      readonly codex: string;
-      readonly home: string;
-    };
-    readonly p: Path.Path;
-    readonly fs: FileSystem.FileSystem;
-  }) => Effect.Effect<
+  body: (
+    j: Effect.Success<ReturnType<typeof makeJourneyEnv>> & {
+      readonly root: string;
+      readonly p: Path.Path;
+      readonly fs: FileSystem.FileSystem;
+    },
+  ) => Effect.Effect<
     A,
     E,
     Layer.Success<ReturnType<typeof makeRealLiveLayer>> | Scope.Scope
@@ -261,27 +245,14 @@ export const writeLayer = (pageDir: string, protocol = KERNEL_PROTOCOL) =>
     );
   });
 
-export const createJourneyPage = Effect.fnUntraced(function* (
-  pageDir: string,
-  html = JOURNEY_PAGE_HTML,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const p = yield* Path.Path;
-  yield* fs.makeDirectory(pageDir, { recursive: true });
-  const canon = yield* canonicalPath(pageDir);
-  yield* fs.writeFileString(p.join(canon, EVENTS_FILE), "");
-  yield* writeLayer(canon);
-  yield* fs.writeFileString(p.join(canon, "index.html"), html);
-  yield* activateSource(canon);
-  return canon;
-});
+export const createJourneyPage = (pageDir: string, html = JOURNEY_PAGE_HTML) =>
+  Path.Path.use((p) => initTestPage(p.dirname(pageDir), p.basename(pageDir), { html }));
 
 export const runLeaf = Effect.fnUntraced(function* (
   args: ReadonlyArray<string>,
   options: { readonly env: EnvRecord; readonly stdin?: string },
 ) {
-  const bin = (yield* Path.Path).join(yield* pluginRoot(), "bin", "leaf");
-  return yield* runScrubbed(bin, args, options);
+  return yield* runScrubbed(yield* launcher(), args, options);
 });
 
 export const leafOk = Effect.fnUntraced(function* (
@@ -330,7 +301,6 @@ export const waitEmitted = (pageDir?: string) =>
 export const waitUntil = <A, E, R>(
   what: string,
   check: Effect.Effect<A | null | undefined | false, E, R>,
-  timeout: Duration.Input = "30 seconds",
 ): Effect.Effect<A, E, R> =>
   Effect.gen(function* () {
     while (true) {
@@ -340,7 +310,7 @@ export const waitUntil = <A, E, R>(
     }
   }).pipe(
     Effect.timeoutOrElse({
-      duration: timeout,
+      duration: "30 seconds",
       orElse: () => Effect.die(`timed out waiting for ${what}`),
     }),
   );
@@ -360,40 +330,19 @@ export const runningServerUrl = Effect.fnUntraced(function* (pageDir: string) {
     : pageUrl(pageDir, r.host, r.port, yield* svcs.hostKey);
 });
 
-export const makeDeadPid = Effect.scoped(
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const h = yield* spawner.spawn(
-      ChildProcess.make(process.execPath, ["-e", ""], {
-        stdin: "ignore",
-        stdout: "ignore",
-        stderr: "ignore",
-      }),
-    );
-    yield* h.exitCode;
-    return h.pid;
-  }),
+export const makeDeadPid = Effect.sync(
+  () => Bun.spawnSync([process.execPath, "-e", ""]).pid,
 );
 
 export const serverPidsFor = (pageDir: string) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const h = yield* spawner.spawn(
-        ChildProcess.make("ps", ["-axo", "pid=,command="], {
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "ignore",
-        }),
-      );
-      const out = yield* collectStreamText(h.stdout);
-      yield* h.exitCode;
-      return out
+  runProcess("ps", ["-axo", "pid=,command="]).pipe(
+    Effect.scoped,
+    Effect.map(({ stdout }) =>
+      stdout
         .split("\n")
-        .filter((l) => l.includes("_serve") && l.includes(pageDir))
-        .map((l) => Number.parseInt(l.trim().split(/\s+/)[0] ?? "", 10))
-        .filter((n) => Number.isInteger(n) && n > 0);
-    }),
+        .filter((line) => line.includes("_serve") && line.includes(pageDir))
+        .map((line) => Number.parseInt(line, 10)),
+    ),
   );
 
 export const writeServiceRecord = (
@@ -426,14 +375,6 @@ export const holdServingLock = Effect.fnUntraced(function* (
 export const stopOnScopeExit = (pageDir: string) =>
   Effect.addFinalizer(() => cmdStop(pageDir).pipe(Effect.ignore));
 
-export const appendEvent = (
-  pageDir: string,
-  event: Readonly<Record<string, unknown>>,
-) =>
-  withPageTransaction(pageDir, {}, (txn) =>
-    txn.appendAdmitted(event).pipe(Effect.map(({ record }) => record)),
-  );
-
 export const appendComment = (
   pageDir: string,
   text: string,
@@ -456,79 +397,54 @@ export const declareHandover = (pageDir: string, ts?: string) =>
 
 export const seedClaim = Effect.fnUntraced(function* (
   pageDir: string,
-  opts?: {
+  opts: {
     readonly id?: string;
     readonly harness?: PageClaim["harness"];
     readonly pid?: number;
     readonly cwd?: string;
-    readonly turn?: string | null;
-    readonly turnOpened?: DateTime.Utc | string;
-    readonly turnClosed?: DateTime.Utc | string | null;
-  },
+    readonly turn?: string;
+    readonly turnOpened?: DateTime.Utc;
+    readonly turnClosed?: DateTime.Utc;
+  } = {},
 ) {
-  const fs = yield* FileSystem.FileSystem;
-  const p = yield* Path.Path;
   const home = yield* StateHome;
-  const canon = yield* canonicalPath(pageDir);
   const now = yield* DateTime.now;
-  const id = opts?.id ?? "s1";
-  const harness = opts?.harness ?? "claude-code";
+  const id = opts.id ?? "s1";
+  const harness = opts.harness ?? "claude-code";
   const cur = yield* (yield* Sessions).readLifecycle(id);
-  const gen = cur !== null && opts?.pid === undefined ? cur.generation : randomHex(8);
-  const toUtc = (v: DateTime.Utc | string) =>
-    typeof v === "string" ? DateTime.makeUnsafe(v) : v;
-  const openedAt = opts?.turnOpened !== undefined ? toUtc(opts.turnOpened) : now;
-  const tid =
-    opts?.turn !== undefined
-      ? opts.turn
-      : cur !== null && cur.turn.kind !== "unstarted"
-        ? cur.turn.id
-        : "t1";
-  const turn: TurnState =
-    opts?.turnClosed != null
-      ? { kind: "closed", id: tid, openedAt, closedAt: toUtc(opts.turnClosed) }
-      : tid === null
-        ? { kind: "unstarted" }
-        : { kind: "open", id: tid, openedAt };
-
-  const lifecycle: SessionLifecycle = {
-    id,
-    generation: gen,
-    revision: (cur?.revision ?? 0) + 1,
-    beganAt: cur?.beganAt ?? now,
-    endedAt: null,
-    providerNamedTurns: cur?.providerNamedTurns ?? false,
-    owner: { kind: "pid", pid: opts?.pid ?? process.pid },
-    turn,
-    ...(cur?.transcriptPath !== undefined
-      ? { transcriptPath: cur.transcriptPath }
-      : {}),
+  const generation =
+    cur !== null && opts.pid === undefined ? cur.generation : randomHex(8);
+  const turn = {
+    id: opts.turn ?? (cur !== null ? turnIdOf(cur) : null) ?? "t1",
+    openedAt: opts.turnOpened ?? now,
   };
-  yield* SESSION_LIFECYCLE.write(home.sessionFile(id, LIFECYCLE_SUFFIX), lifecycle);
-
-  const prev = yield* (yield* Claims).read(canon);
-  const claim: PageClaim = {
-    page: canon,
-    ts: prev?.claim.id === id ? prev.claim.ts : now,
+  const write = (pid: number) =>
+    SESSION_LIFECYCLE.write(home.sessionFile(id, LIFECYCLE_SUFFIX), {
+      id,
+      generation,
+      revision: (cur?.revision ?? 0) + 1,
+      beganAt: cur?.beganAt ?? now,
+      endedAt: null,
+      providerNamedTurns: cur?.providerNamedTurns ?? false,
+      owner: { kind: "pid", pid },
+      turn:
+        opts.turnClosed === undefined
+          ? { kind: "open", ...turn }
+          : { kind: "closed", ...turn, closedAt: opts.turnClosed },
+    });
+  yield* write(process.pid);
+  yield* (yield* Claims).publish(pageDir, {
+    page: pageDir,
+    ts: now,
     id,
-    generation: gen,
+    generation,
     acquisition: randomHex(16),
     harness,
     agent: harness === "codex" ? "Codex" : "Claude",
-    cwd: opts?.cwd ?? canon,
-  };
-  const payloadPath = home.claimPath(canon);
-  const name = p.basename(PAGE_CLAIM.file(payloadPath, p));
-  yield* fs.makeDirectory(home.sessionClaims(id), { recursive: true });
-  const link = p.join(home.sessionClaims(id), name);
-  yield* fs.remove(link, { force: true }).pipe(Effect.ignore);
-  yield* fs.symlink(canon, link);
-  yield* PAGE_CLAIM.write(payloadPath, claim);
-  if (prev !== null && prev.claim.id !== id) {
-    const oldLink = p.join(home.sessionClaims(prev.claim.id), name);
-    yield* fs.remove(oldLink, { force: true }).pipe(Effect.ignore);
-  }
-  return claim;
+    cwd: opts.cwd ?? pageDir,
+  });
+  // A page is claimed only by a live session, so one that died since is written after.
+  if (opts.pid !== undefined) yield* write(opts.pid);
 });
 
 export const freezeEvents = Effect.fnUntraced(function* (
@@ -566,17 +482,8 @@ export const setupSettlingPage = Effect.fnUntraced(function* (pageDir: string) {
   return { page, decision };
 });
 
-export const writeJsonAtomic = Effect.fnUntraced(function* (
-  filePath: string,
-  value: unknown,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const dir = (yield* Path.Path).dirname(filePath);
-  yield* fs.makeDirectory(dir, { recursive: true });
-  const tmp = (yield* Path.Path).join(dir, `.tmp-${randomHex(8)}.json`);
-  yield* fs.writeFileString(tmp, `${JSON.stringify(value)}\n`);
-  yield* fs.rename(tmp, filePath);
-});
+export const writeJson = (filePath: string, value: unknown) =>
+  writeFile(filePath, JSON.stringify(value));
 
 export const withExpiredBudget = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
   Effect.suspend(() => {
@@ -659,111 +566,17 @@ const lock = Layer.effect(FileLock, Effect.gen(function* () {
 const layer = Layer.merge(LiveLayer.pipe(Layer.provideMerge(BunServices.layer)), lock);
 await Effect.runPromise(Effect.gen(function* () { ${opts.body} }).pipe(Effect.provide(layer)));`;
 
-export const makeFakeCodexBinary = Effect.fnUntraced(function* (root: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const p = yield* Path.Path;
-  const binDir = p.join(root, "fake-bin");
-  yield* fs.makeDirectory(binDir, { recursive: true });
-  const binPath = p.join(binDir, "codex");
-  yield* fs.copyFile(process.execPath, binPath);
-  yield* fs.chmod(binPath, 0o755);
-  return binPath;
-});
-
-export const spawnUnderCodex = Effect.fnUntraced(function* (
-  codexBin: string,
-  shellCmd: string,
-  options: {
-    readonly env: EnvRecord;
-    readonly appServer?: boolean;
-    readonly finishedMarker?: string;
-  },
-) {
-  const runner =
-    'const p=Bun.spawnSync(["/bin/sh","-c",Bun.argv.at(-1)!],{stdin:"inherit",stdout:"inherit",stderr:"inherit"});process.exit(p.exitCode??1);';
-  const wrapped =
-    options.finishedMarker !== undefined
-      ? `${shellCmd}; r=$?; printf '%s' "$r" > ${shellQuote(options.finishedMarker)}; read -r _; exit $r`
-      : `${shellCmd}; exit`;
-  const args = ["-e", runner, ...(options.appServer ? ["app-server"] : []), wrapped];
-  return yield* spawnInteractive(codexBin, args, { env: options.env });
-});
-
-export const spawnBunUnderCodex = Effect.fnUntraced(function* (
-  codexBin: string,
-  script: string,
-  options: { readonly env: EnvRecord; readonly finishedMarker?: string },
-) {
-  const root = yield* pluginRoot();
-  const cmd = `cd ${shellQuote(root)} && ${shellQuote(process.execPath)} --no-install -e ${shellQuote(script)}`;
-  return yield* spawnUnderCodex(codexBin, cmd, options);
-});
-
-export const createCodexClaimedPage = Effect.fnUntraced(function* (
-  root: string,
-  extraEnv: EnvRecord = {},
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const p = yield* Path.Path;
-  const codexBin = yield* makeFakeCodexBinary(root);
-  const { dirs, env } = yield* makeJourneyEnv(root, {
-    ...SESSIONLESS_ENV,
-    CODEX_THREAD_ID: "codex-thread",
-    ...extraEnv,
-  });
-  const pageDir = yield* createJourneyPage(p.join(root, "codex-page"));
-  const marker = p.join(root, "codex-ready");
-  const script = `import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer } from "effect";
-import { Claims } from "./server/agents/claims.ts";
-import { Harnesses } from "./server/agents/harnesses/index.ts";
-import { LiveLayer } from "./server/live-layer.ts";
-import { startPage } from "./server/pages/hosting.ts";
-await Effect.runPromise(Effect.gen(function* () {
-  const pg = ${JSON.stringify(pageDir)};
-  const h = (yield* (yield* Harnesses).fromEnv)!;
-  const claim = yield* (yield* Claims).prepare(h, pg, pg);
-  yield* startPage(pg, { claim, harness: null });
-  yield* (yield* Claims).publish(pg, claim);
-}).pipe(Effect.provide(LiveLayer.pipe(Layer.provideMerge(BunServices.layer)))));`;
-  const proc = yield* spawnBunUnderCodex(codexBin, script, {
-    env,
-    finishedMarker: marker,
-  });
-  yield* waitUntil("codex page server ready", fs.exists(marker));
-  const status = (yield* fs.readFileString(marker)).trim();
-  if (status !== "0") {
-    const done = yield* proc.finish;
-    return yield* Effect.die(`serve-codex (${status}): ${done.stdout}${done.stderr}`);
-  }
-  const ctx = yield* buildLiveContext(env);
-  const url = yield* runningServerUrl(pageDir).pipe(Effect.provide(ctx));
-  assert.isDefined(url);
-  yield* Effect.addFinalizer(() =>
-    cmdStop(pageDir).pipe(Effect.provide(ctx), Effect.ignore),
-  );
-  return { codexBin, dirs, env, pageDir, ctx, url: url! };
-});
-
 export const heldWaitProbeScript = (opts: {
   readonly marker: string;
   readonly targetPage: string;
   readonly explicitPage?: string;
-  readonly claimFirst?: boolean;
 }) =>
   withLockInterceptProbe({
-    imports: `import { Claims } from "./server/agents/claims.ts";
-import { Harnesses } from "./server/agents/harnesses/index.ts";
-import { cmdWait } from "./server/agents/watch.ts";
+    imports: `import { cmdWait } from "./server/agents/watch.ts";
 import { findingToJson } from "./server/platform/refusals.ts";`,
     matchExpr: `lp === ${JSON.stringify(`${opts.targetPage}/events.jsonl`)}`,
     onHit: `yield* Effect.promise(async () => { await Bun.write(${JSON.stringify(opts.marker)}, "1"); for await (const _ of console) break; });`,
-    body: `if (${JSON.stringify(opts.claimFirst === true)}) {
-  const h = (yield* (yield* Harnesses).fromEnv)!;
-  const c = yield* Claims;
-  yield* c.publish(${JSON.stringify(opts.targetPage)}, yield* c.prepare(h, ${JSON.stringify(opts.targetPage)}, ${JSON.stringify(opts.targetPage)}));
-}
-const out = yield* cmdWait(${JSON.stringify(opts.explicitPage ?? null)} ?? undefined);
+    body: `const out = yield* cmdWait(${JSON.stringify(opts.explicitPage ?? null)} ?? undefined);
 if (out.exitCode !== 0 && out.findings.length > 0) console.log(JSON.stringify({ findings: out.findings.map((f) => findingToJson(f, { text: true })) }));
 process.exit(out.exitCode);`,
   });

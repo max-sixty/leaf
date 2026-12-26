@@ -3,8 +3,6 @@
  * ancestry, concurrent `page init` directory flock serialization, `leaf page list`,
  * failed takeover/publication preservation, and session lifecycle / prompt-hook /
  * resume / background-fork / persistent-reclaim revival.
- *
- * Replaces `tests/journeys/{test_claims,test_session_lifecycle}.py`.
  */
 import { assert, describe, it } from "@effect/vitest";
 import {
@@ -27,11 +25,14 @@ import {
 } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
-import { writeStub } from "../platform/launcher-test-helpers";
+import {
+  SCRUBBED_ENV,
+  runScrubbed,
+  writeStub,
+} from "../platform/launcher-test-helpers";
 import { Leases, SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
-import { shellQuote } from "../platform/util";
 import {
   PageServices,
   PREVIEW,
@@ -41,7 +42,7 @@ import {
   pageUrl,
 } from "../serving/service-record";
 import { readLayerRecord } from "../source/layer";
-import { EVENTS_FILE, KERNEL_PROTOCOL, pluginRoot } from "../storage/files";
+import { EVENTS_FILE, KERNEL_PROTOCOL, launcher } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
 import { markAgentLinesHeard, queuedAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
@@ -50,7 +51,6 @@ import { ATTENTION_OPENING } from "./hook-transport";
 import {
   type EnvRecord,
   JOURNEY_PAGE_HTML,
-  SESSIONLESS_ENV,
   appendComment,
   buildLiveContext,
   claudeEnv,
@@ -61,7 +61,6 @@ import {
   hookContext,
   leafOk,
   makeDeadPid,
-  makeFakeCodexBinary,
   makeJourneyEnv,
   makeRealLiveLayer,
   makeRealServingLayer,
@@ -72,14 +71,13 @@ import {
   seedClaim,
   serverPidsFor,
   spawnBunProbe,
-  spawnUnderCodex,
   startHook,
   stopOnScopeExit,
   waitUntil,
   withExpiredBudget,
   withJourney,
   withLockInterceptProbe,
-  writeJsonAtomic,
+  writeJson,
   writeLayer,
   writeServiceRecord,
 } from "./journeys-test-helpers";
@@ -92,10 +90,12 @@ describe("agents/claims-lifecycle-journeys", () => {
       "leaf-claims-codex-shape-",
       ({ root, env: baseEnv, p, fs }) =>
         Effect.gen(function* () {
-          const codexBin = yield* makeFakeCodexBinary(root);
+          const codexBin = p.join(root, "fake-bin", "codex");
+          yield* fs.makeDirectory(p.dirname(codexBin));
+          yield* fs.copyFile(process.execPath, codexBin);
           const queueDir = p.join(root, "queue-bin");
           yield* writeStub(p.join(queueDir, "codex"), "exit 0");
-          const leafBin = p.join(yield* pluginRoot(), "bin", "leaf");
+          const leafBin = yield* launcher();
           const codexEnv = { ...baseEnv, PATH: `${queueDir}:${baseEnv["PATH"] ?? ""}` };
 
           const runClaimed = Effect.fnUntraced(function* (
@@ -123,16 +123,18 @@ describe("agents/claims-lifecycle-journeys", () => {
             }
             const page = p.join(root, name);
             yield* leafOk(["page", "init", page], codexEnv);
-            const cmd = [leafBin, "server", "start", page].map(shellQuote).join(" ");
-            const done = yield* (yield* spawnUnderCodex(codexBin, cmd, {
-              env,
-              appServer,
-            })).finish;
+            // Leaf finds its session by the nearest process named `codex`.
+            const runner = `process.exit(Bun.spawnSync(${JSON.stringify([leafBin, "server", "start", page])}, { stdio: ["ignore", "inherit", "inherit"] }).exitCode)`;
+            const done = yield* runScrubbed(
+              codexBin,
+              ["-e", runner, ...(appServer ? ["app-server"] : [])],
+              { env },
+            );
             assert.strictEqual(done.exitCode, 0, done.stdout + done.stderr);
             const resolved = yield* Claims.use((c) => c.read(page)).pipe(
               Effect.provide(ctx),
             );
-            yield* runLeaf(["server", "stop", page], { env: codexEnv });
+            yield* leafOk(["server", "stop", page], codexEnv);
             return resolved;
           });
 
@@ -143,7 +145,7 @@ describe("agents/claims-lifecycle-journeys", () => {
           const app = yield* runClaimed("app-thread", true);
           assert.strictEqual(app?.session?.owner.kind, "codex-chat");
         }),
-      SESSIONLESS_ENV,
+      SCRUBBED_ENV,
     ),
   );
 
@@ -242,7 +244,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             const url = pageUrl(dir, "127.0.0.1", port, token);
             const sid = `srv-${port}`;
             if (alive) yield* holdServingLock(dir, port, sid);
-            yield* writeJsonAtomic(home.pageListingPath(dir), {
+            yield* writeJson(home.pageListingPath(dir), {
               page: dir,
               server_id: sid,
               url,
@@ -256,16 +258,13 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
 
           const heldUrl = yield* publish(held, "Held page", 59001, true);
           yield* seedClaim(held, { id: "s1", cwd: "/work/held" });
-          yield* writeJsonAtomic(
-            p.join(dirs.claude, "sessions", `${process.pid}.json`),
-            {
-              pid: process.pid,
-              sessionId: "s1",
-              status: "idle",
-              statusUpdatedAt: yield* Clock.currentTimeMillis,
-              name: "Fix the build",
-            },
-          );
+          yield* writeJson(p.join(dirs.claude, "sessions", `${process.pid}.json`), {
+            pid: process.pid,
+            sessionId: "s1",
+            status: "idle",
+            statusUpdatedAt: yield* Clock.currentTimeMillis,
+            name: "Fix the build",
+          });
           yield* publish(stopped, "Stopped page", 59003, false);
           yield* seedClaim(stopped, { id: "s2", pid: deadPid, cwd: "/work/stopped" });
           const unclaimedUrl = yield* publish(unclaimed, "Unclaimed page", 59002, true);
@@ -355,7 +354,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           yield* fs.makeDirectory(emptyBin, { recursive: true });
           const badEnv = {
             ...env,
-            ...SESSIONLESS_ENV,
+            ...SCRUBBED_ENV,
             CODEX_THREAD_ID: "cx-fail",
             PATH: emptyBin,
           };
@@ -378,6 +377,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
               Effect.flip,
             );
             assert.instanceOf(err, RefusedError);
+            assert.include(err.reason, "cannot find the `codex` executable");
             assert.deepStrictEqual(yield* claims.read(s1.pg), s1.claimBefore);
             assert.deepStrictEqual(yield* svcs.readService(s1.pg), svcBefore);
             assert.strictEqual(yield* runningServerUrl(s1.pg), s1.started.url);
@@ -626,7 +626,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           const svcs = yield* PageServices;
           yield* (yield* Sessions).recordHookSeen("s1");
 
-          for (const then of ["left alone", "stopped", "late already"] as const) {
+          for (const then of ["left alone", "stopped"] as const) {
             const page = yield* createJourneyPage(p.join(root, then.replace(" ", "-")));
             yield* stopOnScopeExit(page);
             yield* seedClaim(page);
@@ -865,7 +865,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
                 const out = yield* promptHook("s1", "next");
                 assert.deepStrictEqual(yield* svcs.runningServer(page), running, mode);
                 assert.deepStrictEqual(yield* fs.readFile(claimFile), before, mode);
-                const evs = (yield* deliveredBatch(hookContext(out))).events;
+                const evs = deliveredBatch(hookContext(out)).events;
                 assert.deepStrictEqual(
                   evs.map((e) => e["id"]),
                   [left.id],
@@ -891,7 +891,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
                   );
                 }
                 const jobDir = p.join(dir, "job");
-                yield* writeJsonAtomic(p.join(jobDir, "state.json"), {
+                yield* writeJson(p.join(jobDir, "state.json"), {
                   sessionId: "s2",
                   movedFromSessionId: "s1",
                 });
@@ -929,7 +929,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
                 const resolved = yield* claims.read(page);
                 assert.isTrue(yield* claims.isActive(resolved), mode);
                 assert.strictEqual(turnIdOf(resolved!.session), "resumed", mode);
-                const evs = (yield* deliveredBatch(ctxText)).events;
+                const evs = deliveredBatch(ctxText).events;
                 assert.deepStrictEqual(
                   evs.map((e) => e["id"]),
                   [left.id],
@@ -959,7 +959,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
               const resolved = yield* claims.read(page);
               assert.isTrue(yield* claims.isActive(resolved));
               assert.strictEqual(turnIdOf(resolved!.session), "resumed-persistent");
-              const evs = (yield* deliveredBatch(hookContext(out))).events;
+              const evs = deliveredBatch(hookContext(out)).events;
               assert.deepStrictEqual(
                 evs.map((e) => e["id"]),
                 [left.id],

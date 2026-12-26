@@ -1,11 +1,9 @@
 /**
  * Server/agent journey tests for indirect thread resolution membership (exact
  * history matching `leaf wait`) and Codex title App Server teardown on `SIGTERM`.
- *
- * Replaces `tests/journeys/{test_thread_reading,test_thread_titles}.py`.
  */
 import { assert, describe, it } from "@effect/vitest";
-import { Config, Effect } from "effect";
+import { Effect } from "effect";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { writeStub } from "../platform/launcher-test-helpers";
 import { ProcessInfo } from "../platform/process-info";
@@ -19,19 +17,21 @@ import {
 } from "../records/threads";
 import { enclosingIds } from "../source/passages";
 import {
-  JOURNEY_PAGE_HTML,
   SETTLING_ACCEPT,
-  appendEvent,
-  createCodexClaimedPage,
+  createJourneyPage,
+  leafOk,
   receiveThrough,
+  runningServerUrl,
   seedClaim,
   serverPidsFor,
   setupSettlingPage,
+  stopOnScopeExit,
   waitEmitted,
   waitUntil,
   withJourney,
 } from "./journeys-test-helpers";
 import { Sessions } from "./sessions";
+import { appendEvent } from "./thread-fork-test-helpers";
 
 describe("agents/threads-journeys", () => {
   it.live("exact thread history and wait share indirect resolution events", () =>
@@ -106,7 +106,7 @@ describe("agents/threads-journeys", () => {
   );
 
   it.live("a terminated page server stops its spawned Codex title App Server", () =>
-    withJourney("leaf-thread-titles-", ({ root, p, fs }) =>
+    withJourney("leaf-thread-titles-", ({ root, env, p, fs }) =>
       Effect.gen(function* () {
         const binDir = p.join(root, "title-codex");
         const pidFile = p.join(root, "title-server.pid");
@@ -121,19 +121,15 @@ await new Promise(() => {});
 ' "$@"`,
         );
 
-        const basePath = yield* Config.String("PATH").pipe(
-          Effect.orElseSucceed(() => "/usr/bin:/bin"),
-        );
-        const codex = yield* createCodexClaimedPage(p.join(root, "cx"), {
-          PATH: `${binDir}:${p.dirname(process.execPath)}:${basePath}`,
+        const page = yield* createJourneyPage(p.join(root, "page"));
+        yield* stopOnScopeExit(page);
+        yield* leafOk(["server", "start", page], {
+          ...env,
+          PATH: `${binDir}:${env["PATH"]}`,
         });
-        yield* fs.writeFileString(
-          p.join(codex.pageDir, "index.html"),
-          JOURNEY_PAGE_HTML,
-        );
-        yield* activateSource(codex.pageDir).pipe(Effect.provide(codex.ctx));
+        yield* seedClaim(page, { id: "codex-thread", harness: "codex" });
 
-        const eventUrl = new URL(codex.url);
+        const eventUrl = new URL((yield* runningServerUrl(page))!);
         eventUrl.pathname = "/api/event";
         const body = JSON.stringify({
           kind: "comment",
@@ -164,7 +160,7 @@ await new Promise(() => {});
           }),
         );
 
-        const [pageServerPid] = yield* serverPidsFor(codex.pageDir);
+        const [pageServerPid] = yield* serverPidsFor(page);
         assert.isDefined(pageServerPid);
         process.kill(pageServerPid!, "SIGTERM");
 

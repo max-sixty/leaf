@@ -504,16 +504,6 @@ export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined>
     }
   });
 
-/** Return a path's nanosecond modification time (`mtimeNs`), or `undefined` if absent. */
-export const pathMtimeNs = (filePath: string): Effect.Effect<bigint | undefined> =>
-  Effect.sync(() => {
-    try {
-      return fs.statSync(filePath, { bigint: true }).mtimeNs;
-    } catch {
-      return undefined;
-    }
-  });
-
 export interface NoFollowFileStat {
   readonly ino: bigint;
   readonly mtimeMs: number;

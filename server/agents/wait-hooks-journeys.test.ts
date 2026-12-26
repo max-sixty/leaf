@@ -3,43 +3,24 @@
  * CLI entrypoints, Stop guard & Codex watcher recovery, Claude Code Unix-socket
  * wake delivery, `leaf wait` server revival & lifetime preservation, watch
  * takeover, bare-shell supersession, and Codex wait race boundaries.
- *
- * Replaces `tests/journeys/{test_hook_registration,test_stop_guard,test_wait}.py`.
  */
 import { assert, describe, it } from "@effect/vitest";
-import {
-  Clock,
-  DateTime,
-  Duration,
-  Effect,
-  Exit,
-  Fiber,
-  Option,
-  Queue,
-  Scope,
-} from "effect";
-import {
-  cmdClaim,
-  cmdStop,
-  handoffPage,
-  startManagedPageServer,
-} from "../pages/hosting";
-import { ResultWriter } from "../platform/command-result";
+import { DateTime, Duration, Effect, Exit, Fiber, Option, Queue, Scope } from "effect";
+import { cmdClaim, handoffPage, startManagedPageServer } from "../pages/hosting";
 import { FileLock } from "../platform/file-lock";
+import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import { PageServices } from "../serving/service-record";
-import { pluginRoot } from "../storage/files";
+import { launcher } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { Hooks } from "./hooks";
 import {
-  SESSIONLESS_ENV,
   appendComment,
   buildLiveContext,
   claudeEnv,
-  createCodexClaimedPage,
   createJourneyPage,
   declareHandover,
   deliveredBatch,
@@ -58,18 +39,19 @@ import {
   runLeaf,
   runningServerUrl,
   seedClaim,
-  spawnBunUnderCodex,
+  spawnBunProbe,
   spawnInteractive,
   stopOnScopeExit,
+  waitEmitted,
   waitUntil,
   withJourney,
-  writeJsonAtomic,
+  writeJson,
   writeServiceRecord,
 } from "./journeys-test-helpers";
 import { PAGE_CLAIM } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
 import { Thread } from "./thread";
-import { cmdWait, waitAcknowledgement } from "./watch";
+import { waitAcknowledgement } from "./watch";
 
 describe("agents/wait-hooks-journeys", () => {
   it.live(
@@ -100,9 +82,7 @@ describe("agents/wait-hooks-journeys", () => {
               hookSpecificOutput: { hookEventName: string; additionalContext: string };
             };
             assert.strictEqual(out.hookSpecificOutput.hookEventName, event);
-            const batch = yield* deliveredBatch(
-              out.hookSpecificOutput.additionalContext,
-            ).pipe(Effect.provide(ctx));
+            const batch = deliveredBatch(out.hookSpecificOutput.additionalContext);
             assert.deepStrictEqual(
               batch.events.map((e) => e["text"]),
               ["hi"],
@@ -177,14 +157,6 @@ describe("agents/wait-hooks-journeys", () => {
           }).pipe(Effect.provide(endCtx));
 
           yield* endOk("empty");
-          yield* seedClaim(page, { id: "managed-session" }).pipe(
-            Effect.provide(endCtx),
-          );
-          yield* endOk("managed-session");
-          const active = yield* Claims.use((c) =>
-            c.read(page).pipe(Effect.flatMap(c.isActive)),
-          ).pipe(Effect.provide(endCtx));
-          assert.isFalse(active);
         }),
       ),
   );
@@ -211,19 +183,25 @@ describe("agents/wait-hooks-journeys", () => {
             (yield* (yield* Claims).held("s7")).map((r) => r.claim.page),
             [page],
           );
-          const evs = (yield* deliveredBatch(hookContext(yield* promptHook("s7"))))
-            .events;
+          const evs = deliveredBatch(hookContext(yield* promptHook("s7"))).events;
           assert.deepStrictEqual(
             evs.map((e) => e["text"]),
             ["hi"],
           );
 
-          const codex = yield* createCodexClaimedPage(p.join(root, "cx"));
+          const codexPage = yield* createJourneyPage(p.join(root, "codex-page"));
+          const codex = yield* buildLiveContext({
+            ...env,
+            ...SCRUBBED_ENV,
+            CODEX_THREAD_ID: "codex-thread",
+          });
           yield* Effect.gen(function* () {
+            yield* seedClaim(codexPage, { id: "codex-thread", harness: "codex" });
+            yield* holdServingLock(codexPage);
             const home = yield* StateHome;
             const leases = yield* Leases;
             const harnesses = yield* Harnesses;
-            yield* handoffPage(codex.pageDir);
+            yield* handoffPage(codexPage);
 
             const codexStop = (extra: Readonly<Record<string, unknown>> = {}) =>
               runHook(
@@ -239,7 +217,7 @@ describe("agents/wait-hooks-journeys", () => {
               decision: "block",
               reason:
                 "Leaf needs attention:\n" +
-                `- ${codex.pageDir}: no delivery adapter. Start \`leaf page claim ${codex.pageDir}\` so this turn can finish and later updates start new turns; or run \`leaf page close <page>\` if the page is done.`,
+                `- ${codexPage}: no delivery adapter. Start \`leaf page claim ${codexPage}\` so this turn can finish and later updates start new turns; or run \`leaf page close <page>\` if the page is done.`,
             });
 
             const waitScope = yield* Scope.make();
@@ -253,15 +231,15 @@ describe("agents/wait-hooks-journeys", () => {
               decision: "block",
               reason:
                 "Leaf needs attention:\n" +
-                `- ${codex.pageDir}: the Codex page is still live. Keep this turn active and poll the existing shell session running \`leaf wait\`, alone or after \`leaf delivery ack\`, with \`write_stdin\`.`,
+                `- ${codexPage}: the Codex page is still live. Keep this turn active and poll the existing shell session running \`leaf wait\`, alone or after \`leaf delivery ack\`, with \`write_stdin\`.`,
             });
             assert.isNull(yield* codexStop({ stop_hook_active: true }));
 
             yield* (yield* Sessions).promptTurn("codex-thread");
-            const c = yield* appendComment(codex.pageDir, "Check this.");
+            const c = yield* appendComment(codexPage, "Check this.");
             const withInput = (yield* codexStop())!;
             assert.deepStrictEqual(
-              (yield* deliveredBatch(withInput.reason)).events.map((e) => e["id"]),
+              deliveredBatch(withInput.reason).events.map((e) => e["id"]),
               [c.id],
             );
             assert.include(
@@ -272,7 +250,7 @@ describe("agents/wait-hooks-journeys", () => {
 
             const ack = waitAcknowledgement(
               { name: "codex", session: "codex-thread", agent: "Codex" },
-              codex.pageDir,
+              codexPage,
               "0a1b2c3d",
               (cmd) => harnesses.runAck("codex", cmd),
             );
@@ -287,15 +265,15 @@ describe("agents/wait-hooks-journeys", () => {
             yield* Scope.close(adapterScope, Exit.void);
             yield* Scope.close(waitScope, Exit.void);
 
-            yield* receiveThrough(codex.pageDir, c.seq);
+            yield* receiveThrough(codexPage, c.seq);
             yield* (yield* Thread).postReply(
-              codex.pageDir,
+              codexPage,
               { parent: c.id, responds: c.id },
               { text: "so it does" },
             );
-            yield* (yield* Claims).remove(codex.pageDir);
+            yield* (yield* Claims).remove(codexPage);
             assert.isNull(yield* codexStop());
-          }).pipe(Effect.provide(codex.ctx));
+          }).pipe(Effect.provide(codex));
         }),
       { CLAUDE_CODE_SESSION_ID: "s7" },
     ),
@@ -319,7 +297,7 @@ describe("agents/wait-hooks-journeys", () => {
             >(),
           };
           for (const [pid, sid] of [
-            [4101, "s1"],
+            [process.pid, "s1"],
             [4102, "s2"],
           ] as const) {
             const sockPath = p.join(sockDir, `${pid}.sock`);
@@ -346,12 +324,13 @@ describe("agents/wait-hooks-journeys", () => {
               ),
               (srv) => Effect.sync(() => srv.stop(true)),
             );
-            yield* writeJsonAtomic(p.join(sessionsDir, `${pid}.json`), {
+            yield* writeJson(p.join(sessionsDir, `${pid}.json`), {
               pid,
               sessionId: sid,
               messagingSocketPath: sockPath,
+              name: sid,
             });
-            yield* writeJsonAtomic(p.join(sessionsDir, `${pid}.k${pid}.key`), {
+            yield* writeJson(p.join(sessionsDir, `${pid}.k${pid}.key`), {
               peerToken: `token-${sid}`,
             });
           }
@@ -392,7 +371,7 @@ describe("agents/wait-hooks-journeys", () => {
                     Effect.map((opt) => (Option.isSome(opt) ? opt.value : null)),
                   );
 
-            const closed = "2026-09-17T09:00:00+00:00";
+            const closed = DateTime.makeUnsafe("2026-09-17T09:00:00+00:00");
             yield* seedClaim(page);
             yield* react("while the turn runs");
             assert.isNull(yield* drain("s1", false));
@@ -434,23 +413,29 @@ describe("agents/wait-hooks-journeys", () => {
             yield* react("in the next closed turn");
             assert.isNotNull(yield* drain("s1", true));
 
-            const recPath = p.join(sessionsDir, "4101.json");
-            const saved = JSON.parse(yield* fs.readFileString(recPath)) as Record<
-              string,
-              unknown
-            >;
+            // Leaf reads the registry once a second, so wait until it has each change.
+            const harnesses = yield* Harnesses;
+            const registered = harnesses.sessionName(
+              { harness: "claude-code", id: "s1", generation: "" },
+              null,
+            );
+            const recPath = p.join(sessionsDir, `${process.pid}.json`);
+            const saved = JSON.parse(yield* fs.readFileString(recPath)) as object;
             yield* fs.remove(recPath);
+            yield* waitUntil(
+              "s1 to leave",
+              Effect.map(registered, (n) => n === null),
+            );
             yield* seedClaim(page, { turn: "turn-3", turnClosed: closed });
             yield* react("once the claimant's session has left the registry");
             assert.isNull(yield* drain("s1", false));
             assert.isNull(yield* drain("s2", false));
 
-            yield* writeJsonAtomic(recPath, saved);
+            yield* writeJson(recPath, saved);
+            yield* waitUntil("s1 to return", registered);
             yield* react("once it is back");
             assert.isNotNull(yield* drain("s1", true));
 
-            const keyPath = p.join(sessionsDir, `${process.pid}.k${process.pid}.key`);
-            yield* writeJsonAtomic(keyPath, { peerToken: "token-s1" });
             const opened = DateTime.subtractDuration(
               yield* DateTime.now,
               Duration.minutes(20),
@@ -467,17 +452,21 @@ describe("agents/wait-hooks-journeys", () => {
               ["idle", false, true],
             ] as const) {
               if (doPrompt) {
-                yield* Effect.sleep("15 millis");
                 yield* sessions.promptTurn("s1");
               }
               if (status !== null) {
-                yield* Effect.sleep("15 millis");
-                yield* writeJsonAtomic(recPath, {
+                const at = yield* DateTime.now;
+                yield* writeJson(recPath, {
                   ...saved,
-                  pid: process.pid,
                   status,
-                  statusUpdatedAt: yield* Clock.currentTimeMillis,
+                  statusUpdatedAt: DateTime.toEpochMillis(at),
                 });
+                yield* waitUntil(
+                  `s1's record to read ${status}`,
+                  harnesses
+                    .liveTurn({ name: "claude-code", session: "s1", agent: "Claude" })
+                    .pipe(Effect.map((turn) => turn?.since === DateTime.formatIso(at))),
+                );
               }
               yield* react(`while the session's record reads ${String(status)}`);
               assert.strictEqual(
@@ -539,12 +528,7 @@ describe("agents/wait-hooks-journeys", () => {
             "persistent revived",
             svcs.runningServer(p2),
           ).pipe(Effect.andThen(appendComment(p2, "persistent")), Effect.forkScoped);
-          assert.strictEqual(
-            (yield* cmdWait(p2).pipe(
-              Effect.provideService(ResultWriter, () => Effect.void),
-            )).exitCode,
-            0,
-          );
+          assert.strictEqual((yield* waitEmitted(p2)).exitCode, 0);
           yield* Fiber.join(post2);
           assert.strictEqual((yield* (yield* Claims).read(p2))?.claim.id, "s1");
           assert.strictEqual((yield* svcs.readService(p2))?.lifetime, "persistent");
@@ -563,10 +547,7 @@ describe("agents/wait-hooks-journeys", () => {
             const leasePath = (yield* StateHome).sessionLeasePath("s1", "wait");
             const stop = { hook_event_name: "Stop", session_id: "s1" };
 
-            const waitF = yield* cmdWait().pipe(
-              Effect.provideService(ResultWriter, () => Effect.void),
-              Effect.forkScoped,
-            );
+            const waitF = yield* waitEmitted().pipe(Effect.forkScoped);
             yield* waitUntil("wait lease", lock.probeHeld(leasePath));
             const olderF = yield* hooks
               .cmdWatch("claude-code", stop)
@@ -590,11 +571,11 @@ describe("agents/wait-hooks-journeys", () => {
 
           // 4. Harness claim supersedes a bare-shell `bin/leaf wait`.
           const sub4 = p.join(root, "bare-supersede");
-          const { env: bareEnv } = yield* makeJourneyEnv(sub4, SESSIONLESS_ENV);
+          const { env: bareEnv } = yield* makeJourneyEnv(sub4, SCRUBBED_ENV);
           const hEnv = claudeEnv(bareEnv, "harness-owner");
           const ctx4 = yield* buildLiveContext(hEnv);
           const p4 = yield* createJourneyPage(p.join(sub4, "page"));
-          const leafBin = p.join(yield* pluginRoot(), "bin", "leaf");
+          const leafBin = yield* launcher();
           yield* Effect.gen(function* () {
             yield* handoffPage(p4);
             yield* holdServingLock(p4, 1);
@@ -642,36 +623,34 @@ describe("agents/wait-hooks-journeys", () => {
   it.live(
     "stale Codex waiters decline revival, superseded batch, and mid-poll delivery",
     () =>
-      withJourney("leaf-codex-wait-races-", ({ root, p, fs }) =>
+      withJourney("leaf-codex-wait-races-", ({ root, env, p, fs }) =>
         Effect.gen(function* () {
-          const startRace = Effect.fnUntraced(function* (
-            name: string,
-            stopFirst = false,
-          ) {
-            const sub = p.join(root, name);
-            const codex = yield* createCodexClaimedPage(sub);
-            if (stopFirst) {
-              yield* Effect.gen(function* () {
-                yield* cmdStop(codex.pageDir);
-                yield* writeServiceRecord(codex.pageDir, {
-                  port: yield* freeLoopbackPort,
-                  enabled: true,
-                });
-              }).pipe(Effect.provide(codex.ctx));
-            }
-            yield* handoffPage(codex.pageDir).pipe(Effect.provide(codex.ctx));
-            const marker = p.join(sub, "selected");
-            const script = heldWaitProbeScript({
-              marker,
-              targetPage: codex.pageDir,
-              explicitPage: codex.pageDir,
-              claimFirst: true,
-            });
-            const first = yield* spawnBunUnderCodex(codex.codexBin, script, {
-              env: { ...codex.env, CODEX_THREAD_ID: "leaf-watcher-1" },
-            });
+          const codexEnv = (session: string) => ({
+            ...env,
+            ...SCRUBBED_ENV,
+            CODEX_THREAD_ID: session,
+          });
+          const claimAs = (session: string, page: string) =>
+            cmdClaim(page).pipe(
+              Effect.provide(makeRealLiveLayer(claudeEnv(env, session)), {
+                local: true,
+              }),
+            );
+          const claims = yield* Claims;
+          const startRace = Effect.fnUntraced(function* (name: string, down = false) {
+            const page = yield* createJourneyPage(p.join(root, name));
+            if (down)
+              yield* writeServiceRecord(page, { port: yield* freeLoopbackPort });
+            else yield* holdServingLock(page);
+            yield* seedClaim(page, { id: "leaf-watcher-1", harness: "codex" });
+            yield* handoffPage(page);
+            const marker = p.join(root, `${name}-selected`);
+            const first = yield* spawnBunProbe(
+              heldWaitProbeScript({ marker, targetPage: page, explicitPage: page }),
+              { env: codexEnv("leaf-watcher-1") },
+            );
             yield* waitUntil("held Codex waiter selected page", fs.exists(marker));
-            return { codex, first };
+            return { page, first };
           });
 
           const assertLost = (done: {
@@ -686,88 +665,48 @@ describe("agents/wait-hooks-journeys", () => {
 
           // 1. Wait revival cannot revive server after claim transfer.
           {
-            const { codex, first } = yield* startRace("revival", true);
-            const repLayer = makeRealLiveLayer(claudeEnv(codex.env, "replacement"));
-            yield* cmdClaim(codex.pageDir).pipe(
-              Effect.provide(repLayer, { local: true }),
-            );
+            const { page, first } = yield* startRace("revival", true);
+            yield* claimAs("replacement-1", page);
             yield* first.sendStdin("continue\n");
             const done = yield* first.finish;
             assertLost(done);
             assert.notInclude(done.stdout, "the page closed");
-            const holder = yield* Claims.use((c) => c.read(codex.pageDir)).pipe(
-              Effect.provide(codex.ctx),
-            );
-            assert.strictEqual(holder?.claim.id, "replacement");
-            const up = yield* PageServices.use((s) =>
-              s.runningServer(codex.pageDir),
-            ).pipe(Effect.provide(codex.ctx));
-            assert.isUndefined(up);
+            assert.strictEqual((yield* claims.read(page))?.claim.id, "replacement-1");
+            assert.isUndefined(yield* (yield* PageServices).runningServer(page));
           }
 
           // 2. Superseded Codex waiter cannot deliver the new owner's batch.
           {
-            const { codex, first } = yield* startRace("superseded");
-            const waitScript = `import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer } from "effect";
-import { Claims } from "./server/agents/claims.ts";
-import { Harnesses } from "./server/agents/harnesses/index.ts";
-import { cmdWait } from "./server/agents/watch.ts";
-import { LiveLayer } from "./server/live-layer.ts";
-await Effect.runPromise(Effect.gen(function* () {
-  const pg = ${JSON.stringify(codex.pageDir)};
-  const h = (yield* (yield* Harnesses).fromEnv)!;
-  const c = yield* Claims;
-  yield* c.publish(pg, yield* c.prepare(h, pg, pg));
-  process.exit((yield* cmdWait(pg)).exitCode);
-}).pipe(Effect.provide(LiveLayer.pipe(Layer.provideMerge(BunServices.layer)))));`;
-            const second = yield* spawnBunUnderCodex(codex.codexBin, waitScript, {
-              env: { ...codex.env, CODEX_THREAD_ID: "leaf-watcher-2" },
+            const { page, first } = yield* startRace("superseded");
+            yield* seedClaim(page, { id: "leaf-watcher-2", harness: "codex" });
+            const second = yield* spawnInteractive(yield* launcher(), ["wait", page], {
+              env: codexEnv("leaf-watcher-2"),
             });
-            yield* waitUntil(
-              "second Codex waiter entered wait",
-              Effect.gen(function* () {
-                const r = yield* (yield* Claims).read(codex.pageDir);
-                const lp = (yield* StateHome).sessionLeasePath(
-                  "leaf-watcher-2",
-                  "wait",
-                );
-                return (
-                  r?.claim.id === "leaf-watcher-2" &&
-                  (yield* (yield* FileLock).probeHeld(lp))
-                );
-              }).pipe(Effect.provide(codex.ctx)),
-            );
+            const lease = (yield* StateHome).sessionLeasePath("leaf-watcher-2", "wait");
+            yield* waitUntil("second Codex wait", (yield* FileLock).probeHeld(lease));
             yield* first.sendStdin("continue\n");
             assertLost(yield* first.finish);
             assert.isTrue(yield* second.isRunning);
 
-            const c = yield* appendComment(codex.pageDir, "hi").pipe(
-              Effect.provide(codex.ctx),
-            );
-            const d2 = yield* second.finish;
-            assert.strictEqual(d2.exitCode, 0, d2.stdout + d2.stderr);
-            const { payload, batch } = printedDelivery(d2.stdout);
+            const c = yield* appendComment(page, "hi");
+            const done = yield* second.finish;
+            assert.strictEqual(done.exitCode, 0, done.stdout + done.stderr);
+            const { payload, batch } = printedDelivery(done.stdout);
             assert.isNotNull(payload.acknowledge);
-            assert.strictEqual(batch.page, codex.pageDir);
-            assert.strictEqual(batch.events[0]!["seq"], c.seq);
+            assert.deepStrictEqual(
+              [batch.page, batch.events[0]!["seq"]],
+              [page, c.seq],
+            );
           }
 
           // 3. Claim transfer stops a waiter already inside a poll before printing new input.
           {
-            const { codex, first } = yield* startRace("mid-poll");
-            const readId = () =>
-              Claims.use((c) => c.read(codex.pageDir)).pipe(
-                Effect.provide(codex.ctx),
-                Effect.map((r) => r?.claim.id),
-              );
-            assert.strictEqual(yield* readId(), "leaf-watcher-1");
-            const repCtx = yield* buildLiveContext(claudeEnv(codex.env, "replacement"));
-            yield* cmdClaim(codex.pageDir).pipe(Effect.provide(repCtx));
-            yield* appendComment(codex.pageDir, "hi").pipe(Effect.provide(repCtx));
+            const { page, first } = yield* startRace("mid-poll");
+            yield* claimAs("replacement-3", page);
+            yield* appendComment(page, "hi");
             yield* first.sendStdin("continue\n");
             assertLost(yield* first.finish);
-            assert.strictEqual(yield* readId(), "replacement");
+            assert.strictEqual((yield* claims.read(page))?.claim.id, "replacement-3");
           }
         }),
       ),

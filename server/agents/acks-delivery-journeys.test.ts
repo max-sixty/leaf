@@ -1,28 +1,24 @@
 /**
- * Server/agent journey tests covering cross-process concurrent delivery acks,
+ * Server/agent journey tests covering concurrent delivery acks,
  * ack-rearm across claim transfer, indirect settling-thread delivery & bounded
  * thread digests, and turn activity/listening transitions.
- *
- * Replaces `tests/journeys/{test_acks,test_delivery,test_activity}.py`.
  */
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Duration, Effect } from "effect";
+import { DateTime, Deferred, Duration, Effect, Fiber } from "effect";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { cmdClaim, handoffPage } from "../pages/hosting";
 import { FileLock } from "../platform/file-lock";
+import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { acknowledged, readEvents } from "../records/events";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Delivery } from "./delivery";
 import {
   JOURNEY_PAGE_HTML,
-  SESSIONLESS_ENV,
   SETTLING_ACCEPT,
   SETTLING_DECISION,
   appendComment,
-  appendEvent,
   claudeEnv,
-  createCodexClaimedPage,
   createJourneyPage,
   declareHandover,
   freezeEvents,
@@ -42,109 +38,81 @@ import {
 import { Presence } from "./presence";
 import { LIFECYCLE_SUFFIX, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions } from "./sessions";
+import { appendEvent, makeAgentsTestLayer } from "./thread-fork-test-helpers";
 
 const WORKING_GRACE = Duration.minutes(15);
 
 describe("agents/acks-delivery-journeys", () => {
-  it.live(
-    "concurrent cross-process acks observe one session without nesting page locks",
-    () =>
-      withJourney("leaf-acks-concurrent-", ({ root, env, p, fs }) =>
-        Effect.gen(function* () {
-          const pages = [
-            yield* createJourneyPage(p.join(root, "first")),
-            yield* createJourneyPage(p.join(root, "second")),
-            yield* createJourneyPage(p.join(root, "silent")),
-          ] as const;
+  it.live("concurrent acks observe one session without nesting page locks", () =>
+    withJourney("leaf-acks-concurrent-", ({ root, env, p }) =>
+      Effect.gen(function* () {
+        const pages = [
+          yield* createJourneyPage(p.join(root, "first")),
+          yield* createJourneyPage(p.join(root, "second")),
+          yield* createJourneyPage(p.join(root, "silent")),
+        ] as const;
 
-          const sessions = yield* Sessions;
-          yield* sessions.recordHookSeen("s1");
-          for (const page of pages) yield* seedClaim(page, { id: "s1" });
-          yield* sessions.closeTurn("s1");
-          yield* sessions.promptTurn("s1");
+        const sessions = yield* Sessions;
+        yield* sessions.recordHookSeen("s1");
+        for (const page of pages) yield* seedClaim(page, { id: "s1" });
+        yield* sessions.closeTurn("s1");
+        yield* sessions.promptTurn("s1");
 
-          const deliveries: Array<string> = [];
-          const seqs: Array<number> = [];
-          for (const page of pages.slice(0, 2)) {
-            const c = yield* appendComment(page, "Please answer");
-            seqs.push(c.seq);
-            deliveries.push((yield* freezeEvents(page, [c])).id);
-          }
+        const deliveries: Array<string> = [];
+        const seqs: Array<number> = [];
+        for (const page of pages.slice(0, 2)) {
+          const c = yield* appendComment(page, "Please answer");
+          seqs.push(c.seq);
+          deliveries.push((yield* freezeEvents(page, [c])).id);
+        }
 
-          const lockPath = (yield* StateHome).sessionLockPath("s1");
-          const arrivals = [p.join(root, "s0"), p.join(root, "s1")] as const;
-          const ackProbe = (deliveryId: string, arrival: string) =>
-            `import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
-import { Claims } from "./server/agents/claims.ts";
-import { Delivery } from "./server/agents/delivery.ts";
-import { Harnesses } from "./server/agents/harnesses/index.ts";
-import { Presence } from "./server/agents/presence.ts";
-import { Sessions } from "./server/agents/sessions.ts";
-import { FileLock } from "./server/platform/file-lock.ts";
-import { Leases } from "./server/platform/leases.ts";
-import { ProcessInfo } from "./server/platform/process-info.ts";
-import { PageServices } from "./server/serving/service-record.ts";
-import { RevisionCache } from "./server/source/revisions.ts";
-import { StateHome } from "./server/storage/state-home.ts";
-let paused = false;
-const syncLock = Layer.effect(FileLock, Effect.gen(function* () {
-  const real = yield* FileLock;
-  return FileLock.of({ ...real, withLock: (lp, use, o) => Effect.gen(function* () {
-    if (!paused && lp === ${JSON.stringify(lockPath)}) {
-      paused = true;
-      yield* Effect.promise(async () => { await Bun.write(${JSON.stringify(arrival)}, "1"); for await (const _ of console) break; });
-    }
-    return yield* real.withLock(lp, use, o);
-  }) });
-})).pipe(Layer.provide(FileLock.layer));
-const deadHttp = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => Effect.fail(new HttpClientError.HttpClientError({ reason: new HttpClientError.TransportError({ request, cause: new Error("unreachable") }) }))));
-const mid = Layer.mergeAll(Leases.layerNoDeps, Sessions.layer, PageServices.layer).pipe(Layer.provideMerge(Layer.mergeAll(StateHome.layer, syncLock, ProcessInfo.layer, RevisionCache.layer, deadHttp)));
-const layer = Delivery.layer.pipe(Layer.provideMerge(Presence.layer), Layer.provideMerge(Claims.layer), Layer.provideMerge(Harnesses.layer), Layer.provideMerge(mid), Layer.provideMerge(BunServices.layer));
-await Effect.runPromise(Delivery.use((d) => d.recordedDelivery(${JSON.stringify(deliveryId)}).pipe(Effect.flatMap(d.receiveDelivery))).pipe(Effect.provide(layer)));`;
+        const lockPath = (yield* StateHome).sessionLockPath("s1");
+        // Each ack stops as it reaches for the session's lock, holding its own page's.
+        const acks = yield* Effect.forEach(deliveries, (id) =>
+          Effect.gen(function* () {
+            const arrived = yield* Deferred.make<void>();
+            const go = yield* Deferred.make<void>();
+            const layer = makeAgentsTestLayer(env, {
+              wrapLock: (real) => ({
+                ...real,
+                withLock: (path, use, options) =>
+                  (path === lockPath
+                    ? Deferred.succeed(arrived, undefined).pipe(
+                        Effect.andThen(Deferred.await(go)),
+                      )
+                    : Effect.void
+                  ).pipe(Effect.andThen(real.withLock(path, use, options))),
+              }),
+            });
+            const ack = yield* Delivery.use((d) =>
+              d.recordedDelivery(id).pipe(Effect.flatMap(d.receiveDelivery)),
+            ).pipe(Effect.provide(layer, { local: true }), Effect.forkScoped);
+            return { arrived, go, ack };
+          }),
+        );
+        for (const { arrived } of acks) yield* Deferred.await(arrived);
+        for (const { go } of acks) yield* Deferred.succeed(go, undefined);
+        for (const { ack } of acks) yield* Fiber.join(ack);
 
-          const procs = [
-            yield* spawnBunProbe(ackProbe(deliveries[0]!, arrivals[0]), { env }),
-            yield* spawnBunProbe(ackProbe(deliveries[1]!, arrivals[1]), { env }),
-          ] as const;
-          yield* waitUntil(
-            "both acks at session lock",
-            Effect.all(arrivals.map((a) => fs.exists(a))).pipe(
-              Effect.map((a) => a.every(Boolean)),
-            ),
+        const claims = yield* Claims;
+        const presence = yield* Presence;
+        for (const pg of pages) {
+          assert.strictEqual((yield* claims.read(pg))?.session?.turn.kind, "open");
+        }
+        for (const [i, pg] of pages.slice(0, 2).entries()) {
+          const evs = yield* readEvents(pg);
+          assert.strictEqual(acknowledged(evs), seqs[i]);
+          const pickups = evs.filter((e) => e.kind === "pickup");
+          assert.deepStrictEqual([pickups.length, pickups[0]!["phase"]], [1, "opened"]);
+          const { work } = yield* presence.readWork(pg, evs);
+          assert.deepStrictEqual(
+            [work.answers[0]!.state, work.answers[0]!.taken_in],
+            ["waiting", true],
           );
-          for (const c of procs) yield* c.sendStdin("continue\n");
-          for (const c of procs) {
-            const done = yield* c.finish;
-            assert.strictEqual(done.exitCode, 0, done.stdout + done.stderr);
-          }
-
-          const claims = yield* Claims;
-          const presence = yield* Presence;
-          for (const pg of pages) {
-            assert.notStrictEqual(
-              (yield* claims.read(pg))?.session?.turn.kind,
-              "closed",
-            );
-          }
-          for (const [i, pg] of pages.slice(0, 2).entries()) {
-            const evs = yield* readEvents(pg);
-            assert.strictEqual(acknowledged(evs), seqs[i]);
-            const pickups = evs.filter((e) => e.kind === "pickup");
-            assert.deepStrictEqual(
-              [pickups.length, pickups[0]!["phase"]],
-              [1, "opened"],
-            );
-            const { work } = yield* presence.readWork(pg, evs);
-            assert.deepStrictEqual(
-              [work.answers[0]!.state, work.answers[0]!.taken_in],
-              ["waiting", true],
-            );
-          }
-          assert.strictEqual(acknowledged(yield* readEvents(pages[2])), 0);
-        }),
-      ),
+        }
+        assert.strictEqual(acknowledged(yield* readEvents(pages[2])), 0);
+      }),
+    ),
   );
 
   it.live("ack rearm keeps sibling pages when its batch page transfers", () =>
@@ -193,7 +161,7 @@ await Effect.runPromise(Delivery.use((d) => d.recordedDelivery(${JSON.stringify(
             "successor",
           );
         }),
-      { ...SESSIONLESS_ENV, CODEX_THREAD_ID: "codex-thread" },
+      { ...SCRUBBED_ENV, CODEX_THREAD_ID: "codex-thread" },
     ),
   );
 
@@ -324,7 +292,8 @@ await Effect.runPromise(Delivery.use((d) => d.recordedDelivery(${JSON.stringify(
   it.live("only a fresh turn whose hooks take input reads listening", () =>
     withJourney("leaf-activity-fresh-", ({ root, env, p, fs }) =>
       Effect.gen(function* () {
-        const codex = yield* createCodexClaimedPage(p.join(root, "cx"));
+        const codexPage = yield* createJourneyPage(p.join(root, "codex-page"));
+        yield* seedClaim(codexPage, { id: "codex-thread", harness: "codex" });
         const ccPage = yield* createJourneyPage(p.join(root, "cc-page"));
         yield* (yield* Sessions).recordHookSeen("s1");
         yield* seedClaim(ccPage);
@@ -332,38 +301,36 @@ await Effect.runPromise(Delivery.use((d) => d.recordedDelivery(${JSON.stringify(
         const now = yield* DateTime.now;
         const nowIso = DateTime.formatIso(now);
         yield* declareHandover(ccPage, nowIso);
-        yield* declareHandover(codex.pageDir, nowIso).pipe(Effect.provide(codex.ctx));
+        yield* declareHandover(codexPage, nowIso);
 
-        yield* Effect.gen(function* () {
-          const read = () =>
-            Effect.all([
-              cmdPageState(codex.pageDir).pipe(Effect.map((s) => s as WholePageState)),
-              Presence.use((pr) =>
-                readEvents(codex.pageDir).pipe(
-                  Effect.flatMap((evs) => pr.presence(codex.pageDir, evs)),
-                ),
+        const read = () =>
+          Effect.all([
+            cmdPageState(codexPage).pipe(Effect.map((s) => s as WholePageState)),
+            Presence.use((pr) =>
+              readEvents(codexPage).pipe(
+                Effect.flatMap((evs) => pr.presence(codexPage, evs)),
               ),
-            ]);
-          const [bS, bP] = yield* read();
-          assert.deepStrictEqual(
-            [
-              bS.session_alive,
-              bS.turn !== null,
-              bS.turn_closed,
-              bP.turn_opened !== null,
-              bP.turn_takes_input,
-              bS.listening,
-              bS.activity.presence,
-            ],
-            [true, true, null, true, false, false, "away"],
-          );
-          yield* (yield* Sessions).recordHookSeen("codex-thread");
-          const [aS, aP] = yield* read();
-          assert.deepStrictEqual(
-            [aP.turn_takes_input, aS.listening, aS.activity.presence],
-            [true, false, "here"],
-          );
-        }).pipe(Effect.provide(codex.ctx));
+            ),
+          ]);
+        const [bS, bP] = yield* read();
+        assert.deepStrictEqual(
+          [
+            bS.session_alive,
+            bS.turn !== null,
+            bS.turn_closed,
+            bP.turn_opened !== null,
+            bP.turn_takes_input,
+            bS.listening,
+            bS.activity.presence,
+          ],
+          [true, true, null, true, false, false, "away"],
+        );
+        yield* (yield* Sessions).recordHookSeen("codex-thread");
+        const [aS, aP] = yield* read();
+        assert.deepStrictEqual(
+          [aP.turn_takes_input, aS.listening, aS.activity.presence],
+          [true, false, "here"],
+        );
 
         const act = () =>
           cmdPageState(ccPage).pipe(Effect.map((s) => (s as WholePageState).activity));

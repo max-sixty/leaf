@@ -52,7 +52,7 @@ import {
 } from "../platform/leases";
 import { RefusedError, errorMessage } from "../platform/refusals";
 import { SignalExit, signalExitCode } from "../platform/run-main";
-import { readEnv, shellQuote } from "../platform/util";
+import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
@@ -836,15 +836,6 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
  * Spawn a detached managed `PageServer` (`leaf server _serve`) handing over
  * `servingLock` so the child finishes starting even if the caller times out.
  */
-const SERVER_FORWARDED_ENV = [
-  "XDG_STATE_HOME",
-  "XDG_CONFIG_HOME",
-  "CLAUDE_CONFIG_DIR",
-  "CODEX_HOME",
-  "LEAF_RENDER_PASS",
-  "PATH",
-] as const;
-
 const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   pageDir: string,
   service: ManagedServerOptions,
@@ -864,16 +855,11 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
     canonicalDir,
     JSON.stringify(service),
   ]);
-  const env: Record<string, string | undefined> = { ...SCRUBBED_IDENTITY_OVERLAY };
-  for (const key of SERVER_FORWARDED_ENV) {
-    const value = yield* readEnv(key);
-    if (value !== undefined) env[key] = value;
-  }
   const answer = yield* startDetached({
     command: spec.command,
     args: spec.args,
     cwd: canonicalDir,
-    env,
+    env: SCRUBBED_IDENTITY_OVERLAY,
     what: `the server for ${canonicalDir}`,
     lock: servingLock,
     answerSchema: SpawnAnswerSchema,
@@ -1131,7 +1117,6 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
   );
 
   return yield* effect.pipe(
-    Effect.catchTag("ServerChangingError", () => Effect.undefined),
     Effect.catchIf(
       (err): err is Exclude<typeof err, RefusedError> => !(err instanceof RefusedError),
       (err) =>

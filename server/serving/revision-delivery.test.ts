@@ -542,12 +542,17 @@ describe("module URL spelling, offline export closure, and widget import boundar
         yield* writeTree(pageDir, {
           "page/registry.json": JSON.stringify({
             "lf-page-box": decl(),
+            "lf-head-box": decl(),
             "lf-child": decl("empty"),
           }),
           "page/widgets/lf-page-box.js": "export const PageShare = { key: 2 };\n",
+          "page/widgets/lf-head-box.js": "export const HeadShare = { key: 3 };\n",
           "page/widgets/lf-child.js": childSrc,
+          "page/ignored.js": "export const ignored = true;\n",
           "index.html":
-            '<!doctype html><html><head><title>A</title><script type="module" src="/widgets/lf-page-box.js"></script></head><body><main><lf-child id="c1"></lf-child></main></body></html>',
+            '<!doctype html><html><head><title>A</title><script type="module" src="/widgets/lf-head-box.js"></script>' +
+            '<script type="text/plain">import "./page/ignored.js";</script></head>' +
+            '<body><main><lf-child id="c1"></lf-child></main></body></html>',
         });
 
         expect(
@@ -567,7 +572,12 @@ describe("module URL spelling, offline export closure, and widget import boundar
         expect(map["leaf:/widgets/lf-page-box.js"]).toBe(
           map["leaf:/page/widgets/lf-page-box.js"],
         );
+        expect(map["leaf:/widgets/lf-head-box.js"]).toBeDefined();
+        expect(map["leaf:/widgets/lf-head-box.js"]).toBe(
+          map["leaf:/page/widgets/lf-head-box.js"],
+        );
         expect(map["leaf:/widgets/lf-missing.js"]).toBeUndefined();
+        expect(map["leaf:/page/ignored.js"]).toBeUndefined();
         expect(
           bundle.resources[map["leaf:/page/widgets/lf-child.js"]!]?.text,
         ).toContain('"leaf:/widgets/lf-layer-box.js"');

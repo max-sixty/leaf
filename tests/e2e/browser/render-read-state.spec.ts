@@ -351,12 +351,13 @@ test("offline automatic read waits for reconnect without looping", async ({
     takeBrowserErrors(page);
   }
 
-  await renderReadState.waitFor("reached", page, { polling: PROBE_POLL_MS });
-  await roundTrip(page);
+  // The mark leaves as the page counts the message read, before its post is answered.
+  await expect
+    .poll(async () => (await readEvents(served)).map((e) => e["messages"]))
+    .toEqual([[{ message: root, version: root }]]);
   await expect(
     page.locator(`${PANEL_THREAD}[data-lf-thread="${root}"] .lf-new`),
   ).toHaveCount(0);
-  expect(await latestReadMessages(served)).toEqual([{ message: root, version: root }]);
   takeBrowserErrors(page);
 });
 

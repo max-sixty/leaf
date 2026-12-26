@@ -489,15 +489,9 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
       );
     };
     const seat = boxPlacement.choose({
-      clear: place.clear,
-      room: place.room,
-      row: place.row,
-      column: place.column,
-      extent: place.extent,
+      ...place,
       boundary,
       scroller: boundary.scroller,
-      element: place.element,
-      context: place.contextNode,
     });
     if (
       rests() &&
@@ -511,22 +505,9 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
     const stillCurrent = () => boxPosition.current(epoch) && floats();
     const land = async () => {
       const watched = owner ?? document.documentElement;
-      boxPosition.watch(
-        watched,
-        pointIn(get, watched) ?? watched,
-        observe,
-        floatingUi.getOverflowAncestors,
-      );
-      const { reference, placement, middleware, plane } = seat.options(floatingUi, {
-        clear: place.clear,
-        extent: place.extent,
-        room: place.room,
-        row: place.row,
-        firstRow: place.firstRow,
-        lastRow: place.lastRow,
-        column: place.column,
-        direction: place.direction,
-        margin: place.margin,
+      boxPosition.watch(watched, pointIn(get, watched) ?? watched, observe);
+      const { reference, placement, middleware, plane } = seat.options({
+        ...place,
         boundary,
         fit({ width, room, scale }) {
           if (!stillCurrent()) return;

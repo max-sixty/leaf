@@ -101,7 +101,6 @@ import type {
   Side,
   VirtualElement,
   computePosition as ComputePosition,
-  getOverflowAncestors as GetOverflowAncestors,
 } from "@floating-ui/dom";
 import type { Anchor } from "../../dom/css-anchors.js";
 
@@ -110,7 +109,6 @@ type Point = { x: number; y: number };
 type Plane = "page" | "window" | "region";
 type FloatingReference = VirtualElement & {
   contextNode?: Node | null;
-  geometry?: ReturnType<typeof floatingGeometry>;
 };
 type PlacementProof = {
   subject: Element | null;
@@ -235,18 +233,6 @@ export const floatingEditorFollows = Layer.effectDiscard(
   registered(() => onCurrentLocation(readFloatingEditor)),
 );
 
-// A surface anchors to `context` (dom/css-anchors.js, `anchorFor`). A presenter can retain
-// this reading beside its reference rectangle before a module load: the anchor boxes
-// must describe the same geometry as that rectangle.
-export function floatingGeometry(contexts: readonly (Node | null | undefined)[]) {
-  const anchors = new Map<Anchor | null, ReturnType<typeof anchorBox>>();
-  for (const context of contexts) {
-    const anchor = anchorFor(context ?? null);
-    if (anchor) anchors.set(anchor, anchorBox(anchor));
-  }
-  return { anchors };
-}
-
 export function floatingPlacement({
   floating,
   update,
@@ -330,13 +316,12 @@ export function floatingPlacement({
   // The scrollers around the element the box is watched against, or around the words
   // the last answer stood it beside, each of whose scrolls solves it again.
   let scrolls: { context: Node | null; stop: () => void } | null = null;
-  const hearScrolls = (
-    context: Node | null,
-    overflowAncestors: typeof GetOverflowAncestors,
-  ) => {
+  const hearScrolls = (context: Node | null) => {
     if (scrolls?.context === context) return;
     scrolls?.stop();
-    const sources = context ? [...new Set(overflowAncestors(context))] : [];
+    const sources = context
+      ? [...new Set(floatingUi.getOverflowAncestors(context))]
+      : [];
     for (const source of sources)
       source.addEventListener("scroll", update, { passive: true });
     scrolls = {
@@ -377,14 +362,13 @@ export function floatingPlacement({
         update: () => void,
         options: { ancestorScroll: false },
       ) => () => void,
-      overflowAncestors: typeof GetOverflowAncestors,
     ) {
       if (element === watched && autoUpdate === observer) return;
       stopWatching?.();
       watched = element;
       observer = autoUpdate;
       tenure = Object.freeze({});
-      hearScrolls(element, overflowAncestors);
+      hearScrolls(element);
       const stopGeometry = autoUpdate(reference, floating, update, {
         ancestorScroll: false,
       });
@@ -443,9 +427,9 @@ export function floatingPlacement({
       const context = reference.contextNode ?? beside;
       const anchor = anchorFor(context);
       const client = reference.getBoundingClientRect();
-      const geometry = reference.geometry ?? floatingGeometry([context]);
-      const anchorStood = geometry.anchors.get(anchor);
-      // Solver coordinates and the anchor's box are one reading. Capturing it before
+      const anchorStood = anchor && anchorBox(anchor);
+      // Solver coordinates and the anchor's box are one reading, which a caller makes in
+      // the task that read the reference's rectangle. Capturing it before
       // asynchronous solving keeps the placement consistent, regardless of when the
       // solver reads. Retain the synthetic rectangle itself: placement middleware can
       // refine it and request remeasurement without reading live DOM again.
@@ -478,7 +462,7 @@ export function floatingPlacement({
       };
       keeps(floating, "data-lf-plane", plane);
       readFloatingEditor();
-      hearScrolls(context, floatingUi.getOverflowAncestors);
+      hearScrolls(context);
       stand = frameAnchor ? anchoredAt(frameAnchor, at!) : placedAt;
       // anchorAt proves the solver's containing block is the window. Other
       // containing blocks have no declared prediction in this selection.

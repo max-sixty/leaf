@@ -36,7 +36,7 @@
    typed, a press in the box, a Tab into it, or a command that takes them there (`c`,
    Enter on a thread, Dictate; `engage`). In a thread's reply a caret alone is not that
    act: the one an opening places (records/thread/focus.js, `openingPart`) begins nothing,
-   so a thread settled meanwhile leaves the margin as it would for a reader. A caret
+   so the card of a thread settled meanwhile goes once the user leaves it. A caret
    landing on words the box already holds does begin it, since those words are the user's
    draft. A press away from the box ends it, and stops its dictation, except a press
    within the thread whose reply it is, as on the thread's controls and messages, and a

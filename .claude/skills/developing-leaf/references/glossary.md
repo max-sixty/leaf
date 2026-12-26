@@ -48,7 +48,7 @@ speaker, which its face shows (`base/voice.ts`):
 ## Questions and tasks
 
 The page's work is a question on the user (`server/records/questions.ts`) or a task on the
-agent (`server/records/tasks-workflows.ts`, which owns goals too). Together they are
+agent (`server/records/tasks.ts`, with goals in `server/records/goals.ts`). Together they are
 questions and tasks, and the lists that show them are the work lists.
 
 | Name | What it is | In each layer |
@@ -94,7 +94,7 @@ questions and tasks, and the lists that show them are the work lists.
 ## Delivery
 
 `server/agents/delivery.ts` owns deliveries, pickups and acks,
-`server/records/tasks-workflows.ts` receipts, `server/agents/session-lifetime.md` wakes and
+`server/records/workflows.ts` receipts, `server/agents/session-lifetime.md` wakes and
 nudges, and `server/agents/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer |

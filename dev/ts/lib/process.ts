@@ -44,7 +44,7 @@ const stdinOption = (stdin: string | Uint8Array | undefined) => {
 const childOptions = (options?: ProcessOptions) => ({
   cwd: options?.cwd ?? REPO_ROOT,
   env: options?.env ?? {},
-  extendEnv: options?.env === undefined || options.extendEnv === true,
+  extendEnv: options?.extendEnv ?? options?.env === undefined,
 });
 
 const exitCodeOf = (status: ChildProcessSpawner.ExitStatus): number =>

@@ -612,15 +612,8 @@ def local_adapter() -> Generator[tuple[str, str]]:
             LEAF_SITE_ROOT=str(site),
             XDG_STATE_HOME=str(root / "state"),
         )
-        # Building the pages ran this installation's launcher and created its
-        # environment. Native marketplace installation copies the whole payload,
-        # so give it only the prepared plugin, as the container image does.
         plugin = root / "leaf-plugin"
-        shutil.copytree(
-            install_tree(site),
-            plugin,
-            ignore=shutil.ignore_patterns(".venv", "__pycache__"),
-        )
+        shutil.copytree(install_tree(site), plugin)
         with logged(out / "plugin-install.log") as install_output:
             install_codex_plugin(
                 codex_program(), plugin, cwd=ROOT, env=child_env, output=install_output
@@ -818,11 +811,7 @@ def local_worker() -> Generator[LocalWorker]:
             )
             with flocked(site_lock(SITE)):
                 shutil.copytree(SITE, context / ".tmp" / "site")
-                shutil.copytree(
-                    install_tree(SITE),
-                    context / ".tmp" / "site-install",
-                    ignore=shutil.ignore_patterns(".venv"),
-                )
+                shutil.copytree(install_tree(SITE), context / ".tmp" / "site-install")
                 shutil.copytree(asset_site(SITE), root / "assets")
             release = json.loads(
                 (context / ".tmp" / "site" / SITE_MANIFEST).read_text()

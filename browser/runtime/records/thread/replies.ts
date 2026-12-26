@@ -22,7 +22,7 @@
    keeps asks only whether the user is typing words in its reply box (`keptLine`), not
    the engagement, which stands through a send until the server accepts it. Rejected:
    beginning on every `focusin`, which made an opening's caret a session nobody began
-   and kept a resolved thread's card standing over its empty box.
+   and kept a resolved thread's card standing over its empty box once the user had left.
    The send preserves the panel's narrowing and, whichever control sent it, leaves the
    box for the conversation's card, seat or view (`landSent`, landing.js, which
    says why the user chose that over keeping the caret in the box): `c` or Enter on
@@ -142,7 +142,8 @@ export const replyIsEditing = (get: AtomRead, key: string) =>
   repliesTo(get(engagedAtom), key);
 
 // Whether a thread stands on the page (margin entry, walk stop, current location): open,
-// being replied to, or holding an unsent reply or rewrite draft.
+// kept for its reply (focus.js, `standingRepliesAtom`), or holding an unsent reply or
+// rewrite draft.
 export const standsOnPage = (
   thread: ThreadRecord,
   replies: ReadonlySet<string>,

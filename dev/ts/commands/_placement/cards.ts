@@ -11,14 +11,14 @@ import { Console, Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import {
-  SERVED_TIMEOUT_MS,
+  firstLine,
   tryPlaywright,
   waitUntilReady,
 } from "../../../../server/render/probes.ts";
-import { userError } from "../../lib/cli.ts";
+import { escapeHtml } from "../../../../server/source/html.ts";
+import { runDirectory, userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
-  allocateRunDir,
   armEntries,
   type Arms,
   baseFlag,
@@ -29,7 +29,6 @@ import {
   chooseArms,
   type DomEl,
   type Engine,
-  escapeHtml,
   formatErrorTrace,
   galleryPage,
   launchEngine,
@@ -37,7 +36,6 @@ import {
   media,
   openPngEditor,
   openTab,
-  said,
   scrollSettled,
   serveArmPage,
   type ServedArmPage,
@@ -49,7 +47,6 @@ import {
 } from "./harness.ts";
 import type { Box } from "./pin-cases.ts";
 
-const OUT = path.join(REPO_ROOT, ".tmp", "cards");
 const ORANGE = [247, 103, 7] as const;
 const WIDE: ViewportWindow = { size: [1728, 999] };
 const MIDDLE: ViewportWindow = WINDOWS.macbook;
@@ -752,9 +749,7 @@ const answerReader = Effect.fn(function* (
   text: string,
   leaves: "--done" | "--question",
 ) {
-  const delivery = JSON.parse(
-    yield* served.leaf(["wait", served.pageDir], { timeoutMs: SERVED_TIMEOUT_MS }),
-  ) as {
+  const delivery = JSON.parse(yield* served.leaf(["wait", served.pageDir])) as {
     readonly id: string;
     readonly batches: ReadonlyArray<{
       readonly events: ReadonlyArray<{ readonly answer?: { readonly ref: string } }>;
@@ -961,7 +956,7 @@ export const cardsCommand = Command.make(
     const runs = CASES.filter(
       (c) => names.length === 0 || names.includes(c.name),
     ).flatMap((c) => c.windows.map((w) => [c, w] as const));
-    const { outDir, scratch } = yield* allocateRunDir(OUT);
+    const { outDir, scratch } = yield* runDirectory(REPO_ROOT, "cards");
     const mediaDir = path.join(outDir, "media");
     fs.mkdirSync(mediaDir, { recursive: true });
     const fixtures = new Map<CardLayout, string>();
@@ -977,7 +972,6 @@ export const cardsCommand = Command.make(
     const editPng = yield* openPngEditor(browser);
     const tiles = new Map<ViewportWindow, Array<string>>();
     const readingsPath = path.join(outDir, "readings.jsonl");
-    const lines: Array<string> = [];
     let failed = false;
 
     const drawCapture = (
@@ -1046,7 +1040,6 @@ export const cardsCommand = Command.make(
                   ).id
                 : null;
             const page = yield* openTab(browser, win, {
-              scheme: "light",
               motion: "no-preference",
             });
             yield* loadPage(page, served.url);
@@ -1070,7 +1063,7 @@ export const cardsCommand = Command.make(
             path.join(outDir, `${key}-${armName}-error.txt`),
             formatErrorTrace(outcome.failure),
           );
-          const msg = said(outcome.failure);
+          const msg = firstLine(outcome.failure);
           record["failed"] = msg;
           got.card[armName] = { failed: msg };
         } else {
@@ -1114,8 +1107,7 @@ export const cardsCommand = Command.make(
             image: (cardOutcome.image ?? "").replace(/^\//, ""),
           });
         }
-        lines.push(JSON.stringify(record));
-        fs.writeFileSync(readingsPath, `${lines.join("\n")}\n`);
+        fs.appendFileSync(readingsPath, `${JSON.stringify(record)}\n`);
         yield* Console.log(
           `${key} ${armName}: ${typeof record["failed"] === "string" ? record["failed"] : JSON.stringify(record["found"])}`,
         );

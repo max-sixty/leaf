@@ -8,15 +8,14 @@ import path from "node:path";
 import { Console, Effect } from "effect";
 import { Command } from "effect/cli";
 import type * as Playwright from "playwright-core";
-import { SERVED_TIMEOUT_MS } from "../../../../server/render/probes.ts";
+import { escapeHtml } from "../../../../server/source/html.ts";
+import { runDirectory } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
-  allocateRunDir,
   type Arm,
   baseFlag,
   callInPage,
   chooseArms,
-  escapeHtml,
   frame,
   galleryPage,
   launchHeadlessShell,
@@ -47,8 +46,7 @@ import {
   VIEWPORTS,
 } from "./pin-cases.ts";
 
-const OUT = path.join(REPO_ROOT, ".tmp", "pins");
-const REPORT = path.join(OUT, "report");
+const REPORT = path.join(REPO_ROOT, ".tmp", "pins", "report");
 const SCALE = 2;
 const BLUE = [40, 110, 230] as const;
 const PAIRS =
@@ -165,13 +163,10 @@ const captureArm = Effect.fn(function* (
   htmlSource: string,
   scratch: string,
   outDir: string,
-  fontEnv: Readonly<Record<string, string>>,
 ) {
   const armOut = path.join(outDir, armName);
   fs.mkdirSync(armOut, { recursive: true });
-  const served = yield* serveArmPage(arm, htmlSource, path.join(scratch, armName), {
-    extraEnv: fontEnv,
-  });
+  const served = yield* serveArmPage(arm, htmlSource, path.join(scratch, armName));
   for (const ev of events())
     yield* served.postEvent({
       kind: ev.kind,
@@ -179,10 +174,6 @@ const captureArm = Effect.fn(function* (
       text: ev.text,
       anchor: ev.anchor,
     });
-  const { id } = JSON.parse(
-    yield* served.leaf(["wait", served.pageDir], { timeoutMs: SERVED_TIMEOUT_MS }),
-  ) as { readonly id: string };
-  yield* served.leaf(["delivery", "ack", id]);
 
   const cases: Record<string, Record<PinViewport, PinCapture>> = Object.fromEntries(
     CASES.map((c) => [c.name, {} as Record<PinViewport, PinCapture>]),
@@ -191,7 +182,6 @@ const captureArm = Effect.fn(function* (
     yield* Effect.scoped(
       Effect.gen(function* () {
         const page = yield* openTab(browser, WINDOWS[vp], {
-          scheme: "light",
           scale: SCALE,
         });
         yield* loadPage(page, served.url);
@@ -222,21 +212,13 @@ export const pinsCommand = Command.make(
   { base: baseFlag },
   Effect.fn(function* ({ base }) {
     const fontEnv = yield* linuxFontEnv;
-    const { outDir, scratch } = yield* allocateRunDir(OUT);
+    const { outDir, scratch } = yield* runDirectory(REPO_ROOT, "pins");
     const arms = yield* chooseArms(base, scratch);
     const browser = yield* launchHeadlessShell(fontEnv);
     const editPng = yield* openPngEditor(browser);
     const htmlSource = source();
     const baseResult = arms.base
-      ? yield* captureArm(
-          browser,
-          "base",
-          arms.base,
-          htmlSource,
-          scratch,
-          outDir,
-          fontEnv,
-        )
+      ? yield* captureArm(browser, "base", arms.base, htmlSource, scratch, outDir)
       : undefined;
     const headResult = yield* captureArm(
       browser,
@@ -245,7 +227,6 @@ export const pinsCommand = Command.make(
       htmlSource,
       scratch,
       outDir,
-      fontEnv,
     );
     const pagePath = yield* writePinsReport(
       baseResult ? { base: baseResult, head: headResult } : { head: headResult },

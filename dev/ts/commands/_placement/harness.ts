@@ -5,23 +5,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  DateTime,
-  Duration,
-  Effect,
-  FileSystem,
-  Option,
-  type Path,
-  Scope,
-  Stream,
-} from "effect";
+import { Duration, Effect, FileSystem, Option, type Path, Scope, Stream } from "effect";
 import { type CliError, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright-core";
 import { ensureTypescriptOutputs } from "../../../../build/typescript.mjs";
-import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
+import { SCRUBBED_IDENTITY_OVERLAY } from "../../../../server/agents/harnesses/types.ts";
 import {
-  firstLine,
   type HeldServerState,
   oneFrame,
   type PageNotReadyError,
@@ -34,11 +24,10 @@ import {
   waitForProbe,
   waitUntilReady,
 } from "../../../../server/render/probes.ts";
-import { userError } from "../../lib/cli.ts";
+import { escapeHtml } from "../../../../server/source/html.ts";
+import { tryUser, userError } from "../../lib/cli.ts";
 import { mergeBase, REPO_ROOT } from "../../lib/repo.ts";
-import type { Box } from "./pin-cases.ts";
-
-export { firstLine as said };
+import { type Box, PIN_VIEWPORTS } from "./pin-cases.ts";
 
 export interface ViewportWindow {
   readonly size: readonly [width: number, height: number];
@@ -46,8 +35,7 @@ export interface ViewportWindow {
 }
 export const WINDOWS = {
   macbook: { size: [1440, 900] },
-  desktop: { size: [1280, 800] },
-  phone: { size: [390, 844], touch: true },
+  ...PIN_VIEWPORTS,
 } as const satisfies Record<string, ViewportWindow>;
 
 const ENGINES = ["chromium", "firefox", "webkit"] as const;
@@ -115,17 +103,6 @@ const asUserError =
       }),
     );
 
-const tryUser = <A>(fn: () => A) =>
-  Effect.try({ try: fn, catch: (cause) => userError(String(cause), cause) });
-
-export const escapeHtml = (text: string): string =>
-  text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#x27;");
-
 export const capitalize = (word: string): string =>
   word ? word[0]!.toUpperCase() + word.slice(1) : word;
 
@@ -171,49 +148,6 @@ export const galleryPage = (
 
 // --- Environment, run dirs, async ChildProcess, arms, and page serving ---
 
-const IDENTITY_VARS = new Set<string>([
-  ...HARNESS_IDENTITY_ENV_VARS,
-  "LEAF",
-  "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
-]);
-
-const cleanEnv = (
-  extra: Readonly<Record<string, string>> = {},
-): Record<string, string> => {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(Bun.env)) {
-    if (typeof v !== "string" || IDENTITY_VARS.has(k)) continue;
-    if (
-      (k.startsWith("CLAUDE") ||
-        k.startsWith("CODEX_COMPANION") ||
-        k.startsWith("ANTIGRAVITY")) &&
-      k !== "CLAUDE_CONFIG_DIR" &&
-      k !== "CLAUDE_CODE_OAUTH_TOKEN"
-    )
-      continue;
-    if (k !== "PATH" && v.includes(REPO_ROOT)) continue;
-    env[k] = v;
-  }
-  const venvBin =
-    typeof Bun.env["VIRTUAL_ENV"] === "string"
-      ? path.join(Bun.env["VIRTUAL_ENV"], "bin")
-      : "";
-  env["PATH"] = (env["PATH"] ?? "")
-    .split(path.delimiter)
-    .filter((entry) => {
-      if (!entry || entry === venvBin) return false;
-      const rel = path.relative(REPO_ROOT, entry);
-      return (
-        rel !== "" &&
-        (rel.startsWith("..") || path.isAbsolute(rel)) &&
-        !fs.existsSync(path.join(path.dirname(entry), "skills", "leaf"))
-      );
-    })
-    .join(path.delimiter);
-  env["LEAF_RENDER_VIEWPORT"] ??= "fixed";
-  return { ...env, ...extra };
-};
-
 export const linuxFontEnv: Effect.Effect<
   Record<string, string>,
   CliError.UserError
@@ -235,31 +169,12 @@ export const linuxFontEnv: Effect.Effect<
   return { FONTCONFIG_FILE: path.join(REPO_ROOT, "tests", "fonts.conf") };
 });
 
-export const allocateRunDir = Effect.fn(function* (outRoot: string) {
-  const stamp = DateTime.formatLocal(DateTime.nowUnsafe(), {
-    locale: "sv",
-    dateStyle: "short",
-    timeStyle: "medium",
-  })
-    .replace(/[-:]/g, "")
-    .replace(" ", "-");
-  const outDir = yield* tryUser(() => {
-    fs.mkdirSync(outRoot, { recursive: true });
-    return fs.mkdtempSync(path.join(outRoot, `run-${stamp}-`));
-  });
-  const scratch = yield* (yield* FileSystem.FileSystem)
-    .makeTempDirectoryScoped({ directory: outDir, prefix: "scratch-" })
-    .pipe(asUserError());
-  return { outDir, scratch };
-});
-
 const execProcess = (
   command: string,
   args: ReadonlyArray<string>,
   opts?: {
     readonly cwd?: string;
-    readonly env?: Record<string, string>;
-    readonly timeoutMs?: number;
+    readonly env?: Record<string, string | undefined>;
   },
 ) =>
   Effect.scoped(
@@ -267,7 +182,7 @@ const execProcess = (
       const child = yield* (yield* ChildProcessSpawner.ChildProcessSpawner).spawn(
         ChildProcess.make(command, args, {
           ...(opts?.cwd !== undefined ? { cwd: opts.cwd } : {}),
-          ...(opts?.env !== undefined ? { env: opts.env, extendEnv: false } : {}),
+          ...(opts?.env !== undefined ? { env: opts.env, extendEnv: true } : {}),
           stdin: "ignore",
           stdout: "pipe",
           stderr: "pipe",
@@ -288,16 +203,7 @@ const execProcess = (
         stderr,
       };
     }),
-  ).pipe(
-    opts?.timeoutMs !== undefined
-      ? Effect.timeoutOrElse({
-          duration: Duration.millis(opts.timeoutMs),
-          orElse: () =>
-            Effect.fail(userError(`${command} timed out after ${opts.timeoutMs}ms`)),
-        })
-      : (eff) => eff,
-    asUserError(command),
-  );
+  ).pipe(asUserError(command));
 
 const runGit = (args: ReadonlyArray<string>, onError?: string) =>
   execProcess("git", ["-C", REPO_ROOT, ...args]).pipe(
@@ -310,29 +216,27 @@ const runGit = (args: ReadonlyArray<string>, onError?: string) =>
     ),
   );
 
-const runArmLeaf = (
-  armDir: string,
-  stateDir: string,
-  args: ReadonlyArray<string>,
-  opts?: {
-    readonly extraEnv?: Readonly<Record<string, string>>;
-    readonly timeoutMs?: number;
-  },
-) =>
+const runArmLeaf = (armDir: string, stateDir: string, args: ReadonlyArray<string>) =>
   execProcess(path.join(armDir, "bin", "leaf"), args, {
     cwd: REPO_ROOT,
-    env: cleanEnv({ XDG_STATE_HOME: stateDir, ...opts?.extraEnv }),
-    ...(opts?.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
+    env: { ...SCRUBBED_IDENTITY_OVERLAY, XDG_STATE_HOME: stateDir },
   }).pipe(
-    Effect.flatMap((r) =>
-      r.code === 0
-        ? Effect.succeed(r.stdout)
-        : Effect.fail(
-            userError(
-              `leaf ${args.join(" ")} exited ${r.code}:\n${r.stdout}${r.stderr}`,
-            ),
-          ),
-    ),
+    Effect.flatMap((r) => {
+      if (r.code === 0) return Effect.succeed(r.stdout);
+      const output = `${r.stdout}\n${r.stderr}`.trim();
+      const last = output
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
+        .at(-1);
+      const head =
+        last !== undefined
+          ? `${last} (leaf ${args.join(" ")} exited ${r.code})`
+          : `leaf ${args.join(" ")} exited ${r.code}`;
+      return Effect.fail(
+        userError(output.includes("\n") ? `${head}\n${output}` : head),
+      );
+    }),
   );
 
 const ARM_PATHS = [
@@ -405,30 +309,16 @@ export const chooseArms = Effect.fn(function* (
   const present = (yield* runGit(["ls-tree", "--name-only", baseCommit, ...ARM_PATHS]))
     .split(/\s+/)
     .filter(Boolean);
-  yield* Effect.scoped(
-    Effect.gen(function* () {
-      const child = yield* (yield* ChildProcessSpawner.ChildProcessSpawner).spawn(
-        ChildProcess.make(
-          "git",
-          ["-C", REPO_ROOT, "archive", "--worktree-attributes", baseCommit, ...present],
-          { stdin: "ignore", stderr: "pipe" },
-        ).pipe(
-          ChildProcess.pipeTo(
-            ChildProcess.make("tar", ["-x", "-C", baseDir], {
-              stdout: "ignore",
-              stderr: "pipe",
-            }),
-          ),
-        ),
-      );
-      const [stderr, status] = yield* Effect.all(
-        [child.stderr.pipe(Stream.decodeText(), Stream.mkString), child.exitStatus],
-        { concurrency: "unbounded" },
-      );
-      if (status._tag !== "Exited" || Number(status.code) !== 0)
-        return yield* userError(`extracting ${baseCommit}: ${stderr.trim()}`);
-    }),
-  ).pipe(asUserError(`extracting ${baseCommit}`));
+  const tar = path.join(scratch, "base.tar");
+  yield* runGit([
+    "archive",
+    "--worktree-attributes",
+    "-o",
+    tar,
+    baseCommit,
+    ...present,
+  ]);
+  yield* execProcess("tar", ["-x", "-f", tar, "-C", baseDir]);
   yield* runArmLeaf(baseDir, path.join(scratch, "check-base"), ["--root"]);
   return { base: { directory: baseDir, commit: baseCommit }, head } as Arms;
 });
@@ -437,57 +327,32 @@ const DEFAULT_PACKAGES = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
 ) as ReadonlyArray<string>;
 
-export interface ServedArmPage {
-  readonly pageDir: string;
-  readonly url: string;
-  readonly leaf: (
-    args: ReadonlyArray<string>,
-    opts?: { readonly timeoutMs?: number },
-  ) => Effect.Effect<
-    string,
-    CliError.UserError,
-    ChildProcessSpawner.ChildProcessSpawner
-  >;
-  readonly getState: Effect.Effect<
-    HeldServerState & { readonly active?: { readonly revision?: number } },
-    CliError.UserError
-  >;
-  readonly postEvent: (
-    event: Readonly<Record<string, unknown>>,
-  ) => Effect.Effect<Record<string, unknown>, CliError.UserError>;
-}
-
 export const serveArmPage = Effect.fn(function* (
   arm: Arm,
   htmlSource: string,
   scratch: string,
-  opts?: { readonly extraEnv?: Readonly<Record<string, string>> },
 ) {
   const stateDir = path.join(scratch, "state"),
     pageDir = path.join(scratch, "page");
   const pkgs = DEFAULT_PACKAGES.filter((p) =>
     fs.existsSync(path.join(arm.directory, "packages", p)),
   );
-  yield* runArmLeaf(
-    arm.directory,
-    stateDir,
-    [
-      "page",
-      "init",
-      ...(pkgs.length ? pkgs.flatMap((p) => ["--package", p]) : ["--no-packages"]),
-      pageDir,
-    ],
-    opts,
-  );
+  yield* runArmLeaf(arm.directory, stateDir, [
+    "page",
+    "init",
+    ...(pkgs.length ? pkgs.flatMap((p) => ["--package", p]) : ["--no-packages"]),
+    pageDir,
+  ]);
   yield* tryUser(() =>
     fs.writeFileSync(path.join(pageDir, "index.html"), htmlSource, "utf8"),
   );
-  yield* runArmLeaf(
-    arm.directory,
-    stateDir,
-    ["page", "stamp", pageDir, "--text", "Draft as authored"],
-    opts,
-  );
+  yield* runArmLeaf(arm.directory, stateDir, [
+    "page",
+    "stamp",
+    pageDir,
+    "--text",
+    "Draft as authored",
+  ]);
 
   const server = yield* (yield* ChildProcessSpawner.ChildProcessSpawner)
     .spawn(
@@ -496,11 +361,10 @@ export const serveArmPage = Effect.fn(function* (
         ["server", "run", "--lifetime", "temporary", pageDir],
         {
           cwd: REPO_ROOT,
-          env: cleanEnv({ XDG_STATE_HOME: stateDir, ...opts?.extraEnv }),
-          extendEnv: false,
+          env: { ...SCRUBBED_IDENTITY_OVERLAY, XDG_STATE_HOME: stateDir },
+          extendEnv: true,
           stdin: "ignore",
-          stdout: "pipe",
-          stderr: "pipe",
+          stderr: "ignore",
           forceKillAfter: Duration.seconds(5),
         },
       ),
@@ -532,13 +396,12 @@ export const serveArmPage = Effect.fn(function* (
     };
   }).pipe(asUserError());
 
-  const served: ServedArmPage = {
+  return {
     pageDir,
     url,
-    leaf: (args, leafOpts) =>
-      runArmLeaf(arm.directory, stateDir, args, { ...opts, ...leafOpts }),
+    leaf: (args: ReadonlyArray<string>) => runArmLeaf(arm.directory, stateDir, args),
     getState,
-    postEvent: (event) =>
+    postEvent: (event: Readonly<Record<string, unknown>>) =>
       Effect.gen(function* () {
         const payload = {
           ...event,
@@ -554,13 +417,11 @@ export const serveArmPage = Effect.fn(function* (
             throw new Error(
               `posting ${JSON.stringify(payload)}: HTTP ${res.status} ${await res.text()}`,
             );
-          return ((await res.json()) as { readonly event: Record<string, unknown> })
-            .event;
         }).pipe(asUserError());
       }),
   };
-  return served;
 });
+export type ServedArmPage = Effect.Success<ReturnType<typeof serveArmPage>>;
 
 // --- Playwright launch, tabs, canvas PNG editor, settle, screenshot, and /__lf_in_page/ RPC ---
 
@@ -602,6 +463,7 @@ export interface DomEl {
   querySelectorAll(selector: string): Iterable<DomEl>;
   scrollIntoView(opts: { readonly block: string; readonly behavior: string }): void;
   blur(): void;
+  matches(selector: string): boolean;
 }
 export interface BrowserDom {
   __lfPointer?: { readonly x: number; readonly y: number; readonly buttons: number };
@@ -632,7 +494,6 @@ export interface BrowserDom {
     readonly baseURI: string;
     readonly documentElement: DomEl;
     readonly body: DomEl;
-    readonly scrollingElement: DomEl | null;
     readonly activeElement: DomEl | null;
     readonly fonts: { readonly ready: Promise<unknown> };
     createElement(tag: "canvas"): {
@@ -759,20 +620,18 @@ const hoverCaughtUpFn = (): boolean => {
   return !under || ends.some((n) => under === n || under.control === n);
 };
 
-const scrollStillFn = ([sel, axis, frames]: readonly [
-  string | null,
-  "x" | "y",
-  number,
-]): boolean => {
+const scrollStillFn = (): boolean => {
   const g = globalThis as unknown as BrowserDom;
-  const box = sel ? g.document.querySelector(sel) : g.document.scrollingElement;
-  if (!box) return false;
-  const at = axis === "x" ? box.scrollLeft : box.scrollTop;
+  const at = g.scrollY;
   const held = g.__lfScrollStill;
   g.__lfScrollStill =
     held && held.at === at ? { at, frames: held.frames + 1 } : { at, frames: 0 };
-  return g.__lfScrollStill.frames >= frames;
+  return g.__lfScrollStill.frames >= 3;
 };
+
+// The scope closes the browser. Playwright's own SIGINT handler would exit the process
+// before the scratch directory is removed.
+const OURS = { handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false };
 
 const scopedBrowser = (launch: () => Promise<Playwright.Browser>) =>
   Effect.acquireRelease(
@@ -787,11 +646,7 @@ const importPlaywright = Effect.tryPromise(() => import("playwright-core")).pipe
 export const launchHeadlessShell = (env?: Readonly<Record<string, string>>) =>
   importPlaywright.pipe(
     Effect.flatMap((pw) =>
-      scopedBrowser(() =>
-        pw.chromium.launch(
-          env && Object.keys(env).length > 0 ? { env: { ...cleanEnv(), ...env } } : {},
-        ),
-      ),
+      scopedBrowser(() => pw.chromium.launch({ ...OURS, env: { ...Bun.env, ...env } })),
     ),
   );
 
@@ -802,13 +657,13 @@ export const launchEngine = (
     const pw = yield* importPlaywright;
     if (engine === "firefox")
       return yield* scopedBrowser(() =>
-        pw.firefox.launch({ firefoxUserPrefs: { ...FIREFOX_PREFS } }),
+        pw.firefox.launch({ ...OURS, firefoxUserPrefs: { ...FIREFOX_PREFS } }),
       );
-    if (engine === "webkit") return yield* scopedBrowser(() => pw.webkit.launch());
+    if (engine === "webkit") return yield* scopedBrowser(() => pw.webkit.launch(OURS));
     const features = yield* Effect.scoped(
       Effect.gen(function* () {
         const plain = yield* scopedBrowser(() =>
-          pw.chromium.launch({ args: ["--enable-automation"] }),
+          pw.chromium.launch({ ...OURS, args: ["--enable-automation"] }),
         );
         return yield* Effect.tryPromise(async () => {
           const cdp = await plain.newBrowserCDPSession();
@@ -829,6 +684,7 @@ export const launchEngine = (
     );
     return yield* scopedBrowser(() =>
       pw.chromium.launch({
+        ...OURS,
         ignoreDefaultArgs: ["--hide-scrollbars", features],
         args: [`${features},ScrollbarAnimations`],
       }),
@@ -842,7 +698,6 @@ export const openTab = Effect.fn(function* (
   browser: Playwright.Browser,
   window: ViewportWindow,
   opts?: {
-    readonly scheme?: "light" | "dark";
     readonly motion?: "reduce" | "no-preference";
     readonly scale?: number;
   },
@@ -852,7 +707,7 @@ export const openTab = Effect.fn(function* (
   const ctx = yield* scopedRenderContext(browser, {
     viewport: { width, height },
     deviceScaleFactor: opts?.scale ?? 1,
-    colorScheme: opts?.scheme ?? "light",
+    colorScheme: "light",
     reducedMotion: opts?.motion ?? "reduce",
     hasTouch: touch,
     isMobile: touch,
@@ -899,16 +754,12 @@ export const settle = (
 export const loadPage = (page: Playwright.Page, url: string) =>
   tryPlaywright(() => page.goto(url)).pipe(Effect.andThen(settle(page)));
 
-export const scrollSettled = (
-  page: Playwright.Page,
-  scroller: string | null = null,
-  axis: "x" | "y" = "y",
-) =>
+export const scrollSettled = (page: Playwright.Page) =>
   tryPlaywright(async () => {
     await page.evaluate(() => {
       delete (globalThis as unknown as BrowserDom).__lfScrollStill;
     });
-    await page.waitForFunction(scrollStillFn, [scroller, axis, 3] as const);
+    await page.waitForFunction(scrollStillFn);
   });
 
 export const takeScreenshot = (page: Playwright.Page) =>
@@ -941,4 +792,4 @@ export const callInPage = <A>(
   });
 
 export const formatErrorTrace = (error: unknown): string =>
-  error instanceof Error ? (error.stack ?? error.message) : String(error);
+  error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error);

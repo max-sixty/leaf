@@ -61,8 +61,8 @@ const REACH = 12;
 const SLIVER = 2;
 export const VIEWPORTS: ReadonlyArray<PinViewport> = ["desktop", "phone"];
 export const PIN_VIEWPORTS = {
-  desktop: { width: 1280, height: 800, touch: false },
-  phone: { width: 390, height: 844, touch: true },
+  desktop: { size: [1280, 800], touch: false },
+  phone: { size: [390, 844], touch: true },
 } as const;
 
 const WORDS =

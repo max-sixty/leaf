@@ -1115,7 +1115,7 @@ test.describe("pin seating, folding, and controls", () => {
       const vp = PIN_VIEWPORTS[viewportName];
       await test.step(viewportName, async () => {
         const page = await openNewPage(browser, served.url, {
-          viewport: { width: vp.width, height: vp.height },
+          viewport: { width: vp.size[0], height: vp.size[1] },
           hasTouch: vp.touch,
           isMobile: vp.touch,
         });

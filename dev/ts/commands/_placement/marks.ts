@@ -9,11 +9,11 @@ import path from "node:path";
 import { Console, Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
-import { tryPlaywright } from "../../../../server/render/probes.ts";
-import { userError } from "../../lib/cli.ts";
+import { firstLine, tryPlaywright } from "../../../../server/render/probes.ts";
+import { escapeHtml } from "../../../../server/source/html.ts";
+import { runDirectory, userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
-  allocateRunDir,
   armEntries,
   type Arms,
   baseFlag,
@@ -23,7 +23,6 @@ import {
   chooseArms,
   type DomEl,
   type Engine,
-  escapeHtml,
   formatErrorTrace,
   frame,
   galleryPage,
@@ -34,7 +33,6 @@ import {
   openTab,
   type PngEditor,
   type Rect,
-  said,
   serveArmPage,
   shot,
   takeScreenshot,
@@ -42,8 +40,7 @@ import {
 } from "./harness.ts";
 import type { Box } from "./pin-cases.ts";
 
-const OUT = path.join(REPO_ROOT, ".tmp", "marks");
-const REPORT = path.join(OUT, "report");
+const REPORT = path.join(REPO_ROOT, ".tmp", "marks", "report");
 const WINDOW = WINDOWS.macbook;
 const SCALE = 2;
 
@@ -64,7 +61,7 @@ const TABLE =
   "<table{id}><thead><tr><th>Kind</th><th>Where its marks stand</th></tr></thead><tbody>" +
   "<tr><td>Region</td><td>Outside its edge</td></tr>" +
   "<tr><td>Control</td><td>Outside, a control's gap off</td></tr></tbody></table>";
-const PATCH = `<pre>\ndiff --git a/one.py b/one.py\n--- a/one.py\n+++ a/one.py\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/two.py b/two.py\n--- a/two.py\n+++ a/two.py\n@@ -1,1 +1,1 @@\n-old\n+new\n</pre>`;
+const PATCH = `<pre>\ndiff --git a/one.py b/one.py\n--- a/one.py\n+++ b/one.py\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/two.py b/two.py\n--- a/two.py\n+++ b/two.py\n@@ -1,1 +1,1 @@\n-old\n+new\n</pre>`;
 
 export const LAYOUTS: Readonly<Record<LayoutName, readonly [string, string, string]>> =
   {
@@ -453,22 +450,6 @@ const readMarkFn = (target: DomEl, kind: MarkKind): MarkReading => {
   };
 };
 
-const waitAttrFn = (
-  el: DomEl,
-  { attr, present }: { readonly attr: string; readonly present: boolean },
-) =>
-  new Promise<void>((done, failed) => {
-    const g = globalThis as unknown as BrowserDom;
-    const started = g.performance.now();
-    const check = () => {
-      if (el.hasAttribute(attr) === present) return done();
-      if (g.performance.now() - started > 5000)
-        return failed(new Error(`${attr} never ${present ? "came" : "went"}`));
-      g.requestAnimationFrame(check);
-    };
-    check();
-  });
-
 const twoFrames = (page: Playwright.Page) =>
   page.evaluate(
     () =>
@@ -483,7 +464,10 @@ const waitOn = (
   selector: string,
   attr: string,
   present = true,
-) => page.locator(selector).evaluate(waitAttrFn as never, { attr, present });
+) =>
+  page
+    .locator(`${selector}[${attr}]`)
+    .waitFor({ state: present ? "attached" : "detached", timeout: 5000 });
 
 const aimAt = async (page: Playwright.Page, sel: string) => {
   const where = await page.locator(sel).boundingBox();
@@ -523,31 +507,17 @@ const visitMarks = Effect.fn(function* (
             await waitOn(page, sel, "data-lf-mark");
           } else if (mark === "focus") {
             await page.keyboard.press("Escape");
-            await page.waitForFunction(
-              (s: string) =>
-                (globalThis as unknown as BrowserDom).document
-                  .querySelector(s)
-                  ?.getAttribute("data-lf-mark") === "focus",
-              rootSel,
-            );
+            await page
+              .locator(`${rootSel}[data-lf-mark="focus"]`)
+              .waitFor({ state: "attached" });
           } else {
             await section.focus();
             const target = page.locator(sel);
             let reached = false;
             for (let i = 0; i < 12 && !reached; i++) {
               await page.keyboard.press("Tab");
-              reached = await target.evaluate(((t: DomEl) => {
-                let at = (globalThis as unknown as BrowserDom).document.activeElement;
-                while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-                for (
-                  ;
-                  at;
-                  at =
-                    at.assignedSlot ?? at.parentElement ?? at.getRootNode().host ?? null
-                )
-                  if (at === t) return true;
-                return false;
-              }) as never);
+              reached = await target.evaluate(((t: DomEl) =>
+                t.matches(":focus-within")) as never);
             }
             if (!reached) throw new Error(`Tab never reached ${sel}`);
           }
@@ -613,7 +583,7 @@ const visitMarks = Effect.fn(function* (
           case: item.name,
           mark,
           arm,
-          failed: said(outcome.failure),
+          failed: firstLine(outcome.failure),
           traceback: formatErrorTrace(outcome.failure),
         });
       }
@@ -770,7 +740,7 @@ export const marksCommand = Command.make(
   Effect.fn(function* ({ base, engine, names }) {
     const selected =
       names.length === 0 ? CASES : CASES.filter((c) => names.includes(c.name));
-    const { outDir, scratch } = yield* allocateRunDir(OUT);
+    const { outDir, scratch } = yield* runDirectory(REPO_ROOT, "marks");
     const arms = yield* chooseArms(base, scratch);
     const browser = yield* launchEngine(engine);
     const editPng = yield* openPngEditor(browser);
@@ -789,7 +759,6 @@ export const marksCommand = Command.make(
               path.join(scratch, `${layout}-${armName}`),
             );
             const page = yield* openTab(browser, WINDOW, {
-              scheme: "light",
               scale: SCALE,
             });
             yield* loadPage(page, served.url);
@@ -799,7 +768,7 @@ export const marksCommand = Command.make(
           Effect.mapError((e) =>
             e._tag === "UserError"
               ? e
-              : userError(`${armName}: ${layout}: ${said(e)}`, e),
+              : userError(`${armName}: ${layout}: ${firstLine(e)}`, e),
           ),
         );
         records.push(...armRecords);

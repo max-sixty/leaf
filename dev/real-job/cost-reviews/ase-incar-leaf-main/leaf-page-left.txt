@@ -1,0 +1,341 @@
+Not merging today: three blockers go back to the author
+
+You decided to hold the branch. It can go in once blockers 2 to 4 are fixed with tests that run without VASP, and someone has run the 22 skipped tests with a real binary. The comment for the author is ready below. Nothing has been posted or pushed.
+
+Local review is at 64a1dbf27, one commit ahead of the author’s 1bf489a05. That commit is the magmom and m_constr fix.
+
+Comment for the merge request new
+
+You can edit or copy it here. Its numbers 1 to 3 are blockers 2 to 4 on this page. I ran every reproducer: each fails on the author’s commit and works on master.
+
+Hi, and thanks for this. I'm not merging it today, but I'd like to see it land: dropping the key lists so new VASP keys just work is a good goal. Three things that work on master break at 1bf489a05. All of these reproduce without VASP, using these imports:
+
+from pathlib import Path
+
+from ase.build import molecule
+
+from ase.calculators.vasp import Vasp
+
+
+1. Spin-polarized runs without lorbit crash when results are read, so after the compute is spent. read_mag still indexes lorbit and rwigs directly.
+
+c = Vasp(ispin=2); c.spinpol = True; c.atoms = molecule('O2'); c.read_mag([' number of electron  12.0 magnetization 2.0'])  # KeyError: 'lorbit'
+
+
+2. charge is broken, because nelect is no longer pre-filled. Two tests in test_vasp_charge.py also expect float_params['nelect'] to be None, so they will need .get.
+
+c = Vasp(charge=1); c.spinpol = False; c.sort = [0, 1]; c.default_nelect_from_ppp = lambda: 12.0; c.write_incar(molecule('O2'))  # KeyError: 'nelect'
+
+
+3. Ordinary INCAR files don't read back. SYSTEM = Fe bulk raises a ValueError. ISMEAR = 0 !gaussian and DIPOL = 0 0 0.5 also raise, and IBRION = -1 comes back as the float -1.0.
+
+Path('INCAR').write_text('SYSTEM = Fe bulk\n'); Vasp().read_incar('INCAR')  # ValueError
+
+
+To merge, I need:
+
+these three fixed, with tests that run without VASP
+the 22 VASP tests that are skipped without a binary run by someone who has one (I don't have one here)
+
+One more, which I've already fixed locally: whole-number magmom, e.g. [5, 0, -5, 0], was silently written in the wrong atom order and without ISPIN = 2. Integer m_constr was also written wrongly. The fix is a few lines plus tests and doesn't bring the lists back. It isn't pushed, so it's not on your branch yet. I can push it or send a patch, whichever you prefer.
+
+The fix for blocker 1
+
+ASE sorts and formats these two keys itself, and looks for them only among the float lists. They are now always stored there, whatever number type you pass. It takes one two-name set and one branch in set; no key list returns.
+
+Input for Fe, O, Fe, O	Before	After, same as master
+magmom=[5, 0, -5, 0]	MAGMOM = 5 0 -5 0	MAGMOM = 1*5.0000 1*-5.0000 2*0.0000
+ISPIN = 2
+magmom=[5, 0.5, -5, 0.5]	MAGMOM = 5 0.5 -5 0.5	MAGMOM = 1*5.0000 1*-5.0000 2*0.5000
+ISPIN = 2
+the first as a NumPy array	TypeError	as the first row
+m_constr=[[0, 0, 1], [0, 0, 2], …]	M_CONSTR = [0, 0, 1] [0, 0, 2] …	M_CONSTR = 2*0.0000 1*1.0000 2*0.0000 1*3.0000 …
+VASP tests, with the new and restored tests	Passed	Failed	Skipped
+Before the fix	113	10	22
+After the fix	123	0	22
+
+The 10 are the 3 cases with restored integer data and 7 of the 8 new ones. The eighth, mixed values in a NumPy array, passed already because NumPy turns them all into floats.
+
+Such a run without lorbit now gets the right input, then hits blocker 2 when its results are read.
+
+2 files
+ase/calculators/vasp/
+create_input.py
++7 −1
+287 more lines
+Show 20 ↑
+Show all
+288
+288
+    # 'U':4.0, 'J':0.9}, ...}
+289
+289
+]
+290
+290
+291
+# Per-atom values, which are sorted and formatted as floats on writing.
+292
+# They must be stored in `list_float_params` even if given as integers.
+293
+_PER_ATOM_FLOAT_KEYS = {'magmom', 'm_constr'}
+294
+291
+295
+292
+296
+class GenerateVaspInput:
+293
+297
+    # Parameters corresponding to 'xc' settings.  This may be modified
+241 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+535
+539
+        if 'xc' in kwargs:
+536
+540
+            self.set_xc_params(kwargs['xc'])
+537
+541
+        for key, value in kwargs.items():
+538
+            if key in self.float_params:
+542
+            if key in _PER_ATOM_FLOAT_KEYS:
+543
+                self.list_float_params[key] = value
+544
+            elif key in self.float_params:
+539
+545
+                self.float_params[key] = value
+540
+546
+            elif key in self.exp_params:
+541
+547
+                self.exp_params[key] = value
+877 more lines
+Show 20 ↓
+Show all
+ase/test/calculator/vasp/
+test_vasp_input.py
++39 −1
+3 more lines
+Show all
+4
+4
+import numpy as np
+5
+5
+import pytest
+6
+6
+7
+from ase import Atoms
+7
+8
+from ase.build import bulk
+8
+9
+from ase.calculators.vasp.create_input import (
+9
+10
+    GenerateVaspInput,
+85 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+95
+96
+    elif kind == 'binaries':
+96
+97
+        # Array of 0's and 1's
+97
+98
+        def rand_binary(x):
+98
+            return rng.randint(2, size=x).astype(float)
+99
+            return rng.randint(2, size=x)
+99
+100
+100
+101
+        func = rand_binary
+101
+102
+    else:
+65 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+167
+168
+    assert_magmom_equal_to_incar_value(nacl, magmom, vaspinput)
+168
+169
+169
+170
+171
+@pytest.mark.parametrize('array_func', [list, tuple, np.array])
+172
+@pytest.mark.parametrize(
+173
+    'magmom, expected',
+174
+    [
+175
+        ([5, 0, -5, 0], '1*5.0000 1*-5.0000 2*0.0000'),
+176
+        ([5, 0.5, -5, 0.5], '1*5.0000 1*-5.0000 2*0.5000'),
+177
+    ],
+178
+)
+179
+def test_integer_magmom(
+180
+    array_func, magmom, expected, vaspinput_factory, testdir
+181
+):
+182
+    """Test that integers are sorted and switch on ISPIN like floats"""
+183
+    atoms = Atoms('FeOFeO')
+184
+    vaspinput = vaspinput_factory(atoms=atoms, magmom=array_func(magmom))
+185
+    vaspinput.write_incar(atoms)
+186
+    with open('INCAR') as fd:
+187
+        lines = fd.read().splitlines()
+188
+    assert sorted(lines) == ['ISPIN = 2', f'MAGMOM = {expected}']
+189
+190
+191
+@pytest.mark.parametrize('array_func', [list, np.array])
+192
+def test_integer_m_constr(array_func, vaspinput_factory, testdir):
+193
+    """Test that integer `m_constr` is sorted and flattened like floats"""
+194
+    atoms = Atoms('FeOFeO')
+195
+    m_constr = array_func([[0, 0, 1], [0, 0, 2], [0, 0, 3], [0, 0, 4]])
+196
+    vaspinput = vaspinput_factory(
+197
+        atoms=atoms, lnoncollinear=True, m_constr=m_constr
+198
+    )
+199
+    vaspinput.write_incar(atoms)
+200
+    with open('INCAR') as fd:
+201
+        lines = fd.read().splitlines()
+202
+    assert (
+203
+        'M_CONSTR = 2*0.0000 1*1.0000 2*0.0000 1*3.0000 '
+204
+        '2*0.0000 1*2.0000 2*0.0000 1*4.0000'
+205
+    ) in lines
+206
+207
+170
+208
+def test_atoms_with_initial_magmoms(
+171
+209
+    magmoms_factory,
+172
+210
+    nacl,
+211 more lines
+Show 20 ↓
+Show all
+Three open blockers
+
+Each was run with the same input on both branches. The numbers are the ones we have been using.
+
+2. Spin-polarized runs crash after VASP finishes
+
+You run Vasp(xc='pbe', ispin=2) and ask for the energy. I simulated the run with stand-in output files:
+
+master   energy -1.0  magmom 2.0
+review   KeyError: 'lorbit'   (vasp.py:946, read_mag)
+
+The key lists used to pre-fill every key with None. The branch switched some lookups to .get, but read_mag still indexes lorbit and rwigs directly. Float magmom without lorbit fails too.
+
+The finished run is not lost at that point. The output files are intact, and ase.io.read('vasprun.xml') returns the energy. But asking the same calculator again launches VASP a second time in the same directory, and Vasp(restart=True) hits the same error unless LORBIT is in the INCAR file.
+
+3. charge no longer works
+
+With charge=1 on a 14-electron cell, master writes NELECT = 13.000000. The branch raises KeyError: 'nelect' at create_input.py:928, because nelect is no longer pre-filled. An integer nelect alongside it fails the same way.
+
+The tests for this need a VASP binary, so they were skipped here. Two of them also read float_params['nelect'] expecting None, which will now raise.
+
+4. Valid INCAR files can’t be read back
+
+Vasp(restart=True) reads the INCAR file. Any line with more than one word after = is now treated as a list of numbers, typed by its first item.
+
+Line in INCAR	master	review
+SYSTEM = Fe bulk	reads Fe	ValueError
+ISMEAR = 0 !gaussian	0	ValueError
+ENCUT = 500 eV	500.0	ValueError
+DIPOL = 0 0 0.5	[0.0, 0.0, 0.5]	ValueError
+LDAUU = 4 0.5	[4.0, 0.5]	ValueError
+IBRION = -1	−1	−1.0, rewritten as -1.000000
+LDAUL = -1 2	[−1, 2]	[−1.0, 2.0], rewritten as floats
+
+ASE can write files it then can’t read: system='Fe bulk' is written correctly and fails on restart. Negative integers become floats because '-1'.isdigit() is false. I expect VASP to reject IBRION = -1.000000, but couldn’t confirm that here.
+
+Smaller regressions
+Input	master	review
+encut=None on a new calculator	leaves it unset	TypeError
+nsw=np.int64(5), sigma=np.float32(0.1), integer NumPy arrays (other than magmom and m_constr)	accepted	TypeError
+calc.encut after encut=400, or unset	400, or None	KeyError
+lreal=False, later lreal='Auto'	LREAL = Auto	ValueError on writing
+kspacing=1	no KPOINTS file	KPOINTS also written
+Reading LUSE_VDW = .F	False	the string '.F', which counts as true
+Reading LCHARG = x	clear ValueError	accepted as a string
+
+The change also has no entry in changelog.d, though it alters what users can pass.
+
+What the tests still miss
+
+With master’s versions of the two edited test files, the branch now fails 4 tests, down from 7. They cover encut=400 (two tests, where ENCUT = 400 is harmless), integer DIPOL and loose booleans. I left those edits alone. No test that runs without VASP covers blockers 2 or 3.
+
+What would make it mergeable
+Treat a missing key as None everywhere, including read_mag, nelect and the encut property.
+Convert nelect, encut and kspacing to float, since ASE itself uses them.
+Accept None and NumPy scalars and integer arrays in set.
+When reading, strip ! comments, recognize negative integers, look at every item before choosing a list type, and keep text as text.
+Restore the integer DIPOL test case and add tests for charge, read_mag and an INCAR round trip that run without VASP.
+The whole change
+4 files
+ase/calculators/vasp/
+create_input.py
++73 −850
+ase/calculators/vasp/
+vasp.py
++4 −4
+ase/test/calculator/vasp/
+test_vasp_input.py
++68 −36
+ase/test/calculator/vasp/
+test_vasp_incar.py
++1 −1
+Claude awaits
+Claude awaits
+Comment…
+c

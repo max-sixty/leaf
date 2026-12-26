@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><title>VASP INCAR key review</title>
+<meta name="description" content="Review of the branch that removes ASE's registered INCAR key lists.">
+<link rel="stylesheet" href="/page/styles.css"></head>
+<body><main class="layout-column">
+<header id="top"><h1>Should ASE stop keeping a list of known INCAR keys?</h1>
+<p id="status"><strong>No verdict yet.</strong> I am still reading and testing. The verdict waits for the VASP test suite on both branches and for side-by-side runs of the same inputs on <code>master</code> and <code>review</code>.</p>
+<p class="meta">17 commits, 4 files, +103 −892, branch <code>review</code> at <code>1bf489a05</code> against <code>master</code></p></header>
+<section id="intent"><h2>What the change does</h2>
+<p>You write <code>Vasp(encut=400)</code>. Today ASE finds <code>encut</code> in a hand-kept list of float keys and stores it as a float. On this branch the lists are gone, and the type of the value you pass, or the look of the text in an INCAR file, decides how the key is stored.</p>
+<p>That lets new VASP keys work without an ASE release. It also makes types matter where they didn't before, which is what I am checking.</p></section>
+<section id="patch"><h2>The change</h2>
+<lf-diff id="review-patch" source="review-patch"></lf-diff></section>
+</main></body></html>

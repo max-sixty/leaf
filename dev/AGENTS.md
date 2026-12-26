@@ -26,7 +26,7 @@ Each mechanism has one home, so a new tool starts from the one that exists:
 A command is named for what it examines, so the code a new tool needs may sit in a
 command whose name doesn't suggest it, or in a shared module (arms in `arms.py`, page
 directories in `page_fixtures.py`, the browser in `browser.py`, a Leaf page of captures
-in `gallery.py`). Before writing a mechanism, search `dev/`, `evals/` and `src/leaf/` by
+in `gallery.py`). Before writing a mechanism, search `dev/`, `evals/` and `server/` by
 the calls it has to make (the widget whose markup it writes, the library it draws or
 measures with) rather than by name, and move what you find into a module both tools
 import.

@@ -73,7 +73,7 @@ const STUB_HTML = `\
   <body>
     <main class="layout-workspace">
       <lf-fleet id="fleet" source="fleet-order" answers="fleet-answers" sessions="fleet-sessions">
-        <lf-leaf-icon id="fleet-leaf-icon"></lf-leaf-icon>
+        <lf-icon id="fleet-icon"></lf-icon>
       </lf-fleet>
     </main>
   </body>

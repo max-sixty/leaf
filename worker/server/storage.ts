@@ -45,8 +45,6 @@ import {
   withActivatedPage,
 } from "../../server/records/activation";
 import { type EventRecord, readEvents } from "../../server/records/events";
-import type { EventRefusedError } from "../../server/records/findings";
-import type { DuplicateEventIdError } from "../../server/records/transaction";
 import type { PageRequestContext } from "../../server/serving/context";
 import {
   DRAFTS_RECORD,
@@ -63,7 +61,6 @@ import {
   makePageRouteDispatcher,
   stampStandardHeaders,
 } from "../../server/serving/page-server";
-import { makeSnapshotPageSource } from "../../server/serving/page-source";
 import { PageRoutesLayer, exactRouter } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { makeSampleRegistry } from "../../server/serving/samples";
@@ -72,11 +69,7 @@ import { PageServices } from "../../server/serving/service-record";
 import type { WakeNotifier } from "../../server/serving/services";
 import { DATA_SOURCE_RECORD } from "../../server/source/data";
 import { FILE_BINDINGS_RECORD } from "../../server/source/file-bindings";
-import {
-  RevisionCache,
-  latestRevision,
-  versionRevisions,
-} from "../../server/source/revisions";
+import { RevisionCache, latestRevision } from "../../server/source/revisions";
 import { MEDIA_DIR, safeUnquote } from "../../server/source/urls";
 import {
   DATA_DIR,
@@ -178,8 +171,6 @@ type StorageError =
   | RefusedError
   | DraftsHostError
   | RecordCorruptError
-  | EventRefusedError
-  | DuplicateEventIdError
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError;
@@ -530,14 +521,14 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       sourceError: activationError,
     },
   );
-  const snapshotSource = makeSnapshotPageSource(captured.sourceInput);
+  const snapshotSource = captured.source;
   const pageEntry = manifest.pages[root]!;
   const pageRoot = root === "/" ? "" : root;
   const serverId = `website-${manifest.release}`;
 
   const paths = new Set<string>(["", "api/state", "api/drafts", "registry.json"]);
   if (captured.state.activity.answers.length === 0) paths.add("api/news");
-  for (const [rev, name] of captured.sourceInput.revisionNames) {
+  for (const [rev, name] of yield* snapshotSource.revisionNames) {
     paths.add(`api/state?revision=${rev}`);
     paths.add(`revisions/${name}`);
     if ((yield* publishedRevisionRoot(snapshotSource, pageEntry, rev)) !== null)
@@ -552,7 +543,7 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       }
     }
   }
-  for (const version of versionRevisions(captured.sourceInput.events).keys()) {
+  for (const version of (yield* snapshotSource.versionRevisionsMap).keys()) {
     paths.add(`versions/v${version}.html`);
   }
   const mediaEntries = yield* fs

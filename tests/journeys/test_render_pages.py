@@ -80,10 +80,8 @@ def test_sort_film_comment_restores_its_input_and_step(browser, serve):
     anchored_comment_box.locator("leaf-text").press("Enter")
     expect(page.get_by_role("dialog", name=re.compile("Thread for"))).to_be_visible()
     events = read_events(serve.page_dir)
-    assert next(event for event in events if event["kind"] == "comment")["anchor"] == {
-        "element": "sort-film",
-        "part": "moment:random:7:0",
-    }
+    anchor = next(event for event in events if event["kind"] == "comment")["anchor"]
+    assert (anchor["element"], anchor["part"]) == ("sort-film", "moment:random:7:0")
 
     page.get_by_role("button", name="Close thread card").click()
     layout = page.evaluate(

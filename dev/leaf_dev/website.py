@@ -19,9 +19,6 @@ startup evidence every probe shares (`leaf_dev.startup`).
 
 from __future__ import annotations
 
-import base64
-import gzip
-import hashlib
 import json
 import os
 import re
@@ -77,20 +74,11 @@ HOSTED_TURN_RECORDS = {
     "terminal": "turn_stream_completed",
     "following": "turn_following_ended",
 }
-FAILURE_ANSWERS = {
-    "startup_failed": "The agent could not be started. Send it again to retry.",
-    "rate_limited": (
-        "This public demo is busy right now. Wait a minute, then send it again."
-    ),
-    "turn_failed": (
-        "The agent's turn ended without an answer. Send it again to retry."
-    ),
-}
 
 # Where `leaf-dev site build` writes the site by default, and verification reads it.
 SITE = ROOT / ".tmp" / "site"
-# The site build, run from ROOT (`leaf_dev.commands.site.build`).
-BUILD_SITE = [sys.executable, "-m", "leaf_dev", "site", "build"]
+# The site build, run from ROOT (`dev/ts/commands/_site/build.ts`).
+BUILD_SITE = [str(ROOT / "dev" / "leaf-dev"), "site", "build"]
 SCRIPT = Path(__file__).parent / "in_page" / "website.js"
 
 
@@ -139,32 +127,6 @@ def hosted_model(install: Path = ROOT) -> str:
     if match is None:
         raise RuntimeError(f"CODEX_MODEL not found in {install}")
     return match.group(1)
-
-
-def initial_state(
-    page_dir: Path,
-    release: str,
-    view_revision: int | None = None,
-    *,
-    install: Path = ROOT,
-) -> dict:
-    """Build the canonical pre-mutation state reading through `worker/server/main.ts`."""
-    command = [
-        *website_server_command(install),
-        "initial-state",
-        "--page-dir",
-        str(page_dir),
-        "--release",
-        release,
-    ]
-    if view_revision is not None:
-        command.extend(["--revision", str(view_revision)])
-    done = subprocess.run(command, capture_output=True, text=True, check=False)
-    if done.returncode:
-        raise RuntimeError(
-            f"website initial-state failed ({done.returncode}):\n{done.stderr}{done.stdout}"
-        )
-    return json.loads(done.stdout)
 
 
 def write_live_shell(
@@ -414,72 +376,6 @@ def write_fully(fd: int, data: bytes) -> None:
             view = view[os.write(fd, view) :]
         except BlockingIOError:
             select.select([], [fd], [])
-
-
-@contextmanager
-def capture_script_responses(page: Page):
-    """Keep the reload's actual script responses if its verification fails.
-
-    The CI log is the retained artifact, so bodies are gzip/base64 with short lines.
-    Decode by joining `gzipBase64`, base64-decoding, then gzip-decompressing. These
-    are Playwright's decoded response bytes, not a new request or wire compression.
-    Only delivery headers are retained; cookies and other credentials are excluded.
-    """
-    scripts = []
-    delivery_headers = {
-        "content-type",
-        "content-length",
-        "content-encoding",
-        "etag",
-        "cache-control",
-        "cf-cache-status",
-        "cf-ray",
-        "leaf-release",
-        "leaf-state-source",
-    }
-
-    def finished(request):
-        if request.resource_type != "script":
-            return
-        response = request.response()
-        if response is None:
-            return
-        script = {
-            "url": response.url,
-            "status": response.status,
-            "headers": {
-                name: value
-                for name, value in response.headers.items()
-                if name in delivery_headers
-            },
-        }
-        body = None
-        try:
-            body = response.body()
-        except PlaywrightError as error:
-            script["bodyError"] = str(error)
-        scripts.append((script, body))
-
-    page.on("requestfinished", finished)
-    try:
-        yield
-    except Exception:
-        for script, body in scripts:
-            if body is not None:
-                script["sha256"] = hashlib.sha256(body).hexdigest()
-                encoded = base64.b64encode(gzip.compress(body, mtime=0)).decode("ascii")
-                script["gzipBase64"] = [
-                    encoded[start : start + 4096]
-                    for start in range(0, len(encoded), 4096)
-                ]
-        evidence = json.dumps(
-            {"scriptResponses": [script for script, _ in scripts]}, indent=2
-        )
-        sys.stderr.flush()
-        write_fully(sys.stderr.fileno(), f"{evidence}\n".encode())
-        raise
-    finally:
-        page.remove_listener("requestfinished", finished)
 
 
 def activation_url(page_url: str, state: dict) -> str:

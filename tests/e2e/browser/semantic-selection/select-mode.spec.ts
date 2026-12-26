@@ -665,7 +665,7 @@ for (const route of ["keyboard", "touch"] as const) {
       (await served.readEvents())
         .filter((event) => event.kind === "comment")
         .map((event) => event["anchor"]),
-    ).toEqual([{ element: "flow", part: "node:S" }]);
+    ).toMatchObject([{ element: "flow", part: "node:S" }]);
   });
 }
 

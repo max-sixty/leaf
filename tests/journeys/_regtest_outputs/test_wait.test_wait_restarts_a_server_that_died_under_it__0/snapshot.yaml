@@ -1,6 +1,0 @@
-# A wait revives its server, notes the recovery, and delivers input.
-# The URL's dynamic port and access token are represented by <served-url>.
-
-exit: 0
-
-notes: ["Leaf's note on `leaf wait` (delivery-id): <page>: server had died; restarted at <served-url>"]

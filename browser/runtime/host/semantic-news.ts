@@ -4,10 +4,10 @@
    module compares those readings after presentation. It remembers which source
    versions were observed, not a second account of what the page currently means.
 
-   News is heard, and the Leaf icon shows it: it answers the news with a motion as it
+   News is heard, and the icon shows it: it answers the news with a motion as it
    arrives (`newsMoment`) and goes on wearing a mark for it, so no notice repeats it
-   (transport/notifications.js). An agent's message is the Leaf icon's dot and its margin
-   marker's; something new in Questions is the Leaf icon's count, a failed answer
+   (transport/notifications.js). An agent's message is the icon's dot and its margin
+   marker's; something new in Questions is the icon's count, a failed answer
    included, since the update it failed waits on the user there; and Questions emptying is
    the count's brief green check. The words go to the live region alone
    (`semanticNewsWords`). The user chose this over a line counting the messages and over a
@@ -143,7 +143,7 @@ export function observeSemanticNews(
   return { observed, news };
 }
 
-// The one moment the Leaf icon answers a reading's news with (transport/notifications.js,
+// The one moment the icon answers a reading's news with (transport/notifications.js,
 // `gesture`), as it arrives: Questions emptying, else something new on it, which may come
 // with the agent's words that ask it, else those words.
 export function newsMoment(news: readonly SemanticNews[]): Moment | null {

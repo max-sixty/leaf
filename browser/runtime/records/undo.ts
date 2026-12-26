@@ -148,7 +148,7 @@ import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
 import { applicationState, readApplication } from "../state/semantic-state.js";
 import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
-import { annotationsHiddenAtom, browserStore, tabEntry } from "../state/storage.js";
+import { annotationsHiddenAtom, unsentActStore, tabEntry } from "../state/storage.js";
 import { ServerClient } from "../transport/server-client.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { MESSAGE_KINDS } from "../state/kernel-facts.js";
@@ -813,24 +813,22 @@ export const UndoKeys = Html.component({
     ),
 });
 
-// What the user did that the log hadn't answered for as the page went, kept by this
-// browser until the page next opens here, which names each one the log doesn't hold. An
-// act being taken back isn't named, and its undo is only where the page knew that the
-// log holds the act. Words come back as a draft instead
-// (records/drafts.js, `tellUnsent`). A later act in the same `place`, the part of a
-// widget whose state the act set, stands instead of it.
-const Unsent = Schema.Array(
-  Schema.Struct({
-    attempt: Schema.String,
-    widget: Schema.optional(Schema.String),
-    place: Schema.String,
-    // The act itself, whose place the error's press goes to.
-    act: Schema.Record(Schema.String, Schema.Unknown),
-    words: Schema.String,
-  }),
-);
-const UNSENT = "lf-unsent-acts";
-type NotSent = (typeof Unsent.Type)[number];
+// What the user did that the log hasn't answered for, an entry each, which this browser
+// keeps from the act until its answer, since a tab can end without a word to its page.
+// The page next opened here names each one the log doesn't hold. An act being taken back
+// isn't kept, and its undo is only where the page knows that the log holds the act. Words
+// come back as a draft instead (records/drafts.js, `tellUnsent`). A later act in the same
+// `place`, the part of a widget whose state the act set, stands instead of it.
+const Unsent = Schema.Struct({
+  attempt: Schema.String,
+  widget: Schema.optional(Schema.String),
+  place: Schema.String,
+  // The act itself, whose place the error's press goes to.
+  act: Schema.Record(Schema.String, Schema.Unknown),
+  words: Schema.String,
+  at: Schema.Number,
+});
+type NotSent = typeof Unsent.Type;
 const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
   const { undoes } = one;
   const undone = one.event.kind === "undo";
@@ -855,6 +853,7 @@ const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
     place: one.coordinate ?? what,
     act,
     words: `${undone ? "Not undone" : "Not sent"}: ${what}`,
+    at: Date.now(),
   };
 };
 // The answer `widget` still stands on, which the agent has in place of one it was never
@@ -878,12 +877,15 @@ const unsentLayer = (show: (act: UndoEvent, intent: UserIntent) => unknown) =>
         Unsent,
       );
       const run = yield* FiberSet.makeRuntime<never>();
-      const left = Option.getOrNull(
-        yield* browser.get(UNSENT).pipe(Effect.orElseSucceed(() => Option.none())),
-      );
+      const attempts = yield* browser.keys.pipe(Effect.orElseSucceed(() => []));
+      const left = (yield* Effect.forEach(attempts, (attempt) =>
+        browser.get(attempt).pipe(Effect.orElseSucceed(() => Option.none<NotSent>())),
+      ))
+        .flatMap(Option.toArray)
+        .sort((a, b) => a.at - b.at);
+      const forget = (attempt: string) => run(Effect.ignore(browser.remove(attempt)));
 
-      let kept = false;
-      const lost: { id: number; act: NotSent }[] = [];
+      let kept: ReadonlySet<string> = new Set();
       const keep = () => {
         const { unresolved, effective } = registry.get(applicationState.atom);
         const acts = unresolved.flatMap((one) => {
@@ -893,30 +895,19 @@ const unsentLayer = (show: (act: UndoEvent, intent: UserIntent) => unknown) =>
               : notSent((atom) => registry.get(atom), one);
           return act ? [act] : [];
         });
-        // What an earlier visit lost is named at each one until the user has gone to it.
-        const waits = registry.get(errorsAtom).filter(({ passed }) => !passed);
-        const all = [
-          ...lost.flatMap(({ id, act }) => (waits.some((e) => e.id === id) ? act : [])),
-          ...acts,
-        ];
-        const last = all.filter(
-          ({ place }, at) => !all.slice(at + 1).some((act) => act.place === place),
-        );
-        if (last.length) run(Effect.ignore(browser.set(UNSENT, last)));
-        else if (kept) run(Effect.ignore(browser.remove(UNSENT)));
-        kept = last.length > 0;
+        const last = new Map(acts.map((act) => [act.place, act]));
+        const standing = new Set([...last.values()].map(({ attempt }) => attempt));
+        for (const attempt of kept) if (!standing.has(attempt)) forget(attempt);
+        for (const act of last.values())
+          if (!kept.has(act.attempt)) run(Effect.ignore(browser.set(act.attempt, act)));
+        kept = standing;
       };
-      yield* registered(() => {
-        const onVisibility = () => document.visibilityState === "hidden" && keep();
-        addEventListener("pagehide", keep);
-        document.addEventListener("visibilitychange", onVisibility);
-        return () => {
-          window.removeEventListener("pagehide", keep);
-          document.removeEventListener("visibilitychange", onVisibility);
-        };
-      });
+      // A send names its draft just after its gesture joins the ledger, in the same task.
+      yield* registered(() =>
+        registry.subscribe(runtimeAtoms.unresolved, () => queueMicrotask(keep)),
+      );
 
-      if (!left) return;
+      if (!left.length) return;
       const ask = (path: string) =>
         requestJsonEffect<ServedState>(
           pageUrl(path),
@@ -931,12 +922,14 @@ const unsentLayer = (show: (act: UndoEvent, intent: UserIntent) => unknown) =>
           ? state
           : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
         void afterPresentation(() => {
-          kept = true;
           const read: AtomRead = (atom) => registry.get(atom);
           for (const one of left) {
             const { attempt, widget, place, words } = one;
             const act = one.act as UndoEvent;
-            if (own.events.some((event) => event.attempt === attempt)) continue;
+            if (own.events.some((event) => event.attempt === attempt)) {
+              forget(attempt);
+              continue;
+            }
             const { id, clear } = errors.raiseError(
               `${words}${widget ? standingAnswer(read, widget) : ""}`,
               {
@@ -953,7 +946,12 @@ const unsentLayer = (show: (act: UndoEvent, intent: UserIntent) => unknown) =>
                 },
               },
             );
-            lost.push({ id, act: one });
+            // Each later opening names it too, until the user has gone to it.
+            void until(
+              (get) =>
+                !get(errorsAtom).some((error) => error.id === id && !error.passed) ||
+                null,
+            ).then(() => forget(attempt));
             // The log can take it late, and the user can act there again.
             const over = (get: AtomRead) =>
               get(runtimeAtoms.state)?.events.some(
@@ -1243,7 +1241,7 @@ export function createUndo({
     // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
       Layer.effectDiscard(registered(registerRow)),
-      unsentLayer(show).pipe(Layer.provide(browserStore)),
+      unsentLayer(show).pipe(Layer.provide(unsentActStore)),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
     ),

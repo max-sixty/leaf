@@ -103,7 +103,9 @@ export const makeHooksLayer = (env: Env, opts: HooksLayerOptions = {}) => {
   const base = opts.fs ? Layer.merge(BunServices.layer, opts.fs) : BunServices.layer;
   const plat = opts.spawner ? Layer.merge(base, opts.spawner) : base;
   const baseProc =
-    opts.procLayer ?? opts.proc ?? Layer.orDie(ProcessInfo.layer.pipe(Layer.provide(plat)));
+    opts.procLayer ??
+    opts.proc ??
+    Layer.orDie(ProcessInfo.layer.pipe(Layer.provide(plat)));
   const proc = opts.interactive
     ? wrapService(ProcessInfo, baseProc, (real) =>
         ProcessInfo.of({
@@ -138,11 +140,7 @@ export const makeHooksLayer = (env: Env, opts: HooksLayerOptions = {}) => {
     : Leases.layerNoDeps;
   const leases = wrapService(Leases, baseLeases, opts.wrapLeases);
 
-  const baseH = wrapService(
-    Harnesses,
-    Harnesses.layer,
-    opts.wrapHarnesses,
-  ).pipe(
+  const baseH = wrapService(Harnesses, Harnesses.layer, opts.wrapHarnesses).pipe(
     Layer.provideMerge(
       Layer.mergeAll(leases, Sessions.layer, PageServices.layer).pipe(
         Layer.provideMerge(infra),
@@ -237,16 +235,12 @@ export const makeHooksLayer = (env: Env, opts: HooksLayerOptions = {}) => {
           )
         ).pipe(Layer.provideMerge(claimsEtc));
 
-  const presenceLayer = wrapService(
-    Presence,
-    Presence.layer,
-    opts.wrapPresence,
-  ).pipe(Layer.provideMerge(sc));
-  const delivery = wrapService(
-    Delivery,
-    Delivery.layer,
-    opts.wrapDelivery,
-  ).pipe(Layer.provideMerge(presenceLayer));
+  const presenceLayer = wrapService(Presence, Presence.layer, opts.wrapPresence).pipe(
+    Layer.provideMerge(sc),
+  );
+  const delivery = wrapService(Delivery, Delivery.layer, opts.wrapDelivery).pipe(
+    Layer.provideMerge(presenceLayer),
+  );
   return Hooks.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(

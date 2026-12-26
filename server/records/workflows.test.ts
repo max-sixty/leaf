@@ -33,8 +33,8 @@ import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { startEvent } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
-import { ServerControl } from "../agents/server-control";
 import { Sessions } from "../agents/sessions";
+import { NoopServerControlLayer } from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { cmdWait } from "../agents/watch";
 import { runMainCli } from "../commands/cli-test-helpers";
@@ -48,7 +48,7 @@ import { makeLivePageSource } from "../serving/page-source";
 import { ServingRuntime } from "../serving/runtime";
 import { buildBrowserState } from "../serving/served-page";
 import { PageServices } from "../serving/service-record";
-import { WakeNotifier } from "../serving/services";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { LAYER_FILE } from "../source/layer";
 import { createSourceReading } from "../source/reading";
@@ -76,7 +76,12 @@ import {
   attentionReading,
   pageWork,
 } from "./tasks-workflows";
-import { UNCLAIMED, loadComposedRegistry } from "./test-helpers";
+import {
+  UNCLAIMED,
+  appendComment as comment,
+  appendEvent,
+  loadComposedRegistry,
+} from "./test-helpers";
 import { buildThreads, threadNames } from "./threads";
 import { withPageTransaction } from "./transaction";
 
@@ -98,25 +103,6 @@ const BASE_PAGE =
 const REGION =
   'Which region?\n\n<lf-options id="thread-region">' +
   '<lf-option id="thread-east" label="East"><strong>East</strong></lf-option></lf-options>';
-
-const NoopServerControlLayer = Layer.succeed(
-  ServerControl,
-  ServerControl.of({
-    revive: () => Effect.undefined,
-    moveServer: () => Effect.void,
-  }),
-);
-
-const NoopWakeNotifierLayer = Layer.succeed(
-  WakeNotifier,
-  WakeNotifier.of({
-    wakePage: () => Effect.void,
-    wakeInterrupted: () => Effect.void,
-    wakeRetryAt: () => Effect.succeed(null),
-    titleUntitledThreads: () => Effect.succeed(false),
-    nameAdmittedThread: () => Effect.void,
-  }),
-);
 
 const claudeEnv = (sessionId: string): Record<string, string | undefined> => ({
   CLAUDE_CODE_SESSION_ID: sessionId,
@@ -162,7 +148,7 @@ const makeHooksLayer = (env: Record<string, string | undefined>) =>
   );
 
 const makeServingLayer = () =>
-  Layer.mergeAll(ServingRuntime.layer, NoopWakeNotifierLayer).pipe(
+  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
     Layer.provideMerge(LiveAgentsLayer),
     Layer.provideMerge(BunServices.layer),
   );
@@ -187,20 +173,6 @@ const makePageDir = Effect.fnUntraced(function* (
   assert.strictEqual(activated.revision, 1);
   return pageDir;
 });
-
-const appendEvent = (pageDir: string, event: Command) =>
-  withPageTransaction(pageDir, {}, (tx) =>
-    tx.appendAdmitted(event).pipe(Effect.map(({ record }) => record)),
-  );
-
-const comment = (pageDir: string, text: string, extra: Command = {}) =>
-  appendEvent(pageDir, {
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text,
-    ...extra,
-  });
 
 const sayInThread = (
   pageDir: string,

@@ -67,6 +67,7 @@ import { loadRevision, RevisionCache } from "../../../../server/source/revisions
 import {
   canonicalPath,
   EVENTS_FILE,
+  isAbsentError,
   OBSERVATIONS_ARCHIVE_DIR,
   OBSERVATIONS_FILE,
 } from "../../../../server/storage/files.ts";
@@ -781,24 +782,25 @@ export const recordRunContext = Effect.fn("journey.recordRunContext")(function* 
 });
 
 /** Copy `events.jsonl`, `observations.jsonl`, and `observations/` into `evidence`. */
-const copyPageLogs = Effect.fn("journey.copyPageLogs")(function* (
+export const copyPageLogs = Effect.fn("journey.copyPageLogs")(function* (
   pageDir: string,
   evidence: string,
 ) {
-  yield* Effect.sync(() => {
-    for (const name of [EVENTS_FILE, OBSERVATIONS_FILE]) {
-      const src = path.join(pageDir, name);
-      if (fsSync.existsSync(src)) {
-        fsSync.copyFileSync(src, path.join(evidence, name));
-      }
-    }
-    const archive = path.join(pageDir, OBSERVATIONS_ARCHIVE_DIR);
-    if (fsSync.existsSync(archive) && fsSync.statSync(archive).isDirectory()) {
-      fsSync.cpSync(archive, path.join(evidence, OBSERVATIONS_ARCHIVE_DIR), {
-        recursive: true,
-      });
-    }
-  });
+  const fs = yield* FileSystem.FileSystem;
+  const copyIfPresent = (name: string) =>
+    fs
+      .copy(path.join(pageDir, name), path.join(evidence, name), {
+        overwrite: true,
+      })
+      .pipe(
+        Effect.catchIf(isAbsentError, () => Effect.void),
+        Effect.catch((err) =>
+          Console.error(`Failed to copy ${name} to evidence: ${errorMessage(err)}`),
+        ),
+      );
+  yield* copyIfPresent(EVENTS_FILE);
+  yield* copyIfPresent(OBSERVATIONS_FILE);
+  yield* copyIfPresent(OBSERVATIONS_ARCHIVE_DIR);
 });
 
 /** Find and stop processes whose `HOME` or `XDG_STATE_HOME` lies under `root`. */
@@ -1341,7 +1343,7 @@ export const withIsolated = Effect.fn("journey.withIsolated")(function* (
             left.map((c) => `  ${c}`).join("\n"),
         );
       }
-      yield* copyPageLogs(paths.page, paths.evidence).pipe(Effect.ignore);
+      yield* copyPageLogs(paths.page, paths.evidence);
       if (Exit.isSuccess(exit)) {
         yield* fs.remove(root, { recursive: true, force: true }).pipe(Effect.ignore);
       } else {

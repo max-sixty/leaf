@@ -13,6 +13,7 @@ import {
 } from "playwright/test";
 import {
   openDevtools,
+  openPanelThread,
   openThreads,
   pageComment,
   storedDrafts,
@@ -24,6 +25,7 @@ import { LONG_PAGE, type ServedPage, type ServeFixture } from "../../harness/ser
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
+  draftControl,
   holdMatching,
   holdRoutes,
   openPage,
@@ -41,7 +43,7 @@ import {
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
-import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
+import { appendComment, SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
   cancelDraft,
@@ -1465,6 +1467,63 @@ test("a draft follows the user to another device", async ({ browser, serve }) =>
   await writeField(await pageComment(phone), finished);
   await expect(await pageComment(laptop)).toHaveJSProperty("value", finished);
 });
+
+for (const subject of ["letter", "comment"] as const) {
+  test(`words refused on one device join those another is typing (${subject})`, async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(JOURNEY_V1);
+    const said = appendComment(served, "Fit the north bracket.", { id: "said" });
+    const laptop = await openPage(await browser.newPage(), served.url);
+    const phone = await openPage(await browser.newPage(), served.url);
+    const context = subject === "letter" ? "widget:edit:draft-ops" : `rewrite:${said}`;
+    const box = async (page: Page) => {
+      const place =
+        subject === "letter"
+          ? page.locator("#draft-ops")
+          : (await openPanelThread(page, said)).locator(
+              `.lf-msg[data-lf-event="${said}"]`,
+            );
+      if (subject === "letter") await draftControl(page, "edit", "draft-ops").click();
+      else await place.locator(".lf-msg-text").dblclick();
+      return place.locator("leaf-text");
+    };
+    const save = (page: Page) =>
+      subject === "letter"
+        ? pressDraftControl(page, "save", "draft-ops")
+        : page.keyboard.press("Enter");
+
+    // The phone saves with its words reaching neither the drafts nor the log.
+    const writes = await holdMatching(phone, () => true, "**/api/draft");
+    const events = await holdMatching(phone, () => true);
+    await writeField(await box(phone), "Saved on the phone.");
+    await save(phone);
+    const refused = await events.next();
+
+    await writeField(await box(laptop), "Saved on the laptop.");
+    await save(laptop);
+    await roundTrip(laptop);
+    const typing = "Typed on the laptop.";
+    const typed = await box(laptop);
+    await writeField(typed, typing);
+    expect(await storedDraftText(laptop, context)).toBe(typing);
+
+    await writes.release();
+    await heardDraft(phone, context, typing);
+    await refused.continue();
+    await events.release();
+
+    const both = `Saved on the phone.\n\n${typing}`;
+    await heardDraft(phone, context, both);
+    expect(await storedDraftText(phone, context)).toBe(both);
+    await expect(typed).toHaveJSProperty("value", both);
+    await expect(typed).toBeFocused();
+    await laptop.keyboard.type(" And on.");
+    await expect(typed).toHaveJSProperty("value", `${both} And on.`);
+    await consumeBrowserErrors(phone, httpErrorConsole(400));
+  });
+}
 
 test("a tab gives its words to a store that replaced its own", async ({
   page,

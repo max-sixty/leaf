@@ -18,6 +18,7 @@ import {
 import { Sse } from "effect/encoding";
 import { expect } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
+import type { TestEnv } from "../agents/test-helpers";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import { activateSource } from "../records/activation";
@@ -41,7 +42,7 @@ export const NoopWakeLayer = Layer.succeed(WakeNotifier, noopWake);
 export const noopWakeLayer = (overrides: Partial<WakeNotifierService>) =>
   Layer.succeed(WakeNotifier, { ...noopWake, ...overrides });
 
-export type TestEnv = Readonly<Record<string, string | undefined>>;
+export type { TestEnv };
 
 export const agentsLayer = (env: TestEnv) =>
   LiveAgentsLayer.pipe(

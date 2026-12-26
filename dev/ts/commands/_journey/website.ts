@@ -15,9 +15,11 @@
  */
 import * as crypto from "node:crypto";
 import * as fsSync from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
 import {
+  Clock,
   Config,
   Console,
   Context,
@@ -25,9 +27,11 @@ import {
   Effect,
   FileSystem,
   Layer,
+  Option,
   Path,
   Predicate,
   type Scope,
+  Stream,
 } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -43,9 +47,18 @@ import {
   scopedRenderPage,
   waitUntilReady,
 } from "../../../../server/render/probes.ts";
+import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
 import { evidenceDirectory, userError } from "../../lib/cli.ts";
 import { instantUs } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import {
+  assetSite,
+  installTree,
+  scopedServer,
+  serveSite,
+  SITE,
+  siteLock,
+} from "../_site/common.ts";
 import {
   AgentProfile,
   agentProfile,
@@ -83,8 +96,6 @@ const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "in_page", "websi
 const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "person.js");
 const WRANGLER_SERVER = path.join(REPO_ROOT, "dev", "leaf_dev", "wrangler_server.mjs");
 
-const SITE_MANIFEST = "_leaf/site.json";
-const SITE = path.join(REPO_ROOT, ".tmp", "site");
 const STATE_RESET_RETRIES = 5;
 const ADMISSION_LIMIT_S = 120;
 const MACBOOK_VIEWPORT = { width: 1440, height: 900 } as const;
@@ -93,7 +104,7 @@ const MACBOOK_VIEWPORT = { width: 1440, height: 900 } as const;
 // Playwright browser & startup helpers
 // ============================================================================
 
-const tryPw = <A>(
+export const tryPw = <A>(
   fn: () => Promise<A>,
   label = "Playwright error",
 ): Effect.Effect<A, CliError.UserError> =>
@@ -118,10 +129,10 @@ const observeStartup = (
     return failures;
   });
 
-const saidErrors = (failures: ReadonlyArray<unknown>): string =>
+export const saidErrors = (failures: ReadonlyArray<unknown>): string =>
   failures.length > 0 ? failures.map((f) => String(f)).join("; ") : "none";
 
-const startupReading = (
+export const startupReading = (
   page: Playwright.Page,
 ): Effect.Effect<Record<string, unknown>, CliError.UserError> =>
   tryPw(
@@ -129,7 +140,7 @@ const startupReading = (
     "reading startup metrics",
   );
 
-const startupProfile = (
+export const startupProfile = (
   startup: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> => {
   const presented = startup["presented"] as Readonly<Record<string, unknown>>;
@@ -167,7 +178,7 @@ const awaitPresentation = (
     ),
   );
 
-const loadPresented = Effect.fn("journey.loadPresented")(function* (
+export const loadPresented = Effect.fn("journey.loadPresented")(function* (
   page: Playwright.Page,
   url: string,
   unloaded?: string,
@@ -193,7 +204,7 @@ interface SimpleApiResponse {
   json(): Promise<unknown>;
 }
 
-const answered = <R extends SimpleApiResponse>(
+export const answered = <R extends SimpleApiResponse>(
   response: R,
   url: string,
 ): Effect.Effect<R, CliError.UserError> =>
@@ -205,7 +216,7 @@ const answered = <R extends SimpleApiResponse>(
     return response;
   });
 
-const readState = (
+export const readState = (
   request: Playwright.APIRequestContext,
   url: string,
   headers?: Readonly<Record<string, string>>,
@@ -888,8 +899,10 @@ export const codexHome = Effect.fn("journey.codexHome")(function* (
   config = "",
 ) {
   fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
-  const authSrc = fsSync.realpathSync(path.join(yield* hostCodexHome, "auth.json"));
-  fsSync.symlinkSync(authSrc, path.join(homePath, "auth.json"));
+  const authPath = path.join(yield* hostCodexHome, "auth.json");
+  if (fsSync.existsSync(authPath)) {
+    fsSync.symlinkSync(fsSync.realpathSync(authPath), path.join(homePath, "auth.json"));
+  }
   fsSync.writeFileSync(path.join(homePath, "config.toml"), config);
   return homePath;
 });
@@ -977,7 +990,7 @@ export const piHome = Effect.fn("journey.piHome")(function* (homePath: string) {
 // Website session, local adapter, and local Worker
 // ============================================================================
 
-const activationUrl = (
+export const activationUrl = (
   pageUrlStr: string,
   state: Readonly<Record<string, unknown>>,
 ): string => {
@@ -996,7 +1009,7 @@ const servedInstead = (reached: string | undefined, release: string): string => 
   return `served ${served}, not ${release.slice(0, 8)}`;
 };
 
-const openUserSession = Effect.fn("journey.openUserSession")(function* (
+export const openUserSession = Effect.fn("journey.openUserSession")(function* (
   browser: Playwright.Browser,
   url: string,
   stateUrl: string,
@@ -1177,101 +1190,66 @@ export const websiteSession = Effect.fn("journey.websiteSession")(function* (
   return [session, resolvedRelease] as const;
 });
 
-const announcedOrigin = (logPath: string, eventName: string): string | null => {
-  if (!fsSync.existsSync(logPath)) return null;
-  const text = fsSync.readFileSync(logPath, "utf8");
-  for (const line of text.split("\n")) {
-    if (!line.startsWith("{")) continue;
-    try {
-      const rec = JSON.parse(line) as Record<string, unknown>;
-      if (rec["event"] === eventName && typeof rec["port"] === "number") {
-        return `http://127.0.0.1:${rec["port"]}`;
-      }
-    } catch {
-      // Partial line.
-    }
-  }
-  return null;
+const hostAddressesKey = (): string => {
+  const ifaces = os.networkInterfaces();
+  return Object.keys(ifaces)
+    .sort()
+    .map((name) => {
+      const addrs = (ifaces[name] ?? [])
+        .map((info) => `${info.family}:${info.address}`)
+        .sort();
+      return `${name}=${addrs.join(",")}`;
+    })
+    .join(";");
 };
 
-const httpAnswers = (url: string): Effect.Effect<boolean> =>
-  Effect.promise(async () => {
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(1000) });
-      return res.ok;
-    } catch {
-      return false;
-    }
-  });
-
-const spawnServed = Effect.fn("journey.spawnServed")(function* (
-  argv: ReadonlyArray<string>,
-  options: {
-    readonly cwd: string;
-    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
-    readonly logPath: string;
-    readonly eventName: string;
-    readonly probePath: string;
-    readonly patienceS: number;
-  },
-): Effect.fn.Return<
-  string,
-  CliError.UserError,
-  ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
-> {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const fd = yield* Effect.acquireRelease(
-    Effect.sync(() => fsSync.openSync(options.logPath, "w")),
-    (opened) => Effect.sync(() => fsSync.closeSync(opened)),
-  );
-  const handle = yield* spawner
-    .spawn(
-      ChildProcess.make(argv[0]!, argv.slice(1), {
-        cwd: options.cwd,
-        env: options.env,
-        extendEnv: options.env === undefined,
-        stdin: "ignore",
-        stdout: fd,
-        stderr: fd,
-      }),
-    )
-    .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-
-  yield* Effect.addFinalizer((exit) =>
-    Effect.gen(function* () {
-      if (exit._tag === "Failure" && fsSync.existsSync(options.logPath)) {
-        process.stderr.write(fsSync.readFileSync(options.logPath));
+/**
+ * Wait for Docker's host interface changes to stop for 2.5 s.
+ *
+ * Chrome and Docker share only this local host: starting a page container adds
+ * a host interface, and Chromium answers an address change by failing in-flight
+ * loads with `ERR_NETWORK_CHANGED`, loopback included.
+ */
+export const waitForHostNetwork = Effect.fn("journey.waitForHostNetwork")(
+  function* (): Effect.fn.Return<void, CliError.UserError> {
+    let previous = hostAddressesKey();
+    let now = yield* Clock.currentTimeMillis;
+    let quietSince = now;
+    const deadline = now + 15_000;
+    while (now - quietSince < 2_500) {
+      yield* checkFlag(now < deadline, "host interface addresses did not settle");
+      yield* Effect.sleep(Duration.millis(100));
+      const current = hostAddressesKey();
+      now = yield* Clock.currentTimeMillis;
+      if (current !== previous) {
+        previous = current;
+        quietSince = now;
       }
-      yield* handle.kill({ killSignal: "SIGTERM" }).pipe(Effect.ignore);
-    }),
-  );
-
-  const deadline = (yield* clockS) + options.patienceS;
-  while (true) {
-    const origin = announcedOrigin(options.logPath, options.eventName);
-    if (origin !== null && (yield* httpAnswers(`${origin}${options.probePath}`))) {
-      return origin;
     }
-    const running = yield* handle.isRunning.pipe(Effect.orElseSucceed(() => false));
-    yield* checkFlag(running, `${argv[0]} exited before serving`);
-    yield* checkFlag((yield* clockS) < deadline, `${argv[0]} did not serve`);
-    yield* Effect.sleep(Duration.millis(100));
-  }
-});
+  },
+);
 
-const installTree = (siteOut: string): string => `${siteOut}-install`;
-const assetSite = (siteOut: string): string => `${siteOut}-assets`;
-const siteLock = (siteOut: string): string => `${siteOut}.lock`;
-
-const serveSiteArgv = (install: string): Array<string> => [
-  "bun",
-  "--no-install",
-  "--no-env-file",
-  "--config=/dev/null",
-  `--tsconfig-override=${path.join(install, "server", "vendor", "tsconfig.json")}`,
-  path.join(install, "worker", "server", "main.ts"),
-  "serve",
-];
+const runDocker = (
+  args: ReadonlyArray<string>,
+  options?: { readonly input?: string; readonly timeoutSeconds?: number },
+) => {
+  const timeoutS = options?.timeoutSeconds ?? 30;
+  return execCommand("docker", args, {
+    ...(options?.input !== undefined ? { input: options.input } : {}),
+    check: true,
+  }).pipe(
+    Effect.timeoutOption(Duration.seconds(timeoutS)),
+    Effect.flatMap(
+      Option.match({
+        onNone: () =>
+          Effect.fail(
+            userError(`docker ${args.join(" ")} timed out after ${timeoutS}s`),
+          ),
+        onSome: (res) => Effect.succeed(res.stdout),
+      }),
+    ),
+  );
+};
 
 /** Build the site and serve it locally via the website adapter (`website-adapter`). */
 export const localAdapter = Effect.fn("journey.localAdapter")(
@@ -1309,13 +1287,7 @@ export const localAdapter = Effect.fn("journey.localAdapter")(
       XDG_STATE_HOME: path.join(root, "state"),
     });
     const plugin = path.join(root, "leaf-plugin");
-    fsSync.cpSync(installTree(site), plugin, {
-      recursive: true,
-      filter: (src) => {
-        const base = path.basename(src);
-        return base !== ".venv" && base !== "__pycache__";
-      },
-    });
+    fsSync.cpSync(installTree(site), plugin, { recursive: true });
     const codexExe = Bun.which("codex");
     if (!codexExe) {
       return yield* userError("Codex tasks require the Codex CLI; install it");
@@ -1327,27 +1299,158 @@ export const localAdapter = Effect.fn("journey.localAdapter")(
       childEnv,
       path.join(out, "plugin-install.log"),
     );
-    const origin = yield* spawnServed(
-      [...serveSiteArgv(installTree(site)), "--port", "0"],
-      {
-        cwd: REPO_ROOT,
-        env: childEnv,
-        logPath,
-        eventName: "container_http_ready",
-        probePath: "/health",
-        patienceS: 30,
-      },
-    );
+    const origin = yield* scopedServer({
+      command: [...serveSite(installTree(site)), "--port", "0"],
+      cwd: REPO_ROOT,
+      env: childEnv,
+      logPath,
+      appendLog: true,
+      event: "container_http_ready",
+      healthPath: "/health",
+      patienceSeconds: 30,
+    });
     return [origin, release] as const;
   },
 );
 
 const containerFilter = (name: string): string => `name=^workerd-[0-9a-f]+-${name}-`;
 
+const makeLocalWorkerHandle = (
+  origin: string,
+  release: string,
+  name: string,
+  evidence: string,
+) => {
+  const containers = (options?: { readonly includeStopped?: boolean }) =>
+    Effect.gen(function* () {
+      const listed = yield* runDocker([
+        "ps",
+        ...(options?.includeStopped ? ["--all"] : []),
+        "--filter",
+        containerFilter(name),
+        "--format",
+        "{{json .}}",
+      ]);
+      const ids = new Set<string>();
+      for (const line of listed.split("\n")) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        const record = JSON.parse(trimmed) as {
+          readonly ID: string;
+          readonly Image: string;
+        };
+        if (!record.Image.includes("cloudflare/proxy-everything")) {
+          ids.add(record.ID);
+        }
+      }
+      return ids;
+    });
+
+  const python = <T = unknown>(container: string, source: string) =>
+    Effect.gen(function* () {
+      yield* checkFlag(
+        (yield* containers()).has(container),
+        "the page container is not owned by this verifier",
+      );
+      const result = yield* runDocker(
+        ["exec", "--interactive", container, "python", "-"],
+        { input: source, timeoutSeconds: 120 },
+      );
+      const lines = result.trimEnd().split("\n");
+      return JSON.parse(lines.at(-1) ?? "") as T;
+    });
+
+  const stop = (container: string) =>
+    Effect.gen(function* () {
+      yield* checkFlag(
+        (yield* containers()).has(container),
+        "refusing to stop another run's container",
+      );
+      const stopping = Math.floor((yield* Clock.currentTimeMillis) / 1000);
+      yield* runDocker(["stop", "--time", "60", container], {
+        timeoutSeconds: 120,
+      });
+      const dieEvent = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+          const child = yield* spawner
+            .spawn(
+              ChildProcess.make(
+                "docker",
+                [
+                  "events",
+                  "--since",
+                  String(stopping),
+                  "--filter",
+                  `container=${container}`,
+                  "--filter",
+                  "event=die",
+                  "--format",
+                  "{{.Action}}",
+                ],
+                { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+              ),
+            )
+            .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+          return yield* child.stdout.pipe(
+            Stream.decodeText(),
+            Stream.splitLines,
+            Stream.filter((line) => line.trim().length > 0),
+            Stream.runHead,
+            Effect.mapError((e) => userError(errorMessage(e), e)),
+            Effect.timeoutOption(Duration.seconds(30)),
+          );
+        }),
+      );
+      yield* checkFlag(
+        Option.isSome(dieEvent) && Option.isSome(dieEvent.value),
+        "the page container did not report its exit",
+      );
+      yield* checkFlag(
+        !(yield* containers()).has(container),
+        "the page container started again after it stopped",
+      );
+      const code = (yield* runDocker([
+        "inspect",
+        "--format",
+        "{{.State.ExitCode}}",
+        container,
+      ])).trim();
+      yield* checkFlag(
+        code !== "137",
+        "the page container was killed before its server finished stopping",
+      );
+      yield* waitForHostNetwork();
+    });
+
+  const empty = (container: string, paths: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      yield* checkFlag(
+        !(yield* containers()).has(container),
+        "refusing to change a running page container's files",
+      );
+      const fs = yield* FileSystem.FileSystem;
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const emptyFile = yield* toUserError(
+            fs.makeTempFileScoped({ prefix: "leaf-empty-" }),
+          );
+          for (const target of paths) {
+            yield* runDocker(["cp", emptyFile, `${container}:${target}`]);
+          }
+        }),
+      );
+    });
+
+  return { origin, release, evidence, containers, python, stop, empty };
+};
+
+export type LocalWorkerHandle = ReturnType<typeof makeLocalWorkerHandle>;
+
 /** Serve the built site through `wrangler dev` and its Docker page container (`website-worker`). */
 export const localWorker = Effect.fn("journey.localWorker")(
   function* (): Effect.fn.Return<
-    readonly [string, string],
+    LocalWorkerHandle,
     CliError.UserError,
     JourneyServices | Scope.Scope
   > {
@@ -1406,10 +1509,7 @@ export const localWorker = Effect.fn("journey.localWorker")(
           fsSync.cpSync(
             installTree(SITE),
             path.join(contextDir, ".tmp", "site-install"),
-            {
-              recursive: true,
-              filter: (src) => path.basename(src) !== ".venv",
-            },
+            { recursive: true },
           );
           fsSync.cpSync(assetSite(SITE), path.join(root, "assets"), {
             recursive: true,
@@ -1477,16 +1577,57 @@ export const localWorker = Effect.fn("journey.localWorker")(
     const configPath = path.join(root, "wrangler.json");
     fsSync.writeFileSync(configPath, JSON.stringify(config));
 
-    const origin = yield* spawnServed(
-      ["node", WRANGLER_SERVER, REPO_ROOT, configPath, path.join(root, "state")],
-      {
-        cwd: path.join(REPO_ROOT, "worker"),
-        logPath,
-        eventName: "local_worker_ready",
-        probePath: "/",
-        patienceS: 180,
-      },
+    const origin = yield* scopedServer({
+      command: [
+        "node",
+        WRANGLER_SERVER,
+        REPO_ROOT,
+        configPath,
+        path.join(root, "state"),
+      ],
+      cwd: path.join(REPO_ROOT, "worker"),
+      logPath,
+      appendLog: true,
+      event: "local_worker_ready",
+      healthPath: "/",
+      patienceSeconds: 180,
+    });
+
+    const worker = makeLocalWorkerHandle(origin, release, name, out);
+
+    // Registered after `scopedServer`, so LIFO runs this first on failure,
+    // appending container logs to `logPath` before `scopedServer` dumps it.
+    yield* Effect.addFinalizer((exit) =>
+      exit._tag !== "Failure"
+        ? Effect.void
+        : Effect.gen(function* () {
+            const ids = yield* worker
+              .containers({ includeStopped: true })
+              .pipe(Effect.result);
+            if (ids._tag === "Failure") {
+              fsSync.appendFileSync(
+                logPath,
+                `Cannot collect container logs: ${errorMessage(ids.failure)}\n`,
+              );
+              return;
+            }
+            for (const container of ids.success) {
+              fsSync.appendFileSync(logPath, `Container ${container} log:\n`);
+              const logs = yield* execCommand("docker", ["logs", container], {
+                check: false,
+              }).pipe(
+                Effect.timeoutOption(Duration.seconds(10)),
+                Effect.orElseSucceed(() => Option.none()),
+              );
+              if (Option.isSome(logs)) {
+                fsSync.appendFileSync(logPath, logs.value.stdout + logs.value.stderr);
+              }
+            }
+          }).pipe(
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          ),
     );
-    return [origin, release] as const;
+
+    return worker;
   },
 );

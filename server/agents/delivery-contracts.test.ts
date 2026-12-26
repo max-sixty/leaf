@@ -38,7 +38,7 @@ import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { Claims } from "./claims";
 import { Delivery, quotedInput, wakeInputs } from "./delivery";
 import { Harnesses } from "./harnesses/index";
-import { makeHooksLayer } from "./hooks-test-helpers";
+import { makeAgentTestLayer } from "./test-helpers";
 import { eventClauses } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
@@ -212,7 +212,7 @@ const withPage = <A, E, R>(
       options.html ?? PAGE,
     );
 
-    const layer = makeHooksLayer({
+    const layer = makeAgentTestLayer({
       XDG_STATE_HOME: stateHome,
       CLAUDE_CODE_SESSION_ID: "sess-deliv-contract",
       CLAUDE_PID: String(process.pid),
@@ -609,7 +609,7 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
           assert.include(clausesFor(batch, batch.events[0]!), clause.text);
         }).pipe(
           Effect.provide(
-            makeHooksLayer({ XDG_STATE_HOME: pathService.join(dir, "state") }),
+            makeAgentTestLayer({ XDG_STATE_HOME: pathService.join(dir, "state") }),
           ),
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -2403,7 +2403,7 @@ describe("delivery contracts — pure-fold unsent narrowing, untitled lists & re
         return (yield* (yield* Presence).readWork(pageDir, [])).registry;
       }).pipe(
         Effect.provide(
-          makeHooksLayer({ XDG_STATE_HOME: pathService.join(dir, "state") }),
+          makeAgentTestLayer({ XDG_STATE_HOME: pathService.join(dir, "state") }),
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer));

@@ -46,7 +46,7 @@ import { payloadProvenance } from "../source/layer";
 import { KERNEL_PROTOCOL, launcher, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { NUDGE_OPENING } from "./harnesses/types";
-import { claimPage, createPage, makeHooksLayer } from "./hooks-test-helpers";
+import { claimFromEnv, createPage, makeAgentTestLayer } from "./test-helpers";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 
@@ -321,8 +321,8 @@ const waitBand = (cc: CC) =>
   takeUntil(cc.bands, (p) => bandLines(p.terminal, "terminal").length > 0, "band");
 
 const holdingPage = Effect.fn(function* (cc: CC, pageDir: string, publish = false) {
-  const services = yield* Layer.build(makeHooksLayer(cc.env()));
-  yield* claimPage(pageDir).pipe(Effect.provide(services));
+  const services = yield* Layer.build(makeAgentTestLayer(cc.env()));
+  yield* claimFromEnv(pageDir).pipe(Effect.provide(services));
   yield* serveFake(pageDir).pipe(Effect.provide(services));
   yield* cc.emit("prompt.submit", { text: "hi" });
   yield* cc.emit("session.start", { cwd: pageDir, isInteractive: true });
@@ -380,7 +380,7 @@ const withServedPage = Effect.fn(function* (session: string, options: Obj = {}) 
       Layer.provideMerge(base),
     ),
   );
-  yield* claimPage(pageDir).pipe(Effect.provide(services));
+  yield* claimFromEnv(pageDir).pipe(Effect.provide(services));
   const server = yield* startManagedPageServer(pageDir, {
     host: "127.0.0.1",
     bind: "127.0.0.1",
@@ -1092,7 +1092,7 @@ describe("agents/claude-code-module", () => {
       `[ -e '${mended}' ] || { echo 'Leaf needs bun' >&2; exit 127; }\nexec '${yield* launcher()}' "$@"`,
     );
     const cc = yield* startCC("cc-mended", { pluginRoot: dir });
-    const services = yield* Layer.build(makeHooksLayer(cc.env()));
+    const services = yield* Layer.build(makeAgentTestLayer(cc.env()));
     yield* cc.emit("session.start", { cwd: dir, isInteractive: true });
     expect(yield* take(cc.diagnostics)).toBe(
       "the pages follower exited with code 127: Leaf needs bun",
@@ -1155,7 +1155,7 @@ describe("agents/claude-code-module", () => {
     const dir = yield* tempDir;
     const pageDir = yield* createPage(dir, PAGE_HTML);
     const cc = yield* startCC("cc-claims");
-    const services = yield* Layer.build(makeHooksLayer(cc.env()));
+    const services = yield* Layer.build(makeAgentTestLayer(cc.env()));
     const readLc = () =>
       Sessions.use((s) => s.readLifecycle(cc.session)).pipe(Effect.provide(services));
 
@@ -1165,7 +1165,7 @@ describe("agents/claude-code-module", () => {
 
     yield* cc.emit("tool.call", call(`leaf page claim ${pageDir}`, "u1"));
     expect(yield* readLc()).not.toBeNull();
-    yield* claimPage(pageDir).pipe(Effect.provide(services));
+    yield* claimFromEnv(pageDir).pipe(Effect.provide(services));
     const before = yield* pageState(pageDir).pipe(Effect.provide(services));
     expect([before.claim_session, before.turn_closed]).toEqual([cc.session, null]);
 
@@ -1424,7 +1424,9 @@ describe("agents/claude-code-module", () => {
     const dir = yield* tempDir;
     const stateHome = (yield* Path.Path).join(dir, "state");
     const pageDir = yield* createPage(dir, PAGE_HTML);
-    const seedSvc = yield* Layer.build(makeHooksLayer({ XDG_STATE_HOME: stateHome }));
+    const seedSvc = yield* Layer.build(
+      makeAgentTestLayer({ XDG_STATE_HOME: stateHome }),
+    );
     const seed = (ev: Readonly<Obj>) =>
       admit(pageDir, ev).pipe(Effect.provide(seedSvc));
     yield* withActivatedPage(pageDir, () => Effect.void).pipe(Effect.provide(seedSvc));
@@ -1576,7 +1578,7 @@ describe("agents/claude-code-module", () => {
       expect(bandLines(drawn.terminal, "terminal")).toEqual([]);
       expect(bandLines(drawn.desktop, "desktop")).toEqual([]);
     }
-    yield* claimPage(workDir).pipe(Effect.provide(services));
+    yield* claimFromEnv(workDir).pipe(Effect.provide(services));
     yield* serveFake(workDir).pipe(Effect.provide(services));
     const listing = yield* publishListing(workDir).pipe(Effect.provide(services));
     yield* expectBand(cc, [[`Leaf ${listing.title}`, listing.url]]);
@@ -1703,9 +1705,9 @@ describe("agents/claude-code-module", () => {
     ]);
 
     const other = yield* Layer.build(
-      makeHooksLayer({ ...cc.env(), CLAUDE_CODE_SESSION_ID: "cc-s2" }),
+      makeAgentTestLayer({ ...cc.env(), CLAUDE_CODE_SESSION_ID: "cc-s2" }),
     );
-    yield* claimPage(pageDir).pipe(Effect.provide(other));
+    yield* claimFromEnv(pageDir).pipe(Effect.provide(other));
     yield* expectBand(cc, []);
   });
 });

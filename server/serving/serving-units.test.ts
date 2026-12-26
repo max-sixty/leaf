@@ -556,19 +556,11 @@ describe("server/serving/listing-publisher & lifetime", () => {
           const canon = yield* canonicalPath(pageDir);
 
           const startMs = yield* Clock.currentTimeMillis;
-          const deadlineMs = startMs + 1000;
+          const deadlineMs = startMs + 5000;
           const deadlineIso = DateTime.formatIso(DateTime.makeUnsafe(deadlineMs));
           let folds = 0;
-          const settled = yield* Ref.make<Deferred.Deferred<void>>(
-            yield* Deferred.make<void>(),
-          );
-          const nextPublish = Effect.gen(function* () {
-            const d = yield* Deferred.make<void>();
-            yield* Ref.set(settled, d);
-            return d;
-          });
+          const parked = yield* Queue.unbounded<Duration.Duration>();
 
-          const firstDone = yield* nextPublish;
           yield* startListingPublisher({
             pageDir: canon,
             serverId: "clock-server",
@@ -616,17 +608,20 @@ describe("server/serving/listing-publisher & lifetime", () => {
                 },
               };
             }),
-            onMoved: Ref.get(settled).pipe(
-              Effect.flatMap((d) => Deferred.succeed(d, undefined)),
-              Effect.asVoid,
+          }).pipe(
+            Effect.updateService(Clock.Clock, (baseClock) =>
+              Object.assign(Object.create(baseClock) as Clock.Clock, {
+                sleep: (duration: Duration.Duration) =>
+                  Effect.suspend(() => {
+                    Queue.offerUnsafe(parked, duration);
+                    return baseClock.sleep(duration);
+                  }),
+              }),
             ),
-          });
+          );
 
           const listingPath = yield* pageListingPath(canon);
-          yield* Deferred.await(firstDone);
-          while (!(yield* fs.exists(listingPath))) {
-            yield* TestClock.withLive(Effect.sleep("10 millis"));
-          }
+          yield* Queue.take(parked);
           const initial = JSON.parse(yield* fs.readFileString(listingPath)) as {
             activity: {
               presence: string;
@@ -640,19 +635,19 @@ describe("server/serving/listing-publisher & lifetime", () => {
           expect(folds).toBe(1);
 
           // Before the canonical deadline, quiet ticks do not refold the page.
-          yield* TestClock.adjust(Duration.millis(500));
-          yield* TestClock.withLive(Effect.sleep("20 millis"));
+          yield* TestClock.adjust(Duration.seconds(2));
+          yield* Queue.take(parked);
           expect(folds).toBe(1);
 
           // Crossing the canonical deadline ages the listing immediately without any file edit.
-          const agedDone = yield* nextPublish;
-          yield* TestClock.adjust(Duration.millis(600));
-          yield* Deferred.await(agedDone);
-          let aged = initial;
-          while (aged.activity.state !== "waiting") {
-            yield* TestClock.withLive(Effect.sleep("10 millis"));
-            aged = JSON.parse(yield* fs.readFileString(listingPath));
-          }
+          yield* TestClock.adjust(Duration.seconds(2));
+          yield* Queue.take(parked);
+          expect(folds).toBe(1);
+          yield* TestClock.adjust(Duration.seconds(1));
+          yield* Queue.take(parked);
+          const aged = JSON.parse(
+            yield* fs.readFileString(listingPath),
+          ) as typeof initial;
           expect([
             aged.activity.presence,
             aged.activity.state,
@@ -663,17 +658,13 @@ describe("server/serving/listing-publisher & lifetime", () => {
 
           // Quiet tick after aging performs no refold.
           yield* TestClock.adjust(Duration.seconds(3));
-          yield* TestClock.withLive(Effect.sleep("20 millis"));
+          yield* Queue.take(parked);
           expect(folds).toBe(2);
 
           // Deleting the listing file regenerates the identical listing on the next tick.
           yield* fs.remove(listingPath);
-          const regenDone = yield* nextPublish;
           yield* TestClock.adjust(Duration.seconds(3));
-          yield* Deferred.await(regenDone);
-          while (!(yield* fs.exists(listingPath))) {
-            yield* TestClock.withLive(Effect.sleep("10 millis"));
-          }
+          yield* Queue.take(parked);
           expect(JSON.parse(yield* fs.readFileString(listingPath))).toEqual(aged);
           expect(folds).toBe(3);
         }),

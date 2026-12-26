@@ -72,7 +72,7 @@ import { CODEX_SPEC } from "./harnesses/codex";
 import { fitsHookContext, type HarnessInstance } from "./harnesses/index";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { makeHooksLayer } from "./hooks-test-helpers";
+import { makeAgentTestLayer } from "./test-helpers";
 import { Presence } from "./presence";
 import {
   DELIVERY,
@@ -175,10 +175,10 @@ const makeCodexLayer = (
     readonly codexAncestry?: boolean;
   },
 ) =>
-  makeHooksLayer(env, {
+  makeAgentTestLayer(env, {
     ...(options?.codexAncestry
       ? {
-          procLayer: Layer.succeed(
+          proc: Layer.succeed(
             ProcessInfo,
             ProcessInfo.of({
               pidAlive: (pid) => Effect.succeed(pid === process.pid),

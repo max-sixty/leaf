@@ -16,10 +16,10 @@ import {
   TEST_PAGE,
   TEST_PAGE_GROUP,
   TEST_SETTLED,
-  appendEvent,
   makeTestAgentsLayer,
   makeTestPage,
 } from "./contract-test-helpers";
+import { appendEvent } from "./test-helpers";
 import { readEvents } from "./events";
 import { cmdReport } from "./reports";
 import { cmdStamp } from "./stamping";

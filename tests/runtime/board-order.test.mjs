@@ -15,7 +15,7 @@ import { authoredRank, rankAt } from "/runtime/lib/rank.js";
 import { Equal } from "/vendor/effect-ui.js";
 import { foldWidgetStates } from "/runtime/state/projection/model.js";
 
-// The rank cases `test_interact_document.py` holds `projection.py` to, so the append
+// The rank cases `server/records/cross-runtime-folds.test.ts` holds the server to, so the append
 // door admits what this module computes and both runtimes rank authored units alike.
 const cases = JSON.parse(readFileSync(new URL("../rank_cases.json", import.meta.url)));
 const RANK = new RegExp(`^(?:${cases.pattern})$`);
@@ -151,7 +151,7 @@ for (const end of ["tail", "head"]) {
   });
 }
 
-// The position fold's cases `test_interact_document.py` holds `folded_positions` to:
+// The position fold's cases `server/records/cross-runtime-folds.test.ts` holds `foldedPositions` to:
 // authored containers and the moves in force, in log order, give each container's order.
 for (const { name, authored: containers, moves, order } of cases.folds) {
   test(`the shared fold: ${name}`, () => {

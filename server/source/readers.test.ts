@@ -3,6 +3,7 @@ import { Result } from "effect";
 import * as parse5 from "parse5";
 import markdownBodyCases from "../../tests/markdown_body_cases.json";
 import {
+  type AuthoringNode,
   canonicalJsonBytes,
   elementAttrs,
   type HtmlElement,
@@ -11,7 +12,15 @@ import {
   isHtmlText,
   parseSourceDocument,
 } from "./html";
-import { countPageWords, drawnMarkup, renderMarkdownBody } from "./passages";
+import {
+  countPageWords,
+  drawnMarkup,
+  pagePassages,
+  renderMarkdownBody,
+} from "./passages";
+import { createSourceReading } from "./reading";
+import { EMPTY_COMPOSED_REGISTRY } from "./registry";
+import { attributeMarks, markupValue } from "../records/projection";
 import { extractJsImports } from "./scripts";
 import {
   authoredImports,
@@ -194,6 +203,93 @@ describe("source/html (parse5)", () => {
       column: 1,
     });
   });
+
+  it("extracts HTML title as browsers read it, follows tree recovery, retains fragments, and distinguishes structural errors", () => {
+    // Title extraction (entities including &nbsp;, ignoring <svg>/<template>)
+    for (const [html, expected] of [
+      ["<title>Launch\n  &amp;&nbsp;learn </title><p>Text.", "Launch &\u00a0learn"],
+      ["<svg><title>Drawing</title></svg><title>Page</title>", "Page"],
+      ["<template><title>Sample</title></template><title>Page</title>", "Page"],
+      ["<svg><title>Drawing</title></svg>", ""],
+    ] as const) {
+      assert.strictEqual(parseSourceDocument(html).title, expected, html);
+    }
+
+    // Browser foster-parenting recovery and passages/enclosing
+    const recovered = parseSourceDocument(
+      '<main id="page"><table id="grid"><p id="lead">Lead' +
+        '<tr><td>Cell</table><p id="tail">Tail</main>',
+    );
+    assert.strictEqual(recovered.authoring.content.length, 1);
+    const main = recovered.authoring.content[0]! as Exclude<AuthoringNode, string>;
+    const childTags = (node: Exclude<AuthoringNode, string>) =>
+      node.content
+        .filter((c): c is Exclude<AuthoringNode, string> => typeof c !== "string")
+        .map((c) => c.tag);
+    assert.deepStrictEqual(childTags(main), ["p", "table", "p"]);
+    const tableNode = main.content.find(
+      (c): c is Exclude<AuthoringNode, string> =>
+        typeof c !== "string" && c.tag === "table",
+    )!;
+    assert.deepStrictEqual(childTags(tableNode), ["tr"]);
+    const recPassages = pagePassages(recovered, {});
+    assert.strictEqual(recPassages.text, "Lead Cell Tail");
+    assert.deepStrictEqual(recPassages.enclosing.get("lead"), ["page", "lead"]);
+    assert.deepStrictEqual(recPassages.enclosing.get("grid"), ["page", "grid"]);
+
+    // Context-sensitive fragment parsing retains <tr>/<td> and <option>/<optgroup>
+    const collectWritten = (
+      nodes: ReadonlyArray<HtmlNode>,
+      out: Array<string> = [],
+    ) => {
+      for (const n of nodes) {
+        if (!isHtmlElement(n)) continue;
+        if (n.sourceCodeLocation !== undefined && n.sourceCodeLocation !== null) {
+          out.push(n.tagName);
+        }
+        collectWritten(n.childNodes, out);
+      }
+      return out;
+    };
+    for (const [fragment, tags, ids] of [
+      ['<tr id="row"><td id="number">12</td></tr>', ["tr", "td"], ["number", "row"]],
+      [
+        '<option id="first">First</option><optgroup id="group">' +
+          '<option id="second">Second</option></optgroup>',
+        ["option", "optgroup", "option"],
+        ["first", "group", "second"],
+      ],
+    ] as const) {
+      const parsed = parseSourceDocument(fragment, { fragment: true });
+      assert.deepStrictEqual(collectWritten(parsed.tree.childNodes), [...tags]);
+      assert.deepStrictEqual([...parsed.ids].sort(), [...ids]);
+      assert.deepStrictEqual(parsed.authoring.errors, []);
+      assert.deepStrictEqual(parsed.authoring.unclosed, []);
+    }
+
+    // Structural errors distinguish optional end tags from ambiguous unclosed tags
+    const optional = parseSourceDocument("<main><p>First<div>Second</div></main>");
+    assert.deepStrictEqual(optional.authoring.errors, []);
+    assert.deepStrictEqual(optional.authoring.unclosed, []);
+
+    const unclosed = parseSourceDocument("<main><section>Text</main>");
+    assert.deepStrictEqual(unclosed.authoring.unclosed, [{ tag: "section", line: 1 }]);
+
+    const caption = parseSourceDocument(
+      "<main><table><caption>Title<tbody><tr><td>Cell</table></main>",
+    );
+    assert.deepStrictEqual(caption.authoring.unclosed, []);
+
+    const svg = parseSourceDocument(
+      '<main><svg id="plot"><circle cx="5" cy="5" r="4"/></main>',
+    );
+    assert.deepStrictEqual(svg.authoring.unclosed, [{ tag: "svg", line: 1 }]);
+
+    const duplicateBody = parseSourceDocument(
+      "<body><main>Text</main></body><body></body>",
+    );
+    assert.deepStrictEqual(duplicateBody.authoring.bodyLines, [1, 1]);
+  });
 });
 
 describe("source/passages (words)", () => {
@@ -363,5 +459,76 @@ describe("source/passages (words)", () => {
     assert.isTrue(html.includes('<lf-options id="q1">'));
     assert.isFalse(html.includes("data-lf-gap"));
     assert.isFalse(html.includes("data-lf-trail"));
+  });
+
+  it("preserves Markdown body source state, handles bare Markdown elements without <pre>, and matches decidedPassages", () => {
+    const mdReg = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      "lf-draft": { content: "markdown" as const, verbatim: true },
+      "lf-memo": { content: "markdown" as const, verbatim: true },
+    };
+    const source = "**Keep** `--dry-run`.\n\n- First\n- [Second](https://example.com)";
+    const doc = parseSourceDocument(
+      `<main><lf-draft id="note"><pre>${source}</pre></lf-draft></main>`,
+    );
+    const reading = createSourceReading(doc, mdReg);
+    assert.strictEqual(
+      reading.spoken.get("note")?.words,
+      "Keep --dry-run. First Second",
+    );
+    assert.strictEqual(
+      markupValue(
+        "note",
+        { unit: "widget", record: { kind: "body" } },
+        doc.byId,
+        attributeMarks(doc.byId, reading.spoken, mdReg),
+      ),
+      source,
+    );
+    const edited =
+      "**Changed** `--dry-run`.\n\n- First\n- [Second](https://example.com)";
+    assert.strictEqual(
+      pagePassages(doc, mdReg, { rewrites: new Map([["note", ["edit", edited]]]) })
+        .text,
+      "Changed --dry-run. First Second",
+    );
+
+    const loose = parseSourceDocument(
+      '<main><p>Before.</p><lf-memo id="memo">Loose <em>words</em>.</lf-memo><p>After.</p></main>',
+    );
+    assert.strictEqual(pagePassages(loose, mdReg).text, "Before. Loose words. After.");
+
+    const sugReg = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      "lf-old": { "retired-when": "accepted" },
+      "lf-new": { "retired-when": "rejected" },
+    };
+    const sugDoc = parseSourceDocument(
+      '<main><lf-suggestion id="edit"><lf-old><p>Old words.</p></lf-old>' +
+        "<lf-new><p>New words.</p></lf-new></lf-suggestion>" +
+        '<lf-suggestion id="cut"><lf-old><p>Cut words.</p></lf-old></lf-suggestion>' +
+        '<p id="after">After.</p></main>',
+    );
+    const sugReading = createSourceReading(sugDoc, sugReg);
+    const stripSaid = ({ said: _said, ...fields }: ReturnType<typeof pagePassages>) =>
+      fields;
+    const elsewhere = new Map([["not-here", "accepted"]]);
+    assert.strictEqual(sugReading.decidedPassages(elsewhere), sugReading.passages);
+    assert.deepStrictEqual(
+      stripSaid(sugReading.passages),
+      stripSaid(pagePassages(sugDoc, sugReg, { decided: elsewhere })),
+    );
+    const decided = new Map([
+      ["edit", "accepted"],
+      ["cut", "accepted"],
+      ["not-here", "rejected"],
+    ]);
+    const retired = sugReading.decidedPassages(decided);
+    assert.deepStrictEqual(
+      stripSaid(retired),
+      stripSaid(pagePassages(sugDoc, sugReg, { decided })),
+    );
+    assert.strictEqual(retired.text, "New words. After.");
+    assert.deepStrictEqual(Object.fromEntries(retired.gone), { cut: "accepted" });
   });
 });

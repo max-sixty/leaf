@@ -59,7 +59,7 @@ the container and sibling top margins stay level.
 
 On themed pages, plain HTML controls (`button`, `input`, `select`) and labels take
 Leaf's faces. Any page rule that selects them overrides those faces, but a font set on a
-container doesn't reach them (`page-authoring.md`, "Style the page"). Put an
+container doesn't reach them. Put an
 `opacity`, `filter`, `transform` or `zoom` for the whole page on `main`, since on `body` it
 changes Leaf's panel too, and can move it to the page's foot. Leaf's panel,
 thread cards, and markers draw above everything else on the page: open page modals/menus in the

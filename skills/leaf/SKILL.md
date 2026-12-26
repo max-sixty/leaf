@@ -110,24 +110,26 @@ chat open item or a `needs input:` line mentions it
 ## Author the page
 
 Keep the page's directory where it lasts, since it holds the user's comments and
-decisions: usually `~/.local/state/leaf/pages/<slug>/`, or `.leaf/<slug>/` in the project,
-which Leaf hides from Git, where a sandbox such as Codex's can't write there. The system
-clears `/tmp`, and Git deletes hidden files without a warning when it removes a worktree
-or runs `clean -x`, so first export or copy anything that must outlive the directory.
+decisions: usually `~/.local/state/leaf/pages/<slug>/`. In a sandbox that can't write
+there, such as Codex's, use `.leaf/<slug>/` in the project, which Leaf hides from Git. The
+system clears `/tmp`, and Git deletes hidden files without a warning when it removes a
+worktree or runs `clean -x`, so first export or copy anything that must outlive the
+directory.
 
 Packages add widgets and themes. This lists each one this machine can select, bundled or
 installed by the user:
 
 ```bash
-leaf package list | jq -r '.packages[] | "\(.name): \(.description)"'
+leaf package list | jq -r '.packages[] | select(.always | not)
+  | "\(.name)\(if .installed then " (installed by the user)" else "" end): \(.description)"'
 ```
 
-Select the ones that serve the page, as in `leaf page init --package diagram <page>`, and
-name every one it keeps when you run that again. Select the `reading` theme, ahead of any
-other package, for prose-led narratives, essays, and editorial reports. Give any other
-page its own type, colours and spacing (`references/page-authoring.md`, "Style the page"),
-and select another theme only where the user installed one or asks for it. A command that
-prints `user_instructions` gives you the user's own instructions under
+Select the ones that serve the page, as in `leaf page init --package diagram <page>`.
+Running that again replaces the page's packages, so name every one it keeps. Select the
+`reading` theme, ahead of any other package, for prose-led narratives, essays, and
+editorial reports. Give any other page its own type, colours and spacing
+(`references/page-authoring.md`, "Style the page"), and select another theme only where the
+user installed one or asks for it. A command that prints `user_instructions` gives you the user's own instructions under
 [SOUL.md](SOUL.md): follow them, load any skill they name (tell the user if it isn't
 installed here), and run `page init` again if they change the packages. They live in
 `instructions` in `~/.config/leaf/config.toml`, where you offer to add a preference that
@@ -170,10 +172,12 @@ integrate the returned files.
 
 Before the first handoff, run `leaf page check <page>`, fix every failure, and open the
 picture it saves (`browser.screens`): the page as it opens in the user's window. Fix what
-they would notice there, such as an empty chart or a decision pushed out of view. Nothing
-later needs that check, since it would delay the user: `leaf server start` and a reply
-check the saved source, and `leaf page state <page>` prints an error in it as
-`source.error`.
+they would notice there, such as an empty chart or a decision pushed out of view. A fix to
+wording or spacing needs no second check, and neither does a revision that answers a
+message, unless its `handling` asks for one: it would delay the user, and `leaf server
+start` and a reply check the saved source. For a message in chat, `leaf page state <page>`
+prints an error in it as `source.error`. Check again after a revision that adds what only
+a browser can fail to draw, such as a chart or a script.
 
 Leaf records what your own browser presses on the page as the user's, and pressing it
 back doesn't take it out. So try its controls on a copy of the page's directory, made
@@ -209,9 +213,9 @@ on it:
 
 Put a question you'd ask next, such as whether to commit, on the page.
 
-Give the exact page URL. In Claude Code, a message you send before a tool call keeps its
-URL only if it is under 200 characters: longer text reaches the user as a summary without
-it. Where Claude Desktop offers its Browser pane (`preview_start` with `url`, or
+Give the exact page URL, or the `sidecar_url` where `leaf server start` prints one. In
+Claude Code, a message you send before a tool call keeps its URL only if it is under 200
+characters: longer text reaches the user as a summary without it. Where Claude Desktop offers its Browser pane (`preview_start` with `url`, or
 `browser_repl`) or Codex offers `open_in_codex`, also open the page there, beside the chat.
 
 A Claude Code background session (`$CLAUDE_JOB_DIR` is set) ends that message with a line
@@ -273,9 +277,10 @@ it would help other pages.
 
 ## Conditional references
 
-Read each of these from this skill's directory when its condition arises, unless its text
-is still in your context: what you remember of it, or a summary from before a compaction,
-doesn't carry its rules.
+Read each of these by its full path when its condition arises, since a `cd` to this skill's
+directory leaves your next commands outside the user's project. Skip one only while its
+text is still in your context: what you remember of it, or a summary from before a
+compaction, doesn't carry its rules.
 
 ### Author a revision
 

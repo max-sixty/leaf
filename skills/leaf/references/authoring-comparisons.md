@@ -10,13 +10,11 @@ arrangement or mechanism in the same frame as the others, a capture of today bes
 change with the fault marked, or the wording in place. Vary only what the choice changes,
 and show a visual downside rather than describe it.
 
-When comparing current behavior against a proposed change (accept-or-reject, or a
-recommended fix with alternatives), lead the question's group above the options with one
-aligned comparison naming each side by its state, instead of splitting current and
-proposed into separate option cards. Use a before-and-after capture pair when both states
-are captured, or today's capture beside a concrete sketch when it is not built yet. Keep
-alternative variants, diagnostic captures and deeper tradeoffs out of that primary view
-(`authoring-evidence.md`, "Interactive and visual evidence").
+For the comparison above the options of a question whether to take a change, use a
+before-and-after capture pair when both states are captured, or today's capture beside a
+concrete sketch when the change is not built yet. Keep alternative variants, diagnostic
+captures and deeper tradeoffs out of that primary view (`authoring-evidence.md`,
+"Interactive and visual evidence").
 
 For distinct designs or alternatives, put each option's own examples inside that option,
 where the user picks it, showing today in the option that keeps it (or above the options
@@ -56,6 +54,3 @@ pick, say which was which.
 Ask the question in the title and headings without prejudging it: develop each alternative
 to the same depth on the same example, list its open questions, mark any recommendation as
 advice, and leave implementation details until after the pick.
-
-When the user needs answers both beside their cases and together on a board, keep one
-shared answer across both views as the board widget's instructions describe.

@@ -95,8 +95,9 @@ scheme, so controls, status text and syntax colours match. The font tokens are
 lists the rest.
 
 Give your own controls a class and style that (`.card .action`). A bare rule for `button`,
-`details` or `pre` leaves Leaf’s own as they are, but a heavier one (`button:hover`,
-`.card button`) or an `!important` reaches them. To restyle one widget, name its id
+`details` or `pre` leaves Leaf’s own as they are, but one for `a`, `label` or `code` reaches
+a widget’s plain links, labels and inline code, and a heavier one (`button:hover`,
+`.card button`) or an `!important` reaches all of them. To restyle one widget, name its id
 (`#triage button`).
 
 On `<main>`, directly inside `<body>`, `layout-column` gives a prose-led document a reading
@@ -109,8 +110,8 @@ the window and reserves no space.
 
 Put filenames, paths, symbol or test names, commands and flags in `<code>`, so that they
 break cleanly inside narrow boxes. Source goes in `<pre><code class="language-…">`, a log
-in a plain `<pre>`, and a formula in `<code class="language-math">`, inside
-`<pre id="…">` to display it. A widget whose body is data or Markdown (such as `lf-code`)
+in a plain `<pre>`, and a formula in `<code class="language-math">`, which
+stands on a line of its own inside `<pre id="…">`. A widget whose body is data or Markdown (such as `lf-code`)
 holds it in an inline `<script type="text/plain">`, unescaped, or in a `<pre>` with `&`,
 then `<` and `>`, escaped; use `<pre>` inside a thread reply or where the text contains
 `</script>`. Wrap a wide drawing, picture, video or timeline in `.lf-scroll`, and on a page

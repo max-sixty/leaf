@@ -18,9 +18,10 @@ does before asking. Beside each pull request, issue, or commit the question ment
 what it does in words the user uses, as in “Merging #431, the retry for dropped uploads”.
 
 Say above the options what you will do once the user answers, and how far that work goes,
-so they can tell before pressing whether a pick starts work: “Once you pick, I'll make the
-change with its tests and leave it uncommitted”, or, where they asked for a plan, “Your
-picks settle the plan; then I'll ask here whether to build it”.
+so they can tell before pressing whether a pick starts work. Where they asked for a plan,
+no pick starts it: “Your picks settle the plan; then I'll ask here whether to build it”.
+Elsewhere, say what it starts: “Once you pick, I'll make the change with its tests and
+leave it uncommitted”.
 
 Each option is a result the user can pick, so its title says what choosing it does to
 the subject, including keeping today's behavior: “Generate shared types” and “Keep
@@ -32,11 +33,14 @@ Order the options along the subject, such as from today's behavior to the larges
 with a recommended one in its natural place, and refer to them by title rather than by
 position or letter.
 
-Let the user judge each option by its result rather than a description of it. Inside each
-option, show its picture, its wording as it would appear or its diff, in the same frame as
-the others; leave a non-visual choice, such as a refactor, in words. Vary only what the
-choice changes. Where the user is to compare approaches, designs, wordings or behavior,
-read `authoring-comparisons.md` too.
+Let the user judge each option by its result rather than a description of it. Where the
+question is whether to take a change, such as a fix you recommend, lead the group above
+the options with one aligned comparison of the two results, each named by its state
+(“main”, “this branch”), rather than splitting them between the options. Where the options
+are distinct designs, show each one's picture, wording or diff inside it, in the same
+frame as the others. Leave a non-visual choice, such as a refactor, in words. Vary only
+what the choice changes. Where the user is to compare approaches, designs, wordings or
+behavior, read `authoring-comparisons.md` too.
 
 ## Asking and retiring
 

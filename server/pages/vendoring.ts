@@ -34,7 +34,7 @@ import {
   toStructuredFinding,
   errorMessage,
 } from "../platform/refusals";
-import { activateCheckedEvent } from "../records/activation";
+import { activateCheckedSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { clearRenderReading } from "../records/render-reading";
 import { checkSource } from "../records/source-checks";
@@ -364,15 +364,7 @@ const initOrReinitUnlocked = Effect.fn("vendoring.initOrReinit")(function* (
       yield* writePlanRecord(canonicalDir, plan);
       const checked = yield* checkSource(canonicalDir, tx.events);
       if (checked.revision.active) {
-        yield* activateCheckedEvent(tx, checked, {
-          kind: "activation",
-          author: "page",
-        }).pipe(
-          Effect.catchTags({
-            EventRefusedError: () => Effect.void,
-            DuplicateEventIdError: () => Effect.void,
-          }),
-        );
+        yield* activateCheckedSource(tx, checked);
       }
       return {
         plan,

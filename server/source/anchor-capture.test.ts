@@ -7,7 +7,7 @@ import { pluginRoot, walkDirectoryFiles } from "../storage/files";
 import { captureAnchor, copies } from "./anchor-capture";
 import { parseSourceDocument } from "./html";
 import { composePageFromSnapshots, readLayerPackages } from "./layer";
-import { collapse, pagePassages } from "./passages";
+import { pagePassages } from "./passages";
 import { type ComposedRegistry, EMPTY_COMPOSED_REGISTRY } from "./registry";
 
 describe("source/passages and source/anchor-capture", () => {
@@ -96,18 +96,11 @@ describe("source/passages and source/anchor-capture", () => {
             `missing HTML companion for ${relLabel}`,
           ).toBe(true);
 
-          const manifestCandidates = [
-            `${stemPath}.layer.json`,
-            pathService.join(pathService.dirname(htmlPath), "layer.json"),
-            defaultManifestPath,
-          ];
-          let manifestPath = defaultManifestPath;
-          for (const candidate of manifestCandidates) {
-            if (yield* fs.exists(candidate)) {
-              manifestPath = candidate;
-              break;
-            }
-          }
+          const manifests = yield* Effect.filter(
+            [`${stemPath}.layer.json`, defaultManifestPath],
+            (path) => fs.exists(path),
+          );
+          const manifestPath = manifests[0]!;
           const packageNames = JSON.parse(
             yield* fs.readFileString(manifestPath),
           ) as ReadonlyArray<string>;
@@ -156,42 +149,10 @@ describe("source/passages and source/anchor-capture", () => {
             }
             const quote = anchor.quote;
             if (!quote) continue;
-            const hits = copies(reading, quote, section);
             expect(
-              hits.length,
-              `${relLabel} thread ${threadId}: quote ${JSON.stringify(quote)} not found in section ${JSON.stringify(section)}`,
-            ).toBeGreaterThan(0);
-
-            if (hits.length > 1) {
-              const prefix = collapse(anchor.prefix ?? "");
-              const suffix = collapse(anchor.suffix ?? "");
-              const { text, fences } = reading;
-              const narrowed = hits.filter(({ start: lo, end: hi }) => {
-                let leftFence = 0;
-                let rightFence = text.length;
-                for (const fence of fences) {
-                  if (fence <= lo && fence > leftFence) leftFence = fence;
-                  if (fence >= hi && fence < rightFence) rightFence = fence;
-                }
-                const beforeOk =
-                  prefix.length === 0 ||
-                  text
-                    .slice(leftFence, lo)
-                    .replace(/^ +| +$/g, "")
-                    .endsWith(prefix);
-                const afterOk =
-                  suffix.length === 0 ||
-                  text
-                    .slice(hi, rightFence)
-                    .replace(/^ +| +$/g, "")
-                    .startsWith(suffix);
-                return beforeOk && afterOk;
-              });
-              expect(
-                narrowed.length,
-                `${relLabel} thread ${threadId}: ambiguous quote ${JSON.stringify(quote)} (${hits.length} hits, ${narrowed.length} narrowed)`,
-              ).toBe(1);
-            }
+              copies(reading, quote, section),
+              `${relLabel} thread ${threadId}: ${JSON.stringify(quote)} in section ${JSON.stringify(section)}`,
+            ).toHaveLength(1);
           }
         }
       }).pipe(Effect.provide(BunServices.layer)),

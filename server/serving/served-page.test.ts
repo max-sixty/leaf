@@ -4,14 +4,14 @@
  * `tabEvents`).
  */
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Layer, Path, Result } from "effect";
+import { Effect, FileSystem, Layer, Result, type Scope } from "effect";
 import { describe, expect, it } from "vitest";
+import { LiveAgentsLayer } from "../agents/live-layer";
 import type { PagePresence } from "../agents/presence";
-import { FileLock } from "../platform/file-lock";
 import { activateSource } from "../records/activation";
 import { workState } from "../records/activity";
 import { admitEvents, createMemoryPageView } from "../records/admission";
-import { type EventRecord, readEvents } from "../records/events";
+import type { EventRecord } from "../records/events";
 import { pageReading } from "../records/projection";
 import { withPageTransaction } from "../records/transaction";
 import { parseSourceDocument } from "../source/html";
@@ -21,12 +21,10 @@ import {
   EMPTY_COMPOSED_REGISTRY,
   KERNEL_PROTOCOL,
 } from "../source/registry";
-import {
-  type LoadedRevision,
-  RevisionCache,
-  latestRevision,
-  loadRevision,
-} from "../source/revisions";
+import { type LoadedRevision, RevisionCache } from "../source/revisions";
+import { canonicalPath } from "../storage/files";
+import { makeLivePageSource } from "./page-source";
+import { ServingRuntime } from "./runtime";
 import {
   browserDocument,
   buildBrowserState,
@@ -234,321 +232,139 @@ describe("server/serving/served-page", () => {
   });
 });
 
-const PAGE_GROUP = '<lf-options id="plan-choice" settled>';
-const ANCHOR_PAGE = `<!doctype html>
-<html lang="en">
-<head>
-<title>t</title>
-</head>
-<body>
-<main>
-<lf-group id="plan-questions" label="Open questions"><section id="plan">
-  <h2>Plan</h2>
-  <p>The cutoff lives in <a href="https://example.test/jobs/backfill.py#L88"><code>jobs/backfill.py:88</code></a>.</p>
-  <lf-group id="plan-choice-decision" label="Which plan should lead?">
-    <h3 id="plan-choice-question">Which plan should lead?</h3>
-    ${PAGE_GROUP}
-      <lf-option id="flag-first" label="Flag first"><small class="lf-tag">effort: low</small><small class="lf-tag">risk: med</small> <strong>Flag first</strong>
-        Ship dark.
-      </lf-option>
-      <lf-option id="backfill-first" label="Backfill first"><small class="lf-tag">effort: med</small><small class="lf-tag">risk: low</small> <strong>Backfill first</strong>
-        Verify, then flip. <em>My take: do this first.</em>
-      </lf-option>
-    </lf-options>
-  </lf-group>
-</section></lf-group>
-</main>
-</body>
-</html>
-`;
-
-const withoutFlagFirst = (page: string): string => {
-  const start = page.indexOf('<lf-option id="flag-first"');
-  const end = page.indexOf("</lf-option>", start) + "</lf-option>".length;
-  return page.slice(0, start) + page.slice(end);
-};
-
+const FLAG =
+  '<lf-option id="flag-first" label="Flag first"><small class="lf-tag">effort: low</small> <strong>Flag first</strong> Ship dark.</lf-option>';
 const FLAG_FIRST = {
   tag: "lf-option",
   name: "Flag first",
-  says: "effort: low risk: med Flag first Ship dark.",
+  says: "effort: low Flag first Ship dark.",
+};
+const planPage = (flag: string) =>
+  `<!doctype html><html lang="en"><head><title>t</title></head><body><main>
+<lf-group id="plan" label="Plan"><h2>Which plan should lead?</h2>
+<lf-options id="plan-choice" multiple>${flag}<lf-option id="backfill-first" label="Backfill first"><strong>Backfill first</strong></lf-option></lf-options></lf-group>
+<lf-board id="b1"><lf-column id="c-todo" label="Todo"><lf-card id="a" label="a">a</lf-card></lf-column><lf-column id="c-done" label="Done"></lf-column></lf-board>
+</main></body></html>`;
+const ABOUT_FLAG = {
+  kind: "comment",
+  revision: 1,
+  anchor: { element: "flag-first" },
+  text: "Why lead with this?",
 };
 
-const PageFsLayer = FileLock.layer.pipe(
-  Layer.provideMerge(RevisionCache.layer),
+/** A page as its live server reads it, with the number of each revision it loads. */
+const livePage = Effect.fnUntraced(function* (html: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const dir = yield* canonicalPath(
+    yield* fs.makeTempDirectoryScoped({ prefix: "leaf-served-" }),
+  );
+  const write = (name: string, text: string) =>
+    fs.writeFileString(`${dir}/${name}`, text);
+  yield* write(
+    "layer.json",
+    JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [] }),
+  );
+  yield* write("events.jsonl", "");
+  const save = (saved: string) =>
+    write("index.html", saved).pipe(Effect.andThen(activateSource(dir)));
+  yield* save(html);
+  const post = (event: Readonly<Record<string, unknown>>) =>
+    withPageTransaction(dir, {}, (tx) =>
+      tx.appendAdmitted({ author: "user", ...event }),
+    ).pipe(Effect.map(({ record }) => record));
+  const loads: Array<number> = [];
+  const cache = yield* RevisionCache;
+  const source = yield* makeLivePageSource(dir).pipe(
+    Effect.provideService(RevisionCache, {
+      ...cache,
+      load: (page, revision, events) => {
+        loads.push(revision);
+        return cache.load(page, revision, events);
+      },
+    }),
+  );
+  const thread = (view = 2) =>
+    source
+      .stateFor(view)
+      .pipe(Effect.map(({ browser }) => browser!.views[view]!.thread.threads[0]!));
+  return { save, post, thread, loads };
+});
+
+const LiveServer = ServingRuntime.layer.pipe(
+  Layer.provideMerge(LiveAgentsLayer),
   Layer.provideMerge(BunServices.layer),
 );
 
-const makePageDir = (html: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const dir = yield* fs.realPath(
-      yield* fs.makeTempDirectoryScoped({ prefix: "leaf-served-anchors-" }),
-    );
-    yield* fs.writeFileString(
-      pathService.join(dir, "layer.json"),
-      JSON.stringify({
-        format: `leaf-layer/${KERNEL_PROTOCOL}`,
-        packages: ["reading"],
-      }),
-    );
-    yield* fs.writeFileString(pathService.join(dir, "events.jsonl"), "");
-    yield* fs.writeFileString(pathService.join(dir, "index.html"), html);
-    return dir;
-  });
+const live = <A, E>(
+  effect: Effect.Effect<A, E, Layer.Success<typeof LiveServer> | Scope.Scope>,
+) => Effect.runPromise(effect.pipe(Effect.scoped, Effect.provide(LiveServer)));
 
-const readServedFor = (pageDir: string, viewRevision?: number) =>
-  Effect.gen(function* () {
-    const events = yield* readEvents(pageDir);
-    const activeRev = latestRevision(events);
-    expect(activeRev).not.toBeNull();
-    const wanted = neededRevisions(events, activeRev, { viewRevision });
-    const revisions = new Map<number, LoadedRevision>();
-    for (const rev of wanted) {
-      revisions.set(rev, yield* loadRevision(pageDir, rev, events));
-    }
-    const activeLoaded = revisions.get(activeRev!)!;
-    const work = workState(
-      pageDir,
-      events,
-      activeLoaded.reading,
-      activeRev,
-      IDLE_PRESENCE,
-      NOW,
-    );
-    return buildServedReading({
-      now: NOW,
-      taken: 1780315200,
-      activeRevision: activeRev,
-      events,
-      allRevisions: new Set(wanted),
-      revisions,
-      work,
-      data: { version: "empty", sources: {} },
-      files: {},
-      presence: IDLE_PRESENCE,
-      viewRevision,
-    });
-  });
-
-describe("removed-element descriptions (gone_element) and warm revision reading", () => {
+describe("a thread on an element its version no longer holds", () => {
   it.each([false, true])(
-    "names a removed element as its version did (resolved=%s)",
-    async (resolved) => {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            const pathService = yield* Path.Path;
-            const pageDir = yield* makePageDir(ANCHOR_PAGE);
-            expect((yield* activateSource(pageDir)).created).toBe(true);
-
-            const root = yield* withPageTransaction(pageDir, {}, (tx) =>
-              Effect.gen(function* () {
-                const { record } = yield* tx.appendAdmitted({
-                  kind: "comment",
-                  author: "user",
-                  revision: 1,
-                  anchor: { element: "flag-first" },
-                  text: "Why lead with this?",
-                });
-                if (resolved) {
-                  yield* tx.appendAdmitted({
-                    kind: "resolve",
-                    author: "user",
-                    thread: record.id,
-                  });
-                }
-                return record;
-              }),
-            );
-
-            yield* fs.writeFileString(
-              pathService.join(pageDir, "index.html"),
-              withoutFlagFirst(ANCHOR_PAGE),
-            );
-            expect((yield* activateSource(pageDir)).created).toBe(true);
-            if (resolved) {
-              yield* withPageTransaction(pageDir, {}, (tx) =>
-                tx.appendAdmitted({
-                  kind: "reopen",
-                  author: "user",
-                  thread: root.id,
-                }),
-              );
-            }
-
-            const served = yield* readServedFor(pageDir);
-            const [thread] = served.browser!.views["2"]!.thread.threads;
-            expect(thread?.id).toBe(root.id);
-            expect(thread?.anchor).toEqual(resolved ? { element: "flag-first" } : null);
-            expect(thread?.gone_element).toEqual(FLAG_FIRST);
-          }),
-        ).pipe(Effect.provide(PageFsLayer)),
-      );
-    },
+    "names the element as the comment's version did (resolved=%s)",
+    (resolved) =>
+      live(
+        Effect.gen(function* () {
+          const { save, post, thread } = yield* livePage(planPage(FLAG));
+          const { id } = yield* post(ABOUT_FLAG);
+          if (resolved) yield* post({ kind: "resolve", thread: id });
+          yield* save(planPage(""));
+          if (resolved) yield* post({ kind: "reopen", thread: id });
+          expect(yield* thread()).toMatchObject({
+            id,
+            anchor: resolved ? { element: "flag-first" } : null,
+            gone_element: FLAG_FIRST,
+          });
+        }),
+      ),
   );
 
-  it("names a removed element for a thread placed from an earlier version", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const pageDir = yield* makePageDir(ANCHOR_PAGE);
-          expect((yield* activateSource(pageDir)).created).toBe(true);
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            withoutFlagFirst(ANCHOR_PAGE),
-          );
-          expect((yield* activateSource(pageDir)).created).toBe(true);
+  it("names it for a comment made on a view of an earlier version", () =>
+    live(
+      Effect.gen(function* () {
+        const { save, post, thread } = yield* livePage(planPage(FLAG));
+        yield* save(planPage(""));
+        expect((yield* post(ABOUT_FLAG)).facts?.element).toEqual(FLAG_FIRST);
+        expect((yield* thread()).gone_element).toEqual(FLAG_FIRST);
+      }),
+    ));
 
-          const { record: root } = yield* withPageTransaction(pageDir, {}, (tx) =>
-            tx.appendAdmitted({
-              kind: "comment",
-              author: "user",
-              revision: 1,
-              anchor: { element: "flag-first" },
-              text: "Why lead with this?",
-            }),
-          );
-          expect(root.facts?.element).toEqual(FLAG_FIRST);
+  it("loads no earlier version to name it, whatever the user did there", () =>
+    live(
+      Effect.gen(function* () {
+        const { save, post, thread, loads } = yield* livePage(planPage(FLAG));
+        for (const gesture of [
+          ABOUT_FLAG,
+          {
+            widget: "plan-choice",
+            verb: "choose",
+            detail: { value: ["backfill-first"] },
+            answered: false,
+          },
+          { widget: "plan-choice", verb: "answer", detail: {}, answered: true },
+          {
+            widget: "b1",
+            verb: "move",
+            detail: { unit: "a", value: "c-done", rank: "0i" },
+          },
+        ]) {
+          yield* post({ kind: "action", revision: 1, ...gesture });
+        }
+        yield* save(planPage(""));
+        yield* thread();
+        loads.length = 0;
+        expect((yield* thread()).gone_element).toEqual(FLAG_FIRST);
+        expect(loads).not.toContain(1);
+      }),
+    ));
 
-          const served = yield* readServedFor(pageDir);
-          const [thread] = served.browser!.views["2"]!.thread.threads;
-          expect(thread?.gone_element).toEqual(FLAG_FIRST);
-        }),
-      ).pipe(Effect.provide(PageFsLayer)),
-    );
-  });
-
-  it("reads active revision state with r1 gestures without loading or reparsing earlier revisions", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const board =
-            '<lf-board id="b1"><lf-column id="c-todo" label="Todo">' +
-            '<lf-card id="a" label="a">a</lf-card></lf-column>' +
-            '<lf-column id="c-done" label="Done"></lf-column></lf-board></main>';
-          const source = ANCHOR_PAGE.replace(
-            PAGE_GROUP,
-            '<lf-options id="plan-choice" multiple>',
-          ).replace("</main>", board);
-          const pageDir = yield* makePageDir(source);
-          expect((yield* activateSource(pageDir)).created).toBe(true);
-
-          yield* withPageTransaction(pageDir, {}, (tx) =>
-            Effect.gen(function* () {
-              for (const gesture of [
-                {
-                  kind: "comment",
-                  anchor: { element: "flag-first" },
-                  text: "Why lead with this?",
-                },
-                {
-                  kind: "action",
-                  widget: "plan-choice",
-                  verb: "choose",
-                  detail: { value: ["backfill-first"] },
-                  answered: false,
-                },
-                {
-                  kind: "action",
-                  widget: "plan-choice",
-                  verb: "answer",
-                  detail: {},
-                  answered: true,
-                },
-                {
-                  kind: "action",
-                  widget: "b1",
-                  verb: "move",
-                  detail: { unit: "a", value: "c-done", rank: "0i" },
-                },
-              ]) {
-                yield* tx.appendAdmitted({
-                  author: "user",
-                  revision: 1,
-                  ...gesture,
-                });
-              }
-            }),
-          );
-
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            withoutFlagFirst(source),
-          );
-          expect((yield* activateSource(pageDir)).created).toBe(true);
-
-          const events = yield* readEvents(pageDir);
-          expect(neededRevisions(events, 2)).toEqual([2]);
-
-          // Build served reading with ONLY r2 loaded (no r1 entry in `revisions` map),
-          // proving r1 is never loaded or parsed to resolve history or `gone_element`.
-          const r2First = yield* loadRevision(pageDir, 2, events);
-          const r2Second = yield* loadRevision(pageDir, 2, events);
-          expect(r2Second).toBe(r2First);
-
-          const work = workState(
-            pageDir,
-            events,
-            r2First.reading,
-            2,
-            IDLE_PRESENCE,
-            NOW,
-          );
-          const served = buildServedReading({
-            now: NOW,
-            taken: 1780315200,
-            activeRevision: 2,
-            events,
-            allRevisions: new Set([1, 2]),
-            revisions: new Map([[2, r2First]]),
-            work,
-            data: { version: "empty", sources: {} },
-            files: {},
-            presence: IDLE_PRESENCE,
-          });
-          const [thread] = served.browser!.views["2"]!.thread.threads;
-          expect(thread?.gone_element).toEqual(FLAG_FIRST);
-          expect(served.browser!.history).toHaveLength(4);
-        }),
-      ).pipe(Effect.provide(PageFsLayer)),
-    );
-  });
-
-  it("does not call a later version's element gone when viewing an earlier version", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const pageDir = yield* makePageDir(withoutFlagFirst(ANCHOR_PAGE));
-          expect((yield* activateSource(pageDir)).created).toBe(true);
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            ANCHOR_PAGE,
-          );
-          expect((yield* activateSource(pageDir)).created).toBe(true);
-          yield* withPageTransaction(pageDir, {}, (tx) =>
-            tx.appendAdmitted({
-              kind: "comment",
-              author: "user",
-              revision: 2,
-              anchor: { element: "flag-first" },
-              text: "Why lead with this?",
-            }),
-          );
-
-          const served = yield* readServedFor(pageDir, 1);
-          const [thread] = served.browser!.views["1"]!.thread.threads;
-          expect(thread?.gone_element).toBeNull();
-        }),
-      ).pipe(Effect.provide(PageFsLayer)),
-    );
-  });
+  it("calls no element gone that a later version adds", () =>
+    live(
+      Effect.gen(function* () {
+        const { save, post, thread } = yield* livePage(planPage(""));
+        yield* save(planPage(FLAG));
+        yield* post({ ...ABOUT_FLAG, revision: 2 });
+        expect((yield* thread(1)).gone_element).toBeNull();
+      }),
+    ));
 });

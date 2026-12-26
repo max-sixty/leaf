@@ -160,12 +160,11 @@ interface AdviceCollectorState {
 }
 
 /** Advice findings collected during a `resultCommand` execution (`findings.note`). */
-const AdviceCollector = Context.Reference<Option.Option<Ref.Ref<AdviceCollectorState>>>(
-  "leaf/server/platform/AdviceCollector",
-  {
-    defaultValue: () => Option.none(),
-  },
-);
+export const AdviceCollector = Context.Reference<
+  Option.Option<Ref.Ref<AdviceCollectorState>>
+>("leaf/server/platform/AdviceCollector", {
+  defaultValue: () => Option.none(),
+});
 
 /**
  * Register an agent step-queue deliverer (`tellAgent`) for the enclosing
@@ -179,22 +178,6 @@ export const registerAdviceQueue = (deliver: AdviceDeliverer): Effect.Effect<voi
     if (Option.isSome(collector)) {
       yield* Ref.update(collector.value, (prev) => ({ ...prev, deliver }));
     }
-  });
-
-/**
- * Run `effect` with a fresh `AdviceCollector` and return its result alongside
- * any deduplicated advisory findings recorded via `noteFindings`.
- */
-export const collectFindings = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<readonly [A, ReadonlyArray<StructuredFinding>], E, R> =>
-  Effect.gen(function* () {
-    const adviceRef = yield* Ref.make<AdviceCollectorState>({ notes: [] });
-    const value = yield* effect.pipe(
-      Effect.provideService(AdviceCollector, Option.some(adviceRef)),
-    );
-    const { notes } = yield* Ref.get(adviceRef);
-    return [value, notes] as const;
   });
 
 /**

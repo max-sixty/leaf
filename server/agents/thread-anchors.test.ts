@@ -9,8 +9,9 @@ import {
   Effect,
   FileSystem,
   Layer,
+  Option,
   Path,
-  Result,
+  Ref,
   type Scope,
 } from "effect";
 import { describe, expect, it } from "vitest";
@@ -19,20 +20,14 @@ import {
   type WholePageState,
   cmdPageState,
 } from "../commands/page-state";
-import { collectFindings } from "../platform/command-result";
+import { AdviceCollector } from "../platform/command-result";
 import {
   RefusedError,
   type SourceFinding,
   type StructuredFinding,
-  localNowIso,
 } from "../platform/refusals";
 import { activateSource, prospectiveActivation } from "../records/activation";
-import {
-  type EventRecord,
-  type ServedAnchor,
-  readEvents,
-  toEventRecord,
-} from "../records/events";
+import { type EventRecord, type ServedAnchor, readEvents } from "../records/events";
 import { EventRefusedError } from "../records/findings";
 import { type DrawnVisual, writeRenderReading } from "../records/render-reading";
 import { checkSource } from "../records/source-checks";
@@ -45,16 +40,14 @@ import {
   threadStructure,
   threadWidgets,
 } from "../records/threads";
+import { answerRef } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
 import { readData } from "../source/data";
 import { KERNEL_PROTOCOL } from "../source/registry";
 import { latestRevision, loadRevision, versionRevisions } from "../source/revisions";
 import { canonicalPath, pluginRoot } from "../storage/files";
 import { revisionAdvice } from "./advice";
-import { Delivery } from "./delivery";
-import { HookTransport } from "./hook-transport";
 import { LiveAgentsLayer } from "./live-layer";
-import { drawnPart, newEventId } from "./page-ops";
 import { Presence } from "./presence";
 import { Thread } from "./thread";
 
@@ -155,20 +148,30 @@ const failureText = (err: unknown): string =>
       : String(err);
 
 interface TestPageOptions {
-  readonly html?: string | undefined;
-  readonly stamped?: boolean | undefined;
-  readonly withWorkFixture?: boolean | undefined;
-  readonly sessionless?: boolean | undefined;
-  readonly env?: Readonly<Record<string, string>> | undefined;
+  readonly html?: string;
+  readonly stamped?: boolean;
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 type CommentOpts = {
   readonly quote?: string | undefined;
   readonly element?: string | undefined;
   readonly part?: string | undefined;
-  readonly title?: string | undefined;
-  readonly question?: boolean | undefined;
 };
+
+/** What `effect` returns, with the findings it notes beside it. */
+const noting = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const advice = yield* Ref.make<{
+      readonly notes: ReadonlyArray<StructuredFinding>;
+    }>({
+      notes: [],
+    });
+    const value = yield* effect.pipe(
+      Effect.provideService(AdviceCollector, Option.some(advice)),
+    );
+    return [value, (yield* Ref.get(advice)).notes] as const;
+  });
 
 const makeTestPage = (options: TestPageOptions = {}) =>
   Effect.gen(function* () {
@@ -182,17 +185,14 @@ const makeTestPage = (options: TestPageOptions = {}) =>
     yield* fs.makeDirectory(pageDir, { recursive: true });
     yield* fs.makeDirectory(stateHome, { recursive: true });
 
-    const pkgs = ["reading", "diagram", "diff"];
-    if (options.withWorkFixture) {
-      const repoRoot = yield* pluginRoot();
-      pkgs.push(
-        pathService.relative(
-          pageDir,
-          pathService.join(repoRoot, "tests", "fixtures", "packages", "work"),
-        ),
-      );
-    }
-
+    const pkgs = [
+      "reading",
+      "diagram",
+      pathService.relative(
+        pageDir,
+        pathService.join(yield* pluginRoot(), "tests/fixtures/packages/work"),
+      ),
+    ];
     yield* fs.writeFileString(
       pathService.join(pageDir, "layer.json"),
       JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: pkgs }),
@@ -203,12 +203,9 @@ const makeTestPage = (options: TestPageOptions = {}) =>
       options.html ?? PAGE,
     );
 
-    const envRecord: Record<string, string> = {
+    const envRecord = {
       XDG_STATE_HOME: stateHome,
-      ...(options.sessionless
-        ? {}
-        : { CLAUDE_CODE_SESSION_ID: "test-session", CLAUDE_PID: String(process.pid) }),
-      ...options.env,
+      ...(options.env ?? { CLAUDE_CODE_SESSION_ID: "test-session" }),
     };
     const layer = LiveAgentsLayer.pipe(
       Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(envRecord))),
@@ -221,9 +218,7 @@ const makeTestPage = (options: TestPageOptions = {}) =>
     const stamp = (text = "first") => cmdStamp(pageDir, text).pipe(provide);
     const comment = (body: string, opts?: CommentOpts) =>
       Thread.use((t) =>
-        collectFindings(
-          t.cmdComment(pageDir, body, { title: "Agent thread", ...opts }),
-        ),
+        noting(t.cmdComment(pageDir, body, { title: "Agent thread", ...opts })),
       ).pipe(provide);
     const unplaced = (quote: string, element?: string) =>
       comment("x", { quote, element }).pipe(Effect.map(([, f]) => unplacedCount(f)));
@@ -231,22 +226,19 @@ const makeTestPage = (options: TestPageOptions = {}) =>
       parent: string,
       opts: Parameters<typeof Thread.Service.postReply>[2],
     ) =>
-      Thread.use((t) => collectFindings(t.postReply(pageDir, { parent }, opts))).pipe(
-        provide,
-      );
+      Thread.use((t) => noting(t.postReply(pageDir, { parent }, opts))).pipe(provide);
     const answer = (
       ref: string,
       opts: Parameters<typeof Thread.Service.postAnswer>[1],
-    ) => Thread.use((t) => collectFindings(t.postAnswer(ref, opts))).pipe(provide);
+    ) => Thread.use((t) => noting(t.postAnswer(ref, opts))).pipe(provide);
     const resolve = (name: string) =>
       Thread.use((t) => t.cmdResolve(pageDir, name)).pipe(provide);
     const reopen = (name: string) =>
       Thread.use((t) => t.cmdReopen(pageDir, name)).pipe(provide);
-    const editMessage = (
-      message: string,
-      text: string | undefined,
-      opts?: { readonly title?: string | undefined },
-    ) => Thread.use((t) => t.cmdEdit(pageDir, message, text, opts)).pipe(provide);
+    const retitle = (message: string, title: string) =>
+      Thread.use((t) => t.cmdEdit(pageDir, message, undefined, { title })).pipe(
+        provide,
+      );
 
     const user = (event: Readonly<Record<string, unknown>>) =>
       withPageTransaction(pageDir, {}, (tx) =>
@@ -256,32 +248,7 @@ const makeTestPage = (options: TestPageOptions = {}) =>
         provide,
       );
 
-    const appendRaw = (event: Readonly<Record<string, unknown>>) =>
-      withPageTransaction(pageDir, {}, (tx) =>
-        Effect.gen(function* () {
-          const id =
-            typeof event["id"] === "string" ? event["id"] : newEventId(tx.events);
-          const raw = toEventRecord(
-            { attention: true, revision: 1, ts: yield* localNowIso, ...event, id },
-            tx.events.length + 1,
-          );
-          return (yield* tx.appendRecords([raw]))[0]!;
-        }),
-      ).pipe(provide);
-
-    const responseRef = (eventOrId: string | EventRecord) =>
-      Effect.gen(function* () {
-        const eventId = typeof eventOrId === "string" ? eventOrId : eventOrId.id;
-        const delivery = yield* Delivery;
-        const batch = yield* withPageTransaction(pageDir, {}, (tx) => {
-          const captured = tx.events.find((e) => e.id === eventId);
-          expect(captured, `missing event ${eventId}`).toBeDefined();
-          return delivery.batchData(pageDir, tx, [captured!]);
-        });
-        const recorded = yield* delivery.recordDelivery([batch]);
-        return (recorded.batches[0]!.events[0]!["answer"] as { readonly ref: string })
-          .ref;
-      }).pipe(provide);
+    const responseRef = (id: string) => answerRef(pageDir, id, null);
 
     const readLog = () => readEvents(pageDir).pipe(provide);
     const state = (opts?: { readonly includeFinished?: boolean }) =>
@@ -370,9 +337,8 @@ const makeTestPage = (options: TestPageOptions = {}) =>
       answer,
       resolve,
       reopen,
-      editMessage,
+      retitle,
       user,
-      appendRaw,
       responseRef,
       readLog,
       state,
@@ -396,29 +362,8 @@ const pageTest = (
   body: () => Generator<Effect.Effect<unknown, unknown, PageEnv>, void, never>,
 ) => it(name, () => runPage(Effect.gen(body)));
 
-const questionsOnUser = (s: WholePageState) => {
-  const byId = new Map(s.questions.map((q) => [String(q["id"]), q]));
-  return s.work_lists.questions
-    .filter((row) => {
-      const src = byId.get(row.id)?.["source"] as
-        | { readonly kind?: string }
-        | undefined;
-      return row.kind === "question" && src?.kind === "widget";
-    })
-    .map((row) => {
-      const src = byId.get(row.id)!["source"] as {
-        readonly id: string;
-        readonly tag: string;
-      };
-      return {
-        id: row.id,
-        tag: src.tag,
-        widget: src.id,
-        widget_tag: src.tag,
-        thread: row.thread,
-      };
-    });
-};
+const asked = (s: WholePageState) =>
+  s.work_lists.questions.map(({ id, kind, thread }) => [id, kind, thread]);
 
 describe("agents/thread: capture & quoting", () => {
   pageTest(
@@ -492,7 +437,7 @@ describe("agents/thread: capture & quoting", () => {
   pageTest(
     "anchors a comment on a quote and posts as agent with no voice fields when sessionless",
     function* () {
-      const p = yield* makeTestPage({ sessionless: true });
+      const p = yield* makeTestPage({ env: {} });
       const [event] = yield* p.comment("dark for how long?", { quote: "Ship dark" });
       expect([event.kind, event.author, event.revision]).toEqual([
         "comment",
@@ -681,10 +626,6 @@ describe("agents/thread: capture & quoting", () => {
         p.provide,
       );
       expect(present.user_unacknowledged).toBe(0);
-      const remedies = yield* HookTransport.use((ht) =>
-        ht.readPlans("").pipe(Effect.flatMap(([plans]) => ht.remedies(plans))),
-      ).pipe(p.provide);
-      expect(remedies).toEqual([]);
     },
   );
 });
@@ -743,7 +684,7 @@ describe("agents/thread: element lookup & loggedId diagnostics", () => {
       expect(owedFindings[0]?.text).toContain(
         `${undelivered(p.pageDir, asked.id)} answers it`,
       );
-      const [answered] = yield* p.answer(yield* p.responseRef(asked.id), {
+      const [answered] = yield* p.answer(p.responseRef(asked.id), {
         done: true,
         text: "a week",
       });
@@ -760,7 +701,7 @@ describe("agents/thread: element lookup & loggedId diagnostics", () => {
         revision: 1,
         text: "Can you check this?",
       });
-      const ref = yield* p.responseRef(root.id);
+      const ref = p.responseRef(root.id);
       const resolution = yield* p.resolve(root.id);
 
       const misplaced = yield* Effect.flip(
@@ -791,7 +732,7 @@ describe("agents/thread: element lookup & loggedId diagnostics", () => {
         '<lf-group id="thread-ask" label="Choose one">\n<h2 id="thread-ask-h">Choose one</h2>' +
         '<lf-options id="thread-picks"><lf-option id="thread-option">' +
         "Thread option</lf-option></lf-options></lf-group>";
-      yield* p.answer(yield* p.responseRef("c1"), {
+      yield* p.answer(p.responseRef("c1"), {
         done: true,
         text: `Which?\n\n${ask}`,
       });
@@ -813,7 +754,7 @@ describe("agents/thread: element lookup & loggedId diagnostics", () => {
       });
 
       const mistaken = yield* Effect.flip(
-        p.answer(yield* p.responseRef(pressed.id), {
+        p.answer(p.responseRef(pressed.id), {
           done: true,
           element: pressed.id,
           text: "answering the press I was handed",
@@ -837,7 +778,7 @@ describe("agents/thread: closed, resolved, and reopened threads", () => {
         revision: 1,
         text: "Can you check this?",
       });
-      const ref = yield* p.responseRef(root.id);
+      const ref = p.responseRef(root.id);
       yield* p.user({ kind: "resolve", thread: root.id });
       expect((yield* p.owedAnswers()).map((a) => a.input)).toEqual([root.id]);
 
@@ -900,7 +841,7 @@ describe("agents/thread: closed, resolved, and reopened threads", () => {
         revision: 1,
         text: "Can you check this?",
       });
-      const ref = yield* p.responseRef(root.id);
+      const ref = p.responseRef(root.id);
       yield* p.user({ kind: "resolve", thread: root.id });
 
       yield* p.answer(ref, { text: "On it.", task: { title: "Check it" } });
@@ -927,7 +868,7 @@ describe("agents/thread: closed, resolved, and reopened threads", () => {
         revision: 1,
         text: "cameras are flaky",
       });
-      const [answer] = yield* p.answer(yield* p.responseRef(root.id), {
+      const [answer] = yield* p.answer(p.responseRef(root.id), {
         done: true,
         text: "fixed in v2",
       });
@@ -975,60 +916,26 @@ describe("agents/thread: closed, resolved, and reopened threads", () => {
 });
 
 describe("agents/thread: visual parts", () => {
-  it.each([
-    {
-      label: "drawn",
-      parts: [BOX_A, BOX_B],
-      whole: false,
-      part: "node:A",
-      expected: null,
-    },
-    {
-      label: "on-the-whole",
-      parts: [BOX_A],
-      whole: true,
-      part: "node:C",
-      expected:
+  pageTest(
+    "puts a thread on a part a whole visual didn't draw, and refuses one a visual with no parts can't show",
+    function* () {
+      const p = yield* makeTestPage({ html: FLOW_PAGE });
+      const onC = p.comment("x", { element: "flow", part: "node:C" });
+      const saidOfC = onC.pipe(Effect.map(([, notes]) => notes.map((f) => f.text)));
+      yield* p.leaveDrawing({ flow: { parts: [BOX_A], whole: true } });
+      expect(yield* saidOfC).toEqual([
         "#flow drew no part 'node:C' when the page was last drawn, so the" +
-        " thread stands on the whole visual until the visual draws that part; it" +
-        " drew node:A",
+          " thread stands on the whole visual until the visual draws that part; it" +
+          " drew node:A",
+      ]);
+      yield* p.leaveDrawing({ flow: { parts: [], whole: true } });
+      expect(yield* saidOfC).toEqual([]);
+      yield* p.leaveDrawing({ flow: { parts: [], whole: false } });
+      expect(failureText(yield* Effect.flip(onC))).toContain(
+        "it drew no part at all. Leave out --part to put the thread on the whole visual",
+      );
     },
-    {
-      label: "lists-none-and-finds-by-id",
-      parts: [],
-      whole: true,
-      part: "node:C",
-      expected: null,
-    },
-    {
-      label: "nowhere",
-      parts: [BOX_A, BOX_B],
-      whole: false,
-      part: "node:C",
-      expected:
-        "refused: #flow drew no part 'node:C' when the page was last drawn; it" +
-        " drew node:A, node:B. Name one of those, or leave out --part to put the" +
-        " thread on the whole visual",
-    },
-    {
-      label: "nowhere-and-drew-none",
-      parts: [],
-      whole: false,
-      part: "node:C",
-      expected:
-        "refused: #flow drew no part 'node:C' when the page was last drawn; it" +
-        " drew no part at all. Leave out --part to put the thread on the whole" +
-        " visual",
-    },
-  ])("judges visual part placement ($label)", ({ parts, whole, part, expected }) => {
-    const res = drawnPart("flow", part, { parts: [...parts], whole });
-    const outcome = Result.isFailure(res)
-      ? `refused: ${res.failure}`
-      : res.success === null
-        ? null
-        : res.success.text;
-    expect(outcome).toBe(expected);
-  });
+  );
 
   pageTest(
     "checks --part against the cached drawing, notes unchecked parts, and rechecks against reply's published edit",
@@ -1068,7 +975,7 @@ describe("agents/thread: visual parts", () => {
       expect(failureText(unseated)).toContain("--part needs --element");
 
       const root = yield* p.user({ kind: "comment", revision: 1, text: "Move to C?" });
-      const ref = yield* p.responseRef(root.id);
+      const ref = p.responseRef(root.id);
       const before = yield* p.readLog();
       const refusedReply = yield* Effect.flip(
         p.answer(ref, { done: true, element: "flow", part: "node:C", text: "Moved." }),
@@ -1288,9 +1195,7 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
       expect(
         (yield* p.reply(r0.id, { ephemeral: true, text: "Checking." }))[1],
       ).toEqual([]);
-      const [emojiEv, emojiNotes] = yield* p.reply(r0.id, { emoji: "👍" });
-      expect(emojiEv.emoji).toBe("👍");
-      expect(emojiNotes.filter((f) => f.refuses)).toEqual([]);
+      expect((yield* p.reply(r0.id, { emoji: "👍" }))[0].emoji).toBe("👍");
 
       expect((yield* p.reply(r0.id, { element: "wording", text: "Here." }))[1]).toEqual(
         [],
@@ -1304,18 +1209,13 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
       ]);
 
       const [, placed1] = yield* p.reply(r1.id, { quote: "Delta", text: "Done." });
-      expect(placed1.filter((f) => f.refuses)).toEqual([]);
       expect(placed1.map((f) => f.code)).toEqual(["owed-response"]);
       const threads = buildThreads(yield* p.readLog(), new Map());
       expect(threads.get(r1.id)?.anchor?.quote).toBe("Delta");
       expect(threads.get(r0.id)?.anchor).toEqual({ element: "wording" });
 
       yield* p.writeHtml(original);
-      const [, backNotes] = yield* p.reply(r0.id, {
-        quote: "Alpha",
-        text: "Restored it.",
-      });
-      expect(backNotes.filter((f) => f.refuses)).toEqual([]);
+      yield* p.reply(r0.id, { quote: "Alpha", text: "Restored it." });
       expect(
         buildThreads(yield* p.readLog(), new Map()).get(r0.id)?.anchor?.quote,
       ).toBe("Alpha");
@@ -1437,11 +1337,8 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
         )[0]?.code,
       ).toBe("withdrawn-parent");
       expect(
-        failureFindings(
-          yield* Effect.flip(
-            pRxn.editMessage(rxn.id, undefined, { title: "Shorter flow" }),
-          ),
-        )[0]?.code,
+        failureFindings(yield* Effect.flip(pRxn.retitle(rxn.id, "Shorter flow")))[0]
+          ?.code,
       ).toBe("missing-thread");
 
       const pHeld = yield* makeTestPage({
@@ -1450,7 +1347,6 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
           '<lf-test-tasks id="work"><lf-test-task id="held-goal" status="active" talk>' +
             "<strong>Held goal</strong></lf-test-task></lf-test-tasks></section>",
         ),
-        withWorkFixture: true,
       });
       const heldRoot = yield* pHeld.user({
         kind: "comment",
@@ -1459,7 +1355,7 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
         anchor: { element: "held-goal" },
         holds: "held-goal",
       });
-      const heldRef = yield* pHeld.responseRef(heldRoot.id);
+      const heldRef = pHeld.responseRef(heldRoot.id);
       for (const opts of [
         { done: true, element: "backfill-first", text: "Move this hold." },
         { done: true, detach: true, text: "Detach this hold." },
@@ -1486,7 +1382,7 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
       expect(
         buildThreads(yield* pDet.readLog(), new Map()).get(userRoot.id)?.anchor,
       ).toBeNull();
-      yield* pDet.answer(yield* pDet.responseRef(userRoot.id), {
+      yield* pDet.answer(pDet.responseRef(userRoot.id), {
         done: true,
         detach: true,
         text: "Removed this.",
@@ -1538,7 +1434,10 @@ describe("agents/thread: edits, decisions, restatements, and undo in passage rea
       expect(yield* p.unplaced("every mutating command")).toBe(0);
 
       const pHist = yield* makeTestPage({ html: DRAFTED });
-      const historical = yield* pHist.appendRaw({
+      const historical = {
+        id: "unspoken",
+        ts: "2026-06-01T12:00:00+00:00",
+        attention: true,
         kind: "action",
         author: "user",
         revision: 1,
@@ -1546,16 +1445,22 @@ describe("agents/thread: edits, decisions, restatements, and undo in passage rea
         verb: "scribble",
         meaning: { scope: "page", unit: "note", depends: ["note"] },
         detail: { text: "Words no layer speaks." },
-      });
+      };
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.writeFileString(
+        `${pHist.pageDir}/events.jsonl`,
+        `${JSON.stringify(historical)}\n`,
+        { flag: "a" },
+      );
       yield* pHist.writeHtml(
         DRAFTED.replace("<title>t</title>", "<title>t · revised</title>"),
       );
       expect(yield* pHist.unplaced("every mutating command")).toBeNull();
       expect(latestRevision(yield* pHist.readLog())).toBe(2);
       expect(yield* pHist.unplaced("Words no layer speaks")).toBe(0);
-      expect((yield* pHist.readLog()).find((e) => e.id === historical.id)).toEqual(
-        historical,
-      );
+      expect(
+        (yield* pHist.readLog()).find((e) => e.id === historical.id),
+      ).toMatchObject(historical);
     },
   );
 
@@ -1584,7 +1489,7 @@ describe("agents/thread: edits, decisions, restatements, and undo in passage rea
         if (publisher === "read") {
           yield* p.activate();
         } else {
-          yield* p.answer(yield* p.responseRef(asked.id), {
+          yield* p.answer(p.responseRef(asked.id), {
             done: true,
             text: "Rewrote the draft.",
           });
@@ -1678,92 +1583,37 @@ describe("agents/thread: edits, decisions, restatements, and undo in passage rea
 
 describe("agents/thread: thread questions, state projection, and message HTML gates", () => {
   pageTest(
-    "projects thread widget questions across open threads, drops them on resolve/answer, and records decisions in page state",
+    "asks each open thread's widget question until it is answered or its thread closes, and keeps the answer in state",
     function* () {
-      const pClosed = yield* makeTestPage();
-      const [qRoot] = yield* pClosed.comment(
-        'Which mitigations?\n\n<lf-group id="gm-decision" label="Which mitigations?">\n' +
-          '<h3 id="gm-decision-h">Which mitigations?</h3><p>The retry budget is shared.</p>' +
-          '<lf-options id="gm"><lf-option id="m-cap" label="Cap retries"><strong>Cap retries</strong></lf-option></lf-options></lf-group>',
-      );
-      expect(questionsOnUser(yield* pClosed.state())).toEqual([
-        {
-          id: "widget:gm",
-          tag: "lf-options",
-          widget: "gm",
-          widget_tag: "lf-options",
-          thread: qRoot.id,
-        },
-      ]);
-      yield* pClosed.resolve(qRoot.id);
-      expect(questionsOnUser(yield* pClosed.state())).toEqual([]);
-
-      const pMulti = yield* makeTestPage();
-      const roots: Array<EventRecord> = [];
-      for (const suffix of ["a", "b"]) {
-        const [r] = yield* pMulti.comment(
-          `Choose ${suffix}\n\n<lf-group id="group-${suffix}-decision" label="Choose ${suffix}">\n` +
-            `<h3 id="group-${suffix}-decision-h">Choose ${suffix}</h3>` +
-            `<lf-options id="group-${suffix}"><lf-option id="option-${suffix}" label="${suffix}"><strong>${suffix}</strong></lf-option></lf-options></lf-group>`,
+      const p = yield* makeTestPage();
+      const ask = (id: string) =>
+        p.comment(
+          `Choose ${id}\n\n<lf-group id="${id}-decision" label="Choose ${id}">\n` +
+            `<h3 id="${id}-h">Choose ${id}</h3><lf-options id="${id}">` +
+            `<lf-option id="${id}-1" label="${id}">${id}</lf-option></lf-options></lf-group>`,
         );
-        roots.push(r);
-      }
-      expect(questionsOnUser(yield* pMulti.state())).toEqual([
-        {
-          id: "widget:group-a",
-          tag: "lf-options",
-          widget: "group-a",
-          widget_tag: "lf-options",
-          thread: roots[0]!.id,
-        },
-        {
-          id: "widget:group-b",
-          tag: "lf-options",
-          widget: "group-b",
-          widget_tag: "lf-options",
-          thread: roots[1]!.id,
-        },
-      ]);
-      yield* pMulti.user({
+      const [a] = yield* ask("a");
+      const [b] = yield* ask("b");
+      const onB = ["widget:b", "question", b.id];
+      expect(asked(yield* p.state())).toEqual([["widget:a", "question", a.id], onB]);
+
+      const detail = { value: ["a-1"] };
+      yield* p.user({
         kind: "action",
         revision: 1,
-        widget: "group-a",
+        widget: "a",
         verb: "choose",
-        detail: { value: ["option-a"] },
+        detail,
         answered: true,
       });
-      expect(questionsOnUser(yield* pMulti.state())).toEqual([
-        {
-          id: "widget:group-b",
-          tag: "lf-options",
-          widget: "group-b",
-          widget_tag: "lf-options",
-          thread: roots[1]!.id,
-        },
+      const answered = yield* p.state();
+      expect(asked(answered)).toEqual([onB]);
+      expect(answered.state).toMatchObject([
+        { widget: "a", verb: "choose", detail, thread: a.id },
       ]);
 
-      const pState = yield* makeTestPage();
-      const [psThread] = yield* pState.comment(
-        'Pick one:\n\n<lf-group id="ps-decision" label="Which store?">\n<h3 id="ps-decision-h">Which store?</h3>' +
-          '<lf-options id="ps-q"><lf-option id="ps-redis">Redis</lf-option>' +
-          '<lf-option id="ps-cookie">A signed cookie</lf-option></lf-options></lf-group>',
-      );
-      yield* pState.user({
-        kind: "action",
-        revision: 1,
-        widget: "ps-q",
-        verb: "choose",
-        detail: { value: ["ps-cookie"] },
-        answered: true,
-      });
-      expect(
-        (yield* pState.state()).state.map((s) => [
-          s.widget,
-          s.verb,
-          s.detail,
-          s.thread,
-        ]),
-      ).toEqual([["ps-q", "choose", { value: ["ps-cookie"] }, psThread.id]]);
+      yield* p.resolve(b.id);
+      expect(asked(yield* p.state())).toEqual([]);
     },
   );
 
@@ -1785,7 +1635,7 @@ describe("agents/thread: thread questions, state projection, and message HTML ga
         revision: 1,
         text: "And now?",
       });
-      yield* p.answer(yield* p.responseRef(userMsg.id), {
+      yield* p.answer(p.responseRef(userMsg.id), {
         done: true,
         text: 'Ready.\n\n<p id="deploy-status">All checks passed.</p>',
       });

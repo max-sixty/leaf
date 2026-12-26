@@ -874,7 +874,7 @@ function panelCore({
         void keep?.(
           () => (panelNow().opening === drawnOpening ? shownView() : null),
           () =>
-            leavesReply || lastPlace().node?.matches(".lf-fp-peek")
+            leavesReply || lastPlace().node?.matches(".lf-fp-peek-press")
               ? drawnPanelLeaf()
               : null,
         );

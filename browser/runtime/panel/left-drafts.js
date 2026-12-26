@@ -99,6 +99,8 @@ export const sayLeftDraft = (
         : quoted
           ? `Draft ${quoted}`
           : "A drawing";
+    // Resume writing opens the draft named where the user has written nothing here.
+    if (!place) keepWritingPlace({ context, selection: null, generation: randomId() });
     (yield* Notifications).notice(said, {
       background: true,
       shown: () => {
@@ -106,9 +108,6 @@ export const sayLeftDraft = (
           told,
           left.map(({ digest }) => digest),
         );
-        // Resume writing opens the draft named where the user has written nothing here.
-        if (!currentWritingPlace())
-          keepWritingPlace({ context, selection: null, generation: randomId() });
       },
       opens: () => {
         modes.leaveAll();

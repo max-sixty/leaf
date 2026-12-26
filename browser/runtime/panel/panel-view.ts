@@ -2406,15 +2406,21 @@ export const FloatingPanelView = (
               ),
             ),
           h.div.key("rest-box").class("lf-fp-rest-box").attr("aria-hidden", "true"),
-          (peek?.opens
-            ? h.button
-                .attrs(pressAttributes("inline", "lf-fp-peek"))
-                .on("click", FloatingPanelMessage.PressedNotice())
-            : h.div.class("lf-fp-peek")
-          )
+          h.div
             .key("peek")
+            .class("lf-fp-peek")
             .attr("data-lf-shown", peek !== null ? "" : undefined)
-            .children(peek === null ? [] : statusNodes(h, peek.words)),
+            .children(
+              peek === null
+                ? []
+                : peek.opens
+                  ? h.button
+                      .attrs(pressAttributes("inline", "lf-fp-peek-press"))
+                      .attr("data-lf-bare", "")
+                      .on("click", FloatingPanelMessage.PressedNotice())
+                      .children(statusNodes(h, peek.words))
+                  : statusNodes(h, peek.words),
+            ),
           actionPress(
             h,
             "mark",

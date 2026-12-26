@@ -2389,16 +2389,18 @@
       opacity: 0;
     }
   }
-  /* A button where the notice opens something (transport/notifications.ts, `opens`). */
-  :where(button).lf-fp-peek {
+  /* The press filling it where the notice opens something (transport/notifications.ts,
+     `opens`). */
+  .lf-fp-peek > .lf-fp-peek-press {
+    display: block;
+    margin: -6px -10px;
+    padding: 6px 10px;
     text-align: start;
     pointer-events: auto;
-    cursor: pointer;
-    @media (hover: hover) {
-      &:hover {
-        color: var(--lf-ink);
-        text-decoration: none;
-      }
+  }
+  @media (hover: hover) {
+    .lf-fp-peek:hover {
+      color: var(--lf-ink);
     }
   }
 

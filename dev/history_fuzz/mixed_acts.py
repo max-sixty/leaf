@@ -306,6 +306,12 @@ def open_field(h, d, thing, p):
     return {"at": thing, "name": name}
 
 
+def open_page(h, d, thing, p):
+    if not d.press("#own", 30, 10):
+        raise No("no field of the page's own")
+    return {"at": thing}
+
+
 def open_file(h, d, thing, p):
     if not d.press("#ed .cm-content", 30, 10):
         raise No("no file to type in")
@@ -315,13 +321,14 @@ def open_file(h, d, thing, p):
 # name: (weight, the things it can be on, what opens it, where the caret then is)
 WRITES = {
     "comment": (4, lambda h, t: bool(comment_places(h, t)), open_comment, "comment"),
-    "drag": (2, lambda h, t: t in h.source.questions and PLACE[t] in ("one", "many") or t in ("df", "tr", "s1", "rows"), open_drag, "comment"),
+    "drag": (3, lambda h, t: t in h.source.questions and PLACE[t] in ("one", "many") or t in ("df", "tr", "s1", "rows"), open_drag, "comment"),
     "reply": (4, lambda h, t: t.startswith("thread:"), open_reply, "reply"),
     "edit": (2, lambda h, t: t.startswith("thread:"), open_edit, "edit"),
     "own": (6, lambda h, t: t in h.source.questions, open_own, "own"),
     "letter": (5, lambda h, t: t == "dr", open_letter, "letter"),
     "field": (4, lambda h, t: t == "pg", open_field, "field"),
     "file": (3, lambda h, t: t == "ed", open_file, "file"),
+    "page": (5, lambda h, t: t == "qf", open_page, "other"),
 }
 
 

@@ -16,6 +16,7 @@ PARTS = {
     "tabs": (("ui",), ("ta",)),
     "fold": (("ui",), ("fa",)),
     "pane": (("ui", "detail"), ("pa",)),
+    "asked": (("ui",), ("qf",)),
     "letter": (("ui",), ()),
     "form": (("playground",), ()),
     "table": (("table",), ()),
@@ -35,7 +36,7 @@ DRAWN = {"diff": "df", "chart": "ch", "diagram": "dg", "tree": "tr"}
 KINDS = {
     "question": ["order", "drop", "add", "reword", "restate", "settle", "take out", "take out", "lead", "title"],
     "passage": ["reword passage", "take out", "above", "after"],
-    "letter": ["letter reword", "letter reword", "letter add", "letter drop", "take out", "above"],
+    "letter": ["letter reword", "letter add", "letter drop", "take out", "above", *(f"letter {x}" for x in ("join", "join", "split", "split", "swap", "move", "turn"))],
     "form": ["form start", "form label", "take out", "above"],
     "table": ["row order", "row reword", "row drop", "take out"],
     "board": ["card order", "card reword", "take out"],
@@ -58,7 +59,9 @@ class Page:
         self.settled: set[str] = set()
         self.restated: set[str] = set()
         self.gone: set[str] = set()
-        self.letter = {n: f"{n}: {self.words(4)}." for n in ("a1", "b2", "c3")}
+        # Paragraphs of a few sentences, and the one the person last typed in.
+        self.letter = {n: [self.sentence() for _ in range(3)] for n in ("a1", "b2", "c3")}
+        self.typed_in = "c3"
         self.start = {"title": "A title", "note": "As it is."}
         self.label = 0
         self.rows = {f"r{n}": self.words(2) for n in range(1, 4)}
@@ -71,6 +74,10 @@ class Page:
     def words(self, n):
         self.count += 1
         return " ".join(f"{WORDS[(self.count * 5 + i) % 12]}{self.count}q{i}" for i in range(n))
+
+    def sentence(self):
+        """One that begins with a capital, without which none ends before it."""
+        return self.words(3 + self.count % 3).capitalize() + "."
 
     def copy(self):
         return deepcopy(self)
@@ -115,13 +122,7 @@ class Page:
             self.question_changes(p, at, kind)
         elif kind.startswith("letter"):
             self.touched.add(at)
-            block = p.of(list(self.letter))
-            if kind == "letter reword":
-                self.letter[block] = f"{block}: {self.words(4)}."
-            elif kind == "letter drop" and len(self.letter) > 2:
-                del self.letter[block]
-            else:
-                self.letter[f"n{self.count}"] = f"n{self.count}: {self.words(3)}."
+            self.letter_changes(p, kind)
         elif kind == "form start":
             self.touched.add(at)
             self.start[p.of(["title", "note"])] = self.words(2)
@@ -173,6 +174,36 @@ class Page:
         else:
             options.append(options.pop(0))
 
+    def letter_changes(self, p, kind):
+        """What an agent does to a text it tightens. No word goes but by `reword` and `drop`."""
+        blocks = list(self.letter)
+        block = self.typed_in if self.typed_in in blocks and p.chance(60) else p.of(blocks)
+        said = self.letter[block]
+        # Mostly the end of the paragraph, where people go on writing.
+        n = max(0, len(said) - 2) if p.chance(60) else p.below(max(1, len(said) - 1))
+        if kind == "letter drop" and len(blocks) > 2:
+            del self.letter[block]
+        elif kind == "letter reword":
+            said[min(n, len(said) - 1)] = self.sentence()
+        elif kind == "letter join" and len(said) > 1:
+            said[n : n + 2] = [said[n][:-1] + ", and " + said[n + 1][0].lower() + said[n + 1][1:]]
+        elif kind == "letter split":
+            it = p.of([len(said) - 1, n])
+            words = said[it].split()
+            half = len(words) // 2
+            said[it : it + 1] = [" ".join(words[:half]).rstrip(".,") + ".", " ".join(words[half:]).removeprefix("and ").capitalize()]
+        elif kind == "letter swap" and len(said) > 1:
+            said[n], said[n + 1] = said[n + 1], said[n]
+        elif kind == "letter move" and len(said) > 1:
+            self.letter[p.of([b for b in blocks if b != block])].append(said.pop(min(n + 1, len(said) - 1)))
+        elif kind == "letter turn":
+            self.letter = {b: self.letter[b] for b in [*blocks[1:], blocks[0]]}
+        else:
+            self.letter[f"n{self.count}"] = [self.sentence()]
+
+    def letter_text(self):
+        return "\n\n".join(" ".join(said) for said in self.letter.values())
+
     # The markup
 
     def question(self, q, level="h2"):
@@ -183,10 +214,16 @@ class Page:
         attrs = (" multiple" if q in MANY else "") + (" settled" if q in self.settled else "") + mark(q)
         lead = f"<p>{self.lead[q]}</p>" if self.lead.get(q) else ""
         title = self.titles[q]
+        if q == "qf":
+            # A field of the page's own, which Leaf keeps nothing of.
+            lead += '<p><label>For how long? <input id="own" size="40"></label></p>'
         return f'<lf-group id="g-{q}" label="{title}"><{level}>{title}</{level}>{lead}<lf-options id="{q}"{attrs}>{options}</lf-options></lf-group>\n'
 
     def part_one(self):
         return self.question("qa")
+
+    def part_asked(self):
+        return self.question("qf")
 
     def part_many(self):
         return self.question("qm")
@@ -204,7 +241,7 @@ class Page:
         return f'<lf-pane id="pane" label="Record"><div><p>A record.</p>{self.question("pa", "h3")}</div></lf-pane>\n'
 
     def part_letter(self):
-        return "" if "dr" in self.gone else f'<lf-draft id="dr"><pre>\n{chr(10).join(x + chr(10) for x in self.letter.values()).strip()}</pre></lf-draft>\n'
+        return "" if "dr" in self.gone else f'<lf-draft id="dr"><pre>\n{self.letter_text()}</pre></lf-draft>\n'
 
     def part_form(self):
         if "pg" in self.gone:

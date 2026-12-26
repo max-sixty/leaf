@@ -10,6 +10,9 @@ from contextlib import suppress
 from playwright.sync_api import Error
 
 HELPER = r"""() => {
+  // A tab the browser drops tells the page nothing.
+  for (const [on, kinds] of [[window, ["pagehide", "beforeunload", "unload"]], [document, ["visibilitychange", "freeze"]]])
+    for (const kind of kinds) on.addEventListener(kind, (e) => { if (window.mxDropped) e.stopImmediatePropagation(); }, true);
   if (window.mx) return;
   const up = (e) => e.parentNode ?? e.host;
   const near = (e, at) => { for (; e; e = up(e)) if (e.matches?.(at)) return e; return null; };
@@ -139,6 +142,21 @@ class Device:
         self.held = []
         if not self.offline:
             self.goto()
+
+    def drop(self, same):
+        """The browser drops the tab, and the page is opened once the signal is back: in the
+        same tab, whose own storage it kept, or in a new one."""
+        self.js("() => { window.mxDropped = true; }")
+        if same:
+            self.page.goto("about:blank")
+        else:
+            self.page.close()
+        time.sleep(0.3)
+        self.h.net(self, "pass")
+        if same:
+            self.goto()
+        else:
+            self.open()
 
     def goto(self):
         for turn in range(30):

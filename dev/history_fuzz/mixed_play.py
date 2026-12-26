@@ -28,6 +28,10 @@ LIMIT = 240
 SLICES = {"chosen": None, "done": None, "fields": "pg", "used": "pg", "rows": "rows", "rowdone": "rows", "cards": "bd"}
 
 
+# A word of the page's, no two of which are the same.
+SENTENCE = re.compile(r"[a-z]+\d+q\d+")
+
+
 class Stop(Exception):
     """A fault: the rule it broke, and what stood wrong."""
 
@@ -268,9 +272,10 @@ class Play(Troubles):
         view = d.view()
         if view["text"]:
             d.key(acts.END)
-        lead = " " if view["text"] and not view["text"].endswith((" ", "\n")) else ""
+        rewrites = name == "letter" and self.into_paragraph(d, view["text"] or "", p)
+        lead = " " if rewrites or name != "letter" and view["text"] and not view["text"].endswith((" ", "\n")) else ""
         moment = "none" if quick or amid else p.by_weight({"open": 6, "typing": 4, "typed": 2, "sent": 3, "none": 2})
-        ending = ending or p.by_weight({"send": 11, "leave": 3, "leave, undo": 2, "leave, keys": 3, "elsewhere": 1, "stay": 2, "reload": 1})
+        ending = ending or p.by_weight({"send": 11, "leave": 3, "leave, undo": 2, "leave, keys": 3, "elsewhere": 1, "stay": 2, "reload": 1, "reload, away": 2})
         self.typed[word] = entry = {
             "kind": name, "place": place, "thing": thing, "device": d.name, "state": "typing", "quote": got.get("quote"), "also": got.get("also"),
             "thread": got.get("thread"), "name": got.get("name"), "moment": moment, "ending": ending, "trouble": "none", "engine": d.engine, "hand": d.hand,
@@ -298,6 +303,10 @@ class Play(Troubles):
             return word
         entry["state"] = "draft"
         self.touched(d, thing)
+        if name == "letter":
+            entry["box"] = view["text"]
+        if name == "page":
+            entry["state"] = "forgiven"
         if name == "field":
             # Use stands for what the form held as it was pressed.
             self.expect.pop(("used", None), None)
@@ -307,7 +316,7 @@ class Play(Troubles):
             if not (view["place"] or "").startswith(place) or word not in words_in(view["text"] or ""):
                 self.say(d.name, "no longer has the box", view)
                 return word
-        if not d.offline and d.mode == "pass" and not self.broken and ending != "reload" and all(c.ended for c in self.commands):
+        if not d.offline and d.mode == "pass" and not self.broken and not ending.startswith("reload") and all(c.ended for c in self.commands):
             entry["calm"] = self.hurts
         entry["ending"] = ending
         self.say(d.name, "ends", word, "with", ending, repr(view["text"]))
@@ -320,9 +329,28 @@ class Play(Troubles):
             self.leave(d, place, thing, p, ending)
         return word
 
+    def into_paragraph(self, d, text, p):
+        """The caret to the end of some paragraph, whose last sentence is mostly gone on with
+        or written over. Whether what follows needs a space before it."""
+        parts = text.split("\n\n")
+        n = p.below(len(parts))
+        block = next((b for b, said in self.source.letter.items() if any(w in parts[n].lower() for w in SENTENCE.findall(" ".join(said).lower()))), None)
+        self.source.typed_in = block or self.source.typed_in
+        for _ in range(sum(len(x) + 2 for x in parts[n + 1 :])):
+            d.key("ArrowLeft")
+        how = p.of(["after it", "going on with it", "writing over it", "writing over its end"])
+        last = re.split(r"(?<=\.) ", parts[n])[-1]
+        if how == "after it" or not parts[n].endswith(".") or words_in(last) or re.search(r"r\d+\.", last):
+            return True
+        over = {"going on with it": 1, "writing over it": len(last), "writing over its end": len(" ".join(last.split()[-1 - p.below(2) :])) + 1}[how]
+        for _ in range(over):
+            d.key("Backspace")
+        self.count_as("a letter's sentence, " + how)
+        return how != "writing over it"
+
     def send(self, d, place, thing, entry):
-        entry["state"] = "sent" if place not in ("field", "file") else "draft"
-        if place in ("field", "file"):
+        entry["state"] = "sent" if place not in ("field", "file", "other") else "draft"
+        if place in ("field", "file", "other"):
             if place == "field":
                 d.key("Tab")
             return
@@ -337,8 +365,11 @@ class Play(Troubles):
             d.key({"own": "Enter", "letter": "ControlOrMeta+s"}.get(place, "ControlOrMeta+Enter"))
 
     def leave(self, d, place, thing, p, how):
-        if how == "reload":
+        if how.startswith("reload"):
             self.reload(d)
+            if how == "reload, away" and d.hand != "keys":
+                self.pump(p.of([300, 1200]))
+                d.press("#h", 5, 5)
             return
         if how == "elsewhere" and d.hand != "keys":
             d.press("#h", 5, 5)
@@ -516,6 +547,51 @@ class Play(Troubles):
                 now["value"] = sorted({*owed["value"]} ^ {*was} ^ {*now["value"]})
             self.pump(1000)
 
+    def step_dropped(self, p):
+        """No signal; the person goes on; the browser drops the tab without a word to the
+        page; and the page is opened again once the signal is back."""
+        d = self.someone(p)
+        thing = self.something(p, lambda t: any(k[1](self, t) for k in (*acts.WRITES.values(), *acts.PRESSES.values())))
+        since = self.count
+        self.net(d, "offline")
+        for _ in range(p.of([1, 2, 2])):
+            with suppress(No):
+                if p.chance(70):
+                    self.write(d, *self.draw(p, acts.WRITES, thing), p, quick=True, ending=p.of(["send", "stay", "leave"]))
+                else:
+                    self.press(d, *self.draw(p, acts.PRESSES, thing), p, quick=True)
+        self.pump(p.of([100, 800, 2000]))
+        words = [x for w, x in self.typed.items() if int(w[1:]) > since]
+        for entry in [*words, *(x for x in self.expect.values() if x["thing"] == thing)]:
+            entry["trouble"] = "a tab dropped with no signal"
+        # An answer that never went is said to be unsent, but a form shows what it was set to.
+        if thing != "pg":
+            self.forget(thing)
+        self.expect.pop(("used", None), None)
+        self.say(d.name, "has its tab dropped, and opens the page again")
+        self.count_as("a tab dropped with no signal, and opened again")
+        # A file's unsaved words are the tab's own (lf-file-editor.ts), so they go with it.
+        d.drop(p.chance(50) or any(x["place"] == "file" for x in self.typed.values()))
+
+    def step_refused(self, p):
+        """A save that fails, and then the same thing gone on with once saves work."""
+        d = self.someone(p)
+        name, thing = self.draw(p, acts.WRITES)
+        if p.chance(65) or self.troubled():
+            self.net(d, p.of(["offline", "refuse"]))
+        else:
+            self.leaf.signal(9)
+            self.broken["server"] = time.monotonic()
+            self.hurts += 1
+            self.say("  the server is killed")
+        with suppress(No):
+            self.write(d, name, thing, p, quick=True, ending=p.of(["send", "leave", "stay"]))
+        self.pump(p.of([300, 1500, 2500]))
+        self.mend_all()
+        self.count_as("a save that failed, and then the same thing once saves work")
+        self.pump(p.of([300, 1500]))
+        self.write(d, name, thing, p, quick=True, ending=p.of(["send", "leave"]))
+
     def step_agent(self, p):
         with suppress(No):
             self.agent(self.something(p, lambda t: True), p)
@@ -649,6 +725,7 @@ class Play(Troubles):
             self.found.append(Stop(rule, w, entry, "drafts", self.drafts(), "in the log", log, "the page said", [d.js("mx.said.slice(-6)") for d in self.devices]))
         if self.found:
             raise self.found[0]
+        self.check_letter()
         files = [x for x in self.typed.items() if x[1]["place"] == "file"]
         if files and len({x["device"] for _, x in files}) == 1:
             # Words typed with nothing broken are saved by themselves, whatever failed before.
@@ -671,6 +748,18 @@ class Play(Troubles):
             drafts = {x for x in places if x.startswith("draft") and "edit" not in x and "rewrite" not in x}
             known.stop(self, len(sent) > 1, "a message sent twice", w, entry, places, [e for e in self.standing() if e["kind"] in ("comment", "reply") and w in words_in(e["text"])])
             known.stop(self, sent and drafts, "a message sent and still in a box as unsent", w, entry, places, self.drafts())
+
+    def check_letter(self):
+        """What stood in the letter's box, and that no version took out, was saved, once."""
+        saves = [e for e in self.standing() if e.get("widget") == "dr" and e.get("verb") == "edit"]
+        if not saves:
+            return
+        saved = SENTENCE.findall(saves[-1]["detail"]["value"].lower())
+        still = {*SENTENCE.findall(self.source.letter_text().lower())}
+        for w, entry in self.typed.items():
+            if entry.get("box") and w in words_in(saves[-1]["detail"]):
+                known.stop(self, [x for x in SENTENCE.findall(entry["box"].lower()) if x in still and x not in saved], "a sentence of a letter lost", w, entry, "saved", saves[-1]["detail"]["value"], "the agent has", self.source.letter_text())
+                known.stop(self, len(saved) != len({*saved}), "a letter that says a sentence twice", w, entry, "saved", saves[-1]["detail"]["value"], "the agent has", self.source.letter_text())
 
     def places(self):
         found: dict[str, list] = {}

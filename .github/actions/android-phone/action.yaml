@@ -47,8 +47,7 @@ runs:
         adb pull $apps/TrichromeLibrary/TrichromeLibrary.apk.gz .
         adb pull $apps/Chrome/Chrome.apk.gz .
         gunzip TrichromeLibrary.apk.gz Chrome.apk.gz
-        kill $!
-        wait $! || true
+        { kill $!; wait $!; } || true
         start phone "$IMAGE" '[ "$(getprop sys.boot_completed)" = 1 ]'
         adb install TrichromeLibrary.apk
         adb install -r Chrome.apk

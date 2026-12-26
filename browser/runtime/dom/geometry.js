@@ -77,8 +77,8 @@ export const setAboveKeyboard = (height        , going         ) => {
 };
 // Of a window `height` tall, what the keyboard leaves: all of it once the keyboard is
 // going, since what is placed then stands there without it.
-const aboveKeyboard = (height        ) =>
-  keyboard.going ? layoutWindow().bottom : Math.min(height, keyboard.above);
+const aboveKeyboard = (height        , above = keyboard.above) =>
+  keyboard.going ? layoutWindow().bottom : Math.min(height, above);
 
 /* Shared readings of the boxes the page actually shows.
 
@@ -152,11 +152,13 @@ export const layoutWindow = (doc           = document) => ({
 // after a scroll down it reads as if it did.
 const visibleWindow = () => {
   const { pageLeft, pageTop, width, height } = visualViewport;
+  // Pinched in, it shows as much less of the room over the keyboard as of the page's width.
+  const above = (keyboard.above * width) / layoutWindow().right;
   return {
     offsetLeft: Math.round(pageLeft - scrollX),
     offsetTop: keyboard.going ? 0 : Math.max(0, Math.round(pageTop - scrollY)),
     width,
-    height: aboveKeyboard(height),
+    height: aboveKeyboard(height, above),
   };
 };
 // The layout viewport, less an on-screen keyboard drawn over its foot.

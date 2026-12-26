@@ -56,6 +56,9 @@ HELPER = r"""() => {
     const option = near(e, "lf-option");
     if (option) return option.hasAttribute("data-lf-gen") ? "own" : option.id;
     if (near(e, ".lf-done")) return "done";
+    if (near(e, ".lf-table-done")) return "rowdone";
+    if (near(e, "[data-lf-answer]")) return near(e, "tr").id;
+    if (near(e, "lf-card")) return near(e, "lf-card").id;
     if (near(e, ".lf-resolve")) return "resolve";
     if (near(e, "#play input[type=radio],#play input[type=checkbox],#play label")) return "form";
     return near(e, "[id]")?.id ?? null;
@@ -88,6 +91,9 @@ HELPER = r"""() => {
       letter: document.querySelector("#dr .lf-draft-body")?.dataset.lfSourceWords ?? null,
       editor: document.querySelector("#dr leaf-text")?.value ?? null,
       form: Object.fromEntries([...document.querySelector("#play form").elements].filter((e) => e.name && (e.type !== "radio" || e.checked)).map((e) => [e.name, e.type === "checkbox" ? e.checked : e.value])),
+      rows: Object.fromEntries([...document.querySelectorAll("#rows tbody tr[id]")].map((r) => [r.id, r.querySelector("[role=radio][aria-checked=true]")?.closest("[data-lf-answer]").dataset.lfAnswer ?? null])),
+      rowdone: document.querySelector("#rows .lf-table-done")?.getAttribute("aria-pressed") === "true",
+      cards: Object.fromEntries([...document.querySelectorAll("#bd lf-card")].map((c) => [c.id, c.closest("lf-column").id])),
       sent: document.querySelector("#play form button:not([type=button])")?.getAttribute("aria-pressed") === "true",
     }),
     select: (id) => {
@@ -385,6 +391,11 @@ class Hurried:
             return (kind, e["undoes"])
         if e["widget"] in ("opt", "how", "optm") and e["verb"] == "choose":
             return ("choose", e["widget"], tuple(sorted(e["detail"]["value"])), tuple(e["detail"].get("words", [])))
+        if e["widget"] == "rows":
+            d = e["detail"]
+            return ("row", d["row"], d["answer"]) if e["verb"] == "answer" else ("rowdone", tuple(sorted(d["answered"].items())))
+        if e["widget"] == "bd":
+            return ("move", e["detail"]["unit"], e["detail"]["value"])
         if e["widget"] == "dr":
             return ("letter", e["detail"]["value"])
         if e["widget"] == "play":
@@ -770,7 +781,46 @@ class Hurried:
         tab.press("#play form button:not([type=button])", None)
         return self.did(tab, ("form", "choose"), before=form, after=form, kind="send")
 
-    ACTS = ["comment", "comment", "reply", "reply", "edit", "pick", "pick", "own", "done", "resolve", "letter", "form", "form", "send"]
+    def rows_now(self):
+        now: dict = {}
+        for a in self.stack:
+            if a["sign"][0] == "row":
+                now[a["sign"][1]] = a["sign"][2]
+        return {r: a for r, a in now.items() if a}
+
+    def act_row(self, tab, p, send=True):
+        row, answer = p.of(["r1", "r2", "r3"]), p.of(["Delete", "Keep"])
+        at = f"#{row} [data-lf-answer={answer}] [role=radio]"
+        last, when = getattr(tab, "picked", ("", 0))
+        if last == at:
+            self.pump(max(0, 700 - (time.monotonic() - when) * 1000))
+        tab.press(at, None, meets=row)
+        tab.picked = (at, time.monotonic())
+        return self.did(tab, ("row", row, None if self.rows_now().get(row) == answer else answer))
+
+    def act_rowdone(self, tab, p, send=True):
+        now = self.rows_now()
+        if not now or tab.js("fz.page()")["rowdone"]:
+            return self.act_row(tab, p)
+        tab.press("#rows .lf-table-done", None, meets="rowdone")
+        return self.did(tab, ("rowdone", tuple(sorted(now.items()))))
+
+    def act_move(self, tab, p, send=True):
+        card = p.of(["k1", "k2", "k3"])
+        to = "ca" if tab.js("fz.page()")["cards"][card] == "cb" else "cb"
+        if self.touch:
+            tab.show(f"#{card}")
+            button = tab.page.locator(f"#{card}").get_by_role("button", name=re.compile("Now" if to == "cb" else "Later"))
+            tab.hit(button.first)
+        else:
+            tab.quiet()
+            tab.show(f"#{card}")
+            tab.page.locator(f"#{card} .lf-grip").focus()
+            for key in ("Enter", "ArrowRight" if to == "cb" else "ArrowLeft", "Enter"):
+                tab.key(key)
+        return self.did(tab, ("move", card, to))
+
+    ACTS = ["row", "row", "rowdone", "move", "comment", "comment", "reply", "reply", "edit", "pick", "pick", "own", "done", "resolve", "letter", "form", "form", "send"]
 
     def act(self, tab, p, but=(), **more):
         name = p.of([a for a in self.ACTS if a not in but])
@@ -897,6 +947,16 @@ class Hurried:
                 wrong.append([group, "shows", shown["chosen"][group], "log", value])
             if [" ".join(w.split()) for w in shown["own"][group]] != [" ".join(w.split()) for w in own]:
                 wrong.append([group, "shows words", shown["own"][group], "log", own])
+        stood = [self.sign(e) for e in self.standing()]
+        rows = {"r1": None, "r2": None, "r3": None} | {x[1]: x[2] for x in stood if x[0] == "row"}
+        if shown["rows"] != rows:
+            wrong.append(["rows", shown["rows"], "log", rows])
+        sent = [dict(x[1]) for x in stood if x[0] == "rowdone"][-1:]
+        if shown["rowdone"] != (sent == [{r: a for r, a in rows.items() if a}]):
+            wrong.append(["rows done", shown["rowdone"], sent, rows])
+        cards = {"k1": "ca", "k2": "ca", "k3": "ca"} | {x[1]: x[2] for x in stood if x[0] == "move"}
+        if shown["cards"] != cards:
+            wrong.append(["cards", shown["cards"], "log", cards])
         done = [e for e in self.standing() if e["kind"] == "action" and e["widget"] == "optm"]
         asked = [e for e in self.events if e["kind"] == "undo" or e.get("widget") == "optm"]
         if done and shown["done"] != (done[-1]["verb"] == "answer") and not (asked and asked[-1]["kind"] == "undo"):
@@ -1085,7 +1145,7 @@ class Hurried:
 
     def place(self, a):
         sign = a["sign"]
-        return (sign[0], sign[1]) if sign[0] == "choose" else ("answer", "optm") if sign[0] == "answer" else ("form",) if sign[0] == "form" else sign
+        return (sign[0], sign[1]) if sign[0] in ("choose", "row", "move") else ("rowdone",) if sign[0] == "rowdone" else ("answer", "optm") if sign[0] == "answer" else ("form",) if sign[0] == "form" else sign
 
     def about(self, a):
         """What a notice of it says."""
@@ -1103,7 +1163,7 @@ class Hurried:
             self.act(tab, p)
             self.pump(p.of([0, 0, 40, 300]))
         if p.chance(50):
-            self.act(tab, p, but=("pick", "done", "resolve", "form", "send"), send=False)
+            self.act(tab, p, but=("pick", "done", "resolve", "form", "send", "row", "rowdone", "move"), send=False)
         if p.chance(20):
             self.undo(tab)
         self.pump(p.of([0, 0, 20, 150, 700]))
@@ -1369,7 +1429,7 @@ class Hurried:
         return context
 
     def start(self):
-        ran = self.w.leaf("page", "init", self.w.page, "--package", "ui", "--package", "playground")
+        ran = self.w.leaf("page", "init", self.w.page, "--package", "ui", "--package", "playground", "--package", "table")
         hold(ran.code == 0, "page-init", repr(ran))
         (self.w.page / "index.html").write_text(self.source.html())
         self.serve()

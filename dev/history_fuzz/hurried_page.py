@@ -29,6 +29,8 @@ class Source:
         self.options = {"opt": ["oa", "ob", "oc"], "how": ["ha", "hb"], "optm": ["ma", "mb", "mc"]}
         self.letter = {n: f"{n}: First words." for n in ("a1", "b2", "c3")}
         self.lead = {"opt": 0, "how": 0, "optm": 0}
+        self.rows = {"r1": "Delete", "r2": "Keep", "r3": None}
+        self.cards = ["k1", "k2", "k3"]
 
     def words(self, n):
         self.count += 1
@@ -37,7 +39,7 @@ class Source:
     def copy(self):
         return deepcopy(self)
 
-    def change(self, p, kinds=("add", "drop", "reword", "options", "letter", "lead")):
+    def change(self, p, kinds=("add", "drop", "reword", "options", "letter", "lead", "rows", "cards")):
         kind = p.of(kinds)
         if kind == "add":
             self.first.append(self.words(30))
@@ -55,6 +57,13 @@ class Source:
             group = p.of(["opt", "how", "optm"])
             self.lead[group] = (self.lead[group] + 1) % 3
             kind += f" {group}"
+        elif kind == "rows":
+            row = p.of(list(self.rows))
+            proposed = {"Delete": "Keep", "Keep": None, None: "Delete"}[self.rows.pop(row)]
+            self.rows[row] = proposed
+            kind += f" {row}"
+        elif kind == "cards":
+            self.cards.append(self.cards.pop(0))
         else:
             at = p.of(["p6", "p7", "p8"])
             self.paras[at] = self.words(18)
@@ -69,6 +78,18 @@ class Source:
 
     def lead_words(self, name, n):
         return f"About {name} {n}, " + " ".join(WORDS)
+
+    def table(self):
+        row = lambda r, a: f'<tr id="{r}"{f' data-answer="{a}"' if a else ""}><td>Branch {r}</td><td>Old</td></tr>'
+        return (
+            '<lf-group id="g-rows"><h2>Which branches?</h2><lf-table id="rows" answers="Delete, Keep"><table><thead><tr><th>Branch</th><th>Age</th></tr></thead><tbody>'
+            + "".join(row(r, a) for r, a in self.rows.items())
+            + "</tbody></table></lf-table></lf-group>\n"
+        )
+
+    def board(self):
+        cards = "".join(f'<lf-card id="{k}">Card {k}</lf-card>' for k in self.cards)
+        return f'<lf-board id="bd"><lf-column id="ca" label="Later">{cards}</lf-column><lf-column id="cb" label="Now"></lf-column></lf-board>\n'
 
     def html(self):
         para = lambda i: f'<p id="{i}">{self.paras[i]}</p>\n'
@@ -88,5 +109,5 @@ class Source:
             '<label><input type="radio" name="dust" value="refuse"> Refuse it</label></fieldset>'
             '<label>Close <input name="close"></label><label><input type="checkbox" name="thanks"> Add thanks</label>'
             '<button type="button" id="preset">Nine</button><button>Use it</button></form></lf-playground></lf-group>\n'
-            + para("p7") + para("p8") + SCRIPT + "</main></body></html>\n"
+            + para("p7") + self.table() + self.board() + para("p8") + SCRIPT + "</main></body></html>\n"
         )

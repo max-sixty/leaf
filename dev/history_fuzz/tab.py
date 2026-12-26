@@ -135,7 +135,7 @@ def do(page, op):
         for _ in range(4):
             if box.count() and box.is_visible():
                 break
-            folded = page.locator(".lf-fp-leaf:visible")
+            folded = page.locator(".lf-fp-icon:visible")
             if page.locator(".lf-fp-field:visible").count() or not folded.count():
                 page.keyboard.press("Escape")
             else:

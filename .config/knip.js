@@ -55,6 +55,7 @@ export default {
     ".config/vitest.server.config.ts",
     "dev/ts/main.ts",
     "dev/ts/main.test.ts",
+    "dev/ts/bench-server.ts",
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",

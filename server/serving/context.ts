@@ -1,15 +1,16 @@
 /**
- * Per-request immutable context, query parameter parsers, and typed JSON
- * request/response Schema codecs shared by `server/serving/{routes,assets,sse,page-server}.ts`.
+ * Per-request immutable context, early HTTP rejection helpers, query parameter
+ * parsers, and JSON request/response helpers shared by `server/serving/` and
+ * `worker/server/`.
  */
-import { Context, type Deferred, Effect, Result, Schema } from "effect";
-import { type Headers, type HttpServerRequest, HttpServerResponse } from "effect/http";
+import { Context, type Deferred, Effect, Predicate, Result, Schema } from "effect";
+import { type Headers, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { homeDir } from "../platform/fs-ops";
 import { RefusedError, errorMessage } from "../platform/refusals";
 import type { PageSource, PageSourceError } from "./page-source";
 import type { ServingRuntimeService } from "./runtime";
 import type { SampleRegistry } from "./samples";
-import { parsePostedJson, readBoundedBody } from "./security";
+import { READ_ONLY_MESSAGE, parsePostedJson, readBoundedBody } from "./security";
 
 type PageServerMode = "live" | "preview" | "publication";
 
@@ -46,50 +47,7 @@ export class PageRequest extends Context.Service<PageRequest, PageRequestContext
   "leaf/server/serving/PageRequest",
 ) {}
 
-// --- Typed JSON response & request Schemas ---
-
-const ErrorResponseSchema = Schema.Struct({
-  error: Schema.String,
-});
-
-export const MediaUploadResponseSchema = Schema.Struct({
-  path: Schema.String,
-});
-
-export const SampleCreateResponseSchema = Schema.Struct({
-  url: Schema.String,
-  page: Schema.String,
-});
-
-export const SampleReleaseResponseSchema = Schema.Struct({
-  released: Schema.Literal(true),
-});
-
-export const SamplePostSchema = Schema.Union([
-  Schema.Struct({
-    template: Schema.String.check(Schema.isNonEmpty()),
-    message: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isNonEmpty()))),
-    source: Schema.optional(Schema.Null),
-  }),
-  Schema.Struct({
-    source: Schema.String.check(Schema.isNonEmpty()),
-    template: Schema.optional(Schema.Null),
-    message: Schema.optional(Schema.Null),
-  }),
-]);
-
-export const schemaJsonResponse =
-  <A, I>(schema: Schema.Codec<A, I>) =>
-  (
-    body: A,
-    options?: {
-      readonly status?: number;
-      readonly headers?: Readonly<Record<string, string>>;
-    },
-  ): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
-    HttpServerResponse.schemaJson(schema)(body, options).pipe(Effect.orDie);
-
-const encodeErrorResponse = schemaJsonResponse(ErrorResponseSchema);
+// --- JSON response & early-rejection helpers ---
 
 export const jsonOk = (
   body: unknown,
@@ -102,15 +60,33 @@ export const jsonError = (
   status: number,
   close = false,
 ): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
-  encodeErrorResponse(
-    { error },
-    { status, ...(close ? { headers: { Connection: "close" } } : {}) },
+  Effect.succeed(
+    jsonOk({ error }, status, close ? { Connection: "close" } : undefined),
   );
+
+/** Fail a route handler early with a `{ error }` JSON `HttpServerResponse`. */
+export const httpError = (
+  message: string,
+  status: number,
+): Effect.Effect<never, HttpServerResponse.HttpServerResponse> =>
+  Effect.fail(jsonOk({ error: message }, status));
+
+export const fromValidation = <A>(
+  result: Result.Result<A, string>,
+): Effect.Effect<A, HttpServerResponse.HttpServerResponse> =>
+  Result.isSuccess(result)
+    ? Effect.succeed(result.success)
+    : httpError(result.failure, 400);
 
 export const notFound: Effect.Effect<HttpServerResponse.HttpServerResponse> = jsonError(
   "not found",
   404,
 );
+
+export const emptyPlain204 = HttpServerResponse.empty({
+  status: 204,
+  headers: { "Content-Type": "text/plain" },
+});
 
 /** An error's words as a browser reads them, naming the page by its folder's own name. */
 export const browserWords = (text: string, pageDir: string): string =>
@@ -118,6 +94,22 @@ export const browserWords = (text: string, pageDir: string): string =>
     .replaceAll(`${pageDir}/`, "")
     .replaceAll(pageDir, pageDir.slice(pageDir.lastIndexOf("/") + 1))
     .replaceAll(`${homeDir()}/`, "~/");
+
+/** Rewrite host paths in every string leaf of a structured JSON value. */
+export const browserWordsValue = <A>(value: A, pageDir: string): A => {
+  if (typeof value === "string") return browserWords(value, pageDir) as A;
+  if (Array.isArray(value)) {
+    return value.map((item) => browserWordsValue(item, pageDir)) as A;
+  }
+  if (Predicate.isObject(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      out[key] = browserWordsValue(item, pageDir);
+    }
+    return out as A;
+  }
+  return value;
+};
 
 /** What failed, as a browser reads it. */
 export const browserFault = (error: unknown, pageDir: string): string =>
@@ -160,16 +152,30 @@ export const requestedViewRevision = (
   return raw ? parseQueryInt(raw, "view revision", 1) : Result.succeed(undefined);
 };
 
-export const requireViewRevision = (
-  searchParams: URLSearchParams,
-  headers: Headers.Headers,
-): Result.Result<number, string> => {
-  const parsed = requestedViewRevision(searchParams, headers);
-  if (Result.isFailure(parsed)) return Result.fail(parsed.failure);
-  return parsed.success !== undefined
-    ? Result.succeed(parsed.success)
-    : Result.fail("view revision is required");
-};
+export const decodeViewRevision = Effect.gen(function* () {
+  const ctx = yield* PageRequest;
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  return yield* fromValidation(
+    requestedViewRevision(ctx.requestUrl.searchParams, request.headers),
+  );
+});
+
+export const requireViewRevision = Effect.filterOrFail(
+  decodeViewRevision,
+  (rev): rev is number => rev !== undefined,
+  () => jsonOk({ error: "view revision is required" }, 400),
+);
+
+export const requireWritable = PageRequest.use((ctx) =>
+  ctx.source.writable ? Effect.succeed(ctx) : httpError(READ_ONLY_MESSAGE, 403),
+);
+
+export const requireLivePage = (message: string) =>
+  PageRequest.use((ctx) =>
+    !ctx.isSample && ctx.source.writable
+      ? Effect.succeed(ctx)
+      : httpError(message, 403),
+  );
 
 export const readJsonBody = Effect.fnUntraced(function* (
   request: HttpServerRequest.HttpServerRequest,
@@ -178,14 +184,24 @@ export const readJsonBody = Effect.fnUntraced(function* (
   return parsePostedJson(raw, request.headers["content-type"] ?? "");
 });
 
-export const readJsonPost = Effect.fnUntraced(function* (
-  request: HttpServerRequest.HttpServerRequest,
-): Effect.fn.Return<
-  Result.Result<Record<string, unknown>, HttpServerResponse.HttpServerResponse>
-> {
-  const parsed = yield* readJsonBody(request);
-  if (Result.isFailure(parsed)) {
-    return Result.fail(yield* jsonError(parsed.failure, 400));
-  }
-  return Result.succeed(parsed.success);
+/** Decode a bounded JSON object POST body, failing with a 400 response on error. */
+export const decodeJsonObject = Effect.gen(function* () {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  return yield* fromValidation(yield* readJsonBody(request));
 });
+
+/** Decode and Schema-validate a bounded JSON object POST body, failing with a 400 response. */
+export const decodeJsonSchema = <A, I>(
+  schema: Schema.Codec<A, I>,
+  invalidMessage: string,
+): Effect.Effect<
+  A,
+  HttpServerResponse.HttpServerResponse,
+  HttpServerRequest.HttpServerRequest
+> =>
+  Effect.flatMap(decodeJsonObject, (parsed) => {
+    const decoded = Schema.decodeUnknownResult(schema)(parsed);
+    return Result.isSuccess(decoded)
+      ? Effect.succeed(decoded.success)
+      : httpError(invalidMessage, 400);
+  });

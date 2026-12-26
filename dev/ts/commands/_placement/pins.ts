@@ -16,7 +16,6 @@ import {
   loadPage,
   openTab,
   takeScreenshot,
-  WINDOWS,
 } from "../../lib/browser.ts";
 import { runDirectory } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
@@ -39,6 +38,7 @@ import {
   CASES,
   events,
   faults,
+  PIN_VIEWPORTS,
   type PinCase,
   type PinFault,
   type PinReading,
@@ -149,7 +149,7 @@ export const writePinsReport = Effect.fn(function* (
       "Where Leaf seats a comment's pin on each of a catalogue of targets.",
       `<header id="intro">\n<h1>Pin cases</h1>\n<p>${CASES.length} cases on this working tree` +
         `${base ? ` against the base, ${base.commit.slice(0, 10)}` : ""}, at ` +
-        `${VIEWPORTS.map((v) => `${v} (${WINDOWS[v].size[0]}px)`).join(" and ")}. Targets are outlined in blue.${base ? PAIRS : ""}</p>\n` +
+        `${VIEWPORTS.map((v) => `${v} (${PIN_VIEWPORTS[v].size[0]}px)`).join(" and ")}. Targets are outlined in blue.${base ? PAIRS : ""}</p>\n` +
         `<p>These are few, and not chosen to flatter the placement: they are the shapes that came to mind for a pin to sit on. Where a page shows a placement that looks wrong, add its shape here as a case.</p>\n` +
         `${summary}\n</header>\n${sections.join("\n")}`,
     ),
@@ -183,7 +183,7 @@ const captureArm = Effect.fn(function* (
   for (const vp of VIEWPORTS) {
     yield* Effect.scoped(
       Effect.gen(function* () {
-        const page = yield* openTab(browser, WINDOWS[vp], {
+        const page = yield* openTab(browser, PIN_VIEWPORTS[vp], {
           scale: SCALE,
         });
         yield* loadPage(page, served.url);

@@ -18,8 +18,9 @@ import {
   SERVED_TIMEOUT_MS,
 } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
-import { BROWSER_PROBES, callInPage, ENGINES, routeInPage } from "../../lib/browser.ts";
+import { BROWSER_PROBES, callInPage, ENGINES } from "../../lib/browser.ts";
 import { asUserError, tryAsync, tryUser, userError } from "../../lib/cli.ts";
+import { packageSelectionArgs } from "../../lib/page-fixtures.ts";
 import { mergeBase, runChecked, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import type { Box } from "./pin-cases.ts";
@@ -115,25 +116,11 @@ export const galleryPage = (
 
 // --- Arms and page serving ---
 
-const runGit = (args: ReadonlyArray<string>, onError?: string) =>
-  runProcess("git", ["-C", REPO_ROOT, ...args], {
-    forceKillAfter: Duration.seconds(5),
-  }).pipe(
-    Effect.flatMap((r) =>
-      r.exitCode === 0
-        ? Effect.succeed(r.stdout)
-        : Effect.fail(
-            userError(onError ?? `git ${args.join(" ")}: ${r.stderr.trim()}`),
-          ),
-    ),
-  );
-
 const runArmLeaf = (armDir: string, stateDir: string, args: ReadonlyArray<string>) =>
   runProcess(path.join(armDir, "bin", "leaf"), args, {
     cwd: REPO_ROOT,
     env: { ...SCRUBBED_IDENTITY_OVERLAY, XDG_STATE_HOME: stateDir },
     extendEnv: true,
-    forceKillAfter: Duration.seconds(5),
   }).pipe(
     Effect.flatMap((r) => {
       if (r.exitCode === 0) return Effect.succeed(r.stdout);
@@ -158,19 +145,32 @@ export const chooseArms = Effect.fn(function* (
   scratch: string,
 ) {
   const baseRef = Option.getOrUndefined(baseOption);
-  const headCommit = (yield* runGit(["rev-parse", "HEAD^{commit}"])).trim();
+  const headCommit = (yield* runChecked("git", [
+    "-C",
+    REPO_ROOT,
+    "rev-parse",
+    "HEAD^{commit}",
+  ])).trim();
   const baseCommit =
     baseRef === undefined
       ? undefined
       : baseRef === ""
         ? yield* mergeBase(REPO_ROOT)
-        : (yield* runGit(
-            ["rev-parse", "--verify", "-q", `${baseRef}^{commit}`],
-            `no commit ${JSON.stringify(baseRef)}`,
+        : (yield* runChecked("git", [
+            "-C",
+            REPO_ROOT,
+            "rev-parse",
+            "--verify",
+            "-q",
+            `${baseRef}^{commit}`,
+          ]).pipe(
+            Effect.mapError(() => userError(`no commit ${JSON.stringify(baseRef)}`)),
           )).trim();
 
   const headDir = path.join(scratch, "arms", "head");
-  const listed = yield* runGit([
+  const listed = yield* runChecked("git", [
+    "-C",
+    REPO_ROOT,
     "ls-files",
     "-z",
     "--cached",
@@ -207,10 +207,17 @@ export const chooseArms = Effect.fn(function* (
   const baseDir = path.join(scratch, "arms", "base");
   fs.mkdirSync(baseDir, { recursive: true });
   const tar = path.join(scratch, "base.tar");
-  yield* runGit(["archive", "--worktree-attributes", "-o", tar, baseCommit, "."]);
-  yield* runChecked("tar", ["-x", "-f", tar, "-C", baseDir], {
-    forceKillAfter: Duration.seconds(5),
-  });
+  yield* runChecked("git", [
+    "-C",
+    REPO_ROOT,
+    "archive",
+    "--worktree-attributes",
+    "-o",
+    tar,
+    baseCommit,
+    ".",
+  ]);
+  yield* runChecked("tar", ["-x", "-f", tar, "-C", baseDir]);
   yield* runArmLeaf(baseDir, path.join(scratch, "check-base"), ["--root"]);
   return { base: { directory: baseDir, commit: baseCommit }, head } as Arms;
 });
@@ -229,9 +236,7 @@ export const serveArmPage = Effect.fn(function* (
   yield* runArmLeaf(arm.directory, stateDir, [
     "page",
     "init",
-    ...(DEFAULT_PACKAGES.length
-      ? DEFAULT_PACKAGES.flatMap((p) => ["--package", p])
-      : ["--no-packages"]),
+    ...packageSelectionArgs(DEFAULT_PACKAGES),
     pageDir,
   ]);
   yield* tryUser(() =>
@@ -320,17 +325,8 @@ export type ServedArmPage = Effect.Success<ReturnType<typeof serveArmPage>>;
 
 // --- Canvas PNG marking/cropping over `dev/leaf_dev/in_page/browser_probes.js` ---
 
-const CANVAS_ORIGIN = "http://in-page.invalid";
-
 export const openPngEditor = Effect.fn(function* (browser: Playwright.Browser) {
   const page = yield* scopedRenderPage(browser).pipe(Effect.mapError(asUserError));
-  yield* tryAsync(async () => {
-    await page.route(`${CANVAS_ORIGIN}/`, (route) =>
-      route.fulfill({ body: "<!doctype html>", contentType: "text/html" }),
-    );
-  });
-  yield* routeInPage(page);
-  yield* tryAsync(() => page.goto(`${CANVAS_ORIGIN}/`));
   const edit: PngEditor = (data, opts) =>
     callInPage<string>(page, BROWSER_PROBES, "editPngInCanvas", {
       b64: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString(

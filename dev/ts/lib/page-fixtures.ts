@@ -231,8 +231,11 @@ export const refreshComposition = (
 /** The authored markup installed for one version, composing product docs from their owners. */
 const authoredMarkup = (
   source: string,
-  options?: { readonly assets?: string | undefined },
-): Effect.Effect<string, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> => {
+): Effect.Effect<
+  string,
+  CliError.UserError,
+  ChildProcessSpawner.ChildProcessSpawner
+> => {
   const resolved = path.resolve(source);
   if (!isProductDocument(resolved)) {
     return tryUser(() => readFileSync(resolved, "utf8"));
@@ -240,9 +243,8 @@ const authoredMarkup = (
   return runLeafDevPython(
     "import sys; from pathlib import Path; from leaf_dev import docs; " +
       "p = Path(sys.argv[1]); " +
-      "assets = Path(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] else None; " +
-      "sys.stdout.write(docs.compose(p, p.read_text(encoding='utf-8'), assets=assets))",
-    options?.assets !== undefined ? [resolved, options.assets] : [resolved],
+      "sys.stdout.write(docs.compose(p, p.read_text(encoding='utf-8')))",
+    [resolved],
   );
 };
 
@@ -306,7 +308,9 @@ export const namedSource = (
     const all = [corpusPath, ...authoredSources(root, [...SOURCE_DIRS, PRODUCT_DOCS])];
     const found = all.filter((p) => fileStem(p) === stem);
     if (found.length > 1) {
-      return yield* userError(`${stem} names more than one source: ${found.join(", ")}`);
+      return yield* userError(
+        `${stem} names more than one source: ${found.join(", ")}`,
+      );
     }
     if (found.length === 0) {
       const names = [...new Set(all.map(fileStem))].sort();
@@ -429,8 +433,12 @@ export const captureFile = (
 const patchManifest = (
   patch: string,
   runtime: string,
-  runLeaf?: LeafRunner,
-): Effect.Effect<unknown, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
+  runLeaf: LeafRunner,
+): Effect.Effect<
+  unknown,
+  CliError.UserError,
+  ChildProcessSpawner.ChildProcessSpawner
+> =>
   Effect.gen(function* () {
     const scriptsDir = path.join(runtime, "packages", "diff", "scripts");
     const scripts = readdirSync(scriptsDir).filter((name) =>
@@ -439,14 +447,7 @@ const patchManifest = (
     if (scripts.length !== 1) {
       return yield* userError(`expected one patch_manifest.* script in ${scriptsDir}`);
     }
-    const args = ["package", "run", "diff", scripts[0]!];
-    const out =
-      runLeaf !== undefined
-        ? yield* runLeaf(args, patch)
-        : yield* runChecked(path.join(runtime, "bin", "leaf"), args, {
-            cwd: runtime,
-            stdin: patch,
-          });
+    const out = yield* runLeaf(["package", "run", "diff", scripts[0]!], patch);
     return JSON.parse(out);
   });
 
@@ -457,8 +458,12 @@ const capturedValue = (
   file: string,
   spec: CaptureSpec,
   runtime: string,
-  runLeaf?: LeafRunner,
-): Effect.Effect<unknown, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
+  runLeaf: LeafRunner,
+): Effect.Effect<
+  unknown,
+  CliError.UserError,
+  ChildProcessSpawner.ChildProcessSpawner
+> =>
   Effect.gen(function* () {
     const text = yield* tryUser(() => readFileSync(file, "utf8"));
     if (spec.format === "json") {
@@ -485,10 +490,10 @@ const capturedValue = (
 
 const dataOperations = (
   source: string,
+  runLeaf: LeafRunner,
   options?: {
     readonly runtime?: string | undefined;
     readonly assets?: string | undefined;
-    readonly runLeaf?: LeafRunner | undefined;
   },
 ): Effect.Effect<
   Array<DataOperation>,
@@ -501,7 +506,7 @@ const dataOperations = (
     const ops: Array<DataOperation> = [];
     for (const [name, spec] of Object.entries(captures)) {
       const file = yield* captureFile(source, spec, { assets: options?.assets });
-      const value = yield* capturedValue(file, spec, runtime, options?.runLeaf);
+      const value = yield* capturedValue(file, spec, runtime, runLeaf);
       ops.push({ kind: "capture", source: name, value });
     }
     for (const [name, value] of Object.entries(literals)) {
@@ -554,7 +559,9 @@ export const sourcePackages = (
       );
     }
     const manifest = sourceManifest(source) ?? DEFAULT_PACKAGES;
-    return yield* tryUser(() => JSON.parse(readFileSync(manifest, "utf8")) as Array<string>);
+    return yield* tryUser(
+      () => JSON.parse(readFileSync(manifest, "utf8")) as Array<string>,
+    );
   });
 
 export const mediaManifest = (source: string): string | null => {
@@ -603,12 +610,11 @@ export const packageSelectionArgs = (packages: ReadonlyArray<string>): Array<str
 export const readFixture = (
   source: string,
   options: {
+    readonly runLeaf: LeafRunner;
     readonly runtime?: string | undefined;
-    readonly base?: string | undefined;
     readonly assets?: string | undefined;
     readonly extraPackages?: ReadonlyArray<string> | undefined;
-    readonly runLeaf?: LeafRunner | undefined;
-  } = {},
+  },
 ): Effect.Effect<
   PageFixture,
   CliError.UserError,
@@ -616,21 +622,19 @@ export const readFixture = (
 > =>
   Effect.gen(function* () {
     const runtime = options.runtime ?? REPO_ROOT;
-    const base = options.base ?? REPO_ROOT;
     const seed = seedLog(source);
     const bound = boundFiles(source);
     const bindings = yield* tryUser(() => fileBindings(source));
     const versions = yield* tryUser(() => exampleVersions(source));
-    const basePackages = yield* sourcePackages(source, base);
+    const basePackages = yield* sourcePackages(source, runtime);
     const packages =
       options.extraPackages !== undefined && options.extraPackages.length > 0
         ? [...basePackages, ...options.extraPackages]
         : basePackages;
     const media = yield* mediaSource(source, { assets: options.assets });
-    const data = yield* dataOperations(source, {
+    const data = yield* dataOperations(source, options.runLeaf, {
       runtime,
       assets: options.assets,
-      runLeaf: options.runLeaf,
     });
     return {
       source,
@@ -679,7 +683,7 @@ export const incomingFiles = (
       );
       for (const [name, data] of treeFiles) files.set(name, data);
     }
-    const markup = yield* authoredMarkup(source, options);
+    const markup = yield* authoredMarkup(source);
     files.set("index.html", textEncoder.encode(markup));
     return files;
   });
@@ -755,7 +759,7 @@ export const refreshMedia = (
   Effect.gen(function* () {
     const media = yield* mediaSource(source, options);
     yield* tryUser(() => copyMedia(media, pageDir));
-    const markup = yield* authoredMarkup(source, options);
+    const markup = yield* authoredMarkup(source);
     yield* importReferencedMedia(pageDir, [markup], runLeaf, {
       source,
       assets: options?.assets,
@@ -784,7 +788,9 @@ export const refreshData = (
       return yield* userError(`no layer.json in ${pageDir}`);
     }
     const registry = candidate.registry;
-    const stored = yield* readData(pageDir, registry).pipe(Effect.mapError(asUserError));
+    const stored = yield* readData(pageDir, registry).pipe(
+      Effect.mapError(asUserError),
+    );
     const events = yield* readEvents(pageDir).pipe(Effect.mapError(asUserError));
     const { bindings } = yield* workingDataBindings(pageDir, registry, events).pipe(
       Effect.mapError(asUserError),
@@ -833,14 +839,16 @@ const admitSeedEvents = (
       for (const event of events) {
         const rev = typeof event["revision"] === "number" ? event["revision"] : newest;
         if (options.stamped && rev > newest) break;
-        yield* tx.appendAdmitted(event).pipe(
-          Effect.mapError((err) =>
-            userError(
-              `admitting ${options.log}: event ${JSON.stringify(event["id"])} refused: ${errorMessage(err)}`,
-              err,
+        yield* tx
+          .appendAdmitted(event)
+          .pipe(
+            Effect.mapError((err) =>
+              userError(
+                `admitting ${options.log}: event ${JSON.stringify(event["id"])} refused: ${errorMessage(err)}`,
+                err,
+              ),
             ),
-          ),
-        );
+          );
         admitted += 1;
       }
       if (options.acknowledge && tx.events.length > 0) {
@@ -873,7 +881,6 @@ export const preparePage = (
   options?: {
     readonly assets?: string | undefined;
     readonly currentNote?: string | undefined;
-    readonly earlierNote?: string | undefined;
     readonly composedMarkup?: string | undefined;
     readonly dress?: ((markup: string) => string) | undefined;
   },
@@ -913,7 +920,7 @@ export const preparePage = (
       const raw =
         options?.composedMarkup !== undefined && version === fixture.source
           ? options.composedMarkup
-          : yield* authoredMarkup(version, { assets: options?.assets });
+          : yield* authoredMarkup(version);
       markups.set(version, options?.dress ? options.dress(raw) : raw);
     }
     writeFileSync(
@@ -935,7 +942,6 @@ export const preparePage = (
       );
     }
     const currentNote = options?.currentNote ?? "Draft as authored";
-    const earlierNote = options?.earlierNote ?? "Earlier draft";
     const pending = fixture.seed !== null ? readEventLines(fixture.seed) : [];
     for (let order = 0; order < fixture.versions.length; order += 1) {
       const version = fixture.versions[order]!;
@@ -946,7 +952,7 @@ export const preparePage = (
         "stamp",
         pageDir,
         "--text",
-        last ? currentNote : earlierNote,
+        last ? currentNote : "Earlier draft",
       ]);
       if (fixture.seed !== null && (pending.length > 0 || last)) {
         const admitted = yield* admitSeedEvents(pageDir, pending, {

@@ -25,7 +25,7 @@ from leaf_dev.example_data import named_source
 from leaf_dev.in_page import frame_edges
 from leaf_dev.page_io import authored_classes
 from leaf_dev.rings import rings_drawn
-from leaf_dev.states import STATES, State
+from leaf_dev.states import STATES
 from leaf_dev.visits import Visit, said, visits
 
 
@@ -108,7 +108,7 @@ def _declaration_reader(page: Page) -> Callable[[str], list[str]]:
 
 def resolve_states(
     names: list[str], viewport: str | None, touch: bool | None
-) -> tuple[list[State], dict[str, Path], list[dict[str, Any]]]:
+) -> tuple[dict[str, Path], list[dict[str, Any]]]:
     by_name = {s.name: s for s in STATES}
     vp = parse_window(viewport) if viewport else None
     for name in names:
@@ -128,7 +128,7 @@ def resolve_states(
         }
         for s in selected
     ]
-    return selected, sources, resolved
+    return sources, resolved
 
 
 def main() -> None:
@@ -138,9 +138,7 @@ def main() -> None:
     by_name = {s.name: s for s in STATES}
 
     try:
-        _, sources, resolved = resolve_states(
-            cfg["names"], cfg["viewport"], cfg["touch"]
-        )
+        sources, resolved = resolve_states(cfg["names"], cfg["viewport"], cfg["touch"])
         arms = choose_arms(cfg["base"], Path(cfg["scratch"]))
     except (click.ClickException, ValueError) as error:
         msg = (

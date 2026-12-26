@@ -53,6 +53,7 @@ import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { Leases } from "../../../../server/platform/leases.ts";
 import {
+  errorMessage,
   findingToJson,
   type StructuredFinding,
 } from "../../../../server/platform/refusals.ts";
@@ -77,13 +78,7 @@ import { WakeNotifier } from "../../../../server/serving/services.ts";
 import { LAYER_FILE, layerRoots } from "../../../../server/source/layer.ts";
 import { PACKAGES_DIR } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
-import {
-  asUserError,
-  evidenceDirectory,
-  tryUser,
-  userError,
-  userErrorMessage,
-} from "../../lib/cli.ts";
+import { asUserError, evidenceDirectory, tryUser, userError } from "../../lib/cli.ts";
 import {
   copyMedia,
   type DataOperation,
@@ -225,7 +220,7 @@ const sameClaim = (
 
 const printRefused = (reason: unknown): false => {
   process.stderr.write(
-    `Preview update refused: ${userErrorMessage(reason)}. Feedback is preserved; edit the inputs to retry.\n`,
+    `Preview update refused: ${errorMessage(reason)}. Feedback is preserved; edit the inputs to retry.\n`,
   );
   return false;
 };
@@ -382,7 +377,7 @@ export class PreviewService {
           Effect.sync(() => {
             self.refused = true;
             process.stderr.write(
-              `The preview's server is down: ${userErrorMessage(error)}. It is tried again after the next edit; restart this preview to try sooner.\n`,
+              `The preview's server is down: ${errorMessage(error)}. It is tried again after the next edit; restart this preview to try sooner.\n`,
             );
           }),
         ),
@@ -517,7 +512,7 @@ export const refreshPreview = (
       runLeaf(launcher, runtime, args, inputText);
     yield* compileTypescript(runtime);
     yield* refreshComposition(source);
-    const fixture = yield* readFixture(source, { runtime, base: runtime });
+    const fixture = yield* readFixture(source, { runtime, runLeaf: leafRunner });
     const seeds = literalSeeds(fixture);
     const seeded = (state.seeds ??= seeds);
     const incoming = yield* incomingFiles(source);
@@ -705,7 +700,10 @@ export const servePreview = (
                 })
                 .pipe(Effect.mapError(asUserError));
               const staged = path.join(raw, "page");
-              const fixture = yield* readFixture(source, { runtime, base: runtime });
+              const fixture = yield* readFixture(source, {
+                runtime,
+                runLeaf: leafRunner,
+              });
               prepared = yield* preparePage(staged, fixture, leafRunner);
               state.seeds = literalSeeds(fixture);
               yield* markPreview(source, staged, runtime, user, state.authored);
@@ -873,7 +871,7 @@ export const exportPreview = (
         .makeTempDirectoryScoped({ directory: tmpRoot, prefix: "preview-export-" })
         .pipe(Effect.mapError(asUserError));
       const pageDir = path.join(staging, "page");
-      const fixture = yield* readFixture(source, { runtime, base: runtime });
+      const fixture = yield* readFixture(source, { runtime, runLeaf: leafRunner });
       const prepared = yield* preparePage(pageDir, fixture, leafRunner);
       const suffix = slot ? `-${slot}` : "";
       const out = path.join(outDir, `example-${fileStem(source)}${suffix}.html`);

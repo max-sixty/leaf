@@ -33,7 +33,7 @@ export const said = (error: unknown): string => {
 };
 
 export const formatTraceback = (error: unknown): string => {
-  if (error instanceof CliError.UserError && error.cause instanceof Error) {
+  if (error instanceof Error && error.cause instanceof Error) {
     return `${error.cause.stack ?? `${error.cause.name}: ${error.cause.message}`}\n`;
   }
   return error instanceof Error

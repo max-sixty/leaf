@@ -16,11 +16,6 @@ interface PointerState {
   readonly buttons: number;
 }
 
-interface ScrollStillState {
-  readonly at: number;
-  readonly frames: number;
-}
-
 export interface PngEditRequest {
   readonly b64: string;
   readonly color?: readonly [number, number, number];
@@ -37,23 +32,16 @@ const isPointerState = (value: unknown): value is PointerState =>
   typeof Reflect.get(value, "y") === "number" &&
   typeof Reflect.get(value, "buttons") === "number";
 
-const isScrollStillState = (value: unknown): value is ScrollStillState =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof Reflect.get(value, "at") === "number" &&
-  typeof Reflect.get(value, "frames") === "number";
-
-/** Wait until all declared web fonts in the document have finished loading. */
-export async function fontsReady(): Promise<void> {
-  await document.fonts.ready;
-}
+let scrollHeld: { at: number; frames: number } | null = null;
 
 /** Whether document `:hover` has caught up to the element under the resting pointer. */
 export function hoverCaughtUp(): boolean {
   const at = Reflect.get(globalThis, "__lfPointer");
   if (!isPointerState(at) || at.buttons) return true;
   const hovered = [...document.querySelectorAll(":hover")];
-  const ends = hovered.filter((n, i) => !hovered[i + 1] || !n.contains(hovered[i + 1]!));
+  const ends = hovered.filter(
+    (n, i) => !hovered[i + 1] || !n.contains(hovered[i + 1]!),
+  );
   if (ends.some((n) => n instanceof HTMLIFrameElement && n.checkVisibility())) {
     return true;
   }
@@ -67,29 +55,19 @@ export function hoverCaughtUp(): boolean {
 
 /** Reset the consecutive-frame scroll stability tracker before polling `scrollStill`. */
 export function resetScrollStill(): void {
-  Reflect.deleteProperty(globalThis, "__lfScrollStill");
+  scrollHeld = null;
 }
 
-/** Whether `selector` (or the document scroller) has held one offset for `frames` rAFs. */
-export function scrollStill(
-  selector: string | null,
-  axis: "x" | "y",
-  frames: number,
-): boolean {
-  const box = selector ? document.querySelector(selector) : document.scrollingElement;
+/** Whether the document scroller has held one vertical offset for 3 animation frames. */
+export function scrollStill(): boolean {
+  const box = document.scrollingElement;
   if (!box) return false;
-  const at = axis === "x" ? box.scrollLeft : box.scrollTop;
-  const raw = Reflect.get(globalThis, "__lfScrollStill");
-  const held = isScrollStillState(raw) ? raw : null;
-  const next: ScrollStillState =
-    held && held.at === at ? { at, frames: held.frames + 1 } : { at, frames: 0 };
-  Object.assign(globalThis, { __lfScrollStill: next });
-  return next.frames >= frames;
-}
-
-/** Current vertical scroll offset of the window. */
-export function scrollYPosition(): number {
-  return scrollY;
+  const at = box.scrollTop;
+  scrollHeld =
+    scrollHeld && scrollHeld.at === at
+      ? { at, frames: scrollHeld.frames + 1 }
+      : { at, frames: 0 };
+  return scrollHeld.frames >= 3;
 }
 
 /** Wait two animation frames. */

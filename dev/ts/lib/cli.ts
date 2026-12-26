@@ -12,12 +12,6 @@ export const userError = (userMessage: string, cause?: unknown): CliError.UserEr
 export const asUserError = (cause: unknown): CliError.UserError =>
   cause instanceof CliError.UserError ? cause : userError(errorMessage(cause), cause);
 
-/** Human-readable error text for `CliError.UserError` or any other failure value. */
-export const userErrorMessage = (error: unknown): string =>
-  error instanceof CliError.UserError
-    ? (error.userMessage ?? error.message)
-    : errorMessage(error);
-
 export const tryUser = <A>(fn: () => A): Effect.Effect<A, CliError.UserError> =>
   Effect.try({ try: fn, catch: asUserError });
 

@@ -29,9 +29,6 @@ export interface ViewportWindow {
 export const WINDOWS = {
   macbook: { size: [1440, 900] },
   desktop: { size: [1280, 800] },
-  large: { size: [1600, 1000] },
-  short: { size: [900, 600] },
-  middle: { size: [900, 700] },
   phone: { size: [390, 844], touch: true },
 } as const satisfies Record<string, ViewportWindow>;
 
@@ -76,24 +73,26 @@ const scopedBrowser = (launch: () => Promise<Playwright.Browser>) =>
   );
 
 /** Fontconfig environment for Linux DejaVu consistency; empty off Linux. */
-export const linuxFontEnv: Effect.Effect<Record<string, string>, CliError.UserError> =
-  Effect.gen(function* () {
-    if (process.platform !== "linux") return {};
-    for (const [fam, ital] of [
-      ["DejaVuSans", "Oblique"],
-      ["DejaVuSerif", "Italic"],
-      ["DejaVuSansMono", "Oblique"],
-    ] as const) {
-      for (const s of ["", "-Bold", `-${ital}`, `-Bold${ital}`]) {
-        if (!fs.existsSync(`/usr/share/fonts/truetype/dejavu/${fam}${s}.ttf`)) {
-          return yield* userError(
-            "Install fonts-dejavu before running Linux browser tests (core alone omits UI and serif italic faces)",
-          );
-        }
+export const linuxFontEnv: Effect.Effect<
+  Record<string, string>,
+  CliError.UserError
+> = Effect.gen(function* () {
+  if (process.platform !== "linux") return {};
+  for (const [fam, ital] of [
+    ["DejaVuSans", "Oblique"],
+    ["DejaVuSerif", "Italic"],
+    ["DejaVuSansMono", "Oblique"],
+  ] as const) {
+    for (const s of ["", "-Bold", `-${ital}`, `-Bold${ital}`]) {
+      if (!fs.existsSync(`/usr/share/fonts/truetype/dejavu/${fam}${s}.ttf`)) {
+        return yield* userError(
+          "Install fonts-dejavu before running Linux browser tests (core alone omits UI and serif italic faces)",
+        );
       }
     }
-    return { FONTCONFIG_FILE: path.join(REPO_ROOT, "tests", "fonts.conf") };
-  });
+  }
+  return { FONTCONFIG_FILE: path.join(REPO_ROOT, "tests", "fonts.conf") };
+});
 
 /** Launch Playwright's pinned Chromium headless shell inside `Scope`. */
 export const launchHeadlessShell = (
@@ -104,9 +103,7 @@ export const launchHeadlessShell = (
       scopedBrowser(() =>
         pw.chromium.launch({
           ...NO_SIGNALS,
-          ...(env !== undefined && Object.keys(env).length > 0
-            ? { env: { ...Bun.env, ...env } }
-            : {}),
+          ...(env !== undefined ? { env: { ...Bun.env, ...env } } : {}),
         }),
       ),
     ),
@@ -158,7 +155,7 @@ export const launchEngine = (
   });
 
 /** Answer `/__lf_in_page/` imports on `page` from this checkout (idempotent per page). */
-export const routeInPage = (
+const routeInPage = (
   page: Playwright.Page,
 ): Effect.Effect<void, CliError.UserError> => {
   if (routedPages.has(page)) return Effect.void;
@@ -169,11 +166,7 @@ export const routeInPage = (
       if (!MODULE_RE.test(rel) || !fs.existsSync(file)) {
         await route.fulfill({ status: 404, body: `no in-page module ${rel}` });
       } else {
-        await route.fulfill({
-          path: file,
-          contentType: "text/javascript",
-          headers: { "access-control-allow-origin": "*" },
-        });
+        await route.fulfill({ path: file, contentType: "text/javascript" });
       }
     });
     routedPages.add(page);
@@ -187,8 +180,6 @@ export const openTab = Effect.fn("browser.openTab")(function* (
   opts?: {
     readonly motion?: "reduce" | "no-preference";
     readonly scale?: number;
-    readonly scheme?: "light" | "dark";
-    readonly person?: boolean;
   },
 ) {
   const [width, height] = window.size;
@@ -196,21 +187,38 @@ export const openTab = Effect.fn("browser.openTab")(function* (
   const ctx = yield* scopedRenderContext(browser, {
     viewport: { width, height },
     deviceScaleFactor: opts?.scale ?? 1,
-    colorScheme: opts?.scheme ?? "light",
+    colorScheme: "light",
     reducedMotion: opts?.motion ?? "reduce",
     hasTouch: touch,
     isMobile: touch,
   }).pipe(Effect.mapError(asUserError));
   yield* tryAsync(async () => {
     await ctx.addInitScript(POINTER_INIT);
-    if (opts?.person ?? true) {
-      await ctx.addInitScript({ path: PERSON_SCRIPT });
-    }
+    await ctx.addInitScript({ path: PERSON_SCRIPT });
   });
-  const page = yield* scopedRenderPage(ctx).pipe(Effect.mapError(asUserError));
-  yield* routeInPage(page);
-  return page;
+  return yield* scopedRenderPage(ctx).pipe(Effect.mapError(asUserError));
 });
+
+const inPageCall = async (...inputs: Array<unknown>): Promise<unknown> => {
+  const { mod, name, params } = inputs.pop() as {
+    readonly mod: string;
+    readonly name: string;
+    readonly params?: ReadonlyArray<unknown>;
+  };
+  const baseURI = (
+    globalThis as unknown as { readonly document: { readonly baseURI: string } }
+  ).document.baseURI;
+  const base = /^https?:/.test(baseURI) ? baseURI : "http://in-page.invalid";
+  const loaded = (await import(new URL(`/__lf_in_page/${mod}`, base).href)) as Record<
+    string,
+    (...fnArgs: ReadonlyArray<unknown>) => unknown
+  >;
+  const fn = loaded[name];
+  if (typeof fn !== "function") {
+    throw new Error(`in-page module ${mod} exports no function ${name}`);
+  }
+  return params === undefined ? fn : fn(...inputs, ...params);
+};
 
 const isLocator = (
   target: Playwright.Page | Playwright.Locator,
@@ -224,49 +232,13 @@ export const callInPage = <A>(
   ...args: ReadonlyArray<unknown>
 ): Effect.Effect<A, CliError.UserError> =>
   Effect.gen(function* () {
-    const page = isLocator(target) ? target.page() : target;
-    yield* routeInPage(page);
-    return yield* tryAsync(async () => {
-      const payload = { mod: modulePath, name: exportName, params: args };
-      const result = isLocator(target)
-        ? await target.evaluate(async (el, { mod, name, params }) => {
-            const baseURI = (
-              globalThis as unknown as {
-                readonly document: { readonly baseURI: string };
-              }
-            ).document.baseURI;
-            const base = /^https?:/.test(baseURI)
-              ? baseURI
-              : "http://in-page.invalid";
-            const loaded = (await import(
-              new URL(`/__lf_in_page/${mod}`, base).href
-            )) as Record<string, (...fnArgs: ReadonlyArray<unknown>) => unknown>;
-            const fn = loaded[name];
-            if (typeof fn !== "function") {
-              throw new Error(`in-page module ${mod} exports no function ${name}`);
-            }
-            return fn(el, ...params);
-          }, payload)
-        : await target.evaluate(async ({ mod, name, params }) => {
-            const baseURI = (
-              globalThis as unknown as {
-                readonly document: { readonly baseURI: string };
-              }
-            ).document.baseURI;
-            const base = /^https?:/.test(baseURI)
-              ? baseURI
-              : "http://in-page.invalid";
-            const loaded = (await import(
-              new URL(`/__lf_in_page/${mod}`, base).href
-            )) as Record<string, (...fnArgs: ReadonlyArray<unknown>) => unknown>;
-            const fn = loaded[name];
-            if (typeof fn !== "function") {
-              throw new Error(`in-page module ${mod} exports no function ${name}`);
-            }
-            return fn(...params);
-          }, payload);
-      return result as A;
-    });
+    yield* routeInPage(isLocator(target) ? target.page() : target);
+    const payload = { mod: modulePath, name: exportName, params: args };
+    return (yield* tryAsync(() =>
+      isLocator(target)
+        ? target.evaluate(inPageCall, payload)
+        : target.evaluate(inPageCall, payload),
+    )) as A;
   });
 
 /** Wait until a synchronous exported function from a compiled `in_page/*.js` module returns truthy. */
@@ -279,31 +251,20 @@ export const waitForInPage = (
   Effect.gen(function* () {
     yield* routeInPage(page);
     yield* tryAsync(async () => {
-      const reader = await page.evaluateHandle(
-        async ({ mod, name }) => {
-          const baseURI = (
-            globalThis as unknown as {
-              readonly document: { readonly baseURI: string };
-            }
-          ).document.baseURI;
-          const base = /^https?:/.test(baseURI) ? baseURI : "http://in-page.invalid";
-          const loaded = (await import(
-            new URL(`/__lf_in_page/${mod}`, base).href
-          )) as Record<string, (...fnArgs: ReadonlyArray<unknown>) => unknown>;
-          const fn = loaded[name];
-          if (typeof fn !== "function") {
-            throw new Error(`in-page module ${mod} exports no function ${name}`);
-          }
-          return fn;
-        },
-        { mod: modulePath, name: exportName },
-      );
+      const reader = await page.evaluateHandle(inPageCall, {
+        mod: modulePath,
+        name: exportName,
+      });
       try {
         const handle = await page.waitForFunction(
           ({ read, params }) => {
-            const value = read(...params);
+            const value = (read as (...fnArgs: ReadonlyArray<unknown>) => unknown)(
+              ...params,
+            );
             if (value instanceof Promise) {
-              throw new Error(`${read.name} is async; wait on a synchronous reading`);
+              throw new Error(
+                `${(read as { readonly name: string }).name} is async; wait on a synchronous reading`,
+              );
             }
             return value;
           },
@@ -319,15 +280,11 @@ export const waitForInPage = (
 /** Wait until the page is ready, fonts have loaded, `pageSettled` holds, and hover has caught up. */
 export const settle = (
   page: Playwright.Page,
-): Effect.Effect<
-  void,
-  CliError.UserError,
-  FileSystem.FileSystem | Path.Path
-> =>
+): Effect.Effect<void, CliError.UserError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     yield* oneFrame(page).pipe(Effect.mapError(asUserError));
     yield* waitUntilReady(page).pipe(Effect.mapError(asUserError));
-    yield* callInPage<void>(page, BROWSER_PROBES, "fontsReady");
+    yield* tryAsync(() => page.evaluate("document.fonts.ready.then(() => {})"));
     yield* waitForProbe(page, "pageSettled").pipe(Effect.mapError(asUserError));
     yield* oneFrame(page).pipe(Effect.mapError(asUserError));
     yield* waitUntilReady(page).pipe(Effect.mapError(asUserError));
@@ -341,22 +298,15 @@ export const settle = (
 export const loadPage = (
   page: Playwright.Page,
   url: string,
-): Effect.Effect<
-  void,
-  CliError.UserError,
-  FileSystem.FileSystem | Path.Path
-> => tryAsync(() => page.goto(url)).pipe(Effect.andThen(settle(page)));
+): Effect.Effect<void, CliError.UserError, FileSystem.FileSystem | Path.Path> =>
+  tryAsync(() => page.goto(url)).pipe(Effect.andThen(settle(page)));
 
-/** Wait until `scroller` (default: document) holds one offset for 3 animation frames. */
+/** Wait until the document scroller holds one vertical offset for 3 animation frames. */
 export const scrollSettled = (
   page: Playwright.Page,
-  scroller?: string,
-  axis: "x" | "y" = "y",
 ): Effect.Effect<void, CliError.UserError> =>
   callInPage<void>(page, BROWSER_PROBES, "resetScrollStill").pipe(
-    Effect.andThen(
-      waitForInPage(page, BROWSER_PROBES, "scrollStill", scroller ?? null, axis, 3),
-    ),
+    Effect.andThen(waitForInPage(page, BROWSER_PROBES, "scrollStill")),
   );
 
 /** Capture a viewport PNG screenshot holding caret blink still. */

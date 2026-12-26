@@ -1,7 +1,7 @@
 /**
  * Non-blocking subprocess helpers built on Effect's `ChildProcessSpawner`.
  */
-import { type Duration, Effect, Option, Stream } from "effect";
+import { Effect, Option, Stream } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { SignalExit } from "../../../server/platform/run-main.ts";
@@ -18,7 +18,6 @@ export interface ProcessOptions {
   readonly extendEnv?: boolean;
   readonly stdin?: string | Uint8Array;
   readonly inheritStderr?: boolean;
-  readonly forceKillAfter?: Duration.Input;
 }
 
 export interface ProcessResult {
@@ -41,33 +40,11 @@ const stdinOption = (stdin: string | Uint8Array | undefined) => {
   return bytes.byteLength === 0 ? Stream.empty : Stream.make(bytes);
 };
 
-const childOptions = (options?: ProcessOptions, manageStdinPiped = false) => {
-  const piped = options?.stdin !== undefined;
-  const stdinEnv = manageStdinPiped
-    ? { [STDIN_PIPED_ENV]: piped ? "1" : undefined }
-    : undefined;
-  const env =
-    options?.env !== undefined
-      ? stdinEnv !== undefined
-        ? { ...options.env, ...stdinEnv }
-        : options.env
-      : stdinEnv;
-  const extendEnv =
-    options?.env !== undefined
-      ? (options.extendEnv ?? false)
-      : stdinEnv !== undefined
-        ? true
-        : undefined;
-  return {
-    cwd: options?.cwd ?? REPO_ROOT,
-    ...(env !== undefined
-      ? { env, ...(extendEnv !== undefined ? { extendEnv } : {}) }
-      : {}),
-    ...(options?.forceKillAfter !== undefined
-      ? { forceKillAfter: options.forceKillAfter }
-      : {}),
-  };
-};
+const childOptions = (options?: ProcessOptions) => ({
+  cwd: options?.cwd ?? REPO_ROOT,
+  env: options?.env ?? {},
+  extendEnv: options?.env === undefined || options.extendEnv === true,
+});
 
 const exitCodeOf = (status: ChildProcessSpawner.ExitStatus): number =>
   status._tag === "Exited" ? Number(status.code) : -1;
@@ -80,9 +57,14 @@ const runRawBytes = (
   Effect.scoped(
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const base = childOptions(options);
       const handle = yield* spawner.spawn(
         ChildProcess.make(command, args, {
-          ...childOptions(options, true),
+          ...base,
+          env: {
+            ...base.env,
+            [STDIN_PIPED_ENV]: options?.stdin !== undefined ? "1" : undefined,
+          },
           stdin: stdinOption(options?.stdin),
           stdout: "pipe",
           stderr: options?.inheritStderr ? "inherit" : "pipe",

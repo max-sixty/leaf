@@ -100,11 +100,11 @@ const createHarness = () => {
           h.cropped.push(path.basename(folder));
           return h.cropFn(name, folder, regions, framing);
         },
-        visitState: ({ state, folder, window }) =>
+        visitState: ({ state, folder }) =>
           Effect.gen(function* () {
             const outArms: Record<string, StillsWorkerVisit> = {};
             for (const arm of ["base", "head"] as const) {
-              h.windows.push(window);
+              h.windows.push(state.window);
               const exit = yield* Effect.exit(h.driveFn(state, arm));
               if (Exit.isFailure(exit)) {
                 if (Cause.hasInterruptsOnly(exit.cause))
@@ -286,11 +286,11 @@ import json
 from leaf_dev.stills_worker import resolve_states
 names = ["security-boundary", "playground-short-window", "margin-gallery"]
 cases = {
-    "default": resolve_states(names, None, None)[2],
-    "dims": resolve_states(names, "390x844", None)[2],
-    "phone": resolve_states(names, "phone", None)[2],
-    "touch": resolve_states(names, None, True)[2],
-    "no_touch": resolve_states(names, None, False)[2],
+    "default": resolve_states(names, None, None)[1],
+    "dims": resolve_states(names, "390x844", None)[1],
+    "phone": resolve_states(names, "phone", None)[1],
+    "touch": resolve_states(names, None, True)[1],
+    "no_touch": resolve_states(names, None, False)[1],
 }
 print(json.dumps({k: {s["name"]: s["window"] for s in v} for k, v in cases.items()}))
 `;

@@ -17,7 +17,7 @@ import {
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
 import { launchHeadlessShell } from "../lib/browser.ts";
-import { asUserError, runDirectory } from "../lib/cli.ts";
+import { runDirectory } from "../lib/cli.ts";
 import {
   armCommit,
   authoredFlag,
@@ -35,7 +35,6 @@ import {
   type StillsWorkerVisit,
   touchFlag,
   viewportFlag,
-  type Window,
 } from "../lib/py-states.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
@@ -246,37 +245,32 @@ const scopedDifferences = (out: string) =>
     });
     return {
       compare: (name: string) =>
-        Effect.tryPromise({
-          try: () =>
-            compareHandle.evaluate(
-              new Function("return " + COMPARE_PAIR_JS)() as (
-                fn: unknown,
-                s: string,
-              ) => Promise<CompareResult>,
-              name,
-            ),
-          catch: asUserError,
-        }),
+        tryPlaywright(() =>
+          compareHandle.evaluate(
+            new Function("return " + COMPARE_PAIR_JS)() as (
+              fn: unknown,
+              s: string,
+            ) => Promise<CompareResult>,
+            name,
+          ),
+        ),
       crop: (
         name: string,
         folder: string,
         regions: ReadonlyArray<RegionRect>,
         framing: ReadonlyArray<RegionRect> | null,
       ) =>
-        Effect.tryPromise({
-          try: async () => {
-            const pngs = (await page.evaluate(
-              `(${CROP_PAIR_JS})(${JSON.stringify({ stateName: name, regs: regions, frms: framing ?? regions, margin: CROP_MARGIN })})`,
-            )) as { base: string; head: string; diff: string };
-            for (const [f, b64] of [
-              ["base-crop.png", pngs.base],
-              ["head-crop.png", pngs.head],
-              ["diff.png", pngs.diff],
-            ] as const) {
-              writeFileSync(path.join(folder, f), Buffer.from(b64, "base64"));
-            }
-          },
-          catch: asUserError,
+        tryPlaywright(async () => {
+          const pngs = (await page.evaluate(
+            `(${CROP_PAIR_JS})(${JSON.stringify({ stateName: name, regs: regions, frms: framing ?? regions, margin: CROP_MARGIN })})`,
+          )) as { base: string; head: string; diff: string };
+          for (const [f, b64] of [
+            ["base-crop.png", pngs.base],
+            ["head-crop.png", pngs.head],
+            ["diff.png", pngs.diff],
+          ] as const) {
+            writeFileSync(path.join(folder, f), Buffer.from(b64, "base64"));
+          }
         }),
     };
   });
@@ -288,7 +282,6 @@ export interface StillsDeps<R = never> {
   readonly visitState: (req: {
     readonly state: StateInfo;
     readonly folder: string;
-    readonly window: Window;
   }) => Effect.Effect<
     {
       readonly arms: Record<string, StillsWorkerVisit>;
@@ -339,11 +332,7 @@ export const runStills = <R>(
       mkdirSync(folder, { recursive: true });
       yield* Effect.scoped(
         Effect.gen(function* () {
-          const visited = yield* deps.visitState({
-            state,
-            folder,
-            window: state.window,
-          });
+          const visited = yield* deps.visitState({ state, folder });
           for (const [arm, entry] of Object.entries(visited.arms)) {
             if (entry.error)
               recordFailure(
@@ -475,7 +464,7 @@ export default Command.make(
             arms: worker.arms,
             ...diffs,
             writeLine: (line) => Console.log(line),
-            visitState: ({ state, folder, window }) =>
+            visitState: ({ state, folder }) =>
               Effect.gen(function* () {
                 yield* Effect.addFinalizer((exit) =>
                   Exit.isSuccess(exit)
@@ -486,7 +475,7 @@ export default Command.make(
                   state: state.name,
                   folder,
                   scratch: path.join(scratch, state.name),
-                  window,
+                  window: state.window,
                 });
                 return { arms: visited, declarations: worker.declarations };
               }),

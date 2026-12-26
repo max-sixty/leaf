@@ -13,7 +13,6 @@ import type * as Playwright from "playwright-core";
 import { tryPlaywright, waitUntilReady } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
 import {
-  BROWSER_PROBES,
   callInPage,
   type Engine,
   launchEngine,
@@ -715,7 +714,7 @@ export const cardsPage = (sections: string, arms: Arms, engine: Engine): string 
 const CARD_MOD = "dev/leaf_dev/in_page/card_placement.js";
 
 const readScrollY = (page: Playwright.Page) =>
-  callInPage<number>(page, BROWSER_PROBES, "scrollYPosition");
+  tryPlaywright(() => page.evaluate<number>("scrollY"));
 
 const waitOpenThread = (page: Playwright.Page) =>
   waitForInPage(page, CARD_MOD, "openThread");

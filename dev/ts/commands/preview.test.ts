@@ -256,7 +256,11 @@ describe("preview fixtures, media, data, and export", () => {
     const pageDir = path.join(tmp, "page");
     await runLive(
       Effect.gen(function* () {
-        const fixture = yield* readFixture(source, { runtime: REPO_ROOT, assets });
+        const fixture = yield* readFixture(source, {
+          runtime: REPO_ROOT,
+          assets,
+          runLeaf: leafRunner,
+        });
         yield* preparePage(pageDir, fixture, leafRunner, { assets });
       }),
     );
@@ -308,12 +312,16 @@ describe("preview fixtures, media, data, and export", () => {
     );
 
     const pageDir = path.join(tmp, "page");
-    const fixture1 = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture1 = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(preparePage(pageDir, fixture1, leafRunner));
 
     await runLive(leafRunner(["data", "set", pageDir, "flag"], JSON.stringify(99)));
     write(capturedFile, "second capture\n");
-    const fixture2 = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture2 = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(refreshData(fixture2, pageDir, leafRunner, { literals: false }));
 
     const storedAfterCapture = await runLive(
@@ -333,7 +341,9 @@ describe("preview fixtures, media, data, and export", () => {
       }),
     );
     await runLive(leafRunner(["data", "set", pageDir, "flag"], JSON.stringify(1)));
-    const fixture3 = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture3 = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(refreshData(fixture3, pageDir, leafRunner, { literals: true }));
 
     const storedAfterBool = await runLive(
@@ -357,7 +367,9 @@ describe("preview fixtures, media, data, and export", () => {
       `${JSON.stringify({ kind: "comment", author: "user", id: "c1", revision: 1, text: "Friday?", anchor: { element: "p1" } })}\n`,
     );
     const pageDir = path.join(tmp, "page");
-    const fixture = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(preparePage(pageDir, fixture, leafRunner));
 
     const [comment, ack] = (await runLive(readEvents(pageDir))).slice(-2);
@@ -415,7 +427,10 @@ describe("PreviewService and --user lifecycle", () => {
     const pageDir = path.join(tmp, "page");
     await runLive(
       Effect.gen(function* () {
-        const fixture = yield* readFixture(source, { runtime: REPO_ROOT });
+        const fixture = yield* readFixture(source, {
+          runtime: REPO_ROOT,
+          runLeaf: leafRunner,
+        });
         yield* preparePage(pageDir, fixture, leafRunner);
       }),
       env,
@@ -589,7 +604,9 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     write(path.join(tmp, "layer.json"), "[]\n");
     const pageDir = path.join(tmp, "page");
 
-    const fixture = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(preparePage(pageDir, fixture, leafRunner));
     await runLive(
       withPageTransaction(pageDir, {}, (tx) =>

@@ -69,7 +69,6 @@ SITE_ORIGIN = "https://leaf.page"
 HOSTED_PACKAGE = "worker/hosted-agent"
 WEBSITE_AGENT = "Agent"
 AGENT_START_PATH = "/_leaf/agent/start"
-CROWDED = "The demo is busy, so your answer will take longer."
 HOSTED_TURN_RECORDS = {
     "terminal": "turn_stream_completed",
     "following": "turn_following_ended",

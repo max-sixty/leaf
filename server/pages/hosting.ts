@@ -83,7 +83,7 @@ import {
   pluginRoot,
 } from "../storage/files";
 import type { LockedRecordError, RecordCorruptError } from "../storage/records";
-import { StateHome } from "../storage/state-home";
+import { StateHome, stateHomeRoot } from "../storage/state-home";
 
 const SpawnAnswerSchema = Schema.Struct({
   url: Schema.NonEmptyString,
@@ -812,7 +812,7 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   const answer = yield* startDetached({
     command: spec.command,
     args: spec.args,
-    cwd: canonicalDir,
+    cwd: yield* stateHomeRoot(),
     env: SCRUBBED_IDENTITY_OVERLAY,
     what: `the server for ${canonicalDir}`,
     lock: servingLock,

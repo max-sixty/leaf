@@ -1583,7 +1583,7 @@ describe("worker/server/agent", () => {
                   yield* sessions.promptTurn("s-overtake", "same-turn");
                   winnerLifecycle = yield* sessions.readLifecycle("s-overtake");
                   return { turn: { id: "same-turn" } };
-                }),
+                }).pipe(Effect.orDie),
               "s-overtake",
               payload,
             ).pipe(Effect.flip);

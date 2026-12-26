@@ -167,7 +167,7 @@ const withServer = <A, E, R, SE, SR>(
 const withLiveServer = <A, E, R>(
   pageDir: string,
   use: (ctx: ServerContext) => Effect.Effect<A, E, R>,
-) => withServer(startPageServer({ mode: "live", pageDir }), use);
+) => withServer(startPageServer({ pageDir }), use);
 
 describe("source/file-bindings", () => {
   it("disambiguates colliding basenames and shared target paths in labels()", () => {
@@ -901,7 +901,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           { url: "/", process: false },
         );
         yield* withServer(
-          startPageServer({ mode: "preview", snapshot: snapshot.sourceInput }),
+          startPageServer({ snapshot: snapshot.sourceInput }),
           ({ ask }) =>
             Effect.gen(function* () {
               assert.strictEqual((yield* ask("/files.json")).status, 404);

@@ -528,6 +528,9 @@ _(No open maintainer decisions.)_
   gets an independent cross-harness review and `/make-parsimonious` cut list (Opus or
   Astra), applies every zero-user-loss cut, and verifies its fixes with `--resume`
   before opening the PR.
+- **Pre-push and pre-merge check gate:** Before pushing or merging a port, join with
+  latest `main` and run `pnpm run check:server`, `pnpm run check:e2e`,
+  `pnpm run check:dev`, and `wt lint`, confirming a clean working tree.
 - **Stop and ask the maintainer when** a change would remove a shipped feature, change
   user-visible behavior or process isolation, add a native binary dependency or
   workaround for Effect/Bun, weaken or drop behavioral test coverage without an

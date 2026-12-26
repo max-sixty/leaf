@@ -334,7 +334,7 @@ describe("records/projection — board position folds across revisions, undo, ch
           const spy = vi
             .spyOn(pageServer, "startPageServer")
             .mockImplementation((options) =>
-              options.mode === "preview" && options.snapshot !== undefined
+              options.snapshot !== undefined
                 ? (Effect.fail(new ServedSnapshot(options.snapshot)) as never)
                 : pageServer.startPageServer(options),
             );

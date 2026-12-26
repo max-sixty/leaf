@@ -1611,7 +1611,7 @@ describe("what an undo or a later message leaves standing", () => {
       pick("a2", 4),
       undo("a2", 5),
     ];
-    const thread = buildThreads(events, new Map()).get("c1")!;
+    const thread = buildThreads(events, { within: new Map() }).get("c1")!;
     expect(thread.resolved).toBeNull();
     expect(thread.closings.map(({ id }) => id)).toEqual(["a1"]);
   });
@@ -1623,7 +1623,7 @@ describe("what an undo or a later message leaves standing", () => {
     const [question] = threadQuestionReadings(
       events,
       EMPTY_COMPOSED_REGISTRY,
-      buildThreads(events, new Map(), structure),
+      buildThreads(events, { within: new Map() }, structure),
       threadMarkupReading(events, EMPTY_COMPOSED_REGISTRY, structure),
     );
     expect(question!.answer?.event?.id).toBe("r1");

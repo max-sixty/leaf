@@ -126,7 +126,9 @@ export const titleText = (
 ): string => {
   if (!passage && !message) return "";
   const parts = Object.entries({ page, passage, message }).flatMap(([tag, text]) =>
-    text ? [`<${tag}>\n${text.slice(0, TITLE_EXCERPT_LIMIT)}\n</${tag}>`] : [],
+    text
+      ? [`<${tag}>\n${[...text].slice(0, TITLE_EXCERPT_LIMIT).join("")}\n</${tag}>`]
+      : [],
   );
   return [...parts, TITLE_ASK].join("\n\n");
 };

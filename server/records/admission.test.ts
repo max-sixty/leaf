@@ -400,6 +400,25 @@ describe("Event admission refusal classes & enrichment", () => {
     if (Result.isSuccess(commentOnCtor)) {
       expect(commentOnCtor.success.facts?.element?.name).toBe("Ctor");
     }
+
+    // An element's words are cut to 400 characters past its name, an emoji counting once.
+    const long = parseSourceDocument(
+      `<main><section id="s"><h2>${"🍃".repeat(9)}</h2><p>${"😀 ".repeat(205)}</p></section></main>`,
+    );
+    const onLong = admit(
+      createMemoryPageView({ document: long, registry: TEST_REGISTRY }),
+      [],
+      {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "About a long section",
+        anchor: { element: "s" },
+      },
+    );
+    expect(Result.getOrThrow(onLong).facts?.element?.says).toBe(
+      `${"🍃".repeat(9)}${" 😀".repeat(199)}…`,
+    );
   });
 
   test("widget action/report gates: sender, verb, detail, exhibit, answered, members, positions, slots", () => {

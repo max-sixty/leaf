@@ -363,13 +363,16 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           const thread = yield* Thread;
           yield* thread.cmdComment(
             pageDir,
-            'Which store?\n\n<lf-options id="store"><lf-option id="store-a" label="A">A</lf-option></lf-options>',
+            `Which store? ${"🏬".repeat(300)}\n\n<lf-options id="store"><lf-option id="store-a" label="A">A</lf-option></lf-options>`,
             { question: true, title: "Store" },
           );
           const asked = yield* pageFacts(
             yield* presence.readWork(pageDir, yield* readEvents(pageDir)),
           );
-          assert.include(yield* forkPrompt([asked]), "Which store?");
+          assert.include(
+            yield* forkPrompt([asked]),
+            `Which store? ${"🏬".repeat(287)}\n`,
+          );
 
           const widgetQuestionEvents: ReadonlyArray<EventRecord> = [
             {

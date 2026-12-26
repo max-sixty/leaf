@@ -199,7 +199,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     const promptText = q.prompt.text;
     const raw =
       q.source.kind === "message" ? msgText || promptText : promptText || msgText;
-    return collapse(raw ?? "").slice(0, 300);
+    return [...collapse(raw ?? "")].slice(0, 300).join("");
   };
 
   const describeQuestion = (q: QuestionRecord): string => {

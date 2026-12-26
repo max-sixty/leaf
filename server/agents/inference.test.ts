@@ -171,6 +171,7 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         "</message>\n\nWrite the title of this thread.",
     );
     assert.strictEqual(titleText(null, null, "September sales"), "");
+    assert.include(titleText(null, `x${"🍃".repeat(2000)}`), `x${"🍃".repeat(1999)}\n`);
   });
 
   it.live(

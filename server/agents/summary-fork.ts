@@ -25,7 +25,7 @@
  * neither is asked, as where the report that would run `lineAsk` fails. The thread's
  * next round then carries the suggestion again.
  */
-import { Effect, FileSystem, Path, Predicate } from "effect";
+import { Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { RefusedError, errorMessage } from "../platform/refusals";
 import type { PageLog } from "../records/events";
@@ -35,7 +35,7 @@ import type { PageTransactionHandle } from "../records/transaction";
 import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import { summaryHint } from "./delivery";
-import { WORDS_SCHEMA, guidance, readAnswer, runFacts } from "./instructions";
+import { Words, guidance, readAnswer, runFacts } from "./instructions";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
@@ -45,26 +45,14 @@ const SUMMARY_OPENING = "<leaf-summary-fork>";
 const SUMMARY_RANGE = ["threads.md", "Fold what compresses most"] as const;
 const SUMMARY_GUIDANCE = ["threads.md", "A summary is what the user reads"] as const;
 
-const SUMMARY_ANSWER_SCHEMA = {
-  anyOf: [
-    {
-      type: "object",
-      properties: {
-        from: { type: "string", minLength: 1 },
-        through: { type: "string", minLength: 1 },
-        text: WORDS_SCHEMA,
-      },
-      required: ["from", "through", "text"],
-      additionalProperties: false,
-    },
-    {
-      type: "object",
-      properties: { fold: { const: false } },
-      required: ["fold"],
-      additionalProperties: false,
-    },
-  ],
-} as const;
+const SummaryAnswer = Schema.Union([
+  Schema.Struct({
+    from: Schema.NonEmptyString,
+    through: Schema.NonEmptyString,
+    text: Words,
+  }),
+  Schema.Struct({ fold: Schema.Literal(false) }),
+]);
 
 export interface SummaryBasis {
   readonly kind: "summary";
@@ -252,32 +240,27 @@ export const summaryTakeAnswer = Effect.fn("summaryFork.takeAnswer")(function* (
   const answer = typeof payload["answer"] === "string" ? payload["answer"] : null;
   const failed = typeof payload["failed"] === "string" ? payload["failed"] : null;
 
-  let chosen: Readonly<Record<string, unknown>> = {};
+  let chosen: { readonly from?: string; readonly through?: string } = {};
   let outcome: Readonly<Record<string, unknown>>;
 
   const stepResult = yield* Effect.gen(function* () {
     if (answer === null) {
       return yield* new RefusedError({ reason: failed ?? "no answer" });
     }
-    const parsed = yield* readAnswer(answer, SUMMARY_ANSWER_SCHEMA);
-    chosen = parsed;
+    const parsed = yield* readAnswer(answer, SummaryAnswer);
     if ("fold" in parsed) {
       return { kind: "declined" as const };
     }
-    const fromId = String(parsed["from"]);
-    const throughId = String(parsed["through"]);
-    const text = String(parsed["text"]).trim();
+    const { from, through, text } = parsed;
+    chosen = { from, through };
     const record = yield* threadService.cmdSummarize(
       basis.page,
-      fromId,
-      throughId,
-      text,
+      from,
+      through,
+      text.trim(),
       {
         fence: (txn) =>
-          summaryFence(txn, sessionId, basis, {
-            from: fromId,
-            through: throughId,
-          }).pipe(
+          summaryFence(txn, sessionId, basis, { from, through }).pipe(
             Effect.provideService(Claims, claims),
             Effect.provideService(Presence, presence),
           ),
@@ -317,8 +300,7 @@ export const summaryTakeAnswer = Effect.fn("summaryFork.takeAnswer")(function* (
     session: sessionId,
     thread: basis.thread,
     suggested: { from: basis.from, through: basis.through },
-    ...(typeof chosen["from"] === "string" ? { from: chosen["from"] } : {}),
-    ...(typeof chosen["through"] === "string" ? { through: chosen["through"] } : {}),
+    ...chosen,
     ...outcome,
     ...runFacts(payload),
   });

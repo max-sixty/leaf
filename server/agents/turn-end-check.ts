@@ -98,12 +98,11 @@ import { Claims } from "./claims";
 import type { DeliveryWriteError } from "./delivery";
 import {
   type ForkInstruction,
-  WordsSchema,
+  Words,
   completeInstruction,
   guidance,
   lightFork,
   readAnswer,
-  readAnswerSchema,
   referenceParagraph,
   runFacts,
   spawnFork,
@@ -115,7 +114,7 @@ import {
   passagesLines,
 } from "./page-ops";
 import {
-  REPAIRED_SCHEMA,
+  RepairAnswer,
   type RepairFindingItem,
   type WordChange,
   activatedLine,
@@ -192,8 +191,8 @@ export interface PageFacts {
 
 const CheckAskItemSchema = Schema.Struct({
   page: Schema.NonEmptyString,
-  title: WordsSchema,
-  text: WordsSchema,
+  title: Words,
+  text: Words,
   passage: Schema.String,
   again: Schema.String,
   quote: Schema.String,
@@ -209,12 +208,12 @@ const CheckAskItemSchema = Schema.Struct({
 const CheckFindingItemSchema = Schema.Struct({
   kind: Schema.Literals(["stale", "settled", "unshown", "overtaken"]),
   page: Schema.NonEmptyString,
-  summary: WordsSchema,
+  summary: Words,
   quote: Schema.String,
   edit: Schema.optional(
     Schema.NullOr(
       Schema.Struct({
-        words: WordsSchema,
+        words: Words,
         replacement: Schema.String,
       }),
     ),
@@ -955,7 +954,7 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
     return { wrote: [], changed: [], told: [] };
   }
 
-  const answer: CheckAnswer = yield* readAnswerSchema(text, CheckAnswerSchema).pipe(
+  const answer: CheckAnswer = yield* readAnswer(text, CheckAnswerSchema).pipe(
     Effect.tapError((error) =>
       noteAll({ ...run, refused: error.reason, answer: text }),
     ),
@@ -1214,8 +1213,8 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
     why = stopped;
     left = `\n${stopped} Check what it left undone.`;
   } else {
-    const parsedUndone = yield* readAnswer(answer, REPAIRED_SCHEMA).pipe(
-      Effect.map((obj) => (typeof obj["undone"] === "string" ? obj["undone"] : null)),
+    const parsedUndone = yield* readAnswer(answer, RepairAnswer).pipe(
+      Effect.map(({ undone }) => undone),
       Effect.orElseSucceed(() => answer),
     );
     const account = parsedUndone || "it said nothing was left undone";

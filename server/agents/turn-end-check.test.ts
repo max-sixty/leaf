@@ -5,7 +5,7 @@
  * closed-page omission, emoji offsets, open tasks, and failed transactions.
  */
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Effect, FileSystem, Path } from "effect";
+import { DateTime, Effect, FileSystem, Option, Path, Schema } from "effect";
 import { cmdClose } from "../pages/hosting";
 import { activateSource } from "../records/activation";
 import { type EventRecord, readEvents } from "../records/events";
@@ -16,7 +16,7 @@ import { EVENTS_FILE, pluginRoot } from "../storage/files";
 import { queuedAgentLines } from "./agent-queue";
 import { lineLook } from "./forks";
 import { Hooks } from "./hooks";
-import { WORDS_SCHEMA, guidance, lightFork, readAnswer } from "./instructions";
+import { Words, guidance, lightFork, readAnswer } from "./instructions";
 import { pagePassagesText } from "./page-ops";
 import { activatedLine, diffChanges, fixPage } from "./page-repair";
 import { Presence } from "./presence";
@@ -1320,13 +1320,19 @@ describe("agents/turn-end-check", () => {
         assert.strictEqual(parsed.size, 1);
         assert.deepStrictEqual(parsed.get(1), { title: "First ask", text: "Body one" });
 
-        const decoded = yield* readAnswer('Sure: {"line": "checking logs"}', {
-          type: "object",
-          properties: { line: WORDS_SCHEMA },
-          required: ["line"],
-          additionalProperties: false,
-        });
-        assert.strictEqual(decoded["line"], "checking logs");
+        const LineAnswer = Schema.Struct({ line: Words });
+        const read = (text: string) => Effect.option(readAnswer(text, LineAnswer));
+        assert.deepStrictEqual(
+          yield* read('Sure: {"line": "checking logs"}'),
+          Option.some({ line: "checking logs" }),
+        );
+        for (const refused of [
+          "Sure.",
+          '{"line": }',
+          '{"line": " "}',
+          '{"line":"a","b":1}',
+        ])
+          assert.isTrue(Option.isNone(yield* read(refused)), refused);
         assert.strictEqual(lightFork("f1", "hi", { kind: "line" }).do, "light-fork");
       }),
   );

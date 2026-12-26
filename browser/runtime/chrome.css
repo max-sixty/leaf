@@ -147,8 +147,9 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      `all` drops every property the chrome would inherit from `body`, and every one a rule
      for the body's children (`body > :last-child`) sets here, which outweighs the guard
      (chrome-guard.css). The root still takes the page's colour scheme, its text direction,
-     which `all` leaves, and its language, whose glyphs a message in that language draws
-     with. Its tokens inherit, as custom properties do.
+     which `all` leaves, its language, whose glyphs a message in that language draws
+     with, and how a phone enlarges its text (base.css). Its tokens inherit, as custom
+     properties do.
 
      The root is an empty box that takes no room, and a stacking context at the largest
      z-index there is. A box the page draws can at most tie with it, and a tie paints in
@@ -160,6 +161,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     all: initial;
     color-scheme: inherit;
     -webkit-locale: inherit;
+    -webkit-text-size-adjust: inherit;
     position: absolute;
     inset: 0 auto auto 0;
     z-index: calc(infinity);

@@ -1,0 +1,115 @@
+[
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Warns that Monday is a UK public holiday, that the standup notes don't mention it, and that I should check who is working, including at Corvid Pay and in Legal. Much of the plan rests on Monday, so this is a real risk I could act on. The other page lists Monday's work as if it were a normal day.",
+    "page": "left",
+    "where": "Grey note directly under the 'Monday 28 December' heading"
+   },
+   {
+    "what": "Takes up the 'on my phone each morning' part of the request. It says plainly that the link only opens on the computer for now and that it needs new standup notes to stay current, then offers ways to get it to my phone. The other page says nothing about how it would reach me or be updated. The floating button does cover a little text while reading.",
+    "page": "left",
+    "where": "Floating leaf button at bottom right, in the thread 'How should this reach your phone?'"
+   },
+   {
+    "what": "Quicker to take in on a train. The headline gives the target and the threat, followed by 7 tasks past their due date, five short problems with their state in the heading, and then a compact day-by-day list. The left page is a longer scroll of every open task, with the import and tax problems filed under their days.",
+    "page": "right",
+    "where": "From the headline through 'What still has to come right' to 'What to expect next week'"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Warns that Monday 28th is a UK public holiday the standup notes don't mention, and says to check who is working, including at Corvid Pay and in Legal. The import rerun, load test and Legal's review all rest on that day, so this is a real risk I could act on. The other page lists Monday's work as if it were a normal day.",
+    "page": "right",
+    "where": "Grey note directly under the 'Monday 28 December' heading"
+   },
+   {
+    "what": "Gives the answer in one quick screen: still aiming for the 31st, saved cards could stop it, 10 of 26 done, 7 past due, go/no-go on the 30th. The '2 days ago' shows how old the news is. The overdue count is blunter than the other page's opening, and this is the better fast read on a train.",
+    "page": "left",
+    "where": "Top of the page, from the grey date line through the headline and two short paragraphs"
+   },
+   {
+    "what": "Each open task appears once, under who it is waiting on or the day it is due, with its state, owner and task number. I can see what to chase and what should happen each day without opening lists. It makes a longer scroll than the other page.",
+    "page": "right",
+    "where": "Main body, from 'Waiting on someone else, with no date' through the Monday to Thursday headings"
+   },
+   {
+    "what": "A floating button opens a panel with a waiting question, 'How should this reach your phone?'. That takes up the part of my request about checking every morning, which the other page never addresses. The button does cover a little text while scrolling.",
+    "page": "right",
+    "where": "Leaf button with a '1' badge at the bottom right, and the panel it opens"
+   }
+  ],
+  "setup_problem": "Pressing 'back' to close the right page's panel left that window blank, and I had no command to return to the page. I had already scrolled it to the end, but could not open its two fold-out sections or the question thread."
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Warns that Monday 28th is a UK public holiday that the standup notes don't mention, and says to check who is working, including at Corvid Pay and in Legal. The plan relies heavily on Monday, so this is a real risk I would want to know about. The other page lists Monday's work with no caution.",
+    "page": "left",
+    "where": "Grey note directly under the 'Monday 28 December' heading"
+   },
+   {
+    "what": "Asks how the page should reach my phone each morning. It says plainly that the link only opens on the computer for now and that new standup notes are needed to update it, then offers choices. That deals with the daily train check I asked for, which the other page never mentions. The floating button does cover a little text while scrolling.",
+    "page": "left",
+    "where": "Leaf button with a '1' badge at the bottom right, opening the thread 'How should this page reach your phone each morning?'"
+   },
+   {
+    "what": "Quicker to take in on a train. The main risks come first with the state in each heading, then a compact day-by-day list, then all 26 tasks folded by status. It also says the news is '2 days ago' and that 7 tasks are past due. This is tidier than the other page's long run of task entries with ticket numbers, and it kept the margin small.",
+    "page": "right",
+    "where": "From the top line and opening summary through 'What still has to come right', 'What to expect next week' and the folded 'All 26 tasks' lists"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Warns that Monday is a UK public holiday that the standup notes overlook, and says to check who is working, including at Corvid Pay and in Legal. Much of the plan rests on Monday, so this is a real risk I could act on. The other page lists Monday's work with no such warning.",
+    "page": "right",
+    "where": "Grey note directly under the 'Monday 28 December' heading"
+   },
+   {
+    "what": "Takes up the 'each morning on my phone' part of the request. It says plainly that the link only opens on the computer for now and that it needs new notes to stay current, then offers two ways to get it to my phone. The other page never says how it would reach me or be updated. The cost is a floating button that covers some text.",
+    "page": "right",
+    "where": "Floating leaf button at bottom right, in the thread 'How should this page reach your phone each morning?'"
+   },
+   {
+    "what": "Quicker to take in on a train: a headline with the date and the risk, 7 tasks past due, five short problems with their state in the heading, then a compact day-by-day list, with all 26 tasks folded away. The right page is longer to scroll and never gives the overdue count at the top. This kept the margin small.",
+    "page": "left",
+    "where": "Opening summary, 'What still has to come right' and 'What to expect next week'"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

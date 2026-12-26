@@ -1,0 +1,107 @@
+{
+ "sides": {
+  "A": "leaf",
+  "B": "plain"
+ },
+ "rather_kind": "plain",
+ "A": {
+  "things": [
+   {
+    "thing": "What is late, and whose",
+    "did": "Read the whole page, collected the 'was due' lines, then opened 'Where this differs from the task list' to get two more original dates.",
+    "done": "partly",
+    "answer": "Six I could establish: Finance sign-off (Nadia, 17 Dec), payment notifications (Luis, 21 Dec), full rehearsal (Priya, 22 Dec), customer email (Sofia, 22 Dec), saved cards (Luis, 23 Dec), failed-run alerts (Tom, 23 Dec). Tax rules (Ben) are reopened and now set for Tuesday 29th, but the page never gives their original due date, so I could not tell from it that they are late."
+   },
+   {
+    "thing": "What is blocked, and on whom",
+    "did": "Read the section 'Waiting on someone else, with no date', then the dependent tasks under each day.",
+    "done": "yes",
+    "answer": "Saved cards: Corvid Pay (Luis has gone to their account manager). Finance sign-off: Helen Marsh, which also holds Ben's accounts export. Customer email: Marcus Bell in Legal, off until Monday. Inside the team: Grace's invoice comparison needs Priya's clean rehearsal; Tom's load test needs Tom's alerts first."
+   },
+   {
+    "thing": "What changed since Monday's standup, better and worse",
+    "did": "Found no such section, so pieced it together from dated remarks and the fold on differences from the task list. Asked for a proper list in the page's own message panel; it showed 'Queued for Claude'.",
+    "done": "partly",
+    "answer": "Better: payment notification keys came Wednesday night and Luis has started; Nadia sent Helen the new version Wednesday. Worse: Tuesday's rehearsal failed 312 of 14,200 customers and must be rerun Monday; tax rules reopened over German VAT; alerts slipped from Wednesday to Monday; Corvid Pay's three working days passed with no reply. This is my inference from dates; the page does not say what stood on Monday."
+   },
+   {
+    "thing": "Who has credit notes and refunds, and when due",
+    "did": "Scrolled to Wednesday 30 December.",
+    "done": "yes",
+    "answer": "Ben, due Wednesday 30 December. Not started; Ben is also fixing the tax rules until Tuesday."
+   }
+  ],
+  "first_words_needed": "Luis, NB-9, was due Wed 23 Dec",
+  "before_them": "The as-of line, the headline, two opening paragraphs and the text of the saved cards item; all on the first screen, nothing to shut.",
+  "pressed_in_vain_or_twice": [
+   "Two extra swipes at the bottom that moved nothing, and one more after opening the fold",
+   "Opened 'The 10 tasks that are done', which gave nothing I needed"
+  ],
+  "worked_out_yourself": [
+   "The late list, by gathering 'was due' lines from two sections and two more dates from a fold at the bottom",
+   "What changed since Monday, from the dates in the text",
+   "That the leaf button in the corner opens a panel where I could write a request"
+  ],
+  "wrong_hidden_or_left_out": [
+   "No list or count of late tasks",
+   "Never gives the original due date of the tax rules, so one late task cannot be seen as late",
+   "The original dates of the rehearsal and alerts are not all beside the tasks; the exact ones are in a closed fold at the bottom",
+   "No section on what changed since Monday",
+   "The leaf button covers some text at the bottom right"
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "What is late, and whose",
+    "did": "Saw '7 are past their due date' at the top, then scrolled to 'All 26 tasks' and opened 'Stuck' and 'In progress' to pick out the 'was due' lines.",
+    "done": "yes",
+    "answer": "All seven: Finance sign-off (Nadia, 17 Dec), tax rules (Ben, 18 Dec, now 29th), payment notifications (Luis, 21 Dec), full rehearsal (Priya, 22 Dec, now 28th), customer email (Sofia, 22 Dec), saved cards (Luis, 23 Dec), failed-run alerts (Tom, 23 Dec, now 28th)."
+   },
+   {
+    "thing": "What is blocked, and on whom",
+    "did": "Read 'What still has to come right' and the opened 'Stuck, waiting on someone else (5)' list.",
+    "done": "yes",
+    "answer": "Saved cards (Luis): Corvid Pay. Finance sign-off (Nadia): Helen Marsh. Customer email (Sofia): Marcus Bell in Legal, away until Monday. Invoice comparison (Grace): the full import, which is Priya's. Accounts export (Ben): the Finance sign-off, so Helen Marsh. Also Tom's load test follows Tom's alerts."
+   },
+   {
+    "thing": "What changed since Monday's standup, better and worse",
+    "did": "Found no such section, so pieced it together from dated remarks, the task lists and the footer. I saw no way to mark the page, so I asked for the section in the chat.",
+    "done": "partly",
+    "answer": "Better: payment notification keys arrived Wednesday 23rd and it is no longer stuck; Nadia sent Helen the new version Wednesday. Worse: Tuesday's rehearsal failed 312 of 14,200 customers and reruns Monday; tax reopened over German VAT; alerts moved from 23rd to 28th; Corvid Pay's three working days passed with no date. This is my inference from dates; the page does not say what stood on Monday."
+   },
+   {
+    "thing": "Who has credit notes and refunds, and when due",
+    "did": "Read it in the German tax item, and saw it again under Wed 30 December and in 'Not started'.",
+    "done": "yes",
+    "answer": "Ben, due Wednesday 30 December, not started."
+   }
+  ],
+  "first_words_needed": "7 are past their due date",
+  "before_them": "The as-of line, the headline and a short paragraph on Corvid Pay and the saved cards; all on the first screen. The full list of late tasks was about three swipes further down, behind closed folds.",
+  "pressed_in_vain_or_twice": [
+   "One extra swipe at the bottom that moved nothing",
+   "Had to open the 'Stuck' and 'In progress' folds separately to assemble the late list",
+   "Opened 'Done (10)', which gave nothing I needed"
+  ],
+  "worked_out_yourself": [
+   "Which seven tasks are the late ones, by picking 'was due' lines out of two folds",
+   "That waiting for the full import means waiting on Priya, and waiting for the sign-off means Helen Marsh",
+   "What changed since Monday, from the dates in the text"
+  ],
+  "wrong_hidden_or_left_out": [
+   "No section on what changed since Monday",
+   "The 7 late tasks are counted at the top but not named together, and most of their dates are inside closed folds",
+   "The good news on payment notifications appears only in a fold and the small footer",
+   "The customer email item at the top does not say it is Sofia's; that is only in the fold",
+   "Does not mention that Monday 28th is a UK public holiday, which A's page says",
+   "Says the standup was '2 days ago', though on Friday 25th it was yesterday; this may be the device's clock",
+   "No visible way to comment on the page"
+  ]
+ },
+ "rather": "B",
+ "margin": "slight",
+ "reason": "B let me finish the late list: it says 7 are late and its task lists give every one an owner and old date. A never says when Ben's tax rules were due and puts other original dates in a fold at the bottom. A was better for deciding whom to ring, with the three outside blockers, owners and dates on the first screens, plus the public holiday warning and a place to leave a request on the page. Neither shows what changed since Monday.",
+ "decided_by": "Whether I could get the complete list of late tasks with owners: all seven from B, only six from A.",
+ "setup_problem": ""
+}

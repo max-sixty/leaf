@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Billing move: status</title>
+<style>
+:root{--bg:#fff;--ink:#1b2126;--soft:#59646d;--line:#d9dee2;--stop:#a92a1c}
+@media (prefers-color-scheme:dark){:root{--bg:#14181b;--ink:#e8ecee;--soft:#a0abb3;--line:#333b41;--stop:#ff9d8c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:40rem;margin:0 auto;padding:1.25rem 1.125rem 3rem}
+h1{font-size:1.625rem;line-height:1.22;margin:.25rem 0 .75rem;text-wrap:balance}
+h2{font-size:1.2rem;line-height:1.3;margin:2.25rem 0 .5rem}
+h3{font-size:1.0625rem;line-height:1.4;margin:0 0 .15rem}
+p{margin:0 0 .6rem}
+.soft{color:var(--soft);font-size:.9375rem}
+.stop{color:var(--stop)}
+ul,ol{list-style:none;margin:0;padding:0}
+.rows>li{padding:.8rem 0;border-top:1px solid var(--line)}
+.rows p{margin:0}
+.rows .soft{margin-top:.2rem}
+dl{margin:0}
+dt{font-weight:600;padding-top:.8rem;border-top:1px solid var(--line)}
+dd{margin:0 0 .35rem}
+dd:last-of-type,dd:has(+dt){margin-bottom:.8rem}
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{padding:.8rem 0;font-weight:600;cursor:pointer}
+details li{padding:0 0 .7rem}
+details li span{display:block}
+</style>
+</head>
+<body>
+<main>
+<p class="soft">Billing move, as of the standup on Thu 24 December<span id="age"></span></p>
+<h1>Still aiming to switch on Thu 31 December, but the saved cards could stop it</h1>
+<p>Corvid Pay hasn't sent the customers' saved cards or given a date. Luis's view on Thursday: no cards, no switch-over.</p>
+<p>10 of 26 tasks are done and 7 are past their due date. The go or no-go meeting is on Wed 30 December.</p>
+
+<h2>What still has to come right</h2>
+<ol class="rows">
+<li><h3 class="stop">Saved cards: no date</h3><p>Corvid Pay said three working days on Fri 18 December, and that has passed. Luis has gone to their account manager.</p></li>
+<li><h3>Customer import: second try on Monday</h3><p>Tuesday's full rehearsal brought in 13,888 of 14,200 customers. The other 312 failed, nearly all because the old system has no postcode for them. Priya is fixing that. Grace can't compare November's invoices until a run is clean.</p></li>
+<li><h3>German tax: reopened, Ben needs until Tuesday</h3><p>German business customers are being charged VAT when they shouldn't be. Ben also has credit notes and refunds to start and the accounts export to do, both due Wednesday.</p></li>
+<li><h3>Finance sign-off: waiting for Helen Marsh</h3><p>She asked for deferred revenue to be shown separately. Nadia sent the new version on Wed 23 December. The accounts export can't start until she says yes.</p></li>
+<li><h3>Customer email: waiting for Marcus Bell in Legal</h3><p>Marcus is away until Monday and nobody else in Legal will look at it. It was due to go out on Tue 22 December.</p></li>
+</ol>
+
+<h2>What to expect next week</h2>
+<dl>
+<dt>Mon 28 December</dt>
+<dd>Priya runs the full import again</dd>
+<dd>Tom finishes the failed-run alerts, then does the load test</dd>
+<dd>Marcus is back and can look at the customer email</dd>
+<dd>Failed-payment emails due (Luis, about half done on Thursday)</dd>
+<dt>Tue 29 December</dt>
+<dd>Grace compares November's invoices, if Monday's import is clean</dd>
+<dd>Ben finishes the German tax fix</dd>
+<dd>Sofia trains the support team at 2pm; help articles due (five of eight written)</dd>
+<dt>Wed 30 December</dt>
+<dd>Go or no-go meeting</dd>
+<dd>Credit notes and accounts export due (Ben)</dd>
+<dt>Thu 31 December</dt>
+<dd>Switch over to the new system (Tom)</dd>
+</dl>
+
+<h2>All 26 tasks</h2>
+<details>
+<summary>Stuck, waiting on someone else (5)</summary>
+<ul>
+<li>Move saved cards across<span class="soft">Luis, was due 23 Dec. Waiting for Corvid Pay</span></li>
+<li>Finance sign-off on how revenue is recorded<span class="soft">Nadia, was due 17 Dec. Waiting for Helen Marsh</span></li>
+<li>Email telling customers about the new invoices<span class="soft">Sofia, was due 22 Dec. Waiting for Marcus Bell</span></li>
+<li>Compare November's invoices, old against new<span class="soft">Grace, due 29 Dec. Waiting for the full import</span></li>
+<li>Export to the accounts package<span class="soft">Ben, due 30 Dec. Waiting for the Finance sign-off</span></li>
+</ul>
+</details>
+<details>
+<summary>In progress (6)</summary>
+<ul>
+<li>Full rehearsal of the import<span class="soft">Priya, was due 22 Dec, now Monday 28</span></li>
+<li>Tax rules for UK, Ireland and Germany<span class="soft">Ben, was due 18 Dec, now Tuesday 29</span></li>
+<li>Payment notifications from Corvid Pay<span class="soft">Luis, was due 21 Dec. The signing keys arrived on Wed 23 Dec; about two days' work from Thursday</span></li>
+<li>Alerts when an invoice run fails<span class="soft">Tom, was due 23 Dec, now Monday 28</span></li>
+<li>Failed-payment emails<span class="soft">Luis, due 28 Dec</span></li>
+<li>Help-centre articles<span class="soft">Sofia, due 29 Dec</span></li>
+</ul>
+</details>
+<details>
+<summary>Not started (5)</summary>
+<ul>
+<li>Load test of a month-end invoice run<span class="soft">Tom, due 28 Dec</span></li>
+<li>Train the support team<span class="soft">Sofia, due 29 Dec</span></li>
+<li>Credit notes and refunds<span class="soft">Ben, due 30 Dec</span></li>
+<li>Go or no-go meeting<span class="soft">Nadia, due 30 Dec</span></li>
+<li>Switch over to the new system<span class="soft">Tom, due 31 Dec</span></li>
+</ul>
+</details>
+<details>
+<summary>Done (10)</summary>
+<ul>
+<li>List every plan and price on the old system<span class="soft">Grace</span></li>
+<li>Choose which old plans to retire<span class="soft">Nadia</span></li>
+<li>Set up the staging account<span class="soft">Tom</span></li>
+<li>Set up the production account<span class="soft">Tom</span></li>
+<li>Map customer fields from old to new<span class="soft">Priya</span></li>
+<li>Write the customer import<span class="soft">Priya</span></li>
+<li>Trial import of 500 customers<span class="soft">Priya</span></li>
+<li>Invoice template with the new logo<span class="soft">Grace</span></li>
+<li>Permissions for support staff<span class="soft">Tom</span></li>
+<li>Rollback plan<span class="soft">Nadia</span></li>
+</ul>
+</details>
+<p class="soft" style="margin-top:1.25rem">From the task list exported on Wed 23 December and the standup notes of 21 and 24 December. Where they differ, this page follows Thursday's standup: tax is reopened, and payment notifications are no longer stuck.</p>
+</main>
+<script>
+var n=new Date(),d=Math.round((Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())-Date.UTC(2026,11,24))/864e5);
+if(d>0)document.getElementById("age").textContent=d===1?" (yesterday)":" ("+d+" days ago)";
+</script>
+</body>
+</html>

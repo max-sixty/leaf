@@ -440,12 +440,26 @@ export interface Change {
   readonly after: EventMap["action"] | null;
 }
 
-const mapLast = <V>(map: Map<string, V> | undefined): V | null => {
-  if (map === undefined || map.size === 0) return null;
-  let last: V | null = null;
-  for (const value of map.values()) last = value;
-  return last;
-};
+/** A `Map` whose newest entry is read without walking the others. */
+class LastMap<V> extends Map<string, V> {
+  private readonly order: Array<string> = [];
+
+  override set(key: string, value: V): this {
+    if (!this.has(key)) this.order.push(key);
+    return super.set(key, value);
+  }
+
+  last(): V | null {
+    while (this.size > 0) {
+      const key = this.order.at(-1)!;
+      if (this.has(key)) return this.get(key)!;
+      this.order.pop();
+    }
+    return null;
+  }
+}
+
+const mapLast = <V>(map: LastMap<V> | undefined): V | null => map?.last() ?? null;
 
 /**
  * Single authoritative walk of which actions stand in force at each
@@ -454,11 +468,11 @@ const mapLast = <V>(map: Map<string, V> | undefined): V | null => {
 export class InForce {
   readonly inside: ReadonlyMap<string, ReadonlySet<string>>;
   readonly floors = new Map<string, number>();
-  private readonly at = new Map<string, Map<string, EventMap["action"]>>();
+  private readonly at = new Map<string, LastMap<EventMap["action"]>>();
   private readonly coordByKey = new Map<string, Coordinate>();
   private readonly coordOfId = new Map<string, string>();
   private readonly resting = new Map<string, Set<string>>();
-  private readonly sent = new Map<string, Map<string, EventMap["action"]>>();
+  private readonly sent = new Map<string, LastMap<EventMap["action"]>>();
 
   constructor(within: ReadonlyMap<string, ReadonlyArray<string>>) {
     this.inside = contents(within);
@@ -519,7 +533,7 @@ export class InForce {
 
   private admit(action: EventMap["action"]): Array<Change> {
     if (sends(action)) {
-      getOrInsert(this.sent, action.widget, () => new Map()).set(action.id, action);
+      getOrInsert(this.sent, action.widget, () => new LastMap()).set(action.id, action);
     }
     const restatedList = restatedUnder(action, this.floors, this.inside);
     const reading =
@@ -531,7 +545,7 @@ export class InForce {
     const before = mapLast(this.at.get(key));
     const bucket = getOrInsert(this.at, key, () => {
       this.coordByKey.set(key, coordinate);
-      return new Map();
+      return new LastMap();
     });
     bucket.set(action.id, reading);
     this.coordOfId.set(action.id, key);
@@ -703,12 +717,11 @@ class ClosureHistory {
       const thread = this.threadByEvent.get(identity);
       if (thread !== undefined) {
         this.threadByEvent.delete(identity);
-        const entries = this.held.get(thread.id);
-        if (entries !== undefined) {
-          for (let i = entries.length - 1; i >= 0; i--) {
-            if (entries[i]!.id === identity) entries.splice(i, 1);
-          }
-        }
+        const entries = this.held.get(thread.id)!;
+        entries.splice(
+          entries.findLastIndex((each) => each.id === identity),
+          1,
+        );
       }
     }
     for (const [thread, event, closes] of put) {

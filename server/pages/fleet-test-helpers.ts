@@ -4,6 +4,7 @@ import { assert, it } from "@effect/vitest";
 import { DateTime, Effect, FileSystem, Path, type Scope } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { runProcess } from "../commands/cli-test-helpers";
+import { writeStub } from "../platform/launcher-test-helpers";
 import { shellQuote } from "../platform/util";
 import { pluginRoot } from "../storage/files";
 
@@ -48,16 +49,6 @@ export const inTempDir = <A>(
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-export const writeShellExe = Effect.fnUntraced(function* (
-  targetPath: string,
-  body: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  yield* fs.writeFileString(targetPath, `#!/bin/sh\n${body}`);
-  yield* fs.chmod(targetPath, 0o755);
-  return targetPath;
-});
-
 /** Write a standalone Bun `.mjs` script wrapped in a POSIX `#!/bin/sh` executable. */
 export const writeBunExe = Effect.fnUntraced(function* (
   dir: string,
@@ -73,7 +64,7 @@ export const writeBunExe = Effect.fnUntraced(function* (
     ...BUN_SCRIPT_FLAGS.map(shellQuote),
     shellQuote(scriptPath),
   ].join(" ");
-  return yield* writeShellExe(path.join(dir, name), `exec ${bunCmd} "$@"\n`);
+  return yield* writeStub(path.join(dir, name), `exec ${bunCmd} "$@"`);
 });
 
 /** Write a fake executable in `binDir` logging `{ argv, cwd, env }` to `<name>.jsonl`. */

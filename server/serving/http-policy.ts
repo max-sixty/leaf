@@ -29,6 +29,17 @@
  */
 export const CACHE_CONTROL = "private, no-cache";
 
+/** Private immutable cache header for local revision-addressed assets. */
+export const IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable";
+
+/** Public immutable cache and CORS headers for release-addressed published assets. */
+export const PUBLIC_IMMUTABLE_ASSET_HEADERS = {
+  "Cache-Control": "public, max-age=31536000, immutable",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "*",
+  "Access-Control-Expose-Headers": "*",
+} as const;
+
 /** A sample keeps an origin of its own however it is opened. */
 export const SAMPLE_POLICY =
   "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox " +

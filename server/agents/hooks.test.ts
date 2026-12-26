@@ -32,15 +32,16 @@ import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken, waitingDelivery } from "./codex";
 import { runAdapter } from "./codex-adapter";
-import { Delivery, inlineDelivery, pointedDeliveryId } from "./delivery";
+import { Delivery, inlineContext, inlineDelivery, pointedDeliveryId } from "./delivery";
 import { Harnesses } from "./harnesses/index";
+import { decodeHookPayloadJson } from "./harnesses/types";
 import { HookTransport, stopContinues } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { makeHooksLayer } from "./hooks-test-helpers";
 import { readEvents } from "../records/events";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
-import type { SessionLifecycle } from "./schemas";
+import { LIFECYCLE_SUFFIX, SESSION_LIFECYCLE, type SessionLifecycle } from "./schemas";
 import { isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
 import { claimPage, comment } from "./test-helpers";
 import {
@@ -930,6 +931,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       );
       const codex = pathService.join(dir, "codex");
       const queued = pathService.join(dir, "queued");
+      yield* fs.writeFileString(queued, "");
       yield* fs.writeFileString(
         codex,
         `#!/bin/sh\n[ "$2" = --thread ] && echo "$3" >> "${queued}"\nexit 0\n`,
@@ -986,7 +988,8 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             text: "Why thistle?",
           }),
         );
-        while (!(yield* fs.exists(queued))) yield* Effect.sleep("20 millis");
+        while ((yield* fs.readFileString(queued)) === "")
+          yield* Effect.sleep("20 millis");
         assert.strictEqual(yield* fs.readFileString(queued), "cx-idle\n");
         yield* Fiber.interrupt(adapter);
       }).pipe(
@@ -1161,6 +1164,193 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.effect(
+    "decodes HookPayload via Schema preserving extra harness keys and rejecting bad shapes",
+    () =>
+      Effect.gen(function* () {
+        const decoded = yield* decodeHookPayloadJson(
+          JSON.stringify({
+            session_id: "s-1",
+            hook_event_name: "PreToolUse",
+            cwd: null,
+            terminationReason: null,
+            tool_name: "Bash",
+            tool_input: { command: "ls" },
+            basis: { kind: "check", extra_basis: 42 },
+          }),
+        );
+        assert.strictEqual(decoded.session_id, "s-1");
+        assert.strictEqual(decoded.hook_event_name, "PreToolUse");
+        assert.isNull(decoded.cwd);
+        assert.isNull(decoded.terminationReason);
+        assert.strictEqual(decoded.basis?.kind, "check");
+        assert.strictEqual(decoded["tool_name"], "Bash");
+        assert.deepStrictEqual(decoded["tool_input"], { command: "ls" });
+
+        for (const bad of [
+          "{not json",
+          "[]",
+          "null",
+          '"string"',
+          JSON.stringify({ ended_at: "not-a-number" }),
+          JSON.stringify({ basis: "not-an-object" }),
+        ]) {
+          const failure = yield* decodeHookPayloadJson(bad).pipe(Effect.flip);
+          assert.strictEqual(failure._tag, "RefusedError");
+          assert.include(
+            failure.reason,
+            "hook expects the harness's JSON payload on stdin",
+          );
+        }
+      }),
+  );
+
+  it.live(
+    "surfaces RecordCorruptError on corrupt lifecycle while skipping unreadable page folders and closing Stop turns on unreadable page logs",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hook-faults-" });
+        const pageDir = pathService.join(dir, "page");
+
+        const layer = makeHooksLayer({
+          XDG_STATE_HOME: pathService.join(dir, "state"),
+          CLAUDE_CODE_SESSION_ID: "sess-hook-faults",
+          CLAUDE_PID: String(process.pid),
+          LEAF_DELIVERS: String(process.pid),
+        });
+
+        yield* Effect.gen(function* () {
+          const hooks = yield* Hooks;
+          const home = yield* StateHome;
+          const claims = yield* Claims;
+          const harnesses = yield* Harnesses;
+          const sessions = yield* Sessions;
+
+          // 1. Corrupt lifecycle record surfaces RecordCorruptError on UserPromptSubmit.
+          yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
+          const corruptLifecyclePath = SESSION_LIFECYCLE.file(
+            home.sessionFile("sess-corrupt-lc", LIFECYCLE_SUFFIX),
+            pathService,
+          );
+          yield* fs.writeFileString(corruptLifecyclePath, "{corrupt lifecycle");
+          const lcErr = yield* hooks
+            .dispatchHook("claude-code", {
+              session_id: "sess-corrupt-lc",
+              hook_event_name: "UserPromptSubmit",
+            })
+            .pipe(Effect.flip);
+          assert.strictEqual(lcErr._tag, "RecordCorruptError");
+
+          // 2. Unreadable page log at Stop still closes the turn despite confirmEntered I/O error,
+          //    and an unreadable page folder pauses neither UserPromptSubmit nor cmdPages.
+          yield* cmdInit(pageDir, { selected: [] });
+          const page = yield* canonicalPath(pageDir);
+          yield* fs.writeFileString(
+            pathService.join(page, "index.html"),
+            "<!doctype html><html><head><title>F</title></head><body><p>Hi</p></body></html>",
+          );
+          const harness = (yield* harnesses.fromEnv)!;
+          yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
+
+          const transcriptPath = pathService.join(dir, "transcript.jsonl");
+          yield* fs.writeFileString(
+            transcriptPath,
+            `${JSON.stringify({
+              type: "hook_additional_context",
+              attachment: {
+                content: [
+                  inlineContext({
+                    id: "0123456789abcdef",
+                    batches: [{ page, events: [{ id: "ev-1", seq: 1 }] }],
+                  }),
+                ],
+              },
+            })}\n`,
+          );
+
+          yield* hooks.dispatchHook("claude-code", {
+            session_id: harness.session,
+            hook_event_name: "UserPromptSubmit",
+            prompt_id: "p-open",
+            cwd: dir,
+          });
+          const eventsPath = pathService.join(page, EVENTS_FILE);
+          yield* Effect.ensuring(
+            Effect.gen(function* () {
+              yield* fs.chmod(eventsPath, 0o000);
+              yield* hooks.dispatchHook("claude-code", {
+                session_id: harness.session,
+                hook_event_name: "Stop",
+                transcript_path: transcriptPath,
+              });
+              assert.isTrue(
+                isTurnClosed(yield* sessions.readLifecycle(harness.session)),
+              );
+            }),
+            fs.chmod(eventsPath, 0o644).pipe(Effect.ignore),
+          );
+
+          // 3. Holding an unreadable page folder alongside a readable page still delivers
+          //    the readable page's comment on UserPromptSubmit and does not fail cmdPages.
+          const goodDir = pathService.join(dir, "good-page");
+          yield* cmdInit(goodDir, { selected: [] });
+          const goodPage = yield* canonicalPath(goodDir);
+          yield* fs.writeFileString(
+            pathService.join(goodPage, "index.html"),
+            "<!doctype html><html><head><title>Good</title></head><body><p>Ready</p></body></html>",
+          );
+          yield* claims.publish(
+            goodPage,
+            yield* claims.prepare(harness, goodPage, dir),
+          );
+          yield* withActivatedPage(goodPage, () => Effect.void);
+          yield* withPageTransaction(goodPage, {}, (txn) =>
+            txn.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "Still readable",
+            }),
+          );
+
+          yield* Effect.ensuring(
+            Effect.gen(function* () {
+              yield* fs.chmod(page, 0o000);
+              const said: Array<string> = [];
+              yield* hooks.dispatchHook(
+                "claude-code",
+                {
+                  session_id: harness.session,
+                  hook_event_name: "UserPromptSubmit",
+                  prompt_id: "p-unreadable-dir",
+                  cwd: dir,
+                },
+                {
+                  emitStdout: (line) =>
+                    Effect.sync(() => {
+                      said.push(line);
+                    }),
+                },
+              );
+              assert.include(said.join("\n"), "Still readable");
+              const lines: Array<string> = [];
+              yield* hooks.cmdPages({ session_id: harness.session }, "claude-code", {
+                maxPasses: 1,
+                emit: (line) =>
+                  Effect.sync(() => {
+                    lines.push(line);
+                  }),
+              });
+              assert.isAbove(lines.length, 0);
+            }),
+            fs.chmod(page, 0o700).pipe(Effect.ignore),
+          );
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(

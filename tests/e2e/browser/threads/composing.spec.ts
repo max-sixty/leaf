@@ -738,7 +738,7 @@ test("a thread a widget starts leaves the user on it", async ({ page, serve }) =
   expect(await leafCommands.call("startThread", page, "")).toBe("unrecorded");
   expect(
     await sending(page, "passage thread", () =>
-      leafCommands.call("startThread", page, "Why a queue?", "how-store"),
+      leafCommands.call("startThread", page, "Why a queue?", { element: "how-store" }),
     ),
   ).toBe("admitted");
   const card = page.locator(".lf-margin-preview .lf-page-thread");

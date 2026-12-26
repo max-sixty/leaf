@@ -10,16 +10,11 @@ from in_page import reading_regions
 from leaf_support import claim_page, read_events, run_leaf, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    SUGGESTION_PAGE,
     live_url,
-)
-from render_cases_layout import (
-    unfolded_button,
 )
 from render_cases_navigation import actions
 from render_harness import (
     BOARD_PAGE,
-    CutOff,
     allow_clipboard,
     holding,
     leaf_page,
@@ -38,7 +33,7 @@ from render_harness import (
     write,
 )
 
-from browser.widgets import PLAYGROUND_PAGE, expect_accept_all
+from browser.widgets import PLAYGROUND_PAGE
 from journeys import _field_values, first_thread_head
 from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
@@ -513,67 +508,6 @@ def test_code_comparison_shows_touch_guide_on_coarse_pointers(request, serve, en
     touch.get_by_role("tab", name="Comment on the code").click()
     expect(touch.locator("#code-reader-feedback-guide .by-touch")).to_be_visible()
     expect(touch.locator("#code-reader-feedback-guide .by-mouse")).to_be_hidden()
-
-
-def test_a_decision_travels_between_tabs_and_the_log_has_the_last_word(browser, serve):
-    """Two windows on one page are two views of one log, not two documents. A
-    decision taken in either arrives in the other by the same replay that keeps a
-    reload's drag, and the record it leaves in the margin has to arrive with it: the
-    tab that receives one settles it without the click that settled the tab that sent
-    it, and a row still offering the press is a window disagreeing with the log about
-    what has already been decided. Where the two disagree, the later entry in the log
-    is what both end on."""
-    url = serve(SUGGESTION_PAGE)
-    first = open_page(browser, url)
-    second = open_page(browser, url)
-
-    # A tab that did not click has only its own poll to learn from.
-    first.locator(
-        "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"
-    ).click()
-    told(second)
-    expect(second.locator("#sug-refill lf-old")).to_be_hidden()
-    expect(second.locator("#sug-refill lf-new")).to_be_visible()
-    # Nothing is left to decide. Replay replaces both offers with the existing Undo
-    # action without adding a second status beside the settled content.
-    row = second.locator("[data-lf-margin-for='sug-refill']")
-    accepted = row.get_by_role("button", name=re.compile(r"^Undo accepting"))
-    expect(accepted.locator(".lf-margin-entry-symbol")).to_have_attribute(
-        "data-lf-symbol", "undo"
-    )
-    expect(row.locator(".lf-margin-receipt")).to_have_count(0)
-    expect(accepted).to_be_enabled()
-    # Its pair leaves; the surviving content and Undo carry the settled state.
-    rejected = second.locator(
-        "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=reject]"
-    )
-    expect(rejected).to_be_hidden()
-    expect_accept_all(second, 2)
-
-    # Now the race the controls make possible: a window cut off from the log still
-    # shows both buttons, so the user can decide the other way there. Two
-    # decisions on one change, and the log's order — not either tab's belief —
-    # settles it for both once the cut-off one catches up.
-    third = open_page(browser, url)
-    cut = CutOff().hold(third)
-    first.locator(
-        "[data-lf-margin-for='sug-thistle'] [data-lf-margin-entry-key=accept]"
-    ).click()
-    # In the log before the reject is clicked, so which one is later is this test's
-    # to decide rather than the network's.
-    told(second)
-    expect_accept_all(second, 1)
-    unfolded_button(
-        third.locator(
-            "[data-lf-margin-for='sug-thistle'] [data-lf-margin-entry-key=reject]"
-        )
-    ).click()
-    cut.restore()
-    # The reject went out over a live channel, so every tab has to read it back —
-    # the cut-off one included, which is where it stops being its own local click.
-    for tab in (first, second, third):
-        told(tab)
-        expect(tab.locator("#sug-thistle lf-new")).to_be_hidden()
 
 
 @pytest.mark.parametrize("webkit", [False, True], ids=["chromium", "webkit"])

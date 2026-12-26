@@ -163,7 +163,12 @@ export type MarginCard = {
   control: (id: string) => Element | null;
   open: (
     id: string,
-    options: { origin: SendFrame | null; card: boolean; reader?: ThreadReader },
+    options: {
+      origin: SendFrame | null;
+      card: boolean;
+      reader?: ThreadReader;
+      scroll?: boolean;
+    },
   ) => ThreadCardOpen;
   stands: (get: AtomRead, key: string) => boolean;
   // The thread a margin entry stands for, the one its card shows first, or null.

@@ -454,7 +454,7 @@ export function createThreadRoutes(
         const mayPresent = () => (focus === false ? intent.available() : intent());
         const openCard = (margin            ) =>
           intent.handoff(() => {
-            opened = margin.open(id, { origin, card, reader: pageReader });
+            opened = margin.open(id, { origin, card, reader: pageReader, scroll });
           });
         // A thread on a part its widget hasn't drawn, or has drawn where the page doesn't
         // show it, as in a file the user closed, moves there or gains a seat beside it

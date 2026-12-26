@@ -158,6 +158,11 @@ const stated = (node               )                     =>
         .map(stated)
         .find((value) => value !== undefined);
 
+/** Text as Search compares it: a number is marked where it starts, after any zeros, so
+ * "6" finds 06 March and 64 but not 16 March. */
+const searchable = (text        ) =>
+  text.toLowerCase().replace(/(?<!\d)0*(?=\d)/gu, "$&\0");
+
 
 
 
@@ -527,7 +532,7 @@ const Filter = Html.component({
           number !== null && within(range, number))
       );
     });
-    const words = criteria.query.toLowerCase().split(/\s+/u).filter(Boolean);
+    const words = searchable(criteria.query).split(/\s+/u).filter(Boolean);
     const revealedSet = new Set(revealed);
     const effectiveHidden =
       heldHidden ??
@@ -538,7 +543,7 @@ const Filter = Html.component({
       if (hiddenSet?.has(entry.key)) return false;
       if (!tests.every((test, i) => !test || spared?.(i) || test(entry))) return false;
       if (!words.length) return true;
-      const haystack = `${entry.values.join(" ")} ${entry.text}`.toLowerCase();
+      const haystack = searchable(`${entry.values.join(" ")} ${entry.text}`);
       return words.every((word) => haystack.includes(word));
     };
     const visibleDirect = new Set        (revealed);

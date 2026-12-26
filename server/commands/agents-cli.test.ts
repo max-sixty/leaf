@@ -1,5 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
+import { Window } from "happy-dom";
 import {
   Clock,
   ConfigProvider,
@@ -76,7 +77,7 @@ const servedPage = Effect.fnUntraced(function* (
   const page = yield* stampedPage(env, pageDir);
   const server = yield* Effect.acquireRelease(
     leafJson(env, "server", "start", page),
-    () => runMainCli(["server", "stop", page], { env }).pipe(Effect.orDie),
+    () => leafJson(env, "server", "stop", page).pipe(Effect.scoped, Effect.orDie),
   );
   return { page, url: String(server.url) };
 });
@@ -2441,6 +2442,97 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           assert.include(refused.stderr, "Leaf can't read the page");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a start leaves a page with the live session it was given to", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-held-" });
+      const maker = sessionEnv(`${dir}/state`, "maker");
+      const taker = sessionEnv(`${dir}/state`, "taker");
+      const { page, url } = yield* servedPage(maker, `${dir}/page`);
+      yield* leafJson(taker, "page", "claim", page);
+      yield* leafJson(
+        maker,
+        "page",
+        "claim",
+        yield* stampedPage(maker, `${dir}/other`),
+      );
+      const service = fs.readFileString(
+        SERVICE.file(`${page}/${SERVICE_FILE}`, yield* Path.Path),
+      );
+      const before = yield* service;
+
+      const again = yield* runMainCli(["server", "start", page], { env: maker });
+      assert.strictEqual(again.exitCode, 1);
+      const { error } = JSON.parse(again.stdout);
+      assert.include(error, "session taker");
+      assert.include(error, `leaf page claim ${page}`);
+      const state = yield* leafJson(taker, "page", "state", page);
+      assert.strictEqual(state.claim_session, "taker");
+      assert.strictEqual(yield* service, before);
+      yield* untilAnswers(url, true);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a start takes and serves a page whose holder has ended", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-ended-" });
+      const maker = sessionEnv(`${dir}/state`, "maker");
+      const successor = sessionEnv(`${dir}/state`, "successor");
+      const { page, url } = yield* servedPage(maker, `${dir}/page`);
+      yield* leafJson(maker, "session", "end", "maker");
+
+      const started = yield* leafJson(successor, "server", "start", page);
+      assert.strictEqual(started.url, url);
+      const state = yield* leafJson(successor, "page", "state", page);
+      assert.strictEqual(state.claim_session, "successor");
+      yield* untilAnswers(url, true);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("the site shows how to list what leaf runs", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = pathService.resolve(yield* getMainTs, "../..");
+      const document = new new Window().DOMParser().parseFromString(
+        yield* fs.readFileString(pathService.join(root, "docs", "how-it-works.html")),
+        "text/html",
+      );
+      const shown = document.querySelector("#machine-see pre code");
+      assert.isNotNull(shown);
+      const listing = shown!.textContent!.split("\n")[0]!;
+
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-list-run-" });
+      const env = sessionEnv(`${dir}/state`, "maker");
+      const page = yield* stampedPage(env, `${dir}/page`);
+      const binLeaf = pathService.join(root, "bin", "leaf");
+      // The launcher an installed Leaf runs by, whose processes the command is for.
+      yield* Effect.acquireRelease(
+        runProcess(binLeaf, ["server", "start", page], { env }).pipe(
+          Effect.tap((started) =>
+            Effect.sync(() => {
+              assert.strictEqual(started.exitCode, 0, started.stderr || started.stdout);
+            }),
+          ),
+        ),
+        () =>
+          runProcess(binLeaf, ["server", "stop", page], { env }).pipe(Effect.ignore),
+      );
+
+      const listed = (yield* runProcess("sh", ["-c", listing])).stdout.split("\n");
+      assert.isTrue(
+        listed.some((line) => line.includes(page) && line.includes("_serve")),
+        listed.join("\n"),
+      );
+      // Not the listing itself, which ends in its own search words.
+      assert.isFalse(
+        listed.some((line) => line.includes("grep")),
+        listed.join("\n"),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(

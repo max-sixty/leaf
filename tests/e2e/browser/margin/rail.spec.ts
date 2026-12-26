@@ -29,6 +29,7 @@ import {
   expectNear,
   MARGIN_ENTRY_KEYBOARD_PAGE,
   openNewPage,
+  putCardAway,
   readMainColumn,
   rowFor,
 } from "./helpers.ts";
@@ -60,14 +61,6 @@ function readMarkerCoords(page: Page) {
       }),
     ),
   );
-}
-
-async function putCardAway(page: Page): Promise<void> {
-  const preview = page.locator(".lf-margin-preview");
-  if (await page.locator(".lf-margin-preview:not([inert])").isVisible()) {
-    await preview.locator(".lf-margin-preview-close").click();
-  }
-  await expect(preview).toBeHidden();
 }
 
 test.describe("rail layout, fallbacks, and keyboard navigation", () => {

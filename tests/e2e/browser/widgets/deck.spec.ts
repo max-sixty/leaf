@@ -387,6 +387,83 @@ test("an answer from another window moves the card on here too", async ({
   await openCard(page, "beta-ask");
 });
 
+test("an answer from another window leaves the card the user is writing in", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(DECK_PAGE);
+  await openPage(page, served.baseUrl);
+  await openCard(page, "store-ask");
+  const field = textField(page.locator("#store-choice .lf-options-write"), {
+    name: "Something else",
+    exact: true,
+  });
+  await field.click();
+  await page.keyboard.type("Give me");
+
+  const answering = await openPage(await browser.newPage(), served.baseUrl);
+  await answer(answering, "store-no");
+  await expect(page.locator("#store-no")).toHaveAttribute("selected", "");
+  await page.keyboard.type(" 2 more days");
+  await openCard(page, "store-ask");
+  await expect(field).toHaveJSProperty("value", "Give me 2 more days");
+  const answered = (await served.readEvents()).filter(({ verb }) => verb === "choose");
+  expect(answered.map(({ widget }) => widget)).toEqual(["store-choice"]);
+
+  await sending(page, "the answer", () => page.keyboard.press("Enter"));
+  await openCard(page, "beta-ask");
+});
+
+test("an answer from another window leaves the card whose letter the user is writing", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(DRAFT_DECK_PAGE);
+  await openPage(page, served.baseUrl);
+  await openCard(page, "reply-ask");
+  await page.locator('#reply-draft [data-lf-draft-action="edit"]').click();
+  const editor = page.locator("#reply-draft leaf-text");
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Give me");
+
+  const answering = await openPage(await browser.newPage(), served.baseUrl);
+  await answer(answering, "reply-yes");
+  await expect(page.locator("#reply-yes")).toHaveAttribute("selected", "");
+  await page.keyboard.type(" 2 more days.");
+  await openCard(page, "reply-ask");
+  await expect(editor).toHaveJSProperty(
+    "value",
+    "Thanks for the report. Give me 2 more days.",
+  );
+  const answered = (await served.readEvents()).filter(({ verb }) => verb === "choose");
+  expect(answered).toHaveLength(1);
+});
+
+test("an answer sent from a page's own field moves the deck on", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Deck with a form",
+      '<h1>Before the release</h1><lf-deck id="deck">' +
+        '<lf-group id="roof-ask" label="Which roof?"><h3 id="roof-ask-h">Which roof?</h3>' +
+        '<lf-playground id="roof"><form><label>Material <input name="material"></label>' +
+        "<button>Use this</button></form></lf-playground></lf-group>" +
+        card("store", "Keep Redis?") +
+        "</lf-deck>",
+    ),
+  );
+  await openPage(page, served.baseUrl);
+  await openCard(page, "roof-ask");
+  await page.getByRole("textbox", { name: "Material" }).fill("Zinc");
+  await sending(page, "the answer", () => page.keyboard.press("Enter"));
+  await openCard(page, "store-ask");
+});
+
 test("an answer in words from another window reads in the recap", async ({
   browser,
   page,

@@ -238,10 +238,24 @@ const POSTED_WORDS =
   "where two or more of the visitor's messages wait, make the edits for them all and then " +
   "answer each in its own thread with `leaf thread reply <answer.ref> --done` instead.";
 
-const owesWords = (payload: DeliveryPayload): boolean =>
-  payload.batches.some(({ events }) =>
-    events.some((event) => asRecord(event["answer"])?.["ref"] !== undefined),
-  );
+/** The same after a delivery of several messages, whose answers only commands tell apart. */
+const COMMAND_EACH =
+  "The visitor wrote several messages, and each needs its answer in its own thread. " +
+  "leaf.page can't tell which of them a final message answers, so it posts none here. " +
+  "Make the edits for them all, then run `leaf thread reply <answer.ref> --done` with the " +
+  "answer for each. That command checks the page you saved and ends the update, so don't " +
+  "run `leaf task` or `leaf page check`. leaf.page posts the first line you write in " +
+  "`commentary` as the line that `handling` has you post before you work.";
+
+/** What to say after a delivery of how its answers reach the visitor. */
+const answering = (payload: DeliveryPayload): string => {
+  const asked = payload.batches
+    .flatMap(({ events }) => events)
+    .flatMap((event) => asRecord(event["answer"])?.["kind"] ?? []);
+  if (asked.length === 0) return "";
+  const threads = asked.filter((kind) => kind === "reply");
+  return `\n\n${threads.length > 1 ? COMMAND_EACH : POSTED_WORDS}`;
+};
 
 /** What the site says under the agent's first answer to a visitor. */
 const DEMO_LINE =
@@ -263,7 +277,7 @@ const appServerTurnStartParams = (
       inlineContext({
         id: payload.id,
         batches: payload.batches.map((batch) => ({ ...batch })),
-      }) + (owesWords(payload) ? `\n\n${POSTED_WORDS}` : ""),
+      }) + answering(payload),
   },
   turnTrigger: "leaf",
 });
@@ -889,7 +903,8 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         if (said !== undefined && others.length > 0) {
           told.push(
             "Your last message is in no thread, since nothing says which of them it " +
-              "answers. Say in each what it said there.",
+              "answers. Run each of those commands with `--done` and its part of what you " +
+              "said. leaf.page posts nothing for you here.",
           );
         } else if (said !== undefined && ref !== undefined) {
           yield* placed((place) =>

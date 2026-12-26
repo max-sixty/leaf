@@ -616,6 +616,10 @@ describe("worker/server/agent", () => {
               { text: "Monday, in Rome." },
               { text: "Monday, in Rome." },
             );
+            expect(told[0]).toContain(
+              "run `leaf thread reply <answer.ref> --done` with",
+            );
+            expect(told[0]).not.toContain("final message as your answer");
             expect(both.told).toHaveLength(1);
             expect(both.told[0]).toContain("2 user updates with no answer");
             expect(both.told[0]).toContain("Your last message is in no thread");

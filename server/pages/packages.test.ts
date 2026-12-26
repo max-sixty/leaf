@@ -812,9 +812,9 @@ describe("pages/packages (init, install, list, and run)", () => {
         );
         assert.isFalse(yield* fs.exists(pathService.join(diffPage, "scripts")));
 
-        // 4. Every bundled Python script pins floor-only (`>=`) dependencies repeated in pyproject.toml.
+        // 4. Every bundled Python script pins floor-only (`>=`) dependencies repeated in dev/pyproject.toml.
         const pyproject = yield* fs.readFileString(
-          pathService.join(root, "pyproject.toml"),
+          pathService.join(root, "dev", "pyproject.toml"),
         );
         const scripts = (yield* fs.glob("*/scripts/*.py", {
           root: pathService.join(root, "packages"),

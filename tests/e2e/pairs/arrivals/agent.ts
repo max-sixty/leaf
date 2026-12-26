@@ -1,7 +1,7 @@
 /** What the agent does. */
 import { claimPage } from "../../browser/margin/helpers.ts";
 import { appendAgentReply, appendEdit } from "../../browser/threads/support.ts";
-import { runLeaf } from "../../harness/serve.ts";
+import { execLeaf, runLeaf } from "../../harness/serve.ts";
 import { told } from "../../harness/waits.ts";
 import type { Arrival, Rig } from "../matrix.ts";
 import { has, own } from "./on.ts";
@@ -80,8 +80,19 @@ export const AGENT: readonly Arrival[] = [
   {
     name: "ends the page",
     from: "agent",
-    land: async ({ served, env }) =>
-      void (await runLeaf(["page", "close", served.pageDir], env)),
+    async land({ served, env }) {
+      // `leaf page close` refuses while the agent has input it hasn't heard.
+      const heard = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
+      served.appendEvent({ kind: "ack", author: "page", through: heard });
+      const { exitCode, stderr } = await execLeaf(
+        ["page", "close", served.pageDir],
+        env,
+      );
+      // Nor may it leave while it owes them an answer, as a place may seed.
+      if (stderr.includes("answer before closing")) return null;
+      if (exitCode) throw new Error(stderr);
+      return [];
+    },
   },
   {
     name: "asks in the thread",
@@ -109,6 +120,7 @@ export const AGENT: readonly Arrival[] = [
     name: "settles the question",
     from: "agent",
     fits: has("question"),
+    sets: ({ question }) => [question!.widget],
     land: (rig) => {
       const { widget, option } = rig.subject.question!;
       return own(rig, (block) => [
@@ -123,6 +135,7 @@ export const AGENT: readonly Arrival[] = [
     name: "restates the question",
     from: "agent",
     fits: has("question"),
+    sets: ({ question }) => [question!.widget],
     land: (rig) =>
       own(rig, (block) => [
         {

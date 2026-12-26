@@ -22,14 +22,17 @@ const news = ({ served }: Rig) =>
     anchor: { element: "below-13" },
   });
 
-async function back({ served, env }: Rig) {
+async function back({ served, env, page }: Rig) {
   const next = await startServer(
     served.pageDir,
     env,
-    "persistent",
+    "temporary",
     Number(new URL(served.baseUrl).port),
   );
   RESTARTED.push(next.stop);
+  // A machine keeps its access key over a restart, while the harness gives each server its
+  // own, so the page's browser takes the new one.
+  await page.request.get(next.baseUrl);
 }
 
 const handsFree = (place: Place) => !place.pressed;
@@ -102,7 +105,6 @@ export const LEAF: readonly Arrival[] = [
   {
     name: "server restarts",
     from: "leaf",
-    restarts: true,
     async land(rig) {
       await rig.served.stop();
       await rig.page.waitForTimeout(1500);
@@ -112,7 +114,6 @@ export const LEAF: readonly Arrival[] = [
   {
     name: "server gone, back later",
     from: "leaf",
-    restarts: true,
     silent: true,
     async land({ served, page }) {
       await served.stop();

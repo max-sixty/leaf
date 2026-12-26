@@ -11,11 +11,10 @@ on:
     paths:
       - "docs/**"
       - "examples/**"
-      # Browser source and packages compose what visitors load; Python and skill
+      # Browser source and packages compose what visitors load; the server and skill
       # instructions run the hosted agent.
       - "browser/**"
       - "packages/**"
-      - "src/**"
       - "server/**"
       - "skills/leaf/**"
       # The hosted agent installs the complete prepared plugin, including its

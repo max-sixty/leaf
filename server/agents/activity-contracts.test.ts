@@ -11,7 +11,8 @@ import {
 } from "../records/activity";
 import { UNNAMED_AGENT, readEvents } from "../records/events";
 import { STRANDED } from "../records/standing";
-import { answerRef, waitsOnStep } from "../records/tasks-workflows";
+import { waitsOnStep } from "../records/goals";
+import { answerRef } from "../records/tasks";
 import { withPageTransaction } from "../records/transaction";
 import { makeLivePageSource } from "../serving/page-source";
 import { ServingRuntime } from "../serving/runtime";

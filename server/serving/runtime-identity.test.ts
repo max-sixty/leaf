@@ -156,6 +156,29 @@ describe("ServingRuntime.identity", () => {
       for (const vocab of results) expect(vocab).toBe(results[0]);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.effect("reuses cached ExecutingArtifact across distinct artifact objects", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const page = yield* fs.makeTempDirectoryScoped();
+      const runtime = yield* ServingRuntime;
+      const makeArtifact = (n: number) => ({
+        digest: `sha256:${n.toString(16).padStart(16, "0")}`,
+        html: new TextEncoder().encode(`<p>Rev ${n}</p>`),
+        packages: [] as ReadonlyArray<string>,
+        hasLayerPackages: false,
+        manifestBytes: new Uint8Array(0),
+        resources: new Map(),
+      });
+
+      const first = yield* runtime.executing(makeArtifact(1), page);
+      const second = yield* runtime.executing(makeArtifact(1), page);
+      expect(second).toBe(first);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.provideMerge(ServingRuntime.layer, BunServices.layer)),
+    ),
+  );
 });
 
 /** A copy of this Leaf, run as an installed one is, and the page it makes and serves. */

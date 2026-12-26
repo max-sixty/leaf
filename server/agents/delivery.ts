@@ -51,7 +51,8 @@ import {
   threadTopics,
 } from "../records/questions";
 import { answered, isOpen } from "../records/standing";
-import { agentInputs, answerRef, startedItem } from "../records/tasks-workflows";
+import { answerRef, startedItem } from "../records/tasks";
+import { agentInputs } from "../records/workflows";
 import {
   ACTION_FIELDS,
   type ActiveSummary,

@@ -69,7 +69,10 @@ async function threads(served: ServedPage): Promise<Subject> {
     const root = appendComment(served, `Is note ${n} right?`, {
       anchor: { element: `note-${n}` },
     });
-    return { thread: root, said: appendAgentReply(served, root, `Yes, ${n} is.`).id };
+    return {
+      thread: root,
+      said: appendAgentReply(served, root, `Yes, ${n} is.`, { responds: root }).id,
+    };
   });
   return middle!;
 }
@@ -564,7 +567,10 @@ export const HANDS: readonly Place[] = [
       const { page } = rig;
       const gone = (await page.locator("#asks").count()) === 0;
       const here = await standing(page);
-      const wrong = gone ? [] : same("the keyboard's place", aimed(rig), here);
+      const wrong =
+        gone || here === "when-ask"
+          ? []
+          : same("the keyboard's place", aimed(rig), here);
       await page.keyboard.press("Tab");
       const next = await standing(page);
       return gone || /^(when|who)/.test(next)

@@ -53,10 +53,10 @@ runs:
         adb install TrichromeLibrary.apk
         adb install -r Chrome.apk
         adb shell settings put system screen_off_timeout 86400000
-        # Chrome otherwise opens on its first-run pages and asks about notifications.
+        # Chrome otherwise opens on its first-run pages and asks about notifications. Its
+        # own flags can stop that too, but then it lays a notice of them over the page.
+        adb shell su 0 setprop persist.sys.test_harness 1
         adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS
-        adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line'
-        adb shell am set-debug-app --persistent com.android.chrome
         # A phone still busy with its first start draws "Chrome isn't responding" over the
         # page, which takes every touch.
         adb shell am wait-for-broadcast-idle > /dev/null

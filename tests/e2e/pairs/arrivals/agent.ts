@@ -40,7 +40,11 @@ export const AGENT: readonly Arrival[] = [
           blocks.findIndex(({ id }) => id === rig.place.block.id),
           1,
         );
-        blocks.splice(-10, 0, mine!);
+        blocks.splice(
+          blocks.findIndex(({ id }) => id === "below-4"),
+          0,
+          mine!,
+        );
         return blocks;
       }),
   },
@@ -80,8 +84,12 @@ export const AGENT: readonly Arrival[] = [
   {
     name: "ends the page",
     from: "agent",
-    land: async ({ served, env }) =>
-      void (await runLeaf(["page", "close", served.pageDir], env)),
+    async land({ served, env }) {
+      await claimPage(served.pageDir, env);
+      const through = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
+      if (through) served.appendEvent({ kind: "ack", author: "page", through });
+      await runLeaf(["page", "close", served.pageDir], env);
+    },
   },
   {
     name: "asks in the thread",

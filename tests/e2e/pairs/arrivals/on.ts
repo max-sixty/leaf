@@ -21,5 +21,10 @@ export const device = async (
   { served }: Rig,
   event: Readonly<Record<string, unknown>>,
 ): Promise<string[]> => [
-  (await postUserEvent(served.baseUrl, { revision: 1, ...event })).id,
+  (
+    await postUserEvent(served.baseUrl, {
+      ...(event["kind"] === "resolve" ? {} : { revision: 1 }),
+      ...event,
+    })
+  ).id,
 ];

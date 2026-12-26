@@ -161,7 +161,7 @@ export const blocksOf = (place: Place): Block[] => [
   { id: "title", html: '<h1 id="title">The week</h1>', reworded: "" },
   ...Array.from({ length: 10 }, (_, n) => filler(`above-${n}`, `Before it, ${n}.`)),
   place.block,
-  ...Array.from({ length: 14 }, (_, n) => filler(`below-${n}`, `After it, ${n}.`)),
+  ...Array.from({ length: 30 }, (_, n) => filler(`below-${n}`, `After it, ${n}.`)),
 ];
 
 export const pageOf = (blocks: readonly Block[]): string =>

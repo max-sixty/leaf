@@ -1106,6 +1106,24 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("a wait and a refusal print one line, whatever breaks a line in them", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-line-" });
+      const env = sessionEnv(`${dir}/state`, undefined);
+      const page = yield* stampedPage(env, `${dir}/a\u2028b\u2029c\u0085d`);
+      const oneLine = Effect.fnUntraced(function* (...args: ReadonlyArray<string>) {
+        const { stdout } = yield* runMainCli(args, { env });
+        assert.notMatch(stdout.trimEnd(), /[\n\u2028\u2029\u0085]/);
+        return JSON.parse(stdout);
+      });
+      assert.deepStrictEqual(codes(yield* oneLine("wait", page)), ["server-down"]);
+      yield* comment(page, "Now?");
+      assert.strictEqual((yield* oneLine("wait", page)).batches[0].page, page);
+      assert.include((yield* oneLine("page", "state", `${page}-gone`)).error, page);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("a wait says at once that it started a page's server again", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

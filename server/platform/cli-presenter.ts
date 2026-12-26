@@ -396,7 +396,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       refusal: RefusalJson,
       toStderr: boolean,
     ) {
-      const jsonLine = JSON.stringify(refusal);
+      const jsonLine = jsonlLine(refusal);
       if (toStderr) {
         yield* writeStderr(jsonLine);
         return;

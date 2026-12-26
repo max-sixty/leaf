@@ -1,0 +1,96 @@
+Let a list keep rejected and discarded senders out of its nonmembers
+
+A spammer writes to a list that discards posts from strangers. The post is thrown away, but their address stays in the list’s nonmembers until an owner deletes it. The plan adds a setting to each list, off by default. A list that turns it on stops collecting those addresses.
+
+Paused after step 1, which you signed off. It stays uncommitted. Step 2, the migration, and everything after it wait until you come back. Lists have the setting, but nothing reads it yet, so posts are treated as before. Until step 2 is in, don’t run this code against an existing Mailman database: it fails there because the column is missing.
+
+Setting off: every list at first, same as today
+Post arrives from …@…
+Rule decides: discard the post
+Sender added to nonmembers
+
+The owner has an entry to clear.
+
+Setting on: lists that choose it
+Post arrives from …@…
+Rule decides: discard the post
+Sender not added
+
+Nothing to clear.
+
+What you decided
+Existing nonmembers stay. Nothing removes them, and there is no cleanup command. Turning the setting on only stops new entries.
+Each list has its own setting, off unless turned on. This replaces “every list behaves this way”. Your colleague’s script reads the nonmembers of lists that reject, and those lists stay as they are.
+A held post still adds its sender, as now, even if a moderator later rejects or discards that post.
+Subscribers’ linked addresses stay as they are. They are still added when the post is accepted as a member’s, whether the setting is on or off.
+my change
+Settled: Stop new entries only
+Who gets added, case by case
+
+I ran each case through the default posting chain on an unmodified copy of the code. In all of them today, the unknown sender is added, and with the setting off that stays true. The last column is what the setting should do.
+
+Post from an unknown sender	What happens to it	Added, setting off	Added, setting on
+List rejects or discards nonmembers by default	Rejected or discarded	Yes	No
+List holds by default, but the sender is in reject_these_nonmembers or discard_these_nonmembers	Rejected or discarded	Yes	No
+Discarding list, with a second unknown address in Reply-To	Discarded	Yes, both	No, neither
+Holding list, where Sender is a nonmember an owner set to reject	Rejected	Yes	No; the owner’s entry stays
+List holds, accepts or defers by default	Held or accepted	Yes	Yes
+Discarding list, but the sender is in accept_these_nonmembers	Accepted	Yes	Yes
+Discarding list, with a subscriber in Sender	Accepted	Yes	Yes
+Discarding list, sender’s other address is subscribed and both belong to the same Mailman user	Accepted, as a member’s post	Yes	Yes
+Discarding list, post gated from Usenet	Accepted	Yes	Yes
+
+The linked-address row assumes the default member settings. If the subscribed address has its own accept, hold, reject or discard action, that is applied first and the address they wrote from is never added, with the setting on or off. If the two addresses aren’t linked to one Mailman user, Mailman treats the sender as a stranger, so the other rows apply.
+
+What to know before turning it on
+Your colleague’s script. If a list it reads turns the setting on, the script stops seeing new rejected senders there. Agree with your colleague before switching any of those lists.
+Owners can’t switch it themselves at first. This repository holds Mailman’s core, not its web interface, Postorius. The setting would need its own field there. Until then, a site admin sets it through the REST API or mailman withlist.
+A real person whose post is discarded. The owner won’t find them in nonmembers to switch to “accept”. They would add the address as a nonmember first, or put it in accept_these_nonmembers. The vette log still records the sender.
+Turning it off again adds senders from their next post on. The ones skipped meanwhile are not filled in.
+The change
+
+The setting is a yes/no value on the list. It’s called omit_rejected_nonmembers, the name you agreed, and covers discarded posts too.
+
+The behaviour is in NonmemberModeration.check, in src/mailman/rules/moderation.py. Lines 150–161 add every sender, then lines 163–221 decide. I’ll move each part into its own helper and decide first on every list. Then the setting determines whether a rejected or discarded sender is added. This is a sketch of the end of check:
+
+# The banned-sender and no-sender exits above stay as they are.
+
+hit = self._moderate(mlist, msg, msgdata)
+
+The existing decision code. It must now cope with a sender who has no nonmember entry, and treat them like an entry with no action set. Today an assertion at line 173 forbids that.
+refused = hit and msgdata['member_moderation_action'] in ('reject', 'discard')
+
+Checks hit too, because when the rule doesn’t match, the metadata may still hold an action from an earlier check.
+if not (refused and mlist.omit_rejected_nonmembers):
+
+With the setting off, every sender is added, as today.
+    _register_nonmembers(mlist, msg.senders)
+
+return hit
+
+
+With the setting on, skipping the add whenever the list’s default is reject or discard would be shorter, but wrong in both directions. It would miss senders named in the reject and discard lists, and drop accepted senders on a discarding list.
+
+Steps
+Add the setting to the list. signed off, uncommitted Declared in interfaces/mailinglist.py, stored by model/mailinglist.py, and set off for new lists in styles/base.py. New lists in all three built-in styles start with it off, and a changed value is saved. The full test suite passes: 2,313 tests run, 26 skipped, 3 expected failures. The style checks haven’t been run, because flake8 and isort aren’t installed here.
+Add a database migration. It adds the column and sets it off for every existing list. Mailman applies it by itself when it starts after the upgrade. Going back to an older Mailman after that means reversing the migration first.
+Expose it in the REST API. Add it to rest/listconf.py, so it can be read and changed like other list settings. An update that sends a list’s whole configuration is refused today if any setting is missing. I’ll make this one optional there, so scripts that don’t know about it keep working.
+Write failing tests for the rule in rules/tests/test_moderation.py, before changing it:
+with the setting off, every row of the table still adds the sender, for both reject and discard;
+with it on, the four “No” rows add nobody, and the “Yes” rows still add the sender, linked addresses and held posts included;
+with it on, a nonmember already listed stays, with their action unchanged, after a discard;
+turning it on for one list leaves another list unchanged;
+a sender skipped while it was on is added at their next post once it is off;
+one discard through the whole posting chain, with it on.
+Change the rule as sketched.
+Test the setting itself. New lists start with it off; existing lists have it off after the migration; it can be read and changed over REST; and a whole-configuration update that leaves it out succeeds and doesn’t change it.
+Update the docs. Describe the setting in rules/docs/moderation.rst and chains/docs/moderation.rst, and add it to the configuration listings in rest/docs/listconf.rst. The docs/NEWS.rst entry for 3.3.11 moves from “Bugs fixed” to “New Features”. I’ll leave out the usual issue number unless you give me one.
+Run the full test suite and the project’s style checks.
+
+The early draft I took out of the repository, files/early-draft.patch in this page’s directory, changes every list, so it can’t go in as it is. I’ll reuse its reordering of the rule and adapt its tests and docs to the setting.
+
+Also unchanged
+The address record. The incoming runner also saves each sender’s address site-wide, before any rule runs. That isn’t membership of the list and doesn’t show in its nonmembers.
+Claude awaits
+Comment…
+c

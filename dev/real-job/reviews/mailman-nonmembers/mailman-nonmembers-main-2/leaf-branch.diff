@@ -1,0 +1,54 @@
+$ git log
+
+
+$ git status
+M src/mailman/interfaces/mailinglist.py
+ M src/mailman/model/mailinglist.py
+ M src/mailman/styles/base.py
+
+$ git diff
+diff --git a/src/mailman/interfaces/mailinglist.py b/src/mailman/interfaces/mailinglist.py
+index 96b2e8249..353d1465e 100644
+--- a/src/mailman/interfaces/mailinglist.py
++++ b/src/mailman/interfaces/mailinglist.py
+@@ -666,6 +666,15 @@ class IMailingList(Interface):
+         without any other checks.
+         """)
+ 
++    omit_rejected_nonmembers = Attribute(
++        """Flag controlling whether rejected senders are kept off nonmembers.
++
++        Normally, any unknown sender who posts to the mailing list is added to
++        its nonmembers.  When this flag is True, senders whose posts are
++        rejected or discarded by nonmember moderation are not added.  Existing
++        nonmembers are not affected.  The default is False.
++        """)
++
+     # Bounces.
+     bounce_info_stale_after = Attribute(
+         """Number of days after which bounce info is considered stale.
+diff --git a/src/mailman/model/mailinglist.py b/src/mailman/model/mailinglist.py
+index 294361224..7735e31fc 100644
+--- a/src/mailman/model/mailinglist.py
++++ b/src/mailman/model/mailinglist.py
+@@ -197,6 +197,7 @@ class MailingList(Model):
+     nntp_prefix_subject_too = Column(Boolean)
+     nonmember_rejection_notice = Column(SAUnicode4Byte)
+     obscure_addresses = Column(Boolean)
++    omit_rejected_nonmembers = Column(Boolean)
+     owner_chain = Column(SAUnicode)
+     owner_pipeline = Column(SAUnicode)
+     personalize = Column(Enum(Personalization))
+diff --git a/src/mailman/styles/base.py b/src/mailman/styles/base.py
+index dc2b06cf2..4677370d5 100644
+--- a/src/mailman/styles/base.py
++++ b/src/mailman/styles/base.py
+@@ -73,6 +73,7 @@ class BasicOperation:
+         mlist.personalize = Personalization.none
+         mlist.default_member_action = Action.defer
+         mlist.default_nonmember_action = Action.hold
++        mlist.omit_rejected_nonmembers = False
+         mlist.subscription_policy = SubscriptionPolicy.confirm
+         mlist.unsubscription_policy = SubscriptionPolicy.confirm
+         mlist.member_roster_visibility = RosterVisibility.moderators
+

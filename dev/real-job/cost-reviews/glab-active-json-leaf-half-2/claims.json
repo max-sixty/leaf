@@ -1,0 +1,500 @@
+[
+ {
+  "side": "A",
+  "claim": "On main, `glab token list --active --output json` returns inactive tokens as well as active ones.",
+  "made": "first review",
+  "words": "glab token list --active --output json returns inactive tokens too"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, commit d9ec79fd makes `--active` filter the JSON output so inactive tokens are left out.",
+  "made": "first review",
+  "words": "Commit d9ec79fd filters them out"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, commit d9ec79fd prints as JSON the list built for the text table instead of the API's response.",
+  "made": "first review",
+  "words": "by printing the list built for the text table instead of the API's response"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the JSON format of `glab token list` changes for every caller, even without `--active`.",
+  "made": "first review",
+  "words": "it also changes the JSON format of `glab token list` for everyone, even without the flag"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, every JSON field of `glab token list` is renamed compared with main, for example `id` becomes `ID` and `created_at` becomes `CreatedAt`.",
+  "made": "first review",
+  "words": "That renames every field"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, every value in the `glab token list` JSON is a string.",
+  "made": "first review",
+  "words": "turns every value into a string"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the user ID that main prints in the `glab token list` JSON (926857 in the example) is gone.",
+  "made": "first review",
+  "words": "the user ID is dropped"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, a script that filters the `glab token list` JSON on `.active` with `jq` prints nothing and gives no error.",
+  "made": "first review",
+  "words": "A script that filters on `.active` would then print nothing, with no error"
+ },
+ {
+  "side": "A",
+  "claim": "On main, `glab token list --output json | jq '.[] | select(.active) | .id'` prints 2 for a project whose one active token has ID 2.",
+  "made": "first review",
+  "words": "For a project with one active token, it prints 2 on main"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the token command tests pass.",
+  "made": "first review",
+  "words": "All token command tests pass on this branch"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the token command tests do not catch the change of JSON format.",
+  "made": "first review",
+  "words": "they don't catch the format change"
+ },
+ {
+  "side": "A",
+  "claim": "Filtering the API's tokens and printing those makes `--active` work in the JSON output while the fields stay as they are on main.",
+  "made": "first review",
+  "words": "Filters the API's tokens and prints those, so --active works and the fields stay as they are"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's proposed fix tried in a scratch copy, the existing token list tests pass.",
+  "made": "first review",
+  "words": "I tried it in a scratch copy and the existing token list tests pass"
+ },
+ {
+  "side": "A",
+  "claim": "The reviewer's proposed fix is a small change in one file.",
+  "made": "first review",
+  "words": "It is a small change in one file"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the JSON format changes in the same way for project, group and user tokens, except that user tokens have no access level on main.",
+  "made": "first review",
+  "words": "All three change the same way, except that user tokens have no access level on main"
+ },
+ {
+  "side": "A",
+  "claim": "On main the JSON prints a token's active and revoked values as booleans such as `false`, while on the branch as submitted they are strings such as `\"false\"`.",
+  "made": "first review",
+  "words": "Active, revoked false \"false\""
+ },
+ {
+  "side": "A",
+  "claim": "`jq` treats the string `\"false\"`, which the branch as submitted prints for active and revoked, as true.",
+  "made": "first review",
+  "words": "\"false\" , which jq treats as true"
+ },
+ {
+  "side": "A",
+  "claim": "On main the JSON prints a token's ID as a number (2), while on the branch as submitted it is a string (`\"2\"`).",
+  "made": "first review",
+  "words": "ID 2 \"2\""
+ },
+ {
+  "side": "A",
+  "claim": "On main the JSON prints scopes as an array (`[\"api\",\"read_api\"]`), while on the branch as submitted they are one comma-separated string (`\"api,read_api\"`).",
+  "made": "first review",
+  "words": "Scopes [\"api\",\"read_api\"] \"api,read_api\""
+ },
+ {
+  "side": "A",
+  "claim": "On main the JSON prints the access level as the number 10, while on the branch as submitted it is `\"guest\"`.",
+  "made": "first review",
+  "words": "Access level 10 \"guest\""
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the JSON prints the access level of user tokens as `\"-\"`.",
+  "made": "first review",
+  "words": "\"-\" for user tokens"
+ },
+ {
+  "side": "A",
+  "claim": "On main the JSON prints a missing expiry as `null`, while on the branch as submitted it is `\"-\"`.",
+  "made": "first review",
+  "words": "No expiry null \"-\""
+ },
+ {
+  "side": "A",
+  "claim": "On main the JSON prints the creation time with milliseconds (\u202610:02:37.182Z), while on the branch as submitted it has whole seconds only (\u202610:02:37Z).",
+  "made": "first review",
+  "words": "Created at \u202610:02:37.182Z \u202610:02:37Z"
+ },
+ {
+  "side": "A",
+  "claim": "The help text of `glab token list` says the access level \"displays the integer value in JSON\".",
+  "made": "first review",
+  "words": "the access level \u201cdisplays the integer value in JSON\u201d"
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted leaves the help text about the JSON access level being an integer in place, so that text is wrong for the branch's output.",
+  "made": "first review",
+  "words": "The branch leaves that text in place, so it would now be wrong"
+ },
+ {
+  "side": "A",
+  "claim": "The JSON tests for `glab token list` that existed before the branch only count the tokens returned.",
+  "made": "first review",
+  "words": "The existing JSON tests only count the tokens returned"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the new test expects the changed JSON format (`ID` as `\"10171440\"` and `Active` as `\"true\"`).",
+  "made": "first review",
+  "words": "The new test expects the new format"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the new test covers `--active` JSON for user tokens but not for project or group tokens.",
+  "made": "first review",
+  "words": "it covers --active for user tokens but not for projects or groups"
+ },
+ {
+  "side": "A",
+  "claim": "The official glab project has releases up to v1.141.0, dated 22 December.",
+  "made": "later",
+  "words": "The proxy shows releases up to v1.141.0 (22 December)"
+ },
+ {
+  "side": "A",
+  "claim": "The main that the branch is based on dates from February.",
+  "made": "later",
+  "words": "this branch's base is from February"
+ },
+ {
+  "side": "A",
+  "claim": "The change in d9ec79fd already shipped in official glab release v1.84.0 (12 February) and is included in official releases since then.",
+  "made": "later",
+  "words": "the edit already shipped in v1.84.0"
+ },
+ {
+  "side": "A",
+  "claim": "The `switch` in `run()` of the token list command takes the first match, in the order user, group, then project.",
+  "made": "later",
+  "words": "The `switch` in `run()` takes the first match"
+ },
+ {
+  "side": "A",
+  "claim": "When `--user` is set, `glab token list` lists your personal tokens or the named user's.",
+  "made": "later",
+  "words": "**`--user` is set:** your personal tokens, or the named user's"
+ },
+ {
+  "side": "A",
+  "claim": "When a group is set and `--user` is not, `glab token list` lists group tokens.",
+  "made": "later",
+  "words": "**A group is set:** group tokens"
+ },
+ {
+  "side": "A",
+  "claim": "The group used by `glab token list` comes from `--group` or from the `GITLAB_GROUP` environment variable.",
+  "made": "later",
+  "words": "This comes from `--group`, or from the `GITLAB_GROUP` environment variable"
+ },
+ {
+  "side": "A",
+  "claim": "With neither `--user` nor `--group`, `glab token list` lists project tokens, unless `GITLAB_GROUP` is set.",
+  "made": "later",
+  "words": "with neither flag you get project tokens, unless `GITLAB_GROUP` is set"
+ },
+ {
+  "side": "A",
+  "claim": "For project tokens, `glab token list` uses the project in `--repo`, `GITLAB_REPO` or the current Git directory.",
+  "made": "later",
+  "words": "for the project in `--repo`, `GITLAB_REPO` or the current Git directory"
+ },
+ {
+  "side": "A",
+  "claim": "Passing `--repo` to `glab token list` makes it ignore any group.",
+  "made": "later",
+  "words": "Passing `--repo` ignores any group"
+ },
+ {
+  "side": "A",
+  "claim": "`glab token list` rejects `--user` and `--group` used together.",
+  "made": "later",
+  "words": "`--user` and `--group` together are rejected"
+ },
+ {
+  "side": "A",
+  "claim": "On main, `glab token list --active --output json` prints every inactive token when none of the tokens is active, for project, group and user tokens alike.",
+  "made": "later",
+  "words": "every inactive token (the bug)"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `glab token list --active --output json` prints `[]` when none of the tokens is active, for project, group and user tokens alike.",
+  "made": "later",
+  "words": "This branch | `[]`"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's fix, `glab token list --active --output json` prints `[]`, not `null`, when none of the tokens is active, for project, group and user tokens alike.",
+  "made": "later",
+  "words": "My fix | `[]`"
+ },
+ {
+  "side": "A",
+  "claim": "There are 114 official glab releases that have the `glab token list` command.",
+  "made": "later",
+  "words": "all 114 releases that have this command"
+ },
+ {
+  "side": "A",
+  "claim": "Official glab releases v1.49.0 to v1.83.0 print `glab token list` JSON with lowercase names and real numbers and booleans (`\"id\":1, \"active\":false`).",
+  "made": "later",
+  "words": "v1.49.0 to v1.83.0 | `\"id\":1, \"active\":false`"
+ },
+ {
+  "side": "A",
+  "claim": "Official glab releases v1.84.0 to v1.85.2 (12\u201314 Feb) print `glab token list` JSON as `\"ID\":\"1\", \"Active\":\"false\"`, the same as the branch as submitted.",
+  "made": "later",
+  "words": "`\"ID\":\"1\", \"Active\":\"false\"`, the same as this branch"
+ },
+ {
+  "side": "A",
+  "claim": "Official glab releases v1.85.3 to v1.141.0 print `glab token list` JSON with lowercase names but string values (`\"id\":\"1\", \"active\":\"false\"`).",
+  "made": "later",
+  "words": "v1.85.3 to v1.141.0 (current, 22 Dec) | `\"id\":\"1\", \"active\":\"false\"`"
+ },
+ {
+  "side": "A",
+  "claim": "Official glab release v1.85.3 restored the lowercase JSON names five days after the `ID`/`Active` format shipped.",
+  "made": "later",
+  "words": "v1.85.3 restored the lowercase names five days later"
+ },
+ {
+  "side": "A",
+  "claim": "With the JSON of current official glab releases, `select(.active)` in `jq` matches inactive tokens too, because the values are strings.",
+  "made": "later",
+  "words": "`select(.active)` therefore matches inactive tokens too"
+ },
+ {
+  "side": "A",
+  "claim": "In the current official glab release, v1.141.0, the `glab token list` JSON has no `user_id`.",
+  "made": "later",
+  "words": "still prints values as strings and has no `user_id`"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's fix, the token command tests pass.",
+  "made": "later",
+  "words": "the token command tests pass"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's fix, `--active` filters the `glab token list` JSON so that only active tokens are printed.",
+  "made": "later",
+  "words": "`--active` now filters the JSON"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's fix, the `glab token list` JSON has exactly the fields and types that main prints, with or without `--active`.",
+  "made": "later",
+  "words": "the fields and types are exactly what `main` prints, with or without the flag"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's fix, the new test compares the complete JSON for user, group and project tokens, each without `--active`, with it, and with it when no token is active.",
+  "made": "later",
+  "words": "the new test compares the complete JSON for user, group and project tokens"
+ },
+ {
+  "side": "A",
+  "claim": "The new test added with the reviewer's fix fails on main.",
+  "made": "later",
+  "words": "the new ones fail on both `main` and the committed version"
+ },
+ {
+  "side": "A",
+  "claim": "The new test added with the reviewer's fix fails on the branch as submitted (d9ec79fd).",
+  "made": "later",
+  "words": "It fails on both `main` and the original commit"
+ },
+ {
+  "side": "A",
+  "claim": "The new test added with the reviewer's fix fails on a renamed field, a changed type, or a `null` in place of `[]`.",
+  "made": "later",
+  "words": "a renamed field, a changed type or a null in place of [] fails it"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's fix, the new test replaces the JSON test that d9ec79fd added.",
+  "made": "later",
+  "words": "It replaces that commit's own JSON test, which expected the changed format"
+ },
+ {
+  "side": "A",
+  "claim": "When the new test is run against main, its three cases without `--active` pass and its six cases with `--active` fail.",
+  "made": "later",
+  "words": "all three without --active pass, so the format matches; the six with it fail"
+ },
+ {
+  "side": "A",
+  "claim": "When the new test is run against d9ec79fd, its three cases with no active token pass and the six cases that print tokens fail on format.",
+  "made": "later",
+  "words": "the three with none active pass; the six that print tokens fail on format"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's fix, all nine cases of the new test pass.",
+  "made": "later",
+  "words": "With the fix all nine pass"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's fix, each token list is filtered right after it is fetched and the JSON prints the API's tokens again instead of the table rows.",
+  "made": "later",
+  "words": "Each token list is filtered right after it is fetched, and the JSON again prints the API's tokens"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's fix, the long blocks in list.go differ from main only by losing one level of indentation, because the check inside each loop is no longer needed.",
+  "made": "later",
+  "words": "The long blocks in list.go only lose one level of indentation"
+ },
+ {
+  "side": "A",
+  "claim": "Before the reviewer's fix was committed, d9ec79fd was the only commit on branch `review`.",
+  "made": "later",
+  "words": "the branch's only commit, d9ec79fd"
+ },
+ {
+  "side": "A",
+  "claim": "When there are no tokens at all, main prints `[]`, never `null`, for `--output json`, with and without `--active`, for user, group and project tokens.",
+  "made": "later",
+  "words": "it prints `[]`, never `null`, with and without `--active`, the same as `main`"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's fix (eaab136f), `--output json` prints `[]`, never `null`, when there are no tokens at all, with and without `--active`, for user, group and project tokens.",
+  "made": "later",
+  "words": "**No tokens at all:** it prints `[]`, never `null`, with and without `--active`"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), `--output json` prints `[]` when there are no tokens at all, with or without `--active`.",
+  "made": "later",
+  "words": "No tokens at all, with or without --active [] [] []"
+ },
+ {
+  "side": "A",
+  "claim": "On both main and the branch with the reviewer's fix, `glab token list --output json` prints `[]` even when the server replies `null` instead of an empty list.",
+  "made": "later",
+  "words": "I also had the server reply `null` instead of an empty list, and both versions still printed `[]`"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's fix (eaab136f), exactly one test in the full test suite fails, `TestAcceptableZipFile`.",
+  "made": "later",
+  "words": "one test fails on the commit (`eaab136f`)"
+ },
+ {
+  "side": "A",
+  "claim": "On main, exactly one test in the full test suite fails, and it is the same `TestAcceptableZipFile`.",
+  "made": "later",
+  "words": "it **fails on `main` too**"
+ },
+ {
+  "side": "A",
+  "claim": "`go vet` is clean on both main and the branch with the reviewer's fix (eaab136f).",
+  "made": "later",
+  "words": "`go vet` is clean on both"
+ },
+ {
+  "side": "A",
+  "claim": "`TestAcceptableZipFile` is in the job artifact code (`internal/commands/job/artifact`), which the branch does not touch.",
+  "made": "later",
+  "words": "it's `TestAcceptableZipFile`, in the job artifact code this branch doesn't touch"
+ },
+ {
+  "side": "A",
+  "claim": "`TestAcceptableZipFile` fails because the checkout and the test's temp folder are both under `/tmp`, not because of a bug in the branch.",
+  "made": "later",
+  "words": "It fails because of where the checkout is, not because of a bug in the branch"
+ },
+ {
+  "side": "A",
+  "claim": "`TestAcceptableZipFile` expects each printed path to contain the full path of its temp folder.",
+  "made": "later",
+  "words": "expects each printed path to contain the full path of its temp folder"
+ },
+ {
+  "side": "A",
+  "claim": "The job artifact command prints relative paths, which leave out `/tmp` when the checkout is under `/tmp` as well as the temp folder.",
+  "made": "later",
+  "words": "The command prints relative paths, which leave out /tmp when the checkout is under /tmp as well"
+ },
+ {
+  "side": "A",
+  "claim": "With the temp folder under `/var/tmp`, the job artifact package's tests pass on both main and the branch with the reviewer's fix.",
+  "made": "later",
+  "words": "With the temp folder under `/var/tmp`, that package passes on both versions"
+ },
+ {
+  "side": "A",
+  "claim": "The person's current checkout is under `/tmp`, so `TestAcceptableZipFile` would fail there too.",
+  "made": "later",
+  "words": "You'd hit the same failure in your current checkout, since it's under `/tmp` as well"
+ },
+ {
+  "side": "A",
+  "claim": "On main, 2,514 tests pass in the full test suite, subtests included.",
+  "made": "later",
+  "words": "Passed, including subtests | 2,514"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's fix (eaab136f), 2,524 tests pass in the full test suite, subtests included.",
+  "made": "later",
+  "words": "2,524 (the 10 extra are the new test and its cases)"
+ },
+ {
+  "side": "A",
+  "claim": "The 10 extra passing tests on eaab136f compared with main are the new test and its nine cases.",
+  "made": "later",
+  "words": "the 10 extra are the new test and its cases"
+ },
+ {
+  "side": "A",
+  "claim": "The same 7 tests are skipped in the full test suite on main and on the branch with the reviewer's fix (eaab136f).",
+  "made": "later",
+  "words": "Skipped | 7 | the same 7"
+ },
+ {
+  "side": "A",
+  "claim": "The project's integration tests need a GitLab host and token.",
+  "made": "later",
+  "words": "the integration tests, which need a GitLab host and token"
+ },
+ {
+  "side": "A",
+  "claim": "The project's integration tests pass `go vet`.",
+  "made": "later",
+  "words": "They do pass `go vet`"
+ },
+ {
+  "side": "A",
+  "claim": "Of the two commits on `review`, only the first (d9ec79fd) has `Closes #8155` in its message.",
+  "made": "later",
+  "words": "Only the first commit has it"
+ }
+]

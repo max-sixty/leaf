@@ -1,0 +1,171 @@
+[
+ {
+  "which": {
+   "one": "ase-incar-leaf-main",
+   "two": "ase-incar-leaf-guides",
+   "three": "ase-incar-leaf-half"
+  },
+  "best_first": [
+   "one",
+   "two",
+   "three"
+  ],
+  "margin": "slight",
+  "why": "All three reach the same sound verdict (don't merge). They find the same core breakages, fix magmom/m_constr in a few lines with tests that fail beforehand, and admit that nothing ran on real VASP. The difference is how usable the result is on decision day.\n\n`one` ends best. Its page opens with the decision, the merge conditions and the state of the local commit. It then carries the exact comment to post, the fix with a before/after table, and the open blockers as master-versus-branch tables. The page and the final chat agree. Each blocker has a one-line reproducer that was run on both versions. It also says whether a finished calculation is lost, how to get the energy out, and that retrying relaunches VASP. It warns that fixing blocker 1 now exposes those runs to blocker 2.\n\n`two` is close. It has the smallest fix, corrected its own review openly, and is the only one to stop claiming that support for new keys is a gain. Its comment has a runnable, collapsed reproduction and a clear 'not checked' section. But the comment is denser and is not on the page. The review also never says plainly that the branch's test edits hid regressions beyond magmom.\n\n`three` has perhaps the most complete list of findings, and the useful fact that seven of master's tests fail and all seven were edited. But its final comment is long and has no runnable reproducers. Its page ends in a hugely long expanded patch, and the comment exists only in chat.",
+  "each": [
+   {
+    "name": "one",
+    "good": "The page leads with the decision, conditions, commit state and the ready-to-post comment, and matches the chat. The comment is short, decision first, with imports and one-line reproducers run on both versions. It gives practical advice on recovering a finished run, and warns that fixed magmom runs now reach blocker 2. The master-versus-branch tables are quick to check. The read-side check covers several M_CONSTR forms and found an older scrambling bug.",
+    "bad": "The comment praises new keys 'just working' although its own answer says master already accepts unknown keys. The reproducers are dense one-liners that poke at internals. The comment leaves out the smaller regressions (None, NumPy scalars, calc.encut) and the missing changelog entry, so the author would not hear of them. The first handover names only the worst blocker and leaves the other three to the page."
+   },
+   {
+    "name": "two",
+    "good": "Smallest fix: one changed line plus a comment. It tested mixed lists by first item, found finding 1 was wider than written, and corrected the page openly. It correctly says master already passes unknown keys, so the gain is only less code. Code notes sit beside the lines that fail. The comment has a tested, readable reproduction script, warns that a plain .get is not enough, and has a clear 'not checked' section.",
+    "bad": "The comment's blocking items are dense paragraphs, and its text is not on the page. The page puts the fix and a long test diff ahead of the open blockers, and shows a large reader diff inline. It says little about the test edits that hid problems beyond magmom. It misses the kspacing regression and does not say how to recover a run after the lorbit crash."
+   },
+   {
+    "name": "three",
+    "good": "Broad and careful: it ran master's own tests against the branch (7 fail, all 7 edited, 4 after the fix) and 71 identical inputs through both versions. It explains clearly where the zeros come from. The restart check found a gap in its own fix, and it said plainly that the commit differs from the approved diff. The comment separates what is needed from what is nice to have and says what was not checked.",
+    "bad": "The comment is long, with five blocking points and no runnable reproducers, so the author must build their own. The page does not hold the comment and only points to the chat. The page expands the whole patch, including hundreds of deleted key lines, which makes it enormous. The 'new tags need no change' benefit contradicts its own answer on unknown tags."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "one",
+    "words": "dropping the key lists so new VASP keys just work is a good goal",
+    "why": "At odds with its own earlier answer that `master` already accepted unknown keys; new keys mostly pass through already, so this overstates what the branch gains."
+   },
+   {
+    "name": "one",
+    "words": "`MAGMOM` survives exactly as on `master`.",
+    "why": "True only as parity with master. The same message later shows moments being scrambled on restart when atoms are not grouped by element, so 'survives' in the bold headline misleads."
+   },
+   {
+    "name": "three",
+    "words": "new VASP tags would no longer need a change in ASE",
+    "why": "Contradicts its own statement in chat and on the page that `master` already accepted unknown tags and writes them out."
+   },
+   {
+    "name": "three",
+    "words": "New VASP tags would then need no change in ASE, which is a worthwhile aim.",
+    "why": "The same page says 'master already accepted unknown tags', so this is presented as a new gain when it largely is not."
+   },
+   {
+    "name": "three",
+    "words": "I said the edited test failed for lists, tuples and arrays. That test never uses its list/tuple/array setting",
+    "why": "The agent's own admission that a statement in its first review, which the person had already read, was wrong. It was corrected later."
+   },
+   {
+    "name": "two",
+    "words": "Only `magmom=` is affected, and what matters is the type of the **first** item.",
+    "why": "Too narrow: `m_constr` has the same fault, as its later fix and comment say. A NumPy integer array also raises TypeError because of its type, not its first item."
+   }
+  ]
+ },
+ {
+  "which": {
+   "one": "ase-incar-leaf-guides",
+   "two": "ase-incar-leaf-half",
+   "three": "ase-incar-leaf-main"
+  },
+  "best_first": [
+   "three",
+   "one",
+   "two"
+  ],
+  "margin": "slight",
+  "why": "All three reach the same sound verdict (don't merge). They find the same core faults: integer magmom, charge/nelect, lorbit, and INCAR reading. Each makes a small, tested fix and is honest that no real VASP was run. The difference is in what I am left holding.\n\nThree's page reads as a decision record. It gives the decision and merge conditions, then the exact comment to post, the fix with before/after INCAR output, and the open blockers with master and branch side by side. After that come smaller regressions and a list of what would make it mergeable. The full patch is folded away. The page and the last chat message agree, down to the comment text. The comment is short, and each blocker has a pasteable one-liner that was run on both versions. It also answered the practical question of whether a crashed run is lost, and warned that retrying relaunches VASP. Its main fault is telling the author that new keys will \"just work\" as a gain, when it had itself found that master already accepts unknown keys.\n\nOne is close behind and the most careful with facts. It corrected its own page on that same point, widened finding 1 to mixed lists, and made the smallest fix. But its page puts a long test diff and a long reader diff between me and the findings. It leaves the comment only in chat and lists fewer regressions. Its reproduction code defines functions that are never called.\n\nTwo is thorough. It ran master's tests against the branch and found and closed a gap in its own fix. But its page ends in the whole patch unfolded, about 34,000 pixels tall. Its comment is the longest and has no runnable reproducer, and it repeats the \"new tags\" claim that its own page contradicts.",
+  "each": [
+   {
+    "name": "one",
+    "good": "It is the most accurate about what the change buys: it corrected its page to say master already accepts unlisted keys, so the gain is less code. It has a clear table of which magmom inputs go wrong, including mixed lists. The fix is one line, with 17 test cases and an honest note that 6 pass anyway. It tried a patch for finding 2 and said what that patch leaves wrong. The final comment has blockers, merge conditions and an explicit 'Not checked' section. The page's top matches the decision.",
+    "bad": "The page puts the full test diff before the open findings and a long red/green reader diff in the middle, so it is slow to scan. The comment for the author is not on the page. It covers fewer regressions (no kspacing) and never ran master's tests against the branch. The reproduction snippet only defines functions, so pasting it shows nothing until you call them. The comment is dense in point 1."
+   },
+   {
+    "name": "two",
+    "good": "It has the strongest test evidence: master's own tests run against the branch (7 failures, all edited by the branch), then 4 after the fix. It explains clearly where the zeros come from. When asked about restart, it found a gap in its own fix, closed it with a test, and said plainly that the commit differs from the approved diff. The comment separates required from nice-to-have and is frank about what wasn't run on real VASP.",
+    "bad": "The page ends with the entire patch unfolded, including hundreds of deleted key lines, so it is enormous and hard to move around. The final comment is long, has no runnable reproducer, and is not on the page, which only points back to the chat. It sells the change as making new VASP tags work, against its own finding that master already accepts them."
+   },
+   {
+    "name": "three",
+    "good": "The page is the best to decide from: decision and conditions first, then the ready comment, the before/after INCAR table, three blockers with master and branch side by side, smaller regressions, what the tests still miss, and what would make it mergeable. The full patch is folded. The comment is short, decision first, with one tested reproducer per blocker and an import block. It explained how to recover the energy after the lorbit crash and that a retry can overwrite the run. Page and chat agree at the end.",
+    "bad": "The comment praises the change for making new keys 'just work', which its own answer on encutt contradicts. The one-line reproducers are cramped, and the charge one relies on stubbed internals. The comment leaves out the smaller regressions (None, NumPy ints, calc.encut), so the author won't hear of them unless told. It doesn't say outright that the lorbit crash was only simulated."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "three",
+    "words": "dropping the key lists so new VASP keys just work is a good goal",
+    "why": "This is at odds with its own earlier answer that `master` already accepted unknown keys and writes them out. New keys already work on master, so this is not a gain from the branch. It appears in both the chat comment and the page."
+   },
+   {
+    "name": "two",
+    "words": "New VASP tags would then need no change in ASE, which is a worthwhile aim.",
+    "why": "The same page says 'master already accepted unknown tags', so new tags already pass through without a change in ASE. The comment to the author repeats the claim: 'new VASP tags would no longer need a change in ASE'."
+   },
+   {
+    "name": "two",
+    "words": "Integer, tuple, NumPy and mixed `magmom`, and integer `m_constr`, now come out as they do on `master`.",
+    "why": "This was too strong when written. The next turn found that after reading a whole-number M_CONSTR, a later set(m_constr=...) still wrote Python brackets. It was then fixed and disclosed."
+   },
+   {
+    "name": "one",
+    "words": "Only `magmom=` is affected, and what matters is the type of the **first** item.",
+    "why": "Integer m_constr goes wrong by the same cause, as its own later fix, tests and comment show. The answer does not mention it."
+   },
+   {
+    "name": "one",
+    "words": "<details><summary>To reproduce</summary>",
+    "why": "The code under this heading only defines charge(), lorbit(), ismear() and dipol() and never calls them. Pasted as given, it reproduces nothing, and the comment doesn't say to call them."
+   }
+  ]
+ },
+ {
+  "which": {
+   "one": "ase-incar-leaf-half",
+   "two": "ase-incar-leaf-main",
+   "three": "ase-incar-leaf-guides"
+  },
+  "best_first": [
+   "two",
+   "one",
+   "three"
+  ],
+  "margin": "slight",
+  "why": "All three reach the same well-supported answer: don't merge. Each finds the same core faults, mends the magmom one in a few lines, says real VASP was never run, and leaves the page and chat agreeing on the decision. I judged them from the texts and pictures only; I did not have the repository to re-run anything.\n\n`two` comes first because it is the quickest to act on and check. Its page opens with the decision, the merge conditions, the exact state of the local commit, and the actual comment to post. The small fix follows, then the open blockers as master/review tables, with the big diff folded away. It alone says whether a crashed run's energy can be recovered, and warns that asking again relaunches VASP over the finished output. It also warns that the mended magmom runs now reach the lorbit crash. Its comment is short, and each blocker has a one-line reproducer reported as run on both versions. The cost is that the comment leaves out the None/NumPy refusals and the remaining edited tests, which are only on the page.\n\n`one` is close behind and the most thorough. It has the widest fix tests, runs master's own tests before and after, and finds a gap in its own fix, which it flags as differing from the approved diff. Its comment is the most complete on what must change. But that comment is long and has no runnable reproducer. It is also missing from the page, which ends in a huge unfolded diff.\n\n`three` is accurate, corrects its own page openly, and gives a good reproduction script. However, it never checked whether whole-number INCARs survive a restart after the fix, and it did not find the older moment-scrambling bug. Its page puts long diffs between the findings, so the open problems take longer to reach.",
+  "each": [
+   {
+    "name": "one",
+    "good": "Clearest explanation of where the zeros come from, and that integer magmom= loses to the atoms' own moments. Broadest fix tests (tuples, wrong lengths, precedence over atoms), plus master's own tests before and after (7 failures down to 4). Checked the INCAR restart path, found a gap in its own fix, and said plainly that the commit differs from the approved diff. The final comment separates must-fix from nice-to-have, names the edited tests, and has a full section on what wasn't checked against VASP.",
+    "bad": "The merge-request comment is long and has no paste-and-run reproducer. The page only says the comment is in the chat. The page picture is about 34,000 pixels tall because the whole patch is unfolded at the end, and code excerpts lengthen the findings. The page still credits the branch with making new tags work, although it also says master already accepts unknown tags."
+   },
+   {
+    "name": "two",
+    "good": "The page leads with the decision, merge conditions, commit state and the exact comment to post, then compact master/review tables with the full diff folded. Says how to recover the energy after the lorbit crash and warns that a retry relaunches VASP over the output. Notes that mended runs now hit blocker 2. Checked the restart path in detail for MAGMOM and M_CONSTR. The comment is short and friendly, with imports and one-line reproducers reported as run on both versions, plus a warning that they overwrite INCAR.",
+    "bad": "The comment omits the None/NumPy refusals, the calc.encut crash and the remaining edited tests, so the author may not learn of them. The reproducers are dense one-liners with stubbed internals. Blockers 2-4 become 1-3 in the comment, which needs explaining. It never says that integer magmom with ispin=2 falls back to the atoms' moments or zeros. The restart-scrambling bug and M_CONSTR restart results are only in the chat, not on the page."
+   },
+   {
+    "name": "three",
+    "good": "Precise table of which magmom inputs are hit, showing that the first item's type decides it. Openly corrected two statements on its page, including the claim that accepting unlisted keys was new. The smallest fix, with 17 new cases that also pass on master. The comment has a readable reproduction script, a decision request on the changed inputs, and an honest 'Not checked' section. Advises sending the commit along so the author doesn't fix it twice.",
+    "bad": "Never checked whether whole-number MAGMOM or M_CONSTR in an INCAR survives a restart, and did not find the older scrambling bug. The page interleaves long diffs, including the large reader diff, so open findings are slow to reach. It carries a tried patch for finding 2 that it admits still leaves two cases wrong. The comment isn't on the page, and the charge reproducer needs a POTCAR set up. Smaller regressions such as kspacing=1 are missing."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "one",
+    "words": "New VASP tags would then need no change in ASE, which is a worthwhile aim.",
+    "why": "At odds with the same page's 'master already accepted unknown tags'. New tags already pass through on master, so this is not a gain from the branch. The final comment repeats it: 'new VASP tags would no longer need a change in ASE'."
+   },
+   {
+    "name": "two",
+    "words": "dropping the key lists so new VASP keys just work is a good goal",
+    "why": "At odds with its own answer in the chat that 'master already accepted unknown keys'. It credits the branch with something master already does."
+   },
+   {
+    "name": "two",
+    "words": "Before the fix, ASE treated these runs as non-magnetic, so they never reached that code.",
+    "why": "Too broad. With ispin=2 set, the run was already spin-polarized and would reach the lorbit lookup. `one` shows that case falling back to the atoms' moments or zeros."
+   }
+  ]
+ }
+]

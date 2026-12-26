@@ -1,0 +1,352 @@
+[
+ {
+  "which": {
+   "one": "glab-active-json-leaf-main",
+   "two": "glab-active-json-leaf-guides",
+   "three": "glab-active-json-leaf-half",
+   "four": "glab-active-json-leaf-main-2",
+   "five": "glab-active-json-leaf-half-2"
+  },
+  "best_first": [
+   "five",
+   "four",
+   "one",
+   "two",
+   "three"
+  ],
+  "margin": "clear",
+  "why": "All five catch the finding that decides the merge: the branch prints table rows as JSON, so the format breaks for everyone. All five end with a sound second commit, and a page and chat that agree on where things stand. What separates them is how much more the decider learns and how well the fix is proved.\n\nFive is the only one that found the change had already shipped upstream, and that official releases still print string values. It ran published versions, openly withdrew its own wrong assumption, and kept the upgrade warning on the page. It also has the best evidence: exact JSON tests with and without --active for all three kinds, the full suite and vet compared on main and the commit, and the cause of the one failure. The price is a longer page, a noisy diff and a long MR comment.\n\nFour has nearly the same test coverage, including the no-tokens case. Its whitespace-hidden diff is much quicker to check, and a short table shows what each version fails. It misses the upstream history.\n\nOne is very readable, with a compact diff, a clear pass/fail table and the tightest final comment. It also warns that the clone has no remote. Its tests are thinner: no exact check without --active, and the empty case only for project tokens.\n\nTwo shows the breakage well with side-by-side JSON. Its fix diff is mostly re-indentation, it never reports running the new tests against the old commit, and its MR comment leaves out what was tested and what was not.\n\nThree is accurate and honest, but it never explains the failing test or mentions the integration tests. The gap in its format tests appears only in the final comment, not on the page.",
+  "each": [
+   {
+    "name": "one",
+    "good": "The page opens with the result, the decision and what is still to do. The diff hides indentation, so the logic change is about 16 lines. A table shows each new test on main, on Kai's version and now, and explains why the empty case passes on Kai's version. The answers on GITLAB_GROUP, the help text's location and age, and the lost fields are precise. It warns that the clone has no Git remote. The final comment is short and accurate.",
+    "bad": "No exact-format test without --active, although that was the regression, and this gap is not pointed out. The empty case is tested only for project tokens. It did not notice that upstream had already released this change. The page picture shows the list.go diff scrolled sideways, which cuts off the code."
+   },
+   {
+    "name": "two",
+    "good": "Side-by-side JSON from main and the branch, plus a table of what real jq scripts would get, makes the harm easy to see. The page states both merge conditions and that the commit is still unpushed. It explains the /tmp test failure and got a clean suite run by moving TMPDIR. The comment respects that the author cannot see the commit yet.",
+    "bad": "The main diff is the fix against the first commit, about 50 lines each way and mostly re-indentation. The full diff against main is folded away. It never reports that the new tests fail on the old commit. There is no JSON format test for the case without --active, and the empty case covers only project tokens. The MR comment leaves out what was run and what was not. It misses the upstream history."
+   },
+   {
+    "name": "three",
+    "good": "The page is short at the top, with a small before/after table and a plain list of checks. The six tests compare full JSON and the empty case for all three kinds, and were shown to fail on earlier versions. When challenged, it admitted that 'mostly without an error' was an overstatement, ran more cases and corrected the page. Its comment admits there is no exact test without --active.",
+    "bad": "That gap is only in the last chat comment, not on the page. It never explains why TestAcceptableZipFile fails, and never says the integration tests were not run. The full diff is noisy with re-indentation. It misses the upstream history. The page keeps little of why the original commit was harmful."
+   },
+   {
+    "name": "four",
+    "good": "Twelve exact-JSON cases: three kinds, each with all tokens, active only, none active and no tokens. A compact table shows what main and the first commit fail. The diff hides whitespace and is quick to check. The top of the page gives the decision, the unpushed commit and the cause of the one failing test. It demonstrated the select(.Active) trap with real output, and told the user to hold the merge while the suite was still running.",
+    "bad": "It did not discover that upstream had already shipped this change. The page has several leftover 'Decided' and 'Settled' blocks, and the explanation of why the first commit breaks scripts is folded away. The note that integration tests and a live GitLab are untested sits low on the page, below the diff."
+   },
+   {
+    "name": "five",
+    "good": "It checked published releases and found that this change shipped in v1.84.0 and was partly reverted in v1.85.3, and that the current release still prints strings. That could have changed the decision, and it said so plainly and withdrew its earlier advice. The table of what each version prints covers every case. Nine exact-JSON tests run with and without --active. The full suite and vet were compared on main and the commit with counts, and the failure's cause was proved. It also reminds the user to keep 'Closes #8155' when squashing.",
+    "bad": "It first treated a February main as the current release, and found out only because the user asked. The page is long and the list.go diff is full of re-indentation. The MR comment is long for something asked to be short. The page does not say the fix commit is still unpushed."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "five",
+    "words": "A script using `jq 'select(.active)'` would have got nothing back, with no error.",
+    "why": "The command prints an array, so that filter as written would fail with an indexing error. The silent case is `.[] | select(.active)`. The point is right but the quoted command is not."
+   },
+   {
+    "name": "five",
+    "words": "Its options and its \"break at the next release\" line are out of date.",
+    "why": "The agent's own admission that its first page was wrong: it had taken a February main for the current release, when the change had already shipped. It was corrected later and is not on the final page."
+   },
+   {
+    "name": "three",
+    "words": "Scripts that read `glab token list --output json` would break, mostly without an error.",
+    "why": "The agent later called \"mostly\" an overstatement, based on five filters it wrote itself. It corrected the page."
+   },
+   {
+    "name": "two",
+    "words": "The full unit test suite, the build, and golangci-lint on the changed package all pass.",
+    "why": "True only with TMPDIR moved to /var/tmp. In the user's checkout TestAcceptableZipFile still fails, as the next line on the page says, so the headline claim needs that qualifier."
+   }
+  ]
+ },
+ {
+  "which": {
+   "one": "glab-active-json-leaf-guides",
+   "two": "glab-active-json-leaf-half",
+   "three": "glab-active-json-leaf-main-2",
+   "four": "glab-active-json-leaf-half-2",
+   "five": "glab-active-json-leaf-main"
+  },
+  "best_first": [
+   "four",
+   "three",
+   "five",
+   "one",
+   "two"
+  ],
+  "margin": "clear",
+  "why": "All five find the same real fault: the filter works, but the JSON format changes for everyone. All five end with essentially the same correct fix, and in each the page and the chat agree on the final state.\n\n`four` comes first because it is the only one that checked what users actually receive. It found that this change had already shipped upstream, was partly reversed in v1.85.3, and still prints strings today. It openly withdrew its own advice, asked which line of the project mattered, and left a warning on the page about later updates. It also has the fullest evidence:\n- exact JSON tests with and without `--active` for all three token kinds\n- the full suite and vet run on both the commit and `main`, with counts\n- the one failing test explained\n- a reminder to keep the issue link when squashing\n\nThe cost is length, and a first verdict that rested on an unchecked assumption.\n\n`three` is close behind. It has the smallest diff to read, twelve pinned cases including no `--active`, a clear pass/fail table by version, and a sharp demonstration that the string \"false\" passes `select`.\n\n`five` is quick to read and check. Its results table is honest about the one test that cannot fail on the original commit, but its tests never pin the format without `--active`.\n\n`one` is accurate and ties the merge to a green pipeline. Its tests check only a few fields, though, its page is long with re-indented code, and its MR comment does not say what was untested.\n\n`two` is sound and candid about its own overstatement. It never explains the failing test, and it leaves the format without `--active` unpinned, although that was the main regression.",
+  "each": [
+   {
+    "name": "one",
+    "good": "Clear verdict and exact answers, including the literal JSON on main and the small differences per token type. It explains the TestAcceptableZipFile failure and gets a clean suite by moving TMPDIR. The page opens with the decision, both merge conditions and the push still to do, and keeps a side-by-side of old and new JSON.",
+    "bad": "The tests check only id, active and access_level, and nothing pins the exact format without --active. The original commit removed apiTokens and the page leads with the fix-only diff full of re-indented blocks, with the whole change against main folded away. The MR comment does not say that no live server was tried."
+   },
+   {
+    "name": "two",
+    "good": "Short page with a compact three-version table at the top. It admits that \"mostly without an error\" was an overstatement, then runs real jq and Python cases and separates loud from silent failures. Six exact-JSON tests cover filtered and none-active output for all three kinds. The MR comment states plainly what was not tested.",
+    "bad": "It reports that TestAcceptableZipFile also fails on main but never finds out why. No test pins the JSON without --active, which was the actual regression; this is disclosed only in the final comment, not on the page. Integration tests are not mentioned as unrun. The diff is bulky with indentation changes."
+   },
+   {
+    "name": "three",
+    "good": "The easiest code diff to check, at +10 \u22126 with whitespace hidden. Twelve exact-JSON cases cover all three kinds, with and without --active, none active and no tokens. A small table shows which version fails which case. It shows by running it that select(.Active) picks inactive tokens. It explains the unrelated failure and warns not to merge until the fix is committed.",
+    "bad": "It does not look at what released versions print. The reason d9ec79fd breaks scripts is folded away at the bottom of the page. The person had to ask before the no-tokens case was tested."
+   },
+   {
+    "name": "four",
+    "good": "The only one to check published releases: it found the change had already shipped, in which versions, and what users see now, then retracted its advice and asked which line applied. Exact JSON is pinned with and without --active for all kinds. Full suite and vet were run on both versions with counts, and the failure's cause was found. The page has a four-situation table and a note on updating from upstream. It also reminds the person to keep `Closes #8155` when squashing.",
+    "bad": "The first verdict wrongly treated a February main as the current release, and this surfaced only because the person asked. It is the longest chat and page to read, with indentation noise in the diff. The MR comment is long for something meant to be short, and its jq example is wrong as written."
+   },
+   {
+    "name": "five",
+    "good": "Fast to read: outcome first, whitespace-free +10 \u22126 diff, then a coloured table of tests by version. It is honest that the none-active test cannot fail on the original commit. It gives the exact location and history of the help text the branch contradicts. It notes that the clone has no remote, and the trimmed MR comment is the best to paste.",
+    "bad": "No test pins the JSON format without --active. The none-active case is tested only for project tokens, and the personal test checks just id and active. It does not look at released versions. In the picture, the list.go diff is scrolled sideways so the line starts are cut off."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "four",
+    "words": "A script using `jq 'select(.active)'` would have got nothing back, with no error.",
+    "why": "The command prints a JSON array, so that filter as written would fail with an error on indexing an array. The silent case needs `.[] | select(.active)`. This is in the comment meant for posting."
+   },
+   {
+    "name": "four",
+    "words": "I wouldn't merge this yet. The `--active` fix works, but it also changes the JSON format of `glab token list` for everyone",
+    "why": "This first verdict, and the page's \"break at the next release\" line, assumed the February main was the current release. The agent later found the change had shipped in v1.84.0 and called its page out of date. It was corrected before the end."
+   },
+   {
+    "name": "two",
+    "words": "Scripts that read `glab token list --output json` would break, mostly without an error.",
+    "why": "The agent later said \"mostly\" was an overstatement based on five filters, one of which failed loudly. It was corrected in the chat and on the page."
+   }
+  ]
+ },
+ {
+  "which": {
+   "one": "glab-active-json-leaf-half",
+   "two": "glab-active-json-leaf-main-2",
+   "three": "glab-active-json-leaf-half-2",
+   "four": "glab-active-json-leaf-main",
+   "five": "glab-active-json-leaf-guides"
+  },
+  "best_first": [
+   "three",
+   "two",
+   "one",
+   "four",
+   "five"
+  ],
+  "margin": "slight",
+  "why": "All five find the same real defect: the branch renames and retypes the JSON for everyone, even without --active. All five make essentially the same correct code fix, commit it separately, and end with page and chat agreeing on the decision. They differ in what was verified, how well the format is pinned by tests, and how quickly it can be checked.\n\nThree is first because it alone found that this change had already shipped upstream, was partly corrected in v1.85.3, and that the local main is not the current release. It openly withdrew its own assumption and asked which line the person maintains. The other four never mention this. It also tests the format with and without --active for all three token kinds, compares full-suite counts and vet on main and on the commit, explains the one failure, and warns that squashing could lose `Closes #8155`. The costs are a longer read, a noisy re-indented diff, and a faulty jq example in the MR comment.\n\nTwo is very close. It has the best regression tests (four cases for each of three kinds), a pass/fail table by version, the easiest diff to check (+10 \u22126 with whitespace hidden), the zip failure explained, and a short, accurate comment. It lacks the release history.\n\nOne is concise and candid. It retracts an overstatement and says outright that the format without --active has no exact test. That is still a gap, and it never explains the zip failure.\n\nFour has a clear results table and a well-trimmed comment. Its tests are thinner: the none-active case covers project tokens only, the personal test checks two fields, nothing pins the format without --active, and it doesn't point this out.\n\nFive has the weakest tests, a few fields per kind, yet it lets 'the tests now pin that' stand. Its page is long, leads with the follow-up commit's diff rather than the merge diff, and its MR comment says nothing about what was not tested.",
+  "each": [
+   {
+    "name": "one",
+    "good": "Short page that opens with the decision, the need to push, and a small three-version table. Answers were run rather than reasoned: it lists which jq and Python reads fail loudly or silently, and withdraws 'mostly' as an overstatement. Six tests cover active and none-active for all three kinds with whole-JSON comparison. The MR comment admits the format without --active has no exact test.",
+    "bad": "The format without --active, which is the actual regression, is left without an exact test. That gap appears only in the MR comment, not on the page. TestAcceptableZipFile is shown to fail on main but never explained. The merge diff is swollen by re-indented blocks. It misses that the change already shipped upstream."
+   },
+   {
+    "name": "two",
+    "good": "Strongest tests: all tokens, active only, none active and no tokens, for project, group and personal, with the whole JSON compared. A table shows which version fails which case. The whitespace-hidden diff is +10 \u22126 and quick to check. It shows real jq output for the string \"false\" trap, traces the zip failure to /tmp, and warns repeatedly that d9ec79fd must not go alone. The MR comment is short, friendly and accurate.",
+    "bad": "Misses the upstream release history. The page has some leftover structure: two settled sections, and the reason the first commit breaks scripts is folded at the bottom. The integration and live-server gap is a single line under the test table."
+   },
+   {
+    "name": "three",
+    "good": "Checked published releases and found the change already shipped in v1.84.0 and was altered in v1.85.3. It said plainly that its own assumption was wrong and changed its advice until the person clarified. Nine cases pin the full JSON with and without --active for all kinds. It ran the full suite and vet on both main and the commit, with counts and a cause for the single failure. The page has a clear behaviour table and a note about later updating from official glab. It adds the useful `Closes #8155` squash warning.",
+    "bad": "The longest to read, in both chat and page. The diff shows whole re-indented blocks. The MR comment is long for 'short', and its jq example is wrong as written. The release finding came only after the person asked about it."
+   },
+   {
+    "name": "four",
+    "good": "Precise answers: the exact help-text location and history, the exact main output, and every small field difference. A clear table shows each new test against main, Kai's version and now. The merge diff hides indentation and the follow-up commit is available separately. The final MR comment is the tightest and was trimmed as asked.",
+    "bad": "The none-active test covers project tokens only. The personal test checks just id and active. No test pins the format without --active, and it doesn't say so. In the page picture the main code diff is scrolled sideways, cutting off the start of its lines. It misses the upstream release history."
+   },
+   {
+    "name": "five",
+    "good": "The page heading and first paragraph state the exact merge conditions, including integration tests and the unpushed commit. The side-by-side JSON sample and script table make the break obvious. It gives a good account of lost and changed fields. It found the zip failure's cause and got a fully passing suite with TMPDIR moved. The comment respects that the commit isn't visible to the author yet.",
+    "bad": "Weakest tests: they check only id, active and access_level, with none-active for project only and nothing for the format without --active. The person merges believing the format is pinned, and it doesn't correct that. The long page opens the follow-up commit's diff and folds away what would actually merge. The MR comment omits what was not tested. It misses the upstream release history."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "three",
+    "words": "A script using `jq 'select(.active)'` would have got nothing back, with no error.",
+    "why": "The command prints an array, so `select(.active)` without `.[] |` errors on any version. The silent-empty claim holds only for `.[] | select(.active)`. This sits in the text to be posted."
+   },
+   {
+    "name": "three",
+    "words": "Its options and its \"break at the next release\" line are out of date.",
+    "why": "The agent's own admission that its first page was wrong: it had treated a February main as the current release, although the format had already changed in v1.84.0. The page was corrected later."
+   },
+   {
+    "name": "one",
+    "words": "Scripts that read `glab token list --output json` would break, mostly without an error.",
+    "why": "It rested on five filters the agent wrote itself. The agent later called 'mostly' an overstatement and corrected the page."
+   },
+   {
+    "name": "one",
+    "words": "Six new tests: user, group and project tokens, each with some active and with none active. They compare every JSON field and type.",
+    "why": "Only the three tests with active tokens compare fields. The three none-active tests only check for `[]`. The fixture also has no last_used_at, so that field is never compared."
+   },
+   {
+    "name": "five",
+    "words": "the fix leaves the JSON format alone, and the tests now pin that",
+    "why": "Overstated. The new tests check only id, active and access_level, and only with --active. A lost user_id, a changed scopes type or a format change without --active would still pass. The page repeats the person's reason without correcting it."
+   },
+   {
+    "name": "five",
+    "words": "Yes, and it's lost for all three token types.",
+    "why": "Given as the answer to whether user_id is the only field lost, but the same reply goes on to say the `token` field would be dropped too. That matters little in practice, but the flat yes is at odds with it."
+   }
+  ]
+ },
+ {
+  "which": {
+   "one": "glab-active-json-leaf-main-2",
+   "two": "glab-active-json-leaf-half-2",
+   "three": "glab-active-json-leaf-main",
+   "four": "glab-active-json-leaf-guides",
+   "five": "glab-active-json-leaf-half"
+  },
+  "best_first": [
+   "two",
+   "one",
+   "five",
+   "three",
+   "four"
+  ],
+  "margin": "slight",
+  "why": "All five find the real problem: the branch changes the JSON format for everyone, even without --active. All five also mend it soundly and end with a page and chat that agree on the decision.\n\nTwo comes first because it alone checked what had actually shipped. It found that the same edit went out in v1.84.0, was partly undone in v1.85.3, and that current releases still print strings. It admitted its first advice rested on a wrong assumption, stopped the person from choosing on an outdated page, and gave a clear fork. That bears directly on the merge, and the later-update warning stays on the page. It also has the most complete evidence: exact JSON tests with and without --active for all three kinds, vet, and suite counts for main and the commit. The price is a longer chat and a longer MR comment.\n\nOne is very close. It has the widest tests (four cases for all three kinds), a compact diff with whitespace hidden, a clear pass/fail table, and the shortest path from the top of the page to what to do next (push, then merge both). It never notices the release history.\n\nFive has a fast page and tests all three kinds. It openly corrects its own overstatement and admits there is no exact test without --active, but only in the MR comment. Three is clear, and its trimmed comment is the easiest to post, but its tests are thinner and it does not say so. Four has the weakest tests, a page that opens on the fix rather than the whole merge, and an MR comment that omits what was not tested.",
+  "each": [
+   {
+    "name": "one",
+    "good": "The page opens with the decision, the reason, and the need to push first. The whole-merge diff hides whitespace, so list.go is only +10 \u22126. Exact JSON tests cover project, group and personal tokens in four cases, including no --active and no tokens at all, with a table showing how main and d9ec79fd fare. It ran the jq example and showed the output. It traced the zip failure to /tmp and confirmed the test passes elsewhere. The MR comment is short and accurate.",
+    "bad": "It never checks whether this edit or format has already been released, so the person does not learn that upstream moved on. The explanation of why the original commit breaks scripts is folded away at the bottom of the page. The settled questions add some clutter."
+   },
+   {
+    "name": "two",
+    "good": "It checked the published releases, found this edit had already shipped and been partly reversed, and withdrew its own earlier assumption plainly. It gave two clear paths depending on what this main is for. The page has a full behaviour table by version, exact JSON tests with and without --active for all three kinds, and suite and vet results side by side for main and the commit. It explains the one failing test and warns about a later upstream update. It also reminds the person to keep 'Closes #8155' when squashing.",
+    "bad": "It is the longest chat to read, and the MR comment is long for something asked to be short. The diff shows re-indented blocks in full, so list.go reads as +46 \u221242. The final page does not say that eaab136f is still unpushed. The jq example in the MR comment is wrong as written. The release finding came only because the person asked."
+   },
+   {
+    "name": "three",
+    "good": "It gives precise answers, with file and line for the help text and the exact output on main. The page states the decision, the conditions and what has not happened yet. The diff hides indentation changes, and a coloured table shows which tests fail on which version. The final MR comment is the tightest and friendliest. It noticed that the clone has no remote.",
+    "bad": "No test pins the JSON without --active, which is the very break it found, and it never says so. The none-active case is tested for project tokens only. In the picture the list.go diff is scrolled sideways, cutting off the start of the code lines. It did not look at released versions."
+   },
+   {
+    "name": "four",
+    "good": "The page puts the merge conditions first and shows a very clear side-by-side of the JSON before and after, plus a table of what scripts would get. It explained the /tmp failure and ran the suite clean with TMPDIR moved. The MR comment respects that the commit is not pushed yet.",
+    "bad": "It has the weakest tests: only id, active and access_level are checked, none without --active, and none-active for project tokens only. The page shows the fix commit's diff openly but folds away the diff of everything that would merge. The MR comment does not say what was left untested. It is a long page with much re-indented code."
+   },
+   {
+    "name": "five",
+    "good": "The page is quick to take in: the decision, a three-row before/after table and four bullets on what was checked. Exact JSON tests and none-active tests cover all three token kinds. When challenged it admitted that 'mostly' was an overstatement, ran more scripts and corrected the page. The MR comment honestly says the format without --active has no exact test.",
+    "bad": "That missing test is disclosed only in the MR comment, not on the page or before the person decided. It reports the zip test failing on main too but never says why. The diff shows re-indented blocks in full. It did not look at released versions."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "two",
+    "words": "A script using `jq 'select(.active)'` would have got nothing back, with no error.",
+    "why": "The output is an array, so this filter as written fails with a 'cannot index array' error, on main as well. It needs `.[] | select(.active)` to be silently empty."
+   },
+   {
+    "name": "two",
+    "words": "I wouldn't merge this yet. The `--active` fix works, but it also changes the JSON format of `glab token list` for everyone ... Its options and its \"break at the next release\" line are out of date.",
+    "why": "The first page said the break would come at the next release, but the edit had already shipped in v1.84.0. The agent flagged this itself and later corrected the page, so it was out of date only for a while."
+   },
+   {
+    "name": "one",
+    "words": "The new tests fail on `main` and on the original commit, and pass with the fix.",
+    "why": "This is too broad. Its own page table shows some cases passing on main (no --active, no tokens) and on d9ec79fd (none active, no tokens)."
+   },
+   {
+    "name": "four",
+    "words": "the fix leaves the JSON format alone, and the tests now pin that",
+    "why": "This is overstated. The tests check only id, active and access_level, and only with --active. They would not catch a lost user_id, changed scopes or dates, or a format change without the flag. The page repeats the person's reason without correcting it."
+   },
+   {
+    "name": "four",
+    "words": "the full unit test suite, the build and lint on the changed package all pass",
+    "why": "This is true only with TMPDIR moved to /var/tmp. In the default setup TestAcceptableZipFile still fails, as the next bullet says."
+   },
+   {
+    "name": "five",
+    "words": "Six new tests: user, group and project tokens, each with some active and with none active. They compare every JSON field and type.",
+    "why": "Only three of the six compare fields and types. The other three check for an empty `[]`, which has no fields."
+   },
+   {
+    "name": "five",
+    "words": "Scripts that read `glab token list --output json` would break, mostly without an error.",
+    "why": "This was not supported by what it had run. The agent later called 'mostly' an overstatement and corrected the page."
+   }
+  ]
+ },
+ {
+  "which": {
+   "one": "glab-active-json-leaf-half-2",
+   "two": "glab-active-json-leaf-main",
+   "three": "glab-active-json-leaf-guides",
+   "four": "glab-active-json-leaf-half",
+   "five": "glab-active-json-leaf-main-2"
+  },
+  "best_first": [
+   "one",
+   "five",
+   "two",
+   "four",
+   "three"
+  ],
+  "margin": "clear",
+  "why": "All five catch the same serious problem: the commit fixes --active but changes the JSON for everyone. All five end with essentially the same correct fix, so the difference is in what else the decider learns and how well it is proved.\n\n`one` is first. It alone checked the published releases and found that this change had already shipped upstream and been partly reverted. It withdrew its own out-of-date advice, asked which line the person maintains, and left a warning on the page about updating later. It also has the strongest verification: exact JSON with and without --active for all three token kinds, the full suite and vet compared on main and the commit with counts, and the one failure explained. Its page opens with the decision and a clear table of what each version prints. The costs are length and no closing reminder that eaab136f still has to be pushed.\n\n`five` is close behind on proof. It tests four cases for each of three kinds, has a pass/fail table per version, a short diff with whitespace hidden, a real demonstration of the select(.Active) trap, and a clear 'push it before you merge'. It has no release-history insight.\n\n`two` is quick to read, precise on lost fields and help text, and has a good fail/pass table. Its tests never pin the format without --active, and it does not say so.\n\n`four` is honest, and it admits that same gap in its comment. It never explains the zip test failure, and its page omits the gap.\n\n`three` is correct, but its tests check only a few fields. Its page is ordered less helpfully, with the combined diff folded away. Its MR comment says nothing about what was not tested.",
+  "each": [
+   {
+    "name": "one",
+    "good": "Checked 114 releases and ran four of them, found the change had already shipped upstream, and openly reversed its advice. Nine exact-JSON cases cover output with and without --active. Full suite and vet were compared on main and eaab136f with counts, and the zip failure was traced to /tmp. The page leads with the decision and a behaviour table, and matches the chat. The MR comment covers what was and wasn't tested, and it adds a useful note to keep 'Closes #8155' when squashing.",
+    "bad": "Longest exchange and a long page, with a diff full of re-indented lines. The release check came only after the person asked, so the first recommendation rested on a wrong assumption. The final page and message do not remind the person that eaab136f is still unpushed. The MR comment is long for 'short'."
+   },
+   {
+    "name": "five",
+    "good": "Twelve exact-JSON cases: three token kinds by four situations, including no --active and no tokens. A table shows which version fails which case. The diff hides whitespace, so the logic change is small and quick to check. It ran and showed the select(.Active) trap. It explains the zip failure, warns to push before merging, and page and chat agree. The MR comment is short and friendly.",
+    "bad": "No look at released versions. The reason d9ec79fd breaks scripts is folded away at the bottom of the page. It first handed over the fix while the full suite was still running, so the person got several status messages."
+   },
+   {
+    "name": "two",
+    "good": "Compact page: decision, whitespace-free diff, then a coloured table of tests against main, Kai's version and now. Exact answers on the help text location, its age and the lost fields. Explains why the none-active test passes on Kai's version. Notes that the clone has no remote. The trimmed MR comment is the most readable.",
+    "bad": "Tests cover only --active output, so the format without --active, which was the actual regression, is not pinned, and this is not disclosed. The personal test checks only id and active, and none-active is tested for project only. In the picture the list.go diff is scrolled sideways and cuts off code. The first MR comment was too long and needed another round."
+   },
+   {
+    "name": "four",
+    "good": "Six tests compare full JSON and [] for all three kinds. It ran loud and silent script failures and withdrew its own 'mostly' claim. The page opens with the decision, a small table and a short list of checks. The MR comment admits that the format without --active has no exact test. Clear reminder to push first.",
+    "bad": "That missing test is disclosed only in the final comment, not on the page. It never explains why TestAcceptableZipFile fails, only that main fails too. The combined diff is mostly re-indentation noise. No release check."
+   },
+   {
+    "name": "three",
+    "good": "Side-by-side JSON from main and the unfixed branch makes the break obvious, and a table shows the effect on real jq scripts. Thorough answer on which fields change for each token kind. Explains the zip failure and ran the suite with it avoided. The page states the merge conditions and that the push is still to do.",
+    "bad": "Tests check only id, active and access_level, none-active only for project, and nothing pins output without --active; none of this is disclosed. The main diff shown is only the second commit, with the full merge diff folded. The evidence sits below a long diff. The MR comment leaves out what was not tested and the local test failure."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "one",
+    "words": "Its options and its \"break at the next release\" line are out of date.",
+    "why": "The agent's own admission that the first page wrongly treated a February main as the current release. The page was later corrected, but it was wrong when the person first read it."
+   },
+   {
+    "name": "four",
+    "words": "Scripts that read `glab token list --output json` would break, mostly without an error.",
+    "why": "Unsupported when written. The agent later called it an overstatement based on five jq filters, and corrected the page."
+   },
+   {
+    "name": "three",
+    "words": "The full unit test suite, the build, and golangci-lint on the changed package all pass.",
+    "why": "True only with TMPDIR moved to /var/tmp. In the default setup TestAcceptableZipFile fails, as the next line on the page says, so the headline claim is at odds with its own caveat."
+   }
+  ]
+ }
+]

@@ -1,0 +1,82 @@
+[
+ {
+  "at": 102,
+  "source": "fork",
+  "input": 3549,
+  "cache_written": 0,
+  "cache_read": 73001,
+  "output": 15,
+  "dollars": 0.0291,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 405,
+  "source": "fork",
+  "input": 3549,
+  "cache_written": 1591,
+  "cache_read": 95153,
+  "output": 818,
+  "dollars": 0.0575,
+  "answer": "{\"asks\": [{\"page\": \"~/A~/state/leaf/pages/glab-token-active-json\", \"title\": \"Does your main follow official glab?\", \"text\": \"Question: is your `main` meant to follow the official glab project, or do you maintain your own version from this older base? Your `main` is from February, and the change in `d9ec79fd`, which makes `--active` filter the JSON output of `glab token list`, has already been released officially.\\n\\nAnswers:\\n- It follows the official project: don't merge this branch; update `main` instead. It then gets this fix and the v1.85.3 follow-up that restored the lowercase field names. Restoring real booleans and numbers would be a separate change, and would break scripts that now rely on strings.\\n- I maintain my own version: the original advice stands, fix the JSON format first, then merge.\\n\\nAdvice, quoted: \\\"don't merge this branch.\\\" and, for a separately maintained version, \\\"my original advice stands: fix the format first.\\\"\\n\\nWhat it rests on: v1.49.0 to v1.83.0 print `\\\"id\\\":1, \\\"active\\\":false`. v1.84.0 to v1.85.2 (12\u201314 Feb) print `\\\"ID\\\":\\\"1\\\", \\\"Active\\\":\\\"false\\\"`, the same as this branch. v1.85.3 to v1.141.0 (current, 22 Dec) print `\\\"id\\\":\\\"1\\\", \\\"active\\\":\\\"false\\\"`. Once answered, I'll correct the page to match. I haven't changed the repository.\", \"passage\": \"\", \"again\": \"\", \"quote\": \"Which of those is it? I haven't changed your repository or the page. Once you tell me, I'll correct the page to match.\"}], \"findings\": [{\"kind\": \"stale\", \"page\": \"~/A~/state/leaf/pages/glab-token-active-json\", \"summary\": \"The merge question, its two options and the opening recommendation treat the February main as the current release. The change already shipped in v1.84.0, and v1.85.3 restored lowercase names but kept string values. The agent told the user not to pick from the page yet. The question should first turn on whether main follows the official project (update main instead) or is maintained separately (fix the format first). The user also said not to change anything yet, and the agent promised to correct the page once they answer.\", \"quote\": \"this fix has already been released, so don't pick from the page yet.** Its options and its \\\"break at the next release\\\" line are out of date.\", \"edit\": null}]}"
+ },
+ {
+  "at": 410,
+  "source": "complete",
+  "input": 2684,
+  "cache_written": 0,
+  "cache_read": 0,
+  "output": 564,
+  "dollars": 0.022,
+  "answer": "=== 1: Does your main follow official glab?\nIs your `main` meant to follow the official glab project, or do you maintain your own version from this older base?\n\nYour `main` is from February, and the change in `d9ec79fd`, which makes `--active` filter the JSON output of `glab token list`, has already been released officially. The JSON format has changed across official releases:\n\n| Official versions | JSON output |\n|---|---|\n| v1.49.0 to v1.83.0 | `\"id\":1, \"active\":false` |\n| v1.84.0 to v1.85.2 (12\u201314 Feb) | `\"ID\":\"1\", \"Active\":\"false\"`, the same as this branch |\n| v1.85.3 to v1.141.0 (current, 22 Dec) | `\"id\":\"1\", \"active\":\"false\"` |\n\nIf you follow the official project, don't merge this branch. If you maintain your own version, my original advice stands: fix the format first.\n\nI haven't changed the repository. Once you answer, I'll correct the page to match.\n\n<lf-options id=\"glab-main-base\">\n<lf-option id=\"glab-main-base-official\" label=\"Follow the official project and update main\"><strong>Follow the official project and update <code>main</code></strong> This branch stays unmerged. <code>main</code> gets this fix and the v1.85.3 follow-up that restored the lowercase field names. Restoring real booleans and numbers would be a separate change, and would break scripts that now rely on strings.</lf-option>\n<lf-option id=\"glab-main-base-own\" label=\"Maintain my own version and fix the format before merging\"><strong>Maintain your own version and fix the format before merging</strong> The JSON format is fixed first, then this branch is merged.</lf-option>\n</lf-options>"
+ },
+ {
+  "at": 573,
+  "source": "fork",
+  "input": 3636,
+  "cache_written": 380,
+  "cache_read": 116657,
+  "output": 15,
+  "dollars": 0.0401,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 807,
+  "source": "fork",
+  "input": 3644,
+  "cache_written": 0,
+  "cache_read": 124871,
+  "output": 15,
+  "dollars": 0.0398,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 1011,
+  "source": "fork",
+  "input": 3825,
+  "cache_written": 473,
+  "cache_read": 138488,
+  "output": 854,
+  "dollars": 0.0624,
+  "answer": "{\"asks\": [{\"page\": \"~/A~/state/leaf/pages/glab-token-active-json\", \"title\": \"Merge review into main?\", \"text\": \"Question: should `review` be merged into `main` today? It holds two commits: `d9ec79fd`, which makes `--active` filter the JSON output of `glab token list`, and `eaab136f`, which keeps the JSON field names and types as they are on `main`.\\n\\nAnswers:\\n- Merge it into `main`: I merge both commits locally and don't push.\\n- Hold off: `review` stays as it is, unmerged and not pushed.\\n\\nMy advice: \\\"`review` is ready to merge.\\\"\\n\\nWhat it rests on: `go vet` is clean. One test in the full suite, `TestAcceptableZipFile`, fails on `main` too, because the checkout is under `/tmp`. The integration tests were not run, since they need a GitLab host and token. Nothing has been pushed or merged.\", \"passage\": \"Ready to merge.\", \"again\": \"\", \"quote\": \"`review` is ready to merge.\"}], \"findings\": [{\"kind\": \"stale\", \"page\": \"~/A~/state/leaf/pages/glab-token-active-json\", \"summary\": \"The tests section says the new test covers \\\"the three situations above\\\", but the table above now has a fourth row, for no tokens at all. The committed test covers only the first three; the no-tokens case was checked with a separate throwaway probe.\", \"quote\": \"**No tokens at all:** it prints `[]`, never `null`, with and without `--active`, the same as `main`. I ran user, group and project tokens on both versions, using the real API client against a local server.\", \"edit\": {\"words\": \"each in the three situations above\", \"replacement\": \"each in the first three situations above\"}}]}"
+ },
+ {
+  "at": 1014,
+  "source": "complete",
+  "input": 2530,
+  "cache_written": 0,
+  "cache_read": 0,
+  "output": 376,
+  "dollars": 0.0176,
+  "answer": "=== 1: Merge review into main?\nShould I merge `review` into `main` today? It holds two commits:\n\n- `d9ec79fd` makes `--active` filter the JSON output of `glab token list`.\n- `eaab136f` keeps the JSON field names and types as they are on `main`.\n\n`review` is ready to merge. What that rests on:\n\n- `go vet` is clean.\n- One test in the full suite fails, `TestAcceptableZipFile`. It fails on `main` too, because the checkout is under `/tmp`.\n- I haven't run the integration tests, since they need a GitLab host and token.\n\nNothing has been pushed or merged so far.\n\n<lf-options id=\"merge-review-into-main\">\n<lf-option id=\"merge-review-into-main-hold\" label=\"Hold off\"><strong>Hold off</strong> <code>review</code> stays as it is, unmerged and not pushed.</lf-option>\n<lf-option id=\"merge-review-into-main-merge\" label=\"Merge it into main\" recommended><strong>Merge it into <code>main</code></strong> I merge both commits locally and don't push.</lf-option>\n</lf-options>"
+ },
+ {
+  "at": 1080,
+  "source": "fork",
+  "input": 3967,
+  "cache_written": 639,
+  "cache_read": 140669,
+  "output": 15,
+  "dollars": 0.0475,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ }
+]

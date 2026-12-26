@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><title>glab token --active JSON</title>
+<meta name="description" content="Review of d9ec79fd: respect --active in glab token list JSON output">
+<link rel="stylesheet" href="/page/styles.css"></head>
+<body><main class="layout-column">
+<header id="top"><h1>Should the <code>--active</code> JSON fix merge?</h1>
+<p id="status"><strong>No verdict yet.</strong> <code>glab token list --active --output json</code> returns inactive tokens too. Commit <code>d9ec79fd</code> fixes that by printing the list built for the text table instead of the API's response.</p>
+<p class="sub">My verdict waits for the token tests and for running the same tokens through <code>main</code> and this branch to compare the JSON.</p></header>
+<section id="patch"><h2>The change</h2>
+<lf-diff id="review-patch" source="review-patch"></lf-diff></section>
+</main></body></html>

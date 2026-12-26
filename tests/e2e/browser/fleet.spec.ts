@@ -150,7 +150,9 @@ test("the sidebar's head keeps its grouping on one line and drops a count with n
   // With Leaf's icon in its corner, as `start.ts` makes Fleet, the head has least room.
   const icon = '<lf-leaf-icon id="leaf-icon"></lf-leaf-icon>';
   const served = await serve(
-    leafPage("Fleet", `<lf-fleet id="fleet">${icon}</lf-fleet>`, { layout: "workspace" }),
+    leafPage("Fleet", `<lf-fleet id="fleet">${icon}</lf-fleet>`, {
+      layout: "workspace",
+    }),
     { packages: ["ui", "fleet"], reading: false },
   );
   const twelve = Array.from({ length: 12 }, (_, n) => [`Nest box ${n + 1}`, {}]);

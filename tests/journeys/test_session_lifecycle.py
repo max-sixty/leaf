@@ -38,11 +38,6 @@ from leaf_support import (
     stop_page,
     write_json,
 )
-from model.test_session_lifecycle import (
-    background_job,
-    prompt,
-    start,
-)
 
 from leaf.agents import agent_queue as agent_queue_model
 from leaf.base import claims as claims_model
@@ -52,9 +47,39 @@ from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
+from leaf.base import state as cleanup_model
 from leaf.commands import hook_transport as hook_transport_model
+from leaf.commands import hooks as hooks_model
 from leaf.pages import hosting as hosting_model
 from leaf.source.registry import storage as registry_storage
+
+
+def prompt(session: str = "s1", **fields) -> None:
+    """Run Claude Code's prompt hook for `session`."""
+    hooks_model.cmd_hook(
+        "claude-code",
+        {"hook_event_name": "UserPromptSubmit", "session_id": session, **fields},
+    )
+
+
+def start(session: str = "s1", source: str = "resume") -> None:
+    """Run Claude Code's start hook for `session`."""
+    hooks_model.cmd_hook(
+        "claude-code",
+        {"hook_event_name": "SessionStart", "session_id": session, "source": source},
+    )
+
+
+def background_job(monkeypatch, tmp_path, session: str, moved_from: str | None) -> None:
+    """Run what follows as Claude Code's background job `session`, whose record names
+    the session its conversation was moved from, or none for a copy."""
+    job = tmp_path / "job"
+    job.mkdir(exist_ok=True)
+    record = {"sessionId": session}
+    if moved_from is not None:
+        record["movedFromSessionId"] = moved_from
+    cleanup_model.write_json(job / "state.json", record)
+    monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
 
 
 def test_the_server_a_prompt_hook_starts_lives_as_long_as_its_session(claimed):

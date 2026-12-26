@@ -18,6 +18,7 @@ import {
 } from "effect";
 import { settledFileStamp } from "../platform/fs-ops";
 import { atomicReplaceFiles, isAbsentError, recordName, recordSince } from "./files";
+import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 
 const textEncoder = new TextEncoder();
 
@@ -49,6 +50,13 @@ export class RecordCorruptError extends Schema.TaggedError<
   message: Schema.String,
   cause: Schema.optional(Schema.Defect()),
 }) {}
+
+/** What reading or writing a record under its lock can fail with. */
+export type LockedRecordError =
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError;
 
 /**
  * Physical path for a shaped record (`<stem>@<since><suffix>`).

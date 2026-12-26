@@ -58,33 +58,10 @@ from leaf_dev.page_io import (
 # The uv project names this package's `pyproject.toml` as a workspace member, so uv
 # needs that file to read the lock. The package itself stays out: the launcher never
 # installs the dev group. A ref from before the package has no such file. The root
-# `package.json` makes the payload a Pi package.
-PAYLOAD = (
-    ".claude/skills/developing-leaf",
-    ".claude/skills/ui-sweep",
-    ".agents/plugins",
-    ".antigravity-plugin",
-    ".claude-plugin",
-    ".codex-plugin",
-    "LICENSE",
-    "bin",
-    "hooks",
-    "hooks.json",
-    "sidecars",
-    "skills",
-    "src",
-    "server",
-    "browser",
-    "packages",
-    "package.json",
-    "leaf-distribution.json",
-    "pyproject.toml",
-    "uv.lock",
-    "dev/pyproject.toml",
-    "worker/server",
-    "worker/hosted-agent",
-    "worker/hosted-agent.md",
-    "worker/codex-config.toml",
+# `package.json` makes the payload a Pi package. Shared with
+# `dev/ts/commands/_site/distribution.ts`.
+PAYLOAD = tuple(
+    json.loads((ROOT / "dev" / "distribution-payload.json").read_text(encoding="utf-8"))
 )
 
 # The harnesses an arm's child runs, named as the shipped harness names itself.
@@ -568,12 +545,6 @@ def arm_source(arms: dict[str, Arm], arm: str, source: Path, *, authored: bool) 
 def load_average() -> str:
     """The machine's 1, 5 and 15 minute load averages."""
     return " ".join(f"{value:.1f}" for value in os.getloadavg())
-
-
-def instruction_context(payload: Path, source: str) -> str:
-    """An arm's instruction source, retaining the origin of relative references."""
-    path = payload / source
-    return f"Instructions from {path}:\n\n" + path.read_text()
 
 
 if __name__ == "__main__":

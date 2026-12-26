@@ -88,9 +88,10 @@ nearly all from the full-size frames of cause 1, whose heights the author has to
 About 30 s of pair 1 was a mistake in the author's own script (**d**).
 
 *To take out:* the copy. It exists because "Leaf records what your own browser presses on the page
-as the user's", so a page that didn't would need no second server. The time before that would
-also show if the page were handed over at 108 s and tried afterwards: the plain author has no way
-to improve a page the user already has open, and Leaf does.
+as the user's", so if it didn't, one server would do. After that, the
+sentence itself: the plain authors tried their pages without being told to, in a tenth to a
+quarter of the time. A page that is complete at 108 s could also be handed over then and tried
+afterwards, since Leaf can change a page the user already has open.
 
 ### 3. The "Show all" button that the guide describes does nothing (b)
 

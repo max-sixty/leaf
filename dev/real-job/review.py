@@ -19,6 +19,7 @@ nothing is left to read is waiting. A person who sends a message has read what t
 
 import io
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -188,6 +189,8 @@ def terminal(run: Path, label: str, seconds: float, out: Path) -> None:
     start, _ = clock(run, label)
     screens = lines(run / label / "screens.jsonl")
     screen = [s for s in screens if at(s["at"]) <= start + seconds][-1]["screen"]
+    # The pictures are kept, so a page's address loses its key.
+    screen = re.sub(r"/[0-9a-f]{16}/\?t=[\w-]+", "/…", screen)
     console = Console(record=True, width=160, file=io.StringIO())
     console.print(Text.from_ansi(screen), soft_wrap=True)
     page = console.export_html(

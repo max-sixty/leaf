@@ -1,0 +1,335 @@
+$ git log
+189bc2b5 Sam Okafor test(core): add missing variables to GraphQL request
+Co-Authored-By: Claude Opus 5.6 <…@…>
+
+
+ packages/lib_core/src/gitlab_api/simple_api_client.test.ts | 1 +
+ 1 file changed, 1 insertion(+)
+582b9a4f Sam Okafor feat(duo): warn about and document direct proxy mode limits
+Bun's fetch ignores agent and dispatcher, so direct mode does not bypass the proxy for HTTP requests in the standalone binaries. Log a warning once and document what duo.proxy.mode does not cover.
+
+Co-Authored-By: Claude Opus 5.6 <…@…>
+
+
+ docs/supported_messages.md             | 22 ++++++++++++++++++++++
+ packages/lib_core/src/utils/runtime.ts |  2 +-
+ src/common/api.test.ts                 | 31 ++++++++++++++++++++++++++++++-
+ src/common/api.ts                      | 15 +++++++++++++++
+ 4 files changed, 68 insertions(+), 2 deletions(-)
+1a8daf34 Sam Okafor fix(executor): do not restore cleared credentials on config change
+The API service keeps its last instanceInfo and tokenInfo after becoming invalid, so rebuilding socket details on every config change brought back the old token. Only refresh details that are still set.
+
+Co-Authored-By: Claude Opus 5.6 <…@…>
+
+
+ .../src/executors/node/node_executor.test.ts           | 18 ++++++++++++++++++
+ .../src/executors/node/node_executor.ts                |  6 +++++-
+ 2 files changed, 23 insertions(+), 1 deletion(-)
+455962df primetheus test(fetch): update websocket option expectations
+Why:
+- Rebased direct proxy mode onto main's structured WebSocket option API.
+- Existing test expectations still asserted the removed agentType field.
+
+What Changed:
+- Updated node fetch WebSocket proxy mode assertions to check structured TLS options.
+- Asserted direct mode does not emit a proxyUrl for the tested https_proxy-only setup.
+
+Validation:
+- node_modules/.bin/prettier --check packages/lib_fetch/src/node/fetch.test.ts
+- node_modules/.bin/eslint --report-unused-disable-directives packages/lib_fetch/src/node/fetch.test.ts
+- node_modules/.bin/jest --config jest.unit.config.ts --runTestsByPath packages/lib_config/src/config_service.test.ts packages/lib_fetch/src/node/fetch.test.ts packages/lib_core/src/gitlab_api/simple_api_client.test.ts src/common/api.test.ts src/common/suggestion/direct_connection_client.test.ts packages/lib_workflow_executor/src/executors/node/node_executor.test.ts
+- node_modules/.bin/tsc -p tsconfig.json --noEmit
+
+Impact:
+- Keeps test coverage aligned with the rebased WebSocket connection contract.
+- Runtime behavior is unchanged.
+
+
+ packages/lib_fetch/src/node/fetch.test.ts | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+82dcf3b0 primetheus fix(fetch): close replaced direct dispatchers
+Why:
+- Direct Duo proxy mode creates a dedicated undici dispatcher that can be replaced when TLS agent options change.
+- Replaced dispatchers must be closed so pooled connections do not outlive the active fetch configuration.
+
+What Changed:
+- Close the previous direct dispatcher when updateAgentOptions creates a replacement.
+- Added regression coverage for replacing the direct dispatcher after TLS options change.
+
+Validation:
+- node_modules/.bin/prettier --write packages/lib_fetch/src/node/fetch.ts packages/lib_fetch/src/node/fetch.test.ts
+- node_modules/.bin/eslint --report-unused-disable-directives packages/lib_fetch/src/node/fetch.ts packages/lib_fetch/src/node/fetch.test.ts
+- node_modules/.bin/jest --config jest.unit.config.ts --runTestsByPath packages/lib_fetch/src/node/fetch.test.ts
+- node_modules/.bin/tsc -p tsconfig.json --noEmit
+
+Impact:
+- Prevents direct-mode dispatcher pools from leaking across TLS option updates.
+- Default proxy behavior remains unchanged.
+
+Refs:
+- gitlab-org/editor-extensions/gitlab-lsp#2490
+- gitlab-org/editor-extensions/gitlab-lsp!3462
+
+
+ packages/lib_fetch/src/node/fetch.test.ts | 16 ++++++++++++++++
+ packages/lib_fetch/src/node/fetch.ts      |  2 ++
+ 2 files changed, 18 insertions(+)
+e75ddedf primetheus feat(duo): support direct proxy mode for LSP traffic
+Why:
+- Users need GitLab Duo traffic from the language server to connect directly when editor or system proxy settings are reserved for other tools.
+
+What Changed:
+- Added Duo proxy mode config with inherit and direct values.
+- Added request-level fetch options that allow Node fetch and WebSocket calls to bypass inherited proxy agents.
+- Routed the direct mode through GitLab API REST, GraphQL, ActionCable, direct code suggestions, and Duo Workflow socket setup.
+- Updated Workflow socket details when proxy config changes.
+
+Validation:
+- node_modules/.bin/prettier --write on touched files
+- node_modules/.bin/eslint --report-unused-disable-directives on touched files
+- node_modules/.bin/jest --config jest.unit.config.ts --runTestsByPath packages/lib_config/src/config_service.test.ts packages/lib_fetch/src/node/fetch.test.ts packages/lib_core/src/gitlab_api/simple_api_client.test.ts src/common/api.test.ts src/common/suggestion/direct_connection_client.test.ts packages/lib_workflow_executor/src/executors/node/node_executor.test.ts
+- node_modules/.bin/tsc -p tsconfig.json --noEmit
+
+Impact:
+- Default behavior continues to inherit existing proxy settings.
+- Direct mode bypasses inherited proxy agents for scoped GitLab and Duo LSP traffic while preserving TLS options.
+- LsFetch method signatures gain optional source-compatible fetch options.
+
+Refs:
+- Relates to gitlab-org/editor-extensions/gitlab-lsp#2490
+
+
+ packages/lib_config/src/config_service.test.ts     |  22 +++-
+ packages/lib_config/src/config_service.ts          |  19 ++++
+ .../src/gitlab_api/simple_api_client.test.ts       |  58 ++++++++++
+ .../lib_core/src/gitlab_api/simple_api_client.ts   |  90 ++++++++++------
+ packages/lib_fetch/src/fetch.ts                    | 118 ++++++++++++++++-----
+ packages/lib_fetch/src/node/fetch.test.ts          | 108 +++++++++++++++++++
+ packages/lib_fetch/src/node/fetch.ts               |  60 ++++++++---
+ .../src/executors/node/node_executor.test.ts       |  61 ++++++++++-
+ .../src/executors/node/node_executor.ts            |  86 +++++++++++----
+ src/common/api.test.ts                             |  21 ++++
+ src/common/api.ts                                  |  28 ++++-
+ .../suggestion/direct_connection_client.test.ts    |  16 +++
+ src/common/suggestion/direct_connection_client.ts  |  40 ++++---
+ 13 files changed, 620 insertions(+), 107 deletions(-)
+c36254e6 Juhee Lee Merge branch 'fix/event-emitter-max-listeners' into 'main'
+fix(core): remove EventEmitter listener cap to match vscode semantics
+
+See merge request gitlab-org/editor-extensions/gitlab-lsp!3830
+94050801 Dylan Bernardi fix(core): remove EventEmitter listener cap to match vscode semantics
+
+
+ packages/lib_core/src/event_emitter/event_emitter.ts | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+$ git status
+
+
+$ git diff
+diff --git a/docs/supported_messages.md b/docs/supported_messages.md
+index 11145d3f..c816c54a 100644
+--- a/docs/supported_messages.md
++++ b/docs/supported_messages.md
+@@ -150,6 +150,23 @@ notification payload.
+   - **cert**: Unsupported - See [&6244](https://gitlab.com/groups/gitlab-org/-/epics/6244). If your GitLab Self-Managed or GitLab Dedicated instance requires a custom cert/key pair you would probably need to set this option in to point your certificate file. Please also see `certKey` option.
+   - **certKey**: Unsupported - See [&6244](https://gitlab.com/groups/gitlab-org/-/epics/6244). If your GitLab Self-Managed or GitLab Dedicated instance requires a custom cert/key pair you would probably need to set this option in to point your certificate key file. Please also see `cert` ption.
+ 
++- **Duo proxy mode** (`duo.proxy.mode`): Controls whether GitLab Duo traffic uses the proxy
++  settings the Server inherits from the editor or system.
++  - `inherit` (default): Use the inherited proxy settings.
++  - `direct`: Bypass the proxy for GitLab REST and GraphQL requests, direct code suggestion
++    requests, and GitLab Duo WebSocket connections. TLS options still apply.
++
++  Changes apply to new requests and connections. A running workflow keeps its open WebSocket
++  connection until its next run. To stop using `direct`, send `inherit` explicitly.
++
++  The `direct` mode does not cover:
++  - Standalone binaries, which use the Bun runtime. REST, GraphQL, and code suggestion requests
++    still use the proxy, and the Server logs a warning. To bypass the proxy for a host, add it to
++    the `NO_PROXY` environment variable instead.
++  - The browser build, where the browser controls proxy settings.
++  - REST and GraphQL requests from the GitLab Duo CLI.
++  - Telemetry, remote MCP servers, and Git remote operations.
++
+ - **Security scan options**: Security scans are disabled by default. The Client
+   can opt-in by setting the `remoteSecurityScans` feature flag to `true`.
+ 
+@@ -191,6 +208,11 @@ const sampleChangeConfigObject = {
+     securityScannerOptions: {
+       enabled: true,
+     },
++    duo: {
++      proxy: {
++        mode: 'inherit',
++      },
++    },
+   },
+ };
+ ```
+diff --git a/packages/lib_core/src/gitlab_api/simple_api_client.test.ts b/packages/lib_core/src/gitlab_api/simple_api_client.test.ts
+index 069e52e1..202a6566 100644
+--- a/packages/lib_core/src/gitlab_api/simple_api_client.test.ts
++++ b/packages/lib_core/src/gitlab_api/simple_api_client.test.ts
+@@ -157,6 +157,7 @@ describe('SimpleApiClient', () => {
+           const testRequest: GraphQLRequest<unknown> = {
+             type: 'graphql',
+             query: 'query {test}',
++            variables: {},
+           };
+           jest.mocked(lsFetch.post).mockResolvedValue(
+             createFakeResponse({
+diff --git a/packages/lib_core/src/utils/runtime.ts b/packages/lib_core/src/utils/runtime.ts
+index 7278e3bd..c3973a46 100644
+--- a/packages/lib_core/src/utils/runtime.ts
++++ b/packages/lib_core/src/utils/runtime.ts
+@@ -6,5 +6,5 @@
+  * accepts `proxy` / `tls`).
+  */
+ export function isBunRuntime(): boolean {
+-  return typeof process.versions.bun === 'string';
++  return typeof process !== 'undefined' && typeof process.versions?.bun === 'string';
+ }
+diff --git a/packages/lib_workflow_executor/src/executors/node/node_executor.test.ts b/packages/lib_workflow_executor/src/executors/node/node_executor.test.ts
+index 94548349..c1e395e5 100644
+--- a/packages/lib_workflow_executor/src/executors/node/node_executor.test.ts
++++ b/packages/lib_workflow_executor/src/executors/node/node_executor.test.ts
+@@ -2044,6 +2044,24 @@ describe('NodeExecutor', () => {
+         const finalEvent = events.at(-1);
+         expectExecutorError(finalEvent, WorkflowStatusCode.INVALID_API_CONFIGURATION);
+       });
++
++      it('does not restore cleared socket connection details on a later config change', async () => {
++        // The API service keeps its last known instanceInfo and tokenInfo after it becomes invalid.
++        onApiReconfiguredListeners.forEach((listener) =>
++          listener(
++            createFakePartial<ApiReconfiguredData>({ isInValidState: false }),
++            new AbortController().signal,
++          ),
++        );
++        onConfigChangeListeners.forEach((listener) =>
++          listener({ ...mockSslConfig }, new AbortController().signal),
++        );
++
++        const events = await runWorkflowScenario(workflowOptions);
++
++        expect(WebSocketWorkflowClient).not.toHaveBeenCalled();
++        expectExecutorError(events.at(-1), WorkflowStatusCode.INVALID_API_CONFIGURATION);
++      });
+     });
+ 
+     describe('tool approval persistence', () => {
+diff --git a/packages/lib_workflow_executor/src/executors/node/node_executor.ts b/packages/lib_workflow_executor/src/executors/node/node_executor.ts
+index e5ced389..4b4be63f 100644
+--- a/packages/lib_workflow_executor/src/executors/node/node_executor.ts
++++ b/packages/lib_workflow_executor/src/executors/node/node_executor.ts
+@@ -278,7 +278,11 @@ export class DefaultNodeExecutor implements NodeExecutor, Executor {
+       configService.onConfigChange((config) => {
+         this.#setSslConfig(config);
+         this.#setTelemetry(config);
+-        this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
++        // Details are cleared when the API becomes invalid, but gitlabApiService keeps its last
++        // instanceInfo and tokenInfo. Only onApiReconfigured may restore them, never a config change.
++        if (this.#socketConnectionDetails) {
++          this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
++        }
+       }),
+     );
+     this.#setSslConfig(configService.get());
+diff --git a/src/common/api.test.ts b/src/common/api.test.ts
+index a2db1418..25f5645b 100644
+--- a/src/common/api.test.ts
++++ b/src/common/api.test.ts
+@@ -10,7 +10,7 @@ import {
+   versionRequest,
+ } from '@gitlab-org/core';
+ import { FetchBase, LsFetch } from '@gitlab-org/fetch';
+-import { createFakePartial, createFakeResponse } from '@gitlab-org/test-utils';
++import { createFakePartial, createFakeResponse, mockBunRuntime } from '@gitlab-org/test-utils';
+ import { ConfigService, DefaultConfigService } from '@gitlab-org/config';
+ import { GitLabAPI, CodeSuggestionResponse } from './api';
+ import { CODE_SUGGESTIONS_RESPONSE, FILE_INFO } from './test_utils/mocks';
+@@ -105,6 +105,35 @@ describe('GitLabAPI', () => {
+     getSimpleClientSpy = jest.spyOn(api, 'getSimpleClient');
+   });
+ 
++  describe('direct Duo proxy mode warning', () => {
++    const setBunRuntime = mockBunRuntime();
++    const warning = expect.stringContaining("duo.proxy.mode 'direct' is not fully supported");
++
++    it('warns once under Bun', () => {
++      setBunRuntime(true);
++      const warnSpy = jest.spyOn(log, 'warn');
++
++      configService.set('duo.proxy.mode', 'direct');
++      configService.set('logLevel', 'debug');
++
++      expect(
++        warnSpy.mock.calls.filter(([message]) => warning.asymmetricMatch(message)),
++      ).toHaveLength(1);
++    });
++
++    it.each([
++      { isBun: true, mode: 'inherit' as const },
++      { isBun: false, mode: 'direct' as const },
++    ])('does not warn when isBun is $isBun and mode is $mode', ({ isBun, mode }) => {
++      setBunRuntime(isBun);
++      const warnSpy = jest.spyOn(log, 'warn');
++
++      configService.set('duo.proxy.mode', mode);
++
++      expect(warnSpy).not.toHaveBeenCalledWith(warning);
++    });
++  });
++
+   describe('getCodeSuggestions', () => {
+     describe('Error path', () => {
+       it('should throw an error when no token provided', async () => {
+diff --git a/src/common/api.ts b/src/common/api.ts
+index 31db2ba4..46d7e925 100644
+--- a/src/common/api.ts
++++ b/src/common/api.ts
+@@ -13,6 +13,7 @@ import {
+   handleFetchError,
+   ifVersionGte,
+   InstanceInfo,
++  isBunRuntime,
+   PostRequest,
+   SimpleApiClient,
+   type TokenCheckResponse,
+@@ -162,6 +163,8 @@ export class GitLabAPI implements GitLabApiClient {
+ 
+   #tokenInfo?: TokenInfo;
+ 
++  #hasWarnedAboutDirectProxyMode = false;
++
+   getSimpleClient(baseUrl: URL | string, token: string): SimpleApiClient {
+     return new DefaultSimpleApiClient(
+       log,
+@@ -181,6 +184,7 @@ export class GitLabAPI implements GitLabApiClient {
+     this.#configService = configService;
+     this.#configService.onConfigChange(async (config, signal) => {
+       this.#clientInfo = configService.get('clientInfo');
++      this.#warnIfDirectProxyModeIsLimited();
+       this.#lsFetch.updateAgentOptions({
+         ignoreCertificateErrors: this.#configService.get('ignoreCertificateErrors') ?? false,
+         ...(this.#configService.get('httpAgentOptions') ?? {}),
+@@ -473,6 +477,17 @@ export class GitLabAPI implements GitLabApiClient {
+     return connectToCable(this.#baseURL, websocketOptions);
+   }
+ 
++  /** Bun's fetch ignores `agent` and `dispatcher` and always reads the proxy env variables. */
++  #warnIfDirectProxyModeIsLimited() {
++    if (this.#hasWarnedAboutDirectProxyMode) return;
++    if (getDuoProxyMode(this.#configService.get('duo')) !== 'direct' || !isBunRuntime()) return;
++
++    this.#hasWarnedAboutDirectProxyMode = true;
++    this.#logger.warn(
++      "duo.proxy.mode 'direct' is not fully supported by the standalone language server binary (Bun runtime): REST, GraphQL, and code suggestion requests still use the configured proxy. To bypass the proxy for a host, add it to the NO_PROXY environment variable.",
++    );
++  }
++
+   #getLsFetchOptions(): LsFetchOptions | undefined {
+     const proxyResolutionMode = getDuoProxyMode(this.#configService.get('duo'));
+     return proxyResolutionMode === 'direct' ? { proxyResolutionMode } : undefined;
+

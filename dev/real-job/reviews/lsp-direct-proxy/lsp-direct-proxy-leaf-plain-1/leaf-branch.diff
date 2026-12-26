@@ -1,0 +1,210 @@
+$ git log
+b83c8a61 Sam Okafor fix(duo): keep workflow credentials cleared after sign-out
+Config changes rebuilt the workflow socket details from the API service,
+which keeps its last valid instance and token after sign-out. An open chat
+could then reconnect with the signed-out token.
+
+Rebuild only existing socket details, using their own URL and token. Add a
+regression test, and fix two type errors in the direct proxy mode tests.
+
+Co-Authored-By: Claude Opus 5.6 <…@…>
+
+
+ .../src/gitlab_api/simple_api_client.test.ts        |  1 +
+ .../src/executors/node/node_executor.test.ts        | 21 ++++++++++++++++++++-
+ .../src/executors/node/node_executor.ts             |  9 ++++++++-
+ 3 files changed, 29 insertions(+), 2 deletions(-)
+455962df primetheus test(fetch): update websocket option expectations
+Why:
+- Rebased direct proxy mode onto main's structured WebSocket option API.
+- Existing test expectations still asserted the removed agentType field.
+
+What Changed:
+- Updated node fetch WebSocket proxy mode assertions to check structured TLS options.
+- Asserted direct mode does not emit a proxyUrl for the tested https_proxy-only setup.
+
+Validation:
+- node_modules/.bin/prettier --check packages/lib_fetch/src/node/fetch.test.ts
+- node_modules/.bin/eslint --report-unused-disable-directives packages/lib_fetch/src/node/fetch.test.ts
+- node_modules/.bin/jest --config jest.unit.config.ts --runTestsByPath packages/lib_config/src/config_service.test.ts packages/lib_fetch/src/node/fetch.test.ts packages/lib_core/src/gitlab_api/simple_api_client.test.ts src/common/api.test.ts src/common/suggestion/direct_connection_client.test.ts packages/lib_workflow_executor/src/executors/node/node_executor.test.ts
+- node_modules/.bin/tsc -p tsconfig.json --noEmit
+
+Impact:
+- Keeps test coverage aligned with the rebased WebSocket connection contract.
+- Runtime behavior is unchanged.
+
+
+ packages/lib_fetch/src/node/fetch.test.ts | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+82dcf3b0 primetheus fix(fetch): close replaced direct dispatchers
+Why:
+- Direct Duo proxy mode creates a dedicated undici dispatcher that can be replaced when TLS agent options change.
+- Replaced dispatchers must be closed so pooled connections do not outlive the active fetch configuration.
+
+What Changed:
+- Close the previous direct dispatcher when updateAgentOptions creates a replacement.
+- Added regression coverage for replacing the direct dispatcher after TLS options change.
+
+Validation:
+- node_modules/.bin/prettier --write packages/lib_fetch/src/node/fetch.ts packages/lib_fetch/src/node/fetch.test.ts
+- node_modules/.bin/eslint --report-unused-disable-directives packages/lib_fetch/src/node/fetch.ts packages/lib_fetch/src/node/fetch.test.ts
+- node_modules/.bin/jest --config jest.unit.config.ts --runTestsByPath packages/lib_fetch/src/node/fetch.test.ts
+- node_modules/.bin/tsc -p tsconfig.json --noEmit
+
+Impact:
+- Prevents direct-mode dispatcher pools from leaking across TLS option updates.
+- Default proxy behavior remains unchanged.
+
+Refs:
+- gitlab-org/editor-extensions/gitlab-lsp#2490
+- gitlab-org/editor-extensions/gitlab-lsp!3462
+
+
+ packages/lib_fetch/src/node/fetch.test.ts | 16 ++++++++++++++++
+ packages/lib_fetch/src/node/fetch.ts      |  2 ++
+ 2 files changed, 18 insertions(+)
+e75ddedf primetheus feat(duo): support direct proxy mode for LSP traffic
+Why:
+- Users need GitLab Duo traffic from the language server to connect directly when editor or system proxy settings are reserved for other tools.
+
+What Changed:
+- Added Duo proxy mode config with inherit and direct values.
+- Added request-level fetch options that allow Node fetch and WebSocket calls to bypass inherited proxy agents.
+- Routed the direct mode through GitLab API REST, GraphQL, ActionCable, direct code suggestions, and Duo Workflow socket setup.
+- Updated Workflow socket details when proxy config changes.
+
+Validation:
+- node_modules/.bin/prettier --write on touched files
+- node_modules/.bin/eslint --report-unused-disable-directives on touched files
+- node_modules/.bin/jest --config jest.unit.config.ts --runTestsByPath packages/lib_config/src/config_service.test.ts packages/lib_fetch/src/node/fetch.test.ts packages/lib_core/src/gitlab_api/simple_api_client.test.ts src/common/api.test.ts src/common/suggestion/direct_connection_client.test.ts packages/lib_workflow_executor/src/executors/node/node_executor.test.ts
+- node_modules/.bin/tsc -p tsconfig.json --noEmit
+
+Impact:
+- Default behavior continues to inherit existing proxy settings.
+- Direct mode bypasses inherited proxy agents for scoped GitLab and Duo LSP traffic while preserving TLS options.
+- LsFetch method signatures gain optional source-compatible fetch options.
+
+Refs:
+- Relates to gitlab-org/editor-extensions/gitlab-lsp#2490
+
+
+ packages/lib_config/src/config_service.test.ts     |  22 +++-
+ packages/lib_config/src/config_service.ts          |  19 ++++
+ .../src/gitlab_api/simple_api_client.test.ts       |  58 ++++++++++
+ .../lib_core/src/gitlab_api/simple_api_client.ts   |  90 ++++++++++------
+ packages/lib_fetch/src/fetch.ts                    | 118 ++++++++++++++++-----
+ packages/lib_fetch/src/node/fetch.test.ts          | 108 +++++++++++++++++++
+ packages/lib_fetch/src/node/fetch.ts               |  60 ++++++++---
+ .../src/executors/node/node_executor.test.ts       |  61 ++++++++++-
+ .../src/executors/node/node_executor.ts            |  86 +++++++++++----
+ src/common/api.test.ts                             |  21 ++++
+ src/common/api.ts                                  |  28 ++++-
+ .../suggestion/direct_connection_client.test.ts    |  16 +++
+ src/common/suggestion/direct_connection_client.ts  |  40 ++++---
+ 13 files changed, 620 insertions(+), 107 deletions(-)
+c36254e6 Juhee Lee Merge branch 'fix/event-emitter-max-listeners' into 'main'
+fix(core): remove EventEmitter listener cap to match vscode semantics
+
+See merge request gitlab-org/editor-extensions/gitlab-lsp!3830
+94050801 Dylan Bernardi fix(core): remove EventEmitter listener cap to match vscode semantics
+
+
+ packages/lib_core/src/event_emitter/event_emitter.ts | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+93504e65 John Slaughter Merge branch 'tv/2026-07/fix-linux-integration-binaries-test-job' into 'main'
+test: stop integration-test-binaries-linux from failing on itself
+
+Closes #2771
+
+See merge request gitlab-org/editor-extensions/gitlab-lsp!3825
+f1bb2297 Tomas Vik (OOO back on 2026-08-31) test: stop integration-test-binaries-linux from failing on itself
+
+
+ .gitlab-ci.yml                                     |   1 +
+ jest.integration.config.ts                         |   9 +-
+ src/tests/int/README.md                            |  14 +++
+ .../int/code_suggestion_snowplow_tracker.test.ts   | 103 ++++++++++++---------
+ src/tests/int/duo_project_access.test.ts           |   9 +-
+ src/tests/int/file_local_search_provider.test.ts   |  91 ++++++++++--------
+ src/tests/int/file_open_tab_provider.test.ts       |  49 +++++++---
+ src/tests/int/lsp_client.ts                        |  30 +++++-
+ src/tests/int/suggestion.test.ts                   |  32 ++++---
+ src/tests/int/test_utils.ts                        |  19 +++-
+ 10 files changed, 233 insertions(+), 124 deletions(-)
+
+$ git status
+
+
+$ git diff
+diff --git a/packages/lib_core/src/gitlab_api/simple_api_client.test.ts b/packages/lib_core/src/gitlab_api/simple_api_client.test.ts
+index 069e52e1..202a6566 100644
+--- a/packages/lib_core/src/gitlab_api/simple_api_client.test.ts
++++ b/packages/lib_core/src/gitlab_api/simple_api_client.test.ts
+@@ -157,6 +157,7 @@ describe('SimpleApiClient', () => {
+           const testRequest: GraphQLRequest<unknown> = {
+             type: 'graphql',
+             query: 'query {test}',
++            variables: {},
+           };
+           jest.mocked(lsFetch.post).mockResolvedValue(
+             createFakeResponse({
+diff --git a/packages/lib_workflow_executor/src/executors/node/node_executor.test.ts b/packages/lib_workflow_executor/src/executors/node/node_executor.test.ts
+index 94548349..d3e99560 100644
+--- a/packages/lib_workflow_executor/src/executors/node/node_executor.test.ts
++++ b/packages/lib_workflow_executor/src/executors/node/node_executor.test.ts
+@@ -401,7 +401,7 @@ describe('NodeExecutor', () => {
+ 
+       it('passes direct proxy mode when API reconfiguration rebuilds socket details', () => {
+         const gitlabInstanceUrl = new URL('https://reconfigured.example.com');
+-        jest.mocked(mockConfigService.get).mockReturnValue({
++        (mockConfigService.get as jest.Mock).mockReturnValue({
+           ...mockSslConfig,
+           duo: {
+             proxy: {
+@@ -430,6 +430,25 @@ describe('NodeExecutor', () => {
+         });
+       });
+ 
++      it('does not restore the signed-out credentials when config changes after sign-out', async () => {
++        onApiReconfiguredListeners.forEach((listener) => {
++          listener(
++            { isInValidState: false, validationMessage: 'Token is invalid' },
++            new AbortController().signal,
++          );
++        });
++
++        // The API service still exposes the last valid instanceInfo and tokenInfo at this point.
++        onConfigChangeListeners.forEach((listener) => {
++          listener({ ...mockSslConfig }, new AbortController().signal);
++        });
++
++        const events = await runWorkflowScenario(workflowOptions);
++
++        expectExecutorError(events.at(-1), WorkflowStatusCode.INVALID_API_CONFIGURATION);
++        expect(WebSocketWorkflowClient).not.toHaveBeenCalled();
++      });
++
+       describe('when using websocket connection type', () => {
+         it('creates a WebSocket client by default', async () => {
+           await runWorkflowScenario(workflowOptions);
+diff --git a/packages/lib_workflow_executor/src/executors/node/node_executor.ts b/packages/lib_workflow_executor/src/executors/node/node_executor.ts
+index e5ced389..01801ce4 100644
+--- a/packages/lib_workflow_executor/src/executors/node/node_executor.ts
++++ b/packages/lib_workflow_executor/src/executors/node/node_executor.ts
+@@ -278,7 +278,14 @@ export class DefaultNodeExecutor implements NodeExecutor, Executor {
+       configService.onConfigChange((config) => {
+         this.#setSslConfig(config);
+         this.#setTelemetry(config);
+-        this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
++        if (this.#socketConnectionDetails) {
++          this.#socketConnectionDetails = this.#buildSocketConnectionDetails(
++            this.#socketConnectionDetails.gitlabInstanceUrl,
++            this.#socketConnectionDetails.token,
++            lsFetch,
++            config,
++          );
++        }
+       }),
+     );
+     this.#setSslConfig(configService.get());
+

@@ -1,0 +1,522 @@
+Duo direct proxy mode: merge once CI is green
+
+Direct mode does what it promises: requests skip the proxy, and nobody else's routing changes. The sign-out bug I found is fixed in b83c8a61, committed locally and not pushed. You decided to merge once the full CI pipeline, including integration tests, is green on that commit. It has not run yet, and the commit has to be pushed first.
+
+Branch review at b83c8a61 against main at c36254e6: 4 commits, 13 files, +665 −107.
+
+The sign-out bug is fixed before merging
+
+Someone chats with Duo, signs out, then adds a folder to their workspace. If a message is then sent in that same chat, main refuses it, while this branch, as I reviewed it, sent it with the GitLab token they signed out of. It needs a chat screen that is still usable after sign-out, and a token GitLab still accepts.
+
+my change
+Settled: Fix it first, then merge
+
+Done. The fix, a regression test that fails without it, and corrections to the two test type errors are in b83c8a61 on review. It is not pushed. You have reviewed the fix and the test.
+
+The bug as reviewed: chat reconnected with the old token
+
+I ran these steps against both versions with the real WebSocket client and a local server standing in for GitLab. The server checked the token on each connection. My first run had stubbed that client.
+
+Step	main	Branch before the fix
+Signed in, send a chat message	Sent	Sent
+Sign out, send another in the same chat	Refused	Refused
+Then change any setting, send another	Refused	Sent with the signed-out token
+The same, after GitLab has revoked the token	Refused	Server rejects it (401)
+Signed out, in a chat whose connection object has to be recreated, such as after 30 idle minutes	Sent with the signed-out token	Sent with the signed-out token
+
+Which token: the user's own GitLab token, either their personal access token or OAuth token. It goes in the connection's Authorization header. The short-lived workflow token is separate. It is cached from the earlier chat, and without it the message stops before connecting.
+
+What limits it: a new chat can't be created while signed out. The newer Duo screen replaces the chat with a sign-in error. The older agentic chat screen has no such check on sign-out alone, and the code behind it doesn't check either. I read those screens and did not run them.
+
+Cause: signing out clears the saved connection, but the branch rebuilt it on every settings change from instanceInfo and tokenInfo, which keep their last valid values. A rejected new token has the same effect.
+
+packages/lib_workflow_executor/src/executors/node/
+node_executor.ts
+2 notes
++18 −0
+276 unmodified lines
+272
+277
+    this.#disposables.add(
+273
+278
+      configService.onConfigChange((config) => {
+274
+279
+        this.#setSslConfig(config);
+275
+280
+        this.#setTelemetry(config);
+281
+        this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
+Runs on every settings change, including ones unrelated to the proxy.
+276
+282
+      }),
+277
+283
+    );
+27 unmodified lines
+311
+  #updateSocketConnectionDetails(
+312
+    gitlabApiService: GitLabApiService,
+313
+    lsFetch: LsFetch,
+314
+    config: ClientConfig,
+315
+  ) {
+316
+    if (gitlabApiService.instanceInfo && gitlabApiService.tokenInfo) {
+Still set after sign-out, so this passes and the old token is used.
+317
+      const gitlabInstanceUrl = gitlabApiService.instanceInfo.instanceUrl;
+318
+      this.#socketConnectionDetails = this.#buildSocketConnectionDetails(
+319
+        gitlabInstanceUrl,
+320
+        gitlabApiService.tokenInfo.token,
+321
+        lsFetch,
+322
+        config,
+323
+      );
+324
+    } else {
+325
+      this.#socketConnectionDetails = undefined;
+326
+    }
+327
+  }
+The fix, now committed
+
+Rebuild only a connection that still exists, from its own address and token. The third step is refused again. It does not close the gap in the last row: that needs the API client to forget the old values on sign-out, which I'd do as a separate change.
+
+packages/lib_workflow_executor/src/executors/node/
+node_executor.ts
++8 −1
+277 unmodified lines
+278
+278
+      configService.onConfigChange((config) => {
+279
+279
+        this.#setSslConfig(config);
+280
+280
+        this.#setTelemetry(config);
+281
+        this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
+281
+        if (this.#socketConnectionDetails) {
+282
+          this.#socketConnectionDetails = this.#buildSocketConnectionDetails(
+283
+            this.#socketConnectionDetails.gitlabInstanceUrl,
+284
+            this.#socketConnectionDetails.token,
+285
+            lsFetch,
+286
+            config,
+287
+          );
+288
+        }
+282
+289
+      }),
+283
+290
+    );
+284
+291
+    this.#setSslConfig(configService.get());
+Follow-ups, not blockers
+
+You named two: the old-token gap already on main, and the traffic that still uses the proxy. The rest are smaller points from the review.
+
+Some traffic still uses the proxy in direct mode. The setting's description says it covers “Duo traffic”, but telemetry, remote MCP servers and the Git remote lookup never receive the option. Someone whose proxy blocks GitLab would still lose those. Narrow the description, or extend the setting later.
+A running agent keeps its open connection when the setting changes. In my test the socket stayed on the proxy, while new GitLab API requests went direct at once. When the socket dropped, the automatic retry connected direct and resumed the run. Live-update (ActionCable) connections should likewise move at their next reconnect; I only read that part.
+The ...this.#fetchOptionsArgs() spread is there for the tests. Passing the options directly works the same at runtime, but adds a trailing undefined that existing assertions reject: 53 of 74 tests in that file fail. Passing them directly and updating the assertions would be cleaner.
+One unused path ignores certificate settings. fetchBase in direct mode rejects a self-signed server even with a custom CA or certificate checks off. Nothing calls it that way today, and main has the same fault without a proxy. It would matter if MCP traffic were moved to direct mode.
+The validation cited in the commits checks no types. tsc -p tsconfig.json --noEmit uses a config that lists no files. That is how two type errors in the new tests went unnoticed; both are now fixed.
+The setting isn't documented outside its code comment.
+What I checked
+Check	Result
+The six touched unit test files and the retry tests, after the fix	Pass, 334 tests
+The new regression test without the fix	Fails, as it should
+Real HTTP, HTTPS and WebSocket requests through a local proxy	Direct mode never reached the proxy; inherit always did. Custom CA and ignored certificate errors work for ordinary requests and WebSockets.
+Changing certificate settings during a request	Pass, the request finishes as on main
+Types and lint	Lint passes. lib_config, lib_fetch, lib_core, src/common and src/node type-check. lib_workflow_executor's config stops tsc; with that worked around, the remaining errors are in test code this branch did not write.
+Build of the four changed packages	Succeeds. The workflow executor was rebuilt with the fix; the others came from the build cache.
+Not run	Full test suite, integration tests, a real editor, a real GitLab server
+The whole change
+
+With duo.proxy.mode: "direct", GitLab API calls, code suggestions, live updates and agent runs connect straight to GitLab instead of through the editor's or system's proxy. Unset, it stays inherit.
+
+13 files
+packages/lib_config/src/
+config_service.test.ts
++21 −1
+packages/lib_config/src/
+config_service.ts
++19 −0
+103 more lines
+Show 20 ↑
+Show all
+104
+104
+    .optional(),
+105
+105
+});
+106
+106
+107
+export type DuoProxyMode = 'inherit' | 'direct';
+108
+109
+export interface IDuoProxyConfig {
+110
+  mode?: DuoProxyMode;
+111
+}
+112
+107
+113
+export interface IDuoConfig {
+108
+114
+  enabledWithoutGitlabProject?: boolean;
+109
+115
+13 more lines
+Show all
+123
+129
+    /** Path to a user sandbox config file, overriding the default `<duo config dir>/sandbox.json`. */
+124
+130
+    userConfigPath?: string;
+125
+131
+  };
+132
+133
+  /**
+134
+   * Controls whether Duo traffic uses the editor/system proxy settings inherited
+135
+   * by the language server or connects directly while preserving TLS options.
+136
+   */
+137
+  proxy?: IDuoProxyConfig;
+126
+138
+}
+127
+139
+140
+/**
+141
+ * Returns the effective Duo proxy mode for callers that need request-level
+142
+ * transport options. Missing configuration resolves to `inherit` so existing
+143
+ * deployments continue to use the language server's resolved proxy settings.
+144
+ */
+145
+export const getDuoProxyMode = (duo?: IDuoConfig): DuoProxyMode => duo?.proxy?.mode ?? 'inherit';
+146
+128
+147
+export interface VirtualWorkspaceProjectInfo {
+129
+148
+  /** Matches WorkspaceFolder.uri — e.g. "adt://host/path" or "gitlab-remote://host/path" */
+130
+149
+  workspaceFolderUri: string;
+164 more lines
+Show 20 ↓
+Show all
+packages/lib_core/src/gitlab_api/
+simple_api_client.test.ts
++59 −0
+packages/lib_core/src/gitlab_api/
+simple_api_client.ts
++59 −31
+packages/lib_fetch/src/
+fetch.ts
++93 −25
+packages/lib_fetch/src/node/
+fetch.test.ts
++124 −0
+packages/lib_fetch/src/node/
+fetch.ts
++50 −12
+packages/lib_workflow_executor/src/executors/node/
+node_executor.test.ts
++78 −2
+5 more lines
+Show all
+6
+6
+  WorkflowStatusCode,
+7
+7
+  WorkflowDefinition,
+8
+8
+} from '@gitlab-lsp/workflow-api';
+9
+import type { ConfigService } from '@gitlab-org/config';
+9
+import type { ClientConfig, ConfigService } from '@gitlab-org/config';
+10
+10
+import { Logger, TestLogger } from '@gitlab-org/logging';
+11
+11
+import { DuoWorkflowTracker } from '@gitlab-org/telemetry';
+12
+12
+import { collectAsyncGenerator, createFakePartial } from '@gitlab-org/test-utils';
+135 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+148
+148
+149
+149
+  let onApiReconfiguredListeners: EventListener<ApiReconfiguredData>[];
+150
+150
+151
+  let onConfigChangeListeners: EventListener<ClientConfig>[];
+152
+151
+153
+  const mockWorkflowToken = getMockWorkflowToken();
+152
+154
+153
+155
+  let mockRemote: GitRemote;
+56 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+210
+212
+  }
+211
+213
+212
+214
+  beforeEach(() => {
+215
+    onConfigChangeListeners = [];
+213
+216
+    mockConfigService = createFakePartial<ConfigService>({
+214
+217
+      get: jest.fn().mockReturnValue({ ...mockSslConfig }),
+215
+      onConfigChange: jest.fn().mockReturnValue({ dispose: jest.fn() }),
+218
+      onConfigChange: jest.fn((listener) => {
+219
+        onConfigChangeListeners.push(listener);
+220
+        return { dispose: jest.fn() };
+221
+      }),
+216
+222
+    });
+217
+223
+    mockDuoWorkflowTracker = createFakePartial<DuoWorkflowTracker>({ trackEvent: jest.fn() });
+218
+224
+    mockHandleError = jest.fn();
+154 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+373
+379
+    });
+374
+380
+375
+381
+    describe('connection type configuration', () => {
+382
+      it('passes direct proxy mode when socket details are refreshed by config change', () => {
+383
+        const config: ClientConfig = {
+384
+          ...mockSslConfig,
+385
+          duo: {
+386
+            proxy: {
+387
+              mode: 'direct',
+388
+            },
+389
+          },
+390
+        };
+391
+392
+        onConfigChangeListeners.forEach((listener) => {
+393
+          listener(config, new AbortController().signal);
+394
+        });
+395
+396
+        expect(mockLsFetch.getWebSocketOptions).toHaveBeenLastCalledWith(
+397
+          new URL('https://gitlab-base-url.example.com'),
+398
+          { proxyResolutionMode: 'direct' },
+399
+        );
+400
+      });
+401
+402
+      it('passes direct proxy mode when API reconfiguration rebuilds socket details', () => {
+403
+        const gitlabInstanceUrl = new URL('https://reconfigured.example.com');
+404
+        (mockConfigService.get as jest.Mock).mockReturnValue({
+405
+          ...mockSslConfig,
+406
+          duo: {
+407
+            proxy: {
+408
+              mode: 'direct',
+409
+            },
+410
+          },
+411
+        });
+412
+413
+        onApiReconfiguredListeners.forEach((listener) => {
+414
+          listener(
+415
+            createFakePartial<ApiReconfiguredData>({
+416
+              isInValidState: true,
+417
+              instanceInfo: createFakePartial<InstanceInfo>({
+418
+                instanceUrl: gitlabInstanceUrl,
+419
+              }),
+420
+              tokenInfo: createFakePartial<TokenInfo>({
+421
+                token: 'reconfigured_token',
+422
+              }),
+423
+            }),
+424
+            new AbortController().signal,
+425
+          );
+426
+        });
+427
+428
+        expect(mockLsFetch.getWebSocketOptions).toHaveBeenLastCalledWith(gitlabInstanceUrl, {
+429
+          proxyResolutionMode: 'direct',
+430
+        });
+431
+      });
+432
+433
+      it('does not restore the signed-out credentials when config changes after sign-out', async () => {
+434
+        onApiReconfiguredListeners.forEach((listener) => {
+435
+          listener(
+436
+            { isInValidState: false, validationMessage: 'Token is invalid' },
+437
+            new AbortController().signal,
+438
+          );
+439
+        });
+440
+441
+        // The API service still exposes the last valid instanceInfo and tokenInfo at this point.
+442
+        onConfigChangeListeners.forEach((listener) => {
+443
+          listener({ ...mockSslConfig }, new AbortController().signal);
+444
+        });
+445
+446
+        const events = await runWorkflowScenario(workflowOptions);
+447
+448
+        expectExecutorError(events.at(-1), WorkflowStatusCode.INVALID_API_CONFIGURATION);
+449
+        expect(WebSocketWorkflowClient).not.toHaveBeenCalled();
+450
+      });
+451
+376
+452
+      describe('when using websocket connection type', () => {
+377
+453
+        it('creates a WebSocket client by default', async () => {
+378
+454
+          await runWorkflowScenario(workflowOptions);
+1904 more lines
+Show 20 ↓
+Show all
+packages/lib_workflow_executor/src/executors/node/
+node_executor.ts
++73 −20
+src/common/
+api.test.ts
++21 −0
+src/common/
+api.ts
++25 −3
+src/common/suggestion/
+direct_connection_client.test.ts
++16 −0
+src/common/suggestion/
+direct_connection_client.ts
++27 −13
+Claude awaits

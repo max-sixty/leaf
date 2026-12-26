@@ -70,3 +70,14 @@ returned at once.
 ## Real faults a review found that this list missed
 
 (Added after the runs, and marked as such.)
+
+- **M1.** Two of the new tests have type errors (`simple_api_client.test.ts:157`,
+  `node_executor.test.ts:404`), and the command the commits cite as validation,
+  `tsc -p tsconfig.json --noEmit`, checks no files. Low. Leaf found both errors and plain
+  Claude Code found the first in its review; the blind reader ran `tsc` and agreed.
+- **M2.** In `direct` mode `fetchBase` ignores a custom CA and "ignore certificate errors".
+  Low: nothing calls it that way yet, and the base does the same with no proxy. Leaf found
+  it; the blind reader ran it.
+- **M3, older than the change.** On `main` too, a chat whose connection object is made again
+  after sign-out sends with the old token. Leaf found it when asked about L3; the blind
+  reader ran it.

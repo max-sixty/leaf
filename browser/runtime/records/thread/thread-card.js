@@ -242,8 +242,8 @@ export function quoteReading(get          , thread              ) {
 // since the agent can be working on one message while a question in the same thread
 // waits on the user. A message's work speaks before an own task's, and a proactive
 // progress message, which takes no request in hand, gives its own words.
-// `live` while the work runs, and still while it waits on a dialog in the agent's window;
-// work whose turn ended or went stale without an answer says so beside its last line. It
+// `live` while the work runs, and not while it waits on a dialog in the agent's window.
+// Work whose turn ended or went stale without an answer says so beside its last line. It
 // stands where those words were said, at `position`, the original log position
 // (`facePlaces`): as the face of the step there, or as a face of its own (transcript.js).
 const STOPPED = new Set(["stopped", "quiet"]);

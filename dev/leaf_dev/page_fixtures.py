@@ -513,8 +513,8 @@ def prepare_page(
 ) -> PreparedPage:
     """Build one page directory from an authored fixture.
 
-    `leaf-dev preview`, `leaf-dev site build`, and the render harness's `serve` all build through
-    here. The saved source is written before the data operations, because
+    `leaf-dev preview` and the render harness's `serve` build through here (`leaf-dev
+    site build` uses `dev/ts/commands/_site/build.ts`). The saved source is written before the data operations, because
     `leaf data set` validates a source against the page's markup and the active
     revision is the one that has to bind it. Versions are then stamped oldest first,
     and each seed event is admitted once the revision it names is stamped, so a

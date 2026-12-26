@@ -1,14 +1,11 @@
 """Developer tooling checks."""
 
 import html
-import subprocess
-from typing import cast
 
 import pytest
 
 from leaf.source.structure import SourceDocument
 from leaf_dev import docs, prompts
-from leaf_dev.commands.site._demo import DemoWaiter
 from leaf_dev.example_data import catalog_sources, document_metadata, named_source
 
 
@@ -96,23 +93,3 @@ def test_internals_shows_each_prompt_as_leaf_writes_it():
         assert text is not None
         shown[slot.attrs["data-prompt"]] = text.text
     assert shown == {name: render() for name, render in prompts.PROMPTS.items()}
-
-
-def test_demo_waiter_preserves_the_reason_a_wait_delivered_nothing():
-    class FailedWait:
-        returncode = 2
-
-        def communicate(self, *, timeout):
-            assert timeout == 10
-            return "", "the page closed while waiting\n"
-
-    waiter = object.__new__(DemoWaiter)
-    # The waiter only observes communicate and returncode in this failure path.
-    waiter.process = cast(subprocess.Popen[str], FailedWait())
-
-    with pytest.raises(
-        RuntimeError,
-        match="the demo waiter exited 2 without one batch of user events\\n"
-        "the page closed while waiting",
-    ):
-        waiter.receive()

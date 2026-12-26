@@ -58,33 +58,12 @@ from leaf_dev.page_io import (
 # The uv project names this package's `pyproject.toml` as a workspace member, so uv
 # needs that file to read the lock. The package itself stays out: the launcher never
 # installs the dev group. A ref from before the package has no such file. The root
-# `package.json` makes the payload a Pi package.
-PAYLOAD = (
-    ".claude/skills/developing-leaf",
-    ".claude/skills/ui-sweep",
-    ".agents/plugins",
-    ".antigravity-plugin",
-    ".claude-plugin",
-    ".codex-plugin",
-    "LICENSE",
-    "bin",
-    "hooks",
-    "hooks.json",
-    "sidecars",
-    "skills",
-    "src",
-    "server",
-    "browser",
-    "packages",
-    "package.json",
-    "leaf-distribution.json",
-    "pyproject.toml",
-    "uv.lock",
-    "dev/pyproject.toml",
-    "worker/server",
-    "worker/hosted-agent",
-    "worker/hosted-agent.md",
-    "worker/codex-config.toml",
+# `package.json` makes the payload a Pi package. Shared with
+# `dev/ts/commands/_site/distribution.ts`.
+PAYLOAD = tuple(
+    json.loads(
+        (ROOT / ".config" / "distribution-payload.json").read_text(encoding="utf-8")
+    )
 )
 
 # The harnesses an arm's child runs, named as the shipped harness names itself.

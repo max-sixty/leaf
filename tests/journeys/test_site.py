@@ -20,6 +20,7 @@ import html as html_module
 import json
 import re
 import shutil
+import subprocess
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -90,14 +91,13 @@ from leaf.source import revision_artifact as artifact_model
 from leaf.source.layer import selected_layer
 from leaf.source.passages import enclosing_ids
 from leaf.source.revision_artifact import read_artifact
-from leaf.source.structure import SourceDocument
+from leaf.source.structure import SourceDocument, splice
 from leaf_dev.browser import (
     PANEL_THREAD,
     panel_tab,
     show_resolved,
 )
-from leaf_dev.commands.site import _build as site_build
-from leaf_dev.docs import DOCS, product_sources
+from leaf_dev.docs import DOCS, SITE_NAV, media_url, product_route, product_sources
 from leaf_dev.example_data import (
     WORKED_EXAMPLES,
     authored_sources,
@@ -113,6 +113,7 @@ from leaf_dev.page_fixtures import authored_markup, read_event_lines, source_pac
 from leaf_dev.website import (
     HOSTED_PACKAGE,
     SITE_MANIFEST,
+    SITE_ORIGIN,
     asset_site,
     logged,
     ready_origin,
@@ -121,6 +122,25 @@ from leaf_dev.website import (
 )
 
 ROOT = Path(__file__).parents[2]
+SOCIAL_CARD = "demo/session-card.png"
+
+
+def product_page(out: Path, source_name: str) -> Path:
+    return out / "_leaf" / "pages" / Path(source_name).stem
+
+
+def with_site_nav(name: str, markup: str) -> str:
+    document = SourceDocument(markup)
+    body = document.tree.select_one("body")
+    assert body is not None and body.source_location is not None
+    _, start = document.offsets(body.source_location.start_tag)
+    (home, leaf), (gallery, examples) = SITE_NAV[:2]
+    nav = (
+        '<nav class="example-nav" aria-label="Site">'
+        f'<a class="brand" href="{home}">{leaf}</a>'
+        f'<a href="{gallery}#example-{name}">{examples}</a></nav>'
+    )
+    return splice(markup, [(start, start, nav)])
 
 
 def open_count(page):
@@ -195,7 +215,21 @@ def published_pages():
 def site(tmp_path_factory):
     """One build for the module: it vendors a layer and checks every published page."""
     out = tmp_path_factory.mktemp("published") / "site"
-    site_build.build(out, site_build.checkout_leaf())
+    built = subprocess.run(
+        [
+            str(ROOT / "dev/leaf-dev"),
+            "site",
+            "build",
+            "--checkout",
+            "--output",
+            str(out),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
     return out
 
 
@@ -248,9 +282,6 @@ def served_example(site, tmp_path):
         yield serve
 
 
-media_url = site_build.media_url
-
-
 def active_revision_directory(page_dir):
     revision = latest_revision(page_dir)
     assert revision is not None, f"{page_dir} has no published revision"
@@ -268,7 +299,7 @@ def test_product_pages_select_the_sources_packages(site):
     """A published page composes the layer its source selects, as a local preview does,
     with the package that says how the site's agent answers."""
     for page in product_sources():
-        target = site_build.product_page(site, page.name)
+        target = product_page(site, page.name)
         source_markup = page.read_text()
         assert 'href="/theme.css"' not in source_markup, page.name
         # The page records its own copy of each package the source selects by path.
@@ -286,7 +317,7 @@ def test_published_product_page_renders(site, browser, name):
     guide of prose, tables and live samples, and the page that holds every widget
     the docs use. The other routes share their sheet and parts, and
     `test_every_product_route_is_a_live_leaf_page` opens each of them."""
-    product = site_build.product_page(site, f"{name}.html")
+    product = product_page(site, f"{name}.html")
     with hosting_model.TemporaryPageServer(product) as server:
         url = f"{server.origin}/versions/v1.html?t={server.token}"
         failures = render_revision(browser, url).failures
@@ -388,7 +419,7 @@ def test_product_pages_are_published_as_complete_page_records(site):
     input."""
     sources = product_sources()
     for source in sources:
-        page = site_build.product_page(site, source.name)
+        page = product_page(site, source.name)
         expected = authored_markup(source)
         assert (page / "index.html").read_text() == expected, source.name
         for name in (LAYER_FILE, "events.jsonl"):
@@ -425,11 +456,11 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
     root_media = SourceDocument(
         authored_markup(named_source("index"))
     ).authoring.media_refs
-    root_media.add(media_url(pinned / site_build.SOCIAL_CARD))
+    root_media.add(media_url(pinned / SOCIAL_CARD))
     product_media = {
         Path(media_url(source)).name: source
         for source in (
-            pinned / site_build.SOCIAL_CARD,
+            pinned / SOCIAL_CARD,
             *(
                 pinned / "examples" / f"example-{page.stem}.jpg"
                 for page in catalog_sources()
@@ -443,7 +474,7 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
 
     example_root = assets / "examples" / "triage-board"
     document = (example_root / "index.html").read_text(encoding="utf-8")
-    manifest = json.loads((assets / site_build.SITE_MANIFEST).read_text())
+    manifest = json.loads((assets / SITE_MANIFEST).read_text())
     release = manifest["release"]
     asset_root = manifest["pages"]["/examples/triage-board"]["assets"]
     revision = active_revision_directory(site / "examples" / "triage-board")
@@ -476,7 +507,7 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
     # inode in the build and container image rather than one complete copy per page.
     repeated = [
         assets
-        / active_revision_directory(site_build.product_page(site, "index.html"))
+        / active_revision_directory(product_page(site, "index.html"))
         / "runtime"
         / "widget-api.js",
         example_layer / "runtime" / "widget-api.js",
@@ -514,19 +545,18 @@ def test_a_crawler_is_given_one_page_per_route(site):
     document a page publishes names that route as its canonical.
     """
     assets = asset_site(site)
-    manifest = json.loads((assets / site_build.SITE_MANIFEST).read_text())
+    manifest = json.loads((assets / SITE_MANIFEST).read_text())
     sitemap = (assets / "sitemap.xml").read_text(encoding="utf-8")
     robots = (assets / "robots.txt").read_text(encoding="utf-8")
 
-    assert f"Sitemap: {site_build.SITE_ORIGIN}/sitemap.xml" in robots
+    assert f"Sitemap: {SITE_ORIGIN}/sitemap.xml" in robots
     # Silence is not neutral here: a zone that states no signal is given
     # `ai-train=no` by Cloudflare's managed robots.txt. This site permits all three.
     assert "Content-Signal: search=yes, ai-input=yes, ai-train=yes" in robots
     assert "Disallow" not in robots
     listed = set(re.findall(r"<loc>(.*?)</loc>", sitemap))
     routes = {
-        f"{site_build.SITE_ORIGIN}{'' if route == '/' else route}/"
-        for route in manifest["pages"]
+        f"{SITE_ORIGIN}{'' if route == '/' else route}/" for route in manifest["pages"]
     }
     assert listed == routes
 
@@ -544,9 +574,7 @@ def test_a_crawler_is_given_one_page_per_route(site):
             html = document.read_text(encoding="utf-8")
             head = html[: html.index("</head>")]
             assert canonical in head, document
-            assert f'content="{site_build.SITE_ORIGIN}{page["image"]}"' in head, (
-                document
-            )
+            assert f'content="{SITE_ORIGIN}{page["image"]}"' in head, document
             # A card falls back to the page's own words, so a stale title here is
             # what a shared link would show.
             assert (
@@ -575,7 +603,7 @@ def test_the_edge_shell_is_the_document_and_runtime_the_leaf_server_serves(
     edge finishes the published one for each visitor.
     """
     assets = asset_site(site)
-    manifest = json.loads((assets / site_build.SITE_MANIFEST).read_text())
+    manifest = json.loads((assets / SITE_MANIFEST).read_text())
     asset_root = manifest["pages"]["/examples/triage-board"]["assets"]
     board = assets / "examples" / "triage-board"
     historical = [
@@ -623,8 +651,7 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
         contracts = data_model.read_contracts(page_dir)
 
         published = [
-            site_build.with_site_nav(source.stem, authored.read_text())
-            for authored in versions
+            with_site_nav(source.stem, authored.read_text()) for authored in versions
         ]
         assert (page_dir / "index.html").read_text() == published[-1]
         assert list(mappings) == list(range(1, len(versions) + 1))
@@ -1212,7 +1239,7 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
         # their addresses can be gone.
         page = browser.new_page(viewport={"width": 1200, "height": 900})
         page.on("response", answered)
-        page.goto(hosted + site_build.product_route(document), wait_until="load")
+        page.goto(hosted + product_route(document), wait_until="load")
         wait_until_ready(page)
         assert page.evaluate("document.compatMode") == "CSS1Compat", name
         source = document.read_text(encoding="utf-8")

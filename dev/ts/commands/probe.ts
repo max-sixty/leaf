@@ -42,7 +42,9 @@ export const parseStep = (raw: string): ParsedStep | null => {
 
 export const isHttpUrl = (raw: string): boolean => {
   const parsed = URL.parse(raw);
-  return parsed !== null && (parsed.protocol === "http:" || parsed.protocol === "https:");
+  return (
+    parsed !== null && (parsed.protocol === "http:" || parsed.protocol === "https:")
+  );
 };
 
 export default Command.make(
@@ -204,7 +206,10 @@ export default Command.make(
           const reading = { ...row.reading };
           if (row.traceback !== null) {
             anyFailed = true;
-            const tbPath = path.join(yield* ensureEvidenceDir(), `${row.arm}-error.txt`);
+            const tbPath = path.join(
+              yield* ensureEvidenceDir(),
+              `${row.arm}-error.txt`,
+            );
             writeFileSync(tbPath, row.traceback, "utf8");
             reading["traceback"] = tbPath;
           }

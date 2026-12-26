@@ -149,7 +149,11 @@ const createHarness = () => {
 describe("leaf-dev stills", () => {
   it("preserves other states and both arm diagnostics when drivers fail, and propagates interrupts", async () => {
     const h = createHarness();
-    const states = [makeState("assertions"), makeState("partial"), makeState("healthy")];
+    const states = [
+      makeState("assertions"),
+      makeState("partial"),
+      makeState("healthy"),
+    ];
     h.driveFn = (state, arm) =>
       Effect.gen(function* () {
         h.visited.push([state.name, arm]);

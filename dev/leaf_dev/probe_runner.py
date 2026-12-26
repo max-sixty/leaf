@@ -103,7 +103,7 @@ def main() -> None:
                 sys.exit("the journey must define run(page)")
             run = candidate
         arms = (
-            {"head": Arm(ROOT, arm_commit())}
+            {"head": Arm(ROOT, arm_commit(None))}
             if cfg["isUrl"]
             else choose_arms(cfg["base"], Path(cfg["built"]))
         )

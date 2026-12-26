@@ -369,7 +369,12 @@ export const runStills = <R>(
           const visited = yield* deps.visitState({ state, folder, window });
           for (const [arm, entry] of Object.entries(visited.arms)) {
             if (entry.error)
-              recordFailure(state.name, arm, entry.error, entry.traceback ?? entry.error);
+              recordFailure(
+                state.name,
+                arm,
+                entry.error,
+                entry.traceback ?? entry.error,
+              );
           }
           if (failed.has(state.name)) return;
           const exit = yield* Effect.exit(

@@ -1,9 +1,89 @@
-/** What Leaf itself does, and its server and connection. */
+/** What Leaf itself does, and its server, its connection and the browser round it. */
+import fs from "node:fs";
+import path from "node:path";
+import type { Page, Route } from "playwright/test";
 import { startServer } from "../../harness/serve.ts";
-import type { Arrival } from "../matrix.ts";
+import { openPage, resized, told, waitUntilReady } from "../../harness/waits.ts";
+import type { Arrival, Place, Rig } from "../matrix.ts";
 
 /** Servers an arrival started, for the spec to stop. */
 export const RESTARTED: (() => Promise<void>)[] = [];
+
+/** Something the page has to read, which has nothing to do with where they are. */
+const news = ({ served }: Rig) =>
+  void served.appendEvent({
+    kind: "comment",
+    author: "agent",
+    agent: "Codex",
+    session: "playwright-summary",
+    revision: 1,
+    text: "The weather looks fine.",
+    anchor: { element: "below-13" },
+  });
+
+async function back({ served, env }: Rig) {
+  const next = await startServer(
+    served.pageDir,
+    env,
+    "persistent",
+    Number(new URL(served.baseUrl).port),
+  );
+  RESTARTED.push(next.stop);
+}
+
+const handsFree = (place: Place) => !place.pressed;
+
+/** Has the server answer as a newer Leaf would until the page has asked for that Leaf's
+ *  document. The page then reloads, at once or when they are done. */
+async function updated(rig: Rig): Promise<void> {
+  const { page } = rig;
+  let answers = true;
+  const probed = Promise.withResolvers<void>();
+  const handler = async (route: Route) => {
+    const url = route.request().url();
+    if (!answers || url.includes("/api/news")) return route.fallback();
+    try {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), "Leaf-Runtime": "0123456789abcdef" },
+      });
+      if (url.endsWith("/registry.json")) {
+        answers = false;
+        probed.resolve();
+      }
+    } catch {
+      await route.abort("failed").catch(() => {});
+    }
+  };
+  await page.route("**/api/**", handler);
+  await page.route("**/registry.json", handler);
+  news(rig);
+  await probed.promise;
+  await page.waitForTimeout(1500);
+  await waitUntilReady(page);
+}
+
+const visibility = (page: Page, state: "hidden" | "visible") =>
+  page.evaluate((value) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => value,
+    });
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => value === "hidden",
+    });
+    if (value === "hidden") dispatchEvent(new Event("blur"));
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    if (value === "visible") dispatchEvent(new Event("focus"));
+  }, state);
+
+async function refused(rig: Rig) {
+  await rig.page.context().clearCookies();
+  news(rig);
+  await rig.page.waitForTimeout(1500);
+}
 
 export const LEAF: readonly Arrival[] = [
   { name: "nothing", from: "nobody", land: async () => {} },
@@ -19,16 +99,108 @@ export const LEAF: readonly Arrival[] = [
   {
     name: "server restarts",
     from: "leaf",
-    async land({ served, env, page }) {
+    restarts: true,
+    async land(rig) {
+      await rig.served.stop();
+      await rig.page.waitForTimeout(1500);
+      await back(rig);
+    },
+  },
+  {
+    name: "server gone, back later",
+    from: "leaf",
+    restarts: true,
+    silent: true,
+    async land({ served, page }) {
       await served.stop();
       await page.waitForTimeout(1500);
-      const next = await startServer(
-        served.pageDir,
-        env,
-        "temporary",
-        Number(new URL(served.baseUrl).port),
+    },
+    async after(rig) {
+      await back(rig);
+      await told(rig.page);
+    },
+  },
+  {
+    name: "server slow",
+    from: "leaf",
+    silent: true,
+    async land(rig) {
+      const slow = async (route: Route) => {
+        await rig.page.waitForTimeout(1500);
+        await route.fallback().catch(() => {});
+      };
+      await rig.page.route("**/api/state*", slow);
+      await rig.page.route("**/api/event*", slow);
+      news(rig);
+    },
+    after: ({ page }) => told(page),
+  },
+  {
+    name: "Leaf updates",
+    from: "leaf",
+    // A page that owes a reload takes in no state until it has reloaded.
+    silent: true,
+    land: updated,
+    async after({ page }) {
+      await page.waitForTimeout(1000);
+      await waitUntilReady(page);
+    },
+  },
+  {
+    name: "tab hidden and shown",
+    from: "nobody",
+    fits: handsFree,
+    async land({ page }) {
+      await visibility(page, "hidden");
+      await page.waitForTimeout(1000);
+      await visibility(page, "visible");
+    },
+  },
+  {
+    name: "window narrowed and back",
+    from: "nobody",
+    fits: handsFree,
+    async land({ page }) {
+      const { width, height } = page.viewportSize()!;
+      await resized(page, 390, height);
+      await page.waitForTimeout(500);
+      await resized(page, width, height);
+    },
+  },
+  {
+    name: "colours change",
+    from: "nobody",
+    land: ({ page }) => page.emulateMedia({ colorScheme: "dark" }),
+  },
+  {
+    name: "they reload",
+    from: "nobody",
+    fits: handsFree,
+    async land({ page }) {
+      await page.reload();
+      await waitUntilReady(page);
+    },
+  },
+  {
+    name: "saves a broken file",
+    from: "agent",
+    async land({ served }) {
+      const file = path.join(served.pageDir, "index.html");
+      const html = fs.readFileSync(file, "utf8");
+      fs.writeFileSync(
+        file,
+        html.replace("</main>", '<p id="title">Twice.</p></main>'),
       );
-      RESTARTED.push(next.stop);
+    },
+  },
+  { name: "key refused", from: "leaf", silent: true, land: refused },
+  {
+    name: "key refused, opened again",
+    from: "leaf",
+    silent: true,
+    land: refused,
+    async after({ page, served }) {
+      await openPage(page, served.baseUrl);
     },
   },
 ];

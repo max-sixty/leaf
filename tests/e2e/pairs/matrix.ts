@@ -66,6 +66,8 @@ export interface Place {
   readonly subject?: Subject;
   /** Puts the person there, in an empty box. */
   enter(rig: Rig): Promise<void>;
+  /** Whether a mouse button is down here, so that nothing else can be done by hand. */
+  readonly pressed?: boolean;
   /** What a place without typing does once the arrival has landed, saying what went wrong. */
   then?(rig: Rig): Promise<string[]>;
   /** User events that being here makes by itself, such as a draft that saves. */
@@ -81,6 +83,10 @@ export interface Arrival {
   land(rig: Rig): Promise<readonly string[] | void>;
   /** Whether the page can't be asked what it has taken in once this has landed. */
   readonly silent?: boolean;
+  /** What comes once they have typed, or finished the gesture. */
+  after?(rig: Rig): Promise<void>;
+  /** Whether this restarts the server, which keeps its key only where it is persistent. */
+  readonly restarts?: boolean;
 }
 
 interface LoggedEvent {
@@ -187,6 +193,13 @@ async function draftsOf(page: Page): Promise<string[]> {
 
 const said = (event: LoggedEvent): string =>
   JSON.stringify(event["detail"] ?? event["text"] ?? "");
+/** Pictures the page in the folder `PAIRS_SHOTS` names, where it names one. */
+async function picture({ page, place }: Rig, arrival: Arrival, when: string) {
+  const dir = process.env["PAIRS_SHOTS"];
+  if (!dir) return;
+  const name = [place.name, arrival.name, when].join(" - ").replaceAll("/", "");
+  await page.screenshot({ path: path.join(dir, `${name}.png`) });
+}
 const says = (event: LoggedEvent): string =>
   `${event.kind} ${String(event["verb"] ?? "")} ${String(event["widget"] ?? event["thread"] ?? "")} ${said(event)}`.replace(
     / +/g,
@@ -194,6 +207,8 @@ const says = (event: LoggedEvent): string =>
   );
 
 const REST = 500;
+/** How long a page may take to take in what has landed before the play goes on. */
+const SETTLES = 20_000;
 
 export async function play(
   place: Place,
@@ -211,6 +226,7 @@ export async function play(
   let blocks = blocksOf(place);
   const served = await serve(pageOf(blocks), {
     packages: ["ui", ...(place.packages ?? [])],
+    ...(arrival.restarts ? { lifetime: "persistent" as const } : {}),
   });
   const subject = { ...place.subject, ...(await place.seed?.(served)) };
   if (arrival.fits && !arrival.fits(place, subject)) return null;
@@ -240,12 +256,18 @@ export async function play(
   const since = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
   const theirs = new Set((await arrival.land(rig)) ?? []);
   if (!arrival.silent) {
-    await told(page).catch((error: unknown) =>
+    await Promise.race([
+      told(page),
+      page.waitForTimeout(SETTLES).then(() => {
+        throw new Error(`the page hasn't taken it in within ${SETTLES} ms`);
+      }),
+    ]).catch((error: unknown) =>
       notes.push(`never settled: ${String(error).slice(0, 160)}`),
     );
   }
   await page.waitForTimeout(REST);
   const stands = await topOf(page, READING);
+  await picture(rig, arrival, "landed");
 
   const typed = BEFORE + AFTER;
   const rest = words === "begun" ? AFTER : typed;
@@ -274,6 +296,12 @@ export async function play(
     wrong = (await place.then?.(rig)) ?? [];
   }
   await page.waitForTimeout(REST);
+  if (arrival.after) {
+    await arrival.after(rig);
+    await page.waitForTimeout(REST);
+  }
+
+  await picture(rig, arrival, "ended");
 
   const fields = (await page.evaluate(FIELDS)) as Field[];
   const drafts = await draftsOf(page).catch(() => []);
@@ -296,6 +324,7 @@ export async function play(
       !said(event).includes(typing ? rest.trim().slice(0, 12) : "\0"),
   );
   // An outage logs failed requests, which the harness would hold against the test.
+  await page.close();
   takeBrowserErrors(page);
   const verdict = !typing
     ? wrong.length

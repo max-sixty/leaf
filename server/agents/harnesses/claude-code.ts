@@ -140,6 +140,13 @@ export const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
   shell: "idle",
 };
 
+/** What Claude Code records of the session whose registry file is at `path`. */
+const readRegistryEntry = Effect.fnUntraced(function* (path: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const text = yield* fs.readFileString(path).pipe(Effect.option);
+  return Option.flatMap(text, decodeClaudeRegistryEntry);
+});
+
 /** Read live Claude Code session registry entries directly from `<configDir>/sessions/*.json`. */
 export const readClaudeCodeRegistry = Effect.fn("claudeCode.readRegistry")(function* (
   configDir: string,
@@ -153,12 +160,8 @@ export const readClaudeCodeRegistry = Effect.fn("claudeCode.readRegistry")(funct
   const records: Array<ClaudeRegistryEntry> = [];
   for (const name of names) {
     if (!name.endsWith(".json")) continue;
-    const text = yield* fs
-      .readFileString(pathService.join(sessionsDir, name))
-      .pipe(Effect.orElseSucceed(() => undefined));
-    if (text === undefined) continue;
-    const parsed = decodeClaudeRegistryEntry(text);
-    if (Option.isSome(parsed)) records.push(parsed.value);
+    const record = yield* readRegistryEntry(pathService.join(sessionsDir, name));
+    if (Option.isSome(record)) records.push(record.value);
   }
   return records as ReadonlyArray<ClaudeRegistryEntry>;
 });
@@ -205,7 +208,8 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     );
 
     // Kept under the folder's stamp, which a session that registers or leaves moves at
-    // once. Claude Code rewrites a status in place, so one can be as old as the cache.
+    // once. Claude Code rewrites a status in place, so one can be as old as the cache,
+    // and `liveTurn` reads its session's own file again.
     const registryCache = yield* Cache.make({
       capacity: 1,
       timeToLive: HARNESS_CACHE_TTL,
@@ -397,15 +401,22 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
 
     const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
       Effect.gen(function* () {
-        const current = yield* currentRecord(harness.session);
-        if (typeof current?.status !== "string") return null;
+        const listed = yield* currentRecord(harness.session);
+        if (listed === undefined) return null;
+        const file = pathService.join(
+          yield* configDir,
+          "sessions",
+          `${listed.pid}.json`,
+        );
+        const current = Option.getOrElse(yield* readRegistryEntry(file), () => listed);
+        if (typeof current.status !== "string") return null;
         if (typeof current.statusUpdatedAt !== "number") return null;
         const mapped = LIVE_STATUS_MAP[current.status];
         if (mapped === undefined) return null;
         const instant = DateTime.make(current.statusUpdatedAt);
         if (Option.isNone(instant)) return null;
         return { state: mapped, since: DateTime.formatIso(instant.value) };
-      });
+      }).pipe(Effect.provideService(FileSystem.FileSystem, fs));
 
     const watchesBetweenTurns = (): Effect.Effect<boolean> =>
       Effect.gen(function* () {

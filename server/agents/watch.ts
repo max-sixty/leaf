@@ -109,6 +109,14 @@ export const shouldWake = (
     readonly liveTurn: LiveTurn | null;
   },
 ): boolean => {
+  // A prompt makes the session busy before its hook opens the turn here, which takes the
+  // input. The hook has until its timeout, since a busy session may have no turn.
+  if (lifecycle?.turn.kind === "closed" && options.liveTurn?.state === "busy") {
+    const busy = Date.parse(options.liveTurn.since);
+    const closed = DateTime.toEpochMillis(lifecycle.turn.closedAt);
+    if (busy > closed && options.nowMs < busy + HOOK_TIMEOUT_SECONDS * 1000)
+      return false;
+  }
   if (gate.interrupted) return true;
   if (
     lifecycle !== null &&

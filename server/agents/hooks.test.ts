@@ -38,6 +38,7 @@ import { HookTransport, stopContinues } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { makeHooksLayer } from "./hooks-test-helpers";
 import { readEvents } from "../records/events";
+import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import type { SessionLifecycle } from "./schemas";
@@ -102,6 +103,41 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       }),
       true,
     );
+
+    // Followed turn closed: wakes, unless the session has turned busy since, as a prompt
+    // makes it before its hook opens the turn, and for no longer than that hook may take.
+    const closedAt = DateTime.makeUnsafe("2026-12-24T12:00:30Z");
+    const closedT1: SessionLifecycle = {
+      ...openT1,
+      turn: {
+        kind: "closed",
+        id: "t-1",
+        openedAt: DateTime.makeUnsafe("2026-12-24T12:00:00Z"),
+        closedAt,
+      },
+    };
+    const wakesAt = (
+      seconds: number,
+      state: "busy" | "idle" | null,
+      since: string,
+      over: Partial<WatchGateConfig> = {},
+    ) => {
+      const nowMs = DateTime.toEpochMillis(closedAt) + seconds * 1000;
+      return shouldWake({ ...gate, ...over }, closedT1, [900], {
+        nowMs,
+        nowEpochSeconds: nowMs / 1000,
+        liveTurn: state && { state, since },
+      });
+    };
+    const before = "2026-12-24T12:00:01Z";
+    const after = "2026-12-24T12:00:40Z";
+    assert.isTrue(wakesAt(1, null, before));
+    assert.isTrue(wakesAt(1, "busy", before));
+    assert.isTrue(wakesAt(11, "idle", after));
+    assert.isFalse(wakesAt(11, "busy", after));
+    // The prompt starts a watch of its own, which follows no turn.
+    assert.isFalse(wakesAt(11, "busy", after, { atPrompt: true, followedTurn: null }));
+    assert.isTrue(wakesAt(10 + HOOK_TIMEOUT_SECONDS, "busy", after));
 
     // Later turn t-2 closed: waits for SUCCESSOR_SECONDS before waking.
     const closedT2: SessionLifecycle = {

@@ -551,8 +551,9 @@ describe("agents/harnesses", () => {
           );
           updDb.close();
 
-          // Before 1s TTL expires, cached readings still hold.
-          assert.strictEqual((yield* harnesses.liveTurn(ccHarness))?.state, "busy");
+          // Before 1s TTL expires, cached readings still hold, but for Claude Code's
+          // status, which decides whether a prompt has just made the session busy.
+          assert.strictEqual((yield* harnesses.liveTurn(ccHarness))?.state, "idle");
           assert.strictEqual(
             yield* harnesses.sessionName(
               { harness: "codex", id: "cx-ttl", generation: "g1" },

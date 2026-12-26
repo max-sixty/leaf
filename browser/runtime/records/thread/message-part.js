@@ -55,6 +55,7 @@ import {
 
 } from "./held-news.js";
 import { threadRewrites } from "./message-edit.js";
+import { drawingLink } from "./message-links.js";
 import { messageReading } from "./messages.js";
 
 import { declareThreadParts, THREAD, threadPart } from "./selectors.js";
@@ -329,6 +330,7 @@ export const MessagePart = Html.component({
               agent,
               workflows: record.workflows,
               userTurn: threadLeading(shown.source, agent)?.turn === "user",
+              drawing: record === shown.source.root ? drawingLink(shown.source) : null,
             }),
             place: ALONE,
             folded: false,

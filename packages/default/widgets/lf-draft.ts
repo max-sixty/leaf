@@ -112,6 +112,7 @@ import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { inlineFromHtml, inlineText } from "/runtime/lib/inline.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
+import { sentenceUnits, textUnits } from "/runtime/lib/text-alignment.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import {
   markdownBodyFragment,
@@ -677,12 +678,11 @@ const keptEdit = (id: string, saved: string) => {
   return null;
 };
 
-/** `own`, which began as `was`, with the paragraphs `now` changed, except those `own`
- *  changed too, which stand as `own` has them. Where `now` holds each of those word for
- *  word, they stand where `now` moved them. */
-export function mergeParagraphs(was: string, own: string, now: string) {
-  const parts = (text: string) => text.split(/(\n\s*\n)/);
-  const [base, edited, current] = [parts(was), parts(own), parts(now)];
+/** `own`, which began as `was`, with what `now` changed in it, except where `own` changed
+ *  the same words. Where `now` holds each paragraph `own` changed word for word, they
+ *  stand where `now` moved them. */
+export function mergeEdits(was: string, own: string, now: string) {
+  const [base, edited, current] = [paragraphs(was), paragraphs(own), paragraphs(now)];
   const keptOnce = (paragraph: string) =>
     [base, current].every(
       (text) => text.filter((part) => part === paragraph).length === 1,
@@ -692,6 +692,31 @@ export function mergeParagraphs(was: string, own: string, now: string) {
     base.every((part, at) => part === edited[at] || keptOnce(part))
   )
     return current.map((part) => edited[base.indexOf(part)] ?? part).join("");
+  return mergeBy([paragraphs, sentences, words], was, own, now);
+}
+
+type Split = (text: string) => string[];
+const paragraphs: Split = (text) => text.split(/(\n\s*\n)/);
+// The space after a sentence is a part of its own, so a sentence keeps its words where
+// another comes after it.
+const sentences: Split = (text) =>
+  [...sentenceUnits.segment(text)].flatMap(({ segment }) =>
+    segment.split(/(\s+)$/).filter(Boolean),
+  );
+const words: Split = (text) =>
+  [...textUnits.segment(text)].map(({ segment }) => segment);
+
+// The two edits of `was` together, part by part. A part both changed merges by its own
+// parts, down to the words of a sentence. Two rewrites of a sentence make no sense
+// interleaved, so one where both changed the same words, or words side by side, stays
+// the user's.
+function mergeBy(
+  [split, ...finer]: Split[],
+  was: string,
+  own: string,
+  now: string,
+): string {
+  const base = split!(was);
   const editsIn = (text: string[]) => {
     const edits: { from: number; to: number; put: string[] }[] = [];
     let at = 0;
@@ -705,17 +730,36 @@ export function mergeParagraphs(was: string, own: string, now: string) {
     }
     return edits;
   };
-  const mine = editsIn(edited);
-  const theirs = editsIn(current).filter((edit) =>
-    mine.every(
-      ({ from, to, put }) =>
-        (to <= edit.from || edit.to <= from) &&
-        !(from === edit.from && to === edit.to && put.join() === edit.put.join()),
-    ),
-  );
-  for (const { from, to, put } of [...mine, ...theirs].sort(
-    (a, b) => b.from - a.from || b.to - a.to,
-  ))
+  const mine = editsIn(split!(own));
+  const edits = [...mine];
+  for (const edit of editsIn(split!(now))) {
+    const { from, to, put } = edit;
+    const same = mine.find((at) => at.from === from && at.to === to);
+    const apart = (end: number, start: number) =>
+      finer.length ? end <= start : end < start;
+    if (!same && mine.every((at) => apart(at.to, from) || apart(to, at.from)))
+      edits.push(edit);
+    else if (same?.put.join() === put.join()) continue;
+    else if (!finer.length) return own;
+    else if (same)
+      same.put =
+        from === to
+          ? // Each part goes with the space beside it, and one both added stands once.
+            same.put.concat(
+              put.filter(
+                (part, at) => !same.put.includes(part.trim() ? part : put[at ^ 1]!),
+              ),
+            )
+          : [
+              mergeBy(
+                finer,
+                base.slice(from, to).join(""),
+                same.put.join(""),
+                put.join(""),
+              ),
+            ];
+  }
+  for (const { from, to, put } of edits.sort((a, b) => b.from - a.from || b.to - a.to))
     base.splice(from, to - from, ...put);
   return base.join("");
 }
@@ -724,7 +768,7 @@ export function mergeParagraphs(was: string, own: string, now: string) {
 // words since the ones the edit began from (`over`, kept beside it in the draft store).
 const wordsToSave = (id: string, saved: string) => {
   const kept = unsentEdit(id);
-  return kept ? mergeParagraphs(kept.over ?? saved, kept.text, saved) : saved;
+  return kept ? mergeEdits(kept.over ?? saved, kept.text, saved) : saved;
 };
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.

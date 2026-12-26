@@ -12,15 +12,12 @@ import {
   Component,
   Effect,
   Equal,
-  Html,
   Schema,
-  UiAtom,
-  UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents, registered } from "../lib/effect-helpers.js";
+import { registered } from "../lib/effect-helpers.js";
 import type { Step } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, KeyScope, type KeyRow } from "../dom/keyboard/key-reading.js";
-import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { scopeKeys, type PressedKey } from "../dom/keyboard/key-scopes.js";
 import {
   comparisonBaseAtom,
   comparisonChangesAtom,
@@ -59,7 +56,7 @@ const page = (...rows: KeyRow[]): KeyScope => ({
   rows,
 });
 
-export const READING_KEYS = page(
+const READING = page(
   step("thread.next", "t", "Next thread or draft"),
   step("thread.previous", "Shift+t", "Previous thread or draft"),
   step("page.down", "d", "page down"),
@@ -80,16 +77,16 @@ export const READING_KEYS = page(
     },
   },
 );
-export const QUESTION_KEYS = page(
+const QUESTIONS = page(
   step("question.next", "q", "Next question"),
   step("question.previous", "Shift+q", "Previous question"),
 );
-const ChangesScope = UiAtom.share(
-  Atom.make((get): KeyScope | null => {
-    const chosen = get(selectedBaseAtom);
-    if (chosen === null) return null;
-    const does = chosen === get(comparisonBaseAtom) ? "runs" : "pending";
-    return {
+const changesScopes = Atom.make((get): readonly KeyScope[] => {
+  const chosen = get(selectedBaseAtom);
+  if (chosen === null) return [];
+  const does = chosen === get(comparisonBaseAtom) ? "runs" : "pending";
+  return [
+    {
       scope: "changes",
       stands: "page",
       title: "In Changes",
@@ -104,51 +101,24 @@ const ChangesScope = UiAtom.share(
           does: "runs",
         },
       ],
-    };
-  }).pipe(Atom.withEquality(Equal.equals)),
-  { name: "ChangesScope", schema: Schema.NullOr(KeyScope) },
-);
+    },
+  ];
+}).pipe(Atom.withEquality(Equal.equals));
 
 class PressWalkKey extends Command.Service<PressWalkKey>()("leaf/PressWalkKey", {
   args: { command: Schema.String },
 }) {}
-const WalkKeysMessage = UiSchema.TaggedEnum({
-  Pressed: { command: Schema.String },
-});
-/** The keys of one of the walks' scopes, reported while the chrome draws them
- *  (document-root.ts, which also sets their order in the reference). */
-export const WalkKeys = Html.component({
-  name: "WalkKeys",
-  props: Schema.Struct({ scope: KeyScope }),
-  model: Schema.Null,
-  message: WalkKeysMessage,
-}).make({
-  init: () => null,
-  update: {
-    Pressed: ($, { command }) => $.run(PressWalkKey.make({ command })),
-  },
-  view: (h) =>
-    contents(h, [
-      KeyScopeRows(h, {
-        props: { scope: h.props.scope },
-        onEmit: {
-          Pressed: ({ command }) => WalkKeysMessage.Pressed({ command }),
-        },
-      }),
-    ]),
-});
+// The keys of the walks' scopes, each reported while the chrome draws it, which sets their
+// order in the reference (document-root.ts).
+const pressWalk = ({ command }: PressedKey) => PressWalkKey.make({ command });
+export const ReadingKeys = scopeKeys("ReadingKeys", Atom.make([READING]), pressWalk);
+export const QuestionKeys = scopeKeys(
+  "QuestionKeys",
+  Atom.make([QUESTIONS]),
+  pressWalk,
+);
 /** Changes' keys, while the user compares. */
-export const ChangesKeys = Html.component({
-  name: "ChangesKeys",
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: { scope: ChangesScope },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    contents(h, [h.reads.scope && WalkKeys(h, { props: { scope: h.reads.scope } })]),
-});
+export const ChangesKeys = scopeKeys("ChangesKeys", changesScopes, pressWalk);
 
 /** What the keys do, with the change walk at rest in the panel's field. */
 export const walkKeysLayer = (threads: Walk, questions: Walk) =>

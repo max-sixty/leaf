@@ -22,11 +22,7 @@ import {
   Context,
   Effect,
   Equal,
-  Html,
   Layer,
-  Schema,
-  UiAtom,
-  UiSchema,
 } from "/vendor/effect-ui.js";
 import { Margin } from "../../annotations/overlay.js";
 import { objectIds } from "../../base/ids.js";
@@ -41,9 +37,9 @@ import {
   type KeyRow,
   type KeyScope,
 } from "../../dom/keyboard/key-reading.js";
-import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+import { scopeKeys } from "../../dom/keyboard/key-scopes.js";
 import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
-import { contents, registered } from "../../lib/effect-helpers.js";
+import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { counted } from "../../lib/words.js";
 import {
@@ -258,39 +254,10 @@ const goToScopes = Atom.make((get): readonly KeyScope[] => {
   ];
 }).pipe(Atom.withEquality(Equal.equals));
 
-const GoToKeysMessage = UiSchema.TaggedEnum({
-  Pressed: {
-    scope: Schema.String,
-    command: Schema.String,
-    binding: Schema.NullOr(Schema.String),
-  },
-});
 /** The sequence's keys, reported while the chrome draws them (document-root.ts). */
-export const GoToKeys = Html.component({
-  name: "GoToKeys",
-  model: Schema.Null,
-  message: GoToKeysMessage,
-  reads: { scopes: UiAtom.share(goToScopes, { name: "GoToScopes" }) },
-}).make({
-  init: () => null,
-  update: {
-    Pressed: ($, press) => $.run(PressGoTo.make(press)),
-  },
-  view: (h) =>
-    contents(
-      h,
-      h.reads.scopes.map((scope) =>
-        KeyScopeRows(h, {
-          key: scope.scope,
-          props: { scope },
-          onEmit: {
-            Pressed: ({ command, binding }) =>
-              GoToKeysMessage.Pressed({ scope: scope.scope, command, binding }),
-          },
-        }),
-      ),
-    ),
-});
+export const GoToKeys = scopeKeys("GoToKeys", goToScopes, (press) =>
+  PressGoTo.make(press),
+);
 
 // ---------- the chips ----------
 

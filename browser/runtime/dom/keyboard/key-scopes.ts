@@ -159,6 +159,53 @@ export const KeyScopeRows = Html.component({
   view: (h) => contents(h, []),
 });
 
+const ScopesMessage = UiSchema.TaggedEnum({
+  Pressed: {
+    scope: Schema.String,
+    command: Schema.String,
+    binding: Schema.NullOr(Schema.String),
+  },
+});
+/** What a press reaches a view's owner with: its scope, its command and its key. */
+export type PressedKey = Omit<typeof ScopesMessage.Type, "_tag">;
+/** A view that reports the scopes `scopes` holds, for as long as the chrome draws it
+ *  (document-root.ts), and answers each press with the Command `press` gives. */
+export const scopeKeys = <R>(
+  name: string,
+  scopes: Atom.Atom<readonly KeyScope[]>,
+  press: (pressed: PressedKey) => Command.Command<Component.Noop, R>,
+) =>
+  Html.component({
+    name,
+    model: Schema.Null,
+    message: ScopesMessage,
+    reads: { scopes: UiAtom.share(scopes, { name: `${name}.scopes` }) },
+  }).make({
+    init: () => null,
+    update: {
+      Pressed: ($, { scope, command, binding }) =>
+        $.run(press({ scope, command, binding })),
+    },
+    view: (h) =>
+      contents(
+        h,
+        h.reads.scopes.map((scope, index) =>
+          KeyScopeRows(h, {
+            key: String(index),
+            props: { scope },
+            onEmit: {
+              Pressed: (row) =>
+                ScopesMessage.Pressed({
+                  scope: scope.scope,
+                  command: row.command,
+                  binding: row.binding,
+                }),
+            },
+          }),
+        ),
+      ),
+  });
+
 // The place each owner under a name has, by the owner, and the scope it files there, null
 // until it has filed one. A write files in an open place alone, so one that comes before
 // the place opens (`filing`), or after it closes, leaves nothing behind.

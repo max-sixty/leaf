@@ -20,17 +20,7 @@
 
    The chrome draws `PageKeys` (document-root.ts), which reports them from the state that
    says where the user is and hears each press as a view does. */
-import {
-  Atom,
-  Command,
-  Component,
-  Effect,
-  Equal,
-  Html,
-  Schema,
-  UiAtom,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Atom, Command, Component, Effect, Equal, Schema } from "/vendor/effect-ui.js";
 import { inSample } from "../../base/sample-port.js";
 import { embedParentOrigin, notifyParent } from "../../base/embed-host.js";
 import { TellHost } from "../../host/sample-child.js";
@@ -46,8 +36,7 @@ import { DISCLOSE } from "./disclosure.js";
 import { followsLink } from "../../dom/keyboard/text-entry.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
 import { KeyScope, type KeyRow } from "../../dom/keyboard/key-reading.js";
-import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { scopeKeys } from "../../dom/keyboard/key-scopes.js";
 
 // Every walk, Go-to and link that moves the page leaves a history entry where the user
 // stood (features/anchor-travel.js), so the browser's own Back is the way back to it. Leaf
@@ -159,10 +148,6 @@ const pageScopes = Atom.make((get): readonly KeyScope[] => {
     },
   ];
 }).pipe(Atom.withEquality(Equal.equals));
-const PageScopes = UiAtom.share(pageScopes, {
-  name: "PageScopes",
-  schema: Schema.Array(KeyScope),
-});
 
 // What a press of one of the page's commands does, as Escape's step and the disclosure's
 // arrow do it at the moment of the press.
@@ -190,34 +175,10 @@ const PressPage = Command.make(
     }),
 );
 
-const PageKeysMessage = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
-/** The page's own keys, reported while the chrome draws them. */
-export const PageKeys = Html.component({
-  name: "PageKeys",
-  model: Schema.Null,
-  message: PageKeysMessage,
-  reads: { scopes: PageScopes },
-}).make({
-  init: () => null,
-  update: {
-    // A sample's return is a message to its host, which the sample's other Commands
-    // send through the same port.
-    Pressed: ($, { command }) =>
-      $.run(
-        command === HOST_RETURN && inSample
-          ? TellHost.make({ message: { type: "return" } })
-          : PressPage.make({ command }),
-      ),
-  },
-  view: (h) =>
-    contents(
-      h,
-      h.reads.scopes.map((scope) =>
-        KeyScopeRows(h, {
-          key: scope.title ?? scope.scope,
-          props: { scope },
-          onEmit: { Pressed: ({ command }) => PageKeysMessage.Pressed({ command }) },
-        }),
-      ),
-    ),
-});
+/** The page's own keys, reported while the chrome draws them. A sample's return is a
+ *  message to its host, which the sample's other Commands send through the same port. */
+export const PageKeys = scopeKeys("PageKeys", pageScopes, ({ command }) =>
+  command === HOST_RETURN && inSample
+    ? TellHost.make({ message: { type: "return" } })
+    : PressPage.make({ command }),
+);

@@ -32,7 +32,11 @@ import {
   pluginRoot,
   recordSince,
 } from "../storage/files";
-import { pageStands, type RecordCorruptError } from "../storage/records";
+import {
+  type LockedRecordError,
+  pageStands,
+  type RecordCorruptError,
+} from "../storage/records";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { makeCodexTranscripts } from "./codex-transcript";
 import {
@@ -244,12 +248,6 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
   return claims.flat();
 });
 
-type SessionError =
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError;
-
 export interface SessionsService {
   readonly readLifecycle: (
     sessionId: string,
@@ -272,7 +270,7 @@ export interface SessionsService {
       RecordCorruptError | PlatformError.PlatformError
     >,
     options?: { readonly deadline?: Duration.Input | undefined },
-  ) => Effect.Effect<A, SessionError>;
+  ) => Effect.Effect<A, LockedRecordError>;
   readonly readChanges: (
     sessionId: string,
   ) => Effect.Effect<
@@ -283,27 +281,27 @@ export interface SessionsService {
   readonly updateChanges: (
     sessionId: string,
     change: (current: SessionChanges | undefined) => SessionChanges | undefined,
-  ) => Effect.Effect<SessionChanges | undefined, SessionError>;
+  ) => Effect.Effect<SessionChanges | undefined, LockedRecordError>;
   readonly ensure: (
     sessionId: string,
     owner: SessionOwner,
-  ) => Effect.Effect<SessionLifecycle, SessionError>;
+  ) => Effect.Effect<SessionLifecycle, LockedRecordError>;
   readonly promptTurn: (
     sessionId: string,
     turnId?: string,
-  ) => Effect.Effect<SessionLifecycle | null, SessionError>;
+  ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly stepTurn: (
     sessionId: string,
     expected?: SessionStamp,
-  ) => Effect.Effect<SessionLifecycle | null, SessionError>;
+  ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly openTurn: (
     sessionId: string,
-  ) => Effect.Effect<SessionLifecycle | null, SessionError>;
+  ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly startTurn: (
     sessionId: string,
     turnId: string,
     expected: SessionStamp | null,
-  ) => Effect.Effect<SessionLifecycle | null, SessionError>;
+  ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly advanceTurn: (
     sessionId: string,
     options: {
@@ -311,7 +309,7 @@ export interface SessionsService {
       readonly running: boolean;
       readonly observedAt?: DateTime.Utc | undefined;
     },
-  ) => Effect.Effect<SessionLifecycle | null, SessionError>;
+  ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly closeTurn: (
     sessionId: string,
     options?: {
@@ -319,28 +317,28 @@ export interface SessionsService {
       readonly expected?: SessionStamp | null | undefined;
       readonly endedAt?: DateTime.Utc | undefined;
     },
-  ) => Effect.Effect<boolean, SessionError>;
-  readonly endSession: (sessionId: string) => Effect.Effect<void, SessionError>;
+  ) => Effect.Effect<boolean, LockedRecordError>;
+  readonly endSession: (sessionId: string) => Effect.Effect<void, LockedRecordError>;
   readonly endHarnessInstance: (
     sessionId: string,
     options?: { readonly endedAt?: DateTime.Utc | undefined },
-  ) => Effect.Effect<void, SessionError>;
+  ) => Effect.Effect<void, LockedRecordError>;
   readonly takeUp: (
     over: SessionLifecycle,
     owner: SessionOwner,
-  ) => Effect.Effect<SessionLifecycle | null, SessionError>;
+  ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly carryOn: (
     over: SessionLifecycle,
     newSessionId: string,
     owner: SessionOwner,
-  ) => Effect.Effect<SessionLifecycle | null, SessionError>;
+  ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly actingTurn: (
     sessionId: string | null | undefined,
   ) => Effect.Effect<string | null, RecordCorruptError | PlatformError.PlatformError>;
   readonly recordHookSeen: (
     sessionId: string,
     root?: string,
-  ) => Effect.Effect<boolean, SessionError>;
+  ) => Effect.Effect<boolean, LockedRecordError>;
   readonly hooksBehind: (
     sessionId: string,
   ) => Effect.Effect<
@@ -359,15 +357,15 @@ export interface SessionsService {
   readonly noteDialog: (
     sessionId: string,
     shown: boolean,
-  ) => Effect.Effect<void, SessionError>;
+  ) => Effect.Effect<void, LockedRecordError>;
   readonly queueLines: (
     sessionId: string,
     lines: ReadonlyArray<string>,
-  ) => Effect.Effect<void, SessionError>;
+  ) => Effect.Effect<void, LockedRecordError>;
   readonly takeQueuedLines: (
     sessionId: string,
     lines?: ReadonlyArray<string>,
-  ) => Effect.Effect<ReadonlyArray<string>, SessionError>;
+  ) => Effect.Effect<ReadonlyArray<string>, LockedRecordError>;
   readonly listChanges: Effect.Effect<
     ReadonlyArray<SessionChanges>,
     RecordCorruptError | PlatformError.PlatformError
@@ -375,12 +373,12 @@ export interface SessionsService {
   readonly syncTranscriptTurn: (
     sessionId: string,
     transcriptPath?: string,
-  ) => Effect.Effect<SessionLifecycle | null, SessionError>;
+  ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   /** The file whose changes are the session's prompts, stops and end. */
   readonly lifecycleFile: (sessionId: string) => string;
   readonly retireDead: (
     ownerLives: (session: SessionLifecycle) => Effect.Effect<boolean>,
-  ) => Effect.Effect<number, SessionError>;
+  ) => Effect.Effect<number, LockedRecordError>;
 }
 
 export class Sessions extends Context.Service<Sessions, SessionsService>()(
@@ -607,7 +605,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const ensure = Effect.fn("Sessions.ensure")(function* (
         sessionId: string,
         owner: SessionOwner,
-      ): Effect.fn.Return<SessionLifecycle, SessionError> {
+      ): Effect.fn.Return<SessionLifecycle, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {
             const record = yield* readLifecycle(sessionId);
@@ -640,7 +638,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const promptTurn = Effect.fn("Sessions.promptTurn")(function* (
         sessionId: string,
         turnId?: string,
-      ): Effect.fn.Return<SessionLifecycle | null, SessionError> {
+      ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {
             let record = yield* readLifecycle(sessionId);
@@ -672,7 +670,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const stepTurn = Effect.fn("Sessions.stepTurn")(function* (
         sessionId: string,
         expected?: SessionStamp,
-      ): Effect.fn.Return<SessionLifecycle | null, SessionError> {
+      ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {
             const record = yield* readLifecycle(sessionId);
@@ -704,7 +702,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const openTurn = Effect.fn("Sessions.openTurn")(function* (
         sessionId: string,
-      ): Effect.fn.Return<SessionLifecycle | null, SessionError> {
+      ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {
             const record = yield* readLifecycle(sessionId);
@@ -720,7 +718,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         sessionId: string,
         turnId: string,
         expected: SessionStamp | null,
-      ): Effect.fn.Return<SessionLifecycle | null, SessionError> {
+      ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {
             const current = yield* readLifecycle(sessionId);
@@ -748,7 +746,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly running: boolean;
           readonly observedAt?: DateTime.Utc | undefined;
         },
-      ): Effect.fn.Return<SessionLifecycle | null, SessionError> {
+      ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
           advanceTurnLocked(sessionId, options),
         );
@@ -761,7 +759,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly expected?: SessionStamp | null | undefined;
           readonly endedAt?: DateTime.Utc | undefined;
         },
-      ): Effect.fn.Return<boolean, SessionError> {
+      ): Effect.fn.Return<boolean, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {
             const record = yield* readLifecycle(sessionId);
@@ -803,7 +801,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const endSession = Effect.fn("Sessions.endSession")(function* (
         sessionId: string,
-      ): Effect.fn.Return<void, SessionError> {
+      ): Effect.fn.Return<void, LockedRecordError> {
         if (!sessionId || (yield* sessionEntries(sessionId)).length === 0) {
           return;
         }
@@ -813,7 +811,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const endHarnessInstance = Effect.fn("Sessions.endHarnessInstance")(function* (
         sessionId: string,
         options?: { readonly endedAt?: DateTime.Utc | undefined },
-      ): Effect.fn.Return<void, SessionError> {
+      ): Effect.fn.Return<void, LockedRecordError> {
         if (!sessionId || (yield* sessionEntries(sessionId)).length === 0) {
           return;
         }
@@ -852,7 +850,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const takeUp = Effect.fn("Sessions.takeUp")(function* (
         over: SessionLifecycle,
         owner: SessionOwner,
-      ): Effect.fn.Return<SessionLifecycle | null, SessionError> {
+      ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(over.id, () =>
           Effect.gen(function* () {
             const current = yield* readLifecycle(over.id);
@@ -878,7 +876,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         over: SessionLifecycle,
         newSessionId: string,
         owner: SessionOwner,
-      ): Effect.fn.Return<SessionLifecycle | null, SessionError> {
+      ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(newSessionId, () =>
           Effect.gen(function* () {
             const existing = yield* readLifecycle(newSessionId);
@@ -918,7 +916,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           RecordCorruptError | PlatformError.PlatformError
         >,
         options?: { readonly deadline?: Duration.Input | undefined },
-      ): Effect.Effect<A, SessionError> =>
+      ): Effect.Effect<A, LockedRecordError> =>
         withSessionLock(
           sessionId,
           () =>
@@ -936,7 +934,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const recordHookSeen = Effect.fn("Sessions.recordHookSeen")(function* (
         sessionId: string,
         root?: string,
-      ): Effect.fn.Return<boolean, SessionError> {
+      ): Effect.fn.Return<boolean, LockedRecordError> {
         const resolved = yield* withFsPath(
           root !== undefined ? canonicalPath(root) : pluginRoot(),
         );
@@ -1019,7 +1017,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const noteDialog = Effect.fn("Sessions.noteDialog")(function* (
         sessionId: string,
         shown: boolean,
-      ): Effect.fn.Return<void, SessionError> {
+      ): Effect.fn.Return<void, LockedRecordError> {
         const existing = yield* readState(sessionId);
         if (shown === (existing?.dialogSince !== undefined)) return;
         yield* updateState(sessionId, (cur) =>
@@ -1035,7 +1033,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const queueLines = Effect.fn("Sessions.queueLines")(function* (
         sessionId: string,
         lines: ReadonlyArray<string>,
-      ): Effect.fn.Return<void, SessionError> {
+      ): Effect.fn.Return<void, LockedRecordError> {
         if (lines.length === 0) return;
         yield* updateState(sessionId, (cur) =>
           Effect.succeed([
@@ -1048,7 +1046,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const takeQueuedLines = Effect.fn("Sessions.takeQueuedLines")(function* (
         sessionId: string,
         lines?: ReadonlyArray<string>,
-      ): Effect.fn.Return<ReadonlyArray<string>, SessionError> {
+      ): Effect.fn.Return<ReadonlyArray<string>, LockedRecordError> {
         if (lines !== undefined && lines.length === 0) return [];
         return yield* updateState<ReadonlyArray<string>>(sessionId, (cur) => {
           const existing = [...(cur.queuedLines ?? [])];
@@ -1112,7 +1110,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const syncTranscriptTurn = Effect.fn("Sessions.syncTranscriptTurn")(function* (
         sessionId: string,
         transcriptPath?: string,
-      ): Effect.fn.Return<SessionLifecycle | null, SessionError> {
+      ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         const expected = yield* readLifecycle(sessionId);
         if (
           transcriptPath === undefined &&
@@ -1187,7 +1185,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const retireDead = Effect.fn("Sessions.retireDead")(function* (
         ownerLives: (session: SessionLifecycle) => Effect.Effect<boolean>,
-      ): Effect.fn.Return<number, SessionError> {
+      ): Effect.fn.Return<number, LockedRecordError> {
         const files = yield* withFsPath(
           SESSION_LIFECYCLE.glob(home.sessionsDir, `*.${LIFECYCLE_SUFFIX}`),
         );

@@ -1366,7 +1366,9 @@ const CommentFieldNoDeps = Html.component({
     const lead = status ? "" : (props.hintLead ?? "");
     const hint: HintProps = {
       rich: Boolean(
-        ((suffix || rest || entering || startPips) && !status) || parts !== null || lead,
+        ((suffix || rest || entering || startPips) && !status) ||
+        parts !== null ||
+        lead,
       ),
       reflow: !carriesPips,
       lead,

@@ -989,7 +989,10 @@ export const orLayerUnavailable = <A, E, R>(
   read: Effect.Effect<A, E | RefusedError, R>,
 ) =>
   Effect.mapError(read, (error) =>
-    error instanceof RefusedError ? wrapLayerUnavailable(error.reason) : error,
+    error instanceof RefusedError &&
+    !error.findings?.some((f) => f.code === "layer-unavailable")
+      ? wrapLayerUnavailable(error.reason)
+      : error,
   );
 
 /**

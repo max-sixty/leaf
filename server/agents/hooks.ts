@@ -43,7 +43,12 @@ import { Harnesses } from "./harnesses/index";
 import { type EnvironmentHarnessName, type HookPayload } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { recordFollower } from "./page-ops";
-import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
+import {
+  type LivePageListing,
+  PRESENCE_CACHE_TTL,
+  Presence,
+  unlistedPageStatus,
+} from "./presence";
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
 import { noteSessionMove } from "./session-changes";
@@ -625,7 +630,18 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                       .livePages(heldSet)
                       .pipe(Effect.orElseSucceed(() => []))
                   : [];
-              const liveJson = JSON.stringify(live);
+              const listed = new Set(live.map(([page]) => page));
+              // A served page with no listing, as while it restarts, has questions uncounted.
+              const uncounted = yield* Effect.forEach(
+                claude ? [...heldSet].filter((page) => !listed.has(page)) : [],
+                (page) =>
+                  provide(unlistedPageStatus(page)).pipe(
+                    Effect.map(({ restarting, url }) => restarting || url !== null),
+                    Effect.orElseSucceed(() => false),
+                  ),
+              );
+              const counted = !uncounted.includes(true);
+              const liveJson = JSON.stringify([live, counted]);
 
               if (changed || liveJson !== lastLiveJson) {
                 lastLiveJson = liveJson;
@@ -634,7 +650,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                   claude,
                   live,
                   [...completionItems, ...lineInstructions],
-                  true,
+                  counted,
                   waiting,
                 );
                 const serialized = JSON.stringify(listingObj);

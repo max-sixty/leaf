@@ -8,12 +8,17 @@ import * as parse5 from "parse5";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { type LivePageListing, Presence, readPageListing } from "../agents/presence";
+import {
+  type LivePageListing,
+  Presence,
+  type UnlistedPageStatus,
+  unlistedPageStatus,
+} from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
 import { resultCommand } from "../platform/command-result";
 import { type FileLockError, type LockTimeoutError } from "../platform/file-lock";
 import { parseEvents } from "../records/events";
-import { PageServices, pageUrl } from "../serving/service-record";
+import type { PageServices } from "../serving/service-record";
 import {
   canonicalPath,
   EVENTS_FILE,
@@ -132,48 +137,6 @@ const compareLower = (a: string, b: string): number => {
   const lb = b.toLowerCase();
   return la < lb ? -1 : la > lb ? 1 : 0;
 };
-
-interface UnlistedPageStatus {
-  readonly listing: LivePageListing | undefined;
-  readonly restarting: boolean;
-  readonly url: string | null;
-}
-
-const unlistedPageStatus = Effect.fn("pageList.unlistedPageStatus")(function* (
-  canonicalPageDir: string,
-): Effect.fn.Return<
-  UnlistedPageStatus,
-  RecordCorruptError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | StateHome | Presence | PageServices
-> {
-  const home = yield* StateHome;
-  const presence = yield* Presence;
-  const pageServices = yield* PageServices;
-  // O(1) direct check for a listing published after the initial scan.
-  const candidate = yield* readPageListing(home.pageListingPath(canonicalPageDir));
-  if (candidate !== undefined && candidate.page === canonicalPageDir) {
-    const verified = yield* presence.verifyLiveCandidate(candidate, false);
-    if (verified !== undefined) {
-      return {
-        listing: verified.listing,
-        restarting: false,
-        url: verified.listing.url,
-      };
-    }
-  }
-  const service =
-    (yield* pageServices.runningServer(canonicalPageDir)) ??
-    (yield* pageServices.restartingService(canonicalPageDir));
-  if (service !== undefined) {
-    const token = yield* pageServices.readHostKey;
-    const url =
-      token !== undefined
-        ? pageUrl(canonicalPageDir, service.host, service.port, token)
-        : null;
-    return { listing: undefined, restarting: true, url };
-  }
-  return { listing: undefined, restarting: false, url: null };
-});
 
 export const PageListEntry = Schema.Struct({
   page: Schema.String.annotateKey({ description: "the page's directory" }),

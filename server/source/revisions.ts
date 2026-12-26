@@ -51,6 +51,7 @@ import {
   HTML_NAME_RE,
   LAYER_FILE,
   composePageFromSnapshots,
+  orLayerUnavailable,
   packageStamp,
   readLayerPackages,
 } from "./layer";
@@ -1102,7 +1103,7 @@ const composeVocabulary = Effect.fn("revisions.composeVocabulary")(function* (
     pageRegistryPath: "page/registry.json",
     pageWidgets: JSON.parse(key.widgets) as ReadonlyArray<string>,
     layerPath: LAYER_FILE,
-  });
+  }).pipe(orLayerUnavailable);
 });
 
 class RevisionCacheKey extends Data.Class<{

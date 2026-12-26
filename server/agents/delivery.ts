@@ -1084,7 +1084,8 @@ export interface DeliveryService {
     sessionId: string,
     expected: SessionLifecycle | null,
     options?: {
-      readonly deadline?: Duration.Input | undefined;
+      /** What is left of the caller's time, read again for each page. */
+      readonly remaining?: Effect.Effect<Duration.Duration> | undefined;
       readonly confirm?: boolean | undefined;
     },
   ) => Effect.Effect<ReadonlyArray<DeliveryBatch>>;
@@ -1971,12 +1972,13 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       )(function* (payload, sessionId, expected, options) {
         const recorded: Array<DeliveryBatch> = [];
         for (const batch of payload.batches) {
+          const deadline = yield* options?.remaining ?? Effect.undefined;
           const ok = yield* withFsPathLock(
-            withPageTransaction(batch.page, { deadline: options?.deadline }, (txn) =>
+            withPageTransaction(batch.page, { deadline }, (txn) =>
               receiveOne(txn, batch, sessionId, {
                 expected,
                 confirm: options?.confirm ?? true,
-                deadline: options?.deadline,
+                deadline,
               }),
             ),
           ).pipe(

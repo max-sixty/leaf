@@ -462,6 +462,7 @@ class Page:
         self.brought = 0
         # The versions these events brought.
         self.brought_by = [e["id"] for e in events if "activation" in e]
+        self.picks_owed = set()
         self.order = [e["id"] for e in events]
         self.log = events
         for e in events:
@@ -510,6 +511,7 @@ class Page:
                 self.threads[root]["closed"] = "agent"
             if e["widget"] in self.asks and e.get("answered") and not gone:
                 root = self.thread_of[e["id"]] = self.asks[e["widget"]]
+                self.picks_owed.add(e["id"])
                 self.threads[root]["owed"].append(e["id"])
         elif kind == "undo":
             self.standing.undo(e)
@@ -577,7 +579,7 @@ class Page:
         elif kind == "start" and e["item"] in self.tasks:
             self.tasks[e["item"]]["state"] = "running"
 
-    def keeps(self, widget):
+    def keeps(self, widget, picks=True):
         """Whether the agent has the next move on the widget's question: an open task
         gates it, or a thread that stands on it is owed an answer."""
         within = {widget, f"g-{widget}", *self.source.options.get(widget, ())}
@@ -585,7 +587,7 @@ class Page:
             f"widget:{widget}" in t["gates"] for t in self.tasks.values() if t["open"]
         )
         return gated or any(
-            t["owed"]
+            [i for i in t["owed"] if picks or i not in self.picks_owed]
             and t["closed"] != "agent"
             and r in self.shown
             and (t["anchor"] or {}).get("element") in within

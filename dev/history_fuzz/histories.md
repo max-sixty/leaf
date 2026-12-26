@@ -146,3 +146,11 @@ added or removed paragraph next to a changed one.
   If Claude Code takes the one message the server sends and opens no turn for it, a comment
   waits for the next prompt too. `server/agents/session-lifetime.md`, "Nudging a session
   with no watcher" and "Lifetime".
+- **A question stays in Questions while its thread owes an answer to a pick.** The user
+  comments on a page question, the agent answers, then asks something in that thread
+  with a widget, and the user picks there. The agent now owes an answer in the thread, yet
+  the page's question still waits on the user. `events.md` ("While the agent owes an answer
+  in a thread") says it should leave Questions, as it does when the user writes words.
+  `anchorsWithAgent` (`server/records/questions.ts`) reads `updatesToAnswer`, which counts
+  messages and edits but no picks; it did so before the port (8a8312a75) too. Nothing is
+  lost. 3 of 3 plays.

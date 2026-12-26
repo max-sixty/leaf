@@ -1633,9 +1633,10 @@ class History(Races, Hands):
             there = [
                 x
                 for x in self.events
-                if x["seq"] < event["seq"] and x.get("revision", 0) <= made
+                if x["kind"] in ("activation", "action", "undo")
+                and x["seq"] < event["seq"] and x.get("revision", 0) <= made
             ]
-            stood = Page(there, self.live[:made]).standing.words(e["widget"])
+            stood = Page([x for x in there if x["kind"] != "undo" or x["undoes"] in {y["id"] for y in there}], self.live[:made]).standing.words(e["widget"])
             told = e.get("words", e["detail"].get("words", []))
             hold(told == stood, rule, [e, stood])
         if e["verb"] != "edit" or event["revision"] != len(before.brought_by):
@@ -2896,7 +2897,10 @@ class History(Races, Hands):
         on_user = {item["id"] for item in lists["questions"]}
         for widget in ("opt", "optm"):
             ended = widget in page.source.settled
-            mine = not ended and not page.standing.said.get(widget, False) and not page.keeps(widget)
+            # A pick inside a thread is owed an answer, and holds no question (`histories.md`).
+            mine = not ended and not page.standing.said.get(widget, False) and not page.keeps(widget, picks=False)
+            if mine and page.keeps(widget):
+                self.really["known: a question asked while its thread owes an answer"] += 1
             hold(
                 (f"widget:{widget}" in on_user) == mine,
                 "what-waits-on-the-user",

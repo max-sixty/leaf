@@ -5,6 +5,7 @@
 import { BunServices } from "@effect/platform-bun";
 import {
   Bytes,
+  ConfigProvider,
   Data,
   Duration,
   Effect,
@@ -27,6 +28,8 @@ import type { SessionLifecycle } from "../../server/agents/schemas";
 import { Sessions, isTurnOpen } from "../../server/agents/sessions";
 import { Thread } from "../../server/agents/thread";
 import { Leases } from "../../server/platform/leases";
+import { ProcessInfo } from "../../server/platform/process-info";
+import { RefusedError } from "../../server/platform/refusals";
 import { activateSource } from "../../server/records/activation";
 import { type EventRecord, parseEvents, readEvents } from "../../server/records/events";
 import { readObservations } from "../../server/records/observations";
@@ -889,8 +892,8 @@ describe("worker/server/agent", () => {
                   spawnCalls += 1;
                   if (spawnCalls === 1) {
                     return Effect.fail(
-                      new SimulatedTestError({
-                        message: "transient prewarm spawn failure",
+                      new RefusedError({
+                        reason: "transient prewarm spawn failure",
                       }),
                     );
                   }
@@ -1375,7 +1378,7 @@ describe("worker/server/agent", () => {
     );
   });
 
-  it("ignores prewarm after its scope closes without reviving App Server", async () => {
+  it("rejects attach with RefusedError and ignores prewarm after its scope closes without reviving App Server", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1385,12 +1388,16 @@ describe("worker/server/agent", () => {
             prefix: "leaf-web-agent-closed-",
           });
           const site = pathService.join(tmp, "site");
+          const pageDir = pathService.join(site, "page");
           const stateRoot = pathService.join(tmp, "state");
           yield* fs.makeDirectory(site, { recursive: true });
 
           let spawns = 0;
           const layer = makeIsolatedWebsiteLayer({ stateRoot });
           yield* Effect.gen(function* () {
+            yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+            const comment = yield* appendUserComment(pageDir, "After close");
+
             const harnessScope = yield* Scope.make();
             const harness = yield* makeWebsiteCodexHarness({
               siteRoot: site,
@@ -1407,7 +1414,218 @@ describe("worker/server/agent", () => {
 
             yield* Scope.close(harnessScope, Exit.void);
             yield* harness.prewarm;
+            const err = yield* harness.attach(pageDir, comment.id).pipe(Effect.flip);
+            expect(err).toBeInstanceOf(RefusedError);
             expect(spawns).toBe(0);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("invalidates a dead App Server via RcRef and closes its scope before respawning", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const tmp = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-agent-respawn-",
+          });
+          const stateRoot = pathService.join(tmp, "state");
+          const socketPath = pathService.join(tmp, "app-server.sock");
+          const pageDir = pathService.join(tmp, "page");
+          const layer = makeIsolatedWebsiteLayer({ stateRoot });
+
+          yield* Effect.gen(function* () {
+            yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+            let turnCount = 0;
+            const mockServer = yield* startMockUnixAppServer(
+              socketPath,
+              (msg, sock) => {
+                const method = msg["method"];
+                const id = msg["id"];
+                if (method === "initialize") {
+                  sock.send({ id, result: { ok: true } });
+                } else if (method === "thread/start" || method === "thread/resume") {
+                  sock.send({
+                    id,
+                    result: {
+                      thread: { id: "respawn-thread", status: { type: "idle" } },
+                    },
+                  });
+                } else if (method === "turn/start") {
+                  turnCount += 1;
+                  const turnId = `turn-${turnCount}`;
+                  sock.send({ id, result: { turn: { id: turnId } } });
+                  sock.send({
+                    method: "turn/completed",
+                    params: {
+                      threadId: "respawn-thread",
+                      turn: { id: turnId, status: "completed" },
+                    },
+                  });
+                }
+              },
+            );
+
+            let spawns = 0;
+            let releasedScopes = 0;
+            let firstAlive = true;
+
+            const harness = yield* makeWebsiteCodexHarness({
+              siteRoot: tmp,
+              spawnServer: () =>
+                Effect.suspend(() => {
+                  spawns += 1;
+                  const generation = spawns;
+                  return Effect.acquireRelease(
+                    Effect.succeed({
+                      endpoint: mockServer.endpoint,
+                      pid: process.pid,
+                      isRunning: Effect.sync(() =>
+                        generation === 1 ? firstAlive : true,
+                      ),
+                    }),
+                    () =>
+                      Effect.sync(() => {
+                        releasedScopes += 1;
+                      }),
+                  );
+                }),
+            });
+
+            const c1 = yield* appendUserComment(pageDir, "First attempt");
+            expect(yield* harness.attach(pageDir, c1.id)).toBe("respawn-thread");
+            yield* harness.awaitFollowers;
+            expect(spawns).toBe(1);
+            expect(releasedScopes).toBe(0);
+
+            firstAlive = false;
+            const c2 = yield* appendUserComment(pageDir, "After server crash");
+            expect(yield* harness.attach(pageDir, c2.id)).toBe("respawn-thread");
+            yield* harness.awaitFollowers;
+            expect(releasedScopes).toBe(1);
+            expect(spawns).toBe(2);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("releases a dead privateAppServer socket dir in RcRef serverScope on real PATH respawn", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const tmp = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-agent-real-scope-",
+          });
+          const stateRoot = pathService.join(tmp, "state");
+          const binDir = pathService.join(tmp, "bin");
+          const spawnsFile = pathService.join(tmp, "spawns.log");
+          const codexPath = pathService.join(binDir, "codex");
+          yield* fs.makeDirectory(binDir, { recursive: true });
+          yield* fs.writeFileString(
+            codexPath,
+            [
+              "#!/bin/sh",
+              'while [ "$#" -gt 0 ]; do',
+              '  if [ "$1" = "--listen" ]; then',
+              '    sock="${2#unix://}"',
+              "    break",
+              "  fi",
+              "  shift",
+              "done",
+              `printf '%s %s\\n' "$(dirname "$sock")" "$$" >> '${spawnsFile}'`,
+              ': > "$sock"',
+              "exec sleep 60",
+              "",
+            ].join("\n"),
+          );
+          yield* fs.chmod(codexPath, 0o755);
+
+          let prewarmWaiter: PromiseWithResolvers<void> | undefined;
+          let spawnCount = 0;
+          const baseLayer = makeIsolatedWebsiteLayer({
+            stateRoot,
+            onLog: (entry) => {
+              if (entry.event === "app_server_spawn_completed") {
+                spawnCount += 1;
+              } else if (entry.event === "app_server_prewarm_completed") {
+                prewarmWaiter?.resolve();
+              }
+            },
+          });
+          const envLayer = ConfigProvider.layer(
+            ConfigProvider.fromEnv({
+              env: {
+                XDG_STATE_HOME: stateRoot,
+                XDG_CONFIG_HOME: `${stateRoot}/config`,
+                PATH: `${binDir}:/bin:/usr/bin`,
+              },
+            }),
+          );
+          const layer = Layer.mergeAll(
+            baseLayer,
+            ProcessInfo.layer.pipe(Layer.provide(BunServices.layer)),
+          );
+
+          const readSpawns = fs.readFileString(spawnsFile).pipe(
+            Effect.map((text) =>
+              text
+                .trim()
+                .split("\n")
+                .filter((line) => line.length > 0)
+                .map((line) => {
+                  const [dir, pidStr] = line.split(" ");
+                  return { dir: dir!, pid: Number(pidStr) };
+                }),
+            ),
+          );
+
+          yield* Effect.gen(function* () {
+            const proc = yield* ProcessInfo;
+            const harnessScope = yield* Scope.make();
+            const harness = yield* makeWebsiteCodexHarness({
+              siteRoot: tmp,
+            }).pipe(
+              Effect.provideService(Scope.Scope, harnessScope),
+              Effect.provide(envLayer),
+            );
+
+            const runPrewarm = Effect.gen(function* () {
+              prewarmWaiter = Promise.withResolvers<void>();
+              yield* harness.prewarm;
+              yield* Effect.promise(() => prewarmWaiter!.promise);
+            });
+
+            yield* runPrewarm;
+            expect(spawnCount).toBe(1);
+            const [first] = yield* readSpawns;
+            expect(first).toBeDefined();
+            expect(yield* fs.exists(first!.dir)).toBe(true);
+
+            process.kill(first!.pid, "SIGKILL");
+            while (yield* proc.pidAlive(first!.pid)) {
+              yield* Effect.sleep(Duration.millis(20));
+            }
+            while (spawnCount < 2) {
+              yield* runPrewarm;
+              if (spawnCount < 2) yield* Effect.sleep(Duration.millis(20));
+            }
+
+            const spawns = yield* readSpawns;
+            expect(spawns).toHaveLength(2);
+            const second = spawns[1]!;
+            expect(second.dir).not.toBe(first!.dir);
+            expect(yield* fs.exists(first!.dir)).toBe(false);
+            expect(yield* fs.exists(second.dir)).toBe(true);
+
+            yield* Scope.close(harnessScope, Exit.void);
+            expect(yield* fs.exists(second.dir)).toBe(false);
+            expect(yield* proc.pidAlive(second.pid)).toBe(false);
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),
@@ -1442,7 +1660,7 @@ describe("worker/server/agent", () => {
                   yield* sessions.promptTurn("s-overtake", "same-turn");
                   winnerLifecycle = yield* sessions.readLifecycle("s-overtake");
                   return { turn: { id: "same-turn" } };
-                }),
+                }).pipe(Effect.orDie),
               "s-overtake",
               payload,
             ).pipe(Effect.flip);

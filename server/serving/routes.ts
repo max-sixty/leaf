@@ -55,13 +55,10 @@ import {
   requireViewRevision,
   requireWritable,
 } from "./context";
-import {
-  IMMUTABLE_CACHE_CONTROL,
-  deliveredResource,
-  deliveryAddress,
-} from "./delivery";
+import { deliveredResource, deliveryAddress } from "./delivery";
 import { writeDraft } from "./drafts";
 import { acceptEvent, eventFault, eventRejection, withState } from "./event-endpoint";
+import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
 import { storeUploadedMedia } from "./media";
 import {
   BROWSER_DIRS,

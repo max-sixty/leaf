@@ -2,10 +2,10 @@
  * Shared types, capability specs, cache TTL, and pure env helpers for Leaf's
  * agent harnesses.
  */
-import { Duration, Effect, type FileSystem } from "effect";
+import { Duration, Effect, type FileSystem, Schema } from "effect";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
 import { readEnv } from "../../platform/util";
-import type { RefusedError } from "../../platform/refusals";
+import { RefusedError } from "../../platform/refusals";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 
 /** TTL for per-process harness caches so long-lived page servers refresh within 1s. */
@@ -33,7 +33,61 @@ export type InferenceTransport =
   | "app-server"
   | "antigravity";
 
-export type HookPayload = Readonly<Record<string, unknown>>;
+const HookBasisSchema = Schema.StructWithRest(
+  Schema.Struct({
+    kind: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
+
+/**
+ * Schema for native harness hook JSON payloads (stdin of `leaf hook` and
+ * `leaf session-end`). Validates known canonical, Antigravity camelCase, and
+ * `--fork` fields while preserving harness-specific extra properties.
+ */
+const HookPayloadSchema = Schema.StructWithRest(
+  Schema.Struct({
+    // Canonical hook fields
+    session_id: Schema.optional(Schema.NullOr(Schema.String)),
+    hook_event_name: Schema.optional(Schema.NullOr(Schema.String)),
+    turn_id: Schema.optional(Schema.NullOr(Schema.String)),
+    prompt_id: Schema.optional(Schema.NullOr(Schema.String)),
+    transcript_path: Schema.optional(Schema.NullOr(Schema.String)),
+    cwd: Schema.optional(Schema.NullOr(Schema.String)),
+    source: Schema.optional(Schema.NullOr(Schema.String)),
+    ended_at: Schema.optional(Schema.NullOr(Schema.Finite)),
+    stop_hook_active: Schema.optional(Schema.NullOr(Schema.Boolean)),
+    prompt: Schema.optional(Schema.NullOr(Schema.String)),
+    // Antigravity camelCase fields (normalized to canonical snake_case)
+    hookEventName: Schema.optional(Schema.NullOr(Schema.String)),
+    conversationId: Schema.optional(Schema.NullOr(Schema.String)),
+    transcriptPath: Schema.optional(Schema.NullOr(Schema.String)),
+    invocationNum: Schema.optional(Schema.NullOr(Schema.Finite)),
+    terminationReason: Schema.optional(Schema.NullOr(Schema.String)),
+    continuationActive: Schema.optional(Schema.NullOr(Schema.Boolean)),
+    // `--fork` report fields
+    turn_end: Schema.optional(Schema.NullOr(Schema.Boolean)),
+    basis: Schema.optional(Schema.NullOr(HookBasisSchema)),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
+
+export type HookPayload = typeof HookPayloadSchema.Type;
+
+const HookPayloadJsonSchema = Schema.fromJsonString(HookPayloadSchema);
+
+/** Decode one raw JSON stdin payload for `leaf hook` or `leaf session-end`. */
+export const decodeHookPayloadJson = (
+  raw: string,
+): Effect.Effect<HookPayload, RefusedError> =>
+  Schema.decodeEffect(HookPayloadJsonSchema)(raw).pipe(
+    Effect.mapError(
+      (err) =>
+        new RefusedError({
+          reason: `hook expects the harness's JSON payload on stdin (${err.message})`,
+        }),
+    ),
+  );
 
 export interface HarnessSpec {
   readonly name: HarnessName;

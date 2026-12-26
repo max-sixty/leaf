@@ -1,9 +1,11 @@
 /**
  * Hosted Codex App Server harness and turn follower for `leaf.page`.
  *
- * Uses `Semaphore.make(1)` for serialized dispatch/commit accounting, a
- * dedicated per-turn `Scope` owned by setup on failure and by the follower
- * fiber after `turn/start`, and `Sessions.closeTurn` CAS for epoch-safe close.
+ * Uses `Semaphore.make(1)` for serialized dispatch/commit accounting, an
+ * `RcRef` (`idleTimeToLive: Duration.infinity`) + `Ref<boolean>` close flag
+ * for race-free App Server lifecycle, a dedicated per-turn `Scope` owned by
+ * setup on failure and by the follower fiber after `turn/start`, and
+ * `Sessions.closeTurn` CAS for epoch-safe close.
  */
 import {
   Clock,
@@ -17,12 +19,15 @@ import {
   Path,
   type PlatformError,
   Predicate,
+  RcRef,
   Ref,
   Scope,
   Semaphore,
 } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import {
+  type AppServerRequestRejectedError,
+  type AppServerTimeoutError,
   appServerHandshake,
   appServerRequest,
   connectAppServer,
@@ -35,6 +40,7 @@ import { recordTaken } from "../../server/agents/codex";
 import {
   Delivery,
   type DeliveryPayload,
+  type DeliveryWriteError,
   inlineContext,
 } from "../../server/agents/delivery";
 import { Harnesses, type HarnessInstance } from "../../server/agents/harnesses/index";
@@ -54,11 +60,15 @@ import {
   TITLE_OUTPUT_SCHEMA,
   ThreadTitles,
 } from "../../server/agents/thread-titles";
-import { FileLock } from "../../server/platform/file-lock";
-import { Leases } from "../../server/platform/leases";
+import { FileLock, type FileLockError } from "../../server/platform/file-lock";
+import { Leases, type ServerChangingError } from "../../server/platform/leases";
 import { RefusedError } from "../../server/platform/refusals";
 import { elapsedMs, findExecutable, readEnv } from "../../server/platform/util";
-import type { WebSocketConnection } from "../../server/platform/websocket";
+import type {
+  WebSocketConnection,
+  WebSocketError,
+  WebSocketTimeoutError,
+} from "../../server/platform/websocket";
 import { activateSource, withActivatedPage } from "../../server/records/activation";
 import type { EventRecord } from "../../server/records/events";
 import { appendObservations } from "../../server/records/observations";
@@ -333,8 +343,9 @@ const failUnanswered = Effect.fn("agent.failUnanswered")(function* (
   if (settled > 0 || failures.length > 0) {
     yield* record("turn_failure_reported", { settled, outstanding: failures.length });
   }
-  if (failures.length > 0) {
-    return yield* Effect.fail(failures[0]);
+  const firstFailure = failures[0];
+  if (firstFailure !== undefined) {
+    return yield* firstFailure;
   }
 });
 
@@ -472,11 +483,24 @@ export const prepareCodexDelivery = Effect.fn("agent.prepareCodexDelivery")(func
   );
 });
 
+type ThreadFailureError = Effect.Error<ReturnType<Thread["Service"]["failAnswer"]>>;
+
+type AppServerRpcError =
+  | AppServerRequestRejectedError
+  | WebSocketError
+  | WebSocketTimeoutError;
+
+type HostedAgentError =
+  | ThreadFailureError
+  | ServerChangingError
+  | AppServerRpcError
+  | AppServerTimeoutError;
+
 const startAppServerDelivery = Effect.fn("agent.startAppServerDelivery")(function* (
   send: (
     method: string,
     params: Readonly<Record<string, unknown>>,
-  ) => Effect.Effect<Readonly<Record<string, unknown>>, unknown>,
+  ) => Effect.Effect<Readonly<Record<string, unknown>>, AppServerRpcError>,
   threadId: string,
   payload: DeliveryPayload,
 ) {
@@ -514,16 +538,16 @@ export interface AgentHarnessService {
   readonly attach: (
     pageDir: string,
     eventId: string,
-  ) => Effect.Effect<string | null, unknown>;
-  readonly takeUp: (
+  ) => Effect.Effect<string | null, HostedAgentError>;
+  readonly takeUp: <E>(
     pageDir: string,
-    publish: Effect.Effect<void, unknown>,
+    publish: Effect.Effect<void, E>,
   ) => Effect.Effect<void>;
   readonly failureAnswer: (
     pageDir: string,
     eventId: string,
     failure: FailureCode,
-  ) => Effect.Effect<EventRecord | null, unknown>;
+  ) => Effect.Effect<EventRecord | null, ThreadFailureError>;
   readonly prewarm: Effect.Effect<void>;
 }
 
@@ -559,7 +583,11 @@ interface HostedServerProcess {
 interface MakeWebsiteCodexHarnessOptions {
   readonly siteRoot?: string | undefined;
   readonly streamSilence?: Duration.Input | undefined;
-  readonly spawnServer?: () => Effect.Effect<HostedServerProcess, unknown, Scope.Scope>;
+  readonly spawnServer?: () => Effect.Effect<
+    HostedServerProcess,
+    RefusedError | PlatformError.PlatformError,
+    Scope.Scope
+  >;
 }
 
 interface TokenUsage {
@@ -602,15 +630,70 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
 
     const harnessLock = yield* Semaphore.make(1);
     const closedRef = yield* Ref.make(false);
-    const followingThreads = new Set<string>();
+    const followingThreads = new Map<string, string>();
+    const heldWaiters = new Set<string>();
+    let nextRequestId = 0;
+
+    // Acquire waiter leases in a forked child scope registered BEFORE the FiberSets
+    // so LIFO teardown finishes active followers before releasing leases.
+    const waitersScope = yield* Scope.fork(scope);
+
     const followers = yield* FiberSet.make<void, never>();
     const titleFibers = yield* FiberSet.make<void, never>();
     const prewarmFibers = yield* FiberSet.make<void, never>();
 
-    let serverScope: Scope.Closeable | null = null;
-    let activeServer: HostedServerProcess | null = null;
-    const heldWaiters = new Set<string>();
-    let nextRequestId = 0;
+    const spawnHostedServer = Effect.gen(function* () {
+      yield* logAgent("app_server_spawn_started");
+      return yield* timedLog(
+        "app_server_spawn_completed",
+        {},
+        Effect.gen(function* () {
+          if (options.spawnServer !== undefined) {
+            return yield* options.spawnServer();
+          }
+          const codexExecutable = yield* findExecutable("codex");
+          if (codexExecutable === undefined) {
+            return yield* new RefusedError({
+              reason: "cannot find the `codex` executable on PATH",
+            });
+          }
+          const currentPath = (yield* readEnv("PATH")) ?? "";
+          const currentAgent = (yield* readEnv("LEAF_AGENT")) ?? WEBSITE_AGENT;
+          const leafDir = pathService.dirname(leafBin);
+          const install = pathService.dirname(leafDir);
+          const commands = `${leafDir}:${pathService.join(install, "worker/server")}`;
+          const siteCwd =
+            options.siteRoot ?? (yield* readEnv("LEAF_SITE_ROOT")) ?? "/app/site";
+          const started = yield* privateAppServer(codexExecutable, {
+            env: {
+              PATH: currentPath.length > 0 ? `${commands}:${currentPath}` : commands,
+              LEAF_INSTALL: install,
+              LEAF_AGENT: currentAgent,
+            },
+            cwd: siteCwd,
+          });
+          return {
+            endpoint: started.endpoint,
+            pid: Number(started.handle.pid),
+            isRunning: started.handle.isRunning.pipe(Effect.orElseSucceed(() => false)),
+          } satisfies HostedServerProcess;
+        }),
+      );
+    });
+
+    // Register follower drain BEFORE `serverRef` and `closedRef` so LIFO teardown:
+    // 1. marks `closedRef` (stopping continuations and late spawns),
+    // 2. closes `serverRef` (stopping App Server so followers see dropped sockets),
+    // 3. awaits every follower writing `turn_failed`,
+    // 4. finalizes FiberSets and releases waiter leases.
+    yield* Scope.addFinalizer(scope, FiberSet.awaitEmpty(followers));
+
+    const serverRef = yield* RcRef.make({
+      acquire: spawnHostedServer,
+      idleTimeToLive: Duration.infinity,
+    });
+
+    yield* Scope.addFinalizer(scope, Ref.set(closedRef, true));
 
     const allocRequestId = (): number => nextRequestId++;
 
@@ -624,75 +707,32 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         ...(pending !== undefined ? { onNotification: (m) => pending.push(m) } : {}),
       });
 
-    const ensureServer = (): Effect.Effect<HostedServerProcess, unknown> =>
-      Effect.gen(function* () {
-        if (yield* Ref.get(closedRef)) {
-          return yield* new RefusedError({ reason: "the website harness is closed" });
-        }
-        if (activeServer !== null && (yield* activeServer.isRunning)) {
-          return activeServer;
-        }
-        if (serverScope !== null) {
-          yield* Scope.close(serverScope, Exit.void).pipe(Effect.ignore);
-          serverScope = null;
-          activeServer = null;
-        }
+    const ensureServer = (): Effect.Effect<
+      HostedServerProcess,
+      RefusedError | PlatformError.PlatformError
+    > =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          if (yield* Ref.get(closedRef)) {
+            return yield* new RefusedError({
+              reason: "the website harness is closed",
+            });
+          }
+          const server = yield* RcRef.get(serverRef);
+          if (yield* server.isRunning) return server;
+          yield* RcRef.invalidate(serverRef);
+          return yield* RcRef.get(serverRef);
+        }),
+      );
 
-        yield* logAgent("app_server_spawn_started");
-        const nextScope = yield* Scope.make();
-        const spawned = yield* timedLog(
-          "app_server_spawn_completed",
-          {},
-          Effect.gen(function* () {
-            if (options.spawnServer !== undefined) {
-              return yield* options
-                .spawnServer()
-                .pipe(Effect.provideService(Scope.Scope, nextScope));
-            }
-            const codexExecutable = yield* findExecutable("codex");
-            if (codexExecutable === undefined) {
-              return yield* new RefusedError({
-                reason: "cannot find the `codex` executable on PATH",
-              });
-            }
-            const currentPath = (yield* readEnv("PATH")) ?? "";
-            const currentAgent = (yield* readEnv("LEAF_AGENT")) ?? WEBSITE_AGENT;
-            const leafDir = pathService.dirname(leafBin);
-            const install = pathService.dirname(leafDir);
-            const commands = `${leafDir}:${pathService.join(install, "worker/server")}`;
-            const siteCwd =
-              options.siteRoot ?? (yield* readEnv("LEAF_SITE_ROOT")) ?? "/app/site";
-            const started = yield* privateAppServer(codexExecutable, {
-              env: {
-                PATH: currentPath.length > 0 ? `${commands}:${currentPath}` : commands,
-                LEAF_INSTALL: install,
-                LEAF_AGENT: currentAgent,
-              },
-              cwd: siteCwd,
-            }).pipe(withDeps, Effect.provideService(Scope.Scope, nextScope));
-            return {
-              endpoint: started.endpoint,
-              pid: Number(started.handle.pid),
-              isRunning: started.handle.isRunning.pipe(
-                Effect.orElseSucceed(() => false),
-              ),
-            } satisfies HostedServerProcess;
-          }),
-        ).pipe(
-          Effect.onError(() => Scope.close(nextScope, Exit.void).pipe(Effect.ignore)),
-        );
-
-        serverScope = nextScope;
-        activeServer = spawned;
-        return spawned;
-      });
-
-    const holdWaiter = (threadId: string): Effect.Effect<void, unknown> =>
+    const holdWaiter = (
+      threadId: string,
+    ): Effect.Effect<void, RefusedError | FileLockError> =>
       Effect.gen(function* () {
         if (heldWaiters.has(threadId)) return;
         const acquired = yield* leases
           .takeLease(home.sessionLeasePath(threadId, "wait"))
-          .pipe(Effect.provideService(Scope.Scope, scope));
+          .pipe(Effect.provideService(Scope.Scope, waitersScope));
         if (Option.isNone(acquired)) {
           return yield* new RefusedError({
             reason: "another Leaf waiter already owns this Codex task",
@@ -737,7 +777,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       threadId: string,
       generation: string,
       turnId: string,
-    ): Effect.Effect<void, unknown> =>
+    ): Effect.Effect<void, DeliveryWriteError> =>
       withActivatedPage(pageDir, (ctx) =>
         Effect.gen(function* () {
           const resolved = yield* claims.holder(pageDir);
@@ -1097,9 +1137,8 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               deliveryOwedUpdates(delivery),
               (ev, extra) => record(ev, { deliveryId: delivery.id, ...extra }),
             ).pipe(withDeps, Effect.result);
-            if (finishRes._tag === "Failure")
-              return yield* Effect.fail(finishRes.failure);
-            if (failRes._tag === "Failure") return yield* Effect.fail(failRes.failure);
+            if (finishRes._tag === "Failure") return yield* finishRes.failure;
+            if (failRes._tag === "Failure") return yield* failRes.failure;
             yield* inputsTaken(pageDir, eventIds).pipe(
               Effect.flatMap((taken) => answerPresses(pageDir, taken, record)),
               withDeps,
@@ -1131,7 +1170,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       threadId: string,
       pending: Array<JsonRpcMessage>,
       eventId: string,
-    ): Effect.Effect<void, unknown> =>
+    ): Effect.Effect<void, AppServerRpcError | RefusedError> =>
       Effect.gen(function* () {
         const startedMs = yield* Clock.currentTimeMillis;
         yield* logAgent("turn_abandoned_interrupt_started", { eventId });
@@ -1222,7 +1261,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       server: HostedServerProcess,
       eventId: string,
       resumeThreadId?: string,
-    ): Effect.Effect<string | null, unknown> =>
+    ): Effect.Effect<string | null, HostedAgentError> =>
       Effect.gen(function* () {
         const startedMs = yield* Clock.currentTimeMillis;
         const connScope = yield* Scope.make();
@@ -1296,7 +1335,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
             server.pid,
             pending,
           );
-          followingThreads.add(threadId);
+          followingThreads.set(threadId, server.endpoint);
           handedOff = true;
           yield* FiberSet.run(
             followers,
@@ -1319,11 +1358,11 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         }).pipe(Effect.onExit(() => (handedOff ? Effect.void : closeConn)));
       });
 
-    const continuePage = (
+    const continuePage = <E>(
       pageDir: string,
       initialExcluding: ReadonlySet<string>,
       restored: ReadonlySet<string>,
-      publish: Effect.Effect<void, unknown>,
+      publish: Effect.Effect<void, E>,
     ): Effect.Effect<void> =>
       Effect.gen(function* () {
         const excluding = new Set(initialExcluding);
@@ -1440,7 +1479,10 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               threadId !== null && followingThreads.has(threadId)
                 ? threadId
                 : (inputs.get(eventId) ?? null);
-            return { attached, endpoint: activeServer?.endpoint ?? "" };
+            return {
+              attached,
+              endpoint: attached !== null ? (followingThreads.get(attached) ?? "") : "",
+            };
           }),
         )
         .pipe(Effect.result);
@@ -1451,7 +1493,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           durationMs: yield* elapsedMs(startedMs),
           ...faultFields(outcome.failure),
         });
-        return yield* Effect.fail(outcome.failure);
+        return yield* outcome.failure;
       }
 
       yield* logAgent("container_start_completed", {
@@ -1524,27 +1566,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         );
       }),
     ).pipe(Effect.asVoid);
-
-    // Register teardown AFTER FiberSets so LIFO stops App Server and lets active
-    // turn followers finish writing `turn_failed` before scope exit.
-    yield* Scope.addFinalizer(
-      scope,
-      Effect.gen(function* () {
-        yield* Ref.set(closedRef, true);
-        yield* harnessLock.withPermit(
-          Effect.sync(() => {
-            heldWaiters.clear();
-            activeServer = null;
-          }),
-        );
-        if (serverScope !== null) {
-          const closingServer = serverScope;
-          serverScope = null;
-          yield* Scope.close(closingServer, Exit.void).pipe(Effect.ignore);
-        }
-        yield* FiberSet.awaitEmpty(followers);
-      }),
-    );
 
     return {
       attach,

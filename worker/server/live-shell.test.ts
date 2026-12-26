@@ -290,7 +290,7 @@ describe("worker/server/live-shell revision binding", () => {
               '<p title="</noscript></template>">Body prose with literal &lt;/noscript&gt;.</p>' +
               "<!-- </noscript></template> -->" +
               '<img src="./page/figure.svg" alt="Figure">' +
-              "<noscript><p>Authored noscript</p></noscript>" +
+              "<noscript><p>Authored noscript</p><script>window.nested = true;</script></noscript>" +
               '<template id="sample"><p>Template child</p></template>' +
               "<script>window.ran = true;</script>" +
               "</main></body></html>";
@@ -342,7 +342,8 @@ describe("worker/server/live-shell revision binding", () => {
             );
             expect(fallback).not.toContain("<script");
             expect(fallback).not.toContain("<template");
-            expect(fallback).not.toContain("Authored noscript");
+            expect(fallback).toContain("<p>Authored noscript</p>");
+            expect(fallback).not.toContain("<noscript");
             expect(fallback).not.toMatch(/<\/noscript/i);
             expect(fallback).not.toMatch(/<\/template/i);
           }).pipe(Effect.provide(layer));
@@ -357,6 +358,17 @@ describe("worker/server/live-shell revision binding", () => {
         '<!doctype html><html><head></head><body><template id="lf-source"><script>1</script></template>',
       ),
     ).toBe("");
+  });
+
+  it("unwraps author <noscript> fallback HTML while stripping scripts inside it", () => {
+    const out = noscriptFallback(
+      '<!doctype html><html><head></head><body><template id="lf-source">' +
+        "<noscript><div><p>Enable JS for chart</p><script>bad()</script></div></noscript>" +
+        "</template>",
+    );
+    expect(out).toBe(
+      "<noscript data-lf-runtime><div><p>Enable JS for chart</p></div></noscript>",
+    );
   });
 
   it.each([false, true])(
@@ -442,7 +454,7 @@ describe("worker/server/live-shell revision binding", () => {
                 }),
               );
 
-              const server = yield* startPageServer({ mode: "live", pageDir });
+              const server = yield* startPageServer({ pageDir });
               const { browser } = yield* launchBrowser();
               const context = yield* Effect.acquireRelease(
                 tryPlaywright(() => browser.newContext()),

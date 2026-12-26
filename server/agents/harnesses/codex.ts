@@ -242,15 +242,10 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       harness: HarnessInstance,
       payload: HookPayload,
       expected: SessionLifecycle | null,
-    ): Effect.Effect<SessionLifecycle | null> => {
-      const pathArg =
-        typeof payload["transcript_path"] === "string"
-          ? payload["transcript_path"]
-          : undefined;
-      return sessions
-        .syncTranscriptTurn(harness.session, pathArg)
+    ): Effect.Effect<SessionLifecycle | null> =>
+      sessions
+        .syncTranscriptTurn(harness.session, payload.transcript_path ?? undefined)
         .pipe(Effect.orElseSucceed(() => expected));
-    };
 
     const parseCodexEnteredLines = (
       lines: ReadonlyArray<string>,
@@ -299,8 +294,8 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       marker: string,
     ): Effect.Effect<ReadonlyArray<string>> =>
       Effect.gen(function* () {
-        const rawPath = payload["transcript_path"];
-        if (typeof rawPath !== "string" || rawPath.length === 0) return [];
+        const rawPath = payload.transcript_path;
+        if (rawPath == null || rawPath.length === 0) return [];
         const lines = yield* linesHolding(rawPath, marker);
         return parseCodexEnteredLines(lines);
       });

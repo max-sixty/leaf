@@ -603,12 +603,13 @@ lf-fleet {
   .lf-fleet-seat > lf-icon {
     inline-size: 2.75rem;
     block-size: 2.75rem;
-    padding-block-start: 2px;
     border-radius: 0;
     background: var(--lf-fleet-chrome-paper, var(--lf-ground));
-    border: 0;
-    border-inline-end: 1px solid var(--lf-rule);
-    border-block-end: 1px solid var(--lf-rule);
+    box-shadow: inset -1px -1px var(--lf-rule);
+  }
+
+  .lf-fleet-seat > lf-icon:dir(rtl) {
+    box-shadow: inset 1px -1px var(--lf-rule);
   }
 
   .lf-fleet-stage-col {

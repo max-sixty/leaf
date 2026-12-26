@@ -353,7 +353,9 @@ that runs on a page, such as the first after the agent installs Bun. A failure o
 follower, the process that lists the session's pages above the prompt, does the same
 (`hooks/claude-code.ts`). A page this Leaf can't read, for its log or for a package that
 broke, pauses nothing: the hooks and watch skip it, and the prompt hook names it to the
-agent. A `leaf wait` given that page, or left with no other, refuses with its repair.
+agent. An unreadable page folder (`PermissionDenied`) is skipped per claim when listing
+a session's pages so it never blocks or hides the session's other pages. A `leaf wait`
+given that page, or left with no other, refuses with its repair.
 
 ### A session's files
 

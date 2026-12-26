@@ -73,8 +73,8 @@ script guards nothing: don't add one.
 
 A plugin update may replace the install directory, so anything that must survive an
 update belongs in the page directory or the state home. Each dependency of a bundled
-package's script states a minimum version and no maximum. The host supplies Chrome and
-`jq`; Leaf never downloads a browser.
+package's script states a minimum version and no maximum. The host supplies Bun, at the
+version `bin/leaf` checks for or later, Chrome and `jq`; Leaf never downloads a browser.
 
 ## Protocol references
 

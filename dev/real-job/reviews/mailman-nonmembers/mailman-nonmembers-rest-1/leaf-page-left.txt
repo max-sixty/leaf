@@ -1,0 +1,246 @@
+A list setting to keep rejected and discarded senders out of the nonmembers
+
+A spammer posts to a list that discards mail from nonsubscribers. Nobody sees the post, but the spammer's address is now in the list's nonmembers, and so is any other address in their Reply-To. The plan adds a setting to each list, off to begin with. While it's off, nothing changes. Once it's on, senders whose posts Mailman rejects or discards are no longer added.
+
+Off
+Post arrives
+Mailman decides
+Discarded
+Senders still added, as today
+On
+Post arrives
+Mailman decides
+Discarded, nobody added
+Either
+Post arrives
+Mailman decides
+Held or let through
+Senders added, as today
+Step 1 is built, uncommitted
+
+Each list now has the setting, and new lists start with it off. It has no effect yet: the rule that reads it is step 5. Steps 2 to 8 wait until you ask for them.
+
+Don't run this against an existing Mailman database yet. The column isn't there until the migration in step 2 adds it. When I opened a database created by the old code, mailman lists failed with no such column: mailinglist.omit_rejected_nonmembers. New databases get the column.
+
+3 files
+src/mailman/interfaces/
+mailinglist.py
++13 −0
+665 unmodified lines
+666
+666
+        without any other checks.
+667
+667
+        """)
+668
+668
+669
+    omit_rejected_nonmembers = Attribute(
+670
+        """Flag controlling whether the senders of rejected and discarded
+671
+        postings are kept out of the list's nonmembers.
+672
+673
+        When this is False (the default), every sender of a posting who is
+674
+        neither a member nor a nonmember of the mailing list is added to its
+675
+        nonmembers, whatever happens to the posting.  When this is True, the
+676
+        senders are not added if nonmember moderation rejects or discards the
+677
+        posting.  Senders of postings which are held for a moderator are
+678
+        always added, even if the moderator later rejects or discards the
+679
+        posting.  Existing nonmembers are never removed.
+680
+        """)
+681
+669
+682
+    # Bounces.
+670
+683
+    bounce_info_stale_after = Attribute(
+671
+684
+        """Number of days after which bounce info is considered stale.
+src/mailman/model/
+mailinglist.py
++1 −0
+196 unmodified lines
+197
+197
+    nntp_prefix_subject_too = Column(Boolean)
+198
+198
+    nonmember_rejection_notice = Column(SAUnicode4Byte)
+199
+199
+    obscure_addresses = Column(Boolean)
+200
+    omit_rejected_nonmembers = Column(Boolean)
+200
+201
+    owner_chain = Column(SAUnicode)
+201
+202
+    owner_pipeline = Column(SAUnicode)
+202
+203
+    personalize = Column(Enum(Personalization))
+src/mailman/styles/
+base.py
++1 −0
+72 unmodified lines
+73
+73
+        mlist.personalize = Personalization.none
+74
+74
+        mlist.default_member_action = Action.defer
+75
+75
+        mlist.default_nonmember_action = Action.hold
+76
+        mlist.omit_rejected_nonmembers = False
+76
+77
+        mlist.subscription_policy = SubscriptionPolicy.confirm
+77
+78
+        mlist.unsubscription_policy = SubscriptionPolicy.confirm
+78
+79
+        mlist.member_roster_visibility = RosterVisibility.moderators
+What I ran
+Full test suite: 2,313 tests ran and none failed. 26 were skipped and 3 are expected failures.
+New lists: in a temporary test, a list made with each of the three built-in styles had the setting off.
+Saving it: in the same test, turning it on for one list was saved and read back, and another list stayed off.
+Not run: flake8, which isn't installed here. git diff --check found no whitespace problems. I added no permanent tests; those are step 6.
+What you've decided
+Each list has its own setting, off unless it's turned on. Your colleague's script reads the nonmembers of lists that reject, and would break if they stopped being added everywhere. This replaces “every list, no setting”.
+Only posts Mailman turns down itself. A post held for a moderator still adds its sender, even if the moderator then rejects or discards it, and whatever the setting.
+People already among the nonmembers stay there. Turning the setting on removes nobody, and there is no cleanup script or command.
+What to know about this plan
+List owners can't turn it on themselves with this change alone. Mailman core offers two ways to change it: the REST API, which uses the site's own credentials, and mailman withlist on the server. So a site administrator would do it for them. Owners who use the Postorius web interface would need a field added there. That's a separate project, and isn't in this plan.
+Upgrading fixes nothing by itself. Every existing and new list starts with the setting off, so spammers keep piling up until it's turned on for that list.
+The script is safe only on lists that leave it off. On a list that turns it on, the script stops seeing newly rejected or discarded senders. It still sees everyone added before.
+A different kind of script could break. A REST client that replaces a list's whole configuration with PUT must send every writable setting, so it gets a 400 error until it includes the new one. That applies to every setting in this resource. Reading the configuration, or changing single settings with PATCH, isn't affected.
+With it on, a wrongly discarded person is harder to spot. Their address appears only in Mailman's vette log, not in the nonmembers. They can still be let in through accept_these_nonmembers, or by adding them as a nonmember through the REST API.
+
+Turning the setting off again brings back today's behaviour for later posts. Senders turned away while it was on aren't added afterwards.
+
+Settled: posts a moderator turns down by hand aren't covered
+my change
+Settled: Only posts Mailman turns down itself
+Who gets added, for each kind of post
+
+The “off” column is what the current code does: I ran each case through the incoming runner. The “on” column is what the plan intends once the rule changes in step 5.
+
+Post	Added with it off (today)	Added with it on
+The setting makes a difference
+List discards or rejects nonmembers by default	Yes	No
+Sender matches reject_these_nonmembers or discard_these_nonmembers	Yes	No
+Known nonmember set to “reject” posts with a new Reply-To address	Yes, the new address	No; the known entry is kept
+A subscriber posts from another address Mailman doesn't know is theirs, on a rejecting or discarding list	Yes	No: the post is turned down like a stranger's
+The setting makes no difference
+List holds, accepts or defers by default	Yes	Yes
+List discards by default, but the sender matches accept_these_nonmembers or hold_these_nonmembers	Yes	Yes
+A subscriber posts from another address linked to their Mailman account, on a rejecting or discarding list	Yes	Yes: the post goes through
+A subscriber's post with an unknown Reply-To, on a discarding list	Yes, the unknown address	Yes: the post goes through
+Post gated from Usenet, on a discarding list	Yes	Yes: the post goes through
+
+Either way, Mailman still records every sender's address site-wide before any rule runs. That isn't the nonmember roster, and it doesn't change.
+
+The work
+
+The setting is called omit_rejected_nonmembers, a name you've agreed. It's a yes/no value that covers discards too. Paths are under src/mailman/.
+
+Add the setting to the list. done A column in model/mailinglist.py, its description in interfaces/mailinglist.py, and “off” for new lists in styles/base.py, where every built-in list style picks it up.
+Add a database migration that creates the column and sets it to off for every existing list. It follows the last one, bf4cf66cf589, which added a yes/no list setting the same way. It touches no nonmember entries.
+Expose it in the REST API in rest/listconf.py, so it can be read and changed with a list's other settings.
+Write the rule's tests before the rule, in rules/tests/test_moderation.py.
+With it off: every row of the table still adds its senders. This is what protects your colleague's script.
+With it on: every row again, for reject and discard separately, checking all of the post's senders.
+Turning it on keeps existing nonmembers and their own settings, even when their posts are turned down.
+Turning it on for one list doesn't affect another.
+With it on, one post sent twice through the incoming runner to a discarding list: discarded both times, nobody added, nothing shunted.
+Decide first in NonmemberModeration.check(), in rules/moderation.py. The decision moves into a helper that changes nothing. Senders are then added, unless the post was turned down and the list has the setting on. The order of checks stays: the person's own setting, then the *_these_nonmembers lists, then the list default. The assertion that every sender already has an entry goes, since that's no longer always true.
+Test the setting itself. A new list has it off. An existing list has it off after the migration. It can be read and changed over REST. rest/tests/test_listconf.py needs the new field in its full-configuration example.
+Update the docs. Explain the setting with a discard example in rules/docs/moderation.rst, mention it in chains/docs/moderation.rst and model/docs/membership.rst, and add it to the listings in rest/docs/listconf.rst. In docs/NEWS.rst it goes under “New Features”, saying that it starts off.
+Run the full test suite, which includes the doctests and running every migration down and up again on SQLite, then the style checks. flake8 isn't installed in this environment, so it needs installing first. I can't confirm the migration on PostgreSQL or MySQL from the SQLite run.
+The rule, before and after
+
+Today, in rules/moderation.py, this runs before any decision:
+
+        # Every sender email must be a member or nonmember directly.  If it is
+
+        # neither, make the email a nonmembers.
+
+        for sender in msg.senders:
+
+            if (mlist.members.get_member(sender) is None
+
+                    and mlist.nonmembers.get_member(sender) is None):   # noqa
+
+                # The email must already be registered, since this happens in
+
+                # the incoming runner itself.
+
+                address = user_manager.get_address(sender)
+
+                assert address is not None, (
+
+                    'Posting address is not registered: {}'.format(sender))
+
+                with suppress(InvalidEmailAddressError):
+
+                    # This might be a list posting address in Reply-To: or
+
+                    # some other invalid address.  In any case, ignore it.
+
+highlighted
+                    mlist.subscribe(address, MemberRole.nonmember)
+
+
+The intended shape, as a sketch that hasn't been run. The ban and no-sender checks above it don't change.
+
+if (msgdata.get('fromusenet', False)
+
+        or _find_sender_member(mlist, msg) is not None):
+
+    _add_nonmembers(mlist, msg.senders)
+
+    return False
+
+# Only decides; accept_these_nonmembers comes back as defer.
+
+action, sender, reason = _nonmember_disposition(mlist, msg)
+
+# Off by default: then everyone is added, as before.
+
+highlighted
+turned_down = action in (Action.reject, Action.discard)
+
+highlighted
+if not (turned_down and mlist.omit_rejected_nonmembers):
+
+highlighted
+    _add_nonmembers(mlist, msg.senders)
+
+if action is Action.defer:
+
+    return False
+
+_record_action(msgdata, action.name, sender, reason)
+
+return True
+
+Claude awaits
+Claude awaits
+Comment…
+c

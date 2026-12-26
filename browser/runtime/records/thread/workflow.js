@@ -81,8 +81,8 @@ export const RESOLVED = leafSays("Resolved");
 // pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
 // in the agent's own window says so, whether the agent has started it or not, one a
 // harness gave up on says it wasn't answered, and an unpicked update on an unheld local
-// page says the page has no agent. A send the server hasn't taken says so while the
-// server can't be reached.
+// page says the page has no agent. A send the server hasn't taken says so while it can't
+// get through.
 export const workflowWord = (workflow                             , agent        ) => {
   if (!workflow) return null;
   if (workflow.unsent) return leafSays("Not sent yet");
@@ -172,7 +172,7 @@ export const isPageWidgetWorkflow = (workflow          , revision               
 
 // The strongest workflow: served workflows stay in the server's strongest-first order,
 // and a send this tab has not delivered (`local`) ranks below every served workflow. One
-// that the server can't be reached to take (`unsent`) ranks first, since only this tab
+// that can't get through to the server (`unsent`) ranks first, since only this tab
 // holds it, as with a rewrite of a message the agent already has.
 export const strongestWorkflow = (workflows                     ) =>
   workflows.find((workflow) => workflow.unsent) ??

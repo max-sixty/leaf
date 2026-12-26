@@ -3608,10 +3608,10 @@ flowchart TD
                 <ul id="updates-facts">
                   <li id="updates-fact-turn">
                     <strong>The turn.</strong> An open turn counts as running until 15
-                    minutes pass without a prompt, a start or a handover of the page.
-                    Claude Code and Antigravity also report whether the session is busy
-                    and when an interruption ended its turn, and Claude Code and Codex
-                    report a dialog open in their window.
+                    minutes pass without a prompt, a start, a handover of the page or,
+                    in Codex, a tool call. Claude Code and Antigravity also report
+                    whether the session is busy and when an interruption ended its turn,
+                    and Claude Code and Codex report a dialog open in their window.
                   </li>
                   <li id="updates-fact-watcher">
                     <strong>The watcher.</strong> The watch that Leaf’s hooks run
@@ -5807,8 +5807,8 @@ sequenceDiagram
                       href="https://github.com/max-sixty/leaf/blob/main/server/agents/agent-queue.ts"
                       ><code>server/agents/agent-queue.ts</code></a
                     >: the lines Leaf queues for the main thread's next step, such as
-                    the turn-end check's records and the summary fork's news, and which
-                    of them wake an idle session.
+                    the turn-end check's records and the summary fork's news. None of
+                    them wakes an idle session.
                   </li>
                   <li id="source-turn-end-check">
                     <a

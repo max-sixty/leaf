@@ -900,7 +900,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
     ];
     const view = createMemoryPageView({
       revisions: new Map(
-        regs.map((registry, i) => [i + 1, { document: doc, registry }]),
+        regs.map((registry, i) => [i + 1, createSourceReading(doc, registry)]),
       ),
     });
     const log = Result.getOrThrow(

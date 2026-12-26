@@ -130,7 +130,7 @@ const OPENING = "<leaf-fork-check>";
 const WRITER_MODEL = "opus";
 export const PAGE_TEXT_CHARS = 300_000;
 
-const GUIDANCE = [
+export const GUIDANCE = [
   ["conversation-loop.md", "The user's **Questions** list holds"],
   ["conversation-loop.md", "For an action you take once the user agrees"],
 ] as const;
@@ -158,7 +158,7 @@ const WRITER =
   "agent's guidance for asking and for threads follows; write each thread as it says " +
   "the agent writes one.";
 
-const FOUND = {
+export const FOUND = {
   stale: "the page holding what no longer fits the work",
   settled: "a question already settled",
   unshown: "work no page shows",
@@ -363,7 +363,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
   };
 });
 
-const answerForm = (): string =>
+export const answerForm = (): string =>
   "Reply with only this JSON object, no code fence, with empty lists where there " +
   "is nothing, and each title short plain text:\n" +
   '{"asks": [{"page": "<page path>", "title": "<title>", "text": ' +
@@ -377,7 +377,7 @@ const answerForm = (): string =>
   'rests on>", "edit": {"words": "<the page\'s words>", "replacement": "<the ' +
   'new words>"} or null}]}';
 
-const formatPageBlock = (facts: PageFacts): string => {
+export const formatPageBlock = (facts: PageFacts): string => {
   const bullets = (items: ReadonlyArray<string>) =>
     items.length > 0 ? items.map((i) => `- ${i}`).join("\n") : "(none)";
 
@@ -459,7 +459,7 @@ const sameBasis = (a: TurnBasis | null, b: TurnBasis | null): boolean =>
   a !== null && b !== null && a.turn === b.turn && a.opened === b.opened;
 
 /** Build the completion instruction that drafts thread messages from fork notes. */
-const writerInstruction = Effect.fn("turnEndCheck.writer")(function* (
+export const writerInstruction = Effect.fn("turnEndCheck.writer")(function* (
   answer: CheckAnswer,
   asked: TurnBasis | null,
   run: Readonly<Record<string, unknown>>,
@@ -533,7 +533,7 @@ const repairInstruction = (
     revision,
   });
 
-const unaskedLine = (
+export const unaskedLine = (
   pagePath: string,
   title: string,
   text: string,
@@ -554,7 +554,7 @@ const unaskedLine = (
   );
 };
 
-const owedLine = (
+export const owedLine = (
   pagePath: string,
   title: string,
   again: string,
@@ -569,7 +569,7 @@ const owedLine = (
   );
 };
 
-const toldAskLine = (
+export const toldAskLine = (
   pagePath: string,
   title: string,
   text: string,
@@ -606,7 +606,7 @@ const toldAskLine = (
   );
 };
 
-const foundLine = Effect.fn("turnEndCheck.foundLine")(function* (
+export const foundLine = Effect.fn("turnEndCheck.foundLine")(function* (
   pagePath: string,
   item: CheckFindingItem,
   sessionId: string,

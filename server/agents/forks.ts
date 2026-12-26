@@ -209,7 +209,7 @@ const runningLine = (
 };
 
 /** Build the line fork prompt. */
-const linePrompt = (
+export const linePrompt = (
   threadBlock: string,
   running: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): string => `${LINE_OPENING}

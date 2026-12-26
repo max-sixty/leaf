@@ -67,6 +67,7 @@ import { drawn } from "../dom/focus-targets.js";
 import { onPressAway } from "../dom/press.js";
 import { entryInputCount } from "../dom/user-inputs.js";
 import { describeFailure } from "../lib/exception.js";
+import { nextRender } from "../lib/frame-pass.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { applicationState } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
@@ -507,15 +508,25 @@ export class EditorSessions extends Context.Service<
         Effect.sync(() => holdRendering()),
         (release) => Effect.sync(() => release()),
       );
+      // The browser keeps a decoded picture for the tile only while something holds it,
+      // so each is held until the render pass after its scope ends, which follows the
+      // tile's draw. A garbage collection in between would leave the tile empty until
+      // the picture loads again.
       const decoded = (urls: readonly string[]) =>
-        Effect.promise(() =>
-          Promise.all(
-            urls.map((url) => {
-              const picture = document.createElement("img");
-              picture.src = url;
-              return picture.decode().catch(() => {});
-            }),
+        Effect.acquireRelease(
+          Effect.promise(() =>
+            Promise.all(
+              urls.map((url) => {
+                const picture = document.createElement("img");
+                picture.src = url;
+                return picture
+                  .decode()
+                  .catch(() => {})
+                  .then(() => picture);
+              }),
+            ),
           ),
+          (pictures) => Effect.sync(() => void nextRender(() => pictures)),
         );
       const upload = (key: SessionKey, images: readonly Blob[]) =>
         runUpload(

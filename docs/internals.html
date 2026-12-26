@@ -3513,10 +3513,11 @@ flowchart TD
                       <em>Not sent yet</em>
                     </th>
                     <td>
-                      The tab can’t reach the page’s server. The tab keeps the update
-                      and sends it once the server answers. If the tab closes first, the
-                      update’s words come back as an unsent draft, and an update without
-                      words is named as not sent when the page next opens.
+                      The tab can’t reach the page’s server, or the server couldn’t save
+                      the update. The tab keeps the update and sends it again until the
+                      server saves it. If the tab closes first, the update’s words come
+                      back as an unsent draft, and an update without words is named as
+                      not sent when the page next opens.
                     </td>
                   </tr>
                   <tr id="stages-ended">

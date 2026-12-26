@@ -57,4 +57,4 @@ To find out what happened to one message, on a real page or in a journey's evide
 directory, run `leaf-dev logs timeline PAGE --message ID`: it lays the page's log and
 diagnostics beside the Claude Code session's transcript and debug log, so it shows
 what came of the line fork, when Leaf handed the message to the session, and what the
-session did meanwhile (`dev/leaf_dev/commands/logs/timeline.py`).
+session did meanwhile (`dev/ts/commands/_logs/timeline.ts`).

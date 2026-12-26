@@ -196,7 +196,7 @@ const summaryFence = Effect.fn("summaryFork.fence")(function* (
   return true;
 });
 
-const toldSummaryLine = (
+export const toldSummaryLine = (
   pageDir: string,
   record: Readonly<Record<string, unknown>>,
 ): string => {
@@ -213,7 +213,7 @@ const toldSummaryLine = (
   );
 };
 
-const handedSummaryLine = (
+export const handedSummaryLine = (
   pageDir: string,
   basis: Pick<SummaryBasis, "thread" | "from" | "through">,
   why: string,

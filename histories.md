@@ -107,8 +107,8 @@ Newest first within each part. Each command runs from the root of this branch;
 ## The player's mistake
 
 - **A version that holds no one save** (`version-holds-what-was-saved`, 5100781 and
-  5101530). On 40a93bbb5a, one job at a time, 5100781 stopped in 2 of 7 plays and 5101530
-  in 0 of 6. The player writes two saves 5 ms apart, each of several files, and stops the
+  5101530). On 40a93bbb5a, one job at a time, 5100781 stopped in 2 of 20 plays and 5101530
+  in 0 of 20. The player writes two saves 5 ms apart, each of several files, and stops the
   server with a signal during each. Leaf, let go between them, reads `index.html` of the
   first save, is stopped again, and then reads the second save's `page/pic.svg`. That
   mixture goes live as version 3, and the second save whole as version 4 about 60 ms

@@ -686,6 +686,56 @@ for (const begun of ["at its start", "half way"])
     },
   );
 
+for (const [size, paragraphs] of [
+  ["fits the panel", 4],
+  ["is longer than the panel", 9],
+] as const)
+  test(
+    `Next unread shows from its head an answer whose top was in sight and that ${size}`,
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const served = await serve(PANEL_PAGE);
+      const root = seedComment(served, "What changed?");
+      const [, peeking] = [2, paragraphs, 9].map(
+        (length, n) =>
+          served.appendEvent({
+            kind: "reply",
+            author: "agent",
+            agent: "Claude",
+            parent: root,
+            revision: 1,
+            text: Array.from(
+              { length },
+              (_, at) => `Answer ${n}.${at}. ${"The plot changed. ".repeat(12)}`,
+            ).join("\n\n"),
+          }).id,
+      );
+      await openPage(page, served.url);
+      await openPanelThread(page, root);
+      const view = page.locator(PANEL_THREAD);
+      const answer = view.locator(`.lf-msg[data-lf-message="${peeking}"]`);
+      await rendered(page);
+      const place = async () => {
+        const room = (await view.boundingBox())!;
+        const box = (await answer.boundingBox())!;
+        return {
+          head: box.y - room.y,
+          foot: room.y + room.height - box.y - box.height,
+          room: room.height,
+        };
+      };
+      const before = await place();
+      expect(before.head).toBeLessThan(before.room - 48);
+      expect(before.foot).toBeLessThan(0);
+      await page.locator(".lf-fp-head .lf-next-unread").click();
+      await expect(answer).toBeFocused();
+      await rendered(page);
+      const after = await place();
+      expect(after.head).toBeGreaterThanOrEqual(0);
+      if (paragraphs === 4) expect(after.foot).toBeGreaterThanOrEqual(0);
+    },
+  );
+
 test("edited replies reopen only their new version and stay in unread order", async ({
   browser,
   isolatedSession,

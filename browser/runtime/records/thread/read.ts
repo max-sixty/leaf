@@ -227,14 +227,14 @@ export function createReadTracking({
         : threadNamed(thread, state),
     );
     if (!target) return;
-    const begun = [...renderedBodies.values()].flatMap(({ body, items }) =>
-      items.some(({ message }) => message === target.id) && presented(body)
-        ? { body, from: unseenFrom(body) }
-        : [],
-    );
+    const begun = [...renderedBodies.values()].flatMap(({ body, items }) => {
+      const holds = items.some(({ message }) => message === target.id);
+      const from = holds && presented(body) ? unseenFrom(body) : null;
+      return from === null ? [] : { body, from };
+    });
     const landed = await openThread(target.id, { part: "message" });
     const on = begun.find(({ body }) => landed?.contains(body));
-    if (on && on.from !== null) showFrom(on.body, on.from);
+    if (on) showFrom(on.body, on.from);
   }
 
   // How far down `body` the first part of it not yet shown starts, or null where none of
@@ -248,12 +248,15 @@ export function createReadTracking({
   }
 
   // Scrolls the part of `body` that starts `from` pixels down it to where its box starts
-  // showing it, under the line before it, which its box's foot may have cut short.
+  // showing it, under the line before it, which its box's foot may have cut short. A
+  // landing that brought that part into sight is left as it stands.
   function showFrom(body: Element, from: number) {
     const shown = visibleInterval(body, new Map(), layoutWindow());
     if (!shown) return;
+    const [top, bottom] = shown.interval;
+    if (top <= from + EPSILON && bottom > from + EPSILON) return;
     const line = parseFloat(getComputedStyle(body).lineHeight);
-    moveScrollerBy(scrollerFor(body), Math.max(from - line, 0) - shown.interval[0]);
+    moveScrollerBy(scrollerFor(body), Math.max(from - line, 0) - top);
   }
 
   // The first unread's row, for as long as the document's root stands.

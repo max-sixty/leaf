@@ -229,7 +229,7 @@ let remote: boolean | undefined;
 // The summary `hooks.json` gives the background watch's wake, which Claude Code
 // draws as a task notification's row, and the words that open the nudge Leaf sends
 // through session messaging (`harnesses/base.py`, `NUDGE_OPENING`). A module can import neither
-// home, so its test draws both rows from them (test_interact_claude_code_module.py).
+// home, so its test draws both rows from them (server/agents/claude-code-module.test.ts).
 const WAKE_SUMMARY = "Leaf wake";
 const NUDGE_OPENING = "leaf wake: ";
 

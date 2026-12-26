@@ -12,11 +12,9 @@
  *   writes the order as the page's `fleet-order` data, which
  *   `<lf-fleet source="fleet-order">` draws. N is a session's number in the last listing
  *   `rows` printed.
- * - `watch PAGE` waits for a change in what a page needs from the user since the agent's
- *   last `set` or `keep`, prints what changed under each session's name, and exits.
- *   `changedRows` says which pages don't count, and why.
- * - `keep PAGE` records that the agent read the change `watch` printed and the order
- *   stands.
+ * - `watch PAGE` waits for a page to ask the user a question it wasn't asking at the
+ *   agent's last `set` or last wake, prints what changed on every page since, under each
+ *   session's name, and exits. `changedRows` says which pages don't count, and why.
  *
  * A page no session holds has no session to rank, and keeps Fleet's own order. The
  * listing `set` numbers by and what the agent last read stay in the state home
@@ -51,15 +49,14 @@ import {
 import { setData } from "./lib/harnesses.ts";
 import { fetchFleet, fleetListing, pageData } from "./lib/page.ts";
 
-const USAGE = `usage: leaf package run fleet order.ts {rows|set|watch|keep} PAGE
+const USAGE = `usage: leaf package run fleet order.ts {rows|set|watch} PAGE
 
 Keep a Fleet page's sidebar in order, for the agent holding it. PAGE is the Fleet page's
 directory.
 
   rows   print how to order the sessions, then the numbered sessions
   set    write the order given as JSON on standard input
-  watch  wait until what waits on the user changes, and print what did
-  keep   record that the order stands after what \`watch\` printed`;
+  watch  wait until a page asks the user a question, and print what changed`;
 
 const ORDER_INSTRUCTIONS = `\
 You order the sessions of a sidebar listing a user's live agent sessions, so the
@@ -95,7 +92,7 @@ type Session = Readonly<{
   pages: readonly [ServedLivePage, ...ServedLivePage[]];
 }>;
 /** What the agent last did with a Fleet page's order: the sessions `rows` last listed,
- *  what the agent has read of each page's waiting, and the reading `watch` woke it on. */
+ *  and what it has read of each page's waiting, by a `set` or a wake. */
 type State = Readonly<{
   listed?: readonly Readonly<{
     session: string;
@@ -104,7 +101,6 @@ type State = Readonly<{
     pages: Readings;
   }>[];
   read?: Readings;
-  woke?: Readings;
 }>;
 
 /** The sessions holding `rows`' pages, in the order their first pages come. A one-page
@@ -363,15 +359,19 @@ const changedRows = (
     ),
   );
 
+/** The questions a row asks that it wasn't asking at `before`. */
+const newQuestions = (before: Waiting = NOTHING_WAITING, row: ServedLivePage) =>
+  row.questions.filter(({ id }) => !before.questions.includes(id));
+
 /** What changed in a row since `before`, what the agent last read there, in words that
  *  let it judge whether the order still stands. */
 function whatChanged(before: Waiting = NOTHING_WAITING, row: ServedLivePage): string {
   const after = waitingOn(row);
   const answered = before.questions.filter((id) => !after.questions.includes(id));
   return [
-    ...row.questions
-      .filter(({ id }) => !before.questions.includes(id))
-      .map(({ title }) => `a question asked, "${clip(title || "untitled", 90)}"`),
+    ...newQuestions(before, row).map(
+      ({ title }) => `a question asked, "${clip(title || "untitled", 90)}"`,
+    ),
     ...(answered.length
       ? [`${answered.length} question${answered.length > 1 ? "s" : ""} answered`]
       : []),
@@ -383,6 +383,8 @@ function whatChanged(before: Waiting = NOTHING_WAITING, row: ServedLivePage): st
   ].join("; ");
 }
 
+/** An answer or a message alone wakes no one: Fleet itself moves a session nothing waits
+ *  in any more, and each wake costs the agent a reading of its whole conversation. */
 async function watch(page: string): Promise<void> {
   const { own: fleet, pages: listing } = fleetListing(page);
   const own = new Set(
@@ -395,16 +397,22 @@ async function watch(page: string): Promise<void> {
   const { read = {} } = readState(page);
   for await (const rows of pagesListings(fleet.url)) {
     const changed = changedRows(read, rows, own);
-    if (!changed.size) continue;
+    if (![...changed].some((row) => newQuestions(read[row.page_key], row).length))
+      continue;
+    const state = readState(page);
+    // A row out of the listing while its server restarts keeps what was read there.
     writeState(page, {
-      ...readState(page),
-      woke: Object.fromEntries(
-        rows
-          .filter((row) => holder(row) !== null)
-          .map((row) => [row.page_key, waitingOn(row)]),
-      ),
+      ...state,
+      read: {
+        ...state.read,
+        ...Object.fromEntries(
+          rows
+            .filter((row) => holder(row) !== null)
+            .map((row) => [row.page_key, waitingOn(row)]),
+        ),
+      },
     });
-    console.log("What waits on the user changed since your last order:");
+    console.log("What waits on the user changed since you last looked:");
     for (const { title, pages } of sessionsOf(rows)) {
       const said = pages
         .filter((row) => changed.has(row))
@@ -419,25 +427,14 @@ async function watch(page: string): Promise<void> {
     return;
   }
   throw new FleetError(
-    "Fleet's server stopped before anything changed: run `watch` again",
+    "Fleet's server stopped before a page asked anything: run `watch` again",
   );
 }
 
-function keep(page: string): void {
-  const { woke, ...state } = readState(page);
-  if (!woke)
-    throw new FleetError(
-      "Nothing to keep: `order.ts watch` hasn't woken since the last order",
-    );
-  // A row out of the listing while its server restarts keeps what was read there.
-  writeState(page, { ...state, read: { ...state.read, ...woke } });
-}
-
-const COMMANDS = new Map<string, (page: string) => Promise<void> | void>([
+const COMMANDS = new Map<string, (page: string) => Promise<void>>([
   ["rows", rows],
   ["set", set],
   ["watch", watch],
-  ["keep", keep],
 ]);
 
 await runCommand(() => {

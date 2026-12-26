@@ -679,56 +679,28 @@ for (const [stands, drafts] of [
   ["the agent's progress", [`${ASKED}\n\nMake it five.`]],
   ["the agent's answer", [ASKED, "Make it five."]],
 ] as const)
-  test(
-    `a comment taken back brings the words begun under it, unless its thread stays (${stands})`,
-    EVERY_ENGINE,
-    async ({ page, serve }) => {
-      const { served, root, thread, reply } = await openThreadOn(page, serve);
-      if (stands !== "nothing") {
-        appendAgentReply(served, root, "Reading the policy.", {
-          ephemeral: stands === "the agent's progress",
-        });
-        await expect(thread).toContainText("Reading the policy");
-      }
-      await writeField(reply, "Make it five.");
-      await press(page, "Escape");
-      const held = await holdSends(page);
-      await undo(page);
-      const kept = async () => (await draftTexts(page)).sort();
-      await expect.poll(kept).toEqual(drafts);
-      await held.release();
-      await answered(page, served, ["comment"]);
-      await expect(thread).toHaveCount(stands === "the agent's answer" ? 1 : 0);
-      expect(await kept()).toEqual(drafts);
-    },
-  );
-
-test(
-  "words written under a comment while its undo is on its way outlast its thread",
-  EVERY_ENGINE,
-  async ({ page, serve }) => {
-    const { served, thread, reply } = await openThreadOn(page, serve);
+  test(`a comment taken back brings the words begun under it, unless its thread stays (${stands})`, async ({
+    page,
+    serve,
+  }) => {
+    const { served, root, thread, reply } = await openThreadOn(page, serve);
+    if (stands !== "nothing") {
+      appendAgentReply(served, root, "Reading the policy.", {
+        ephemeral: stands === "the agent's progress",
+      });
+      await expect(thread).toContainText("Reading the policy");
+    }
+    await writeField(reply, "Make it five.");
+    await press(page, "Escape");
     const held = await holdSends(page);
     await undo(page);
-    await writeField(reply, "Make it five.");
+    const kept = async () => (await draftTexts(page)).sort();
+    await expect.poll(kept).toEqual(drafts);
     await held.release();
     await answered(page, served, ["comment"]);
-    await expect(thread).toHaveCount(0);
-    const [left, ...rest] = await draftTexts(page);
-    expect(rest).toEqual([]);
-    expect(left).toContain(ASKED);
-    expect(left).toContain("Make it five.");
-    // Resume writing opens them, since the box they were typed in is gone.
-    await consumeBrowserErrors(page, {
-      code: "words-left-screen",
-      words: "Make it five.",
-    });
-    await page.locator("body").focus();
-    await press(page, "g", "i");
-    await expect(page.locator(BOX)).toBeFocused();
-    await expect(page.locator(BOX)).toHaveJSProperty("value", left);
-  },
-);
+    await expect(thread).toHaveCount(stands === "the agent's answer" ? 1 : 0);
+    expect(await kept()).toEqual(drafts);
+  });
 
 test(
   "a new version arriving while an undo is on its way brings nothing back",

@@ -412,7 +412,8 @@ function placeOf(event           )                   {
 
 // The draft a message the user wrote was written in, holding what taking it back gives
 // back: a comment's words, and its drawing, to its passage's draft or the page's, with
-// the reply box of the thread it opened (`under`); a reply's to its thread's reply box;
+// the reply box of the thread it opened (`under`) unless something the page draws stands
+// on the comment, which keeps the thread; a reply's to its thread's reply box;
 // a rewrite's to the message's rewrite, written over the words taking it back restores.
 // A reaction that opened a thread writes no words, so it brings only that reply box's.
 // Null for a deletion, whose words come back on the message, and every other gesture
@@ -429,7 +430,11 @@ function writtenIn(event           )
     case "comment": {
       const { anchor } = event;
       const thread = threadNamed(event.id, threads);
-      const under = thread ? replyContext(threadKey(thread)) : null;
+      const stands = thread?.msgs.some(
+        ({ id, withdrawing, ephemeral }) =>
+          id !== event.id && !withdrawing && !ephemeral,
+      );
+      const under = thread && !stands ? replyContext(threadKey(thread)) : null;
       if (anchor) return { ...commentDraft({ ...event, anchor }), text, under };
       return text ? { ctx: PAGE_DRAFT, text, under } : null;
     }
@@ -976,9 +981,6 @@ export function createUndo({
 
 
  ) {
-  // The messages of the thread the comment `event` opened, while the page draws it.
-  const threadUnder = (event           ) =>
-    threadNamed(event.id, readAtom(threadStateAtom))?.msgs;
   // The one withdrawal door. Returns the delivery, which yields the admitted undo or null.
   function withdraw(event           , about                = "undo") {
     const undone = undoneSays(readAtom, event);
@@ -988,19 +990,13 @@ export function createUndo({
     const boxes = [ctx, written?.under].filter((box) => box != null);
     const held = boxes.map(activeDraftRecord);
     const answer = post({ kind: "undo", undoes: event.id });
-    // Whether something the page draws, now the withdrawal, stands on the comment, which
-    // keeps its thread once the log takes it back (`standingWithdrawn`,
-    // server/records/threads.ts).
-    const stands = threadUnder(event)?.some(
-      ({ id, withdrawing, ephemeral }) => id !== event.id && !withdrawing && !ephemeral,
-    );
     if (wrote) settleActionWords(event, wrote);
     else if (
       written &&
       !(event.kind === "edit" && moveEditOver(written.ctx, event, event.base))
     )
       giveBackWords(written.ctx, written.text, written.payload, {
-        under: stands ? null : (written.under ?? null),
+        under: written.under ?? null,
         selected: event.kind === "comment",
       });
     const given = boxes.map(activeDraftRecord);
@@ -1015,9 +1011,6 @@ export function createUndo({
     notice(undone.plain);
     return answer.then((accepted) => {
       if (accepted) {
-        // Words written under the comment since the press, whose box went with the answer.
-        if (written?.under && !threadUnder(event))
-          giveBackWords(written.ctx, "", undefined, { under: written.under });
         if (accepted.attention && event.attention === false) notice(undone.told);
         if (event.attempt) {
           const { [event.attempt]: _taken, ...kept } = retained();

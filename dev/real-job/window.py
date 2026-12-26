@@ -33,6 +33,15 @@ UNDER = """([x, y]) => {
   while (at?.shadowRoot?.elementFromPoint(x, y) &&
          at.shadowRoot.elementFromPoint(x, y) !== at)
     at = at.shadowRoot.elementFromPoint(x, y);
+  // Into a page shown in a frame, at the frame's own scale.
+  while (at?.localName === "iframe" && at.contentDocument) {
+    const box = at.getBoundingClientRect(), scale = box.width / at.offsetWidth || 1;
+    x = (x - box.left) / scale - at.clientLeft;
+    y = (y - box.top) / scale - at.clientTop;
+    const inner = at.contentDocument.elementFromPoint(x, y);
+    if (!inner) break;
+    at = inner;
+  }
   if (!at) return null;
   const up = (from, test) => {
     for (let el = from; el; el = el.parentElement ?? el.getRootNode().host)
@@ -386,8 +395,11 @@ class Window:
                 tab.keyboard.press(each)
         elif what == "pick":
             field = tab.evaluate_handle("""() => { let at = document.activeElement;
-              while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-              return at; }""").as_element()
+              for (;;) {
+                const inner = (at?.shadowRoot ?? at?.contentDocument)?.activeElement;
+                if (!inner) return at;
+                at = inner;
+              } }""").as_element()
             if field.evaluate("(el) => el.localName") == "select":
                 field.select_option(label=args[0])
             else:

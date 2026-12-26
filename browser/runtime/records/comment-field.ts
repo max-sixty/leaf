@@ -245,10 +245,6 @@ export const standsAtItsBox = (get: AtomRead, error: RaisedError) => {
   );
 };
 
-/** The draft the box holding `node` writes, or null outside one. */
-export const draftAt = (node: Element | null | undefined) =>
-  node?.closest(`[${BOX}]`)?.getAttribute("data-lf-draft") ?? null;
-
 // The editors of the boxes that take no words now (`closed`), as each box says while it
 // stands: each box its own, since two boxes can show one draft, as a seated thread's
 // reply and the panel's do.

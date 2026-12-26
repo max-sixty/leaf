@@ -30,6 +30,7 @@ import { consumeBrowserErrors } from "../../harness/watches.ts";
 import {
   expectQuestionsAnswered,
   LIVE_V2,
+  latestPress,
   openLatestByKeys,
   openVersionsMenu,
   saveSource,
@@ -1870,6 +1871,7 @@ test("revision taking a question out waits for a user in its empty answer, but n
   const roof = page.locator("#roof leaf-text");
   await roof.click();
   await saveSource(served, page, version("Second.", ask("wall")));
+  await expect(latestPress(page)).toBeVisible();
   await page.keyboard.type("Zinc, with a cedar crown");
   await expect(roof).toBeFocused();
   await expect(roof).toHaveJSProperty("value", "Zinc, with a cedar crown");
@@ -1882,8 +1884,17 @@ test("revision taking a question out waits for a user in its empty answer, but n
   await page.keyboard.type("Lime");
   await sending(page, "the answer", () => page.keyboard.press("Enter"));
   await expect(wall).toBeFocused();
-  await saveSource(served, page, version("Third."));
+  await saveSource(served, page, version("Third.", ask("wall")));
   await expect(page.locator("#after")).toHaveText("Third.");
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(wall).toHaveJSProperty("value", "Lime");
+  await saveSource(served, page, version("Fourth."));
+  await expect(latestPress(page)).toBeVisible();
+  await page.keyboard.type(", and cedar");
+  await expect(wall).toHaveJSProperty("value", "Lime, and cedar");
+  await sending(page, "the answer", () => page.keyboard.press("Enter"));
+  await expect(page.locator("#after")).toHaveText("Fourth.");
 });
 
 test("live revision reorders the page and question inventory together and drops removed descriptors", async ({

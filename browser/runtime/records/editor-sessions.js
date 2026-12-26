@@ -266,7 +266,6 @@ export const engagedAtom                                 = engagements;
 
 
 
-
 export class EditorSessions extends Context.Service
 
 
@@ -467,11 +466,10 @@ export class EditorSessions extends Context.Service
           { onlyIfMissing: true },
         );
       const end = (key        ) => runTask(FiberMap.remove(engaging, key));
-      const engaged = (key        ) => registry.get(engagedAtom).has(key);
 
-      // Focus arriving in a box begins the user's writing there, but in a thread's reply
-      // only where they are already writing, the box holds words, or a Tab brought them in
-      // from outside it. Put back where it was, as in a box just sent from, it begins none.
+      // Focus arriving in a box begins the user's writing there, unless it was only put
+      // back in an empty one, as in a box just sent from. In a thread's empty reply it
+      // begins only where a Tab brought them in from outside it.
       const stopFocus = onCurrentLocation((node, cause, left) => {
         const key = sessionAt(node);
         const session = key === null ? null : live.get(key);
@@ -479,7 +477,6 @@ export class EditorSessions extends Context.Service
         const field = session.fields.find((shown) => shown.field === node);
         const words = (field ?? presenting(session))?.field.value;
         if (
-          engaged(key) ||
           words ||
           (cause === "step" && sessionAt(left) !== key) ||
           (cause !== "return" && !isReply(key))
@@ -871,7 +868,6 @@ export class EditorSessions extends Context.Service
         },
         engage,
         end,
-        engaged,
         keep: (key) =>
           Effect.flatMap(entry(key), (session) =>
             Effect.acquireRelease(

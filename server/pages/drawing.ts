@@ -35,7 +35,6 @@ import {
   scriptKind,
 } from "../source/html";
 import { readPageCandidate } from "../source/layer";
-import { layerServedPaths, readPublicModules } from "../source/layer-sheets";
 import { drawnMarkup } from "../source/passages";
 import {
   type ComposedRegistry,
@@ -133,13 +132,9 @@ export const checkMessageDraws = Effect.fn("drawing.checkMessageDraws")(function
   const document = messagePage(markup);
   if (refused || !placesJudgedWidget(document, registry)) return;
 
-  const artifact = yield* captureCandidateArtifact(
-    canonicalDir,
-    document,
-    registry,
-    yield* layerServedPaths(layer.packages),
-    yield* readPublicModules(),
-  ).pipe(Effect.catchTag("RefusedError", () => Effect.succeed(null)));
+  const artifact = yield* captureCandidateArtifact(canonicalDir, document, layer).pipe(
+    Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+  );
   if (artifact === null) return;
   const events = yield* readEvents(canonicalDir);
   const snapshot = yield* capturePageSnapshot(

@@ -57,7 +57,6 @@ from leaf_support import (
     SERVICE_FILE,
     flocked,
     kernel_protocol,
-    kernel_registry,
     latest_revision,
     lock_is_held,
     now_iso,
@@ -588,15 +587,6 @@ def shipped_sheets() -> list[Path]:
     ]
 
 
-def shipped_core_registry() -> dict:
-    """The kernel registry with the core layer's declarations beside it, the layer
-    facts `page init` starts every composition from, unstamped."""
-    return {
-        **kernel_registry(),
-        **json.loads((ASSETS / "registry.json").read_text()),
-    }
-
-
 def shipped_payload():
     """Tracked and unignored candidate files a completed change would ship."""
     listed = subprocess.run(
@@ -758,15 +748,6 @@ graph LR
   </pre></lf-diagram>
 </section>""",
 )
-
-
-def bound_twice(source: str) -> str:
-    """Markup binding the data source `source` under two contracts, which no document
-    may do (`contract-conflict`)."""
-    return (
-        f'<lf-diff id="{source}-diff" source="{source}"></lf-diff>'
-        f'<lf-text-document id="{source}-text" source="{source}"></lf-text-document>'
-    )
 
 
 def package_path(path: Path) -> str:
@@ -3521,27 +3502,6 @@ harness starts it at every turn of every session it is installed in: a hook in a
 session holding no page, and a tool hook with nothing new to deliver. Importing any
 other dependency costs each such process milliseconds to tens of milliseconds."""
 
-READING_DEPENDENCIES = EVERY_TURN_DEPENDENCIES | {
-    "linkify-it-py",
-    "markdown-it-py",
-    "mdit-py-plugins",
-    "psutil",
-    "pywhatwgurl",
-    "tinycss2",
-    "turbohtml",
-}
-"""What a hook that reads a page its session holds may load as well: the parsers of
-the page's markup, URLs, messages and sheets, and psutil, which reads the harness's
-processes.
-It loads no schema validator: `page init` validated the page's layer, and `page check`
-and serving validate it again (`layer-registry.md`)."""
-
-ADMITTING_DEPENDENCIES = READING_DEPENDENCIES | {"jsonschema", "referencing", "regress"}
-"""What a process that writes an event or delivers one to the agent may load as well:
-the schema validator, which admits each event (`event_contracts.append_admitted`) and
-picks the handling clauses whose `when` a delivered event matches
-(`registry.contract.event_clauses`)."""
-
 _IMPORTERS = """\
 import json, sys
 
@@ -3585,20 +3545,6 @@ def fresh_imports(program: str) -> tuple[str, dict[str, str]]:
     assert done.returncode == 0, done.stdout + done.stderr
     printed, _, imported = done.stdout.rstrip("\n").rpartition("\n")
     return printed, json.loads(imported)
-
-
-def leaf_main(*args: str, stdin: str = "") -> str:
-    """A program for `fresh_imports` that runs `leaf *args` on `stdin`, as a harness
-    or an agent runs it, and fails on a nonzero exit."""
-    return f"""
-import io, runpy, sys
-sys.argv = ["leaf", *{list(args)!r}]
-sys.stdin = io.StringIO({stdin!r})
-try:
-    runpy.run_module("leaf", run_name="__main__")
-except SystemExit as error:
-    assert not error.code, error.code
-"""
 
 
 def unlisted_dependencies(

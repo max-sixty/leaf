@@ -669,22 +669,13 @@ const fieldServices = Layer.mergeAll(
               });
     }),
   ),
-  // The picture in the shelf is the paste's result, so only a listener is told the
-  // upload began.
   Upload.toLayer(
-    Effect.gen(function* () {
-      const notifications = yield* Notifications;
-      const sessions = yield* EditorSessions;
-      return ({ draft, pictures }) =>
-        Effect.promise(() => {
-          notifications.announce(
-            pictures.length === 1
-              ? "Adding image…"
-              : `Adding ${pictures.length} images…`,
-          );
-          return sessions.upload(draft, pictures);
-        });
-    }),
+    Effect.map(
+      EditorSessions,
+      (sessions) =>
+        ({ draft, pictures }) =>
+          Effect.promise(() => sessions.upload(draft, pictures)),
+    ),
   ),
 );
 const acting = (act: typeof Act.Type, props: CommentFieldProps, words = "") =>

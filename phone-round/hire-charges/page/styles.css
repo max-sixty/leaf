@@ -1,0 +1,200 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#fdfaf4, #1b1815);
+  --lf-ink: light-dark(#2b2420, #f0e9df);
+  --lf-accent: light-dark(#8a3324, #f0a08c);
+  --soft: light-dark(#5f544c, #c3b7a9);
+  --line: light-dark(#dfd5c6, #453d35);
+  --last: light-dark(#b9a78e, #8a7a66);
+  --good: light-dark(#2c6136, #97d3a2);
+  --card: light-dark(#fff, #25211d);
+}
+body {
+  margin: 0;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font: 1.1875rem/1.5 var(--lf-sans);
+}
+h1,
+h2 {
+  font-family: var(--lf-serif);
+  line-height: 1.2;
+}
+h1 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 2rem;
+}
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.6rem;
+}
+h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+p {
+  margin-block: 0 0.9rem;
+}
+section {
+  margin-block-start: 2.75rem;
+}
+small {
+  font-size: 1rem;
+}
+.note {
+  color: var(--soft);
+  font-size: 1.0625rem;
+}
+/* What we'd take stays in view while the charges under it are changed. */
+#result {
+  position: sticky;
+  top: var(--lf-top, 0px);
+  z-index: 1;
+  border-block-end: 3px solid var(--lf-accent);
+  padding-block: 0.6rem;
+  background: var(--lf-paper);
+}
+#result.covered {
+  border-color: var(--good);
+}
+#result p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+}
+#result strong {
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+#result #gap {
+  color: var(--lf-accent);
+  font-weight: 600;
+}
+#result.covered #gap {
+  color: var(--good);
+}
+#presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.6rem;
+  margin-block: 1rem 0.5rem;
+}
+#presets button,
+#charges .step {
+  border: 1px solid var(--soft);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--lf-ink);
+  font: 600 1.125rem/1.3 var(--lf-sans);
+  cursor: pointer;
+}
+#presets button {
+  padding: 0.6rem 0.8rem;
+  text-align: start;
+}
+#presets small {
+  display: block;
+  color: var(--soft);
+  font-weight: 400;
+}
+.charge {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  border-block-end: 1px solid var(--line);
+  padding-block: 0.9rem;
+}
+.charge label {
+  font-weight: 600;
+  line-height: 1.3;
+}
+.charge label small {
+  display: block;
+  color: var(--soft);
+  font-weight: 400;
+}
+.charge input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 2rem;
+  margin: 0;
+  accent-color: var(--lf-accent);
+}
+.set {
+  display: flex;
+  align-items: center;
+}
+#charges .step {
+  width: 2.9rem;
+  height: 2.9rem;
+  padding: 0;
+  font-size: 1.5rem;
+  touch-action: manipulation;
+}
+.set output {
+  width: 5rem;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: center;
+}
+#charges #send {
+  margin-block: 1.25rem 0.6rem;
+  border: 0;
+  border-radius: 10px;
+  padding: 0.85rem 1.2rem;
+  background: var(--lf-accent);
+  color: var(--lf-paper);
+  font: 600 1.125rem var(--lf-sans);
+  cursor: pointer;
+}
+#charges #send[aria-pressed="true"] {
+  outline: 2px solid var(--lf-accent);
+  background: transparent;
+  color: var(--lf-accent);
+}
+#send[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+#loss fieldset {
+  margin-block-end: 0.9rem;
+}
+#loss :is(legend, label) {
+  font-size: 1.0625rem;
+}
+#loss-says {
+  min-height: 4.5em;
+}
+#regulars-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+}
+#regulars-table :is(th, td) {
+  padding: 0.6rem 0 0.6rem 0.6rem;
+  border-block-end: 1px solid var(--line);
+  text-align: end;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+#regulars-table th:first-child {
+  padding-inline-start: 0;
+  text-align: start;
+}
+#regulars-table thead th {
+  color: var(--soft);
+  font-size: 1rem;
+  font-weight: 500;
+}
+#regulars-table tbody th {
+  font-weight: 600;
+}
+#notice-match {
+  font-weight: 600;
+}

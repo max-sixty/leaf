@@ -1,0 +1,87 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f7faf9, #111918);
+  --lf-ink: light-dark(#17302e, #e2edeb);
+  --lf-accent: light-dark(#0a6b66, #74d2c8);
+  --soft: light-dark(#516865, #a3b8b5);
+  --line: light-dark(#d3dfdd, #2c3b39);
+}
+body {
+  margin: 0;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font: 1.0625rem/1.5 var(--lf-sans);
+}
+h1 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+#lede {
+  margin: 0 0 1.25rem;
+}
+h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
+section {
+  margin-block-start: 2rem;
+}
+#needed > p,
+lf-group > p {
+  margin-block: 0.5rem 1rem;
+}
+.note {
+  color: var(--soft);
+}
+#needed lf-group {
+  display: block;
+  margin-block-start: 1.75rem;
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 1.25rem;
+}
+form label {
+  display: block;
+  margin-block-end: 0.35rem;
+  font-weight: 600;
+}
+form textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  border: 1px solid var(--soft);
+  border-radius: 8px;
+  padding: 0.65rem 0.75rem;
+  background: light-dark(#fff, #0b1211);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+#needed form button {
+  margin-block-start: 0.75rem;
+  border: 0;
+  border-radius: 8px;
+  padding: 0.7rem 1.1rem;
+  background: var(--lf-accent);
+  color: var(--lf-paper);
+  font: 600 1rem var(--lf-sans);
+  cursor: pointer;
+}
+#needed form button[aria-pressed="true"] {
+  outline: 2px solid var(--lf-accent);
+  outline-offset: 2px;
+  background: transparent;
+  color: var(--lf-accent);
+}
+#needed form button[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+#lede a {
+  color: var(--lf-accent);
+}

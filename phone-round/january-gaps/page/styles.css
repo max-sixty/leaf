@@ -1,0 +1,88 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f7faf9, #111918);
+  --lf-ink: light-dark(#17302e, #e2edeb);
+  --lf-accent: light-dark(#0a6b66, #74d2c8);
+  --soft: light-dark(#516865, #a3b8b5);
+  --line: light-dark(#d3dfdd, #2c3b39);
+  --over: light-dark(#fbe7c3, #4d3b14);
+  --gap: light-dark(#a3301f, #ff9d8a);
+}
+body {
+  margin: 0;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font: 1.0625rem/1.5 var(--lf-sans);
+}
+h1 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+#lede {
+  margin: 0 0 1.25rem;
+}
+#gaps p {
+  margin-block: 0.5rem;
+}
+#gaps .plus {
+  color: var(--gap);
+}
+section {
+  margin-block-start: 2.5rem;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+th,
+td {
+  padding: 0.4rem 0.35rem;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+thead th,
+#rota small,
+summary small {
+  color: var(--soft);
+  font-weight: 500;
+}
+thead th {
+  font-size: 0.8125rem;
+}
+#hours-table :is(td, thead th:not(:first-child)) {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+#hours-table tbody th {
+  font-weight: 500;
+}
+#hours-table .over {
+  background: var(--over);
+  font-weight: 650;
+}
+#hours-table #hours-carol > *,
+#hours-table #hours-janet > *,
+#rota .newday > * {
+  border-block-start: 2px solid var(--line);
+}
+#rota details {
+  border-block-end: 1px solid var(--line);
+}
+#rota summary {
+  padding-block: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+#rota .gap {
+  color: var(--gap);
+  font-weight: 700;
+}

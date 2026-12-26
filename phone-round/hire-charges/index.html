@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <title>Hall hire charges</title>
+    <meta
+      name="description"
+      content="Try different hire charges for the village hall, see what they would bring in over a year and what they would cost the regular groups, and reword the notice."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+    <script type="module" src="/page/charges.js"></script>
+  </head>
+  <body>
+    <main class="layout-column">
+      <lf-group id="charges-question">
+        <h1>What should we charge to hire the hall?</h1>
+        <p id="lede">
+          In 2026 we took £14,002 in hire charges, and the hall cost £16,230 to run.
+          Change the charges below to see what we’d take in a year with the same
+          bookings.
+        </p>
+        <lf-playground id="charges">
+          <div id="result" aria-live="polite" aria-atomic="true">
+            <p><span>In a year we’d take</span> <strong id="take">£14,002</strong></p>
+            <p id="gap">£2,228 short of our running costs</p>
+          </div>
+          <form id="charges-form">
+            <div id="presets">
+              <button
+                type="button"
+                id="as-now"
+                commandfor="charges"
+                command="--set"
+                value="main-regular=12&amp;main-single=18&amp;small-regular=7&amp;small-single=10"
+              >
+                As now <small>no change</small>
+              </button>
+              <button
+                type="button"
+                id="a-little"
+                commandfor="charges"
+                command="--set"
+                value="main-regular=13&amp;main-single=20&amp;small-regular=7.5&amp;small-single=11"
+              >
+                A little more <small>50p to £2 an hour</small>
+              </button>
+              <button
+                type="button"
+                id="cover-costs"
+                commandfor="charges"
+                command="--set"
+                value="main-regular=14&amp;main-single=21&amp;small-regular=8&amp;small-single=12"
+              >
+                Cover our costs <small>£1 to £3 an hour</small>
+              </button>
+            </div>
+            <div class="charge" id="charge-main-regular">
+              <label for="main-regular"
+                >Main Hall, regular groups <small>now £12 an hour</small></label
+              >
+              <div class="set">
+                <button
+                  type="button"
+                  class="step"
+                  data-for="main-regular"
+                  data-by="-0.5"
+                  aria-label="Take 50p off Main Hall, regular groups"
+                >
+                  −
+                </button>
+                <output for="main-regular" id="main-regular-shown">£12</output>
+                <button
+                  type="button"
+                  class="step"
+                  data-for="main-regular"
+                  data-by="0.5"
+                  aria-label="Add 50p to Main Hall, regular groups"
+                >
+                  +
+                </button>
+              </div>
+              <input
+                type="range"
+                id="main-regular"
+                name="main-regular"
+                min="9"
+                max="20"
+                step="0.5"
+                value="12"
+              />
+            </div>
+            <div class="charge" id="charge-main-single">
+              <label for="main-single"
+                >Main Hall, single bookings <small>now £18 an hour</small></label
+              >
+              <div class="set">
+                <button
+                  type="button"
+                  class="step"
+                  data-for="main-single"
+                  data-by="-0.5"
+                  aria-label="Take 50p off Main Hall, single bookings"
+                >
+                  −
+                </button>
+                <output for="main-single" id="main-single-shown">£18</output>
+                <button
+                  type="button"
+                  class="step"
+                  data-for="main-single"
+                  data-by="0.5"
+                  aria-label="Add 50p to Main Hall, single bookings"
+                >
+                  +
+                </button>
+              </div>
+              <input
+                type="range"
+                id="main-single"
+                name="main-single"
+                min="12"
+                max="30"
+                step="0.5"
+                value="18"
+              />
+            </div>
+            <div class="charge" id="charge-small-regular">
+              <label for="small-regular"
+                >Committee Room, regular groups <small>now £7 an hour</small></label
+              >
+              <div class="set">
+                <button
+                  type="button"
+                  class="step"
+                  data-for="small-regular"
+                  data-by="-0.5"
+                  aria-label="Take 50p off Committee Room, regular groups"
+                >
+                  −
+                </button>
+                <output for="small-regular" id="small-regular-shown">£7</output>
+                <button
+                  type="button"
+                  class="step"
+                  data-for="small-regular"
+                  data-by="0.5"
+                  aria-label="Add 50p to Committee Room, regular groups"
+                >
+                  +
+                </button>
+              </div>
+              <input
+                type="range"
+                id="small-regular"
+                name="small-regular"
+                min="4"
+                max="14"
+                step="0.5"
+                value="7"
+              />
+            </div>
+            <div class="charge" id="charge-small-single">
+              <label for="small-single"
+                >Committee Room, single bookings <small>now £10 an hour</small></label
+              >
+              <div class="set">
+                <button
+                  type="button"
+                  class="step"
+                  data-for="small-single"
+                  data-by="-0.5"
+                  aria-label="Take 50p off Committee Room, single bookings"
+                >
+                  −
+                </button>
+                <output for="small-single" id="small-single-shown">£10</output>
+                <button
+                  type="button"
+                  class="step"
+                  data-for="small-single"
+                  data-by="0.5"
+                  aria-label="Add 50p to Committee Room, single bookings"
+                >
+                  +
+                </button>
+              </div>
+              <input
+                type="range"
+                id="small-single"
+                name="small-single"
+                min="6"
+                max="20"
+                step="0.5"
+                value="10"
+              />
+            </div>
+            <button id="send">Use these charges in the notice</button>
+            <p class="note">
+              Pressing this sends me the four charges, and I’ll put them in the notice
+              below. It doesn’t change what anyone pays.
+            </p>
+          </form>
+          <section id="loss">
+            <h2>What if some groups leave?</h2>
+            <form>
+              <fieldset class="lf-radio-group">
+                <legend>Hours we’d lose, across all bookings</legend>
+                <label><input type="radio" name="lost" value="0" checked /> None</label>
+                <label><input type="radio" name="lost" value="5" /> 1 in 20</label>
+                <label><input type="radio" name="lost" value="10" /> 1 in 10</label>
+              </fieldset>
+            </form>
+            <p id="loss-says"></p>
+          </section>
+          <section id="regulars">
+            <h2>What it costs the regulars</h2>
+            <p id="regulars-say"></p>
+            <table id="regulars-table">
+              <thead>
+                <tr>
+                  <th scope="col">Group</th>
+                  <th scope="col">More each time</th>
+                  <th scope="col">A year now</th>
+                  <th scope="col">A year then</th>
+                </tr>
+              </thead>
+              <tbody id="regulars-rows"></tbody>
+            </table>
+            <p class="note">
+              Based on how often each group met in 2026. The hall’s 198 hours of single
+              bookings aren’t in this table.
+            </p>
+          </section>
+        </lf-playground>
+      </lf-group>
+
+      <section id="notice-section">
+        <h2>The notice for the board</h2>
+        <p>
+          Change any of the wording: press the pencil at the bottom of the notice. I’ve
+          used the “Cover our costs” charges and a start date of 1 April, so change the
+          date if the committee wants another.
+        </p>
+        <p id="notice-match"></p>
+        <lf-draft id="notice">
+          <pre>
+**Hall hire charges from 1 April 2027**
+
+The hall now costs more to run than we take in hire charges. In 2026 we were £2,228 short. To keep it open and warm, the committee is putting the charges up from Thursday 1 April.
+
+**Main Hall**
+Regular groups: £14 an hour (now £12)
+Single bookings: £21 an hour (now £18)
+
+**Committee Room**
+Regular groups: £8 an hour (now £7)
+Single bookings: £12 an hour (now £10)
+
+If you’ve already paid for a date after 1 April, you won’t be asked for any more.
+
+If the new charge would make things hard for your group, please speak to me before then.
+
+Thank you for using the hall.
+
+Margaret Hale
+Bookings secretary</pre>
+        </lf-draft>
+      </section>
+    </main>
+  </body>
+</html>

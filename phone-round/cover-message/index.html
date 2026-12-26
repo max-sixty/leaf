@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <title>Cover message to staff</title>
+    <meta
+      name="description"
+      content="The message to all staff about how cover works from January, to reword, and the four things it still needs before it goes out."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1>How cover works from January: your message to staff</h1>
+      <p id="lede">
+        To change any of the wording, press the pencil at the bottom of the message. It
+        can’t go out yet: three bits in square brackets need your answer, and there’s
+        one rule to settle.
+        <a href="#needed">Go to the four questions</a>.
+      </p>
+
+      <section id="message-section">
+        <h2>The message</h2>
+        <lf-draft id="message">
+          <pre>
+Hello everyone,
+
+From Monday 4 January there’s one way of arranging cover, and it’s the same for doctors, nurses and reception.
+
+[WHY WE’RE CHANGING IT]
+
+**If you can’t come in**
+
+Ring [WHO TO RING, AND BY WHEN]. Please ring rather than text, so we know somebody has heard.
+
+**If you know in advance**
+
+For leave, a course or an appointment, tell me at least four weeks before. The sooner I know, the easier it is to fill.
+
+**How a gap gets filled**
+
+- I’ll message everyone who does the same job as you, all at the same time.
+- If you’d like the shift, reply by 5pm the next working day.
+- If more than one person offers, it goes to whoever has the fewest hours that week.
+- You can say no, and you don’t have to give a reason.
+- Nobody will be asked to do more than two extra shifts in a week.
+
+**What you get for covering**
+
+[PAY OR TIME BACK]
+
+**Swapping with someone**
+
+You can still swap between yourselves, as long as you both do the same job. Tell me before the shift. It’s only agreed once it’s on the rota.
+
+If anything here doesn’t work for you, come and find me.
+
+Bev Marsden
+Rota manager</pre>
+        </lf-draft>
+        <p class="note" id="mine">
+          Two of the rules are my suggestions, so check you’re happy with them: four
+          weeks’ notice for leave, and no more than two extra shifts in a week.
+        </p>
+      </section>
+
+      <section id="needed">
+        <h2>What I still need from you</h2>
+        <p>
+          Rough notes are fine. I’ll write each answer into the message where its
+          bracket is and leave the rest of your wording alone. Then you can copy it and
+          send it.
+        </p>
+
+        <lf-group id="why">
+          <h3>Why are you changing how cover works?</h3>
+          <p>
+            Staff will ask this first, and only you know the real reason. A sentence or
+            two is plenty: what kept going wrong last year, and what should be better
+            now.
+          </p>
+          <lf-playground id="why-answer">
+            <form>
+              <label for="why-text">Your answer</label>
+              <textarea id="why-text" name="answer" rows="4" required></textarea>
+              <button>Send this answer</button>
+            </form>
+          </lf-playground>
+        </lf-group>
+
+        <lf-group id="ring">
+          <h3>Who should people ring when they can’t come in, and by when?</h3>
+          <p>
+            Picture someone on reception who wakes up ill at 6, with a shift that starts
+            at 8. Who do they ring, on what number, and by what time? If it’s someone
+            different when you’re away, tell me that too.
+          </p>
+          <lf-playground id="ring-answer">
+            <form>
+              <label for="ring-text">Your answer</label>
+              <textarea id="ring-text" name="answer" rows="4" required></textarea>
+              <button>Send this answer</button>
+            </form>
+          </lf-playground>
+        </lf-group>
+
+        <lf-group id="reward">
+          <h3>What do people get for covering a shift?</h3>
+          <p>
+            Is it extra pay, time back, or a choice? Say if it’s different for doctors,
+            nurses and reception, or for a Saturday, and when they’d get it.
+          </p>
+          <lf-playground id="reward-answer">
+            <form>
+              <label for="reward-text">Your answer</label>
+              <textarea id="reward-text" name="answer" rows="4" required></textarea>
+              <button>Send this answer</button>
+            </form>
+          </lf-playground>
+        </lf-group>
+
+        <lf-group id="deadline">
+          <h3>How long do people have to offer before you choose?</h3>
+          <p>
+            Say you message everyone about a gap at 10 on a Monday morning. The message
+            now says 5pm the next working day, which I’d keep: people who aren’t in on
+            Monday still get a fair chance. For someone ringing in ill that morning,
+            you’d take the first offer whichever you pick, and I’ll add a line to say
+            so.
+          </p>
+          <lf-options id="deadline-pick">
+            <lf-option id="deadline-same" label="5pm the same day">
+              <strong>5pm the same day</strong>
+              <p>
+                You choose on Monday evening. Anyone not working on Monday may miss it.
+              </p>
+            </lf-option>
+            <lf-option id="deadline-next" label="5pm the next working day" recommended>
+              <strong>5pm the next working day</strong>
+              <p>You choose on Tuesday evening.</p>
+            </lf-option>
+            <lf-option id="deadline-two" label="5pm two working days later">
+              <strong>5pm two working days later</strong>
+              <p>
+                You choose on Wednesday evening. Everyone sees it, but a gap on
+                Wednesday or Thursday is cutting it fine.
+              </p>
+            </lf-option>
+          </lf-options>
+        </lf-group>
+      </section>
+    </main>
+  </body>
+</html>

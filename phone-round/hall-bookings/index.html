@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <title>Village hall bookings</title>
+    <meta
+      name="description"
+      content="Everyone who has the village hall booked from January to March 2027, what they pay, how busy the hall is, and three clashes to settle."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1>Who has the hall, January to March</h1>
+      <p id="lede">
+        There are 31 bookings and three clashes. For each clash, please say which one
+        moves. Of the £4,192 due, £2,318 is paid and £1,874 is still to come.
+      </p>
+      <p id="jump">
+        <a href="#clashes">The three clashes</a>
+        <a href="#busy">How busy we are</a>
+        <a href="#bookings">All the bookings</a>
+      </p>
+
+      <section id="clashes">
+        <h2>The three clashes</h2>
+        <p>
+          Nobody has been told yet. When you’ve chosen, I’ll change the list below and
+          write a note for you to send to whoever is moving. I’ve checked that every new
+          time is free.
+        </p>
+        <lf-group id="clash-quiz">
+          <h3>Friday 5 February, Main Hall: does the dance class or the quiz move?</h3>
+          <ul class="pair">
+            <li><strong>Children’s dance class</strong><span>6pm to 7pm</span></li>
+            <li><strong>School quiz night</strong><span>6.30pm to 10pm</span></li>
+          </ul>
+          <p>
+            They overlap for half an hour. The dance class has the hall until 7pm, as it
+            does every Friday, and the school wants it from 6.30pm.
+          </p>
+          <p>
+            I’d ask the school to start later. It’s one phone call, and the children’s
+            class stays as it is.
+          </p>
+          <lf-options id="clash-quiz-pick">
+            <lf-option id="quiz-moves" label="The quiz starts at 7pm" recommended>
+              <strong>The quiz starts at 7pm</strong>
+              <p>
+                Same evening, 7pm to 10.30pm, still £63. The school would be setting up
+                as the class leaves.
+              </p>
+            </lf-option>
+            <lf-option id="dance-moves" label="The dance class moves to Saturday">
+              <strong>The dance class moves to Saturday</strong>
+              <p>
+                Saturday 6 February, 10am to 11am, for that week only. The Main Hall is
+                free then, and it’s still £12. Jo Fenn would have to tell all the
+                parents.
+              </p>
+            </lf-option>
+          </lf-options>
+        </lf-group>
+        <lf-group id="clash-blood">
+          <h3>
+            Thursday 11 February, Main Hall: does the WI or the blood donor session
+            move?
+          </h3>
+          <ul class="pair">
+            <li><strong>Women’s Institute</strong><span>2pm to 4.30pm</span></li>
+            <li><strong>Blood donor session</strong><span>1pm to 6pm</span></li>
+          </ul>
+          <p>
+            They overlap for the whole of the WI meeting. The WI always has the second
+            Thursday, and the blood donor session is booked and paid for from 1pm to
+            6pm.
+          </p>
+          <p>
+            I’d move the WI to the Friday. Donors will have been given appointments for
+            the Thursday, so moving them is much harder.
+          </p>
+          <lf-options id="clash-blood-pick">
+            <lf-option id="wi-room" label="The WI uses the Committee Room">
+              <strong>The WI uses the Committee Room</strong>
+              <p>
+                Same day and time. It’s free, and costs them £17.50 instead of £30, but
+                it only seats 20 and they usually get about 25.
+              </p>
+            </lf-option>
+            <lf-option id="wi-friday" label="The WI moves to Friday" recommended>
+              <strong>The WI moves to Friday</strong>
+              <p>Friday 12 February, 2pm to 4.30pm in the Main Hall, still £30.</p>
+            </lf-option>
+            <lf-option
+              id="blood-friday"
+              label="The blood donor session moves to Friday"
+            >
+              <strong>The blood donor session moves to Friday</strong>
+              <p>
+                Friday 12 February, 1pm to 6pm in the Main Hall, still £90. They’d have
+                to be out by 6pm, when the dance class comes in.
+              </p>
+            </lf-option>
+          </lf-options>
+        </lf-group>
+        <lf-group id="clash-council">
+          <h3>
+            Tuesday 2 March, Committee Room: does the parish council or the allotment
+            society move?
+          </h3>
+          <ul class="pair">
+            <li><strong>Parish council</strong><span>7pm to 9pm</span></li>
+            <li><strong>Allotment society</strong><span>6pm to 8pm</span></li>
+          </ul>
+          <p>
+            They overlap for an hour. The parish council always has the first Tuesday,
+            from 7pm. The allotment society has booked its yearly meeting from 6pm to
+            8pm.
+          </p>
+          <p>
+            I’d move the allotment society. It’s one meeting, and the council’s dates
+            for the year are already published.
+          </p>
+          <lf-options id="clash-council-pick">
+            <lf-option
+              id="allotment-moves"
+              label="The allotment society moves to Wednesday"
+              recommended
+            >
+              <strong>The allotment society moves to Wednesday</strong>
+              <p>
+                Wednesday 3 March, 6pm to 8pm in the Committee Room, still £20, which
+                they’ve paid.
+              </p>
+            </lf-option>
+            <lf-option id="council-moves" label="The parish council moves a week later">
+              <strong>The parish council moves a week later</strong>
+              <p>Tuesday 9 March, 7pm to 9pm in the Committee Room, still £14.</p>
+            </lf-option>
+          </lf-options>
+        </lf-group>
+      </section>
+
+      <section id="busy">
+        <h2>How busy we are</h2>
+        <p>
+          January is 6 hours quieter than last January. February is 7 hours busier and
+          March 11 hours busier, and people may still book more. These are the hours
+          booked, both rooms together.
+        </p>
+        <lf-chart id="busy-chart" data-height="300">
+          <pre>
+{
+  ariaLabel: "Hours booked each month. January: 109 in 2026, 103 in 2027. February: 104.5, then 111.5. March: 118, then 129.",
+  style: {fontSize: "15px"},
+  x: {axis: null, type: "band"},
+  fx: {label: null, domain: ["January", "February", "March"]},
+  y: {axis: null, domain: [0, 140]},
+  color: {legend: true, domain: ["2026", "2027"], range: ["var(--last)", "var(--lf-accent)"]},
+  marks: [
+    Plot.barY([{month:"January",year:"2026",hours:109},{month:"February",year:"2026",hours:104.5},{month:"March",year:"2026",hours:118},{month:"January",year:"2027",hours:103},{month:"February",year:"2027",hours:111.5},{month:"March",year:"2027",hours:129},], {x: "year", fx: "month", y: "hours", fill: "year"}),
+    Plot.text([{month:"January",year:"2026",hours:109},{month:"February",year:"2026",hours:104.5},{month:"March",year:"2026",hours:118},{month:"January",year:"2027",hours:103},{month:"February",year:"2027",hours:111.5},{month:"March",year:"2027",hours:129},], {x: "year", fx: "month", y: "hours", text: "hours", dy: -10, fontWeight: 600, fontSize: width < 340 ? 12 : 15}),
+    Plot.ruleY([0]),
+  ],
+}
+</pre>
+        </lf-chart>
+      </section>
+
+      <section id="bookings">
+        <h2>All the bookings</h2>
+        <p>
+          The weekly and monthly groups come first, Monday to Friday, then the single
+          bookings by date. What they pay is for all of January to March.
+        </p>
+        <lf-filter id="find" by="Room, Paid?">
+          <table id="bookings-table" data-width="available">
+            <thead>
+              <tr>
+                <th scope="col">Day</th>
+                <th scope="col">Time</th>
+                <th scope="col">Room</th>
+                <th scope="col">Who</th>
+                <th scope="col">They pay</th>
+                <th scope="col">Paid?</th>
+                <th scope="col">Still to come</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr id="booking-acorns">
+                <td class="day">Mondays, 4 January to 22 March, not 15 February</td>
+                <td class="time">9.30am to 11.30am</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Little Acorns toddler group</th>
+                <td class="pay"><b>£264</b> <small>11 times £24</small></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-craft">
+                <td class="day">Mondays, 4 January to 29 March</td>
+                <td class="time">2pm to 4pm</td>
+                <td class="room">Committee Room</td>
+                <th scope="row" class="who">Craft and Natter</th>
+                <td class="pay"><b>£182</b> <small>13 times £14</small></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-brownies">
+                <td class="day">Mondays, 11 January to 22 March, not 15 February</td>
+                <td class="time">6pm to 7.30pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Brownies</th>
+                <td class="pay"><b>£180</b> <small>10 times £18</small></td>
+                <td class="paid not">Not paid</td>
+                <td class="left">£180</td>
+              </tr>
+              <tr id="booking-exercise">
+                <td class="day">Tuesdays, 5 January to 30 March</td>
+                <td class="time">10am to 11am</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Gentle exercise, Pat Dunmore</th>
+                <td class="pay"><b>£156</b> <small>13 times £12</small></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-badminton">
+                <td class="day">Tuesdays, 5 January to 30 March</td>
+                <td class="time">7.30pm to 9.30pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Badminton club</th>
+                <td class="pay"><b>£312</b> <small>13 times £24</small></td>
+                <td class="paid part">Part paid</td>
+                <td class="left">£192</td>
+              </tr>
+              <tr id="booking-council">
+                <td class="day">
+                  First Tuesdays: 5 January, 2 February, 2 March
+                  <a class="clash" href="#clash-council">Clash on 2 March</a>
+                </td>
+                <td class="time">7pm to 9pm</td>
+                <td class="room">Committee Room</td>
+                <th scope="row" class="who">Parish council</th>
+                <td class="pay"><b>£42</b> <small>3 times £14</small></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-art">
+                <td class="day">Wednesdays, 6 January to 31 March</td>
+                <td class="time">10am to 12 noon</td>
+                <td class="room">Committee Room</td>
+                <th scope="row" class="who">Wednesday art group</th>
+                <td class="pay"><b>£182</b> <small>13 times £14</small></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-lunch">
+                <td class="day">Wednesdays, 6 January to 31 March</td>
+                <td class="time">12 noon to 2.30pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Lunch club</th>
+                <td class="pay"><b>£390</b> <small>13 times £30</small></td>
+                <td class="paid part">Part paid</td>
+                <td class="left">£240</td>
+              </tr>
+              <tr id="booking-drama">
+                <td class="day">Wednesdays, 6 January to 17 March</td>
+                <td class="time">7.30pm to 10pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Drama group rehearsals</th>
+                <td class="pay"><b>£330</b> <small>11 times £30</small></td>
+                <td class="paid not">Not paid</td>
+                <td class="left">£330</td>
+              </tr>
+              <tr id="booking-yoga">
+                <td class="day">Thursdays, 7 January to 25 March</td>
+                <td class="time">9.30am to 11am</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Yoga, Meera Lal</th>
+                <td class="pay"><b>£216</b> <small>12 times £18</small></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-wi">
+                <td class="day">
+                  Second Thursdays: 14 January, 11 February, 11 March
+                  <a class="clash" href="#clash-blood">Clash on 11 February</a>
+                </td>
+                <td class="time">2pm to 4.30pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Women’s Institute</th>
+                <td class="pay"><b>£90</b> <small>3 times £30</small></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-scouts">
+                <td class="day">Thursdays, 7 January to 25 March, not 18 February</td>
+                <td class="time">6.30pm to 8.30pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Scouts</th>
+                <td class="pay"><b>£264</b> <small>11 times £24</small></td>
+                <td class="paid not">Not paid</td>
+                <td class="left">£264</td>
+              </tr>
+              <tr id="booking-tennis">
+                <td class="day">Fridays, 8 January to 26 March</td>
+                <td class="time">10am to 12 noon</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Table tennis</th>
+                <td class="pay"><b>£288</b> <small>12 times £24</small></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-dance">
+                <td class="day">
+                  Fridays, 8 January to 19 March, not 19 February
+                  <a class="clash" href="#clash-quiz">Clash on 5 February</a>
+                </td>
+                <td class="time">6pm to 7pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Children’s dance class, Jo Fenn</th>
+                <td class="pay"><b>£120</b> <small>10 times £12</small></td>
+                <td class="paid part">Part paid</td>
+                <td class="left">£60</td>
+              </tr>
+              <tr id="booking-ashby">
+                <td class="day">Saturday 9 January</td>
+                <td class="time">2pm to 5pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Birthday party, Tom Ashby</th>
+                <td class="pay"><b>£54</b></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-jumble">
+                <td class="day">Saturday 16 January</td>
+                <td class="time">10am to 1pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Jumble sale, St Anne’s church</th>
+                <td class="pay"><b>£54</b></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-burns">
+                <td class="day">Saturday 23 January</td>
+                <td class="time">7pm to 11pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Burns Night supper</th>
+                <td class="pay"><b>£72</b></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-history">
+                <td class="day">Sunday 31 January</td>
+                <td class="time">2pm to 4pm</td>
+                <td class="room">Committee Room</td>
+                <th scope="row" class="who">Family history talk, Edwin Marsh</th>
+                <td class="pay"><b>£20</b></td>
+                <td class="paid not">Not paid</td>
+                <td class="left">£20</td>
+              </tr>
+              <tr id="booking-quiz">
+                <td class="day">
+                  Friday 5 February
+                  <a class="clash" href="#clash-quiz">Clash on 5 February</a>
+                </td>
+                <td class="time">6.30pm to 10pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">School quiz night</th>
+                <td class="pay"><b>£63</b></td>
+                <td class="paid not">Not paid</td>
+                <td class="left">£63</td>
+              </tr>
+              <tr id="booking-patel">
+                <td class="day">Saturday 6 February</td>
+                <td class="time">2pm to 5pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Birthday party, Anita Patel</th>
+                <td class="pay"><b>£54</b></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-blood">
+                <td class="day">
+                  Thursday 11 February
+                  <a class="clash" href="#clash-blood">Clash on 11 February</a>
+                </td>
+                <td class="time">1pm to 6pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Blood donor session</th>
+                <td class="pay"><b>£90</b></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-valentine">
+                <td class="day">Saturday 13 February</td>
+                <td class="time">7pm to 11pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Valentine’s dance</th>
+                <td class="pay"><b>£72</b></td>
+                <td class="paid part">Part paid</td>
+                <td class="left">£52</td>
+              </tr>
+              <tr id="booking-puppets">
+                <td class="day">Tuesday 16 February</td>
+                <td class="time">11.30am to 3.30pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Half-term puppet show</th>
+                <td class="pay"><b>£72</b></td>
+                <td class="paid not">Not paid</td>
+                <td class="left">£72</td>
+              </tr>
+              <tr id="booking-wedding">
+                <td class="day">Saturday 20 February</td>
+                <td class="time">12 noon to 6pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Wedding reception, the Colliers</th>
+                <td class="pay"><b>£108</b></td>
+                <td class="paid part">Part paid</td>
+                <td class="left">£58</td>
+              </tr>
+              <tr id="booking-allotment">
+                <td class="day">
+                  Tuesday 2 March
+                  <a class="clash" href="#clash-council">Clash on 2 March</a>
+                </td>
+                <td class="time">6pm to 8pm</td>
+                <td class="room">Committee Room</td>
+                <th scope="row" class="who">Allotment society yearly meeting</th>
+                <td class="pay"><b>£20</b></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-fair">
+                <td class="day">Saturday 6 March</td>
+                <td class="time">10am to 4pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Craft fair</th>
+                <td class="pay"><b>£108</b></td>
+                <td class="paid part">Part paid</td>
+                <td class="left">£58</td>
+              </tr>
+              <tr id="booking-mothers">
+                <td class="day">Sunday 7 March</td>
+                <td class="time">1pm to 5pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Mothering Sunday tea</th>
+                <td class="pay"><b>£72</b></td>
+                <td class="paid not">Not paid</td>
+                <td class="left">£72</td>
+              </tr>
+              <tr id="booking-okoro">
+                <td class="day">Saturday 13 March</td>
+                <td class="time">2pm to 5pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Christening party, the Okoros</th>
+                <td class="pay"><b>£54</b></td>
+                <td class="paid paid">Paid</td>
+                <td class="left">£0</td>
+              </tr>
+              <tr id="booking-walkers">
+                <td class="day">Sunday 14 March</td>
+                <td class="time">10am to 12 noon</td>
+                <td class="room">Committee Room</td>
+                <th scope="row" class="who">Walking group planning morning</th>
+                <td class="pay"><b>£20</b></td>
+                <td class="paid not">Not paid</td>
+                <td class="left">£20</td>
+              </tr>
+              <tr id="booking-play">
+                <td class="day">Saturday 20 March</td>
+                <td class="time">2pm to 10.30pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">Drama group’s spring play</th>
+                <td class="pay"><b>£153</b></td>
+                <td class="paid not">Not paid</td>
+                <td class="left">£153</td>
+              </tr>
+              <tr id="booking-sixty">
+                <td class="day">Saturday 27 March</td>
+                <td class="time">6pm to 11pm</td>
+                <td class="room">Main Hall</td>
+                <th scope="row" class="who">60th birthday, Linda Pryce</th>
+                <td class="pay"><b>£90</b></td>
+                <td class="paid part">Part paid</td>
+                <td class="left">£40</td>
+              </tr>
+            </tbody>
+          </table>
+        </lf-filter>
+      </section>
+    </main>
+  </body>
+</html>

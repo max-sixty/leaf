@@ -1,0 +1,169 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#fdfaf4, #1b1815);
+  --lf-ink: light-dark(#2b2420, #f0e9df);
+  --lf-accent: light-dark(#8a3324, #f0a08c);
+  --soft: light-dark(#5f544c, #c3b7a9);
+  --line: light-dark(#dfd5c6, #453d35);
+  --last: light-dark(#b9a78e, #8a7a66);
+  --good: light-dark(#2c6136, #97d3a2);
+  --card: light-dark(#fff, #25211d);
+}
+body {
+  margin: 0;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font: 1.1875rem/1.5 var(--lf-sans);
+}
+h1,
+h2 {
+  font-family: var(--lf-serif);
+  line-height: 1.2;
+}
+h1 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 2rem;
+}
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.6rem;
+}
+h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+p {
+  margin-block: 0 0.9rem;
+}
+section {
+  margin-block-start: 2.75rem;
+}
+small {
+  font-size: 1rem;
+}
+#jump a {
+  display: inline-block;
+  margin-inline-end: 1.25rem;
+  padding-block: 0.35rem;
+}
+main a[href^="#"] {
+  color: var(--lf-accent);
+}
+#clashes lf-group {
+  display: block;
+  margin-block-start: 1.75rem;
+  border-block-start: 2px solid var(--line);
+  padding-block-start: 1.25rem;
+}
+.pair {
+  margin: 0 0 0.9rem;
+  padding: 0;
+  list-style: none;
+}
+.pair li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  border-inline-start: 4px solid var(--lf-accent);
+  margin-block-end: 0.4rem;
+  padding: 0.3rem 0 0.3rem 0.75rem;
+}
+#bookings-table {
+  border-collapse: collapse;
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+#bookings-table :is(th, td) {
+  padding: 0.6rem 0.75rem 0.6rem 0;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+#bookings-table thead th {
+  color: var(--soft);
+  font-size: 1rem;
+  font-weight: 500;
+}
+#bookings-table small {
+  display: block;
+  color: var(--soft);
+  font-size: 1rem;
+}
+#bookings-table .clash {
+  display: block;
+  font-weight: 600;
+}
+#bookings-table .paid {
+  font-weight: 600;
+}
+#bookings-table .paid.paid:not(.not, .part) {
+  color: var(--good);
+}
+#bookings-table .paid:is(.not, .part) {
+  color: var(--lf-accent);
+}
+@media (width >= 48rem) {
+  #bookings-table :is(.time, .room, .paid) {
+    white-space: nowrap;
+  }
+}
+/* On a phone each booking is a block of its own, with who it is on top. */
+@media (width < 48rem) {
+  #bookings-table,
+  #bookings-table tbody {
+    display: block;
+  }
+  #bookings-table thead {
+    display: none;
+  }
+  #bookings-table tbody tr:not([hidden]) {
+    display: grid;
+    grid-template:
+      "who who"
+      "day day"
+      "time room"
+      "pay paid"
+      "pay left" / 1fr auto;
+    gap: 0.15rem 1rem;
+    padding-block: 0.9rem;
+    border-block-end: 1px solid var(--line);
+  }
+  #bookings-table tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+  .who {
+    grid-area: who;
+    font-size: 1.1875rem;
+  }
+  .day {
+    grid-area: day;
+  }
+  .time {
+    grid-area: time;
+  }
+  .room {
+    grid-area: room;
+    text-align: end !important;
+  }
+  .pay {
+    grid-area: pay;
+  }
+  .paid {
+    grid-area: paid;
+    text-align: end !important;
+  }
+  .left {
+    grid-area: left;
+    text-align: end !important;
+  }
+  #bookings-table tr:has(.paid:not(.not, .part)) .left,
+  #bookings-table .left:empty {
+    display: none;
+  }
+  .left::after {
+    content: " to come";
+  }
+}

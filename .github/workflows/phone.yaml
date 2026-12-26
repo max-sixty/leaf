@@ -38,7 +38,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.5"
+          bun-version: "1.5.0"
           no-cache: true
 
       - name: Install Leaf and the tunnel

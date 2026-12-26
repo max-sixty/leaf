@@ -35,12 +35,12 @@ position or letter.
 
 Let the user judge each option by its result rather than a description of it. Where the
 question is whether to take a change, such as a fix you recommend, lead the group above
-the options with one aligned comparison of the two results, each named by its state
-(“main”, “this branch”), rather than splitting them between the options. Where the options
-are distinct designs, show each one's picture, wording or diff inside it, in the same
-frame as the others. Leave a non-visual choice, such as a refactor, in words. Vary only
-what the choice changes. Where the user is to compare approaches, designs, wordings or
-behavior, read `authoring-comparisons.md` too.
+the options with one aligned comparison of the two results, such as the output each
+prints, each named by its state (“main”, “this branch”), rather than splitting them
+between the options. Where the options are distinct designs, show each one's picture,
+wording or diff inside it, in the same frame as the others. Leave a non-visual choice,
+such as a refactor, in words. Vary only what the choice changes. Where the user is to
+compare approaches, designs, wordings or behavior, read `authoring-comparisons.md` too.
 
 ## Asking and retiring
 

@@ -277,10 +277,9 @@ it would help other pages.
 
 ## Conditional references
 
-Read each of these by its full path when its condition arises, since a `cd` to this skill's
-directory leaves your next commands outside the user's project. Skip one only while its
-text is still in your context: what you remember of it, or a summary from before a
-compaction, doesn't carry its rules.
+Read each of these from this skill's directory when its condition arises. Skip one only
+while its text is still in your context: what you remember of it, or a summary from before
+a compaction, doesn't carry its rules.
 
 ### Author a revision
 

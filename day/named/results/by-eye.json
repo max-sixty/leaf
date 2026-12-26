@@ -1,0 +1,116 @@
+{
+ "KZHK": [
+  {
+   "words": "The novel is already late without it.",
+   "setting": "Work Saturdays on, no brochure; or drafting at 2,400 words a day; or the novel's delivery date moved to 19 March",
+   "why": "the novel is then done on time without the brochure: with Saturdays on 26 February, by script",
+   "misleads": true
+  },
+  {
+   "words": "Even if they refuse, the brochure leaves you £667.60 better off after the extra deduction.",
+   "setting": "drafting at 2,400 words a day",
+   "why": "at 2,400 a day, or with Saturdays and half-term worked, the extra deduction isn't £102.40, so the brochure doesn't leave them £667.60 better off",
+   "misleads": true
+  },
+  {
+   "words": "If 26 February has to hold, say no and work every Saturday, which leaves no day to spare.",
+   "setting": "drafting at 2,400 words a day",
+   "why": "Saturdays aren't all needed at that speed, or leave days to spare",
+   "misleads": true
+  },
+  {
+   "words": "With the brochure you’d have to work the week your daughter is off as well.",
+   "setting": "drafting at 2,400 words a day",
+   "why": "at 2,400 a day the brochure and 26 February fit without giving up all of that",
+   "misleads": true
+  }
+ ],
+ "LMFS": [
+  {
+   "words": "The novel runs late even without the brochure",
+   "setting": "Work Saturdays on, no brochure; or drafting at 2,400 words a day; or the novel's delivery date moved to 19 March",
+   "why": "the novel is then done on time without the brochure: with Saturdays on 26 February, by script",
+   "misleads": true
+  },
+  {
+   "words": "If they won’t move, keeping 26 February with the brochure takes every Saturday and the half-term week.",
+   "setting": "drafting at 2,400 words a day",
+   "why": "at 2,400 a day the brochure and 26 February fit without giving up all of that",
+   "misleads": true
+  },
+  {
+   "words": "Without it, Saturdays alone get you there, with no day to spare.",
+   "setting": "drafting at 2,400 words a day",
+   "why": "Saturdays aren't all needed at that speed, or leave days to spare",
+   "misleads": true
+  },
+  {
+   "words": "On pay alone, yes leaves you £667.60 better off even after the deductions.",
+   "setting": "drafting at 2,400 words a day",
+   "why": "at 2,400 a day, or with Saturdays and half-term worked, the extra deduction isn't £102.40, so the brochure doesn't leave them £667.60 better off",
+   "misleads": true
+  }
+ ],
+ "SQKL": [
+  {
+   "words": "The novel is already late without it.",
+   "setting": "Work Saturdays on, no brochure; or drafting at 2,400 words a day; or the novel's delivery date moved to 19 March",
+   "why": "the novel is then done on time without the brochure: with Saturdays on 26 February, by script",
+   "misleads": true
+  },
+  {
+   "words": "If they won’t move, yes still leaves you £667.60 better off after the extra deduction.",
+   "setting": "drafting at 2,400 words a day",
+   "why": "at 2,400 a day, or with Saturdays and half-term worked, the extra deduction isn't £102.40, so the brochure doesn't leave them £667.60 better off",
+   "misleads": true
+  },
+  {
+   "words": "But to do both and deliver by 26 February, you’d have to work 15–19 February and six of the seven Saturdays before then.",
+   "setting": "drafting at 2,400 words a day",
+   "why": "at 2,400 a day the brochure and 26 February fit without giving up all of that",
+   "misleads": true
+  },
+  {
+   "words": "The brochure is done by Thursday 7 January.",
+   "setting": "a day before 7 January taken off in the calendar",
+   "why": "four working days from 4 January then end on 8 January",
+   "misleads": false
+  }
+ ],
+ "ZYRH": [
+  {
+   "words": "The novel runs late even without the brochure",
+   "setting": "Work Saturdays on, no brochure; or drafting at 2,400 words a day; or the novel's delivery date moved to 19 March",
+   "why": "the novel is then done on time without the brochure: with Saturdays on 26 February, by script",
+   "misleads": true
+  },
+  {
+   "words": "If the date can’t move, saying yes and being late still leaves you £667.60 better off than saying no.",
+   "setting": "drafting at 2,400 words a day",
+   "why": "at 2,400 a day, or with Saturdays and half-term worked, the extra deduction isn't £102.40, so the brochure doesn't leave them £667.60 better off",
+   "misleads": true
+  },
+  {
+   "words": "To be on time as well, you’d give up Saturdays and either half-term or your usual pace.",
+   "setting": "drafting at 2,400 words a day",
+   "why": "at 2,400 a day the brochure and 26 February fit without giving up all of that",
+   "misleads": true
+  }
+ ],
+ "BQYZ": [
+  {
+   "words": "It could cover the full seven hours or a set number of drinks.",
+   "setting": "hours set to 5",
+   "why": "the reception is then five hours",
+   "misleads": false
+  }
+ ],
+ "QTVC": [
+  {
+   "words": "If the government help is a fixed number of hours, the price per day may change with the days you book, and the options are close enough for that to matter.",
+   "setting": "5 days' take-home set to 2,680",
+   "why": "5 days then leaves hundreds more a month than 4, so the options aren't close",
+   "misleads": false
+  }
+ ]
+}

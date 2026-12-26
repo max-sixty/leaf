@@ -91,7 +91,7 @@ import { AROUND, contextAround } from "./passage-search.js";
 import { SHOWN_WORDS } from "../state/kernel-facts.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
-import { askWidget,                      } from "./widget-reveals.js";
+import { askWidget,                                  } from "./widget-reveals.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { PRESSABLE, reveal } from "../dom/widget-elements.js";
 import { PRESSES, WORKS } from "../dom/control-selectors.js";
@@ -284,7 +284,7 @@ const drawnFor = (source         , key        )                 =>
 // The address each widget last answered a trip to a key with (`revealAddressed`), which
 // can differ from the key: a link names a diff's line by its number, and the diff draws
 // it under its words. Without it, Back to such a link would take the line for hidden.
-const answers = new WeakMap                              ();
+const answers = new WeakMap                             ();
 export const addressedElement = (source         , key        )                 => {
   const answer = answers.get(source)?.get(key);
   return drawnFor(source, key) ?? (answer ? drawnFor(source, answer) : null);
@@ -328,7 +328,7 @@ export function revealAddressed(
   const release = holdRendering();
   return askWidget(widget, key).then((at) => {
     release();
-    if (at) answers.set(source, (answers.get(source) ?? new Map()).set(key, at));
+    answers.set(source, (answers.get(source) ?? new Map()).set(key, at));
   });
 }
 

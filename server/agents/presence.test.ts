@@ -19,12 +19,7 @@ import { RevisionCache } from "../source/revisions";
 import type { PresenceReading } from "../records/activity";
 import { canonicalPath, EVENTS_FILE, startLog } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import {
-  markAgentLinesHeard,
-  queueAgentLines,
-  queuedAgentLines,
-  tellAgent,
-} from "./agent-queue";
+import { queuedAgentLines, tellAgent } from "./agent-queue";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import {
@@ -364,11 +359,11 @@ describe("agents/presence, agent-queue, session-changes", () => {
             pid: process.pid,
           });
 
-          yield* queueAgentLines("sess-queue", ["Line one", "Line two"]);
+          yield* sessions.queueLines("sess-queue", ["Line one", "Line two"]);
           const queued = yield* queuedAgentLines("sess-queue");
           assert.deepStrictEqual(queued, ["Line one", "Line two"]);
 
-          yield* markAgentLinesHeard("sess-queue", ["Line one"]);
+          yield* sessions.takeQueuedLines("sess-queue", ["Line one"]);
           const remaining = yield* queuedAgentLines("sess-queue");
           assert.deepStrictEqual(remaining, ["Line two"]);
 

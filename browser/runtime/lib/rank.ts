@@ -11,14 +11,13 @@
 
    Authored units rank by their authored index, `authoredRank(i)`, a key that does not
    depend on how many siblings follow. A widget computes the rank of a unit it drops
-   with `rankAt`, from the position verb's state it drew. `projection.py`'s
-   `authored_rank` and `registry/contract.py`'s `RANK` state the same two rules for
-   the Python fold and the append door, and `tests/rank_cases.json` holds both
-   runtimes to the same cases.
+   with `rankAt`, from the position verb's state it drew. The server's fold
+   (server/records/projection.ts) imports this module, and `RANK` in
+   server/source/registry.ts states the key's grammar for the append door.
 
    A rank lies among the container's authored units on the revision the user moved on,
    so it holds while a revision authors them the same way. A revision that authors them
-   differently translates it (`projection.translated_ranks`), and the server serves the
+   differently translates it (`translatedRanks`), and the server serves the
    translated rank on the move's entry (`rank`), which places the unit in place of the
    rank the move names. */
 

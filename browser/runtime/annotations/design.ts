@@ -461,8 +461,8 @@ const PlaceLegend = Mount.make("Design.legend", {}, (root: HTMLElement) =>
 // The design name under the pointer, at the aim's top-left corner, in a paint set of its
 // own (readings/target-paint-geometry.js, `paintHomes`), which `AimLabel` draws while
 // Design mode stands and the aim marks something. Paint about the page, like the
-// legend. The view draws the label in the home its last placement stood it in, bound
-// once so it keeps its node from stand to stand, or else unseen at the window's corner
+// legend. The view draws the label in the home its last placement stood it in,
+// or else unseen at the window's corner
 // (`.lf-paint-unplaced`), where a label the aim has just brought waits to be measured.
 // The layer's one Mount places it from each placement of the aim the view draws, once
 // that draw has committed, measured where the view drew it, writing only its styles.
@@ -545,31 +545,22 @@ const Aimed = UiAtom.share(
   }),
   { name: "Design.aimed" },
 );
-const AimLabelBox = Html.component({
-  name: "Design.aimLabelBox",
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: { aimed: Aimed },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    h.div
-      .class("lf-ui lf-inspect")
-      .onMount(aimLabel.Stand({ key: LABEL }))
-      .children(h.reads.aimed.name),
-});
 const AimLabel = Html.component({
   name: "Design.aimLabel",
   model: Schema.Null,
   message: Schema.Never,
   reads: { homes: AimLabelHomes, aimed: Aimed },
-  children: () => ({ label: Component.child(AimLabelBox, {}) }),
 }).make({
   init: () => null,
   update: {},
   view: (h) => {
-    const { placed } = h.reads.aimed;
+    const { name, placed } = h.reads.aimed;
+    const label = () =>
+      h.div
+        .key(LABEL)
+        .class("lf-ui lf-inspect")
+        .onMount(aimLabel.Stand({ key: LABEL }))
+        .children(name);
     return h.div
       .class("lf-ui")
       .attr("aria-hidden", "true")
@@ -578,11 +569,8 @@ const AimLabel = Html.component({
         placed === null
           ? null
           : h.reads.homes.length
-            ? drawStands(h, h.reads.homes, () => h.children.label(), aimLabel.Stand)
-            : h.div
-                .key("unplaced")
-                .class("lf-paint-unplaced")
-                .children(h.children.label()),
+            ? drawStands(h, h.reads.homes, label, aimLabel.Stand)
+            : h.div.key("unplaced").class("lf-paint-unplaced").children(label()),
       );
   },
 });
@@ -590,57 +578,44 @@ const Choosing = UiAtom.share(
   Atom.make((get) => choosingTarget(get)),
   { name: "ChoosingTarget" },
 );
-// A box of the legend, with its element's name where it has one.
-const LegendBox = Html.component({
-  name: "Design.legendBox",
-  props: LegendFace,
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    h.div
-      .attrs({ class: "lf-legend-box lf-page-paint", "data-lf-for": h.props.for })
-      .onMount(legend.Stand({ key: h.props.key }))
-      .children(
-        h.props.name === null
-          ? null
-          : h.span
-              .class("lf-legend-tag")
-              .onMount(StandTag({ key: h.props.key }))
-              .children(h.props.name),
-      ),
-});
-// The legend's layer: each stand the last pass placed, its boxes bound once and placed
-// in it.
+// The legend's layer: each stand the last pass placed, its boxes in it, each with its
+// element's name where it has one.
 const LegendLayer = Html.component({
   name: "Design.legendLayer",
   props: Schema.Struct({ faces: Schema.Array(LegendFace), picking: Schema.Boolean }),
   model: Schema.Null,
   message: Schema.Never,
   reads: { homes: LegendHomes },
-  children: ($) => {
-    const faces = new Map($.props.faces.map((face) => [face.key, face]));
-    return {
-      boxes: Component.childMany(LegendBox, {
-        keys: [...faces.keys()],
-        props: (key) => faces.get(key)!,
-      }),
-    };
-  },
 }).make({
   init: () => null,
   update: {},
-  view: (h) =>
-    h.div
+  view: (h) => {
+    const faces = new Map(h.props.faces.map((face) => [face.key, face]));
+    const box = (key: string) => {
+      const face = faces.get(key);
+      return (
+        face &&
+        h.div
+          .key(key)
+          .attrs({ class: "lf-legend-box lf-page-paint", "data-lf-for": face.for })
+          .onMount(legend.Stand({ key }))
+          .children(
+            face.name === null
+              ? null
+              : h.span
+                  .class("lf-legend-tag")
+                  .onMount(StandTag({ key }))
+                  .children(face.name),
+          )
+      );
+    };
+    return h.div
       .class("lf-ui lf-legend")
       .class(h.props.picking && "lf-picking")
       .attr("aria-hidden", "true")
       .onMount(PlaceLegend({}))
-      .children(
-        drawStands(h, h.reads.homes, (key) => h.children.boxes(key), legend.Stand),
-      ),
+      .children(drawStands(h, h.reads.homes, (key) => box(key) ?? null, legend.Stand));
+  },
 });
 /** Design mode's legend: a box for every addressable element near the window while the
  *  mode stands, in the chrome's layer. Paint about the page, so it says nothing to a

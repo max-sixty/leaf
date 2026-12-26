@@ -43,10 +43,13 @@ In order.
    taking out what it kept in step doesn't count.
 2. **Remaining `application.ts` factories.** Move any remaining synchronous controllers
    into `Layer.effect` only when their internals are rebuilt.
-3. **Frontend-to-backend Effect boundaries.** Generate standalone endpoint schemas from
-   `server/records/schemas.ts` (through `server-schemas.mjs`) so the browser and server
-   share one contract, and run `receiveState` (`host/state-application.ts`) as an Effect
-   in a `FiberSet`.
+3. **The served state's contract and its arrival.** Write the served state's shape as
+   Effect Schema in the server and generate the browser's types from it, so the
+   hand-written `server/serving/state.schema.json` goes once its remaining Python
+   readers (`src/leaf/` and `dev/leaf_dev/docs.py`) retire. Make `receiveState` and
+   `runSerialized` (`host/state-application.ts`) Effects that their callers yield, so
+   the Promise wrappers go (keeping that a newer reading can overtake one still being
+   applied, and that a failed application is reported once).
 4. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
@@ -74,23 +77,25 @@ The maintainer made these; don't reopen them.
 Decisions about one module are in that module's header.
 
 **Not part of this work:** widgets' own Mounts, unless a user meets a fault; the transport
-(`host/state-feed.ts`, `host/delivery.ts`); the algorithms that read the authored page;
-CodeMirror's editing; the frame pass and the test harness.
+(`host/state-feed.ts`, `host/delivery.ts`), apart from yielding `receiveState`; the
+algorithms that read the authored page; CodeMirror's editing; the frame pass and the test
+harness.
 
 **Waiting on an Effect release after 4.2.1:** Back and Forward stay in
 `records/history.ts` until it ships `Effect-TS/effect#11909`. It also brings `#11584`,
 `#11760` and `#11931`; `#11759` is still open.
 
-**Left open by the maintainer:** whether the published site also ships HTML that shows
-before any script runs.
+**Left open by the maintainer:** which form of pre-JS HTML the published site ships
+(`<noscript>` fallback, phased `HtmlServer` + `HtmlHydrate`, or keeping `#11192`'s
+embedded state answer alone).
 
 ## How the work runs
 
 - One overview session runs both this transition and the Effect server transition
   (`notes/effect-server-transition.md`), and each change gets a fresh builder. Before a
-  builder starts, its brief names the Effect UI kit or `HtmlSubscription` form it uses,
-  and the owner that goes. Changes are built side by side unless one needs a contract
-  another is still writing, and no two builders own one transition.
+  builder starts, its brief names the Effect or Effect UI form it uses, and the owner
+  that goes. Changes are built side by side unless one needs a contract another is still
+  writing, and no two builders own one transition.
 - Judge a change by the owner, writer or round trip it takes out. Hold a merge only for
   what people meet in ordinary use.
 - Answer for growth with `leaf-dev bench`, base beside head. Don't compare designs by

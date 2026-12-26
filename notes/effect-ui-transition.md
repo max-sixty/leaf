@@ -74,6 +74,9 @@ The maintainer made these; don't reopen them.
   page whose script fails can still be read and keeps the user's words.
 - Send keeps today's motion (`comment-placement.ts`).
 
+- The published site ships a `<noscript>` fallback in `live-shell.ts`, deferring
+  `HtmlServer` and `HtmlHydrate`.
+
 Decisions about one module are in that module's header.
 
 **Not part of this work:** widgets' own Mounts, unless a user meets a fault; the transport
@@ -84,10 +87,6 @@ harness.
 **Waiting on an Effect release after 4.2.1:** Back and Forward stay in
 `records/history.ts` until it ships `Effect-TS/effect#11909`. It also brings `#11584`,
 `#11760` and `#11931`; `#11759` is still open.
-
-**Left open by the maintainer:** which form of pre-JS HTML the published site ships
-(`<noscript>` fallback, phased `HtmlServer` + `HtmlHydrate`, or keeping `#11192`'s
-embedded state answer alone).
 
 ## How the work runs
 

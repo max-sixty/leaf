@@ -342,10 +342,10 @@ const changesBetween = (from        , to        ) =>
 
 
 
-/** The text after folding `theirs`, a version of `base` written elsewhere, into
- * `ours`, the reader's edit of `base`, where the two changed lines apart from each
- * other; null where they changed the same or adjacent lines, which a line merge leaves
- * for the reader to compare. */
+/** Folds `theirs`, a version of `base` written elsewhere, into `ours`, the reader's edit
+ * of `base`: `text` and `base` are `ours` and `base` with each change of `theirs` to
+ * lines `ours` left alone. Where both changed a line, `text` keeps the reader's, and
+ * `clash` says so. */
 export function mergeFileText(base        , ours        , theirs        ) {
   const lines = EditorState.create({ doc: base }).doc;
   const changes = (text        ) =>
@@ -354,23 +354,31 @@ export function mergeFileText(base        , ours        , theirs        ) {
       to: change.toA,
       insert: text.slice(change.fromB, change.toB),
       first: lines.lineAt(change.fromA).number,
-      last: lines.lineAt(Math.max(change.fromA, change.toA - 1)).number,
+      // Taking away a line break changes the line it joins too.
+      last: lines.lineAt(change.toA).number,
     }));
-  const mine = changes(ours),
-    other = changes(theirs);
-  if (
-    mine.some((a) => other.some((b) => a.first <= b.last + 1 && b.first <= a.last + 1))
-  )
-    return null;
+  const mine = changes(ours);
+  let taken = changes(theirs);
+  const all = taken.length;
+  // A line is taken in whole or not at all, so a change left out takes with it each
+  // other that shares a line with it.
+  for (let out = mine; out.length;) {
+    out = taken.filter((b) => out.some((a) => a.first <= b.last && b.first <= a.last));
+    taken = taken.filter((change) => !out.includes(change));
+  }
   const spec = (list             ) =>
     ChangeSet.of(
       list.map(({ from, to, insert }) => ({ from, to, insert })),
       base.length,
     );
-  return spec(other)
-    .map(spec(mine))
-    .apply(EditorState.create({ doc: ours }).doc)
-    .toString();
+  return {
+    base: spec(taken).apply(lines).toString(),
+    text: spec(taken)
+      .map(spec(mine))
+      .apply(EditorState.create({ doc: ours }).doc)
+      .toString(),
+    clash: taken.length < all,
+  };
 }
 
 /** What the editor keeps of a file while another is open, taken to `text`, written

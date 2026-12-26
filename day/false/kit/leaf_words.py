@@ -43,7 +43,11 @@ def one(job):
             if picture:
                 view.screenshot(path=str(shots / f"{name}-{step.replace(' ', '-')}.jpg"), type="jpeg", quality=60)
 
-        view.wait_for_timeout(1500)
+        keep("before a session waits", picture=False)
+        for _ in range(60):  # the stand-in session takes a moment to start waiting
+            if "Away" not in " ".join(w for w in view.evaluate(DRAWN, CHROME) if "Threads" in w):
+                break
+            view.wait_for_timeout(500)
         keep("at rest")
         pick = view.query_selector("main [role=checkbox]:not([aria-disabled=true]), main [role=radio]:not([aria-disabled=true]), main lf-options button, main lf-form button[type=submit]")
         if pick:
@@ -66,8 +70,15 @@ def one(job):
         view.keyboard.type("Can you say where this comes from?")
         view.wait_for_timeout(300)
         keep("comment typed")
+        had = len(log())
         view.keyboard.press("Enter")
         view.wait_for_timeout(200)
+        if len(log()) == had:  # on a phone Enter starts a line
+            for button in view.query_selector_all("button[aria-label=Send]"):
+                if button.is_visible():
+                    button.click()
+                    break
+            view.wait_for_timeout(200)
         keep("just after a comment")
         view.wait_for_timeout(4500)
         keep("after a comment")

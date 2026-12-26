@@ -221,6 +221,7 @@ export const privateAppServer = Effect.fn("appServer.privateAppServer")(function
   executable: string,
   options?: {
     readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+    readonly extendEnv?: boolean | undefined;
     readonly arguments?: ReadonlyArray<string> | undefined;
     readonly cwd?: string | undefined;
     readonly startTimeout?: Duration.Input | undefined;
@@ -249,7 +250,7 @@ export const privateAppServer = Effect.fn("appServer.privateAppServer")(function
     ChildProcess.make(executable, args, {
       cwd: options?.cwd,
       env: options?.env,
-      extendEnv: options?.env !== undefined,
+      extendEnv: options?.extendEnv ?? options?.env !== undefined,
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",

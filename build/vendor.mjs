@@ -1293,7 +1293,7 @@ async function syntaxLoaders() {
   );
 }
 
-/** Effect UI adaptations shared between the browser vendor build and Node runtime tests. */
+/** Effect UI adaptations shared between the browser vendor build and runtime tests. */
 export const effectUiAdaptations = () => bundles["effect-ui"]().adapt;
 
 const isThirdPartySpecifier = (specifier) =>

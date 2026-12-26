@@ -238,7 +238,7 @@ jobs:
         run: pnpm run test:dev-node
       # Every other job runs Leaf where setup has put uv, Python and a browser's
       # libraries. This installs the commit in a container that has none of them
-      # (dev/leaf_dev/commands/journey/first_run.py).
+      # (dev/ts/commands/_journey/first-run.ts).
       - name: 🧪 A new user's first run on a bare machine
         if: ${{ !cancelled() }}
         timeout-minutes: 15

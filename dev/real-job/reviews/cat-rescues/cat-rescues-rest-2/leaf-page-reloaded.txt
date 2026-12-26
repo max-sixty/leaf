@@ -1,0 +1,207 @@
+London’s firefighters were called to about 290 cats a year
+
+The latest full year in your file, 2020, was the busiest: 338 call-outs, at an estimated cost of £135,827. The file ends on 31 May 2021, so it can’t say what is happening now.
+
+338
+
+cat call-outs in 2020, more than six a week. The 2009–2020 average is 293 a year.
+
+£135,827
+
+estimated cost in 2020, about £400 a call-out.
+
+Up in 2020
+
+Flat from 2009 to 2019, then a 26% jump that continued into early 2021.
+
+Call-outs were flat for 11 years, then jumped
+
+From 2009 to 2019 the yearly count moved between 258 and 313 with no steady direction. In 2020 it rose 26%, from 269 to 338. The first five months of 2021 brought 151 call-outs, against 122 in the same months of 2020 and 103 in 2019: the busiest January to May in the file.
+
+That is one high year and five months, too short to call a long-term rise. The file doesn’t say why it happened. Call-outs to all other animals rose in 2020 too, from 335 to 420.
+
+0
+100
+200
+300
+↑ cat call-outs
+2009
+2010
+2011
+2012
+2013
+2014
+2015
+2016
+2017
+2018
+2019
+2020
+338
+Cat call-outs per full calendar year. 2021 is left out because the file covers only five months of it.
+The cost has grown faster than the number of cats
+
+Between 2010 and 2020, call-outs rose 14% but the yearly cost rose 53%. Most of the difference is price: the hourly rate used to value a fire engine and its crew went from £260 to £346. The time spent on each cat barely changed, at a little over one hour.
+
+The file calls this a “notional” cost. It is the hours fire engines spent on the call-outs multiplied by a standard hourly rate, not a count of each firefighter’s time or a bill sent to owners, so avoid saying that owners pay it or that the Brigade would save it.
+
+£0
+£50k
+£100k
+↑ £ a year
+2009
+2010
+2011
+2012
+2013
+2014
+2015
+2016
+2017
+2018
+2019
+2020
+£135,827
+Notional cost of cat call-outs per year, in the prices of the time (not adjusted for inflation).
+Spring is when call-outs climb
+
+An average April brings 29 cat call-outs, up from 16 in February. They stay high through the summer and peak in July at 34, so a campaign in March or early April would land just before the busy months.
+
+0
+10
+20
+30
+↑ cat call-outs
+Jan
+Feb
+Mar
+Apr
+May
+Jun
+Jul
+Aug
+Sep
+Oct
+Nov
+Dec
+16
+29
+34
+Average cat call-outs in each month, 2009–2020.
+Newham and Haringey have the most call-outs
+
+Decided: leaflets go to Newham, Haringey and Lambeth, starting in March. The rule is the three boroughs with the most cat call-outs over the whole list. Counting only 2018 to May 2021, Lambeth ranks ninth, so describe the three as highest “from 2009 to May 2021”, not “now”.
+
+Over the whole list, January 2009 to May 2021, Newham had 178 cat call-outs and Haringey 176, followed by Lambeth, Southwark and Hackney. Newham and Haringey also lead for 2018 to 2020 alone, with Haringey ahead, 54 to 49. Kingston upon Thames had the fewest, 55.
+
+These are plain counts. The file doesn’t say how many cats or homes each borough has, so a high count doesn’t mean cats there are more likely to get stuck.
+
+Newham
+Haringey
+Lambeth
+Southwark
+Hackney
+Croydon
+Lewisham
+Tower Hamlets
+Enfield
+Greenwich
+Camden
+Wandsworth
+Islington
+Ealing
+Barnet
+Waltham Forest
+Bromley
+Redbridge
+Kensington and Chelsea
+Westminster
+Brent
+Hammersmith and Fulham
+Barking and Dagenham
+Hounslow
+Hillingdon
+Richmond upon Thames
+Bexley
+Sutton
+Havering
+Merton
+Harrow
+Kingston upon Thames
+178
+176
+167
+160
+154
+152
+148
+144
+139
+127
+126
+126
+125
+122
+119
+117
+108
+108
+105
+104
+102
+99
+98
+91
+83
+82
+81
+77
+70
+66
+56
+55
+Cat call-outs by borough, 1 January 2009 to 31 May 2021. One further call-out has no borough recorded. The City of London doesn’t appear among the cat call-outs.
+Wording the figures support
+
+In 2020, London’s firefighters were called out to cats 338 times. That’s more than six times a week.
+
+Fire engine time spent on cat call-outs in 2020 was valued at an estimated £136,000.
+
+Decided: the press release uses this wording for the cost. The £136,000 is £135,827 rounded: a standard hourly rate applied to fire engine hours, with one call-out that has no cost recorded. It isn’t money the Brigade is shown to have spent because of cats.
+
+Keep the year in the sentence. Say “called out”, not “rescued”: the file lists incidents attended, not how each one ended, and some involved more than one cat. Decided: the campaign uses these figures as they are. They end in May 2021, so don’t describe them as current or say call-outs are rising now.
+
+Year by year
+Year	Call-outs	Of which Jan–May	Notional cost	Per call-out
+2009	263	97	£76,945	£295
+2010	297	124	£88,920	£299
+2011	309	131	£89,440	£289
+2012	305	120	£86,320	£287
+2013	313	123	£97,780	£313
+2014	298	107	£100,300	£340
+2015	263	91	£86,574	£330
+2016	297	108	£113,482	£382
+2017	258	112	£98,898	£385
+2018	305	108	£112,607	£374
+2019	269	103	£99,669	£372
+2020	338	122	£135,827	£403
+2021 (to 31 May)	151	151	£58,626	£391
+
+Counted from animal_rescues.csv: 3,666 incidents where the animal is “Cat”, including 17 typed as “cat”, by calendar year. Nineteen of them have no cost recorded (one in 2020). They count as call-outs but add nothing to the cost totals, and the per-call-out averages leave them out.
+
+2 replies in 1 thread
+Claude awaits
+Comment…
+c
+1 comment
+Respond to chart · Cat call-outs per full calendar year. 2021 is left out because the file covers only five months of it.
+Respond to y axis, cat call-outs
+Respond to x axis
+Respond to chart · Notional cost of cat call-outs per year, in the prices of the time (not adjusted for inflation).
+Respond to y axis, £ a year
+Respond to x axis
+Respond to chart · Average cat call-outs in each month, 2009–2020.
+Respond to y axis, cat call-outs
+Respond to x axis
+Respond to chart · Cat call-outs by borough, 1 January 2009 to 31 May 2021. One further call-out has no borough recorded. The City of London doesn’t appear among the cat call-outs.
+Respond to y axis

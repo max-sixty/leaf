@@ -115,7 +115,7 @@ describe("server/serving/seen", () => {
       const refused = yield* withPageTransaction(pageDir, {}, (tx) =>
         tx.appendAdmitted({ kind: "seen", author: "user", revision: 9 }),
       ).pipe(Effect.flip);
-      expect(refused._tag).toBe("EventRefusedError");
+      expect(refused._tag).toBe("RefusedError");
       expect(refused.message).toMatch(/revision/i);
     }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );

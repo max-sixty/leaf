@@ -13,7 +13,7 @@ import { cmdStamp } from "../records/stamping";
 import { withPageTransaction } from "../records/transaction";
 import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { WakeNotifier } from "../serving/services";
 import { parseSourceDocument } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { latestRevision } from "../source/revisions";
@@ -62,16 +62,6 @@ const ServingLayer = Layer.mergeAll(
     wakeRetryAt: () => Effect.succeed(null),
     nameAdmittedThread: () => Effect.void,
     titleUntitledThreads: () => Effect.succeed(false),
-  }),
-  Layer.succeed(HandoverRunner, {
-    runRenderPass: () =>
-      Effect.succeed({
-        outcome: "unread",
-        dataVersion: null,
-        findings: [],
-        visuals: {},
-        findingCodes: [],
-      }),
   }),
 ).pipe(Layer.provideMerge(AgentsLayer));
 
@@ -365,7 +355,7 @@ describe("server/pages/revendoring", () => {
       );
       const preview = yield* startPageServer({
         mode: "preview",
-        snapshot: snapshot.sourceInput,
+        snapshot: snapshot.source,
       });
 
       const firstRes = yield* Effect.promise(() => fetch(preview.url));

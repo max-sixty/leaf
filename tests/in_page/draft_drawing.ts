@@ -103,7 +103,7 @@ export function caretProbe(
     // A collapsed DOM range can report the end of the row before a wrap even
     // when Home put the caret at the next row's start. CodeMirror's association
     // picks the row. Within it prefer the native caret, since CodeMirror can
-    // report the position past an external link's icon in Chromium.
+    // report the position past an external link's symbol in Chromium.
     const nativeSel = root.getSelection?.() ?? document.getSelection();
     const nativeRect = nativeSel?.rangeCount
       ? nativeSel.getRangeAt(0).getBoundingClientRect()

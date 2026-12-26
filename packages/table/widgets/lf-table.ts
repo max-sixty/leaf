@@ -59,7 +59,7 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { labelWords } from "/runtime/lib/words.js";
 
 // ---------- The table as its markup and the user's rulings leave it ----------
@@ -382,7 +382,7 @@ const Table = Html.component({
             .attr("data-lf-proposed", proposed ? "" : undefined)
             .on("click", TableMessage.Answered({ row: row.id, answer }))
             .children(
-              row.ruling === answer ? iconSvg(h, "check", "lf-table-check") : null,
+              row.ruling === answer ? symbolSvg(h, "check", "lf-table-check") : null,
               h.span.class("lf-table-word").children(answer),
             ),
         );

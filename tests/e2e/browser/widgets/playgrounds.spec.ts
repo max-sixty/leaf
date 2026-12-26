@@ -4527,6 +4527,42 @@ for (const reloads of [false, true])
     if (!reloads) await consumeBrowserErrors(phone, httpErrorConsole(400));
   });
 
+test("a setting that comes with a new version shows on the other device", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const version = (size: number) =>
+    leafPage(
+      "Look",
+      `<h1>Look</h1><lf-playground id="look" label="Which look?"><form>
+<label>Size <input type="number" name="size" value="${size}"></label>
+<label><input type="radio" name="width" value="desktop" checked> Desktop</label>
+<label><input type="radio" name="width" value="phone"> Phone</label>
+</form></lf-playground>`,
+    );
+  const served = await serve(version(12));
+  await openPage(page, served.baseUrl);
+  const other = await browser.newPage();
+  await openPage(other, served.baseUrl);
+  // The other device hears of the pick and the version at once, as its signal comes back.
+  await other.context().setOffline(true);
+  await page.getByRole("radio", { name: "Phone" }).check();
+  await served.publish(2, version(7), "start on another size");
+  await expect
+    .poll(() => tunedValues(served, "look"), { message: "the pick was never recorded" })
+    .toEqual([{ width: "phone" }]);
+  await other.context().setOffline(false);
+  await waitForRevision(other, 2);
+  await expect(other.getByLabel("Size")).toHaveValue("7");
+  await told(other);
+  await expect(other.getByRole("radio", { name: "Phone" })).toBeChecked();
+  await consumeBrowserErrors(other, {
+    chromiumOnly: true,
+    text: "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  });
+});
+
 test("undo takes back one change in an explorer", async ({ page, serve }) => {
   await openLive(serve, page, ringExplorers("one", "user:1", 128));
   const says = page.locator(".lf-live");

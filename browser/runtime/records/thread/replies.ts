@@ -134,14 +134,6 @@ export const beginReplyAt = (node: Element | null) => {
   if (context !== null) sessions().engage(context);
 };
 
-// null means this is not a reply composition. False is the useful third state: a row
-// opened by the runtime but never edited, whose empty focus is a landing rather than
-// a composition the next live revision must preserve.
-export const replyCompositionHasDraft = (get: AtomRead, node: Element | null) => {
-  const context = replyAt(node);
-  return context ? activeDraft(get, context) !== null : null;
-};
-
 // Writing belongs to the reply's engagement, including Send and native Tab browsing.
 // Persisted words alone never reopen an editor after resolution or reload.
 export const repliesTo = (editing: ReadonlySet<string>, key: string) =>

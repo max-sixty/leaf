@@ -1857,6 +1857,35 @@ for (const tag of ["lf-options", "lf-playground"] as const) {
   });
 }
 
+test("revision taking a question out waits for a user in its empty answer, but not once they have sent one", async ({
+  page,
+  serve,
+}) => {
+  const ask = (id: string) =>
+    `<lf-group id="${id}-ask" label="Which ${id}?"><h2 id="${id}-h">Which ${id}?</h2><lf-options id="${id}" multiple><lf-option id="${id}-slate">Slate</lf-option></lf-options></lf-group>`;
+  const version = (after: string, ...asks: string[]) =>
+    leafPage("Asks", `<h1>Asks</h1>${asks.join("")}<p id="after">${after}</p>`);
+  const served = await serve(version("First.", ask("wall"), ask("roof")));
+  await openPage(page, served.baseUrl);
+  const roof = page.locator("#roof leaf-text");
+  await roof.click();
+  await saveSource(served, page, version("Second.", ask("wall")));
+  await page.keyboard.type("Zinc, with a cedar crown");
+  await expect(roof).toBeFocused();
+  await expect(roof).toHaveJSProperty("value", "Zinc, with a cedar crown");
+  await expect(page.locator("#after")).toHaveText("First.");
+  await sending(page, "the answer", () => page.keyboard.press("Enter"));
+  await expect(page.locator("#after")).toHaveText("Second.");
+
+  const wall = page.locator("#wall leaf-text");
+  await wall.click();
+  await page.keyboard.type("Lime");
+  await sending(page, "the answer", () => page.keyboard.press("Enter"));
+  await expect(wall).toBeFocused();
+  await saveSource(served, page, version("Third."));
+  await expect(page.locator("#after")).toHaveText("Third.");
+});
+
 test("live revision reorders the page and question inventory together and drops removed descriptors", async ({
   page,
   serve,

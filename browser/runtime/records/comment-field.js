@@ -371,9 +371,6 @@ export const CommentFieldProps = Schema.Struct({
   drawing: Schema.optional(Schema.NullOr(ShelfDrawing)),
   // Whether the box stands in a thread, which Escape leaves it for where the user has keys.
   inThread: Schema.optional(Schema.Boolean),
-  // Whether the user's own act in the box begins their writing there, as a thread's
-  // reply's does (records/editor-sessions.js, `engage`).
-  engages: Schema.optional(Schema.Boolean),
   // Whether the box mirrors a draft a thread owns, which Resume writing reaches through
   // the thread (records/draft-editors.js).
   mirrored: Schema.optional(Schema.Boolean),
@@ -705,7 +702,6 @@ const AttachEditor = Mount.makeStream(
       // What the box holds with no draft (`CommentFieldProps.blank`).
       blank: BlankSchema,
       closed: Schema.Boolean,
-      engages: Schema.Boolean,
       mirrored: Schema.Boolean,
       releases: Schema.Boolean,
       cuts: Schema.Boolean,
@@ -732,7 +728,7 @@ const AttachEditor = Mount.makeStream(
               "input",
               () => {
                 sessions.dictationEdited(current.draft);
-                if (current.engages) sessions.engage(current.draft);
+                sessions.engage(current.draft);
                 send(FieldMessage.Typed({ text: editor.value }));
                 // A box keeps its controls in view as it grows, on the user's own
                 // keystrokes alone: a send settling after they scrolled away, or a draft
@@ -774,7 +770,7 @@ const AttachEditor = Mount.makeStream(
               "pointerdown",
               (event) => {
                 if (current.closed) event.preventDefault();
-                else if (current.engages && event.target === editor)
+                else if (event.target === editor)
                   sessions.engage(current.draft);
               },
               options,
@@ -1441,7 +1437,6 @@ const CommentFieldNoDeps = Html.component({
           scope,
           blank: props.blank ?? NO_BLANK,
           closed,
-          engages: Boolean(props.engages),
           mirrored: Boolean(props.mirrored),
           releases: Boolean(props.releases),
           cuts: Boolean(props.cuts),

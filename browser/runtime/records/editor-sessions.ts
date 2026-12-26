@@ -34,17 +34,18 @@
 
    The user writing in a box is the user's own act, so only that begins engagement: words
    typed, a press in the box, a Tab into it, or a command that takes them there (`c`,
-   Enter on a thread, Dictate; `engage`). A caret alone is not that act: the one an
-   opening places (records/thread/focus.js, `openingPart`) begins nothing, so a thread
-   settled meanwhile leaves the margin as it would for a reader. A caret landing on
-   words the box already holds does begin it, since those words are the user's draft. A
-   press away from the box ends it, and stops its dictation, except a press within the
-   thread whose reply it is, as on the thread's controls and messages, and a drag into or
-   out of the box; the draft it writes settling ends it, as a send's acceptance does,
-   though not the send itself, which a refusal may still give back; and its owner ends
-   it, as Resolve does (`end`). Thread
-   presentation reads engagement (`engagedAtom`, records/thread/replies.js,
-   `replyIsEditing`). */
+   Enter on a thread, Dictate; `engage`). In a thread's reply a caret alone is not that
+   act: the one an opening places (records/thread/focus.js, `openingPart`) begins nothing,
+   so a thread settled meanwhile leaves the margin as it would for a reader. A caret
+   landing on words the box already holds does begin it, since those words are the user's
+   draft. A press away from the box ends it, and stops its dictation, except a press
+   within the thread whose reply it is, as on the thread's controls and messages, and a
+   drag into or out of the box; the draft it writes settling ends it, as a send's
+   acceptance does, though not the send itself, which a refusal may still give back; and
+   its owner ends it, as Resolve does (`end`). Thread presentation reads engagement
+   (`engagedAtom`, records/thread/replies.js, `replyIsEditing`), as does a revision's
+   admission, so that none takes away the box they are in
+   (annotations/composing/engagement.js, `midComposition`). */
 import {
   Atom,
   AtomRegistry,
@@ -82,6 +83,7 @@ import {
   activeDraftRecord,
   draftAtom,
   draftHasContent,
+  isReply,
   saveDraft,
 } from "./drafts.js";
 import type { DraftPayload } from "./drafts.js";
@@ -467,15 +469,21 @@ export class EditorSessions extends Context.Service<
       const end = (key: string) => runTask(FiberMap.remove(engaging, key));
       const engaged = (key: string) => registry.get(engagedAtom).has(key);
 
-      // Focus arriving in a box begins the user's writing there where they are already
-      // writing, the box holds words, or a Tab brought them in from outside it.
+      // Focus arriving in a box begins the user's writing there, but in a thread's reply
+      // only where they are already writing, the box holds words, or a Tab brought them in
+      // from outside it. Put back where it was, as in a box just sent from, it begins none.
       const stopFocus = onCurrentLocation((node, cause, left) => {
         const key = sessionAt(node);
         const session = key === null ? null : live.get(key);
         if (key === null || !session) return;
         const field = session.fields.find((shown) => shown.field === node);
         const words = (field ?? presenting(session))?.field.value;
-        if (engaged(key) || words || (cause === "step" && sessionAt(left) !== key))
+        if (
+          engaged(key) ||
+          words ||
+          (cause === "step" && sessionAt(left) !== key) ||
+          (cause !== "return" && !isReply(key))
+        )
           engage(key);
       });
       // The session a press keeps: the box's it lands in, or the reply's of the thread

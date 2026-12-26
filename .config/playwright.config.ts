@@ -97,6 +97,14 @@ export default defineConfig<LeafTestOptions>({
       },
     },
     {
+      // On the phone this machine runs, which only `.github/workflows/phone-suite.yaml` starts.
+      name: "phones",
+      testMatch: /phones\/.*\.spec\.ts/,
+      retries: 1,
+      workers: 1,
+      use: { trace: "off", screenshot: "off" },
+    },
+    {
       name: "firefox-main",
       testMatch: /browser\/.*\.spec\.ts/,
       grep: /@firefox/,

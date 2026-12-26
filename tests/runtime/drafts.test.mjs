@@ -152,6 +152,11 @@ test("words one copy already holds don't come twice", async () => {
     server.get("reply:longer-there")?.attempt,
     "elsewhere-reply:longer-there",
   );
+
+  writtenElsewhere("reply:space-here", "Fit the bracket.");
+  const spaced = told("reply:space-here");
+  saveDraft("reply:space-here", "Fit the bracket. ");
+  assert.equal((await spaced).value, "Fit the bracket. ");
 });
 
 const ink = {

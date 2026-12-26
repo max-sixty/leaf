@@ -358,6 +358,80 @@ test("another tab's save keeps the writer on the draft", async ({
   );
 });
 
+test("a draft saved on another device stays open under the user's typing", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(JOURNEY_V1);
+  await openPage(page, served.url);
+  const draft = page.locator("#draft-ops");
+  const box = draft.locator("leaf-text");
+  await draft.locator('[data-lf-draft-action="edit"]').click();
+  const kept = await box.evaluate((node) => (node as HTMLTextAreaElement).value);
+  await box.press("ControlOrMeta+End");
+  await page.keyboard.type("\n\nSaved on the phone.");
+  const saved = `${kept}\n\nSaved on the phone.`;
+
+  const phone = await openPage(
+    await (await browser.newContext()).newPage(),
+    served.url,
+  );
+  const there = phone.locator("#draft-ops");
+  await expect(there.locator("leaf-text")).toHaveJSProperty("value", saved);
+  await pressDraftControl(phone, "save", "draft-ops");
+  await roundTrip(phone);
+  await expect.poll(() => storedDraft(page, "widget:edit:draft-ops")).toBeNull();
+
+  await page.keyboard.type(" count");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveJSProperty("value", `${saved} count`);
+  await page.keyboard.press("Escape");
+  await roundTrip(page);
+  await expect(box).toHaveCount(0);
+  const edits = (await served.readEvents()).filter((event) => event["verb"] === "edit");
+  expect(edits.map((event) => (event["detail"] as { value: string }).value)).toEqual([
+    saved,
+    `${saved} count`,
+  ]);
+});
+
+test("words typed right through another device's save stand once", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(JOURNEY_V1);
+  await openPage(page, served.url);
+  const box = page.locator("#draft-ops leaf-text");
+  await page.locator('#draft-ops [data-lf-draft-action="edit"]').click();
+  await box.press("ControlOrMeta+End");
+  await page.keyboard.type(" It takes");
+  const start = await box.evaluate((node) => (node as HTMLTextAreaElement).value);
+  const phone = await openPage(
+    await (await browser.newContext()).newPage(),
+    served.url,
+  );
+  await expect(phone.locator("#draft-ops leaf-text")).toHaveJSProperty("value", start);
+  const more = " a minute or so on the largest table";
+  await Promise.all([
+    page.keyboard.type(more, { delay: 25 }),
+    pressDraftControl(phone, "save", "draft-ops"),
+  ]);
+  await roundTrip(phone);
+  await expect(box).toHaveJSProperty("value", start + more);
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+  await expect
+    .poll(async () =>
+      (await served.readEvents())
+        .filter((event) => event["verb"] === "edit")
+        .map((event) => (event["detail"] as { value: string }).value)
+        .at(-1),
+    )
+    .toBe(start + more);
+});
+
 test("one shared draft edit appends one action across tabs", async ({
   context,
   serve,

@@ -4,7 +4,6 @@ import json
 
 import pytest
 
-from leaf.source.structure import SourceDocument
 from leaf_dev import corpus
 from leaf_dev.example_data import (
     CORPUS,
@@ -16,6 +15,7 @@ from leaf_dev.example_data import (
     published_sources,
     seed_log,
 )
+from leaf_dev.html_source import SourceDocument
 
 
 def test_corpus_is_generated_from_the_examples():
@@ -25,11 +25,7 @@ def test_corpus_is_generated_from_the_examples():
     # Composition keeps each source's outline, including the ones inside live
     # samples: the corpus tab and sample document provide their existing scopes.
     def contents(document):
-        return {
-            node["attrs"]["id"]
-            for node in document.lf_elements
-            if node["tag"] == "lf-toc"
-        }.union(*(contents(sample["document"]) for sample in document.samples))
+        return {node.attrs["id"] for node in document.tree.select("lf-toc")}
 
     expected = set().union(
         *(contents(SourceDocument(path.read_text())) for path in corpus.sources())
@@ -146,6 +142,19 @@ def test_corpus_scopes_each_pages_style_to_its_tab(tmp_path):
         "@scope (#corpus-sample) {\n\n"
         "  main { display: grid; grid-template-columns: 20rem 1fr; }\n\n}",
     ]
+
+
+def test_all_ids_keeps_template_ids_and_excludes_template_descendants():
+    """`<template id=...>` itself belongs to the outer document while its contents do not."""
+    doc = SourceDocument(
+        '<!doctype html><html id="root"><body id="body">'
+        '<lf-sample id="sample">'
+        '<template data-sample id="sample-content">'
+        '<p id="inside">Inner</p><template id="nested"><span id="deep"></span></template>'
+        "</template></lf-sample>"
+        "</body></html>"
+    )
+    assert doc.all_ids == ["root", "body", "sample", "sample-content"]
 
 
 def test_a_unified_diff_capture_refuses_a_line_range(tmp_path):

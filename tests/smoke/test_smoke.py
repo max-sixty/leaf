@@ -25,8 +25,8 @@ from render_harness import (
     undo,
 )
 
-from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
+from leaf_dev.render_probes import rendered
 
 
 def test_a_shipped_page_passes_the_real_browser_gate(browser, serve):

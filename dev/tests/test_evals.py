@@ -399,7 +399,6 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     # grader through the arm's Leaf.
     import os
 
-    from leaf.agents import forks, turn_end_check
     from leaf_dev import ROOT, fork_eval
 
     work = tmp_path / "work"
@@ -455,7 +454,7 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
         assert response["cost"] == 0.028
     else:
         assert "cost" not in response
-    opening = {"turn-end": turn_end_check.OPENING, "line": forks.LINE_OPENING}
+    opening = {"turn-end": "<leaf-fork-check>", "line": "<leaf-line-fork>"}
     assert opening[fork_eval.CASES[case]["fork"]] in asked.read_text()
     records = [
         json.loads(line)
@@ -3265,7 +3264,6 @@ def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
     """`comment_answer` returns edited reply text and handles `no_reply` and emoji."""
     from interact_support import append_command, stamp_version
 
-    from leaf.agents import thread as thread_model
     from leaf_dev import ROOT, arrangement_eval, eval_pages
 
     stamp_version(page_dir)
@@ -3276,11 +3274,29 @@ def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
     asked = append_command(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Scope?"}
     )
-    reply = thread_model.post_reply(
-        page_dir, {"parent": asked["id"], "responds": asked["id"]}, "blank  text"
+    reply = append_command(
+        page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Agent",
+            "parent": asked["id"],
+            "responds": asked["id"],
+            "title": "Scope?",
+            "text": "blank  text",
+        },
     )
-    assert reply is not None
-    thread_model.cmd_edit(page_dir, reply["id"], "`finance-ops pages`")
+    append_command(
+        page_dir,
+        {
+            "kind": "edit",
+            "author": "agent",
+            "agent": "Agent",
+            "session": "test-session",
+            "message": reply["id"],
+            "text": "`finance-ops pages`",
+        },
+    )
     run.record("comment", {"event": asked["id"]})
     assert arrangement_eval.comment_answer(run, "ignored", page_dir) == (
         "Scope?\n`finance-ops pages`"
@@ -3289,8 +3305,16 @@ def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
     quiet = append_command(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks"}
     )
-    thread_model.post_reply(
-        page_dir, {"parent": quiet["id"], "responds": quiet["id"]}, None, no_reply=True
+    append_command(
+        page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Agent",
+            "parent": quiet["id"],
+            "responds": quiet["id"],
+            "no_reply": True,
+        },
     )
     run.record("comment", {"event": quiet["id"]})
     assert arrangement_eval.comment_answer(run, "ignored", page_dir) == ""
@@ -3299,8 +3323,17 @@ def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Looks good"},
     )
-    thread_model.post_reply(
-        page_dir, {"parent": reacted["id"], "responds": reacted["id"]}, None, emoji="👍"
+    append_command(
+        page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Agent",
+            "parent": reacted["id"],
+            "responds": reacted["id"],
+            "title": "Looks good",
+            "emoji": "👍",
+        },
     )
     run.record("comment", {"event": reacted["id"]})
     assert arrangement_eval.comment_answer(run, "ignored", page_dir) == "Looks good\n👍"
@@ -3319,7 +3352,6 @@ def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
     """A Leaf reply edited after phase 3 reaches the brief; HTML keeps phase 3's chat."""
     from interact_support import append_command, stamp_version
 
-    from leaf.agents import thread as thread_model
     from leaf_dev import ROOT, arrangement_eval
 
     stamp_version(page_dir)
@@ -3355,12 +3387,30 @@ def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
             {"kind": "comment", "author": "user", "revision": 1, "text": "Scope?"},
         )
         run.record("comment", {"event": asked["id"]})
-        reply = thread_model.post_reply(
-            source, {"parent": asked["id"], "responds": asked["id"]}, "unedited"
+        reply = append_command(
+            source,
+            {
+                "kind": "reply",
+                "author": "agent",
+                "agent": "Agent",
+                "parent": asked["id"],
+                "responds": asked["id"],
+                "title": "Scope?",
+                "text": "unedited",
+            },
         )
-        assert reply is not None
         shutil.copytree(source, run.directory / "page-phase3")
-        thread_model.cmd_edit(source, reply["id"], "edited in phase 4")
+        append_command(
+            source,
+            {
+                "kind": "edit",
+                "author": "agent",
+                "agent": "Agent",
+                "session": "test-session",
+                "message": reply["id"],
+                "text": "edited in phase 4",
+            },
+        )
         shutil.copytree(source, run.directory / "page-phase4")
 
     monkeypatch.setattr(arrangement_eval, "author", fake_author)
@@ -3392,7 +3442,6 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
 
     from interact_support import append_command, stamp_version
 
-    from leaf.agents import thread as thread_model
     from leaf_dev import ROOT, delivery_eval
 
     stamp_version(page_dir)
@@ -3425,9 +3474,9 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
             pass
 
     answers = [
-        ("unedited", {}, "edited delivery answer"),
-        (None, {"no_reply": True}, None),
-        (None, {"emoji": "👍"}, None),
+        ({"text": "unedited"}, "edited delivery answer"),
+        ({"no_reply": True}, None),
+        ({"emoji": "👍"}, None),
     ]
     count = 0
 
@@ -3442,14 +3491,31 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
                 "text": payload["text"],
             },
         )
-        text, kwargs, edited = answers[count]
+        fields, edited = answers[count]
         count += 1
-        reply = thread_model.post_reply(
-            page, {"parent": comment["id"], "responds": comment["id"]}, text, **kwargs
+        reply = append_command(
+            page,
+            {
+                "kind": "reply",
+                "author": "agent",
+                "agent": "Agent",
+                "parent": comment["id"],
+                "responds": comment["id"],
+                **fields,
+            },
         )
         if edited is not None:
-            assert reply is not None
-            thread_model.cmd_edit(page, reply["id"], edited)
+            append_command(
+                page,
+                {
+                    "kind": "edit",
+                    "author": "agent",
+                    "agent": "Agent",
+                    "session": "test-session",
+                    "message": reply["id"],
+                    "text": edited,
+                },
+            )
         return comment
 
     monkeypatch.setattr(delivery_eval, "scratch", fake_scratch)

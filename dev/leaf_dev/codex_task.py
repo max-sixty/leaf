@@ -4,20 +4,166 @@ App Server owns thread and turn identity. This client hears notifications from
 all turns on the thread, including turns started by Leaf's adapter.
 """
 
+import atexit
 import itertools
 import json
+import os
+import subprocess
 import sys
+import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import click
 
-from leaf.agents.app_server import (
-    app_server_connect,
-    app_server_handshake,
-    app_server_request,
-)
+START_TIMEOUT = 20
+
+
+class AppServerRequestRejected(RuntimeError):
+    """The App Server definitively rejected a request before executing it."""
+
+
+def _socket_path(endpoint: str) -> Path | None:
+    parsed = urlsplit(endpoint)
+    return Path(parsed.path) if parsed.scheme == "unix" else None
+
+
+def app_server_connect(endpoint: str):
+    """Open one connection to a local App Server, by socket or by loopback."""
+    from websockets.sync.client import connect, unix_connect
+
+    socket_path = _socket_path(endpoint)
+    connection = (
+        unix_connect(
+            str(socket_path),
+            uri="ws://localhost/rpc",
+            open_timeout=START_TIMEOUT,
+            close_timeout=1,
+            compression=None,
+            max_size=None,
+            max_queue=None,
+        )
+        if socket_path is not None
+        else connect(
+            endpoint,
+            open_timeout=START_TIMEOUT,
+            close_timeout=1,
+            compression=None,
+            max_size=None,
+            max_queue=None,
+        )
+    )
+    return connection.__enter__()
+
+
+def stop_app_server(process: subprocess.Popen) -> None:
+    """Stop an App Server this process spawned, killing one that will not exit."""
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
+
+
+def _wait_for_app_server(path: Path, process: subprocess.Popen, log) -> None:
+    deadline = time.monotonic() + START_TIMEOUT
+    while time.monotonic() < deadline:
+        if path.exists():
+            return
+        if process.poll() is not None:
+            log.seek(0)
+            detail = log.read().decode(errors="replace").strip()
+            raise RuntimeError(detail or "Codex App Server exited before it was ready")
+        time.sleep(0.05)
+    raise RuntimeError("Codex App Server did not become ready")
+
+
+_private_app_servers: set[subprocess.Popen] = set()
+
+
+@atexit.register
+def stop_private_app_servers() -> None:
+    """Stop every App Server `private_app_server` started in this process."""
+    for server in list(_private_app_servers):
+        stop_app_server(server)
+
+
+@contextmanager
+def private_app_server(
+    executable: str,
+    *,
+    env: dict[str, str] | None = None,
+    cwd: str | None = None,
+) -> Generator[tuple[str, subprocess.Popen]]:
+    """Run one App Server on a Unix socket only this user can reach."""
+    with tempfile.TemporaryDirectory(prefix="leaf-codex-", dir="/tmp") as directory:
+        path = Path(directory) / "app-server.sock"
+        endpoint = f"unix://{path}"
+        with tempfile.TemporaryFile() as log:
+            server = subprocess.Popen(
+                [executable, "app-server", "--listen", endpoint],
+                env=os.environ if env is None else env,
+                cwd=cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+            _private_app_servers.add(server)
+            try:
+                _wait_for_app_server(path, server, log)
+                yield endpoint, server
+            finally:
+                stop_app_server(server)
+                _private_app_servers.discard(server)
+
+
+def app_server_request(
+    socket,
+    method: str,
+    request_id: int,
+    params: dict,
+    on_notification=None,
+) -> dict:
+    """Make one request on an App Server connection and return its result."""
+    socket.send(json.dumps({"method": method, "id": request_id, "params": params}))
+    while True:
+        message = json.loads(socket.recv())
+        if message.get("id") == request_id and "method" not in message:
+            if error := message.get("error"):
+                raise AppServerRequestRejected(
+                    error.get("message") or json.dumps(error)
+                )
+            return message.get("result") or {}
+        if on_notification is not None:
+            on_notification(message)
+
+
+def app_server_handshake(
+    socket,
+    request_id: int,
+    name: str,
+    title: str,
+    on_notification=None,
+) -> None:
+    """Complete the exchange every Leaf App Server connection opens with."""
+    app_server_request(
+        socket,
+        "initialize",
+        request_id,
+        {
+            "clientInfo": {"name": name, "title": title, "version": "0"},
+            "capabilities": {"requestAttestation": False},
+        },
+        on_notification,
+    )
+    socket.send(json.dumps({"method": "initialized", "params": {}}))
 
 
 class Task:

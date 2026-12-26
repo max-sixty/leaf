@@ -1,9 +1,13 @@
 """Expected watch faults keep their node identity across presentation state changes."""
 
+from types import SimpleNamespace
+
 import pytest
 from render_harness import is_problem
 
-from leaf.base.findings import Finding
+
+def _finding(code: str, *, values: dict) -> SimpleNamespace:
+    return SimpleNamespace(code=code, values=values, at=None)
 
 
 @pytest.mark.parametrize(
@@ -22,7 +26,7 @@ from leaf.base.findings import Finding
     ],
 )
 def test_expected_fault_keeps_its_node_and_requested_classes(place, expected):
-    problem = Finding("typing-moved", values={"node": place, "by": [0, 40]})
+    problem = _finding("typing-moved", values={"node": place, "by": [0, 40]})
     assert (
         is_problem(
             problem,
@@ -39,7 +43,7 @@ def test_expected_fault_keeps_its_node_and_requested_classes(place, expected):
 
 def test_expected_fault_keeps_its_shadow_host_and_field():
     path = ["div.cm-line.lf-face-p", "#shadow-root", "leaf-text#field.scroll"]
-    problem = Finding(
+    problem = _finding(
         "typing-moved",
         values={"node": path, "field": ["leaf-text#field.scroll.lf-projected-mark"]},
     )

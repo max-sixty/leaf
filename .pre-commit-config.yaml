@@ -73,13 +73,6 @@ repos:
         language: system
         entry: dev/leaf-dev lint
         files: '\.(js|mjs|ts|css|html)$'
-      - id: record-types
-        stages: [manual]
-        name: generated Python record types
-        language: system
-        entry: uv run leaf-dev generate record-types --check
-        pass_filenames: false
-        files: '^(src/leaf/|dev/leaf_dev/commands/generate/record_types\.py$|pyproject\.toml$|uv\.lock$)'
       # The Effect UI transition retires the imperative bridges and anti-idioms defined
       # in dev/ts/commands/effect-census.ts, so no change may raise their total.
       - id: effect-census

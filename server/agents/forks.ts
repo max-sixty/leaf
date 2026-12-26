@@ -169,7 +169,7 @@ const awaitsLine = (
   });
 
 /** Render a delivery batch as a fenced JSON block for fork prompts. */
-const threadJson = (data: DeliveryBatch): string =>
+export const threadJson = (data: DeliveryBatch): string =>
   jsonBlock({
     page: data.page,
     threads: data.threads,

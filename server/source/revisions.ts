@@ -470,6 +470,168 @@ const scriptModules = (
   return named;
 };
 
+const walkCandidateGraph = Effect.fn("revisions.walkCandidateGraph")(function* (
+  pageDir: string,
+  document: SourceDocument,
+  { packages: selected, registry }: Pick<ComposedPage, "packages" | "registry">,
+): Effect.fn.Return<
+  {
+    readonly resources: Map<string, CapturedResource>;
+    readonly visited: Set<string>;
+    readonly refused: Array<StructuredFinding>;
+  },
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const [layerPaths, publicModules] = yield* Effect.all(
+    [layerServedPaths(selected), readPublicModules()],
+    { concurrency: "unbounded" },
+  );
+  const resources = new Map<string, CapturedResource>();
+  const visited = new Set<string>();
+  const refused: Array<StructuredFinding> = [];
+
+  const captureGraph = Effect.fnUntraced(function* (startPath: string) {
+    const pending: Array<string> = [startPath];
+    while (pending.length > 0) {
+      const current = pending.pop()!;
+      if (
+        visited.has(current) ||
+        publicModules.has(current) ||
+        current.startsWith("/widgets/")
+      ) {
+        continue;
+      }
+      visited.add(current);
+      const captured = yield* captureLocalResource(pageDir, current);
+      if (Result.isFailure(captured)) {
+        refused.push(...captured.failure);
+        continue;
+      }
+      resources.set(current, captured.success);
+      const edges = resourceDependencies(
+        current,
+        captured.success.data,
+        captured.success.mime,
+        publicModules,
+        refused,
+      );
+      for (let i = edges.length - 1; i >= 0; i--) {
+        pending.push(edges[i]!);
+      }
+    }
+  });
+
+  const modules = registry.$modules;
+  if (Predicate.isObject(modules)) {
+    for (const modPath of Object.values(modules)) {
+      if (typeof modPath === "string" && modPath.startsWith("page/")) {
+        yield* captureGraph(`/${modPath}`);
+      }
+    }
+  }
+
+  const entries: Array<string> = [];
+  const documents: Array<SourceDocument> = [document];
+  for (let i = 0; i < documents.length; i++) {
+    const authored = documents[i]!;
+    for (const sample of authored.samples) {
+      documents.push(sample.document);
+    }
+    entries.push(...scriptModules(authored, publicModules, refused));
+    for (const link of linksWithRel(authored.links, "stylesheet")) {
+      const resolved = resolveDependency(
+        link.attrs.href ?? "",
+        "/index.html",
+        publicModules,
+      );
+      if (Result.isFailure(resolved)) {
+        refused.push(resolved.failure);
+      } else if (
+        resolved.success !== null &&
+        posixExtname(resolved.success) !== ".css"
+      ) {
+        refused.push(captureFinding("stylesheet-type", { file: resolved.success }));
+      }
+    }
+    for (const specifier of authored.resourceRefs) {
+      const ref = dependencyReference(specifier, "/index.html");
+      if (Result.isFailure(ref)) {
+        refused.push(ref.failure);
+        continue;
+      }
+      const target = ref.success;
+      if (target === null || resources.has(target)) continue;
+      if (
+        !target.startsWith("/page/") &&
+        !target.startsWith(`/${MEDIA_DIR}/`) &&
+        layerPaths.has(target)
+      ) {
+        continue;
+      }
+      const resolved = resolveDependency(specifier, "/index.html", publicModules);
+      if (Result.isFailure(resolved)) {
+        refused.push(resolved.failure);
+      } else if (resolved.success !== null) {
+        entries.push(resolved.success);
+      }
+    }
+  }
+
+  for (const sheet of document.deliveredSheets()) {
+    const analysis = analyzeCss(sheet.css, sheet.sheet, sheet.declarations);
+    for (const err of analysis.syntaxErrors) {
+      refused.push(cssSyntaxRefusal(err));
+    }
+    for (const specifier of analysis.references) {
+      const resolved = resolveDependency(specifier, "/index.html", publicModules);
+      if (Result.isFailure(resolved)) {
+        refused.push(resolved.failure);
+      } else if (resolved.success !== null) {
+        entries.push(resolved.success);
+      }
+    }
+  }
+
+  for (const entry of entries) {
+    yield* captureGraph(entry);
+  }
+  for (const pageFile of yield* listPageFiles(pageDir)) {
+    yield* captureGraph(pageFile);
+  }
+
+  return { resources, visited, refused };
+});
+
+/**
+ * Discover every `/media/<name>` filename reached by `captureCandidateArtifact`'s
+ * resource walk across `documents` (including samples, delivered CSS, `page/` files,
+ * and `page/` `$modules`), so fixture preparation imports the exact set capture needs.
+ */
+export const discoverCandidateMedia = Effect.fn("revisions.discoverCandidateMedia")(
+  function* (
+    pageDir: string,
+    documents: ReadonlyArray<SourceDocument>,
+    composed: Pick<ComposedPage, "packages" | "registry">,
+  ): Effect.fn.Return<
+    ReadonlyArray<string>,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const mediaPrefix = `/${MEDIA_DIR}/`;
+    const found = new Set<string>();
+    for (const document of documents) {
+      const { visited } = yield* walkCandidateGraph(pageDir, document, composed);
+      for (const resourcePath of visited) {
+        if (resourcePath.startsWith(mediaPrefix)) {
+          found.add(resourcePath.slice(mediaPrefix.length));
+        }
+      }
+    }
+    return [...found].sort();
+  },
+);
+
 /**
  * Capture a candidate page's complete local resource graph without executing
  * authored code.
@@ -478,128 +640,18 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
   function* (
     pageDir: string,
     document: SourceDocument,
-    { packages: selected, registry }: Pick<ComposedPage, "packages" | "registry">,
+    composed: Pick<ComposedPage, "packages" | "registry">,
   ): Effect.fn.Return<
     RevisionArtifact,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    const [layerPaths, publicModules] = yield* Effect.all(
-      [layerServedPaths(selected), readPublicModules()],
-      { concurrency: "unbounded" },
+    const { resources, refused } = yield* walkCandidateGraph(
+      pageDir,
+      document,
+      composed,
     );
-    const resources = new Map<string, CapturedResource>();
-    const visited = new Set<string>();
-    const refused: Array<StructuredFinding> = [];
-
-    const captureGraph = Effect.fnUntraced(function* (startPath: string) {
-      const pending: Array<string> = [startPath];
-      while (pending.length > 0) {
-        const current = pending.pop()!;
-        if (
-          visited.has(current) ||
-          publicModules.has(current) ||
-          current.startsWith("/widgets/")
-        ) {
-          continue;
-        }
-        visited.add(current);
-        const captured = yield* captureLocalResource(pageDir, current);
-        if (Result.isFailure(captured)) {
-          refused.push(...captured.failure);
-          continue;
-        }
-        resources.set(current, captured.success);
-        const edges = resourceDependencies(
-          current,
-          captured.success.data,
-          captured.success.mime,
-          publicModules,
-          refused,
-        );
-        for (let i = edges.length - 1; i >= 0; i--) {
-          pending.push(edges[i]!);
-        }
-      }
-    });
-
-    const modules = registry.$modules;
-    if (Predicate.isObject(modules)) {
-      for (const modPath of Object.values(modules)) {
-        if (typeof modPath === "string" && modPath.startsWith("page/")) {
-          yield* captureGraph(`/${modPath}`);
-        }
-      }
-    }
-
-    const entries: Array<string> = [];
-    const documents: Array<SourceDocument> = [document];
-    for (let i = 0; i < documents.length; i++) {
-      const authored = documents[i]!;
-      for (const sample of authored.samples) {
-        documents.push(sample.document);
-      }
-      entries.push(...scriptModules(authored, publicModules, refused));
-      for (const link of linksWithRel(authored.links, "stylesheet")) {
-        const resolved = resolveDependency(
-          link.attrs.href ?? "",
-          "/index.html",
-          publicModules,
-        );
-        if (Result.isFailure(resolved)) {
-          refused.push(resolved.failure);
-        } else if (
-          resolved.success !== null &&
-          posixExtname(resolved.success) !== ".css"
-        ) {
-          refused.push(captureFinding("stylesheet-type", { file: resolved.success }));
-        }
-      }
-      for (const specifier of authored.resourceRefs) {
-        const ref = dependencyReference(specifier, "/index.html");
-        if (Result.isFailure(ref)) {
-          refused.push(ref.failure);
-          continue;
-        }
-        const target = ref.success;
-        if (target === null || resources.has(target)) continue;
-        if (
-          !target.startsWith("/page/") &&
-          !target.startsWith(`/${MEDIA_DIR}/`) &&
-          layerPaths.has(target)
-        ) {
-          continue;
-        }
-        const resolved = resolveDependency(specifier, "/index.html", publicModules);
-        if (Result.isFailure(resolved)) {
-          refused.push(resolved.failure);
-        } else if (resolved.success !== null) {
-          entries.push(resolved.success);
-        }
-      }
-    }
-
-    for (const sheet of document.deliveredSheets()) {
-      const analysis = analyzeCss(sheet.css, sheet.sheet, sheet.declarations);
-      for (const err of analysis.syntaxErrors) {
-        refused.push(cssSyntaxRefusal(err));
-      }
-      for (const specifier of analysis.references) {
-        const resolved = resolveDependency(specifier, "/index.html", publicModules);
-        if (Result.isFailure(resolved)) {
-          refused.push(resolved.failure);
-        } else if (resolved.success !== null) {
-          entries.push(resolved.success);
-        }
-      }
-    }
-
-    for (const entry of entries) {
-      yield* captureGraph(entry);
-    }
-    for (const pageFile of yield* listPageFiles(pageDir)) {
-      yield* captureGraph(pageFile);
-    }
+    const { registry } = composed;
 
     if (refused.length > 0) {
       const unique = dedupFindings(refused);

@@ -13,7 +13,7 @@ from interact_support import STATED_TIMEOUT, wait_for
 from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import expect
 
-from leaf.pages.render_check.scheme import collect_page_exceptions
+from leaf_dev.render_probes import collect_page_exceptions
 
 from ..journeys.test_browser_recording import (
     trace_launch_guard_fixture,  # noqa: F401 (fixtures)

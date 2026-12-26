@@ -8,9 +8,9 @@ from PIL import Image
 from playwright.sync_api import expect
 from render_harness import any_suggestion_control, leaf_page, open_page, rgb_pixel
 
-from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 from leaf_dev.in_page import focus_rings
+from leaf_dev.render_probes import rendered
 from leaf_dev.rings import current_location_ring, ring_rule, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed

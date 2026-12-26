@@ -29,8 +29,8 @@ from io import BytesIO
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
 
-from leaf.source.render_probes import one_frame, rendered, wait_for_probe
 from leaf_dev.browser import PANEL
+from leaf_dev.render_probes import one_frame, rendered, wait_for_probe
 
 ROUTES = (
     ("keyboard", "."),

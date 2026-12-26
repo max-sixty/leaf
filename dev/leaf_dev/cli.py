@@ -47,12 +47,12 @@ class DeveloperCommands(click.Group):
 
     def invoke(self, ctx: click.Context):
         """Present a refusal from Leaf's own code as a Click error, as `leaf` does."""
-        from leaf.base.refusals import Refused
-
         try:
             return super().invoke(ctx)
-        except Refused as error:
-            raise click.ClickException(str(error)) from error
+        except Exception as error:
+            if type(error).__name__ == "Refused":
+                raise click.ClickException(str(error)) from error
+            raise
 
     def entries(self) -> dict[str, bool]:
         """Each command's name, and whether it is a group."""

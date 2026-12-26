@@ -16,7 +16,7 @@ from leaf.source.structure import SourceDocument
 from leaf.source.vocabulary import load_registry
 from leaf_dev import arms, docs, leaf_assets, page_fixtures, serving
 from leaf_dev.example_data import named_source
-from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
+from leaf_dev.page_fixtures import leaf_subprocess, prepare_page, read_fixture
 
 
 def test_automated_page_producers_record_the_run_before_input(tmp_path, serve, request):
@@ -105,7 +105,7 @@ def test_a_page_directory_source_builds_with_the_package_copy_it_holds(
     source.write_text(leaf_page("Shortlist", "<h1>Shortlist</h1>"))
 
     built = tmp_path / "built"
-    prepare_page(built, read_fixture(source), leaf_in_process)
+    prepare_page(built, read_fixture(source), leaf_subprocess)
 
     assert layer_packages(built) == ["./package-copies/shortlist"]
     assert load_registry(built)["lf-shortlist"] == load_registry(page)["lf-shortlist"]

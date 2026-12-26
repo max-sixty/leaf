@@ -20,11 +20,6 @@ import traceback
 from dataclasses import dataclass
 from pathlib import Path
 
-from leaf.agents.delivery import opened_input_ids
-from leaf.agents.thread import successful_replies
-from leaf.records.transaction import requires_agent_attention
-from leaf.serving.reader import read_reader
-from leaf.source.render_probes import SERVED_TIMEOUT_MS
 from leaf_dev import ROOT, plain_html
 from leaf_dev.arms import environment
 from leaf_dev.browser import headless_shell, load, shell_executable, tab
@@ -41,8 +36,13 @@ from leaf_dev.page_io import (
     CLAUDE_CODE,
     CODEX,
     RENDER_VIEWPORT_VAR,
+    opened_input_ids,
     read_events,
+    read_reader,
+    requires_agent_attention,
+    successful_replies,
 )
+from leaf_dev.render_probes import SERVED_TIMEOUT_MS
 from leaf_dev.sandbox import child_home, sandboxed_browser, scratch
 from leaf_dev.serving import pages
 from leaf_dev.sessions import TURN_LIMIT, LiveChild, LiveSession
@@ -187,7 +187,7 @@ def open_as_user(run: Run, url: str) -> None:
     with headless_shell() as browser, tab(browser, run.journey_window) as view:
         load(view, url)
         deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-        while read_reader(run.authored_page) is None:
+        while read_reader(run.authored_page, arm=run.payload) is None:
             if time.monotonic() > deadline:
                 raise RuntimeError(f"the page recorded no view of {url}")
             view.wait_for_timeout(250)

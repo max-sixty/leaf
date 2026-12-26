@@ -266,6 +266,8 @@ export class Person {
     const { touch: felt } = await this.next(({ touch }) => touch.n > before.touch.n);
     if (Math.hypot(felt.x - aim.x, felt.y - aim.y) > 4)
       await sure(Promise.reject(new Error(`the finger missed ${part}`)));
+    if (!felt.on.includes(part))
+      throw new Error(`Something covers ${part}, or it's out of sight`);
   }
 }
 

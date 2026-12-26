@@ -8,6 +8,14 @@ import type { AddressInfo } from "node:net";
 
 export type Box = readonly [left: number, top: number, right: number, bottom: number];
 
+/** The last of `n` touches, and which parts lay under it. */
+interface Touch {
+  readonly n: number;
+  readonly x: number;
+  readonly y: number;
+  readonly on: readonly string[];
+}
+
 export interface Reading {
   readonly page: string;
   /** When it was read, and since when it had stood so, by the phone's clock. */
@@ -19,7 +27,7 @@ export interface Reading {
   readonly scrolled: number;
   readonly zoom: number;
   readonly window: Box;
-  readonly touch: { readonly n: number; readonly x: number; readonly y: number };
+  readonly touch: Touch;
   readonly picked: string;
   readonly faults: readonly string[];
 }
@@ -32,7 +40,7 @@ interface Told {
 
 function watch({ to, page, parts }: Told): void {
   const faults: string[] = [];
-  let touch = { n: 0, x: 0, y: 0 };
+  let touch: Touch = { n: 0, x: 0, y: 0, on: [] };
   let last = "";
   let since = 0;
   let told = 0;
@@ -44,7 +52,11 @@ function watch({ to, page, parts }: Told): void {
   addEventListener(
     "pointerdown",
     (event) => {
-      touch = { n: touch.n + 1, x: event.clientX, y: event.clientY };
+      const under = event.composedPath().filter((node) => node instanceof Element);
+      const on = Object.keys(parts).filter((name) =>
+        under.some((node) => node.matches(parts[name]!)),
+      );
+      touch = { n: touch.n + 1, x: event.clientX, y: event.clientY, on };
       // A press can leave the page before the next reading.
       tell({ keepalive: true });
     },

@@ -216,10 +216,10 @@ Use `expect(...)` for a state that becomes stable. Read a transient one once, af
 step that causes it has finished, since an auto-retrying assertion passes on the first
 matching frame whatever the gesture does next. The choice is which step must have
 finished, and each helper's docstring says what it waits for: the gesture's own answer
-(`sending` around the gesture with `round_trip`; `undo` for ⌘Z); a change written behind a live page (`told`); the
-page's next read or tick (`nudge`, `ticked`); the repaints input queued (`rendered`,
-also between repeated presses); or a motion's end (`panel_settled`, `resized`,
-`scroll_settled` once the scroll has started).
+(`sending` around the gesture with `round_trip`; `undo` for ⌘Z); a change written behind
+a live page (`told`); the page's next read or tick (`nudge`, `ticked`); the repaints
+input queued (`rendered`, also between repeated presses); or a motion's end
+(`panel_settled`, `resized`, `scroll_settled` once the scroll has started).
 
 ## Races
 

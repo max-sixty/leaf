@@ -109,11 +109,38 @@ chat open item or a `needs input:` line mentions it
 
 ## Author the page
 
-For work that runs past the current turn (background work, external waits, or multi-step
-work that continues after the user answers), open a task, whether the user asked for the
-work in chat or you began it. The page shows the task with its line. Write a new line
-whenever your phase changes, such as from reading to testing, and end the task when its
-work ends:
+Keep the page's directory where it lasts, since it holds the user's comments and
+decisions: usually `~/.local/state/leaf/pages/<slug>/`, or `.leaf/<slug>/` in the project,
+which Leaf hides from Git, where a sandbox such as Codex's can't write there. The system
+clears `/tmp`, and Git deletes hidden files without a warning when it removes a worktree
+or runs `clean -x`, so first export or copy anything that must outlive the directory.
+
+Packages add widgets and themes. This lists each one this machine can select, bundled or
+installed by the user:
+
+```bash
+leaf package list | jq -r '.packages[] | "\(.name): \(.description)"'
+```
+
+Select the ones that serve the page, as in `leaf page init --package diagram <page>`, and
+name every one it keeps when you run that again. Select the `reading` theme, ahead of any
+other package, for prose-led narratives, essays, and editorial reports. Give any other
+page its own type, colours and spacing (`references/page-authoring.md`, "Style the page"),
+and select another theme only where the user installed one or asks for it. A command that
+prints `user_instructions` gives you the user's own instructions under
+[SOUL.md](SOUL.md): follow them, load any skill they name (tell the user if it isn't
+installed here), and run `page init` again if they change the packages. They live in
+`instructions` in `~/.config/leaf/config.toml`, where you offer to add a preference that
+the user states for every page.
+
+Then read the references whose condition holds (**Author a revision** below) and write
+`<page>/index.html`. Each valid save of it, or of a file under `page/`, becomes a live
+immutable revision. An invalid save leaves the last valid one live and reports the error in
+page state and the browser. Only Leaf writes revisions and version mappings.
+
+For work that runs past the current turn, whether the user asked for it in chat or you
+began it, open a task. The page shows it with its line, so write a new line whenever your
+phase changes, and end the task when its work ends:
 
 ```bash
 leaf task create <page> page --title "Add a glossary" --status running --text "drafting the glossary entries"
@@ -131,86 +158,41 @@ or you've confirmed a finding, put it on the page before you start on the next; 
 that you stopped early confirms no pass. Give your verdict, and ask for any decision it
 leaves to the user, once the last result is in.
 
-Keep the page's directory where it lasts, since it holds the user's comments and
-decisions: the system deletes old files under `/tmp` and `$TMPDIR`. Pages usually live at
-`~/.local/state/leaf/pages/<slug>/`. In a sandbox that can't write there, such as
-Codex's, use `.leaf/<slug>/` in the project, which Leaf hides from Git. Git deletes
-hidden files without a warning when it removes a worktree or runs `clean -x`, so first
-export or copy anything that must outlive the page's directory.
-
-Packages add widgets and themes. This lists each one this machine can select, bundled or
-installed by the user:
-
-```bash
-leaf package list | jq -r '.packages[] | "\(.name): \(.description)"'
-```
-
-Select the ones that serve the page, as in `leaf page init --package diagram <page>`.
-Select the `reading` theme, ahead of any other package, for prose-led narratives, essays,
-and editorial reports.
-Give any other page its own type, colours and spacing (`references/page-authoring.md`,
-"Style the page"), and select another theme only where the user installed one or asks for
-it. Running `page init` again with `--package` replaces the page's packages, so name
-every one it keeps. When the user sets `instructions` in Leaf's config,
-`leaf page init`, `leaf page claim`, and `leaf server start` return it as
-`user_instructions`. Follow it as the user's own instructions under [SOUL.md](SOUL.md),
-load any skill it names before continuing (tell the user if that skill is not installed
-here), and re-run `page init` if it changes the packages you picked.
-
-Read the applicable references under **Author a revision** below. For substantial new
-material, including a new section or a full rewrite of a document shown on the page,
-start an author subagent, without this session's history where a brief can give it what
-it needs, so that it works from the material rather than from earlier drafts. Hand it
-the reader's question, the material behind each claim, the page's vocabulary,
-`references/page-authoring.md`, any `user_instructions` (and any skill they name), and a
-fresh output directory (`mktemp -d`). Say what the
-page is for and what it has to hold, and leave its design to the author. Keep the live
-page with you and integrate the returned files.
-
-Follow `references/authoring-revisions.md` when changing an existing page, then
-write `<page>/index.html`. Each valid save of it, or of a file under `page/`, becomes a
-live immutable revision. An invalid save leaves the last valid one live and reports the
-error in page state and the browser.
-You write `index.html` and `page/`; only Leaf writes revisions and version mappings.
-Widget actions and resolutions can be undone; sent words stay in the log.
+For substantial new material after a long session, including a full rewrite of a document
+shown on the page, start an author subagent without this session's history, so that it
+works from the material rather than from earlier drafts. Hand it the reader's question,
+what the page is for and has to hold, the material behind each claim, the page's
+vocabulary, `references/page-authoring.md`, any `user_instructions` and a fresh output
+directory (`mktemp -d`), and leave the design to it. Keep the live page with you and
+integrate the returned files.
 
 ## Check and review
 
 Before the first handoff, run `leaf page check <page>`, fix every failure, and open the
 picture it saves (`browser.screens`): the page as it opens in the user's window. Fix what
-they would notice there, such as an empty chart or a decision pushed out of view. After a
-fix to wording or spacing, serve the page rather than check it again: `leaf server start`
-checks the saved source and prints an error in it as `source_error`. A revision answering
-a user's message gets no check, which would delay the answer they are waiting for: go
-straight to the reply, which checks the saved source, or for a message in chat read
-`source.error` in `leaf page state <page>`.
+they would notice there, such as an empty chart or a decision pushed out of view. Nothing
+later needs that check, since it would delay the user: `leaf server start` and a reply
+check the saved source, and `leaf page state <page>` prints an error in it as
+`source.error`.
 
 Leaf records what your own browser presses on the page as the user's, and pressing it
 back doesn't take it out. So try its controls on a copy of the page's directory, made
 before you serve the page: `leaf server start <copy> --lifetime persistent`, then
 `leaf server stop <copy>`.
 
-`leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
-review", find problems markup checks can't, such as unreadable tables and broken phone
-layouts, but take minutes. They are worth those minutes in proportion to how long the user
-will rely on the page as it stands, within this conversation as much as after it, how much
-it holds and how much of its layout is your own, weighed against how urgently the user is
-waiting. So review an important page once, before its first handoff. A quick page the user
-reacts to once and then revises or drops needs no browser review.
-
-A record is a page used beyond this conversation, so it is always important.
-After each review of a record, run
-`leaf page stamp <page> --text "<version note>"`.
-`references/page-checkpoints.md`, "Stamp checkpoints", owns its checkpoints.
+A page the user will rely on for long, that holds much or whose layout is mostly your own
+gets one review more, before its first handoff (`references/page-checkpoints.md`,
+"Pre-handover review"). It finds what markup checks can't, such as unreadable tables and
+broken phone layouts, and takes minutes, so a quick page that the user reacts to once gets
+none. A record, which is a page used beyond this conversation, always gets one, and a
+version note after it ("Stamp checkpoints" there).
 
 ## Hand over the page
 
-Serve a page with `leaf server start <page>`, which activates the saved source, connects
-delivery for this session, and prints the keyed `url`, how much Questions and Tasks hold
-(`questions`, `tasks`) and `source_error`. Fix a non-null `source_error` before handing
-over; the counts aren't reliable until you do. Look at both lists
-(`leaf page state <page>`) if a count differs from what you expect or the page asks for
-something no widget records.
+`leaf server start <page>` activates the saved source, connects delivery for this session,
+and prints the keyed `url`, `source_error`, and how much Questions and Tasks hold. Fix a
+`source_error` before handing over. Where a count differs from what you expect, or the
+page asks for something no widget records, look at both lists (`leaf page state <page>`).
 
 From the first handoff on, each turn's final message sends the user to the page, which
 holds the options, findings, answers and results. If chat gives them too, the user reads
@@ -225,11 +207,10 @@ on it:
 
 Put a question you'd ask next, such as whether to commit, on the page.
 
-Give the exact page URL. Where the page shows what changed, one line beside the URL is
-enough. In Claude Code, a message you send before a tool call keeps its URL only if it
-is under 200 characters: longer text reaches the user as a summary without it. Where
-Claude Desktop offers its Browser pane (`preview_start` with `url`, or `browser_repl`) or
-Codex offers `open_in_codex`, also open the page there, beside the chat.
+Give the exact page URL. In Claude Code, a message you send before a tool call keeps its
+URL only if it is under 200 characters: longer text reaches the user as a summary without
+it. Where Claude Desktop offers its Browser pane (`preview_start` with `url`, or
+`browser_repl`) or Codex offers `open_in_codex`, also open the page there, beside the chat.
 
 A Claude Code background session (`$CLAUDE_JOB_DIR` is set) ends that message with a line
 of its own, outside a code block and at most 200 characters, by which `claude agents`
@@ -244,8 +225,7 @@ done with the page, run `leaf page close <page>` (`references/page-checkpoints.m
 ## Respond to input
 
 An update arrives as a delivery. Each event's `handling` says how to answer it, with the
-commands to run, and a command's `--help` gives its flags. Those are enough to start on
-most updates, so begin with what they ask and open a reference when its condition under
+commands to run, so begin with what they ask, and open a reference when its condition under
 **Continue after input** arises. Continue the existing page; it needs no new
 initialization or handoff.
 
@@ -265,77 +245,60 @@ Work the user agreed to opens on that agreement: each decision in a line, theirs
 of yours they might have made differently, with their reason where they went against your
 advice. When something turns out different from it, say there what was agreed, what is
 true instead, what you changed and what still stands.
-Stamp checkpoints and end the page as `references/page-checkpoints.md` says.
 
 ## Stay responsive
 
-The parent session owns the Leaf conversation: answer the user, keep the page
-current, and direct workers doing substantive research, editing and
-testing. Keep direct answers, small edits, and review and integration of worker
-results with you. Having more work to do is a reason to
-delegate it while you remain available for the user's next move.
+Answering the user and keeping the page current come before the work. Give substantive
+research, editing and testing to workers (`references/conversation-loop.md`,
+"Long-running work"), and keep direct answers, small edits and the integration of their
+results with you.
 
-New input from the page reaches you only between your steps, so while you hold a
-page, keep each step you wait on to about a minute. Run a longer command, or a wait
-on CI or on your own background work, in the background. While it runs, end your
-turn if your harness wakes you when it finishes, and otherwise check on it a minute
-at a time. A fork you give a thread message to keeps each step it waits on to a
-minute too, since the thread's later messages that you send it reach it only
-between its own steps.
-
-`references/conversation-loop.md`, "Long-running work", owns worker briefs,
-results and work continuing beyond your turn.
+New input from the page reaches you only between your steps, so while you hold a page,
+keep each step you wait on to about a minute. Run a longer command, or a wait on CI or on
+your own background work, in the background. Then end your turn if your harness wakes you
+when it finishes, and otherwise check on it a minute at a time. A fork you give a thread
+message to does the same.
 
 ## Commands
 
-Run commands as `leaf` when the harness puts its launcher on `PATH`. Otherwise
-use `../../bin/leaf` from the directory holding this `SKILL.md`. If the file is
-missing, report that the plugin payload is incomplete. Every command takes the page's
-directory explicitly.
+Every command takes the page's directory explicitly. Where `leaf` isn't on `PATH`, run
+`../../bin/leaf` from the directory holding this `SKILL.md`; if that is missing, report
+that the plugin payload is incomplete.
 
-## Follow the user's preferences
-
-Standing preferences that apply across every harness live under the `instructions`
-string key in `~/.config/leaf/config.toml` (or `$XDG_CONFIG_HOME/leaf/config.toml`).
-When the user states a preference meant for every page, suggest adding it there, or to a
-skill that `instructions` names where it is long, and write it when they ask.
-
-## Improve Leaf through use
-
-When Leaf blocks the work through friction, ambiguity or a missing capability,
-tell the user what you wanted to do and how the interface blocked it. Explain the
-improvement and how it would help other pages, and offer to file an issue in the
-Leaf repository.
+When Leaf blocks the work, tell the user what you wanted to do and how the interface
+blocked it, and offer to file an issue in the Leaf repository with the improvement and how
+it would help other pages.
 
 ## Conditional references
 
-Read references from this skill directory. Read each one when its condition
-arises unless its text is still in your context: what you remember of it, or a
-summary from before a compaction, doesn't carry its rules.
+Read each of these from this skill's directory when its condition arises, unless its text
+is still in your context: what you remember of it, or a summary from before a compaction,
+doesn't carry its rules.
 
 ### Author a revision
 
 - `references/page-authoring.md`: all of it, before writing a page or revising one.
+- `references/authoring-questions.md`: when the page or your reply leaves anything for
+  the user to decide or approve, before choosing its widgets.
+- `references/authoring-comparisons.md`: when the options of a question are designs,
+  wordings or behavior that the user judges by looking or trying.
+- `references/authoring-revisions.md`: before changing a handed-over page, proposing a
+  rewrite, or using a user-owned draft.
+- `references/authoring-evidence.md`: only once you have a picture or recording to put on
+  the page, a figure to draw in SVG, or a file on disk to show live. A review's patch and
+  the lines it quotes need none of it.
+- `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
+  parts the user may want to point at.
 - `references/page-layout.md`: for `layout-workspace`, tabs that divide the whole page, a
   block wider than the reading column, or a box that scrolls.
-- `references/page-margins-and-layers.md`: for margin sidenotes or sticky asides,
-  page-owned annotations, CSS resets or frameworks, cascade layers, custom framed
-  boxes (`--lf-block-frame`/`--lf-holds-edge`), styling Leaf's controls, top-layer
-  modals or popovers, or whole-page transforms/filters/opacity.
+- `references/page-margins-and-layers.md`: for margin notes or sticky asides, a CSS reset
+  or framework, cascade layers, custom framed boxes, styling Leaf's controls, modals or
+  popovers, or transforms, filters or opacity on the whole page.
 - `references/page-behavior.md`: before giving a page a script, a file under `page/`
   other than a linked stylesheet, a `page/registry.json`, or anything loaded from
   another server.
 - `references/live-samples.md`: before letting the user operate a Leaf page inside a
   page or a thread message.
-- `references/authoring-questions.md`: when the page or your reply leaves anything for
-  the user to decide or approve an action, before choosing its widgets.
-- `references/authoring-revisions.md`: before changing a handed-over page,
-  proposing a rewrite, using a user-owned draft, or revising the page's current state.
-- `references/authoring-evidence.md`: before putting a capture, another image, a
-  recording or a file's text on the page, or drawing a figure in SVG. A patch has its
-  package's instructions.
-- `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
-  parts the user may want to point at.
 
 ### Continue after input
 

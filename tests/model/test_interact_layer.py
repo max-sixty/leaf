@@ -860,6 +860,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "sidecars/leaf/state.mjs",
         "skills/leaf/SKILL.md",
         "skills/leaf/references/authoring-questions.md",
+        "skills/leaf/references/authoring-comparisons.md",
         "skills/leaf/references/authoring-evidence.md",
         "skills/leaf/references/authoring-revisions.md",
         "skills/leaf/references/conversation-loop.md",

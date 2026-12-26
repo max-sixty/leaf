@@ -21,13 +21,13 @@ hunks still have commentable rows. A source-bound patch:
 <lf-diff id="review-patch" source="review-patch"></lf-diff>
 ```
 
-Once `index.html` holds the widget, give this package's producer script `git diff`'s own
-arguments in the repository. It splits the patch into one record per file, so `lf-diff` refuses only a file it cannot draw
+In the repository, give this package's producer script `git diff`'s own arguments. It
+splits the patch into one record per file, so `lf-diff` refuses only a file it cannot draw
 rather than the whole patch, and it includes modified files' preimages for expanding
 hidden lines:
 
 ```bash
-leaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> review-patch
+leaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> review-patch --contract unified-diff
 ```
 
 Given no arguments, the script reads a patch from elsewhere, such as `gh pr diff`, on
@@ -55,5 +55,5 @@ typing after a pause across whichever file a multi-file editor has open) or `bef
 text as a `text-document` source and rerun after a commit:
 
 ```bash
-git show HEAD:README.md | jq -Rs '{name: "README.md", text: .}' | leaf data set <page> readme-committed
+git show HEAD:README.md | jq -Rs '{name: "README.md", text: .}' | leaf data set <page> readme-committed --contract text-document
 ```

@@ -3,18 +3,29 @@
  * `buildServedReading`, `buildBrowserState`, `browserDocument`, `servedEvent`,
  * `tabEvents`).
  */
-import { Result } from "effect";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, FileSystem, Layer, Result, type Scope } from "effect";
 import { describe, expect, it } from "vitest";
+import { LiveAgentsLayer } from "../agents/live-layer";
+import { activateSource } from "../records/activation";
 import { workState } from "../records/activity";
 import { admitEvents, createMemoryPageView } from "../records/admission";
 import { type EventRecord, toEventRecord } from "../records/events";
 import { pageReading } from "../records/projection";
 import { UNCLAIMED } from "../records/test-helpers";
 import { sampleEvents } from "../records/threads";
+import { withPageTransaction } from "../records/transaction";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
-import { type ComposedRegistry, EMPTY_COMPOSED_REGISTRY } from "../source/registry";
-import type { LoadedRevision } from "../source/revisions";
+import {
+  type ComposedRegistry,
+  EMPTY_COMPOSED_REGISTRY,
+  KERNEL_PROTOCOL,
+} from "../source/registry";
+import { type LoadedRevision, RevisionCache } from "../source/revisions";
+import { canonicalPath } from "../storage/files";
+import { makeLivePageSource } from "./page-source";
+import { ServingRuntime } from "./runtime";
 import {
   browserDocument,
   buildBrowserState,
@@ -476,4 +487,141 @@ describe("server/serving/served-page", () => {
     expect(state.active).toBeNull();
     expect(state.events).toEqual([]);
   });
+});
+
+const FLAG =
+  '<lf-option id="flag-first" label="Flag first"><small class="lf-tag">effort: low</small> <strong>Flag first</strong> Ship dark.</lf-option>';
+const FLAG_FIRST = {
+  tag: "lf-option",
+  name: "Flag first",
+  says: "effort: low Flag first Ship dark.",
+};
+const planPage = (flag: string) =>
+  `<!doctype html><html lang="en"><head><title>t</title></head><body><main>
+<lf-group id="plan" label="Plan"><h2>Which plan should lead?</h2>
+<lf-options id="plan-choice" multiple>${flag}<lf-option id="backfill-first" label="Backfill first"><strong>Backfill first</strong></lf-option></lf-options></lf-group>
+<lf-board id="b1"><lf-column id="c-todo" label="Todo"><lf-card id="a" label="a">a</lf-card></lf-column><lf-column id="c-done" label="Done"></lf-column></lf-board>
+</main></body></html>`;
+const ABOUT_FLAG = {
+  kind: "comment",
+  revision: 1,
+  anchor: { element: "flag-first" },
+  text: "Why lead with this?",
+};
+
+/** A page as its live server reads it, with the number of each revision it loads. */
+const livePage = Effect.fnUntraced(function* (html: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const dir = yield* canonicalPath(
+    yield* fs.makeTempDirectoryScoped({ prefix: "leaf-served-" }),
+  );
+  const write = (name: string, text: string) =>
+    fs.writeFileString(`${dir}/${name}`, text);
+  yield* write(
+    "layer.json",
+    JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [] }),
+  );
+  yield* write("events.jsonl", "");
+  const save = (saved: string) =>
+    write("index.html", saved).pipe(Effect.andThen(activateSource(dir)));
+  yield* save(html);
+  const post = (event: Readonly<Record<string, unknown>>) =>
+    withPageTransaction(dir, {}, (tx) =>
+      tx.appendAdmitted({ author: "user", ...event }),
+    ).pipe(Effect.map(({ record }) => record));
+  const loads: Array<number> = [];
+  const cache = yield* RevisionCache;
+  const source = yield* makeLivePageSource(dir).pipe(
+    Effect.provideService(RevisionCache, {
+      ...cache,
+      load: (page, revision, events) => {
+        loads.push(revision);
+        return cache.load(page, revision, events);
+      },
+    }),
+  );
+  const thread = (view = 2) =>
+    source
+      .stateFor(view)
+      .pipe(Effect.map(({ browser }) => browser!.views[view]!.thread.threads[0]!));
+  return { save, post, thread, loads };
+});
+
+const LiveServer = ServingRuntime.layer.pipe(
+  Layer.provideMerge(LiveAgentsLayer),
+  Layer.provideMerge(BunServices.layer),
+);
+
+const runLive = <A, E>(
+  effect: Effect.Effect<A, E, Layer.Success<typeof LiveServer> | Scope.Scope>,
+) => Effect.runPromise(effect.pipe(Effect.scoped, Effect.provide(LiveServer)));
+
+describe("a thread on an element its version no longer holds", () => {
+  it.each([false, true])(
+    "names the element as the comment's version did (resolved=%s)",
+    (resolved) =>
+      runLive(
+        Effect.gen(function* () {
+          const { save, post, thread } = yield* livePage(planPage(FLAG));
+          const { id } = yield* post(ABOUT_FLAG);
+          if (resolved) yield* post({ kind: "resolve", thread: id });
+          yield* save(planPage(""));
+          if (resolved) yield* post({ kind: "reopen", thread: id });
+          expect(yield* thread()).toMatchObject({
+            id,
+            anchor: resolved ? { element: "flag-first" } : null,
+            gone_element: FLAG_FIRST,
+          });
+        }),
+      ),
+  );
+
+  it("names it for a comment made on a view of an earlier version", () =>
+    runLive(
+      Effect.gen(function* () {
+        const { save, post, thread } = yield* livePage(planPage(FLAG));
+        yield* save(planPage(""));
+        expect((yield* post(ABOUT_FLAG)).facts?.element).toEqual(FLAG_FIRST);
+        expect((yield* thread()).gone_element).toEqual(FLAG_FIRST);
+      }),
+    ));
+
+  it("loads no earlier version to name it, whatever the user did there", () =>
+    runLive(
+      Effect.gen(function* () {
+        const { save, post, thread, loads } = yield* livePage(planPage(FLAG));
+        for (const gesture of [
+          ABOUT_FLAG,
+          {
+            widget: "plan-choice",
+            verb: "choose",
+            detail: { value: ["backfill-first"] },
+            answered: false,
+          },
+          { widget: "plan-choice", verb: "answer", detail: {}, answered: true },
+          {
+            widget: "b1",
+            verb: "move",
+            detail: { unit: "a", value: "c-done", rank: "0i" },
+          },
+        ]) {
+          yield* post({ kind: "action", revision: 1, ...gesture });
+        }
+        yield* save(planPage(""));
+        yield* thread();
+        loads.length = 0;
+        expect((yield* thread()).gone_element).toEqual(FLAG_FIRST);
+        expect(loads).not.toContain(1);
+      }),
+    ));
+
+  it("calls no element gone that a later version adds", () =>
+    runLive(
+      Effect.gen(function* () {
+        const { save, post, thread } = yield* livePage(planPage(""));
+        yield* save(planPage(FLAG));
+        yield* post({ ...ABOUT_FLAG, revision: 2 });
+        expect((yield* thread(1)).gone_element).toBeNull();
+      }),
+    ));
 });

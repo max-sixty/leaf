@@ -558,16 +558,6 @@ def js_facts(command: str, files) -> str:
     ).stdout
 
 
-def shipped_sheets() -> list[Path]:
-    """The core's stylesheets and the bundled packages', less what they vendor."""
-    return [
-        sheet
-        for root in (ASSETS, BUNDLED_PACKAGES)
-        for sheet in sorted(root.rglob("*.css"))
-        if "vendor" not in sheet.parts
-    ]
-
-
 def shipped_payload():
     """Tracked and unignored candidate files a completed change would ship."""
     listed = subprocess.run(

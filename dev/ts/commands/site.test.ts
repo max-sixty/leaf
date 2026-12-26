@@ -21,7 +21,7 @@ import {
   type WorkflowRun,
 } from "./_site/carry.ts";
 import { assetSite, makeLeafRunner } from "./_site/common.ts";
-import { DemoWaiter, type WaitProcessHandle } from "./_site/demo.ts";
+import { makeDemoWaiter, type WaitProcessHandle } from "./_site/demo.ts";
 import { bootstrapAssets, serveExamples } from "./_site/previews.ts";
 import { builtRelease, shownIds, startupLine, verifySite } from "./_site/verify.ts";
 
@@ -138,14 +138,15 @@ describe("site demo", () => {
       }),
       stop: Effect.void,
     };
-    const waiter = new DemoWaiter({
-      sessionId: `demo-test-${path.basename(dir)}`,
-      env: {},
-      handle: ended,
-    });
-
     const exit = await Effect.runPromiseExit(
-      waiter.receive().pipe(Effect.provide(TestLayer)),
+      Effect.gen(function* () {
+        const waiter = yield* makeDemoWaiter({
+          sessionId: `demo-test-${path.basename(dir)}`,
+          env: {},
+          handle: ended,
+        });
+        return yield* waiter.receive;
+      }).pipe(Effect.provide(TestLayer)),
     );
     expect(Exit.isFailure(exit)).toBe(true);
     if (Exit.isFailure(exit)) {

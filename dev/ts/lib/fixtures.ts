@@ -748,7 +748,7 @@ export const refreshData = (
     }
   });
 
-const readEventLines = (filePath: string): Array<Record<string, unknown>> =>
+export const readEventLines = (filePath: string): Array<Record<string, unknown>> =>
   readFileSync(filePath, "utf8")
     .split("\n")
     .filter((line) => line.trim().length > 0)

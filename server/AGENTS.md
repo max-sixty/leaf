@@ -1,7 +1,7 @@
 # The server
 
 `server/` holds Leaf's server, its `leaf` commands and its harness hooks, in TypeScript
-built with Effect v4 (`effect@4.2.1`) on Bun (`@effect/platform-bun@4.2.1`).
+built with Effect v4 (pinned in `package.json`) on Bun.
 
 - `platform/`: narrow OS and CLI adapters Effect/Bun do not expose — POSIX `flock(2)`
   and leases, process inspection, signal teardown, `EPIPE`-safe fd writing and
@@ -104,7 +104,7 @@ stop using it, and the orderings a change elsewhere must keep.
   compiler then holds the handler to that schema, and `--help` shows an agent the fields
   to filter on.
 - Follow `node_modules/effect/AGENTS.md` and `node_modules/effect/ai-docs/` for Effect
-  4.2.1 (`Layer.effect` rather than removed v3 `Layer.scoped`, colocated
+  v4 (`Layer.effect` rather than removed v3 `Layer.scoped`, colocated
   `static readonly layer` on `Context.Service` classes, and plain TypeScript functions
   for pure domain calculations).
 - Use Effect's `FileSystem`, `Path`, `Stream`, and `Equal` directly instead of wrapping

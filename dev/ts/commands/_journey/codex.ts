@@ -44,6 +44,8 @@ import { shellQuote } from "../../../../server/platform/util.ts";
 import type { WebSocketConnection } from "../../../../server/platform/websocket.ts";
 import { loggedFragment } from "../../../../server/records/threads.ts";
 import { userError } from "../../lib/cli.ts";
+import { makePageClient } from "../../lib/page-client.ts";
+import { runProcess } from "../../lib/process.ts";
 import type { PhaseRecord } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -53,11 +55,10 @@ import {
   claimedOf,
   cleanEnv,
   clockS,
-  execCommand,
   type JourneyServices,
   type JsonRecord,
   type LeafState,
-  PageClient,
+  makeTerminal,
   pickedUpTurns,
   prepareReviewPage,
   readPageEvents,
@@ -66,11 +67,10 @@ import {
   sendSignal,
   SLEEP,
   STEP_LIMIT,
-  Terminal,
+  type Terminal,
   titleOf,
   toUserError,
   type User,
-  USER_TURN,
   withIsolated,
 } from "./shared.ts";
 import { codexHome, installCodexPlugin, withUserAt } from "./website.ts";
@@ -231,74 +231,89 @@ const recordsFor = (
   return [];
 };
 
-class CodexTask {
-  readonly connection: WebSocketConnection;
-  readonly onMessage: (msg: JsonRpcMessage) => void;
-  private nextId = 0;
-  thread = "";
-  readonly started: Array<string> = [];
-  readonly running = new Set<string>();
-  readonly finalAnswers = new Set<string>();
-  readonly commands: Array<string> = [];
-  readonly hooks: Array<JsonRpcMessage> = [];
-  readonly runningCommands = new Map<string, string>();
+interface CodexTask {
+  thread: string;
+  readonly started: Array<string>;
+  readonly running: Set<string>;
+  readonly finalAnswers: Set<string>;
+  readonly commands: Array<string>;
+  readonly hooks: Array<JsonRpcMessage>;
+  readonly runningCommands: Map<string, string>;
   onFinal:
     | ((turnId: string) => Effect.Effect<void, CliError.UserError, JourneyServices>)
-    | null = null;
+    | null;
+  readonly owns: (message: JsonRpcMessage) => boolean;
+  readonly handshake: Effect.Effect<void, CliError.UserError>;
+  readonly request: (
+    method: string,
+    params: JsonRecord,
+  ) => Effect.Effect<JsonRecord, CliError.UserError>;
+  readonly receive: (
+    seconds: number,
+  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly listen: (
+    seconds: number,
+  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly say: (text: string) => Effect.Effect<string, CliError.UserError>;
+}
 
-  constructor(
-    connection: WebSocketConnection,
-    onMessage: (msg: JsonRpcMessage) => void,
-  ) {
-    this.connection = connection;
-    this.onMessage = onMessage;
-  }
+const makeCodexTask = (
+  connection: WebSocketConnection,
+  onMessage: (msg: JsonRpcMessage) => void,
+): CodexTask => {
+  let nextId = 0;
+  const started: Array<string> = [];
+  const running = new Set<string>();
+  const finalAnswers = new Set<string>();
+  const commands: Array<string> = [];
+  const hooks: Array<JsonRpcMessage> = [];
+  const runningCommands = new Map<string, string>();
 
-  owns(message: JsonRpcMessage): boolean {
+  const owns = (message: JsonRpcMessage): boolean => {
     const params = asRecord(message["params"]);
     const source = params["threadId"] ?? asRecord(params["run"])["threadId"];
-    return !this.thread || !source || source === this.thread;
-  }
+    return !task.thread || !source || source === task.thread;
+  };
 
-  private hearNotification(message: JsonRpcMessage): void {
-    this.onMessage(message);
-    if (!this.owns(message)) return;
+  const hearNotification = (message: JsonRpcMessage): void => {
+    onMessage(message);
+    if (!owns(message)) return;
     const method = message["method"];
     const params = asRecord(message["params"]);
     if (method === "hook/started" || method === "hook/completed") {
-      this.hooks.push(message);
+      hooks.push(message);
     }
     if (method === "turn/started") {
       const id = String(asRecord(params["turn"])["id"]);
-      this.started.push(id);
-      this.running.add(id);
+      started.push(id);
+      running.add(id);
     } else if (method === "turn/completed") {
-      this.running.delete(String(asRecord(params["turn"])["id"]));
+      running.delete(String(asRecord(params["turn"])["id"]));
     } else if (method === "item/started" || method === "item/completed") {
       const item = asRecord(params["item"]);
       if (item["type"] === "commandExecution") {
         const id = String(item["id"]);
         const cmd = String(item["command"] ?? "");
         if (method === "item/started") {
-          this.runningCommands.set(id, cmd);
+          runningCommands.set(id, cmd);
         } else {
-          this.runningCommands.delete(id);
-          this.commands.push(cmd);
+          runningCommands.delete(id);
+          commands.push(cmd);
         }
       } else if (
         method === "item/completed" &&
         item["type"] === "agentMessage" &&
         item["phase"] === "final_answer"
       ) {
-        this.finalAnswers.add(String(params["turnId"]));
+        finalAnswers.add(String(params["turnId"]));
       }
     }
-  }
+  };
 
-  private checkFinalCallback(
+  const checkFinalCallback = (
     message: JsonRpcMessage,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    if (this.onFinal === null || !this.owns(message)) return Effect.void;
+  ): Effect.Effect<void, CliError.UserError, JourneyServices> => {
+    if (task.onFinal === null || !owns(message)) return Effect.void;
     const params = asRecord(message["params"]);
     const item = asRecord(params["item"]);
     if (
@@ -306,68 +321,71 @@ class CodexTask {
       item["type"] === "agentMessage" &&
       item["phase"] === "final_answer"
     ) {
-      return this.onFinal(String(params["turnId"]));
+      return task.onFinal(String(params["turnId"]));
     }
     return Effect.void;
-  }
+  };
 
-  handshake(): Effect.Effect<void, CliError.UserError> {
-    return toUserError(
-      appServerHandshake(this.connection, this.nextId++, "leaf_dev", "leaf-dev", {
-        onNotification: (m) => this.hearNotification(m),
+  const request: CodexTask["request"] = (method, params) =>
+    toUserError(
+      appServerRequest(connection, method, nextId++, params, {
+        onNotification: hearNotification,
       }),
     );
-  }
 
-  request(
-    method: string,
-    params: JsonRecord,
-  ): Effect.Effect<JsonRecord, CliError.UserError> {
-    return toUserError(
-      appServerRequest(this.connection, method, this.nextId++, params, {
-        onNotification: (m) => this.hearNotification(m),
-      }),
-    );
-  }
+  const receive: CodexTask["receive"] = Effect.fnUntraced(function* (seconds: number) {
+    const raw = yield* connection
+      .receive(Duration.millis(Math.max(1, Math.round(seconds * 1000))))
+      .pipe(
+        Effect.map((v) => v as string | undefined),
+        Effect.catchTag("WebSocketTimeoutError", () => Effect.undefined),
+        toUserError,
+      );
+    if (raw === undefined) return;
+    const msg = JSON.parse(raw) as JsonRpcMessage;
+    hearNotification(msg);
+    yield* checkFinalCallback(msg);
+  });
 
-  receive(seconds: number): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const raw = yield* this.connection
-        .receive(Duration.millis(Math.max(1, Math.round(seconds * 1000))))
-        .pipe(
-          Effect.map((v) => v as string | undefined),
-          Effect.catchTag("WebSocketTimeoutError", () => Effect.undefined),
-          toUserError,
-        );
-      if (raw === undefined) return;
-      const msg = JSON.parse(raw) as JsonRpcMessage;
-      this.hearNotification(msg);
-      yield* this.checkFinalCallback(msg);
-    });
-  }
-
-  listen(seconds: number): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
+  const task: CodexTask = {
+    thread: "",
+    started,
+    running,
+    finalAnswers,
+    commands,
+    hooks,
+    runningCommands,
+    onFinal: null,
+    owns,
+    handshake: Effect.suspend(() =>
+      toUserError(
+        appServerHandshake(connection, nextId++, "leaf_dev", "leaf-dev", {
+          onNotification: hearNotification,
+        }),
+      ),
+    ),
+    request,
+    receive,
+    listen: Effect.fnUntraced(function* (seconds: number) {
       const deadline = (yield* clockS) + seconds;
       let left = deadline - (yield* clockS);
       while (left > 0) {
-        yield* this.receive(left);
+        yield* receive(left);
         left = deadline - (yield* clockS);
       }
-    });
-  }
-
-  say(text: string): Effect.Effect<string, CliError.UserError> {
-    return Effect.gen({ self: this }, function* () {
-      const started = yield* this.request("turn/start", {
-        threadId: this.thread,
+    }),
+    say: Effect.fnUntraced(function* (text: string) {
+      const resp = yield* request("turn/start", {
+        threadId: task.thread,
         input: [{ type: "text", text }],
       });
-      const turn = started["turn"] as Readonly<Record<string, unknown>>;
+      const turn = resp["turn"] as Readonly<Record<string, unknown>>;
       return String(turn["id"]);
-    });
-  }
-}
+    }),
+  };
+
+  return task;
+};
 
 const trustPluginHooks = Effect.fn("journey.codex.trustPluginHooks")(function* (
   task: CodexTask,
@@ -426,8 +444,8 @@ const queueToServer = (root: string, executable: string): string => {
 const adapterPids = Effect.fn("journey.codex.adapterPids")(function* (
   codexExe: string,
 ) {
-  const out = yield* execCommand("ps", ["-axo", "pid=,args="]).pipe(
-    Effect.orElseSucceed(() => ({ status: 1, stdout: "", stderr: "" })),
+  const out = yield* runProcess("ps", ["-axo", "pid=,args="]).pipe(
+    Effect.orElseSucceed(() => ({ exitCode: 1, stdout: "", stderr: "" })),
   );
   const pids: Array<number> = [];
   for (const line of out.stdout.split("\n")) {
@@ -441,32 +459,85 @@ const adapterPids = Effect.fn("journey.codex.adapterPids")(function* (
   return pids;
 });
 
-class Codex extends Terminal {
+interface Codex extends Terminal {
   readonly task: CodexTask;
-  settings: Record<string, string> = {};
-  served: string | null = null;
+  readonly settings: Record<string, string>;
+}
 
-  constructor(connection: WebSocketConnection, leaf: LeafState) {
-    super(leaf);
-    this.task = new CodexTask(connection, (msg) => this.record(msg));
-    this.runningCommands = this.task.runningCommands;
-    this.commands = this.task.commands;
-  }
+const makeCodex = (
+  task: CodexTask,
+  trace: Array<PhaseRecord>,
+  leaf: LeafState,
+  session: string,
+  settings: Record<string, string>,
+): Codex => {
+  let served: string | null = null;
 
-  start(settings: Record<string, string>): Effect.Effect<void, CliError.UserError> {
-    return Effect.gen({ self: this }, function* () {
-      yield* trustPluginHooks(this.task, settings["cwd"]!);
-      this.settings = settings;
-      const started = yield* this.task.request("thread/start", settings);
-      const id = String(asRecord(started["thread"])["id"]);
-      this.session = id;
-      this.task.thread = id;
+  const pressEscape = Effect.fnUntraced(function* () {
+    const turn = task.started.at(-1)!;
+    yield* task.request("turn/interrupt", {
+      threadId: session,
+      turnId: turn,
     });
-  }
+    const deadline = (yield* clockS) + STEP_LIMIT;
+    while (task.running.has(turn) && (yield* clockS) < deadline) {
+      yield* task.receive(0.5);
+    }
+    yield* checkFlag(!task.running.has(turn), "the interrupted turn did not end");
+    task.runningCommands.clear();
+  });
 
-  record(message: JsonRpcMessage): void {
-    if (!this.task.thread || !this.task.owns(message)) return;
-    const normalized = recordsFor(message, this.task.thread);
+  const terminal = makeTerminal({
+    session,
+    leaf,
+    trace,
+    runningCommands: task.runningCommands,
+    commands: task.commands,
+    hear: (seconds) => task.listen(seconds),
+    idle: Effect.sync(() => task.running.size === 0),
+    say: (text) => task.say(text).pipe(Effect.asVoid),
+    pressEscape,
+    compact: Effect.fnUntraced(function* () {
+      yield* pressEscape();
+      const before = trace.length;
+      yield* task.request("thread/compact/start", { threadId: session });
+      return Effect.fnUntraced(function* () {
+        const records = trace.slice(before) as unknown as ReadonlyArray<JsonRecord>;
+        const idx = records.findIndex((r) => r["type"] === "compacted");
+        yield* checkFlag(idx !== -1, "the task did not compact");
+        return records.slice(idx);
+      });
+    }),
+    listening: Effect.suspend(() => leaf.adapterIsLive(session)),
+    afterBetween: Effect.fnUntraced(function* (pageDir, name) {
+      const claim = yield* claimedOf(leaf, pageDir);
+      const lastTurn = task.started.at(-1);
+      yield* checkFlag(
+        turnIdOf(claim.session) === lastTurn,
+        `${name}: the claim names turn ${String(turnIdOf(claim.session))}, not the task's last turn ${String(lastTurn)}`,
+      );
+      const server = yield* requireValue(
+        yield* leaf.runningServer(pageDir),
+        `${name}: the page has no server`,
+      );
+      served = served ?? server.url;
+      yield* checkFlag(server.url === served, `${name}: the page's keyed URL changed`);
+      yield* makePageClient(server.url).state;
+      return [];
+    }),
+  });
+
+  return { ...terminal, task, settings };
+};
+
+const makeCodexRecorder = (
+  trace: Array<PhaseRecord>,
+  getTask: () => CodexTask,
+): ((message: JsonRpcMessage) => void) => {
+  return (message: JsonRpcMessage) => {
+    const task = getTask();
+    if (!task.thread || !task.owns(message)) return;
+    const normalized = recordsFor(message, task.thread);
     const method = message["method"];
     const params = asRecord(message["params"]);
     const marker: Record<string, string> = {
@@ -491,105 +562,10 @@ class Codex extends Terminal {
     }
     const stamp = formatLocalIsoFromMs(DateTime.toEpochMillis(DateTime.nowUnsafe()));
     for (const rec of normalized) {
-      this.trace.push({ ...rec, received_at: stamp } as unknown as PhaseRecord);
+      trace.push({ ...rec, received_at: stamp } as unknown as PhaseRecord);
     }
-  }
-
-  override hear(
-    seconds: number,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return this.task.listen(seconds);
-  }
-
-  override idle(): Effect.Effect<boolean> {
-    return Effect.succeed(this.task.running.size === 0);
-  }
-
-  override say(text: string): Effect.Effect<void, CliError.UserError> {
-    return this.task.say(text).pipe(Effect.asVoid);
-  }
-
-  override work(
-    turn: string = USER_TURN,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.task.say(turn);
-      yield* this.awaitCommand(SLEEP, "the user's turn did not start its command");
-    });
-  }
-
-  override pressEscape(): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const turn = this.task.started.at(-1)!;
-      yield* this.task.request("turn/interrupt", {
-        threadId: this.session,
-        turnId: turn,
-      });
-      const deadline = (yield* clockS) + STEP_LIMIT;
-      while (this.task.running.has(turn) && (yield* clockS) < deadline) {
-        yield* this.task.receive(0.5);
-      }
-      yield* checkFlag(
-        !this.task.running.has(turn),
-        "the interrupted turn did not end",
-      );
-      this.task.runningCommands.clear();
-    });
-  }
-
-  override compact(): Effect.Effect<
-    () => Effect.Effect<ReadonlyArray<JsonRecord>, CliError.UserError>,
-    CliError.UserError,
-    JourneyServices
-  > {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.pressEscape();
-      const before = this.trace.length;
-      yield* this.task.request("thread/compact/start", { threadId: this.session });
-      return () =>
-        Effect.gen({ self: this }, function* () {
-          const records = this.trace.slice(
-            before,
-          ) as unknown as ReadonlyArray<JsonRecord>;
-          const idx = records.findIndex((r) => r["type"] === "compacted");
-          yield* checkFlag(idx !== -1, "the task did not compact");
-          return records.slice(idx);
-        });
-    });
-  }
-
-  override listening(): Effect.Effect<boolean> {
-    return this.leaf.adapterIsLive(this.session);
-  }
-
-  override between(
-    pageDir: string,
-    name: string,
-    comments: Readonly<Record<string, string>> = {},
-  ): Effect.Effect<Array<string>, CliError.UserError, JourneyServices> {
-    const baseLines = super.between(pageDir, name, comments);
-    return Effect.gen({ self: this }, function* () {
-      const lines = yield* baseLines;
-      const claim = yield* claimedOf(this.leaf, pageDir);
-      const lastTurn = this.task.started.at(-1);
-      yield* checkFlag(
-        turnIdOf(claim.session) === lastTurn,
-        `${name}: the claim names turn ${String(turnIdOf(claim.session))}, not the task's last turn ${String(lastTurn)}`,
-      );
-      const server = yield* requireValue(
-        yield* this.leaf.runningServer(pageDir),
-        `${name}: the page has no server`,
-      );
-      this.served = this.served ?? server.url;
-      yield* checkFlag(
-        server.url === this.served,
-        `${name}: the page's keyed URL changed`,
-      );
-      yield* new PageClient(server.url).state();
-      return lines;
-    });
-  }
-}
+  };
+};
 
 const runSetup = Effect.fn("journey.codex.setup")(function* (
   codex: Codex,
@@ -645,9 +621,8 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
       );
     } else {
       const pageState = yield* leaf.readPageState(pageDir);
-      const questions = (pageState["questions"] ?? []) as ReadonlyArray<JsonRecord>;
       yield* checkFlag(
-        questions.some((q) => q["thread"] === posted && q["next_actor"] === "user"),
+        pageState.questions.some((q) => q.thread === posted && q.next_actor === "user"),
         "the question is not on the user in its thread",
       );
     }
@@ -690,7 +665,7 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
   started = yield* clockS;
   yield* task.say(RESUME_TURN);
   yield* codex.awaitCommand(SLEEP, "the turn to interrupt did not start its command");
-  yield* codex.pressEscape();
+  yield* codex.pressEscape!();
   const sendResume = yield* user.write("resume");
   const prevTurnsResume = task.started.length;
   const resumedResp = yield* task.request("turn/start", {
@@ -769,14 +744,14 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
   started = yield* clockS;
   for (const pid of yield* adapterPids(executable)) sendSignal(pid, "SIGKILL");
   yield* codex.settle(
-    () => codex.listening().pipe(Effect.map((l) => !l)),
+    () => codex.listening.pipe(Effect.map((l) => !l)),
     "the killed adapter still holds its lease",
   );
   yield* task.say(
     `Serve the existing ./page again with \`leaf server start ./page\`, then ${RESTART_TURN}`,
   );
   yield* codex.settle(
-    () => codex.listening(),
+    () => codex.listening,
     "the agent did not start the adapter again",
   );
   yield* codex.between(pageDir, "restart");
@@ -843,14 +818,18 @@ export const answeringCodex = Effect.fn("journey.codex.answering")(function* (
   );
 
   const connection = yield* toUserError(connectAppServer(endpoint));
-  const codex = new Codex(connection, place.leaf);
-  yield* codex.task.handshake();
+  const trace: Array<PhaseRecord> = [];
+  const task: CodexTask = makeCodexTask(
+    connection,
+    makeCodexRecorder(trace, () => task),
+  );
+  yield* task.handshake;
 
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
       fsSync.writeFileSync(
         path.join(place.evidence, "hooks.json"),
-        JSON.stringify(codex.task.hooks, null, 2),
+        JSON.stringify(task.hooks, null, 2),
       );
       const pids = yield* adapterPids(executable).pipe(
         Effect.orElseSucceed(() => [] as Array<number>),
@@ -859,11 +838,16 @@ export const answeringCodex = Effect.fn("journey.codex.answering")(function* (
     }),
   );
 
-  yield* codex.start({
+  const settings = {
     cwd: place.work,
     approvalPolicy: "never",
     sandbox: sandbox ? "workspace-write" : "danger-full-access",
-  });
+  };
+  yield* trustPluginHooks(task, settings.cwd);
+  const startedThread = yield* task.request("thread/start", settings);
+  const session = String(asRecord(startedThread["thread"])["id"]);
+  task.thread = session;
+  const codex = makeCodex(task, trace, place.leaf, session, settings);
   const started = yield* clockS;
   yield* runSetup(codex, place.page, executable, sandbox);
   const user = yield* withUserAt(browser, place, codex, started);

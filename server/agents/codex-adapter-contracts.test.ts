@@ -46,7 +46,7 @@ import { payloadProvenance } from "../source/layer";
 import { type RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { queueAgentLines, tellAgent } from "./agent-queue";
+import { tellAgent } from "./agent-queue";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken } from "./codex";
 import {
@@ -2548,8 +2548,9 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
       withCodexTask({}, (t) =>
         Effect.gen(function* () {
           const delivery = yield* Delivery;
+          const sessions = yield* Sessions;
           yield* t.begin("provider");
-          yield* queueAgentLines(SESSION_ID, [
+          yield* sessions.queueLines(SESSION_ID, [
             "Leaf: a fork fixed the summary of the thread about the rollout.",
           ]);
           yield* t.comment(yield* nearCodexLimitText(t.pageDir));

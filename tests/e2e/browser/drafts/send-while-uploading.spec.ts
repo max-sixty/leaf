@@ -16,6 +16,7 @@ import { LONG_PAGE, type ServedPage, type ServeFixture } from "../../harness/ser
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   compose,
+  holdFetches,
   openPage,
   rendered,
   resized,
@@ -393,21 +394,27 @@ for (const act of ["escape", "press away", "remove"] as const) {
       await expect(field).not.toHaveAttribute("aria-busy", "true");
       await expect(page.locator(".lf-compose-media-item")).toHaveCount(1);
     }
-    const upload = await startUpload(page, field, null);
-    await page.keyboard.press("Enter");
-    await expect(upload.send).toHaveAttribute("aria-busy", "true");
-    if (act === "remove") {
-      await page.getByRole("button", { name: "Remove image, 1 of 2" }).click();
-    } else {
-      await (act === "escape"
-        ? page.keyboard.press("Escape")
-        : page.locator("h1").click());
-      await expect(field).toHaveCount(0);
-      await press(page, "g", "i");
-      await expect(field).toBeFocused();
-    }
-    await expect(upload.send).not.toHaveAttribute("aria-busy", "true");
-    await upload.land();
+    const send = field.locator("xpath=..").locator(".lf-compose-submit");
+    let landed: Promise<unknown> | undefined;
+    await holdFetches(page, "/api/media", async (held) => {
+      await pastePngFromClipboard(page, 40, 30);
+      await held;
+      await page.keyboard.press("Enter");
+      await expect(send).toHaveAttribute("aria-busy", "true");
+      if (act === "remove") {
+        await page.getByRole("button", { name: "Remove image, 1 of 2" }).click();
+      } else {
+        await (act === "escape"
+          ? page.keyboard.press("Escape")
+          : page.locator("h1").click());
+        await expect(field).toHaveCount(0);
+        await press(page, "g", "i");
+        await expect(field).toBeFocused();
+      }
+      await expect(send).not.toHaveAttribute("aria-busy", "true");
+      landed = page.waitForResponse((r) => r.url().endsWith("/api/media"));
+    });
+    await landed;
     await expectCancelledDraft(page, served, []);
   });
 }

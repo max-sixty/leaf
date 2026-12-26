@@ -181,6 +181,64 @@ test("a tap comments on the offered words without the fingers release", async ({
   expect(await pendingText(page)).toBe("ferry leaves");
 });
 
+test("words a finger selects beside an open thread take a comment of their own", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    HARBOUR.replace("</p>", '</p><p id="price">The fare is four pounds.</p>'),
+    {
+      events: [
+        {
+          kind: "comment",
+          id: "opening",
+          author: "user" as const,
+          revision: 1,
+          text: "Is it still four?",
+          anchor: { element: "price", quote: "four pounds" },
+        },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  const thread = await openPanelThread(page, "opening");
+  const field = panelField(page);
+  await expect(field).toHaveAttribute("placeholder", "Reply…");
+  await selectFerry(page);
+  await expect(field).toHaveAttribute("placeholder", "Comment on “ferry leaves”");
+  await page.evaluate(() => getSelection()!.removeAllRanges());
+  await expect(field).toHaveAttribute("placeholder", "Reply…");
+
+  await selectFerry(page);
+  await expect(field).toHaveAttribute("placeholder", "Comment on “ferry leaves”");
+  await field.tap();
+  const box = page.locator(".lf-anchored-comment-box .lf-response-control");
+  await expect(box).toBeFocused();
+  await page.keyboard.type("Which pier?");
+  await page
+    .locator(".lf-anchored-comment-box")
+    .getByRole("button", { name: "Comment" })
+    .tap();
+  await expect(box).toBeHidden();
+  await expect
+    .poll(async () => (await served.readEvents()).at(-1))
+    .toMatchObject({
+      kind: "comment",
+      text: "Which pier?",
+      anchor: { quote: "ferry leaves" },
+    });
+
+  await openPanelThread(page, "opening");
+  await field.tap();
+  await page.keyboard.type("And for");
+  await field.evaluate((box) => (box as HTMLElement).blur());
+  await selectFerry(page);
+  await field.tap();
+  await page.keyboard.type(" two?");
+  await expect(thread).toBeVisible();
+  await expect(field).toHaveJSProperty("value", "And for two?");
+});
+
 const HELD_QUESTION = leafPage(
   "Harbour",
   `<p id="passage">The ferry leaves at noon.</p>

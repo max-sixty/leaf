@@ -669,7 +669,7 @@ describe("agents/hook-registration", () => {
                 XDG_STATE_HOME: pathService.join(dir, "state"),
                 CODEX_HOME: pathService.join(dir, "codex"),
               },
-              appServer,
+              { proc: appServer },
             ),
           ),
         );

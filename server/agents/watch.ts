@@ -389,7 +389,6 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                     .readService(candidate)
                     .pipe(Effect.orElseSucceed(() => undefined));
                   if (current !== undefined && !current.enabled) {
-                    servers.delete(candidate);
                     return undefined;
                   }
                   refused = true;

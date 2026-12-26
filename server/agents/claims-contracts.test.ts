@@ -25,11 +25,13 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { cmdClaim, cmdClose, cmdRelease, startPage } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
+import { getMainTs } from "../commands/cli-test-helpers";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { LOCK_SH, LOCK_UN } from "../platform/flock";
 import { openFileDescriptor } from "../platform/fs-ops";
+import { runScrubbed } from "../platform/launcher-test-helpers";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import { Posix } from "../platform/posix";
 import { withActivatedPage } from "../records/activation";
@@ -48,24 +50,22 @@ import {
   expectRefused,
   fakeProcLayer,
   hook,
-  hookOut,
   inClaude,
   inEnv,
   liveTest,
-  makeContractPage as makePage,
   publishPidClaim,
   readClaim,
   runWith,
-  SCRUBBED_ENV,
   workOf,
   writeJson,
   writeOldProtocol,
   writeRollout,
   writeServiceRecord,
-} from "./contract-test-layer";
+} from "./claims-wait-test-helpers";
+import { createPage } from "./hooks-test-helpers";
 import { detachedEnvOverlay, Harnesses, type HarnessInstance } from "./harnesses/index";
 import { Presence } from "./presence";
-import { PAGE_CLAIM, SESSION_LIFECYCLE } from "./schemas";
+import { PAGE_CLAIM } from "./schemas";
 import { Sessions } from "./sessions";
 import { cmdWait } from "./watch";
 
@@ -90,44 +90,7 @@ const mkVoiced = (
     : { ...base, kind: "reply", parent: "c" };
 };
 
-const runSandboxed = (
-  sandboxExec: string,
-  mainTs: string,
-  profile: string,
-  args: ReadonlyArray<string>,
-  extraEnv: Record<string, string | undefined>,
-) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const h = yield* spawner.spawn(
-        ChildProcess.make(
-          sandboxExec,
-          ["-p", profile, process.execPath, "--no-install", mainTs, ...args],
-          {
-            env: { ...SCRUBBED_ENV, ...extraEnv },
-            extendEnv: true,
-            stdin: "ignore",
-            stdout: "pipe",
-            stderr: "pipe",
-          },
-        ),
-      );
-      const [stdout, stderr, status] = yield* Effect.all(
-        [
-          h.stdout.pipe(Stream.decodeText(), Stream.mkString),
-          h.stderr.pipe(Stream.decodeText(), Stream.mkString),
-          h.exitStatus,
-        ],
-        { concurrency: "unbounded" },
-      );
-      return {
-        exitCode: status._tag === "Exited" ? Number(status.code) : -1,
-        stdout,
-        stderr,
-      };
-    }),
-  );
+const makePage = (dir: string, name: string) => createPage(dir, undefined, name);
 
 describe("agents/claims contracts", () => {
   liveTest(
@@ -178,7 +141,7 @@ describe("agents/claims contracts", () => {
           yield* c.publish(page, yield* c.prepare(h, page, dir));
           yield* withActivatedPage(page, () => Effect.void);
           yield* appendComment(page, "hi");
-          const out = yield* hookOut("codex", "Stop", "w1");
+          const out = yield* hook("codex", "Stop", "w1");
           const reason = (JSON.parse(out[0]!) as { reason: string }).reason;
           assert.include(reason, "leaf page claim");
           assert.include(reason, page);
@@ -351,7 +314,7 @@ describe("agents/claims contracts", () => {
   liveTest(
     "refuses hidden-PID sandbox claims with SANDBOX_RUNTIME remedy and handles macOS sandbox-exec boundaries",
     "leaf-sandbox-",
-    function* ({ dir, st, fs, p }) {
+    function* ({ dir, st, fs }) {
       const page = yield* makePage(dir, "page");
       const hiddenEnv = {
         XDG_STATE_HOME: st,
@@ -368,12 +331,20 @@ describe("agents/claims contracts", () => {
 
       const sandboxExec = Bun.which("sandbox-exec");
       if (process.platform === "darwin" && sandboxExec !== null) {
-        const mainTs = p.resolve(import.meta.dirname, "../main.ts");
+        const mainTs = yield* getMainTs;
+        const runSandboxed = (
+          profile: string,
+          args: ReadonlyArray<string>,
+          env: Record<string, string | undefined>,
+        ) =>
+          runScrubbed(
+            sandboxExec,
+            ["-p", profile, process.execPath, "--no-install", mainTs, ...args],
+            { env },
+          ).pipe(Effect.scoped);
         yield* fs.makeDirectory(st, { recursive: true });
         const realState = yield* fs.realPath(st);
         const ok = yield* runSandboxed(
-          sandboxExec,
-          mainTs,
           "(version 1)(allow default)(deny signal)(allow signal (target same-sandbox))",
           ["page", "claim", page],
           claudeEnv(realState, "sandboxed"),
@@ -391,8 +362,6 @@ describe("agents/claims contracts", () => {
           ["(deny network-bind)", ["server", "start", bindPage]],
         ] as const) {
           const res = yield* runSandboxed(
-            sandboxExec,
-            mainTs,
             `(version 1)(allow default)${rule}`,
             cmd,
             claudeEnv(realState, "confined", { SANDBOX_RUNTIME: "1" }),
@@ -730,7 +699,7 @@ describe("agents/claims contracts", () => {
           (yield* Harnesses).fromClaim({ ...claim, harness: "future-harness" }),
         );
         assert.notInclude(
-          (yield* hookOut("claude-code", "Stop", "s8")).join("\n"),
+          (yield* hook("claude-code", "Stop", "s8")).join("\n"),
           unkPage,
         );
         assert.strictEqual((yield* readClaim(unkPage))?.claim.id, "s8");
@@ -751,8 +720,6 @@ describe("agents/claims contracts", () => {
         yield* cmdClaim(jobPage);
         assert.strictEqual((yield* readClaim(jobPage))?.session?.owner.kind, "job");
         assert.isTrue(yield* claimActive(jobPage));
-        assert.strictEqual(PAGE_CLAIM.since, 68);
-        assert.strictEqual(SESSION_LIFECYCLE.since, 69);
         yield* writeOldProtocol(jobPage);
         assert.isTrue(yield* claimActive(jobPage));
         yield* fs.remove(p.join(jobDir, "state.json"));

@@ -18,9 +18,9 @@ import {
   Cause,
   type Duration,
   Effect,
-  FileSystem,
+  type FileSystem,
   Option,
-  Path,
+  type Path,
   type PlatformError,
   Predicate,
   Schema,
@@ -213,7 +213,7 @@ export const withAnswering = <A, E, R>(
   use: (
     ready: (answer: Readonly<Record<string, unknown>>) => Effect.Effect<void>,
   ) => Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
+): Effect.Effect<A, E, R | FileSystem.FileSystem | Path.Path> =>
   Effect.suspend(() => {
     let answered = false;
 
@@ -231,27 +231,15 @@ export const withAnswering = <A, E, R>(
         return tell(words).pipe(Effect.andThen(closeFd(lockFd)));
       });
 
-    const failureReason = (cause: Cause.Cause<unknown>): Effect.Effect<string> =>
-      Effect.gen(function* () {
-        const fsOpt = yield* Effect.serviceOption(FileSystem.FileSystem);
-        const pathOpt = yield* Effect.serviceOption(Path.Path);
-        if (Option.isSome(fsOpt) && Option.isSome(pathOpt)) {
-          const sandboxed = yield* sandboxRefusal(Cause.squash(cause)).pipe(
-            Effect.provideService(FileSystem.FileSystem, fsOpt.value),
-            Effect.provideService(Path.Path, pathOpt.value),
-          );
-          if (sandboxed !== undefined) return sandboxed;
-        }
-        return formatFailureReason(cause);
-      });
-
     return use(ready).pipe(
       Effect.onError((cause) =>
         Effect.suspend(() => {
           if (answered) return Effect.void;
           answered = true;
-          return failureReason(cause).pipe(
-            Effect.flatMap((error) => tell({ error })),
+          return sandboxRefusal(Cause.squash(cause)).pipe(
+            Effect.flatMap((sandboxed) =>
+              tell({ error: sandboxed ?? formatFailureReason(cause) }),
+            ),
             Effect.andThen(closeFd(lockFd)),
           );
         }),

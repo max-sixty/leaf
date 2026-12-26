@@ -4,46 +4,25 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  DateTime,
-  Deferred,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  type Scope,
-} from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
-import type { ChildProcessSpawner } from "effect/process";
-import { cmdClaim, revivePage } from "../pages/hosting";
-import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
+import { DateTime, Effect, FileSystem, Layer, Path, type Scope } from "effect";
+import { cmdClaim } from "../pages/hosting";
 import { FileLock } from "../platform/file-lock";
-import { Leases, SERVER_LOCK, ServerChangingError } from "../platform/leases";
+import { SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo, type ProcessAncestor } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { type EventRecord, readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices, type ServiceRecord } from "../serving/service-record";
-import { RevisionCache } from "../source/revisions";
-import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { StateHome } from "../storage/state-home";
-import { SandboxBridge } from "./bridge";
+import { KERNEL_PROTOCOL } from "../storage/files";
 import { Claims } from "./claims";
-import { Completions } from "./completions";
 import { Delivery } from "./delivery";
-import { Harnesses } from "./harnesses/index";
 import type { EnvironmentHarnessName } from "./harnesses/types";
-import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
+import { type HooksLayerOptions, makeHooksLayer } from "./hooks-test-helpers";
 import { Presence } from "./presence";
-import { Reconnect } from "./reconnect";
-import type { LiveTurn, PageClaim } from "./schemas";
-import { ServerControl } from "./server-control";
+import type { PageClaim } from "./schemas";
 import { Sessions } from "./sessions";
-import { Thread } from "./thread";
-import { Wake } from "./wake";
 
 type Env = Record<string, string | undefined>;
 type BaseServices = Layer.Success<typeof BunServices.layer>;
@@ -56,27 +35,6 @@ export interface TestCtx {
   readonly p: Path.Path;
 }
 
-export const SCRUBBED_ENV: Readonly<Record<string, undefined>> = Object.fromEntries(
-  [...HARNESS_IDENTITY_ENV_VARS, ...SANDBOX_ENV_VARS, "LEAF_DELIVERS"].map((k) => [
-    k,
-    undefined,
-  ]),
-);
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("down"),
-        }),
-      }),
-    ),
-  ),
-);
-
 export const claudeEnv = (stateHome: string, session?: string, extra?: Env): Env => ({
   XDG_STATE_HOME: stateHome,
   ...(session
@@ -85,162 +43,7 @@ export const claudeEnv = (stateHome: string, session?: string, extra?: Env): Env
   ...extra,
 });
 
-export interface ContractLayerOptions {
-  readonly fs?: Layer.Layer<FileSystem.FileSystem> | undefined;
-  readonly spawner?: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner> | undefined;
-  readonly proc?: Layer.Layer<ProcessInfo> | undefined;
-  readonly serverControl?: Layer.Layer<ServerControl> | undefined;
-  readonly delayedRevive?:
-    | {
-        readonly entered: Deferred.Deferred<void>;
-        readonly release: Deferred.Deferred<void>;
-      }
-    | undefined;
-  readonly onNudge?: ((session: string, line: string) => void) | undefined;
-  readonly liveTurn?: (() => LiveTurn | null) | undefined;
-  readonly processRuns?: (() => boolean) | undefined;
-  readonly failServingLock?: boolean | undefined;
-  readonly onHeld?:
-    | ((sid: string, sessions: Sessions["Service"]) => Effect.Effect<void, unknown>)
-    | undefined;
-  readonly extra?: Env | undefined;
-}
-
-export const makeContractLayer = (env: Env, opts: ContractLayerOptions = {}) => {
-  const envLayer = ConfigProvider.layer(
-    ConfigProvider.fromEnvRecord({ ...SCRUBBED_ENV, ...env }),
-  );
-  const base = opts.fs ? Layer.merge(BunServices.layer, opts.fs) : BunServices.layer;
-  const plat = opts.spawner ? Layer.merge(base, opts.spawner) : base;
-  const proc = opts.proc ?? ProcessInfo.layer.pipe(Layer.provide(plat));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    proc,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  ).pipe(Layer.provideMerge(plat));
-
-  const leases = opts.failServingLock
-    ? Layer.effect(
-        Leases,
-        Effect.map(Leases, (real) =>
-          Leases.of({
-            ...real,
-            acquireServing: (pageDir) =>
-              Effect.fail(
-                new ServerChangingError({ pageDir, reason: "server changing" }),
-              ),
-          }),
-        ),
-      ).pipe(Layer.provide(Leases.layerNoDeps))
-    : Leases.layerNoDeps;
-
-  const baseH = Harnesses.layer.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(leases, Sessions.layer, PageServices.layer).pipe(
-        Layer.provideMerge(infra),
-      ),
-    ),
-  );
-  const harnesses =
-    opts.onNudge || opts.liveTurn || opts.processRuns
-      ? Layer.effect(
-          Harnesses,
-          Effect.map(Harnesses, (real) =>
-            Harnesses.of({
-              ...real,
-              ...(opts.onNudge
-                ? {
-                    nudge: (h, line) =>
-                      Effect.sync(() => (opts.onNudge!(h.session, line()), true)),
-                  }
-                : {}),
-              ...(opts.liveTurn
-                ? { liveTurn: () => Effect.sync(() => opts.liveTurn!()) }
-                : {}),
-              ...(opts.processRuns
-                ? { processRuns: () => Effect.sync(() => opts.processRuns!()) }
-                : {}),
-            }),
-          ),
-        ).pipe(Layer.provideMerge(baseH))
-      : baseH;
-
-  const baseC = Claims.layer.pipe(Layer.provideMerge(harnesses));
-  const claims = opts.onHeld
-    ? Layer.effect(
-        Claims,
-        Effect.gen(function* () {
-          const real = yield* Claims;
-          const sessions = yield* Sessions;
-          return Claims.of({
-            ...real,
-            held: (sid) =>
-              opts.onHeld!(sid, sessions).pipe(
-                Effect.ignore,
-                Effect.andThen(real.held(sid)),
-              ),
-          });
-        }),
-      ).pipe(Layer.provideMerge(baseC))
-    : baseC;
-
-  const claimsEtc = Layer.mergeAll(
-    claims,
-    SandboxBridge.layer.pipe(Layer.provideMerge(harnesses)),
-    Completions.layer.pipe(Layer.provideMerge(harnesses)),
-  );
-  const sc = opts.delayedRevive
-    ? Layer.effect(
-        ServerControl,
-        Effect.gen(function* () {
-          const ctx = yield* Effect.context<
-            | FileSystem.FileSystem
-            | Path.Path
-            | Leases
-            | PageServices
-            | Claims
-            | ChildProcessSpawner.ChildProcessSpawner
-          >();
-          return ServerControl.of({
-            revive: (p, h, ro) =>
-              Deferred.succeed(opts.delayedRevive!.entered, undefined).pipe(
-                Effect.andThen(Deferred.await(opts.delayedRevive!.release)),
-                Effect.andThen(revivePage(p, h, ro).pipe(Effect.provideContext(ctx))),
-              ),
-            moveServer: () => Effect.void,
-          });
-        }),
-      ).pipe(Layer.provideMerge(claimsEtc))
-    : (
-        opts.serverControl ??
-        Layer.succeed(
-          ServerControl,
-          ServerControl.of({
-            revive: () => Effect.undefined,
-            moveServer: () => Effect.void,
-          }),
-        )
-      ).pipe(Layer.provideMerge(claimsEtc));
-
-  const delivery = Delivery.layer.pipe(
-    Layer.provideMerge(Presence.layer.pipe(Layer.provideMerge(sc))),
-  );
-  return Hooks.layer.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        Wake.layer,
-        Thread.layer,
-        Reconnect.layer,
-        HookTransport.layer,
-      ).pipe(Layer.provideMerge(delivery)),
-    ),
-  );
-};
-
-export type ContractServices = Layer.Success<ReturnType<typeof makeContractLayer>>;
+export type ContractServices = Layer.Success<ReturnType<typeof makeHooksLayer>>;
 
 const runCtxTest = (
   prefix: string,
@@ -268,34 +71,21 @@ export const clockTest = (
 export const runWith = <A, E>(
   env: Env,
   eff: Effect.Effect<A, E, ContractServices>,
-  opts?: ContractLayerOptions,
-) => eff.pipe(Effect.provide(makeContractLayer(env, opts)));
+  opts?: HooksLayerOptions,
+) => eff.pipe(Effect.provide(makeHooksLayer(env, opts)));
 
 export const inEnv = <A = void>(
   env: Env,
-  body: () => Generator<GenEff<ContractServices>, A, never>,
-  opts?: ContractLayerOptions,
-) => Effect.gen(body).pipe(Effect.provide(makeContractLayer(env, opts)));
-
-const inScoped = <A = void>(
-  env: Env,
   body: () => Generator<GenEff<ContractServices | Scope.Scope>, A, never>,
-  opts?: ContractLayerOptions,
-) => Effect.scoped(Effect.gen(body)).pipe(Effect.provide(makeContractLayer(env, opts)));
+  opts?: HooksLayerOptions,
+) => Effect.scoped(Effect.gen(body)).pipe(Effect.provide(makeHooksLayer(env, opts)));
 
 export const inClaude = <A = void>(
   st: string,
   sid: string | undefined,
-  body: () => Generator<GenEff<ContractServices>, A, never>,
-  opts?: ContractLayerOptions,
-) => inEnv(claudeEnv(st, sid, opts?.extra), body, opts);
-
-export const inScopedClaude = <A = void>(
-  st: string,
-  sid: string | undefined,
   body: () => Generator<GenEff<ContractServices | Scope.Scope>, A, never>,
-  opts?: ContractLayerOptions,
-) => inScoped(claudeEnv(st, sid, opts?.extra), body, opts);
+  opts?: HooksLayerOptions,
+) => inEnv(claudeEnv(st, sid, opts?.extra), body, opts);
 
 export const expectRefused = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
   eff.pipe(
@@ -316,27 +106,6 @@ export const writeOldProtocol = (pageDir: string) =>
       packages: ["default"],
     }),
   );
-
-const BASIC_HTML =
-  '<!doctype html><html><head><title>Page</title></head><body><main><p id="p1">Hello</p></main></body></html>';
-
-export const makeContractPage = Effect.fnUntraced(function* (
-  dir: string,
-  name = "page",
-  html = BASIC_HTML,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const p = yield* Path.Path;
-  const pageDir = p.join(dir, name);
-  yield* fs.makeDirectory(pageDir, { recursive: true });
-  yield* fs.writeFileString(p.join(pageDir, EVENTS_FILE), "");
-  yield* writeJson(p.join(pageDir, "layer.json"), {
-    format: `leaf-layer/${KERNEL_PROTOCOL}`,
-    packages: ["default"],
-  });
-  yield* fs.writeFileString(p.join(pageDir, "index.html"), html);
-  return yield* canonicalPath(pageDir);
-});
 
 export const claimOf = (
   page: string,
@@ -390,20 +159,6 @@ export const workOf = (page: string) =>
   );
 
 export const hook = (
-  harness: EnvironmentHarnessName,
-  event: string,
-  sid: string,
-  extra?: Readonly<Record<string, unknown>>,
-) =>
-  Hooks.use((h) =>
-    h.cmdHook(
-      harness,
-      { hook_event_name: event, session_id: sid, ...extra },
-      { emit: () => Effect.void },
-    ),
-  );
-
-export const hookOut = (
   harness: EnvironmentHarnessName,
   event: string,
   sid: string,

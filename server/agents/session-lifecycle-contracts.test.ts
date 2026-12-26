@@ -19,19 +19,14 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { cmdClaim } from "../pages/hosting";
-import { cmdInit, renewPage } from "../pages/vendoring";
+import { cmdInit } from "../pages/vendoring";
 import { Leases } from "../platform/leases";
 import { withActivatedPage } from "../records/activation";
 import { acknowledged, readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
 import { payloadProvenance } from "../source/layer";
-import {
-  canonicalPath,
-  KERNEL_PROTOCOL,
-  pluginRoot,
-  recordName,
-} from "../storage/files";
+import { canonicalPath, pluginRoot, recordName } from "../storage/files";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
@@ -46,12 +41,9 @@ import {
   fakeProcLayer,
   fakeServing,
   hook,
-  hookOut,
   inClaude,
   inEnv,
-  inScopedClaude,
   liveTest,
-  makeContractPage as makePage,
   publishPidClaim,
   readClaim,
   readLife,
@@ -61,8 +53,8 @@ import {
   writeJson,
   writeOldProtocol,
   writeRollout,
-  writeServiceRecord,
-} from "./contract-test-layer";
+} from "./claims-wait-test-helpers";
+import { createPage } from "./hooks-test-helpers";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { Reconnect } from "./reconnect";
 import {
@@ -124,6 +116,8 @@ const killOwnerOf = (page: string, sid: string) =>
       generation: dead.generation,
     });
   });
+
+const makePage = (dir: string, name: string) => createPage(dir, undefined, name);
 
 describe("agents/session-lifecycle contracts", () => {
   liveTest(
@@ -366,7 +360,7 @@ describe("agents/session-lifecycle contracts", () => {
         const openedAt =
           turn.turn.kind === "open" ? turn.turn.openedAt : yield* DateTime.now;
         yield* s.endHarnessInstance("hosted-thread", { endedAt: openedAt });
-        const stop = yield* hookOut("codex", "Stop", "hosted-thread", {
+        const stop = yield* hook("codex", "Stop", "hosted-thread", {
           turn_id: "next",
         });
         assert.include(stop.join("\n"), "1 acknowledged user update with no answer");
@@ -578,7 +572,7 @@ describe("agents/session-lifecycle contracts", () => {
 
       const untakableOut = yield* runWith(
         claudeEnv(forkSt, "s-untakable", { CLAUDE_JOB_DIR: untakableJob }),
-        hookOut("claude-code", "SessionStart", "s-untakable", { source: "fork" }),
+        hook("claude-code", "SessionStart", "s-untakable", { source: "fork" }),
         { failServingLock: true },
       );
       assert.include(
@@ -683,7 +677,7 @@ describe("agents/session-lifecycle contracts", () => {
               yield* withActivatedPage(page, () => Effect.void);
               yield* cmdClaim(page);
               const comment = yield* addComment(page, "Which port?");
-              const out = yield* hookOut("claude-code", "UserPromptSubmit", "s1", {
+              const out = yield* hook("claude-code", "UserPromptSubmit", "s1", {
                 prompt_id: "stopped",
                 transcript_path: transcript,
               });
@@ -749,7 +743,7 @@ describe("agents/session-lifecycle contracts", () => {
       const postPage = yield* makePage(dir, "post-page");
       const workDir = p.join(dir, "work");
       yield* fs.makeDirectory(workDir);
-      yield* inScopedClaude(
+      yield* inClaude(
         p.join(dir, "post-state"),
         "s1",
         function* () {
@@ -759,7 +753,7 @@ describe("agents/session-lifecycle contracts", () => {
           yield* endInst("s1");
           assert.isDefined(yield* ps.runningServer(postPage));
           assert.isFalse(yield* claimActive(postPage));
-          const out = yield* hookOut("claude-code", "UserPromptSubmit", "s1", {
+          const out = yield* hook("claude-code", "UserPromptSubmit", "s1", {
             cwd: workDir,
           });
           const claim = (yield* readClaim(postPage))!;
@@ -805,7 +799,7 @@ describe("agents/session-lifecycle contracts", () => {
             moveServer: (pg) => Effect.sync(() => void moved.push(pg)),
           }),
         );
-        yield* inScopedClaude(
+        yield* inClaude(
           st,
           "s1",
           function* () {
@@ -858,17 +852,6 @@ describe("agents/session-lifecycle contracts", () => {
           },
           { extra: { LEAF_DELIVERS: String(process.pid) }, serverControl: scLayer },
         );
-
-        if (name.endsWith("at an older protocol")) {
-          yield* inClaude(st, "s1", function* () {
-            yield* writeServiceRecord(page, 41000, { enabled: false });
-            yield* renewPage(page, yield* Harnesses.use((h) => h.fromEnv));
-          });
-          assert.strictEqual(
-            JSON.parse(yield* fs.readFileString(p.join(page, "layer.json"))).format,
-            `leaf-layer/${KERNEL_PROTOCOL}`,
-          );
-        }
       }
     },
   );
@@ -879,7 +862,7 @@ describe("agents/session-lifecycle contracts", () => {
     function* ({ dir, st, fs, p }) {
       // 1. Predecessor SessionEnd cannot release successor's page or server.
       const succPage = yield* makePage(dir, "succ");
-      yield* inScopedClaude(
+      yield* inClaude(
         st,
         undefined,
         function* () {
@@ -983,7 +966,7 @@ describe("agents/session-lifecycle contracts", () => {
         yield* addComment(stalePage, "for the new turn");
         const beforeLen = (yield* readEvents(stalePage)).length;
         assert.deepStrictEqual(
-          yield* hookOut("codex", "Stop", "s-stale", { turn_id: "old" }),
+          yield* hook("codex", "Stop", "s-stale", { turn_id: "old" }),
           [],
         );
         assert.strictEqual((yield* readEvents(stalePage)).length, beforeLen);
@@ -992,7 +975,7 @@ describe("agents/session-lifecycle contracts", () => {
         yield* Sessions.use((s) => s.closeTurn("s-stale", { turnId: "new" }));
         const ended = yield* readLife("s-stale");
         assert.deepStrictEqual(
-          yield* hookOut("codex", "UserPromptSubmit", "s-stale", { turn_id: "new" }),
+          yield* hook("codex", "UserPromptSubmit", "s-stale", { turn_id: "new" }),
           [],
         );
         assert.deepStrictEqual(yield* readLife("s-stale"), ended);

@@ -25,7 +25,6 @@ import { FileLock } from "../platform/file-lock";
 import { LOCK_NB, LOCK_SH, LOCK_UN } from "../platform/flock";
 import { Leases, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import { Posix } from "../platform/posix";
-import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { acknowledged, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -45,10 +44,7 @@ import {
   fakeServing as fakeServingBase,
   hook,
   inClaude,
-  inScopedClaude,
   liveTest,
-  makeContractLayer,
-  makeContractPage,
   presenceOf,
   readClaim,
   readLife,
@@ -60,7 +56,8 @@ import {
   writeJson,
   writeOldProtocol,
   writeServiceRecord,
-} from "./contract-test-layer";
+} from "./claims-wait-test-helpers";
+import { createPage, makeHooksLayer } from "./hooks-test-helpers";
 import { Delivery } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { type LiveTurn } from "./schemas";
@@ -105,7 +102,7 @@ const makePage = Effect.fnUntraced(function* (
         '<lf-worker-task id="t1" status="active">Task</lf-worker-task></main>',
       )
     : BOARD_HTML;
-  const pageDir = yield* makeContractPage(dir, name, html);
+  const pageDir = yield* createPage(dir, html, name);
   if (withWorker) {
     const fs = yield* FileSystem.FileSystem;
     const p = yield* Path.Path;
@@ -183,7 +180,7 @@ describe("agents/wait contracts", () => {
     function* ({ dir, st, fs, p }) {
       const page = yield* makePage(dir, "p1", true);
 
-      yield* inScopedClaude(st, undefined, function* () {
+      yield* inClaude(st, undefined, function* () {
         const d = yield* Delivery;
         const th = yield* Thread;
         yield* fakeServing(page, 1, "persistent");
@@ -310,7 +307,7 @@ describe("agents/wait contracts", () => {
         makePage(dir, "unclaimed"),
       ]);
 
-      yield* inScopedClaude(st, "s1", function* () {
+      yield* inClaude(st, "s1", function* () {
         const c = yield* Claims;
         yield* serveClaimed(midWork, 1);
         const task = yield* startTask(midWork, "Suite", "running the browser suite");
@@ -346,7 +343,7 @@ describe("agents/wait contracts", () => {
         );
       });
 
-      yield* inScopedClaude(st, undefined, function* () {
+      yield* inClaude(st, undefined, function* () {
         const locks = yield* FileLock;
         yield* fakeServing(unclaimed, 4, "persistent");
         yield* withActivatedPage(unclaimed, () => Effect.void);
@@ -459,7 +456,7 @@ describe("agents/wait contracts", () => {
             `at ${atMs}ms`,
           );
         }
-      }).pipe(Effect.provide(Layer.merge(makeContractLayer(claudeEnv(st)), stepClock)));
+      }).pipe(Effect.provide(Layer.merge(makeHooksLayer(claudeEnv(st)), stepClock)));
 
       // 4. Delayed revival cannot cross explicit `cmdStop`: service stays disabled and cmdWait stays live.
       const raceStopPage = yield* makePage(dir, "race-stop");
@@ -490,18 +487,6 @@ describe("agents/wait contracts", () => {
 
       // 5. Wait does NOT revive a page another Leaf vendored at another protocol.
       const foreignProtoPage = yield* makePage(dir, "foreign-proto");
-      const protoSc = Layer.succeed(
-        ServerControl,
-        ServerControl.of({
-          revive: (pg) =>
-            Effect.fail(
-              new RefusedError({
-                reason: `${pg} uses an older page protocol; run \`leaf page init ${pg}\``,
-              }),
-            ),
-          moveServer: () => Effect.void,
-        }),
-      );
       yield* inClaude(
         st,
         "s-proto",
@@ -518,7 +503,7 @@ describe("agents/wait contracts", () => {
             yield* PageServices.use((s) => s.runningServer(foreignProtoPage)),
           );
         },
-        { serverControl: protoSc },
+        { realRevive: true },
       );
 
       // 6. SessionEnd overtaking a wait's stale live-page snapshot prevents server revival.
@@ -561,7 +546,7 @@ describe("agents/wait contracts", () => {
         makePage(dir, "c-joined"),
       ]);
 
-      yield* inScopedClaude(st, "s-multi", function* () {
+      yield* inClaude(st, "s-multi", function* () {
         const c = yield* Claims;
         const d = yield* Delivery;
         for (const [idx, pg] of [pageA, pageB, joined].entries()) {
@@ -617,7 +602,7 @@ describe("agents/wait contracts", () => {
         makePage(dir, "bare"),
         makePage(dir, "foreign"),
       ]);
-      yield* inScopedClaude(st, undefined, function* () {
+      yield* inClaude(st, undefined, function* () {
         yield* fakeServing(barePage, 4, "persistent");
         yield* fakeServing(foreignPage, 5, "persistent");
         yield* withActivatedPage(barePage, () => Effect.void);
@@ -668,7 +653,7 @@ describe("agents/wait contracts", () => {
       // 1. Paused hooks-module ack: closed turn refuses ack with LEAF_DELIVERS set, succeeds when paused.
       const pausePage = yield* makePage(dir, "pause");
       let pausedId = "";
-      yield* inScopedClaude(
+      yield* inClaude(
         st,
         "s-pause",
         function* () {
@@ -696,7 +681,7 @@ describe("agents/wait contracts", () => {
 
       // 2. Explicit wait still delivers & opens a fresh turn even after hooks ran and then stopped.
       const unhookedPage = yield* makePage(dir, "unhooked");
-      yield* inScopedClaude(st, "unhooked", function* () {
+      yield* inClaude(st, "unhooked", function* () {
         const s = yield* Sessions;
         const d = yield* Delivery;
         yield* serveClaimed(unhookedPage, 2);
@@ -736,7 +721,7 @@ describe("agents/wait contracts", () => {
       const inheritPage = yield* makePage(dir, "inherit");
       let staleRef = "";
       let askedId = "";
-      yield* inScopedClaude(st, undefined, function* () {
+      yield* inClaude(st, undefined, function* () {
         const c = yield* Claims;
         yield* fakeServing(inheritPage, 3);
         yield* withActivatedPage(inheritPage, () => Effect.void);
@@ -753,7 +738,7 @@ describe("agents/wait contracts", () => {
         const rec = yield* deliverEvent(inheritPage, "prior", asked);
         staleRef = (rec.batches[0]!.events[0]!["answer"] as { ref: string }).ref;
       });
-      yield* inScopedClaude(st, "new-owner", function* () {
+      yield* inClaude(st, "new-owner", function* () {
         const d = yield* Delivery;
         const th = yield* Thread;
         yield* fakeServing(inheritPage, 3);
@@ -856,7 +841,7 @@ describe("agents/wait contracts", () => {
       const watchPage = yield* makePage(dir, "watch-page");
       const nudged: Array<string> = [];
       let alive = true;
-      yield* inScopedClaude(
+      yield* inClaude(
         p.join(dir, "watch-state"),
         "s1",
         function* () {
@@ -953,7 +938,7 @@ describe("agents/wait contracts", () => {
           since: DateTime.formatIso(yield* DateTime.now),
         };
         const asked = yield* Deferred.make<void>();
-        yield* inScopedClaude(
+        yield* inClaude(
           p.join(dir, `lt-${ending}`),
           "s1",
           function* () {
@@ -992,7 +977,7 @@ describe("agents/wait contracts", () => {
 
       // 5. Interrupt watch: ignores received input, wakes on later/unreceived comment & error, respects #11784, suppresses answered/failed.
       const intPage = yield* makePage(dir, "int-page");
-      yield* inScopedClaude(p.join(dir, "int-state"), "s1", function* () {
+      yield* inClaude(p.join(dir, "int-state"), "s1", function* () {
         const s = yield* Sessions;
         const leases = yield* Leases;
         const waitLease = (yield* StateHome).sessionLeasePath("s1", "wait");
@@ -1005,6 +990,7 @@ describe("agents/wait contracts", () => {
           yield* appendComment(intPage, "handed over"),
         );
 
+        assert.isNull(yield* watchHook("Interrupt", "s1", 1));
         const watch = yield* Effect.forkChild(watchHook("Interrupt", "s1"));
         yield* awaitUntil(watch, leases.leaseSpeaksHere(waitLease));
         assert.isTrue(isTurnClosed(yield* s.readLifecycle("s1")));
@@ -1024,7 +1010,7 @@ describe("agents/wait contracts", () => {
 
       for (const kind of ["comment", "error"] as const) {
         const pg = yield* makePage(dir, `int-unrec-p-${kind}`);
-        yield* inScopedClaude(p.join(dir, `int-unrec-${kind}`), "s1", function* () {
+        yield* inClaude(p.join(dir, `int-unrec-${kind}`), "s1", function* () {
           yield* serveClaimed(pg, 1);
           yield* Sessions.use((s) =>
             s.recordHookSeen("s1").pipe(Effect.andThen(s.promptTurn("s1"))),
@@ -1055,49 +1041,45 @@ describe("agents/wait contracts", () => {
 
       for (const failure of [null, "turn_failed", "recovered"] as const) {
         const pg = yield* makePage(dir, `ansp-${failure ?? "ok"}`);
-        yield* inScopedClaude(
-          p.join(dir, `ans-${failure ?? "ok"}`),
-          "s1",
-          function* () {
-            const s = yield* Sessions;
-            const th = yield* Thread;
-            yield* serveClaimed(pg, 1);
-            yield* s.recordHookSeen("s1");
-            yield* s.promptTurn("s1");
-            const source = yield* appendComment(pg, "already answered");
-            if (failure !== null)
-              yield* th.failAnswer(pg, source.id, "turn_failed", "done", {
-                attempt: "the-failed-attempt",
-              });
-            if (failure !== "turn_failed")
-              yield* th.postReply(
-                pg,
-                { parent: source.id, responds: source.id },
-                { text: "answer" },
-              );
-            const answered = (yield* readEvents(pg)).some(
-              (e) =>
-                e.kind === "reply" &&
-                e["responds"] === source.id &&
-                e["failure"] === undefined,
+        yield* inClaude(p.join(dir, `ans-${failure ?? "ok"}`), "s1", function* () {
+          const s = yield* Sessions;
+          const th = yield* Thread;
+          yield* serveClaimed(pg, 1);
+          yield* s.recordHookSeen("s1");
+          yield* s.promptTurn("s1");
+          const source = yield* appendComment(pg, "already answered");
+          if (failure !== null)
+            yield* th.failAnswer(pg, source.id, "turn_failed", "done", {
+              attempt: "the-failed-attempt",
+            });
+          if (failure !== "turn_failed")
+            yield* th.postReply(
+              pg,
+              { parent: source.id, responds: source.id },
+              { text: "answer" },
             );
-            assert.strictEqual(answered, failure !== "turn_failed");
-            yield* s.closeTurn("s1");
-            assert.isNull(yield* watchHook("Stop", "s1", 1));
-            yield* withPageTransaction(pg, {}, (txn) =>
-              txn.appendAdmitted({
-                kind: "reply",
-                author: "user",
-                parent: source.id,
-                revision: 1,
-                text: "retry or new question",
-              }),
-            );
-            assert.isTrue(
-              (yield* watchHook("Stop", "s1", 1))?.startsWith(`${pg} has new input`),
-            );
-          },
-        );
+          const answered = (yield* readEvents(pg)).some(
+            (e) =>
+              e.kind === "reply" &&
+              e["responds"] === source.id &&
+              e["failure"] === undefined,
+          );
+          assert.strictEqual(answered, failure !== "turn_failed");
+          yield* s.closeTurn("s1");
+          assert.isNull(yield* watchHook("Stop", "s1", 1));
+          yield* withPageTransaction(pg, {}, (txn) =>
+            txn.appendAdmitted({
+              kind: "reply",
+              author: "user",
+              parent: source.id,
+              revision: 1,
+              text: "retry or new question",
+            }),
+          );
+          assert.isTrue(
+            (yield* watchHook("Stop", "s1", 1))?.startsWith(`${pg} has new input`),
+          );
+        });
       }
     },
   );

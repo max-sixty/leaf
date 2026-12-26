@@ -10,6 +10,7 @@ from render_harness import (
     consume_browser_errors,
     leaf_page,
     open_page,
+    rendered,
     resized,
     root_overflow,
     scroll_settled,
@@ -18,7 +19,6 @@ from render_harness import (
     wait_for_revision,
 )
 
-from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 
 ROOT_TABS_PAGE = named_source("root-tabs")

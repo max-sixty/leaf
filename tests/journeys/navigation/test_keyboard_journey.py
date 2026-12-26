@@ -60,6 +60,6 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
     few, many = moved(8), moved(TABS)
     # The strips entered and left draw again, for the tab focused and for the keys it now
     # names.
-    assert few["lf-tabs.js:strip"] == many["lf-tabs.js:strip"] <= 4
+    assert few["lf-tabs.js:tabKeys"] == many["lf-tabs.js:tabKeys"] <= 4
     for name in ["key-scopes.js:report", "key-scopes.js:view", "document-root.js:view"]:
         assert name not in many

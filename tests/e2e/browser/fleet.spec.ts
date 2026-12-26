@@ -627,10 +627,12 @@ test.describe("under a finger", () => {
     await expect(poles).toContainText(line);
     expect((await boxes(poles))[0]?.top).toBe(stood?.top);
     await actions.tap();
-    await page.getByRole("button", { name: "Open answer" }).tap();
+    // A click, since Playwright's Firefox taps from a script, and the menu then closes
+    // before the thread opens.
+    await page.getByRole("button", { name: "Open answer" }).click();
     await expect(
-      page.getByText("Three commits are on no remote.").locator("visible=true").first(),
-    ).toBeVisible();
+      page.locator(".lf-fp-view", { hasText: "Three commits are on no remote." }),
+    ).toBeFocused();
 
     // Its own row says it from then on.
     await page.keyboard.press("Escape");
@@ -743,7 +745,7 @@ test(
     const film = await serve(leafPage("Cut the film", "<h1>Cut the film</h1>"), {
       lifetime: "persistent",
     });
-    // Fleet's own page fills the window (packages/fleet/scripts/start.py).
+    // Fleet's own page fills the window (packages/fleet/scripts/start.ts).
     const start = FLEET.replace("<html", '<html class="fleet-page"').replace(
       "</head>",
       "<style>main { --lf-full-height: 1; display: flex; flex-direction: column; block-size: 100dvh; padding: 0 }</style></head>",

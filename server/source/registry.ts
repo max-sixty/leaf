@@ -70,7 +70,6 @@ export interface StateDefinition {
   readonly origin: string;
   readonly unit: string;
   readonly record: RecordSpec | null;
-  readonly creates: null;
   readonly decides: boolean;
   readonly detail: JsonSchema;
 }
@@ -1355,7 +1354,6 @@ export const stateDefinition = (
     origin,
     unit: spec.unit ?? "widget",
     record: spec.record ?? null,
-    creates: null,
     decides: spec.decides === true,
     detail: semanticSchema(detailSchema(entry, spec, options)) as JsonSchema,
   });

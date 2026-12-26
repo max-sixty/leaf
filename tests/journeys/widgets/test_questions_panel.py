@@ -2,6 +2,7 @@
 
 import pytest
 from interact_support import append_carried_log_record
+from leaf_support import set_data
 from playwright.sync_api import expect
 from render_harness import (
     holding,
@@ -9,14 +10,14 @@ from render_harness import (
     open_page,
     panel_settled,
     panel_view,
+    rendered,
     resized,
     sending,
     show_done,
     told,
+    wait_until_ready,
 )
 
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import open_questions as open_questions_by_pointer
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -71,7 +72,7 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
         },
     )
     # The message binds the diff's source, so its data is set after it.
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n"

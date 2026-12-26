@@ -26,7 +26,9 @@
      the layout viewport or stands over its foot. Under a finger, whose shrink is a
      keyboard's, the words the box is about (`subject`) come back with it. A shrink moves
      only the window's foot, so it covers no box the user had scrolled out of the window,
-     and such a box stays where the user left it. A phone turned while its user types
+     and such a box stays where the user left it. Safari can scroll the page to the box
+     and away again as its keyboard rises, so the box comes back after each of its scrolls
+     until the user's next input. A phone turned while its user types
      wraps the whole page again, which can leave the box screens away whichever way the
      window's height went, so a turn brings it back from wherever it stands;
    - a version that carries what a text box the user is typing in stands by out of the
@@ -203,10 +205,11 @@ export const revealOnShrink = Layer.effectDiscard(
     let lastHeight = windowHeight();
     let lastWidth = layoutWindow().right;
     let frame = 0;
-    // The box being typed in as the phone was turned, until the user's next input. The
-    // browser scrolls the page more than once as it turns, and an editor scrolls it again
-    // by what its lines gained or lost at the new width, so each scroll is answered.
-    let turned: Element | null = null;
+    // The box being typed in as the phone was turned or its keyboard rose, until the
+    // user's next input. The browser scrolls the page more than once meanwhile, and as the
+    // phone turns an editor scrolls it again by what its lines gained or lost at the new
+    // width, so each scroll is answered.
+    let settling: Element | null = null;
     yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));
     const reveal = (box: Element) => {
       cancelRender(frame);
@@ -217,8 +220,8 @@ export const revealOnShrink = Layer.effectDiscard(
         else landTarget(caretIn(box), { block: "nearest", sideways: false });
       });
     };
-    const stopInputs = onUserInput(() => (turned = null));
-    const stopScrolls = watchScrolls(() => turned && reveal(turned));
+    const stopInputs = onUserInput(() => (settling = null));
+    const stopScrolls = watchScrolls(() => settling && reveal(settling));
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         stopInputs();
@@ -235,8 +238,8 @@ export const revealOnShrink = Layer.effectDiscard(
           lastWidth = layoutWindow().right;
           const active = focused(read);
           if (!active || !typesText(active)) return;
-          if (coarsePointer.matches && lastWidth !== width) turned = active;
-          if (turned === active) return reveal(active);
+          if (coarsePointer.matches && lastWidth !== width) settling = active;
+          if (settling === active) return reveal(active);
           if (lastHeight >= height) return;
           // A box beside its words stands where it stood before the shrink until a later
           // frame places it again, so a text box, or a caret, outside the window the
@@ -244,7 +247,9 @@ export const revealOnShrink = Layer.effectDiscard(
           const stood = offFlow(active) ? active : caretIn(active);
           if (!stood) return;
           const { top, bottom } = stood.getBoundingClientRect();
-          if (bottom > 0 && top < height) reveal(active);
+          if (bottom <= 0 || top >= height) return;
+          if (coarsePointer.matches) settling = active;
+          reveal(active);
         },
         { passive: true, signal },
       );

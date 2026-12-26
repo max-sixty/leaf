@@ -1332,7 +1332,9 @@ flowchart TD
                   hook runs it after a compaction. Each prompt and each Stop also starts
                   a background hook, which runs <code>leaf hook --watch</code> and wakes
                   the session when an update arrives. A failing launcher pauses the
-                  module's hooks until <code>/reload-plugins</code>.
+                  module's hooks until a prompt's hook succeeds, a <code>leaf</code>
+                  command runs on a page or the user types
+                  <code>/reload-plugins</code>.
                 </p>
                 <p id="claude-activity">
                   Leaf reads Claude Code's session registry to tell whether a session is
@@ -1397,12 +1399,12 @@ flowchart TD
                     >Pi</a
                   >).
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/session-lifetime.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/session-lifetime.md"
                     >Session lifetime</a
                   >
                   owns the hooks and adapters behind them.
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/page-storage.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/storage/page-storage.md"
                     >Page storage</a
                   >
                   owns revisions and browser replacement.
@@ -1509,7 +1511,7 @@ flowchart TD
                   the protocol unchanged; the build refuses any schema change to a
                   logged event or
                   <code>layer.json</code> until the number moves (<a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/layer-registry.md#page-protocol"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/source/layer-registry.md#page-protocol"
                     >layer registry reference</a
                   >).
                 </p>
@@ -1521,7 +1523,7 @@ flowchart TD
                 </p>
                 <p id="leaf-copy-contract">
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/session-lifetime.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/session-lifetime.md"
                     >Session lifetime</a
                   >
                   owns these rules, and
@@ -2689,7 +2691,8 @@ flowchart TD
               <p id="data-fold-append">
                 Undo appends an event naming the action it withdraws, and both records
                 stay in the log. The rules live in the
-                <a href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
+                <a
+                  href="https://github.com/max-sixty/leaf/blob/main/server/records/events.md"
                   >events contract</a
                 >
                 and in the registry's definition of
@@ -2964,7 +2967,7 @@ flowchart TD
                 <lf-code id="captured-log">
                   <pre><code class="language-json">{"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": [], "words": ["After the canary is healthy"]},
- "answered": true, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
+ "says": "Answered “After the canary is healthy”", "answered": true, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
  "id": "f541943a",
  "meaning": {"scope": "page",
    "unit": "ship",
@@ -2973,7 +2976,6 @@ flowchart TD
      "decides": false,
      "unit": "widget",
      "record": {"kind": "attribute", "attr": "selected"},
-     "creates": null,
      "detail": {"type": "object",
        "properties": {"value": {"type": "array",
            "items": {"type": "string", "minLength": 1},
@@ -2988,7 +2990,7 @@ flowchart TD
  "attention": true, "ts": "2026-09-23T22:09:53-07:00", "seq": 2}
 {"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": ["ship-later"]},
- "answered": true, "attempt": "26e7a30143df35cda03ec8b7b164f2b6", "author": "user",
+ "says": "Chose “Later”", "answered": true, "attempt": "26e7a30143df35cda03ec8b7b164f2b6", "author": "user",
  "id": "0450d79c",
  "meaning": {"scope": "page",
    "unit": "ship",
@@ -2997,7 +2999,6 @@ flowchart TD
      "decides": false,
      "unit": "widget",
      "record": {"kind": "attribute", "attr": "selected"},
-     "creates": null,
      "detail": {"type": "object",
        "properties": {"value": {"type": "array",
            "items": {"type": "string", "minLength": 1},
@@ -3019,10 +3020,11 @@ flowchart TD
                   <lf-note at="1"
                     >The browser sent <code>kind</code>, <code>revision</code>,
                     <code>widget</code>, <code>verb</code>, <code>detail</code>,
-                    <code>answered</code>, the widget's word on whether its question is
-                    answered, and <code>attempt</code>, its retry key. Leaf added the
-                    remaining fields. <code>attention</code> records whether the agent
-                    must hear of the event, as it must of an answer.</lf-note
+                    <code>says</code>, the widget's name for what the user did, which
+                    Undo shows, <code>answered</code>, the widget's word on whether its
+                    question is answered, and <code>attempt</code>, its retry key. Leaf
+                    added the remaining fields. <code>attention</code> records whether
+                    the agent must hear of the event, as it must of an answer.</lf-note
                   >
                   <lf-note at="5"
                     >Leaf derives <code>meaning</code> and refuses a sender that
@@ -3034,7 +3036,7 @@ flowchart TD
                     and its allowed detail values so later revisions can tell whether
                     the decision still applies.</lf-note
                   >
-                  <lf-note at="23"
+                  <lf-note at="22"
                     >Leaf also records <code>facts</code>: what the version the user
                     acted on said and called each element the action names. History and
                     deliveries describe the action from here, so rewording an option
@@ -3044,12 +3046,12 @@ flowchart TD
                     >Leaf generates the eight-hex <code>id</code>; <code>seq</code> is
                     the record's line in the log.</lf-note
                   >
-                  <lf-note at="22"
+                  <lf-note at="21"
                     >The widget said this action answers its question, so it completes
                     the question. <code>null</code> means it closes no thread; a widget
                     with a <code>resolves</code> attribute would name one here.</lf-note
                   >
-                  <lf-note at="50"
+                  <lf-note at="48"
                     >An undo names the event to withdraw. Leaf excludes that event when
                     deriving state, and both records stay in the log.</lf-note
                   >
@@ -3113,7 +3115,7 @@ flowchart TD
                 Typed external data under <code>data/</code> is replaced in place rather
                 than logged, so the feed does not carry it. The events contract's
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md#following-the-log"
+                  href="https://github.com/max-sixty/leaf/blob/main/server/records/events.md#following-the-log"
                   >Following the log</a
                 >
                 gives the feed's whole contract.
@@ -3124,7 +3126,7 @@ flowchart TD
               <ul id="sources-list">
                 <li>
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/records/events.md"
                     >Events and threads</a
                   >: every event kind, undo, admission and <code>meaning</code>, and the
                   change feed.
@@ -3146,7 +3148,7 @@ flowchart TD
                 </li>
                 <li>
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/layer-registry.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/source/layer-registry.md"
                     >Layer composition</a
                   >: how recorded actions read once the page's layer changes.
                 </li>
@@ -3512,10 +3514,11 @@ flowchart TD
                       <em>Not sent yet</em>
                     </th>
                     <td>
-                      The tab can’t reach the page’s server. The tab keeps the update
-                      and sends it once the server answers. If the tab closes first, the
-                      update’s words come back as an unsent draft, and an update without
-                      words is named as not sent when the page next opens.
+                      The tab can’t reach the page’s server, or the server couldn’t save
+                      the update. The tab keeps the update and sends it again until the
+                      server saves it. If the tab closes first, the update’s words come
+                      back as an unsent draft, and an update without words is named as
+                      not sent when the page next opens.
                     </td>
                   </tr>
                   <tr id="stages-ended">
@@ -3605,10 +3608,10 @@ flowchart TD
                 <ul id="updates-facts">
                   <li id="updates-fact-turn">
                     <strong>The turn.</strong> An open turn counts as running until 15
-                    minutes pass without a prompt, a start or a handover of the page.
-                    Claude Code and Antigravity also report whether the session is busy
-                    and when an interruption ended its turn, and Claude Code and Codex
-                    report a dialog open in their window.
+                    minutes pass without a prompt, a start, a handover of the page or,
+                    in Codex, a tool call. Claude Code and Antigravity also report
+                    whether the session is busy and when an interruption ended its turn,
+                    and Claude Code and Codex report a dialog open in their window.
                   </li>
                   <li id="updates-fact-watcher">
                     <strong>The watcher.</strong> The watch that Leaf’s hooks run
@@ -3792,9 +3795,10 @@ flowchart TD
                 questions, and tasks. The page-wide lists collect that work across
                 threads and widgets. While a thread about a decision awaits the agent,
                 the agent’s list shows the thread’s unanswered update, and the decision
-                leaves Questions until it needs the user again. By naming a decision in
-                a task’s <code>--gates</code>, the agent also keeps it out of Questions
-                until that task ends.
+                leaves Questions until it needs the user again. A thread about one row
+                the deciding widget draws leaves the decision there. By naming a
+                decision in a task’s <code>--gates</code>, the agent also keeps it out
+                of Questions until that task ends.
               </p>
             </section>
             <section id="progress-map">
@@ -5735,7 +5739,12 @@ sequenceDiagram
                     <a
                       href="https://github.com/max-sixty/leaf/blob/main/server/agents/forks.ts"
                       ><code>server/agents/forks.ts</code></a
-                    >: the line fork, whose prompt <code>linePrompt</code> writes.
+                    >: its header holds when a thread awaits a line and when the line
+                    goes in, the decisions behind the line fork, and the user's choices
+                    that the main thread judge every message and spawn the fork that
+                    does its work, and that the line fork run beside the message's
+                    delivery, each with the alternative and what it would cost;
+                    <code>linePrompt</code> writes the line fork's prompt.
                   </li>
                   <li id="source-harness">
                     <a
@@ -5759,7 +5768,7 @@ sequenceDiagram
                   </li>
                   <li id="source-lifetime">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/session-lifetime.md#watchers"
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/session-lifetime.md#watchers"
                       >Session lifetime, “Watchers”</a
                     >: how a thread message reaches the main thread as any input does,
                     at its next tool call or at the prompt of a turn the watch wakes, as
@@ -5781,8 +5790,10 @@ sequenceDiagram
                     <a
                       href="https://github.com/max-sixty/leaf/blob/main/server/agents/turn-end-check.ts"
                       ><code>server/agents/turn-end-check.ts</code></a
-                    >: the turn-end check: <code>forkPrompt</code> writes the fork's
-                    prompt and <code>writerInstruction</code> the writer's.
+                    >: the turn-end check: its header holds what the check writes and
+                    why, and the user's choices behind it, the writer among them;
+                    <code>forkPrompt</code> writes the fork's prompt and
+                    <code>writerInstruction</code> the writer's.
                   </li>
                   <li id="source-page-repair">
                     <a
@@ -6038,8 +6049,9 @@ sequenceDiagram
                 accepted page search. In Threads search, <kbd>↑</kbd> /
                 <kbd>↓</kbd> cycle matches while focus stays in the search input, and
                 <kbd>Enter</kbd> opens the selected match. Escape cancels page search
-                and restores the earlier focus; in Threads it clears the query, then
-                closes search. Editors keep letter shortcuts.
+                and restores the earlier focus and selection; in Threads it clears the
+                query, then closes search. Back returns from a match in another tab to
+                where the search began. Editors keep letter shortcuts.
               </p>
             </details>
           </section>
@@ -6741,8 +6753,9 @@ flowchart TD
             <div id="browser-revisions-install">
               <p>
                 A revision’s executable identity is its package selection, the page’s
-                own declarations and JavaScript modules, and its script elements. Each
-                install pairs the revision with its corresponding state.
+                own declarations and JavaScript modules, its script elements, and, where
+                it has a script, the data files the script may read. Each install pairs
+                the revision with its corresponding state.
               </p>
               <figure id="runtime-install-paths" class="diagram-figure">
                 <lf-diagram id="runtime-install-paths-diagram">

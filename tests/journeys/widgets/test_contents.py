@@ -10,12 +10,12 @@ from render_harness import (
     leaf_page,
     open_page,
     preview_parts,
+    rendered,
     resized,
     show_changes,
     told,
 )
 
-from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed

@@ -1138,6 +1138,11 @@ summary {
     mask-position: 0% 0;
   }
 }
+/* Without a length the sheen is over as it starts. In a page out of sight
+   (base/frame-visibility.js) it would redraw the page at every refresh. */
+:root[data-lf-unshown] {
+  --lf-motion-sheen: 0s;
+}
 @media (forced-colors: active) {
   @keyframes lf-sheen {
     from,
@@ -1266,6 +1271,13 @@ summary {
   transition:
     opacity var(--lf-motion-disclosure) linear,
     visibility var(--lf-motion-disclosure);
+}
+/* Under a finger, each message's Copy link stays shown in that column (controls.css), so
+   the jumps stand in the middle, as New reply does. */
+@media (pointer: coarse), (hover: none) {
+  .lf-thread-jump[data-lf-jump] {
+    margin-inline-end: auto;
+  }
 }
 .lf-thread-jump[data-lf-jump="start"] {
   inset-block-start: var(--lf-sp-2);

@@ -1,8 +1,8 @@
 /** `leaf hook`, `leaf session-end`, and `leaf codex run` CLI commands. */
-import { DateTime, Effect, Option, Predicate } from "effect";
+import { DateTime, Effect, Layer, Option, Predicate } from "effect";
 import { Command, Flag } from "effect/cli";
 import { runAdapter } from "../agents/codex-adapter";
-import { parseHarnessArg } from "../agents/harnesses/index";
+import { parseHarnessArg, updatesInPlace } from "../agents/harnesses/index";
 import type { HookPayload } from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -16,6 +16,7 @@ import {
 import { withAnswering } from "../platform/detached";
 import { ExitStatusError, RefusedError, asRefusal } from "../platform/refusals";
 import { readStdin } from "../platform/util";
+import { LoadedCopyLayer } from "../storage/loaded-copy";
 
 const ENVIRONMENT_HARNESS_NAMES = [
   "claude-code",
@@ -44,6 +45,9 @@ const parseHookPayload = (raw: string): Effect.Effect<HookPayload, RefusedError>
     );
   }
 };
+
+/** For a process that may outlive its copy of Leaf. */
+const OutlivingLayer = LiveLayer.pipe(Layer.provideMerge(LoadedCopyLayer));
 
 /**
  * What starts a page's server, loaded as a process that may outlive its copy of Leaf
@@ -101,7 +105,11 @@ export const hookCommand = Command.make(
             err instanceof ExitStatusError ? err : asRefusal(err),
           ),
         );
-    }).pipe(Effect.provide(LiveLayer)),
+    }).pipe(
+      Effect.provide(
+        (watch || pages) && updatesInPlace(harness) ? OutlivingLayer : LiveLayer,
+      ),
+    ),
 ).pipe(
   Command.unlisted,
   printsItself,
@@ -186,7 +194,7 @@ const codexRunCommand = Command.make(
       if (exitCode !== 0) {
         return yield* new ExitStatusError({ exitCode });
       }
-    }).pipe(Effect.provide(LiveLayer)),
+    }).pipe(Effect.provide(OutlivingLayer)),
 ).pipe(
   printsItself,
   multiValueFlags({ "--starter": 2 }),

@@ -4,8 +4,8 @@ import json
 import re
 
 import pytest
-from click.testing import CliRunner
 from interact_support import append_carried_log_record
+from leaf_support import read_events, run_leaf
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
 from render_cases_interaction import draw_over, stroke_over
@@ -18,16 +18,14 @@ from render_harness import (
     nudge,
     open_page,
     panel_settled,
+    rendered,
     rgb_pixel,
     sending,
     stamp_page,
     told,
+    wait_until_ready,
     write,
 )
-
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -122,7 +120,7 @@ def test_a_drawing_is_sent_and_replayed_as_an_ordinary_comment(browser, serve):
     with sending(page, "the drawing comment"):
         page.keyboard.press("ControlOrMeta+Enter")
 
-    event = events_model.read_events(serve.page_dir)[-1]
+    event = read_events(serve.page_dir)[-1]
     assert event["kind"] == "comment"
     assert event["anchor"] == {"element": "map-trail"}
     assert event["text"] == "This bend is the part I mean."
@@ -250,7 +248,7 @@ def test_a_drawing_takes_back_its_strokes_and_comes_off_its_comment(browser, ser
     page = open_page(browser, serve(UNDO_PAGE))
     with sending(page, "the pick"):
         page.locator("#opt-a").click()
-    picked = len(events_model.read_events(serve.page_dir))
+    picked = len(read_events(serve.page_dir))
     heading = page.locator("#h")
     tile = page.get_by_role("button", name=re.compile(r"^Inspect drawing,"))
     pending = page.locator(".lf-drawing-pending path")
@@ -346,7 +344,7 @@ def test_a_drawing_takes_back_its_strokes_and_comes_off_its_comment(browser, ser
     expect(parked).to_have_count(0)
     page.keyboard.press("z")
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-a")
-    assert len(events_model.read_events(serve.page_dir)) == picked
+    assert len(read_events(serve.page_dir)) == picked
 
     # The anchored comment box's controls: one stroke back, then the drawing off, the words kept.
     stroke_over(page, heading)
@@ -377,7 +375,7 @@ def test_a_drawing_takes_back_its_strokes_and_comes_off_its_comment(browser, ser
     expect(page.locator(".lf-drawing-mark")).to_have_count(0)
     with sending(page, "the words without their drawing"):
         page.keyboard.press("ControlOrMeta+Enter")
-    event = events_model.read_events(serve.page_dir)[-1]
+    event = read_events(serve.page_dir)[-1]
     assert event["text"] == "Here."
     assert "drawing" not in event
 
@@ -427,7 +425,7 @@ def test_strokes_join_one_drawing_until_it_is_sent_and_escape_leaves(browser, se
     with sending(page, "the three-stroke drawing"):
         page.keyboard.press("ControlOrMeta+Enter")
 
-    event = events_model.read_events(serve.page_dir)[-1]
+    event = read_events(serve.page_dir)[-1]
     assert event["anchor"] == {"element": "prose"}
     assert event["text"] == "All of these."
     first, second, third = event["drawing"]["strokes"]
@@ -480,7 +478,7 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
     draw_over(page, swatch, points=BAND_STROKE)
     with sending(page, "the drawing on the swatch"):
         page.keyboard.press("ControlOrMeta+Enter")
-    event = events_model.read_events(serve.page_dir)[-1]
+    event = read_events(serve.page_dir)[-1]
     assert event["anchor"] == {"element": "swatch"}
     ink = page.locator(f'.lf-drawing-posted[data-lf-thread="{event["id"]}"] path')
     ink_color = ink.evaluate("path => getComputedStyle(path).stroke")
@@ -508,10 +506,7 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
         },
     )
 
-    pictured = CliRunner().invoke(
-        cli_model.cli, ["page", "picture", str(serve.page_dir), event["id"]]
-    )
-    assert pictured.exit_code == 0, pictured.output
+    pictured = run_leaf("page", "picture", serve.page_dir, event["id"])
     image = Image.open(json.loads(pictured.stdout)["file"]).convert("RGB")
 
     def where(color):
@@ -548,10 +543,10 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
     # Drawn in the dark scheme: the page beside the swatch is dark.
     assert sum(rgb_pixel(image, (2, 2))) < 200
 
-    missing = CliRunner().invoke(
-        cli_model.cli, ["page", "picture", str(serve.page_dir), "nope"]
+    missing = run_leaf("page", "picture", serve.page_dir, "nope", check=False)
+    assert missing.returncode != 0 and "no message nope" in (
+        missing.stdout + missing.stderr
     )
-    assert missing.exit_code != 0 and "no message nope" in missing.output
     # An element the revision does not hold, as one a data source drew and has since
     # dropped, leaves no ink to picture.
     lost = append_carried_log_record(
@@ -564,8 +559,8 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
             "drawing": event["drawing"],
         },
     )
-    unresolved = CliRunner().invoke(
-        cli_model.cli, ["page", "picture", str(serve.page_dir), lost["id"]]
+    unresolved = run_leaf("page", "picture", serve.page_dir, lost["id"], check=False)
+    assert unresolved.returncode != 0
+    assert "its element #gone does not resolve" in (
+        unresolved.stdout + unresolved.stderr
     )
-    assert unresolved.exit_code != 0
-    assert "its element #gone does not resolve" in unresolved.output

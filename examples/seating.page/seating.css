@@ -1908,7 +1908,7 @@ lf-seating .exchange-head {
   gap: 8px;
 }
 lf-seating .exchange-head {
-  padding: 6px 0 4px;
+  padding: 6px 0 0;
 }
 lf-seating .exchange-top .route,
 lf-seating .exchange-head .route {
@@ -1939,7 +1939,7 @@ lf-seating .exchange-row .answered .who-agent {
   font-weight: 700;
 }
 lf-seating .exchange.open-card .thread-cards {
-  margin: 0 0 6px;
+  margin: var(--lf-focus-ring-room) 0 6px;
 }
 lf-seating .card > .thread-cards:empty,
 lf-seating .letter > .thread-cards:empty,

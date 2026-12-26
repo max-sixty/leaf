@@ -963,7 +963,7 @@ const ShowChoice = Mount.makeStream(
     listenEvents<OptionsMessage>((say, signal) => {
       // A click aimed at an option's body or mark picks it, where the mark is a live
       // checkbox, and is the group's: a press on an option card's marked words opens no
-      // thread (annotations/composing/box-acts.ts). Where the group takes no pick now, the
+      // thread (annotations/composing/box.ts). Where the group takes no pick now, the
       // click stays the page's, so those words still open theirs.
       let picked: Element | null = null;
       let words = false;

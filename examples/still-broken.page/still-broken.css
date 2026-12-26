@@ -86,7 +86,8 @@ lf-still-broken .row:focus-visible {
   outline-offset: -2px;
 }
 /* Where a neighbour or a clipped line would cut the ring, it stands inside. */
-lf-still-broken :is(.tab, .facts a, summary):focus-visible {
+lf-still-broken
+  :is(.tab, .facts a, summary, .exchange-row, .code, .back):focus-visible {
   outline-offset: -3px;
 }
 lf-still-broken .sr {
@@ -1214,6 +1215,11 @@ lf-still-broken .about h2 {
     text-align: center;
     line-height: 1.3;
     white-space: normal;
+  }
+  /* Inside, in the colour of its words, since the pressed one is filled. */
+  lf-still-broken .do:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
   }
   lf-still-broken .do + .do {
     border-left: 1px solid var(--rule);

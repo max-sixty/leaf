@@ -28,6 +28,7 @@ from pathlib import Path
 import pytest
 from browser.margin import MARGIN_EDITOR_ROOTS
 from in_page import draft_drawing
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_harness import (
     DRAFT_BOXES,
@@ -40,12 +41,11 @@ from render_harness import (
     moved_glyphs,
     open_page,
     press_draft_control,
+    rendered,
     round_trip,
 )
 
-from leaf.log import event_log as events_model
 from leaf.source.passages import markdown_dialect
-from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -332,7 +332,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
     def edits():
         return [
             event["detail"]["value"]
-            for event in events_model.read_events(serve.page_dir)
+            for event in read_events(serve.page_dir)
             if event.get("verb") == "edit" and event.get("widget") == draft_id
         ]
 

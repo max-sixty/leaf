@@ -25,7 +25,6 @@ import {
   Option,
   type Path,
   PlatformError,
-  Predicate,
   Ref,
   References,
 } from "effect";
@@ -57,6 +56,7 @@ import {
   type RefusalJson,
   detectStderrApart,
   toRefusalJson,
+  errorMessage,
 } from "./refusals";
 import { type SignalExit, runMain } from "./run-main";
 import { sandboxRefusal } from "./sandbox";
@@ -319,14 +319,10 @@ const LeafCliConfigLayer: Layer.Layer<never> = CliConfig.layer({
 const utf8Encoder = new TextEncoder();
 
 /** What the OS said of a file a command couldn't use, after the file's path. */
-const fileErrorReason = (error: unknown): string | undefined => {
-  if (error instanceof FileLockError) return error.message;
-  if (!PlatformError.isPlatformError(error)) return undefined;
-  const { reason } = error;
-  return "pathOrDescriptor" in reason && Predicate.hasProperty(reason.cause, "message")
-    ? `${reason.pathOrDescriptor}: ${reason.cause.message}`
-    : error.message;
-};
+const fileErrorReason = (error: unknown): string | undefined =>
+  error instanceof FileLockError || PlatformError.isPlatformError(error)
+    ? errorMessage(error)
+    : undefined;
 
 export const runLeafCommand = <const Name extends string, Input, E, R, ContextInput>(
   command: Command.Command<Name, Input, ContextInput, E, R>,

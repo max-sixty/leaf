@@ -165,18 +165,13 @@ export type Point = {
 // What a mark draws for its data: a box per datum, a line or an area through a run of
 // data, or anything else, such as a dot per datum.
 type Kind = "box" | "line" | "area" | "other";
-type Rendered = {
-  node: Element | null;
-  kind: Kind;
-  shapes?: Map<number, Element | null>;
-};
+type Rendered = { node: Element | null; kind: Kind };
 export type Reading = {
   points: Point[];
   series: Point[][];
   frames: Frame[];
   axis: "x" | "y";
   named?: Map<string, Point>;
-  boxed?: Map<Element, Point>;
   rendered: Map<number | undefined, Rendered>[];
 };
 type Render = (
@@ -221,32 +216,13 @@ function* marksIn(Plot: PlotModule, marks: unknown): Generator<Drawable> {
 const weights = (pointer = ""): [number, number] =>
   /^x$/i.test(pointer) ? [1, SQUASH] : /^y$/i.test(pointer) ? [SQUASH, 1] : [1, 1];
 
-// Where a mark stands a datum on an axis it has no channel for: Plot's frame anchor
-// (`applyFrameAnchor`), which its marks and its pointer read too.
-function frameAnchored(
-  anchor: string | undefined = "middle",
-  dimensions: Dimensions,
-): [number, number] {
-  const { marginLeft, marginRight, marginTop, marginBottom, width, height } =
-    dimensions;
-  return [
-    /left$/.test(anchor)
-      ? marginLeft
-      : /right$/.test(anchor)
-        ? width - marginRight
-        : (marginLeft + width - marginRight) / 2,
-    /^top/.test(anchor)
-      ? marginTop
-      : /^bottom/.test(anchor)
-        ? height - marginBottom
-        : (marginTop + height - marginBottom) / 2,
-  ];
-}
-
 /** The marks that read the points of `marks` that say their values, to draw beside
  * them, so the reading `done` returns holds their points once `Plot.plot` returns.
  * Plot draws no tip for them. */
-export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unknown) {
+export function readPoints(
+  { Plot, tipSources, tipRows, frameAnchor, placeX, placeY }: PlotBundle,
+  marks: unknown,
+) {
   const all = [...marksIn(Plot, marks)];
   const asked = all.filter((mark) => mark.tip || mark.channels?.title);
   const drawsData = [
@@ -356,9 +332,9 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
       let ty = fy ? fy(index.fy) - dimensions.marginTop : 0;
       if (x?.bandwidth) tx += x.bandwidth() / 2;
       if (y?.bandwidth) ty += y.bandwidth() / 2;
-      const [cx, cy] = frameAnchored(mark.frameAnchor, dimensions);
-      const px = along(values.x1, values.x2, values.x, cx);
-      const py = along(values.y1, values.y2, values.y, cy);
+      const [cx, cy] = frameAnchor(mark, dimensions);
+      const px = placeX(values, cx);
+      const py = placeY(values, cy);
       const [dx, dy] = [Number(mark.dx) || 0, Number(mark.dy) || 0];
       const { px: PX, py: PY } = values;
       // The axis its author's tip names (`pointerX`, `pointerY`, or both where it names
@@ -454,18 +430,6 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
   };
 }
 
-const along = (
-  V1: ArrayLike<number> | undefined,
-  V2: ArrayLike<number> | undefined,
-  V: ArrayLike<number> | undefined = V1,
-  middle: number,
-) =>
-  V1 && V2
-    ? (i: number) => ((V1[i] ?? NaN) + (V2[i] ?? NaN)) / 2
-    : V
-      ? (i: number) => V[i] ?? NaN
-      : () => middle;
-
 // The series a mark's datum is drawn in: its z, or the category its colour names.
 function seriesOf({ channels }: Values, scales: Scales) {
   if (channels.z) return channels.z.value;
@@ -560,40 +524,28 @@ export const shapeOf = (reading: Reading, point: Point) =>
  * is none, as for a line's vertex, and wherever the chart can't be sure which shape is
  * the datum's: where two shapes hold it, where the mark drew twice in what reads as one
  * facet, or where a render transform has drawn the mark again since, as Plot's pointer
- * does, replacing what it drew first. A transform that joins other data to the shapes it drew, reusing them,
- * has the facet's shapes read again. The first ask of a facet reads its shapes, one
- * pass, and each ask after it is one lookup while the shape it finds still holds its
- * datum. */
+ * does, replacing what it drew first. Each ask reads the shapes as they stand, since a
+ * transform may join other data to the ones it drew. */
 export function drawnOf(
   { rendered }: Reading,
   { order, i, drawn }: Point,
 ): Element | null {
-  const facet = rendered[order]?.get(drawn.fi);
-  const root = facet?.node;
-  if (!facet || !root?.parentNode) return null;
-  let shape = facet.shapes?.get(i);
-  if (!facet.shapes || (shape && boundTo(shape) !== i)) {
-    facet.shapes = shapesIn(root);
-    shape = facet.shapes.get(i);
-  }
-  return shape && root.contains(shape) ? shape : null;
+  const root = rendered[order]?.get(drawn.fi)?.node;
+  if (!root?.parentNode) return null;
+  const held = [...root.querySelectorAll("rect, path, circle")].filter(
+    (shape) => boundTo(shape) === i,
+  );
+  return held.length === 1 ? held[0]! : null;
 }
 
 const boundTo = (shape: Element) => (shape as { __data__?: unknown }).__data__;
 
 /** The point whose datum Plot drew as the box `node`, where its mark fills a box for
- * each datum (`shapeOf`), or null. The first ask of a drawing finds each such point's
- * shape, one pass, so each ask after it is one lookup. */
-export function boxPoint(reading: Reading, node: Element) {
-  if (!reading.boxed) {
-    reading.boxed = new Map();
-    for (const point of reading.points) {
-      const shape = shapeOf(reading, point);
-      if (shape) reading.boxed.set(shape, point);
-    }
-  }
-  return reading.boxed.get(node) ?? null;
-}
+ * each datum (`shapeOf`), or null. */
+export const boxPoint = (reading: Reading, node: Element) =>
+  reading.points.find(
+    (point) => point.i === boundTo(node) && shapeOf(reading, point) === node,
+  ) ?? null;
 
 // Whether Plot bound `node` to datum `i`, or to a run of data holding it, as a line's
 // path is.
@@ -615,23 +567,6 @@ export function runOf({ rendered }: Reading, { order, i, drawn }: Point) {
   for (const path of facet.node.querySelectorAll("path"))
     if (holds(path, i)) return { path, kind: facet.kind };
   return null;
-}
-
-/** Each line a mark that says its values drew, in the facets it drew. */
-export function* linesOf({ rendered }: Reading) {
-  for (const facets of rendered)
-    for (const { node, kind } of facets.values())
-      if (kind === "line" && node) yield* node.querySelectorAll("path");
-}
-
-/** Each datum's shape under a mark's drawing, or null for a datum two shapes hold. */
-function shapesIn(root: Element) {
-  const shapes = new Map<number, Element | null>();
-  for (const shape of root.querySelectorAll("rect, path, circle")) {
-    const datum = boundTo(shape);
-    if (typeof datum === "number") shapes.set(datum, shapes.has(datum) ? null : shape);
-  }
-  return shapes;
 }
 
 /** The token naming a point's datum, kept on it once read. */

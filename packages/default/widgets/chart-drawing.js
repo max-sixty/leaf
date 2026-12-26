@@ -31,7 +31,6 @@ import {
   datumOf,
   datumPoint,
   drawnOf,
-  linesOf,
   nearest,
   readPoints,
   runOf,
@@ -76,12 +75,18 @@ const said = (text         ) => {
 const PAD = 2;
 const EDGE = 1;
 
-// Whether `x`, `y` in the window falls in `shape`'s fill, or its stroke.
-function within(shape                    , x        , y        , stroke         ) {
+// Whether `x`, `y` in the window falls in `shape`'s fill, or in the stroke `along` gives
+// a line that stands where `shape` does.
+function within(
+  shape                    ,
+  x        ,
+  y        ,
+  along                 ,
+) {
   const screen = shape.getScreenCTM();
   if (!screen) return false;
   const at = new DOMPoint(x, y).matrixTransform(screen.inverse());
-  return stroke ? shape.isPointInStroke(at) : shape.isPointInFill(at);
+  return along ? along.isPointInStroke(at) : shape.isPointInFill(at);
 }
 
 export const pointWords = (point       ) => {
@@ -237,26 +242,15 @@ function drawPlot(
   ring.append(rule, dot);
   drawing.append(marks, ring);
   const reading = points.done();
-  // The reach of a point, round it and along each line, as wide as the smallest box a
+  // The reach of a point, round it and along its line, as wide as the smallest box a
   // user aims at (chart.css): shapes that draw nothing and take no pointer, which
-  // `pointAt` asks the browser whether the pointer is within. A line's copy stands in
-  // the line's own transforms.
+  // `pointAt` lays over the point and asks the browser whether the pointer is within.
   const reach = document.createElementNS(SVG, "g");
   reach.setAttribute("class", "lf-chart-reach");
   const around = document.createElementNS(SVG, "circle");
   around.setAttribute("display", "none");
-  reach.append(around);
-  const copies = new WeakMap                         ();
-  for (const line of linesOf(reading)) {
-    const copy = document.createElementNS(SVG, "path");
-    copy.setAttribute("d", line.getAttribute("d") ?? "");
-    const moves = [];
-    for (let at                 = line; at && at !== drawing; at = at.parentElement)
-      moves.unshift(at.getAttribute("transform") ?? "");
-    copy.setAttribute("transform", moves.join(" ").trim());
-    copies.set(line, copy);
-    reach.append(copy);
-  }
+  const along = document.createElementNS(SVG, "path");
+  reach.append(around, along);
   drawing.append(reach);
   // Plot leaves 20px over the plot, where a side axis's title at Leaf's size touches the
   // axis's top number.
@@ -273,7 +267,7 @@ function drawPlot(
     dot,
     rule,
     around,
-    copies,
+    along,
   };
 }
 
@@ -292,7 +286,7 @@ function once(parts        ) {
 }
 
 export class ChartDrawing {
-           #found = new Map                                             ();
+           #rings = new Map                          ();
   #furniture                       ;
            nodes         ;
            plotHeight        ;
@@ -385,44 +379,24 @@ export class ChartDrawing {
   pointAt(node         , x        , y        , near              ) {
     const boxed = boxPoint(this.reading, node);
     if (boxed || !near) return boxed;
-    ringRound(this.nodes.around, near);
-    const shape = drawnOf(this.reading, near);
+    const { around, along } = this.nodes;
+    ringRound(around, near);
     const run = runOf(this.reading, near);
-    const area = run?.kind === "area" ? run.path : null;
-    const copy = run?.kind === "line" ? this.nodes.copies.get(run.path) : null;
-    const on = [shape, area, this.nodes.around].some(
-      (drawn) => drawn instanceof SVGGeometryElement && within(drawn, x, y, false),
+    const line = run?.kind === "line" ? (run.path                  ) : null;
+    keeps(along, "d", line?.getAttribute("d") ?? null);
+    const on = [drawnOf(this.reading, near), !line && run?.path, around].some(
+      (drawn) => drawn instanceof SVGGeometryElement && within(drawn, x, y),
     );
-    return on || (copy && within(copy, x, y, true)) ? near : null;
+    return on || (line && within(line, x, y, along)) ? near : null;
   }
 
-  // Find only the marks a comment or a series' endpoints need. Plot may have
-  // replaced a shape using a render transform since the last ask.
-  part(id        , locate                    ) {
-    let found = this.#found.get(id);
-    if (
-      found &&
-      !this.nodes.marks.contains(found.part.element) &&
-      shapeOf(this.reading, found.point) !== found.part.element
-    )
-      found = undefined;
-    if (found === undefined) {
-      const point = locate();
-      found = point && {
-        point,
-        part: {
-          id,
-          element: shapeOf(this.reading, point) ?? this.#mark(point),
-          label: pointWords(point),
-        },
-      };
-      this.#found.set(id, found);
-    }
-    return found?.part ?? null;
-  }
-
-  partAt(point       ) {
-    return this.part(POINT + datumOf(point), () => point) ;
+  // A point as a part: the shape Plot drew for its datum, or a ring of the chart's own,
+  // drawn for the points a comment or a series' ends need.
+  partAt(point       )       {
+    const id = POINT + datumOf(point);
+    let element = shapeOf(this.reading, point) ?? this.#rings.get(id);
+    if (!element) this.#rings.set(id, (element = this.#ring(point)));
+    return { id, element, label: pointWords(point) };
   }
 
   // The parts a reader picks from a list, each axis's box framing its tick labels as
@@ -526,7 +500,7 @@ export class ChartDrawing {
     return (this.#furniture = { listed, texts: once(texts), axes });
   }
 
-  #mark(point       ) {
+  #ring(point       ) {
     const mark = document.createElementNS(SVG, "circle");
     mark.setAttribute("r", "7");
     ringRound(mark, point);

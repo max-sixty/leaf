@@ -109,7 +109,8 @@ def main(run: Path, label: str, rules: dict) -> dict:
                     back = {int(row): share for row, share in rule["back"].items()}
                 else:
                     ran, back = rule, {rule: 1}
-                done, came = results[part["id"]]
+                # A session that `first.py` stops at its limit leaves a call unanswered.
+                done, came = results.get(part["id"], (last, 0))
                 if part["name"] == "Skill":
                     came += skill
                 runs.append((done, ran, back, came))

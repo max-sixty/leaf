@@ -89,7 +89,7 @@ import {
   keySequenceModel,
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
-import { AdvertisesKeys, ScopeBindings } from "../dom/keyboard/shown-keys.js";
+import { AdvertisesKeys, ScopeBindings, UnderFinger } from "../dom/keyboard/shown-keys.js";
 import { focusDestination, focused, focusLost } from "../dom/focus.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
@@ -325,8 +325,8 @@ export const CommentFieldProps = Schema.Struct({
   hintLead: Schema.optional(Schema.NullOr(HintWordsSchema)),
   // Walk pips or track drawn in `slot="start"` ahead of the placeholder text.
   pips: Schema.optional(Schema.NullOr(WalkStopsSchema)),
-  // What entering the box says beside its key, or the one press it offers at rest at
-  // its field's end; null where no key enters it at rest.
+  // What entering the box says, beside its key or alone under a finger, or the one press
+  // it offers at rest at its field's end; null where no key enters it at rest.
   enters: Schema.optional(
     Schema.NullOr(Schema.Union([Schema.String, RestPressSchema])),
   ),
@@ -1211,6 +1211,7 @@ const CommentFieldNoDeps = Html.component({
       select: (model) => ({ scope: model.scope }),
     },
     advertises: AdvertisesKeys,
+    finger: UnderFinger,
     atStart: {
       provider: CaretsAtStart,
       select: (model) => model.scope,
@@ -1321,8 +1322,8 @@ const CommentFieldNoDeps = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
-    const { draft: reading, session, error, place, shortcuts, advertises } = h.reads;
-    const { raw, paths } = shownDraft(props, reading);
+    const { session, error, place, shortcuts, advertises, finger } = h.reads;
+    const { raw, paths } = shownDraft(props, h.reads.draft);
     const holds = holdsWith(props, raw);
     const { phase, status, failure } = session.dictation;
     const writing = place.here || place.inBox || phase !== "idle";
@@ -1352,9 +1353,7 @@ const CommentFieldNoDeps = Html.component({
     const startPips = resting && props.pips ? props.pips : null;
     const carriesPips = props.pips !== undefined && !holds;
     const word = status || props.hint;
-    // Where keys are shown, the word goes with the key as `c` goes to another box.
-    const entering =
-      typeof offered === "string" && (suffix || !advertises) ? offered : "";
+    const entering = typeof offered === "string" && (suffix || finger) ? offered : "";
     const keyed = [[word, entering].filter(Boolean).join(" · "), suffix]
       .filter(Boolean)
       .join(" ");

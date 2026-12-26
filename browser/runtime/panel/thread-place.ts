@@ -58,7 +58,8 @@ function placeFor(
   const box = placeBox(subject);
   // Safari counts boxes from the corner of what shows of that window (dom/geometry.ts,
   // `visibleWindow`). As a keyboard goes, the window comes to stand at that corner.
-  const corner = start && start - Math.max(0, visualViewport.pageTop - scrollY);
+  const { offsetTop, pageTop } = visualViewport;
+  const corner = start && offsetTop - Math.max(0, pageTop - scrollY);
   // A walk's route lands as its glide sets off, with the subject still to come.
   const goal = glideGoal(pageScroller);
   const ahead =
@@ -87,7 +88,7 @@ export const threadPlaceAtom = Atom.make((get): ThreadPlace | null => {
   get(resized);
   if (windowHoldsCardWith(get) || get(panelAnchoredAtom)) return null;
   const above = inPanel(get) ? keyboard : null;
-  const height = above ?? layoutWindow().bottom;
+  const height = above?.height ?? layoutWindow().bottom;
   const last = Option.getOrNull(get.self<ThreadPlace | null>());
   const landing = travelling(get);
   const kept = last?.opening === opening ? last : null;
@@ -115,7 +116,7 @@ export const threadPlaceAtom = Atom.make((get): ThreadPlace | null => {
     leafSurface(subject instanceof Range ? subject.startContainer : subject)
   )
     return null;
-  const start = above === null ? 0 : visualViewport.offsetTop;
+  const start = above?.start ?? 0;
   return {
     opening,
     height,

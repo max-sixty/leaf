@@ -2617,6 +2617,36 @@
       }
     }
   }
+  /* An on-screen keyboard covers a seat at the window's foot, so while the user types in
+     the panel it stands on the keyboard, as it does where the page seats no icon. */
+  @container style(--lf-keyboard) {
+    .lf-floating-panel[data-lf-anchored]:not([data-lf-flipped]):is(
+        :focus-within,
+        :active
+      ) {
+      position-area: none;
+      position-try: none;
+      inset: auto auto calc(var(--lf-fp-gap) + var(--lf-safe-bottom)) var(--lf-fp-left);
+      justify-self: auto;
+      margin: 0;
+      max-height: calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap));
+    }
+  }
+  /* On a phone held sideways the keyboard leaves about 120px, which a message being
+     edited needs for its words and Save. */
+  @media (height <= 30rem) {
+    @container style(--lf-keyboard) {
+      .lf-floating-panel:has(.lf-msg:is(:focus-within, :active) .lf-msg-editor) {
+        --lf-fp-gap: 4px;
+        --lf-fp-edit-alone: 1;
+      }
+    }
+    @container style(--lf-fp-edit-alone: 1) {
+      .lf-floating-panel[data-lf-open] :is(.lf-fp-head, .lf-fp-row) {
+        display: none;
+      }
+    }
+  }
   @media (forced-colors: active) {
     .lf-fp-card,
     .lf-fp-peek {

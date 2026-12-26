@@ -12,11 +12,6 @@ from leaf.source import passages as passages_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.structure import SourceDocument
 
-# A widget module that fails to link: it imports a name the imported module lacks.
-UNLINKED_MODULE = """
-import { notExported } from '/runtime/widget-api.js';
-export default notExported;
-"""
 # A page-owned widget whose drawing, delivery and asynchronous preparation can be
 # controlled independently, for page and thread-message presentation journeys.
 PAGE_WIDGET = (WIDGET_FIXTURES / "local-widget.js").read_text()
@@ -238,14 +233,6 @@ xychart-beta
 </pre></lf-diagram>
 """,
 )
-# A drawing that can't narrow to a desktop column: a row of six calls side by side,
-# named by identifiers no wrapping shortens, in a top-down layout, which Pele doesn't
-# turn. Where a drawing still outgrows its box, it scrolls there.
-FAN_OUT = """\
-flowchart TD
-  Gate[handle_request] --> A[read_session_cookie] &amp; B[check_request_origin] &amp; C[verify_signed_token]
-  Gate --> D[load_session_record] &amp; E[apply_rate_limit] &amp; F[write_audit_entry]
-"""
 
 
 def chart_markup(chart_id: str, body: str) -> str:

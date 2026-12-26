@@ -144,6 +144,8 @@ export interface Outcome {
   /** Words in the widget that they had written before, or that arrived, and that are now
    *  in no box, draft or event. */
   readonly dropped?: readonly string[];
+  /** Words that one box, draft or event now holds more often than their box did. */
+  readonly doubled?: readonly string[];
 }
 
 const filler = (id: string, words: string): Block => {
@@ -408,6 +410,13 @@ export async function play(
     ),
     ...rig.brought,
   ].filter((line) => ![...now, ...landedSays].some((text) => text.includes(line)));
+  const times = (text: string, line: string) => text.split(line).length - 1;
+  const doubled = [
+    ...new Set([BEFORE, ...held.flatMap(({ value }) => lines(value))]),
+  ].filter((line) => {
+    const had = Math.max(1, ...held.map(({ value }) => times(value, line)));
+    return [...everywhere, saved ?? ""].some((text) => times(text, line) > had);
+  });
   return {
     place: place.name,
     arrival: arrival.name,
@@ -424,6 +433,7 @@ export async function play(
     logged: made.map(says),
     notes: [...notes, ...wrong],
     dropped,
+    doubled,
   };
 }
 
@@ -442,6 +452,7 @@ export function faults(outcome: Outcome): string[] {
   return [
     ...(["split", "lost", "broken"].includes(outcome.verdict) ? [outcome.verdict] : []),
     ...(outcome.dropped?.length ? [`dropped ${JSON.stringify(outcome.dropped)}`] : []),
+    ...(outcome.doubled?.length ? [`doubled ${JSON.stringify(outcome.doubled)}`] : []),
     ...(outcome.ran ? [`ran ${JSON.stringify(outcome.ran)}`] : []),
     ...(outcome.invented.length ? [`logged ${outcome.invented.join("; ")}`] : []),
     ...(Math.abs(outcome.moved ?? 0) > 24 ? [`moved ${outcome.moved}px`] : []),

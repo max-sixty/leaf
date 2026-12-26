@@ -771,7 +771,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     await panelMenu(page);
-    await page.locator(".lf-fp-item", { hasText: "Fold to the Leaf icon" }).click();
+    await page.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
     await expectRest(page, "mark");
     await settled(page);
 

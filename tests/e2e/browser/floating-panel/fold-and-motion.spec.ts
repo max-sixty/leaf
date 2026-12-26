@@ -160,7 +160,7 @@ test("folding persists across reload and writes the Leaf error dot once from Men
     const served = await serve(LONG_PAGE, { comments: 1 });
     await floating(page, served.url);
     await panelMenu(page);
-    await page.locator(".lf-fp-item", { hasText: "Fold to the Leaf icon" }).click();
+    await page.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
     await expectRest(page, "mark");
     await expect(page.locator(".lf-fp-field")).toBeHidden();
     await settled(page);
@@ -199,7 +199,7 @@ test("folding persists across reload and writes the Leaf error dot once from Men
     await expect(dot).toBeHidden();
     const menu = await panelMenu(fresh);
     await expect(dot).toBeVisible();
-    await menu.locator(".lf-fp-item", { hasText: "Fold to the Leaf icon" }).click();
+    await menu.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
     await expectRest(fresh, "mark");
     await expect(dot).toBeVisible();
   });
@@ -223,7 +223,7 @@ test("corner minimize button shows only near bottom-left and runs panel.floating
   await expect(minimize).toBeHidden();
   await page.mouse.move(card.x + 20, card.y + card.height - 6);
   await expect(
-    page.getByRole("button", { name: "Fold to the Leaf icon" }),
+    page.getByRole("button", { name: "Fold to the icon" }),
   ).toBeVisible();
   const button = await boxOf(minimize);
   const overhang = await page.evaluate(() =>

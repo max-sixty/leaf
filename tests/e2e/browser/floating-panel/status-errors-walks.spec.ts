@@ -131,7 +131,7 @@ for (const shownBy of ["placeholder", "menu", "peek"] as const) {
       await writeField(field(page), "Keep my unfinished question");
     } else {
       await panelMenu(page);
-      await page.locator(".lf-fp-item", { hasText: "Fold to the Leaf icon" }).click();
+      await page.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
       await page.mouse.move(5, 5);
     }
     const progress = await codexSay(

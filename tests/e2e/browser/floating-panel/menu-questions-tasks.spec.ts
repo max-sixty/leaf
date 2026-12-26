@@ -440,7 +440,7 @@ test("menu groups, chevrons, Navigate routes, sub-views, and layers close cleanl
     await (
       await panelMenu(page)
     )
-      .locator(".lf-fp-item", { hasText: "Fold to the Leaf icon" })
+      .locator(".lf-fp-item", { hasText: "Fold to the icon" })
       .click();
     await expectRest(page, "mark");
     await expect(leafBtn(page)).toBeFocused();

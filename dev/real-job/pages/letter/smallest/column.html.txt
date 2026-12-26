@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><title>Letter</title><meta name="description" content="Letter"></head><body><main class="layout-column">
+<h1>Letter</h1>
+<lf-draft id="d"><pre>
+Dear parents,
+
+The trip moves to 19 June.</pre></lf-draft>
+<p>One.</p><p>Two.</p><p>Three.</p><p>Four.</p><p>Five.</p><p>Six.</p><p>Seven.</p><p>Eight.</p><p>Nine.</p><p>Ten.</p><p>Eleven.</p><p>Twelve.</p><p>Thirteen. These are words of the page that sit where the panel stands, and they run over more than one line.</p><p>Fourteen, the same: words of the page that sit where the panel stands, and they run over more than one line.</p><p>Fifteen.</p><p>Sixteen.</p><p>Seventeen.</p>
+</main></body></html>

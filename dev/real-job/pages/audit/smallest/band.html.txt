@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><title>Band</title><meta name="description" content="Band"></head><body><main>
+<h1>Band</h1>
+<lf-group id="q"><h2>Which should change?</h2>
+<lf-table id="t" answers="Change, Keep"><table>
+<thead><tr><th>Workflow</th><th>Writes to</th></tr></thead>
+<tbody style="--x:0"><tr><th colspan="2" scope="rowgroup">Pushes code</th></tr>
+<tr id="a"><td>release.yml</td><td>Tags</td></tr>
+<tr id="b"><td>promote.yml</td><td>Branches</td></tr></tbody></table></lf-table></lf-group>
+</main></body></html>

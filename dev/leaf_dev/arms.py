@@ -58,13 +58,16 @@ from leaf_dev.page_io import (
 # The uv project names this package's `pyproject.toml` as a workspace member, so uv
 # needs that file to read the lock. The package itself stays out: the launcher never
 # installs the dev group. A ref from before the package has no such file. The root
-# `package.json` makes the payload a Pi package.
-# Canonical payload list and model pins live in `dev/arms.json` so Python and
-# TypeScript dev tooling stay in sync.
+# `package.json` makes the payload a Pi package. Shared with
+# `dev/ts/commands/_site/distribution.ts` and `dev/ts/commands/_journey/shared.ts`.
+PAYLOAD: tuple[str, ...] = tuple(
+    json.loads((ROOT / "dev" / "distribution-payload.json").read_text(encoding="utf-8"))
+)
+# Canonical model pins live in `dev/arms.json` so Python and TypeScript dev
+# tooling stay in sync.
 _ARMS = json.loads(
     (Path(__file__).resolve().parent.parent / "arms.json").read_text(encoding="utf-8")
 )
-PAYLOAD: tuple[str, ...] = tuple(_ARMS["payload"])
 
 # The harnesses an arm's child runs, named as the shipped harness names itself.
 HARNESSES = (CLAUDE_CODE, CODEX, ANTIGRAVITY)

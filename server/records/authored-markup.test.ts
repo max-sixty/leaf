@@ -300,7 +300,6 @@ describe("Authored markup & sample contracts", () => {
 
     const viewsReg: RegistryObject = {
       "lf-tabs": { views: { members: "lf-tab" } },
-      "lf-steps": { views: { members: "section" } },
     };
     expect(
       composedLayout(
@@ -312,7 +311,6 @@ describe("Authored markup & sample contracts", () => {
     for (const noLayout of [
       '<main><lf-tabs id="tabs"><lf-tab id="one" label="One"><p>Plain.</p></lf-tab></lf-tabs></main>',
       '<main><section><div><div class="layout-workspace"></div></div></section></main>',
-      '<main><lf-steps id="steps"><aside><div class="layout-column"></div></aside><section id="step"><p>Step.</p></section></lf-steps></main>',
     ]) {
       expect(composedLayout(noLayout, viewsReg)).toBeUndefined();
     }

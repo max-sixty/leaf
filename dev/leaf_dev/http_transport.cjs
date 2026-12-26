@@ -1,5 +1,5 @@
-// Preload with NODE_OPTIONS=--require=... (honoured by Playwright's Node driver
-// and loaded by dev/ts/main.ts on Bun).
+// Preload with NODE_OPTIONS=--require=... (Playwright's Node driver) and
+// BUN_OPTIONS=--preload=... (Bun).
 // Workers invocation logs cannot explain a connection that never reached a Worker.
 // Keep socket lifecycle evidence in CI stderr, without Node's NODE_DEBUG=http/net
 // dumps: those can include authentication headers. Never log paths, headers (except

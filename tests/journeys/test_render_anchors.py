@@ -666,7 +666,7 @@ def test_the_menu_runs_in_descending_number_order_past_v9(browser, serve):
     expect(presses.first).to_have_attribute(
         "aria-label", re.compile(r"\bCompare with v9\b")
     )
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     compare_with(page)
     expect(page.locator(".lf-fp-row")).to_contain_text("since v9")
     # Nothing is newer than v10, so nothing offers one.
@@ -1695,7 +1695,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
         versions.locator(".lf-fp-version[data-lf-current] .lf-fp-item")
     ).to_contain_text("v2")
     expect(versions.locator(".lf-fp-version")).to_have_count(2)
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
 
     compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(5)
@@ -1712,7 +1712,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
     # A Change margin entry's press says what it did, in the notice slot, and its card names
     # the change (the next test's).
     page.locator(
-        '.lf-margin-entry:has(svg[data-lf-icon="change"]):visible'
+        '.lf-margin-entry:has(svg[data-lf-symbol="change"]):visible'
     ).first.click()
     expect_panel_says(page, "Change shown")
 
@@ -1748,7 +1748,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
             ".lf-fp-version[data-lf-current] .lf-fp-item"
         )
     ).to_contain_text("v1")
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     expect(page.locator("#ret-cost-keep")).to_have_count(0)
 
 

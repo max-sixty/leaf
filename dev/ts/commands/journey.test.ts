@@ -23,7 +23,6 @@ import { composeDocument, deliveryAddress } from "../../../server/serving/delive
 import { parseSourceDocument } from "../../../server/source/html.ts";
 import { kernelRegistry } from "../../../server/source/registry.ts";
 import { sessionKey } from "../../../server/storage/state-home.ts";
-import { parseNodeOptionRequires } from "../lib/cli.ts";
 import {
   claudeCodeDebugRecords,
   claudeCodeRecords,
@@ -2016,16 +2015,9 @@ exec "${process.execPath}" -e '
     );
   });
 
-  it("loads NODE_OPTIONS --require preloads on Bun and emits Playwright socket diagnostics without secrets", () => {
-    expect(
-      parseNodeOptionRequires(
-        '--max-old-space-size=4096 --require=/a/b.cjs --require "/c d/e.cjs" -r /f.cjs -r=/g.cjs',
-      ),
-    ).toEqual(["/a/b.cjs", "/c d/e.cjs", "/f.cjs", "/g.cjs"]);
-    expect(parseNodeOptionRequires("")).toEqual([]);
-
+  it("preloads http_transport.cjs via BUN_OPTIONS and emits Playwright socket diagnostics without secrets", () => {
     const transport = path.join(REPO_ROOT, "dev", "leaf_dev", "http_transport.cjs");
-    const helpRes = runCli(["--help"], { NODE_OPTIONS: `--require=${transport}` });
+    const helpRes = runCli(["--help"], { BUN_OPTIONS: `--preload=${transport}` });
     expect(helpRes.status, helpRes.stderr).toBe(0);
     const enabledLines = helpRes.stderr
       .split("\n")
@@ -2033,7 +2025,7 @@ exec "${process.execPath}" -e '
       .map((l) => JSON.parse(l) as Record<string, unknown>);
     expect(enabledLines.some((r) => r["event"] === "enabled")).toBe(true);
 
-    // Exercise loadNodeOptionRequires + Playwright APIRequestContext against a
+    // Exercise BUN_OPTIONS=--preload + Playwright APIRequestContext against a
     // loopback HTTP server with socket reuse, a single ECONNRESET retry, cf-ray,
     // and secret headers/query/cookies.
     const probe = spawnSync(
@@ -2046,11 +2038,8 @@ exec "${process.execPath}" -e '
         "-e",
         `
 import * as http from "node:http";
-import { Effect } from "effect";
 import * as pw from "playwright";
-import { loadNodeOptionRequires } from "./dev/ts/lib/cli.ts";
 
-await Effect.runPromise(loadNodeOptionRequires);
 let stateAttempts = 0;
 const server = http.createServer((req, res) => {
   if (req.url === "/state") {
@@ -2083,7 +2072,7 @@ server.close();
       {
         cwd: REPO_ROOT,
         encoding: "utf8",
-        env: { ...process.env, NODE_OPTIONS: `--require=${transport}` },
+        env: { ...process.env, BUN_OPTIONS: `--preload=${transport}` },
       },
     );
     expect(probe.status, probe.stderr).toBe(0);

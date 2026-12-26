@@ -68,7 +68,7 @@ import {
   isHtmlText,
   parseSourceDocument,
 } from "../../../../server/source/html.ts";
-import { readRevisionArtifact } from "../../../../server/source/revisions.ts";
+import { loadRevision, RevisionCache } from "../../../../server/source/revisions.ts";
 import {
   canonicalPath,
   EVENTS_FILE,
@@ -77,6 +77,7 @@ import {
 } from "../../../../server/storage/files.ts";
 import { StateHome, stateHomeRoot } from "../../../../server/storage/state-home.ts";
 import armsPins from "../../../arms.json";
+import distributionPayload from "../../../distribution-payload.json";
 import { evidenceDirectory, userError } from "../../lib/cli.ts";
 import {
   pageTimings,
@@ -121,9 +122,9 @@ export const HARNESS_TARGETS: Readonly<Record<string, HarnessTarget>> = {
 export const CASES = ["waiting", "working"] as const;
 export type JourneyCase = (typeof CASES)[number];
 
-/** Canonical model pins and plugin payload paths shared with `dev/leaf_dev/arms.py`. */
+/** Canonical model pins (`dev/arms.json`) and payload paths (`dev/distribution-payload.json`). */
 export const MODELS = armsPins.models;
-const PAYLOAD: ReadonlyArray<string> = armsPins.payload;
+const PAYLOAD: ReadonlyArray<string> = distributionPayload;
 
 const TURN_PATIENCE = 300;
 const TURN_LIMIT = 600;
@@ -1686,8 +1687,9 @@ export const makeHttpEnd = (
   const client = new PageClient(url);
   const source = (active: JsonRecord) =>
     toUserError(
-      readRevisionArtifact(pageDir, Number(active["revision"])).pipe(
-        Effect.map((artifact) => new TextDecoder().decode(artifact.html)),
+      loadRevision(pageDir, Number(active["revision"])).pipe(
+        Effect.provide(RevisionCache.layer),
+        Effect.map((loaded) => new TextDecoder().decode(loaded.artifact.html)),
       ),
     );
 

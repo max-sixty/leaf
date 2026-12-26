@@ -26,7 +26,6 @@ from leaf.base.files import revision_name
 from leaf.serving.served_state.page import tab_events
 from leaf.source.render_probes import OUTSTANDING
 from leaf_dev import ROOT, startup, website
-from leaf_dev.commands.site import previews as refresh_previews
 from leaf_dev.commands.site import verify as verify_site
 
 
@@ -315,19 +314,6 @@ TURN_LOG: list[dict] = [
         "ts": "2026-10-04T12:00:12.500-07:00",
     },
 ]
-
-
-def test_the_preview_generator_uses_the_live_website_route(page_dir, tmp_path):
-    site = tmp_path / "site"
-    published = site / "examples" / "decision"
-    published.parent.mkdir(parents=True)
-    shutil.copytree(page_dir, published)
-    write_manifest(site, {"/examples/decision": ("examples/decision", "example")})
-
-    with refresh_previews.serve_examples(site) as root:
-        state = json.loads(get(f"{root}/examples/decision/api/state")[0])
-
-    assert state["publication"] == {"agent": "Agent"}
 
 
 def test_local_verification_settles_host_network(monkeypatch):

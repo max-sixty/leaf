@@ -77,8 +77,8 @@ HOSTED_TURN_RECORDS = {
 
 # Where `leaf-dev site build` writes the site by default, and verification reads it.
 SITE = ROOT / ".tmp" / "site"
-# The site build, run from ROOT (`leaf_dev.commands.site.build`).
-BUILD_SITE = [sys.executable, "-m", "leaf_dev", "site", "build"]
+# The site build, run from ROOT (`dev/ts/commands/_site/build.ts`).
+BUILD_SITE = [str(ROOT / "dev" / "leaf-dev"), "site", "build"]
 SCRIPT = Path(__file__).parent / "in_page" / "website.js"
 
 
@@ -127,32 +127,6 @@ def hosted_model(install: Path = ROOT) -> str:
     if match is None:
         raise RuntimeError(f"CODEX_MODEL not found in {install}")
     return match.group(1)
-
-
-def initial_state(
-    page_dir: Path,
-    release: str,
-    view_revision: int | None = None,
-    *,
-    install: Path = ROOT,
-) -> dict:
-    """Build the canonical pre-mutation state reading through `worker/server/main.ts`."""
-    command = [
-        *website_server_command(install),
-        "initial-state",
-        "--page-dir",
-        str(page_dir),
-        "--release",
-        release,
-    ]
-    if view_revision is not None:
-        command.extend(["--revision", str(view_revision)])
-    done = subprocess.run(command, capture_output=True, text=True, check=False)
-    if done.returncode:
-        raise RuntimeError(
-            f"website initial-state failed ({done.returncode}):\n{done.stderr}{done.stdout}"
-        )
-    return json.loads(done.stdout)
 
 
 def write_live_shell(

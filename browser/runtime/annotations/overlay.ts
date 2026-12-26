@@ -3,7 +3,7 @@
    nothing imports it (`.config/dependency-cruiser.mjs`, `core-independent-of-overlay`):
    the application provides the overlay's margin as `Margin`, and a page that draws its
    own annotations reads the default, a margin with nothing in it. */
-import { Context } from "/vendor/effect-ui.js";
+import { type AtomRegistry, Context, Effect, type Scope } from "/vendor/effect-ui.js";
 import type { InventoryRow } from "../features/annotation-inventory.js";
 
 /** What the page asks of its margin: the target a control in it stands for and whether a
@@ -26,18 +26,15 @@ export type MarginService = Readonly<{
   releaseForMap: (entry: InventoryRow) => void;
   mapFocusTarget: (entry: InventoryRow) => Element | null;
   flushLayout: () => void;
-  placeComment: (box: HTMLElement) => FloatingPlacement;
+  /** Places the floating comment box (composing/floating-response.js). */
+  placeComment: (
+    box: HTMLElement,
+  ) => Effect.Effect<
+    (subject: string | null) => void,
+    never,
+    AtomRegistry.AtomRegistry | Scope.Scope
+  >;
 }>;
-/** The floating box's placement as the box's view holds it (box-view.js,
- *  `FloatingPlace`): placing the box, starting afresh, letting go of where the box stood,
- *  and letting go of the box. */
-export type FloatingPlacement = Readonly<{
-  place: () => void;
-  restart: () => void;
-  clear: () => void;
-  letGo: () => void;
-}>;
-
 const nothing = () => {};
 export const Margin = Context.Reference<MarginService>("leaf/Margin", {
   defaultValue: () => ({
@@ -54,11 +51,6 @@ export const Margin = Context.Reference<MarginService>("leaf/Margin", {
     releaseForMap: nothing,
     mapFocusTarget: () => null,
     flushLayout: nothing,
-    placeComment: () => ({
-      place: nothing,
-      restart: nothing,
-      clear: nothing,
-      letGo: nothing,
-    }),
+    placeComment: () => Effect.succeed(nothing),
   }),
 });

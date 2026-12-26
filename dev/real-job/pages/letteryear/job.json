@@ -1,0 +1,12 @@
+{
+ "kind": "page",
+ "window": "phone",
+ "request": "Write to the parents of Year 4: the farm trip moves from 12 June to 19 June, it costs £4 more, and we need two more helpers. I'll read it on my phone and change what I don't like.",
+ "why": "You are Hannah Pryce, who teaches Year 4 at a primary school. The farm trip has had to move, and the letter to the parents goes home today. You asked for it on your way to the staff room, and have a few minutes with your phone to read it and put it right.",
+ "wish": [
+  "Check that nothing is missing. You want the letter to say that the trip moves from 12 June to 19 June, that it costs £4 more, that you need two more helpers, and how a parent answers. Look too for anything it says that you never said.",
+  "Change one sentence: the one that says the trip costs £4 more. You want it to say as well that any family who would find that hard should have a quiet word with you.",
+  "Cut one sentence: whichever one the letter would lose least by.",
+  "Say that the letter can go, with those two changes."
+ ]
+}

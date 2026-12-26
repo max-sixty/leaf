@@ -22,9 +22,8 @@ counts in both `leafMs` and `modelMs`, and the parts then add up to more than th
 
 `pickup_wait` names what ended the wait before the pickup.
 
-All three read records in one form. `claude_code_records` and
-`claude_code_debug_records` make them from Claude Code's files, and the journey's
-modules make them from the other harnesses' streams. The caller passes them in order of
+All three read records in one form (`claude_code_records` makes them from Claude
+Code's transcript files). The caller passes them in order of
 `received_at`, since these three don't sort them. They read these `type`s and ignore any
 other:
 
@@ -489,41 +488,3 @@ def claude_code_records(native: list[dict]) -> list[dict]:
                 responses[message["id"]]["outputTokens"] = usage["output_tokens"]
     records.extend(responses.values())
     return sorted(records, key=lambda record: instant(record["received_at"]))
-
-
-REQUEST_LINE = re.compile(r"^(\S+) \[DEBUG\] \[API REQUEST\] \S+ .*source=(\S+)")
-FIRST_BYTE_LINE = re.compile(
-    r"^(\S+) \[DEBUG\] \[API:timing\] first byte after (\d+)ms"
-)
-LEAF_HOOK_LINE = re.compile(
-    r"^(\S+) \[DEBUG\] Hooks: (\S+) .*\(plugin leaf@[^)]*\) finished with status "
-    r"\d+ \((\d+)ms\)"
-)
-MAIN_THREAD = "repl_main_thread"
-# How far apart, in seconds, a first byte's stated request and a logged one may be.
-SAME_REQUEST = 0.02
-
-
-def claude_code_debug_records(log: str) -> list[dict]:
-    """The main thread's requests and their first outputs, and Leaf's hooks, from
-    Claude Code's debug log (`--debug-file`)."""
-    records, sent = [], []
-    for line in log.splitlines():
-        if match := REQUEST_LINE.match(line):
-            if match[2] == MAIN_THREAD:
-                sent.append(instant(match[1]))
-                records.append({"type": "request", "received_at": match[1]})
-        elif match := FIRST_BYTE_LINE.match(line):
-            asked = instant(match[1]) - int(match[2]) / 1000
-            if any(abs(at - asked) <= SAME_REQUEST for at in sent):
-                records.append({"type": "first_output", "received_at": match[1]})
-        elif match := LEAF_HOOK_LINE.match(line):
-            records.append(
-                {
-                    "type": "leaf_hook",
-                    "event": match[2],
-                    "ms": int(match[3]),
-                    "received_at": match[1],
-                }
-            )
-    return records

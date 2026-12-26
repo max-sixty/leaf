@@ -124,7 +124,7 @@ export const PAGE_STATE_FILES: ReadonlySet<string> = new Set([
  * A symbolic link under any of these names (including shaped `@<since>` forms)
  * is refused so Leaf never writes outside the page directory.
  */
-const PAGE_WRITTEN: ReadonlySet<string> = new Set([
+export const PAGE_WRITTEN: ReadonlySet<string> = new Set([
   ...PAGE_STATE_FILES,
   "revisions",
   "media",
@@ -222,8 +222,9 @@ export const writeFileDurable = Effect.fnUntraced(function* (
 /**
  * Stage every write beside its target and `fsync(2)` it, then rename each into
  * place in order and `fsync(2)` the target directories, so a reader sees a whole
- * file and a failed write changes none. A symlink's target is replaced, newly
- * created files receive mode `0o600`, and an existing file keeps its mode.
+ * file and a failed write changes none. A symlink is replaced itself, never what it
+ * leads to: a caller that means the other file resolves the path. Newly created files
+ * receive mode `0o600`, and an existing file keeps its mode.
  */
 export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function* (
   writes: ReadonlyArray<FileWrite>,
@@ -237,20 +238,19 @@ export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function
   const staged = yield* Effect.forEach(
     writes,
     Effect.fnUntraced(function* ({ data, mode, path }) {
-      const target = yield* canonicalPath(path);
       const tmp = yield* fs.makeTempFileScoped({
-        directory: pathService.dirname(target),
+        directory: pathService.dirname(path),
         prefix: ".leaf-",
       });
-      const existing = mode === undefined ? yield* statIfExists(target) : undefined;
+      const existing = mode === undefined ? yield* lstatIfExists(path) : undefined;
       const finalMode =
         mode !== undefined
           ? mode & 0o7777
-          : existing !== undefined
+          : existing?.type === "File"
             ? existing.mode & 0o7777
             : DEFAULT_FILE_MODE;
       yield* writeFileDurable(tmp, data, { mode: finalMode });
-      return { tmp, target };
+      return { tmp, target: path };
     }),
   );
   yield* Effect.forEach(staged, ({ target, tmp }) => fs.rename(tmp, target), {

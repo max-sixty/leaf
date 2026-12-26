@@ -1,0 +1,3 @@
+[test]
+root = "tests/runtime"
+preload = ["./tests/runtime/dom.mjs"]

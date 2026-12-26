@@ -68,6 +68,7 @@ import {
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
+import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline } from "/runtime/lib/inline.js";
@@ -819,14 +820,7 @@ const labelOn = (button: HTMLButtonElement) =>
  *  without a word: a field that isn't held as they wrote it, and a preset or an output
  *  that names what isn't there. */
 function check(host: HTMLElement) {
-  const wrong = (text: string) =>
-    host.dispatchEvent(
-      new ErrorEvent("error", {
-        error: new Error(text),
-        bubbles: true,
-        composed: true,
-      }),
-    );
+  const wrong = (text: string) => reportFailure(host, new Error(text));
   const fields = fieldsIn(host);
   for (const [name, all] of fields) {
     const again = all.find(

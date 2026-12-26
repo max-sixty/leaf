@@ -25,20 +25,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import click
-
 # Plugin root resolved from this module so `launcher()` still reaches this checkout's
 # `bin/leaf` even when a test overrides `leaf_dev.ROOT` to a scratch checkout.
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 ASSETS = PLUGIN_ROOT / "browser"
 BUNDLED_PACKAGES = PLUGIN_ROOT / "packages"
-DEFAULT_PACKAGE = BUNDLED_PACKAGES / "default"
-KERNEL = PLUGIN_ROOT / "dist" / "kernel"
 KERNEL_REGISTRY = ASSETS / "runtime" / "kernel-registry.json"
 
 EVENTS_FILE = "events.jsonl"
 LAYER_FILE = "layer.json"
-PACKAGES_DIR = "package-copies"
 OBSERVATIONS_FILE = "observations.jsonl"
 OBSERVATIONS_ARCHIVE_DIR = "observations"
 MEDIA_DIR = "media"
@@ -79,17 +74,12 @@ IDENTITY_VARIABLES = (
     "LEAF_AGENT",
 )
 NUDGE_OPENING = "leaf wake: "
-INLINE_OPENING = (
-    "Leaf has new input for your turn. Read this complete delivery before answering."
-)
 BROWSER_EXECUTABLE_VAR = "LEAF_BROWSER_EXECUTABLE"
 RENDER_VIEWPORT_VAR = "LEAF_RENDER_VIEWPORT"
 PATH_LOCKS = Path("/tmp") / f"leaf-path-locks-{os.getuid()}"
 
 _SHAPED = re.compile(r"(?P<stem>[^@/]+)@(?P<since>[0-9]+)(?P<suffix>(?:\.[^.@/]*)?)")
 _REVISION_NAME = re.compile(r"r(?P<revision>[1-9][0-9]*)-[a-f0-9]{16}")
-_JSON_BLOCK_OPEN = "```json\n"
-_JSON_BLOCK_CLOSE = "\n```"
 
 
 def launcher() -> Path:
@@ -247,6 +237,8 @@ def _parse_stored_events(data: bytes) -> list[dict]:
             event = json.loads(line.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
             continue
+        if not isinstance(event, dict):
+            continue
         event["seq"] = i + 1
         events.append(event)
     return events
@@ -314,20 +306,6 @@ def select_pickups(
         and (phase is None or event["phase"] == phase)
         and (input_id is None or input_id in event["events"])
     ]
-
-
-def inline_delivery(context: str) -> tuple[dict, str] | None:
-    """Extract an inline delivery JSON block and trailing text from hook context."""
-    _, opening, rest = context.partition(f"{INLINE_OPENING}\n\n")
-    if not opening or not rest.startswith(_JSON_BLOCK_OPEN):
-        return None
-    try:
-        value, end = json.JSONDecoder().raw_decode(rest, len(_JSON_BLOCK_OPEN))
-    except ValueError:
-        return None
-    if not rest.startswith(_JSON_BLOCK_CLOSE, end):
-        return None
-    return value, rest[end + len(_JSON_BLOCK_CLOSE) :].removeprefix("\n")
 
 
 @functools.cache
@@ -542,14 +520,6 @@ def write_media(directory: Path, data: bytes, suffix: str) -> str:
     return name
 
 
-def require_media_type(path: Path) -> None:
-    """Refuse `path` unless its suffix is in `MEDIA_TYPES`."""
-    if path.suffix.lower() not in MEDIA_TYPES:
-        raise click.ClickException(
-            f"{path}: not a media type leaf serves — {', '.join(sorted(MEDIA_TYPES))}"
-        )
-
-
 def _state_home_env(state_home: Path | None) -> dict[str, str] | None:
     if state_home is None:
         return None
@@ -604,18 +574,6 @@ def page_claim(
     """Read `page_dir`'s claim joined with its claimant's session via `arm`'s server."""
     return run_server_bridge(
         arm, "page-claim", str(page_dir), env=_state_home_env(state_home)
-    )
-
-
-def list_completions(
-    session_id: str,
-    *,
-    state_home: Path | None = None,
-    arm: Path = PLUGIN_ROOT,
-) -> list[dict]:
-    """List pending completion instructions for `session_id` via `arm`'s server."""
-    return run_server_bridge(
-        arm, "list-completions", session_id, env=_state_home_env(state_home)
     )
 
 

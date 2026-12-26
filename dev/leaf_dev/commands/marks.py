@@ -43,7 +43,6 @@ import click
 from PIL import Image
 from playwright.sync_api import Page, expect
 
-from leaf.source.render_probes import wait_until_ready
 from leaf_dev import ROOT, gallery
 from leaf_dev.arms import Arm, base_option, choose_arms, run_directory
 from leaf_dev.browser import (
@@ -54,6 +53,7 @@ from leaf_dev.browser import (
     screenshot,
     settle,
 )
+from leaf_dev.render_probes import wait_until_ready
 from leaf_dev.serving import PageClient, served_page
 from leaf_dev.states import State, as_agent, keyboard_modality, more_menu, watched
 from leaf_dev.visits import Visit, said, visits

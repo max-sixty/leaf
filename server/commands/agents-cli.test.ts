@@ -1,5 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
+import { Window } from "happy-dom";
 import {
   Clock,
   Duration,
@@ -1401,7 +1402,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
 
         const delivered = yield* leafJson(env, "wait", pageDir);
         const [reply] = delivered.batches[0].events;
-        const question = { id: "widget:feeder", text };
+        const question = { id: "widget:feeder", text: "Which feeder first?" };
         assert.deepStrictEqual(reply.waiting, [question]);
         assert.deepStrictEqual(reply.discussed, [question]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -2455,6 +2456,51 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const state = yield* leafJson(successor, "page", "state", page);
       assert.strictEqual(state.claim_session, "successor");
       yield* untilAnswers(url, true);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("the site shows how to list what leaf runs", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = pathService.resolve(yield* getMainTs, "../..");
+      const document = new new Window().DOMParser().parseFromString(
+        yield* fs.readFileString(pathService.join(root, "docs", "how-it-works.html")),
+        "text/html",
+      );
+      const shown = document.querySelector("#machine-see pre code");
+      assert.isNotNull(shown);
+      const listing = shown!.textContent!.split("\n")[0]!;
+
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-list-run-" });
+      const env = sessionEnv(`${dir}/state`, "maker");
+      const page = yield* stampedPage(env, `${dir}/page`);
+      const binLeaf = pathService.join(root, "bin", "leaf");
+      // The launcher an installed Leaf runs by, whose processes the command is for.
+      yield* Effect.acquireRelease(
+        runProcess(binLeaf, ["server", "start", page], { env }).pipe(
+          Effect.tap((started) =>
+            Effect.sync(() => {
+              assert.strictEqual(started.exitCode, 0, started.stderr || started.stdout);
+            }),
+          ),
+        ),
+        () =>
+          runProcess(binLeaf, ["server", "stop", page], { env }).pipe(
+            Effect.ignore,
+          ),
+      );
+
+      const listed = (yield* runProcess("sh", ["-c", listing])).stdout.split("\n");
+      assert.isTrue(
+        listed.some((line) => line.includes(page) && line.includes("_serve")),
+        listed.join("\n"),
+      );
+      // Not the listing itself, which ends in its own search words.
+      assert.isFalse(
+        listed.some((line) => line.includes("grep")),
+        listed.join("\n"),
+      );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

@@ -48,8 +48,9 @@ growth fits; the timing passes, which take most of a run's time, report levels o
   `AGENTS.md` holds to BUDGET_MS. Each frame is timed as it is laid out, just before
   it paints (`leaf_dev.painted`). Each counts the requests and bytes it caused
   (`Traffic`).
-- `server` times the server's paths on each generated page in this process, with no
-  browser, on this checkout only, and counts the lines of Python each runs
+- `server` runs this checkout's Bun `server/` modules in-process (`dev/ts/bench-server.ts`)
+  on each generated page, with no browser, and reads CPU time and deterministic basic-block
+  counts for `state`, `append`, `delivery`, `agent`, `cold`, `thread`, and `activate`
   (`measure_server`).
 
 Each pass reads a POST its own way. The count and CPU passes read it from the page's
@@ -292,7 +293,7 @@ def bench(
                 write()
     if "server" in chosen:
         sized = sorted(map(int, sizes.split(","))) if sizes else list(SERVER_SIZES)
-        results["server"] = bench_server(pages or SERVER_AXES, sized, rounds, run)
+        results["server"] = bench_server(pages or SERVER_AXES, sized, rounds)
         write()
     click.echo(
         f"load average {load_average()} after; results in {run.relative_to(ROOT)}"

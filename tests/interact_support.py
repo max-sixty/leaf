@@ -558,16 +558,6 @@ def js_facts(command: str, files) -> str:
     ).stdout
 
 
-def shipped_sheets() -> list[Path]:
-    """The core's stylesheets and the bundled packages', less what they vendor."""
-    return [
-        sheet
-        for root in (ASSETS, BUNDLED_PACKAGES)
-        for sheet in sorted(root.rglob("*.css"))
-        if "vendor" not in sheet.parts
-    ]
-
-
 def shipped_payload():
     """Tracked and unignored candidate files a completed change would ship."""
     listed = subprocess.run(
@@ -2183,43 +2173,6 @@ def working(page_dir, line, subject="page"):
     return json.loads(started.output.splitlines()[-1])
 
 
-@pytest.fixture
-def comment_once_served():
-    """Post a user comment as soon as a server answers for the page, so a wait
-    that had to revive one has something to return on: the revival is the fact
-    under test and the comment is only what ends the wait.
-
-    A wait ends on someone speaking or on the leaf ending, and this owes the test
-    one of the two. With neither, `cmd_wait` holds forever and the run has to be
-    killed — which is how a revived server got stranded, the kill reaching
-    neither the wait's own stop nor a page that had declined the claim."""
-    stopped = threading.Event()
-    posting = []
-
-    def watch(page_dir):
-        deadline = time.monotonic() + STATED_TIMEOUT
-
-        def post():
-            while not stopped.wait(POLL_INTERVAL):
-                if server_model.running_server(page_dir):
-                    append_carried_log_record(
-                        page_dir, {"kind": "comment", "author": "user", "text": "hi"}
-                    )
-                    return
-                if time.monotonic() > deadline:
-                    drop_claim(page_dir)
-                    return
-
-        thread = threading.Thread(target=post, daemon=True)
-        thread.start()
-        posting.append(thread)
-
-    yield watch
-    stopped.set()
-    for thread in posting:
-        thread.join(timeout=STATED_TIMEOUT)
-
-
 def entered_contexts(harness, event_ids) -> list[str]:
     """What a harness's record shows entered the model's context where the inputs
     `event_ids` did (`Harness.entered_context`): one inline handover of them, from the
@@ -2568,15 +2521,6 @@ def edit(page_dir, text, widget="note", version=1):
             "answered": bool(text),
         },
     )
-
-
-SUGGESTED = before_choice(PAGE, SUGGESTION)
-
-
-def suggested(page_dir):
-    """A stamped v1 carrying the sug-refill suggestion, both slots pending."""
-    (page_dir / "index.html").write_text(SUGGESTED)
-    return stamped(page_dir)
 
 
 def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:

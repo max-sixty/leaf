@@ -185,7 +185,7 @@ export default {
   ],
   options: {
     moduleSystems: ["es6"],
-    // /probes are supplied by the Python server, outside the runtime graph.
+    // /probes are supplied by the server, outside the runtime graph.
     exclude: {
       path: [`^${assets}(?!runtime/)`, "^/vendor/", "^/probes/", "\\.json$"],
     },

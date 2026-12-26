@@ -1,7 +1,7 @@
 /* Words this document holds that the page's server never took, met by another tab's
    or device's generation of their draft there (`adopt`, runtime/records/drafts.js). The server
-   below answers each draft write as `drafts.py` does: it takes the write only over a
-   generation the write names or over none, and answers with what it holds. */
+   below answers each draft write as `server/serving/drafts.ts` does: it takes the write
+   only over a generation the write names or over none, and answers with what it holds. */
 import assert from "node:assert/strict";
 import test from "node:test";
 

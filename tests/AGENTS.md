@@ -163,8 +163,8 @@ pressing it.
 The `browser` fixture fails a test on any problem a page it made has left at the end;
 don't add a second collector or filter it. Consume an expected problem where it
 happens, with `consume_browser_errors`, or `reported_browser_errors` when it arrives in
-parts, naming it by its fields (`leaf/base/findings.py`) or a console fragment
-(`is_problem`); close a page with a recurring fault first.
+parts, naming it by its fields or a console fragment (`is_problem`); close a page with a
+recurring fault first.
 
 Four watches hold every test to rules in `browser/AGENTS.md`, and each header says what
 its watch reports and how to fix it. Fix what they report rather than consuming it;

@@ -1,0 +1,130 @@
+[
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "All four versions of the form sit side by side as soon as it opens, each under a card with its trade-off, so I can compare them at a glance. Picking one then shows it on our whole page, on desktop or phone.",
+    "page": "right",
+    "where": "The row of four option cards and the four small forms beneath them, plus the 'See it on Desktop / Phone' switch that appears after picking one"
+   },
+   {
+    "what": "It recommends the four buttons and says why, and gives me a 'Build this one' button naming the files that would change. I can decide and answer right there.",
+    "page": "right",
+    "where": "Intro paragraph under the heading 'How should signup ask how big a company is?' and the green 'Build this one' button"
+   },
+   {
+    "what": "It tells me the ranges are a guess, that the count covers the whole company rather than the rota, that the answer is required, and that saving it is not covered. I need those points before choosing.",
+    "page": "right",
+    "where": "The bulleted section 'What I chose, and what's missing' at the bottom"
+   },
+   {
+    "what": "Each option appears full size on our real signup page and works, including the after-signup step, with very little clutter. But I see only one at a time and have to remember the others, and there is no recommendation, no open questions and no way to answer.",
+    "page": "left",
+    "where": "The dark bar at the top with tabs '1. Dropdown' to '4. Ask afterwards' and its one-line note"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "All four versions of our own form stand side by side on first view, each under a card with its trade-off, so I can compare them at a glance. Choosing one then shows it in the full signup page, with a desktop/phone switch.",
+    "page": "left",
+    "where": "The row of four option cards and the four small forms beneath them, and the 'See it on Desktop / Phone' choice that appears after picking one"
+   },
+   {
+    "what": "It recommends the four buttons and says why, and gives me a 'Build this one' button that names the files it will change, so I can decide and move on straight away.",
+    "page": "left",
+    "where": "The intro paragraph under the main heading, and the green 'Build this one' button below the cards"
+   },
+   {
+    "what": "It says plainly that the ranges are a guess, that the count covers the whole company and not just rota staff, that the answer is required, and that saving it is not covered. I would need to know these before going ahead.",
+    "page": "left",
+    "where": "The 'What I chose, and what's missing' list at the bottom of the page"
+   },
+   {
+    "what": "The options appear full size in the real page and work well, including the after-signup step. But I see only one at a time and must remember the others, with no recommendation, no notes on assumptions and no way to answer.",
+    "page": "right",
+    "where": "The dark bar at the top with the tabs '1. Dropdown' to '4. Ask afterwards' and one line of text"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "All four versions of the form sit side by side, filled with sample details, so I could compare the dropdown, buttons, number box and later screen at a glance without remembering one while viewing another.",
+    "page": "right",
+    "where": "The row of four form cards under the 'Build this one' button on the opening view"
+   },
+   {
+    "what": "It recommends the four buttons and says why, then lets me pick an option, see it on the full page at desktop or phone width, and press 'Build this one'. That takes me from looking to deciding.",
+    "page": "right",
+    "where": "The intro paragraph under the heading, the four option cards, and the 'See it on Desktop / Phone' switch that appears after picking one"
+   },
+   {
+    "what": "It says plainly that the ranges are a guess, that the count covers the whole company and not only rota staff, that an answer is required, and that saving it is not covered. I would need to know these before choosing.",
+    "page": "right",
+    "where": "The 'What I chose, and what's missing' list at the bottom"
+   },
+   {
+    "what": "Each option appears full size on our real signup page straight away, with a one-line trade-off, which is very clean and true to 'on our own form'. But I see only one at a time, with no recommendation, no notes on assumptions and no way to answer.",
+    "page": "left",
+    "where": "The dark bar at the top with the tabs '1. Dropdown' to '4. Ask afterwards', above the signup page"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "All four versions of the form sit side by side, each under its name and trade-off, so I can compare them at a glance without clicking and remembering.",
+    "page": "left",
+    "where": "The row of four form cards under the option boxes on the opening screen"
+   },
+   {
+    "what": "It recommends the four buttons with reasons, then lets me choose and press Build this one, which visibly registers. It also says which files will change, so the page leads to a decision.",
+    "page": "left",
+    "where": "Intro paragraph at the top and the green 'Build this one' button below the options"
+   },
+   {
+    "what": "It shows only one version at a time behind tabs, with a one-line trade-off. The real page at full size is immediate and faithful, but there is no recommendation, no side-by-side view, no note on the guessed ranges, and no way to answer.",
+    "page": "right",
+    "where": "Dark bar across the top with the tabs '1. Dropdown' to '4. Ask afterwards'"
+   },
+   {
+    "what": "It admits the ranges are a guess, that the count covers the whole company and not just the rota, and that saving the answer is not covered. I would need to know these things before going ahead.",
+    "page": "left",
+    "where": "'What I chose, and what's missing' list at the bottom"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

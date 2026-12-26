@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Company size options · Rotaly signup</title>
+    <link rel="stylesheet" href="signup.css" />
+
+    <!-- Styles the options would add to signup.css -->
+    <style>
+      .field select {
+        width: 100%;
+        height: 44px;
+        padding: 0 40px 0 12px;
+        border: 1px solid #a79f90;
+        border-radius: 6px;
+        appearance: none;
+        background: #fff
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23566273' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E")
+          right 14px center no-repeat;
+        color: inherit;
+        font: inherit;
+      }
+
+      .field select:focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 1px;
+      }
+
+      fieldset.field {
+        min-width: 0;
+        margin-inline: 0;
+        padding: 0;
+        border: 0;
+      }
+
+      .field legend {
+        margin-bottom: 6px;
+        padding: 0;
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      /* Shared by the button row and the follow-up list */
+      .field .choice {
+        position: relative;
+        display: flex;
+        align-items: center;
+        margin: 0;
+        border: 1px solid #a79f90;
+        border-radius: 6px;
+        background: #fff;
+        font-size: 16px;
+        font-weight: 400;
+        cursor: pointer;
+      }
+
+      .choice:hover {
+        border-color: var(--brand);
+      }
+
+      .choice:has(:focus-visible) {
+        outline: 3px solid var(--focus);
+        outline-offset: 1px;
+      }
+
+      .choice input:focus-visible {
+        outline: 0;
+      }
+
+      .choice-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+      }
+
+      .choice-row .choice {
+        justify-content: center;
+        height: 44px;
+      }
+
+      @media (max-width: 440px) {
+        .choice-row {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+
+      .choice-row .choice input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+
+      .choice-row .choice:has(:checked) {
+        border-color: var(--brand);
+        background: var(--brand);
+        color: #fff;
+        font-weight: 700;
+      }
+
+      .field .number {
+        width: 112px;
+      }
+
+      .number-unit {
+        margin-left: 8px;
+      }
+
+      .choice-list {
+        display: grid;
+        gap: 8px;
+      }
+
+      .choice-list .choice {
+        gap: 12px;
+        height: 48px;
+        padding: 0 14px;
+      }
+
+      .choice-list .choice input {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: var(--brand);
+      }
+
+      .choice-list .choice:has(:checked) {
+        border-color: var(--brand);
+        box-shadow: inset 0 0 0 1px var(--brand);
+      }
+
+      .card .followup-note {
+        margin: -12px 0 20px;
+        color: var(--ink-soft);
+      }
+
+      .skip {
+        display: block;
+        margin: 8px auto 0;
+        padding: 10px 12px;
+        border: 0;
+        background: none;
+        color: var(--brand);
+        font: inherit;
+        text-decoration: underline;
+        cursor: pointer;
+      }
+
+      .skip:focus-visible {
+        outline: 3px solid var(--focus);
+      }
+    </style>
+
+    <!-- Switcher only: not part of the form -->
+    <style>
+      [hidden] {
+        display: none !important;
+      }
+
+      .switcher {
+        padding: 12px 32px;
+        background: #22262b;
+        color: #fff;
+        font-size: 15px;
+      }
+
+      .switcher-inner {
+        max-width: 976px;
+        margin: 0 auto;
+      }
+
+      .switcher-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .switcher button {
+        min-height: 40px;
+        padding: 0 14px;
+        border: 1px solid #6d757e;
+        border-radius: 4px;
+        background: none;
+        color: #fff;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      .switcher button:hover {
+        background: #3a4047;
+      }
+
+      .switcher button[aria-pressed="true"] {
+        border-color: #fff;
+        background: #fff;
+        color: #22262b;
+      }
+
+      .switcher button:focus-visible {
+        outline: 3px solid #f2b134;
+        outline-offset: 2px;
+      }
+
+      .switcher-info {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 24px;
+        min-height: 48px;
+        margin-top: 8px;
+      }
+
+      .switcher-info p {
+        max-width: 85ch;
+        margin: 0;
+      }
+
+      .switcher-info button {
+        flex: none;
+      }
+
+      @media (max-width: 820px) {
+        .switcher {
+          padding: 12px 20px;
+        }
+
+        .switcher-tabs {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+        }
+
+        .switcher-info {
+          flex-wrap: wrap;
+          min-height: 96px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="switcher" role="region" aria-label="Compare options">
+      <div class="switcher-inner">
+        <div class="switcher-tabs">
+          <button type="button" data-option="1">1. Dropdown</button>
+          <button type="button" data-option="2">2. Buttons</button>
+          <button type="button" data-option="3">3. Type a number</button>
+          <button type="button" data-option="4">4. Ask afterwards</button>
+        </div>
+        <div class="switcher-info">
+          <p id="note" aria-live="polite"></p>
+          <button type="button" id="jump" hidden>Jump to the question</button>
+        </div>
+      </div>
+    </div>
+
+    <header class="site-header">
+      <a class="wordmark" href="/">Rotaly</a>
+      <p class="site-header-note">Already have an account? <a href="/login">Log in</a></p>
+    </header>
+
+    <main class="signup">
+      <section class="pitch">
+        <h1>Next week’s rota, done before lunch</h1>
+        <p>
+          Rotaly builds a staff rota from who’s free, who’s qualified and who worked last
+          weekend. Try it for 30 days. We don’t ask for a card.
+        </p>
+        <ul class="points">
+          <li>Staff swap shifts themselves, and you approve</li>
+          <li>Holidays and sick days in the same place</li>
+          <li>Hours ready for payroll on Friday</li>
+        </ul>
+      </section>
+
+      <form class="card" id="signup-form" action="/signup" method="post">
+        <h2>Start your free trial</h2>
+
+        <div class="field">
+          <label for="name">Your name</label>
+          <input id="name" name="name" type="text" autocomplete="name" required />
+        </div>
+
+        <div class="field">
+          <label for="email">Work email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required />
+        </div>
+
+        <!-- Option 1: dropdown -->
+        <div class="field" data-for="1">
+          <label for="size-select">How many people work at your company?</label>
+          <select id="size-select" name="company_size" required>
+            <option value="">Choose a size</option>
+            <option value="1-9">1–9 people</option>
+            <option value="10-49">10–49 people</option>
+            <option value="50-249">50–249 people</option>
+            <option value="250+">250 or more</option>
+          </select>
+        </div>
+
+        <!-- Option 2: buttons -->
+        <fieldset class="field" data-for="2">
+          <legend>How many people work at your company?</legend>
+          <div class="choice-row">
+            <label class="choice"><input type="radio" name="company_size" value="1-9" required />1–9</label>
+            <label class="choice"><input type="radio" name="company_size" value="10-49" />10–49</label>
+            <label class="choice"><input type="radio" name="company_size" value="50-249" />50–249</label>
+            <label class="choice"><input type="radio" name="company_size" value="250+" />250+</label>
+          </div>
+        </fieldset>
+
+        <!-- Option 3: exact number -->
+        <div class="field" data-for="3">
+          <label for="size-number">How many people work at your company?</label>
+          <input
+            class="number"
+            id="size-number"
+            name="company_size"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            pattern="[1-9][0-9,]*"
+            title="Enter a whole number, like 35"
+            aria-describedby="size-number-hint"
+            required
+          /><span class="number-unit">people</span>
+          <p class="hint" id="size-number-hint">A rough number is fine</p>
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="new-password"
+            minlength="10"
+            aria-describedby="password-hint"
+            required
+          />
+          <p class="hint" id="password-hint">At least 10 characters</p>
+        </div>
+
+        <button class="button" type="submit">Create account</button>
+
+        <p class="terms">
+          By creating an account you agree to our <a href="/terms">terms</a> and
+          <a href="/privacy">privacy policy</a>.
+        </p>
+      </form>
+
+      <!-- Option 4: shown after the account is created -->
+      <form class="card" id="followup-form" hidden>
+        <h2 id="followup-title" tabindex="-1" style="outline: 0">Your account is ready</h2>
+        <p class="followup-note">One question before you start.</p>
+        <fieldset class="field">
+          <legend>How many people work at your company?</legend>
+          <div class="choice-list">
+            <label class="choice"><input type="radio" name="company_size" value="1-9" required />1–9 people</label>
+            <label class="choice"><input type="radio" name="company_size" value="10-49" />10–49 people</label>
+            <label class="choice"><input type="radio" name="company_size" value="50-249" />50–249 people</label>
+            <label class="choice"><input type="radio" name="company_size" value="250+" />250 or more</label>
+          </div>
+        </fieldset>
+        <button class="button" type="submit">Continue</button>
+        <button class="skip" type="button" id="skip">Skip for now</button>
+      </form>
+    </main>
+
+    <script>
+      const NOTES = {
+        1: "Takes the least attention and looks like the other fields. The sizes stay hidden until it’s opened, and it takes two clicks.",
+        2: "Every size is visible and it takes one click. Four short ranges is about the most that fits in this row.",
+        3: "You get an actual number and can group it however you like later. People have to think of a figure, and some will guess.",
+        4: "Signup stays at three fields, and the question comes once the account exists. Some people will skip it, so you’ll have gaps.",
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const signup = $("signup-form");
+      const followup = $("followup-form");
+      const note = $("note");
+      const jump = $("jump");
+      let current = "1";
+
+      function show(option) {
+        current = option;
+        signup.hidden = false;
+        followup.hidden = true;
+        followup.reset();
+        document.querySelectorAll("[data-for]").forEach((el) => {
+          const on = el.dataset.for === option;
+          el.hidden = !on;
+          // Disabled fields aren't validated or sent
+          el.querySelectorAll("input, select").forEach((c) => (c.disabled = !on));
+        });
+        document.querySelectorAll("[data-option]").forEach((b) => {
+          b.setAttribute("aria-pressed", b.dataset.option === option);
+        });
+        note.textContent = NOTES[option];
+        jump.hidden = option !== "4";
+      }
+
+      function showFollowup() {
+        signup.hidden = true;
+        followup.hidden = false;
+        jump.hidden = true;
+        $("followup-title").focus();
+      }
+
+      document.querySelectorAll("[data-option]").forEach((b) => {
+        b.addEventListener("click", () => {
+          history.replaceState(null, "", "#" + b.dataset.option);
+          show(b.dataset.option);
+        });
+      });
+
+      jump.addEventListener("click", showFollowup);
+
+      signup.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (current === "4") return showFollowup();
+        const size = new FormData(signup).get("company_size");
+        note.textContent = `Preview only, nothing was sent. The form would submit company_size = ${size}`;
+      });
+
+      followup.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const size = new FormData(followup).get("company_size");
+        note.textContent = `Preview only, nothing was sent. This step would save company_size = ${size}`;
+      });
+
+      $("skip").addEventListener("click", () => {
+        note.textContent = "Preview only. They’d go into Rotaly with company size left blank.";
+      });
+
+      // The page's own links go nowhere in this preview
+      document.querySelectorAll('a[href^="/"]').forEach((a) => {
+        a.addEventListener("click", (e) => e.preventDefault());
+      });
+
+      const fromHash = () => show(NOTES[location.hash.slice(1)] ? location.hash.slice(1) : "1");
+      window.addEventListener("hashchange", fromHash);
+      fromHash();
+    </script>
+  </body>
+</html>

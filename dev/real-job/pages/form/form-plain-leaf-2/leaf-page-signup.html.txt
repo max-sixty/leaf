@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Start your free trial · Rotaly</title>
+    <link rel="stylesheet" href="signup.css" />
+    <link rel="stylesheet" href="company-size.css" />
+    <script src="preview.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="wordmark" href="/">Rotaly</a>
+      <p class="site-header-note">Already have an account? <a href="/login">Log in</a></p>
+    </header>
+
+    <main class="signup">
+      <section class="pitch">
+        <h1>Next week’s rota, done before lunch</h1>
+        <p>
+          Rotaly builds a staff rota from who’s free, who’s qualified and who worked last
+          weekend. Try it for 30 days. We don’t ask for a card.
+        </p>
+        <ul class="points">
+          <li>Staff swap shifts themselves, and you approve</li>
+          <li>Holidays and sick days in the same place</li>
+          <li>Hours ready for payroll on Friday</li>
+        </ul>
+      </section>
+
+      <form class="card" action="/signup" method="post">
+        <h2>Start your free trial</h2>
+
+        <div class="field">
+          <label for="name">Your name</label>
+          <input id="name" name="name" type="text" autocomplete="name" required />
+        </div>
+
+        <div class="field">
+          <label for="email">Work email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required />
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="new-password"
+            minlength="10"
+            aria-describedby="password-hint"
+            required
+          />
+          <p class="hint" id="password-hint">At least 10 characters</p>
+        </div>
+
+        <button class="button" type="submit">Create account</button>
+
+        <p class="terms">
+          By creating an account you agree to our <a href="/terms">terms</a> and
+          <a href="/privacy">privacy policy</a>.
+        </p>
+      </form>
+    </main>
+  </body>
+</html>

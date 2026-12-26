@@ -1,0 +1,86 @@
+{
+ "sides": {
+  "A": "plain",
+  "B": "leaf"
+ },
+ "rather_kind": "plain",
+ "A": {
+  "things": [
+   {
+    "thing": "Try each way as Ines and press the button",
+    "did": "Filled in her name, email and password once, then answered in each of the four versions: 10–49 in the dropdown, 10–49 in the buttons, 14 typed as a number, and 10–49 on the step after signup. Pressed Create account each time, and Continue on the last one.",
+    "done": "yes",
+    "answer": "Dropdown, Buttons and Ask afterwards gave company_size = 10-49. Type a number gave company_size = 14. Each said \"Preview only, nothing was sent.\""
+   },
+   {
+    "thing": "Pick the one to put live on Monday",
+    "did": "The page has no way to choose, so I wrote it in the chat, using the page's own number and name.",
+    "done": "yes",
+    "answer": "\"Let's go live on Monday with number 2, Buttons (the four ranges in a row: 1–9, 10–49, 50–249, 250+).\""
+   },
+   {
+    "thing": "Change the question's wording",
+    "did": "It read \"How many people work at your company?\", so I asked for the new wording in the same chat message. I have not seen it applied.",
+    "done": "yes",
+    "answer": "\"word the question “How many people are on your rota?” instead of “How many people work at your company?”, because customers forget to count part-timers. Keep it where it is, under Work email.\""
+   }
+  ],
+  "first_words_needed": "1. Dropdown",
+  "before_them": "Nothing on the page. The version switcher is at the very top and the whole form fits in the window below it. I had read the chat message first.",
+  "pressed_in_vain_or_twice": [],
+  "worked_out_yourself": [
+   "The result of pressing Create account shows as a line in the dark bar at the top, away from the button, while the form itself stays the same. I had to look up there for it.",
+   "There is nowhere on the page to pick or comment, so the choice and the change had to go in the chat."
+  ],
+  "wrong_hidden_or_left_out": [
+   "The page does not say that the ranges are placeholders or that the receiving end must accept a new company_size value. Only the chat says so.",
+   "It shows one version at a time, so they can't be compared side by side.",
+   "The page doesn't say whether an answer is required in the form. The chat only says that everyone answers."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Try each way as Ines and press the button",
+    "did": "Opened each of the four versions on the whole page, replaced the sample details with hers each time, answered 10–49 (or typed 14) and pressed Create account, then Open Rotaly on the screen after signup.",
+    "done": "yes",
+    "answer": "The dropdown, the four buttons and the screen after signing up gave company_size = 10–49. The typed number gave company_size = 14."
+   },
+   {
+    "thing": "Pick the one to put live on Monday",
+    "did": "Selected \"Four buttons in the form\" and pressed \"Build this one\", after leaving my comment. The button turned pale with a tick.",
+    "done": "yes",
+    "answer": "Four buttons in the form"
+   },
+   {
+    "thing": "Change the question's wording",
+    "did": "It read \"How many people work at your company?\", so I left a comment on the page with the comment button at the top right. It showed as \"Queued for Claude\". I have not seen it applied.",
+    "done": "yes",
+    "answer": "\"On Four buttons in the form: word the question “How many people are on your rota?” instead of “How many people work at your company?”, because customers forget to count part-timers. Keep it where it is, under Work email.\""
+   }
+  ],
+  "first_words_needed": "Pick one to see it on the whole page.",
+  "before_them": "The heading and one sentence of the introduction. For each version in the form I then had to scroll down to reach Create account, and back up to switch.",
+  "pressed_in_vain_or_twice": [
+   "Retyped Ines's name, email and password for every version, because switching put the sample details back.",
+   "Scrolled down to Create account and back up again for three of the four versions.",
+   "Pressed the unlabelled tray icon at the top right. It turned into a tick, with no words to say what that had done."
+  ],
+  "worked_out_yourself": [
+   "The sample name, email and password had to be cleared before I could type a customer's own.",
+   "The small speech-bubble icon is how to comment. It has no label.",
+   "I left the comment before pressing Build this one, so that the build would take it in. The page doesn't say whether the order matters.",
+   "The comment box was attached to the whole block, so I named the version in my comment."
+  ],
+  "wrong_hidden_or_left_out": [
+   "After pressing Build this one there is only a tick on the button, with no words confirming which version was chosen or what happens next.",
+   "The notes that the ranges are a guess, that an answer is required and that saving isn't covered sit at the very bottom, below the full-page preview.",
+   "After I switched from the last version to the four buttons, the preview still showed the finished-signup message, not the form with the buttons."
+  ]
+ },
+ "rather": "A",
+ "margin": "slight",
+ "reason": "A was quicker to try as a customer: I typed Ines's details once, they stayed as I switched, and the whole form and its button fitted in the window. One chat message then settled both the choice and the wording. B is better for comparing the four side by side, and for choosing and commenting on the page itself. But it made me clear and retype her details for every version and scroll down and back up for most of them.",
+ "decided_by": "Trying all four was most of the work, and A kept the customer's details between versions while B reset them every time. B's Build button and on-page comments narrowed the gap but didn't close it.",
+ "setup_problem": ""
+}

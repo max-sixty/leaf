@@ -1,0 +1,71 @@
+// Turns the real signup form into one of the four versions, from ?way=…
+const query = new URLSearchParams(location.search);
+const way = query.get("way");
+const onlyCard = query.has("card");
+const ASK = "How many people work at your company?";
+const SIZES = ["1–9", "10–49", "50–249", "250+"];
+const buttons = SIZES.map(
+  (s) => `<label><input type="radio" name="company_size" value="${s}" required><span>${s}</span></label>`,
+).join("");
+const FIELD = {
+  dropdown: `<div class="field"><label for="size">${ASK}</label>
+    <select id="size" name="company_size" required><option value="">Choose a range</option>
+    ${SIZES.map((s) => `<option>${s}</option>`).join("")}</select></div>`,
+  buttons: `<fieldset class="field"><legend>${ASK}</legend><div class="sizes">${buttons}</div></fieldset>`,
+  number: `<div class="field"><label for="size">${ASK}</label>
+    <input class="count" id="size" name="company_size" type="number" inputmode="numeric" min="1" required aria-describedby="size-hint">
+    <p class="hint" id="size-hint">A rough number is fine</p></div>`,
+};
+
+document.documentElement.classList.toggle("only-card", onlyCard);
+const main = document.querySelector("main");
+const form = document.querySelector("form");
+
+// Sample details, so that Create account can be pressed straight away
+form.elements.name.value = "Sam Okafor";
+form.elements.email.value = "…@…";
+form.elements.password.value = "sample-password";
+if (FIELD[way]) document.getElementById("email").closest(".field").insertAdjacentHTML("afterend", FIELD[way]);
+
+const after = document.createElement("form");
+after.className = "card after";
+after.innerHTML = `<h2>${ASK}</h2><p>Your account is ready. This is the last question.</p>
+  <fieldset class="field" aria-label="${ASK}"><div class="sizes">${buttons}</div></fieldset>
+  <button class="button" type="submit">Open Rotaly</button>
+  <button class="skip" type="button">Skip</button>`;
+
+const first = way === "after" && onlyCard ? after : form;
+let shown = form;
+function show(next) {
+  shown.replaceWith(next);
+  shown = next;
+}
+function finish(size) {
+  const note = document.createElement("div");
+  note.className = "preview-note";
+  note.innerHTML = `<p>Preview: Rotaly opens here. You would receive</p>
+    <p><code></code></p><button type="button">Start again</button>`;
+  note.querySelector("code").textContent = size ? `company_size = ${size}` : "no company size";
+  note.querySelector("button").onclick = () => {
+    after.reset();
+    if (form.elements.company_size) {
+      if (form.elements.company_size instanceof RadioNodeList)
+        for (const r of form.elements.company_size) r.checked = false;
+      else form.elements.company_size.value = "";
+    }
+    show(first);
+  };
+  show(note);
+}
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (way === "after") show(after);
+  else finish(new FormData(form).get("company_size"));
+});
+after.addEventListener("submit", (e) => {
+  e.preventDefault();
+  finish(new FormData(after).get("company_size"));
+});
+after.querySelector(".skip").onclick = () => finish("");
+document.addEventListener("click", (e) => e.target.closest("a") && e.preventDefault());
+if (first !== form) show(first);

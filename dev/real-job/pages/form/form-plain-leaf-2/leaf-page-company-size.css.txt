@@ -1,0 +1,50 @@
+/* What each version adds to signup.css */
+.field select {
+  width: 100%;
+  height: 44px;
+  padding: 0 40px 0 12px;
+  border: 1px solid #a79f90;
+  border-radius: 6px;
+  background: #fff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23566273' stroke-width='2'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E")
+    right 14px center no-repeat;
+  color: inherit;
+  font: inherit;
+  appearance: none;
+}
+.field select:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+
+fieldset.field { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
+.field legend { margin-bottom: 6px; padding: 0; font-size: 15px; font-weight: 700; }
+.sizes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.field .sizes label { position: relative; margin: 0; font-size: 16px; font-weight: 400; }
+.field .sizes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.sizes span {
+  display: grid; place-items: center; height: 44px;
+  border: 1px solid #a79f90; border-radius: 6px; background: #fff;
+}
+.sizes label:hover span { border-color: var(--brand); }
+.sizes input:checked + span { border-color: var(--brand); background: var(--brand); color: #fff; font-weight: 700; }
+.sizes input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 1px; }
+
+.field input.count { width: 120px; }
+
+.after h2 { margin-bottom: 8px; }
+.after > p { margin: 0 0 20px; color: var(--ink-soft); }
+.after .sizes { grid-template-columns: 1fr 1fr; gap: 10px; }
+.after .sizes span { height: 64px; font-size: 18px; }
+.skip {
+  display: block; width: 100%; height: 44px; margin-top: 8px; border: 0;
+  background: none; color: var(--brand); font: inherit; text-decoration: underline; cursor: pointer;
+}
+
+/* Preview only: the card by itself, and the note after a press */
+.only-card .site-header, .only-card .pitch { display: none; }
+.only-card .signup { display: block; padding: 0; }
+.only-card body { background: none; }
+.only-card .card { box-shadow: none; }
+.preview-note { padding: 24px; border: 1px dashed #a79f90; border-radius: 10px; }
+.preview-note p { margin: 0 0 12px; }
+.preview-note code { font-size: 15px; font-weight: 700; }
+.preview-note button { padding: 0; border: 0; background: none; color: var(--brand); font: inherit; text-decoration: underline; cursor: pointer; }
+@media (max-width: 420px) { html:not(.only-card) .sizes { grid-template-columns: 1fr 1fr; } }

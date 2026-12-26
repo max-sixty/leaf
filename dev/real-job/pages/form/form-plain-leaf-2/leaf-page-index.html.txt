@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Company size at signup</title>
+    <meta name="description" content="Four ways to ask for company size on the Rotaly signup form, each one working." />
+    <link rel="stylesheet" href="/page/styles.css" />
+  </head>
+  <body>
+    <main>
+      <lf-group id="size-q">
+        <h1>How should signup ask how big a company is?</h1>
+        <p class="intro" id="intro">
+          These are four working versions of your form, filled with sample details. Pick one to see it on the whole page.
+          I’d go with the four buttons: they take one tap, the ranges are in plain sight, and every signup gives you a size.
+          When you press “Build this one”, I’ll change <code>signup/index.html</code> and <code>signup/signup.css</code>.
+        </p>
+        <lf-playground id="size-ways">
+          <form id="choices">
+            <fieldset class="ways" aria-label="Ways to ask">
+            <label class="way" id="way-dropdown"><input type="radio" name="way" value="dropdown" required />
+              <strong>A dropdown in the form</strong> <small>Two taps. The ranges stay hidden until it’s opened, and you can add more of them freely.</small></label>
+            <label class="way" id="way-buttons"><input type="radio" name="way" value="buttons" required />
+              <strong>Four buttons in the form</strong> <small>One tap, with every range in sight. On a phone they sit two by two, so the form gets longer.</small></label>
+            <label class="way" id="way-number"><input type="radio" name="way" value="number" required />
+              <strong>A number they type</strong> <small>You get a figure to group however you like. They have to know it, or guess.</small></label>
+            <label class="way" id="way-after"><input type="radio" name="way" value="after" required />
+              <strong>A screen after signing up</strong> <small>The form keeps its three fields. People can skip it, so you’ll have gaps.</small></label>
+            </fieldset>
+            <div class="bar">
+              <button class="act">Build this one</button>
+              <button class="act quiet" id="show-all" type="button" form="">Show all four</button>
+            </div>
+          </form>
+          <form class="scene" id="scene">
+            <fieldset>
+              <legend>See it on</legend>
+              <label><input type="radio" name="width" value="desktop" checked /> Desktop</label>
+              <label><input type="radio" name="width" value="phone" /> Phone</label>
+            </fieldset>
+          </form>
+          <div class="tiles">
+          <figure id="tile-dropdown"><figcaption>A dropdown in the form</figcaption>
+            <div class="crop"><iframe src="/page/signup.html?way=dropdown&amp;card" title="A dropdown in the form: the signup card"></iframe></div></figure>
+          <figure id="tile-buttons"><figcaption>Four buttons in the form</figcaption>
+            <div class="crop"><iframe src="/page/signup.html?way=buttons&amp;card" title="Four buttons in the form: the signup card"></iframe></div></figure>
+          <figure id="tile-number"><figcaption>A number they type</figcaption>
+            <div class="crop"><iframe src="/page/signup.html?way=number&amp;card" title="A number they type: the signup card"></iframe></div></figure>
+          <figure id="tile-after"><figcaption>A screen after signing up</figcaption>
+            <div class="crop"><iframe src="/page/signup.html?way=after&amp;card" title="A screen after signing up: the signup card"></iframe></div></figure>
+          </div>
+        <div class="stage" id="full-dropdown"><iframe class="full" loading="lazy" src="/page/signup.html?way=dropdown" title="A dropdown in the form: the whole signup page"></iframe></div>
+        <div class="stage" id="full-buttons"><iframe class="full" loading="lazy" src="/page/signup.html?way=buttons" title="Four buttons in the form: the whole signup page"></iframe></div>
+        <div class="stage" id="full-number"><iframe class="full" loading="lazy" src="/page/signup.html?way=number" title="A number they type: the whole signup page"></iframe></div>
+        <div class="stage" id="full-after"><iframe class="full" loading="lazy" src="/page/signup.html?way=after" title="A screen after signing up: the whole signup page"></iframe></div>
+        </lf-playground>
+      </lf-group>
+
+      <section id="assumed">
+        <h2>What I chose, and what’s missing</h2>
+        <ul class="settled">
+          <li id="assumed-ranges"><strong>The ranges are my guess.</strong> I used 1–9, 10–49, 50–249 and 250+. If your pricing or sales team already uses other bands, comment here with them.</li>
+          <li id="assumed-wording"><strong>It counts everyone at the company,</strong> not only the people on the rota. For a chain with one site trying Rotaly, those are very different numbers.</li>
+          <li id="assumed-required"><strong>In the form, an answer is required.</strong> On the screen after signup, it can be skipped.</li>
+          <li id="assumed-server"><strong>Saving the answer isn’t covered.</strong> The code that receives <code>/signup</code> isn’t in this folder. It will need to accept a new <code>company_size</code> field, and the separate screen also needs its own address to send to.</li>
+        </ul>
+      </section>
+    </main>
+    <script>
+      document.body.addEventListener("click", (event) => {
+        if (!event.target.closest("#show-all")) return;
+        const picked = document.querySelector('#choices [name="way"]:checked');
+        if (!picked) return;
+        picked.checked = false;
+        picked.dispatchEvent(new Event("input", { bubbles: true }));
+        picked.focus();
+      });
+    </script>
+  </body>
+</html>

@@ -528,7 +528,8 @@ function createAnchorTravel({
   };
 
   // A step of the page's search to a match out of sight, which can stand in a tab that
-  // hides the passage of the thread the user is leaving. It adds no history entry.
+  // hides the passage of the thread the user is leaving. The search adds its history entry
+  // (annotations/composing/page-search.js).
   const showMatch = (segments: readonly Segment[]) =>
     travelTo(
       retainUserIntent(),

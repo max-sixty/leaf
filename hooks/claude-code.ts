@@ -50,11 +50,12 @@
  * Leaf. Leaf reads the session's directory from the payload instead
  * (`server/agents/hooks.ts`). The first hook or pages follower that fails (`hook` says
  * how) pauses every launch the module makes but the prompt's hook, whose first success
- * ends the pause, so Leaf comes back by itself from a failure that passes, such as a full
- * disk. `/reload-plugins`, which raises `command.run` even where Claude Code keeps the
- * same module (measured at 2.1.332), and the session's end lift the pause too. The
- * failure's diagnostic goes to the transcript (`pause`) and the band says Leaf paused. A
- * report of an instruction that fails is that instruction's own failure
+ * ends the pause, as does a `leaf` command that runs on a page (`noticeLeaf`), so Leaf
+ * comes back by itself from a failure that passes, such as a full disk or a Bun the agent
+ * has yet to install. `/reload-plugins`, which raises `command.run` even where Claude Code
+ * keeps the same module (measured at 2.1.332), and the session's end lift the pause too.
+ * The failure's diagnostic goes to the transcript (`pause`) and the band says Leaf paused.
+ * A report of an instruction that fails is that instruction's own failure
  * (`server/agents/instructions.ts`) and pauses nothing, and a manual `leaf` command still
  * runs. The background watch runs only while the module delivers, since otherwise nothing
  * would hand over what it wakes for (`background-watch.ts`).
@@ -342,7 +343,8 @@ async function noticeLeaf($: EngineInterface) {
   // command still runs: the main thread's next call to end hands over what waits.
   ranLeaf = true;
   leafCommands += 1;
-  if (!paused) await limitSteps($, true);
+  if (paused) await resume($);
+  await limitSteps($, true);
   // Nothing after a call's result may fail it.
   void sessionOf($).then((session) => follow($, session));
 }

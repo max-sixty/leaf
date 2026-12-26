@@ -30,7 +30,6 @@ import {
   listRevisions,
   loadRevision,
   manifestPath,
-  readRevisionArtifact,
   revisionEvents,
 } from "./revisions";
 
@@ -126,8 +125,8 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
             [second.error, second.created, second.revision],
             [null, true, 2],
           );
-          const r2 = yield* readRevisionArtifact(p1.pageDir, 2);
-          const r1 = yield* readRevisionArtifact(p1.pageDir, 1);
+          const { artifact: r2 } = yield* loadRevision(p1.pageDir, 2);
+          const { artifact: r1 } = yield* loadRevision(p1.pageDir, 1);
           assert.notStrictEqual(r2.digest, artifact.digest);
           assert.strictEqual(
             decodeUtf8.decode(r2.resources.get("/page/value.js")!.data),
@@ -161,7 +160,7 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
         yield* Effect.gen(function* () {
           const first = yield* activateSource(p2.pageDir);
           assert.deepStrictEqual([first.error, first.revision], [null, 1]);
-          const artifact = yield* readRevisionArtifact(p2.pageDir, 1);
+          const { artifact } = yield* loadRevision(p2.pageDir, 1);
           assert.deepStrictEqual(
             Object.fromEntries(
               [...artifact.resources.entries()]
@@ -195,7 +194,7 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
           assert.deepStrictEqual([second.created, second.revision], [true, 2]);
           assert.strictEqual(
             decodeUtf8.decode(
-              (yield* readRevisionArtifact(p2.pageDir, 2)).resources.get(
+              (yield* loadRevision(p2.pageDir, 2)).artifact.resources.get(
                 "/page/data.json",
               )!.data,
             ),
@@ -229,7 +228,7 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
         yield* Effect.gen(function* () {
           const act = yield* activateSource(p3.pageDir);
           assert.isNull(act.error);
-          const artifact = yield* readRevisionArtifact(p3.pageDir, act.revision!);
+          const { artifact } = yield* loadRevision(p3.pageDir, act.revision!);
           const delivered = deliverResource(
             artifact.resources.get("/page/app.js")!,
             "/page/app.js",

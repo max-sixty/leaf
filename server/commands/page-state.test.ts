@@ -22,7 +22,6 @@ import {
   RevisionCache,
   listRevisions,
   loadRevision,
-  readRevisionArtifact,
   revisionEvents,
 } from "../source/revisions";
 import { REVISIONS_DIR } from "../storage/files";
@@ -1057,7 +1056,10 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         expect([s1.active!.revision, s1.active!.version]).toEqual([1, 1]);
         expect(
           yield* fs.readFile(pathService.join(f.pageDir, s1.active!.file)),
-        ).toEqual((yield* readRevisionArtifact(f.pageDir, 1)).html);
+        ).toEqual(
+          (yield* loadRevision(f.pageDir, 1).pipe(Effect.provide(RevisionCache.layer)))
+            .artifact.html,
+        );
         expect(s1.source).toMatchObject({
           file: "index.html",
           live: true,

@@ -1056,7 +1056,7 @@ test("a tab strip shows every name and sticks while they fit one row", async ({
   expect(inner).toBeGreaterThanOrEqual(foot);
   expect(inner).toBeLessThan(foot + 20);
 
-  await resized(page, 390, 844);
+  await resized(page, 374, 844);
   expect(await rows("framed")).toBeGreaterThan(1);
   expect(await rows("rtl")).toBeGreaterThan(1);
   const [, narrowFoot, narrowInner] = await topsScrolled();

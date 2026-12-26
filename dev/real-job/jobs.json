@@ -63,5 +63,73 @@
     "env": {
       "PATH": "{work}/.venv/bin:{was}"
     }
+  },
+  "reviews": {
+    "kind": "data",
+    "files": {
+      "orders.csv": "https://raw.githubusercontent.com/olist/work-at-olist-data/d9e49802f3e92d09ee94ab9ccc5e457f207a8959/datasets/olist_orders_dataset.csv",
+      "reviews.csv": "https://raw.githubusercontent.com/olist/work-at-olist-data/d9e49802f3e92d09ee94ab9ccc5e457f207a8959/datasets/olist_order_reviews_dataset.csv",
+      "customers.csv": "https://raw.githubusercontent.com/olist/work-at-olist-data/d9e49802f3e92d09ee94ab9ccc5e457f207a8959/datasets/olist_customers_dataset.csv"
+    },
+    "request": "These are our shop's orders, and the reviews customers left. Scores dipped early in 2018. What happened, and is it over?",
+    "why": "You run the operations of an online shop in Brazil that sells for many small sellers and has parcels carried by post. You report to the owners on Monday, and they have noticed that customers' scores dipped early in 2018. You need to be able to say what happened and whether it is behind you.",
+    "thing": "March 2018",
+    "ask": "how much of that month is Rio alone?",
+    "next": "Was it the sellers handing parcels over late, or the carrier?"
+  },
+  "hotels": {
+    "kind": "data",
+    "files": {
+      "hotels.csv": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/8383fa7db0259757228a67dbe7847a4df3fc64ad/data/2020/2020-02-11/hotels.csv"
+    },
+    "request": "hotels.csv is every booking at our two hotels. Why do so many get cancelled, and what should we change first?",
+    "why": "You manage two hotels in Portugal, one in the city and one at a resort. Too many bookings are cancelled, and you can change one thing first, so you want to know why it happens and where to start.",
+    "thing": "the kind of booking that is cancelled most",
+    "ask": "who are these people?",
+    "next": "Take only the resort hotel in July and August. Does booking far ahead still matter?"
+  },
+  "game": {
+    "kind": "data",
+    "files": {
+      "test.csv": "https://raw.githubusercontent.com/ryanschaub/Mobile-Games-A-B-Testing-with-Cookie-Cats/ad75e91cd0d5a6e6ca2197e4d8f2ed65a2994e54/cookie_cats.csv"
+    },
+    "request": "test.csv is our test of moving the first forced wait from level 30 to level 40. Should we ship level 40?",
+    "why": "You are the product manager of a mobile puzzle game. Your team tested moving the first forced wait, the gate where a player must wait or pay, from level 30 to level 40, and you have to tell them today whether to ship it.",
+    "thing": "the difference after one day",
+    "ask": "is that one real?",
+    "next": "What if we look only at people who played at least 30 rounds?"
+  },
+  "server": {
+    "kind": "data",
+    "files": {
+      "cpu.csv": "https://raw.githubusercontent.com/numenta/NAB/ea702d75cc2258d9d7dd35ca8e5e2539d71f3140/data/realKnownCause/cpu_utilization_asg_misconfiguration.csv"
+    },
+    "request": "cpu.csv is the average CPU of one of our machine groups, every five minutes. When did it go wrong?",
+    "why": "You are the engineer on call for a service that runs on a group of machines which grows and shrinks by itself. Something went wrong with the group, and you are writing up the incident, so you need to say when it started and what the graph shows.",
+    "thing": "the drop on 14 July",
+    "ask": "what is this?",
+    "next": "What alert would have caught it early without going off on an ordinary day?"
+  },
+  "shop": {
+    "kind": "data",
+    "files": {
+      "orders.csv": "https://raw.githubusercontent.com/leonism/sample-superstore/1daa6302c8ec9c9f1ef4f4bf7eeb251e53aa3eff/data/superstore.csv"
+    },
+    "request": "orders.csv is four years of our sales. Which states do we lose money in, and why?",
+    "why": "You are the new head of sales at a company that sells office supplies, furniture and technology across the United States. You have heard that some states lose money, and you want to know which and why before you talk to the people who run them.",
+    "thing": "Texas",
+    "ask": "what would it have made without the lines sold at more than 20% off?",
+    "next": "Is it getting worse each year?"
+  },
+  "degrees": {
+    "kind": "data",
+    "files": {
+      "degrees.csv": "https://raw.githubusercontent.com/fivethirtyeight/data/4c1ff5e3aef1816ae04af63218015066e186c147/college-majors/recent-grads.csv"
+    },
+    "request": "degrees.csv is what recent graduates earn, by degree. Which engineering degree pays best, and can I believe the number?",
+    "why": "Your child is choosing what to study and leans towards engineering. You found a table of what recent graduates earn, and you want to know what it really says before you talk about it at home. You don't work with statistics.",
+    "thing": "Metallurgical engineering",
+    "ask": "how many people is that?",
+    "next": "Of those with at least 100 people asked, which three pay best?"
   }
 }

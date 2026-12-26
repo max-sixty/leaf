@@ -19,6 +19,7 @@ nothing is left to read is waiting. A person who sends a message has read what t
 
 import io
 import json
+import math
 import re
 import sys
 from collections import Counter
@@ -49,9 +50,13 @@ def clock(run: Path, label: str) -> tuple[float, float]:
         for entry in lines(run / label / "desk/chat.jsonl")
         if entry["from"] == "person" and not entry["text"].startswith("--")
     )
+    left = min((use["at"] for use in used if use["tool"] == "away"), default=math.inf)
     # A bare `./chat` only glances at a session, such as at the one already done with.
     return at(asked["at"]), max(
-        use["until"] for use in used if use["args"] or use["tool"] != "chat"
+        use["until"]
+        for use in used
+        # Leaving, and the look after it, come once they are done.
+        if (use["args"] or use["tool"] != "chat") and use["until"] <= left
     )
 
 

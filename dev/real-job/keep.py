@@ -30,7 +30,8 @@ def keep(run: Path, results: Path) -> None:
     out = results / run.name
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    order = run.name.rsplit("-", 1)[0].split("-")[-2:]
+    # A run with one side names that side alone.
+    order = [w for w in run.name.rsplit("-", 1)[0].split("-") if w in ("leaf", "plain")]
     did = [
         {k: v for k, v in use.items() if k != "until"} | {
             "seconds": round(use["until"] - use["at"], 1)
@@ -46,10 +47,14 @@ def keep(run: Path, results: Path) -> None:
         "counts.json",
         "claims.json",
         "marks.json",
+        "rows.json",
+        "reads.json",
+        "checks.json",
+        "leaf.txt",
     ):
         if (run / name).exists():
             (out / name).write_text(clean((run / name).read_text()))
-    for label, kind in zip("AB", order, strict=True):
+    for label, kind in zip("AB", order, strict=False):
         side = run / label
         chat = spoken(run, label)
         if not chat:
@@ -65,6 +70,11 @@ def keep(run: Path, results: Path) -> None:
         for name in ("page-left.txt", "page-reloaded.txt", "branch.diff"):
             if (side / name).exists():
                 (out / f"{kind}-{name}").write_text(clean((side / name).read_text()))
+        for each in lines(side / "page-files.jsonl"):
+            if each["path"].endswith("index.html"):
+                first = (side / "page-files" / each["kept"]).read_text()
+                (out / f"{kind}-first-page.html.txt").write_text(clean(first))
+                break
         events = page_log(run, label)
         for event in events:
             # Words cut mid-word, which the spelling check reads as mistakes.
@@ -76,9 +86,12 @@ def keep(run: Path, results: Path) -> None:
             )
 
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--to", required=True, help="the set's directory, beside this file")
-parser.add_argument("runs", nargs="+", type=Path)
-args = parser.parse_args()
-for run in args.runs:
-    keep(run, Path(__file__).resolve().parent / args.to)
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--to", required=True, help="the set's directory, beside this file"
+    )
+    parser.add_argument("runs", nargs="+", type=Path)
+    args = parser.parse_args()
+    for run in args.runs:
+        keep(run, Path(__file__).resolve().parent / args.to)

@@ -9,6 +9,7 @@ says what each part is and what a run leaves.
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -24,7 +25,7 @@ import yaml
 
 from leaf_dev import ROOT
 from leaf_dev.arms import JUDGE_MODELS, arm_commit, build_arm, environment
-from leaf_dev.browser import shell_executable
+from leaf_dev.browser import headless_shell, shell_executable
 from leaf_dev.eval_user import CLIPBOARD_PERMISSIONS, cli
 from leaf_dev.sandbox import child_home, stop_left_running
 from leaf_dev.serving import STOP_SIGNALS, terminated
@@ -70,6 +71,8 @@ or "waiting on me", "why_not_done": "..." or null}"""
 
 def request(job: str) -> str:
     named = json.loads((HERE / "jobs.json").read_text())[job]
+    if named.get("kind") == "data":
+        return named["request"]
     if named.get("kind") == "review":
         return REVIEW.format(target=named["target"])
     alone = ROOT / "evals" / job / "request.md"
@@ -142,6 +145,87 @@ def review_schema() -> dict:
     )
 
 
+def data_schema() -> dict:
+    """What the person of a question about a data file says at the end."""
+    said = review_schema()["properties"]
+    step, text = said["ask_and_read"], {"type": "string"}
+    took = {
+        "type": "object",
+        "properties": {
+            "answer": text,
+            "figure_you_would_repeat": text,
+            "sure": {"type": "string", "enum": ["not very", "fairly", "very"]},
+        },
+        "required": ["answer", "figure_you_would_repeat", "sure"],
+        "additionalProperties": False,
+    }
+    fields = {
+        **dict.fromkeys(("ask", "check", "point", "go_on", "say"), step),
+        "took_from_A": took,
+        "took_from_B": took,
+        "rather": said["rather"],
+        "margin": said["margin"],
+        "reason": text,
+        "step_that_decided": {
+            "type": "string",
+            "enum": ["ask", "check", "point", "go_on", "say", "none"],
+        },
+        "setup_problem": text,
+    }
+    return {**review_schema(), "properties": fields, "required": list(fields)}
+
+
+def alone_schema() -> dict:
+    """What the person of a review with one side says at the end."""
+    said = review_schema()
+    step = said["properties"]["mend"]["properties"]["A"]
+    text = {"type": "string"}
+    back = {
+        "type": "object",
+        "properties": {"where_it_stands": text, "asks_of_me": text, "wrong": text},
+        "required": ["where_it_stands", "asks_of_me", "wrong"],
+        "additionalProperties": False,
+    }
+    fields = {
+        **dict.fromkeys(("ask_and_read", "question", "mend", "decide"), step),
+        "decided": said["properties"]["decided_A"],
+        "came_back": back,
+        "setup_problem": text,
+    }
+    return {**said, "properties": fields, "required": list(fields)}
+
+
+def watch_pages(root: Path, out: Path, stop: threading.Event) -> None:
+    """Keep each state of the pages' files as it is saved, with its time, so what a page
+    held when it was opened can be told afterwards. It reads files and opens no window."""
+    seen: dict[Path, tuple[int, int]] = {}
+    out.mkdir()
+    # An author's own files beside them hold nothing the page serves.
+    left_out = {"runtime", "vendor", "widgets", "node_modules"}
+    while not stop.wait(0.5):
+        for place in ("home/.local/state/leaf/pages", "work/.leaf"):
+            for folder, folders, names in os.walk(root / place):
+                folders[:] = [each for each in folders if each not in left_out]
+                for name in names:
+                    path = Path(folder) / name
+                    try:
+                        now = path.stat()
+                        mark = (now.st_mtime_ns, now.st_size)
+                        if seen.get(path) == mark or now.st_size > 3_000_000:
+                            continue
+                        held = path.read_bytes() if path.is_file() else b""
+                    except OSError:
+                        continue
+                    seen[path] = mark
+                    kept = f"{len(list(out.iterdir())):05d}-{name}"
+                    (out / kept).write_bytes(held)
+                    with (out.parent / "page-files.jsonl").open("a") as log:
+                        log.write(json.dumps({
+                            "at": now.st_mtime, "path": str(path.relative_to(root)),
+                            "kept": kept,
+                        }) + "\n")  # fmt: skip
+
+
 def git(at: Path, *words: str) -> str:
     return subprocess.run(
         ["git", "-C", str(at), *words],
@@ -200,6 +284,53 @@ def check_out(side: Path, name: str, job: dict) -> None:
     git(work, "reflog", "expire", "--expire=now", "--all")
 
 
+def lay_out(side: Path, name: str, job: dict) -> None:
+    """A side's working folder for a question about data: the job's files and nothing
+    else. They are fetched once for this machine and never committed."""
+    work, kept = side / "work", SCRATCH / "data" / name
+    work.mkdir(parents=True)
+    with FILLING:
+        kept.mkdir(parents=True, exist_ok=True)
+        for file, address in job["files"].items():
+            if not (kept / file).exists():
+                draft = kept / f"{file}.draft"
+                subprocess.run(
+                    ["curl", "-sSfL", "--retry", "4", "-o", str(draft), address],
+                    check=True,
+                )
+                draft.rename(kept / file)
+    for file in job["files"]:
+        shutil.copyfile(kept / file, work / file)
+        (work / file).chmod(0o644)
+
+
+def first_answer(side: "Side", asked: str) -> None:
+    """Ask one session and stop once its first turn is over, with nobody there. A page it
+    made is pictured as it then stands, in a window the size of a person's."""
+    path = side.desk / "in" / "request.json"
+    path.write_text(json.dumps({"say": asked}))
+    idle, worked, limit = None, False, time.monotonic() + 2400
+    while time.monotonic() < limit:
+        now = json.loads((side.desk / "status.json").read_text())
+        worked = worked or now["state"] not in ("idle", None)
+        idle = (idle or time.monotonic()) if now["state"] == "idle" else None
+        if worked and idle and time.monotonic() - idle > 10:
+            break
+        if now["menu"] or now["state"] == "exited":
+            break
+        time.sleep(0.5)
+    (side.out / "quiz-at.txt").write_text(str(time.time()))
+    said = (side.desk / "chat.jsonl").read_text()
+    if found := re.search(r"http://127\.0\.0\.1:\d+/[\w/?=&.-]*", said):
+        with headless_shell() as browser:
+            tab = browser.new_page(viewport={"width": 1280, "height": 800})
+            tab.goto(found[0])
+            tab.wait_for_timeout(3000)
+            tab.screenshot(path=str(side.out / "page.png"))
+            words = tab.evaluate("document.body.innerText")
+            (side.out / "page-left.txt").write_text(words)
+
+
 def leaf_payload(ref: str) -> Path:
     """The Leaf under test: `ref`'s, built once for each commit."""
     built = SCRATCH / "payloads" / arm_commit(ref)
@@ -230,7 +361,9 @@ class Side:
     ) -> None:
         self.label, self.kind, self.root = label, kind, root
         self.desk = root / "desk"
-        self.head = review and review["head"]
+        self.head = review and review.get("head")
+        # A data job's own files, which its evidence leaves out.
+        self.given = tuple((review or {}).get("files", ()))
         self.out = out / label
         self.out.mkdir(parents=True)
         plugin = root / "plugin"
@@ -245,7 +378,7 @@ class Side:
         self.log = (self.out / "side.txt").open("w")
         self.process = subprocess.Popen(
             [sys.executable, str(HERE / "side.py"), kind, str(root), str(self.evidence),
-             str(plugin), *([json.dumps(review["env"])] if review else [])],
+             str(plugin), *([json.dumps(review.get("env", {}))] if review else [])],
             stdout=self.log, stderr=self.log,
         )  # fmt: skip
         while not (self.desk / "status.json").exists():
@@ -300,7 +433,7 @@ class Side:
         for name in ("desk",) if self.head else ("desk", "work"):
             shutil.copytree(
                 self.root / name, self.out / name, dirs_exist_ok=True,
-                ignore=shutil.ignore_patterns("node_modules", "tmp"),
+                ignore=shutil.ignore_patterns("node_modules", "tmp", *self.given),
             )  # fmt: skip
         pages = self.root / "home/.local/state/leaf/pages"
         if pages.exists():
@@ -317,10 +450,16 @@ def main() -> int:
     parser.add_argument("--run", default="1")
     parser.add_argument("--way", default="either", choices=WAYS)
     parser.add_argument("--leaf", default="HEAD", help="the commit of Leaf to run")
+    parser.add_argument(
+        "--unasked",
+        action="store_true",
+        help="a data job, `leaf` alone: the request without its last words, and nobody",
+    )
     args = parser.parse_args()
     for stop in STOP_SIGNALS:
         signal.signal(stop, terminated)
-    out = SCRATCH / "runs" / f"{args.job}-{args.order}-{args.run}"
+    way = "unasked" if args.unasked else args.order
+    out = SCRATCH / "runs" / f"{args.job}-{way}-{args.run}"
     if out.exists():
         parser.error(f"{out} holds an earlier run; name another with --run")
     out.mkdir(parents=True)
@@ -328,22 +467,31 @@ def main() -> int:
     (out / "leaf.txt").write_text(leaf.name)
     job = json.loads((HERE / "jobs.json").read_text())[args.job]
     asked = request(args.job)
-    review = job if job.get("kind") == "review" else None
-    # A review's checkouts keep one place, so what `$CACHE` holds built for them stays
-    # good, and only one review runs at a time.
-    root = Path("/tmp/work-review")
-    if review:
+    # What a review and a question about data share: sealed sessions, a terminal kept as it
+    # was drawn, and one request for both sides.
+    review = job if job.get("kind") in ("review", "data") else None
+    data = job.get("kind") == "data"
+    if args.unasked != (data and args.order == "leaf"):
+        parser.error("--unasked goes with a data job's `leaf`, and that with it")
+    # A change's checkouts keep one place, so what `$CACHE` holds built for them stays
+    # good, and only one review of a change runs at a time.
+    root = Path(f"/tmp/work-{args.job.split('-')[0]}")
+    if review and not data:
         root.mkdir()
     else:
         root = Path(tempfile.mkdtemp(prefix="work-")).resolve()
     person = root / "me" / "desk"
     sides: list[Side] = []
     used = {}
+    stop_watching, watchers = threading.Event(), []
     try:
         kinds = dict(zip("AB", args.order.split("-"), strict=False))
         for label in kinds:
             (root / label).mkdir()
-        if review:
+        if data:
+            for label in kinds:
+                lay_out(root / label, args.job, job)
+        elif review:
             project(args.job, review)
             with ThreadPoolExecutor() as both:
                 list(both.map(
@@ -351,6 +499,14 @@ def main() -> int:
                 ))  # fmt: skip
         for label, kind in kinds.items():
             sides.append(Side(label, kind, root / label, out, leaf, review))
+            watchers.append(threading.Thread(
+                target=watch_pages, daemon=True,
+                args=(root / label, out / label / "page-files", stop_watching),
+            ))  # fmt: skip
+            watchers[-1].start()
+        if args.unasked:
+            first_answer(sides[0], asked)
+            return 0
         person.mkdir(parents=True)
         child_home(person).mkdir(mode=0o700)
         (person / "pictures").mkdir()
@@ -400,7 +556,11 @@ def main() -> int:
         for name in ("chat", "wait", "away", "browser"):
             shutil.copy(HERE / "tools.py", person / name)
             (person / name).chmod(0o755)
-        prompt = (HERE / "person-review.md").read_text().format(
+        said_of = ("why", "request", "thing", "ask", "next")
+        told = "person-review-alone.md" if len(sides) == 1 else "person-review.md"
+        prompt = (HERE / "person-data.md").read_text().format(
+            **{each: job[each] for each in said_of}
+        ) if data else (HERE / told).read_text().format(
             request=asked,
             why=job["why"],
             questions="\n".join(f"- {each}" for each in job["questions"]),
@@ -412,7 +572,7 @@ def main() -> int:
             change=job["change"],
             way=WAYS[args.way],
         )  # fmt: skip
-        if len(sides) == 1:
+        if len(sides) == 1 and not review:
             prompt += ONE_SIDE
         (out / "prompt.txt").write_text(prompt)
         limit = {"BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "1800000"}
@@ -420,7 +580,13 @@ def main() -> int:
         limit["CLAUDE_CODE_DISABLE_ARTIFACT"] = "1"
         trace = run_agent(
             person, prompt, "--tools", "Bash,Read", "--json-schema",
-            json.dumps(review_schema() if review else schema()),
+            json.dumps(
+                data_schema()
+                if data
+                else (alone_schema() if len(sides) == 1 else review_schema())
+                if review
+                else schema()
+            ),
             out=out / "person.jsonl", err=out / "person-err.txt",
             dirs=[sockets, *(side.desk for side in sides)],
             model=JUDGE_MODELS["claude-code"], env={**used, **limit}, limit=3 * 3600,
@@ -462,6 +628,9 @@ def main() -> int:
                 (side.out / "quiz.txt").write_text(side.quiz())
         return 0
     finally:
+        stop_watching.set()
+        for watcher in watchers:
+            watcher.join(timeout=10)
         for side in sides:
             side.close()
         if used:

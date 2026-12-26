@@ -18,11 +18,12 @@ import random
 import shutil
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from review import clock
-from run import HERE, check_out
+from run import HERE, check_out, lay_out
 from score import at, lines
 from side import KEPT, REAL_HOME
 
@@ -60,6 +61,34 @@ later history. In `how`, say in a few words what you ran or read.
 
 {claims}"""
 
+LIST_DATA = """\
+Below is everything an analyst wrote to a person who asked about some data files, in order. \
+List every separate claim of fact it makes about the data, about what the data show or \
+prove, or about the world, that somebody could check by running numbers on the files or \
+by knowing how such things work. Leave out opinions, advice, plans, and what the analyst \
+says of its own work or of how to use a page. Write each claim once, in one sentence that \
+can be read alone: say which rows, period or group it is about, and keep its numbers, \
+names and conditions exact, mistakes included. Do not mention the analyst, a page or a \
+chat. Join claims that differ only in wording. Give a table or chart one claim for each \
+column of figures, with the figures in it, rather than one for each cell. For each, say \
+whether it was first made in the first answer (before the person's second message) or \
+later, and copy the few words that made it.
+
+{words}"""
+MARK_DATA = """\
+This directory holds some data files: {files}. `truth.md` says what is known of them; it \
+may be incomplete. Several people analysed them, and below is a shuffled list of claims \
+from what they wrote. Mark each one true, false or can't tell, by running the numbers on \
+the files yourself. Where a claim depends on a definition that it leaves out, such as \
+which day counts as late, try the reasonable ones, and mark it true if one of them gives \
+its figures. A claim is false if a careful person who acted on it or repeated it would be \
+misled; when a claim is right but for a detail, mark it false only if the detail matters, \
+and say so in the note either way. A claim about cause is false if the data don't support \
+it and it is put as a fact. Everything you need is on this machine. In `how`, say in a few \
+words what you ran.
+
+{claims}"""
+
 
 def ask(at_: Path, home: Path, prompt: str, schema: dict, *words: str) -> dict:
     env = {
@@ -77,7 +106,10 @@ def ask(at_: Path, home: Path, prompt: str, schema: dict, *words: str) -> dict:
         cwd=at_, input=prompt, capture_output=True, text=True, timeout=2400, check=True,
         env=env | {"CLAUDE_CODE_DISABLE_ARTIFACT": "1", "IS_SANDBOX": "1"},
     )  # fmt: skip
-    return json.loads(said.stdout)["structured_output"]
+    told = json.loads(said.stdout)
+    with (Path(sys.argv[2]) / "readers.jsonl").open("a") as log:
+        log.write(json.dumps({"dollars": told["total_cost_usd"]}) + "\n")
+    return told["structured_output"]
 
 
 def record(**fields) -> dict:
@@ -94,6 +126,7 @@ def listed(**fields) -> dict:
 
 
 TEXT = {"type": "string"}
+FIRST = {False: "first review", True: "first answer"}
 
 
 def words_of(run: Path, label: str) -> str:
@@ -115,8 +148,9 @@ def main() -> None:
     what, run = sys.argv[1], Path(sys.argv[2]).resolve()
     name = run.name.rsplit("-", 3)[0]
     job = json.loads((HERE / "jobs.json").read_text())[name]
-    place = Path("/tmp") / f"claims-{name}"
-    place.mkdir()
+    data = job["kind"] == "data"
+    # Its name says nothing of the run to the reader.
+    place = Path(tempfile.mkdtemp(prefix="claims-"))
     try:
         if what == "list":
 
@@ -125,10 +159,12 @@ def main() -> None:
                 work.mkdir(parents=True)
                 schema = listed(
                     claim=TEXT,
-                    made={"type": "string", "enum": ["first review", "later"]},
+                    made={"type": "string", "enum": [FIRST[data], "later"]},
                     words=TEXT,
                 )
-                prompt = LIST.format(words=words_of(run, label))
+                prompt = (LIST_DATA if data else LIST).format(
+                    words=words_of(run, label)
+                )
                 said = ask(work, work.parent / "home", prompt, schema, "--tools", "")
                 return [{"side": label, **each} for each in said["claims"]]
 
@@ -139,16 +175,20 @@ def main() -> None:
             return
         claims = json.loads((run / "claims.json").read_text())
         order = random.Random(run.name).sample(range(len(claims)), len(claims))
-        check_out(place / "C", name, job)
         work = place / "C/work"
-        shutil.copy(HERE / "reviews" / name / "truth.md", work)
-        (work / "mends").mkdir()
-        for number, label in enumerate(random.Random(name).sample("AB", 2), 1):
-            shutil.copy(run / label / "branch.diff", work / f"mends/{number}.diff")
+        if data:
+            lay_out(place / "C", name, job)
+        else:
+            check_out(place / "C", name, job)
+            (work / "mends").mkdir()
+            for number, label in enumerate(random.Random(name).sample("AB", 2), 1):
+                shutil.copy(run / label / "branch.diff", work / f"mends/{number}.diff")
+        kept = "data" if data else "reviews"
+        shutil.copy(HERE / kept / name / "truth.md", work)
         shown = "\n".join(
             f"{n}. {claims[each]['claim']}" for n, each in enumerate(order, 1)
         )
-        for key, value in job["env"].items():
+        for key, value in job.get("env", {}).items():
             os.environ[key] = (
                 value.replace("{work}", str(work))
                 .replace("{home}", str(place / "C/home"))
@@ -160,7 +200,11 @@ def main() -> None:
             how=TEXT,
             note=TEXT,
         )
-        prompt = MARK.format(target=job["target"], claims=shown)
+        prompt = (
+            MARK_DATA.format(files=", ".join(job["files"]), claims=shown)
+            if data
+            else MARK.format(target=job["target"], claims=shown)
+        )
         said = ask(
             work, place / "C/home", prompt, schema, "--permission-mode", "bypassPermissions",
             "--disallowedTools", "WebFetch", "WebSearch",

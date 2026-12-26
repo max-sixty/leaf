@@ -65,6 +65,8 @@ def read_session(side: Path):
 def shares(rule, command: str) -> dict:
     if isinstance(rule, int):
         return {rule: 1}
+    if "shares" in rule:
+        return {int(row): share for row, share in rule["shares"].items()}
     where = [(command.index(marker), row) for row, marker in rule["cmd"]]
     ends = [start for start, _ in where[1:]] + [len(command)]
     split = defaultdict(float)

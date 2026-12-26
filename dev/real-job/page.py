@@ -1,7 +1,7 @@
 """What two pages made for one request are worth to a person: `run.py`'s `page` jobs.
 
     uv run --frozen python dev/real-job/page.py all RUN_DIRECTORY...
-    uv run --frozen python dev/real-job/page.py open|readers|person|claims|keep RUN_DIRECTORY...
+    uv run --frozen python dev/real-job/page.py open|readers|told|person|claims|keep RUN_DIRECTORY...
     uv run --frozen python dev/real-job/page.py row RUN_DIRECTORY...
     uv run --frozen python dev/real-job/page.py copy RUN_DIRECTORY A
     uv run --frozen python dev/real-job/page.py spent
@@ -9,7 +9,8 @@
 `run.py` stops both sides at their first handoff and keeps what each left. `open` opens a
 copy of each page once, and keeps its words, its first window and its whole length as a
 picture. `readers` has four fresh sessions say which page they would rather have been sent,
-half with the sides swapped. `person` has one do the job on both, A's first. `claims` runs
+half with the sides swapped; `told` has four more, who are given the words of the
+folder's files too. `person` has one do the job on both, A's first. `claims` runs
 `claims.py list` and `mark`. `row` prints the report's row, `keep` copies the evidence to
 `pages/<job>/`, and `all` does all of it. `copy` serves one copy until you stop it, for
 looking at a page yourself. `spent` adds up every session here at list prices.
@@ -312,16 +313,18 @@ WINDOWS = {
 }
 
 
-def read(run: Path, number: int) -> None:
-    """One blind reader. Odd ones have the sides the other way round."""
+def read(run: Path, number: int, told_of: str = "") -> None:
+    """One blind reader. Odd ones have the sides the other way round. `told_of` is what the
+    reader is told that the person put beside the request."""
     _, job = job_of(run)
-    out = run / f"reader-{number}"
+    out = run / f"{'told' if told_of else 'reader'}-{number}"
     if (out / "said.json").exists():
         return
     shutil.rmtree(out, ignore_errors=True)
     named = dict(zip(("left", "right"), "AB" if number % 2 == 0 else "BA", strict=True))
     prompt = (HERE / "reader-page.md").read_text().format(
-        request=job["request"], window=WINDOWS[job["window"]], help=HELP[job["window"]]
+        request=job["request"] + told_of, window=WINDOWS[job["window"]],
+        help=HELP[job["window"]],
     )  # fmt: skip
     schema = record(
         rather=one_of("left", "right", "neither"), margin=MARGIN,
@@ -342,6 +345,18 @@ def read(run: Path, number: int) -> None:
 def readers(run: Path) -> None:
     with ThreadPoolExecutor(READERS) as several:
         list(several.map(lambda number: read(run, number), range(READERS)))
+
+
+def told(run: Path) -> None:
+    """Four more readers, who also get the words of the folder's files. Without them a reader
+    can take what a page took from a file for something its maker invented."""
+    name, _ = job_of(run)
+    files = "".join(
+        f"\n\nIn the folder you asked it from was `{file.name}`:\n\n{file.read_text()}"
+        for file in sorted((HERE / "pages" / name / "folder").iterdir())
+    )
+    with ThreadPoolExecutor(READERS) as several:
+        list(several.map(lambda number: read(run, number, files), range(READERS)))
 
 
 def do_job(run: Path) -> None:
@@ -576,6 +591,10 @@ def keep(run: Path) -> None:
     (out / "readers.json").write_text(
         clean(json.dumps(heard, indent=1, ensure_ascii=False))
     )
+    if more := [json.loads(p.read_text()) for p in sorted(run.glob("told-*/said.json"))]:
+        (out / "readers-told.json").write_text(
+            clean(json.dumps(more, indent=1, ensure_ascii=False))
+        )
     if (run / "person/said.json").exists():
         (out / "person.json").write_text(clean((run / "person/said.json").read_text()))
         acts = lines(run / "person/acts.jsonl") + lines(run / "person/said.jsonl")
@@ -622,7 +641,7 @@ def total() -> None:
                       for calls in (model_calls, leaf_calls))
             for label, kind in sides(run).items() if (run / label / "claude").exists()
         }  # fmt: skip
-        parts["readers"] = sum(map(session_dollars, run.glob("reader-*/session.jsonl")))
+        parts["readers"] = sum(map(session_dollars, [*run.glob("reader-*/session.jsonl"), *run.glob("told-*/session.jsonl")]))
         parts["person"] = person(run) + sum(
             map(session_dollars, run.glob("person/session.jsonl"))
         )
@@ -652,7 +671,7 @@ def main() -> None:
     if what == "row":
         return row(runs)
     for run in runs:
-        {"open": open_once, "readers": readers, "person": do_job, "claims": claims,
+        {"open": open_once, "readers": readers, "told": told, "person": do_job, "claims": claims,
          "keep": keep, "all": everything}[what](run)  # fmt: skip
         if what == "all":
             row([run])

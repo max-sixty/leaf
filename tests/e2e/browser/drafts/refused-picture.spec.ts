@@ -1,5 +1,5 @@
-/** Of several pictures pasted at once, the ones Leaf takes stand in the box, and the box
- *  says whole which one it didn't take and why, over all the words it holds. */
+/** Of several pictures pasted or dropped at once, the ones Leaf takes stand in the box,
+ *  and the box says whole which one it didn't take and why, over all the words it holds. */
 import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { LONG_PAGE } from "../../harness/serve.ts";
@@ -18,28 +18,47 @@ const COMMENT = {
   text: "Which lamp?",
 } as const;
 
-// No browser lets a page put several pictures on the clipboard, so the real paste is
-// handed them as it arrives.
-async function pasteThree(page: Page): Promise<void> {
-  await page.evaluate((png) => {
-    const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
-    const pictures = new DataTransfer();
-    for (const [name, type] of [
-      ["door.png", "image/png"],
-      ["garden plan.tiff", "image/tiff"],
-      ["window.png", "image/png"],
-    ] as const)
-      pictures.items.add(new File([bytes], name, { type }));
-    addEventListener(
-      "paste",
-      (paste) => Object.defineProperty(paste, "clipboardData", { value: pictures }),
-      { capture: true, once: true },
-    );
-  }, PNG);
+// No browser lets a page put several pictures on the clipboard, and only Chromium lets a
+// test drop a real file (dropped-file.spec.ts). So the real paste is handed the pictures
+// as it arrives, or a drop of them takes its place, still the user's own act.
+async function giveThree(page: Page, way: "pasted" | "dropped"): Promise<void> {
+  await page.evaluate(
+    ({ png, dropped }) => {
+      const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
+      const pictures = new DataTransfer();
+      for (const [name, type] of [
+        ["door.png", "image/png"],
+        ["garden plan.tiff", "image/tiff"],
+        ["window.png", "image/png"],
+      ] as const)
+        pictures.items.add(new File([bytes], name, { type }));
+      addEventListener(
+        "paste",
+        (paste) => {
+          if (!dropped) {
+            Object.defineProperty(paste, "clipboardData", { value: pictures });
+            return;
+          }
+          paste.preventDefault();
+          paste.stopImmediatePropagation();
+          paste.target!.dispatchEvent(
+            new DragEvent("drop", {
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+              dataTransfer: pictures,
+            }),
+          );
+        },
+        { capture: true, once: true },
+      );
+    },
+    { png: PNG, dropped: way === "dropped" },
+  );
   await page.keyboard.press("ControlOrMeta+v");
 }
 
-for (const { box, enter } of [
+for (const { box, enter, way } of [
   { box: "comment box", enter: (page: Page) => compose(page, "#p3") },
   {
     box: "thread card",
@@ -55,10 +74,13 @@ for (const { box, enter } of [
       await page.keyboard.press("Shift+C");
     },
   },
-])
+].flatMap((at) => [
+  { ...at, way: "pasted" as const },
+  { ...at, way: "dropped" as const },
+]))
   test(
-    `a refused picture leaves the ones pasted with it in the ${box}`,
-    { tag: "@firefox" },
+    `a refused picture leaves the ones ${way} with it in the ${box}`,
+    { tag: way === "dropped" ? ["@firefox", "@webkit"] : "@firefox" },
     async ({ page, serve }) => {
       const served = await serve(LONG_PAGE, {
         events: box === "thread card" ? [COMMENT] : [],
@@ -74,7 +96,7 @@ for (const { box, enter } of [
       }
 
       await holdRoutes(page, "**/api/media", async (held) => {
-        await pasteThree(page);
+        await giveThree(page, way);
         await held;
         await page.keyboard.press("Enter");
       });

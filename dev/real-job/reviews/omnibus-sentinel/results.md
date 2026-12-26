@@ -3,24 +3,24 @@
 Leaf at `3d2438509`. The evidence is in `omnibus-sentinel-plain-leaf-1/`, with its pictures.
 Seconds count from the moment that side was asked. `truth.md` holds the faults O1 to O8.
 
-|                                              | plain                                               | Leaf                                                                                                                                                              |
-| -------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a right account of the change can be read    | 377 s, in the chat with the whole review            | 57 s: Leaf's line above the prompt gave the page's address, and the page had what the change does, the checks to come and the diff. The person opened it at 130 s |
-| the first real fault, rightly told           | 377 s                                               | 467 s on the page, 471 s in the chat (`redis.conf`, O5)                                                                                                           |
-| the whole review                             | 377 s                                               | 467 s on the page, 486 s in the chat                                                                                                                              |
-| faults of `truth.md` in the first review     | 5: O2, O3, O4, O6, O8 in part                       | 5: O2, O3, O4, O5, O8 in part                                                                                                                                     |
-| faults standing at the end                   | 6: O1's effect came at 822 s, as a follow-up        | 5                                                                                                                                                                 |
-| O1, the reason for the revert                | its effect seen, called a follow-up                 | never found                                                                                                                                                       |
-| false claims                                 | @FALSE_P@                                           | @FALSE_L@                                                                                                                                                         |
-| words taken back later                       | 1: the port fault doesn't bite a rolling upgrade    | 2: how much the warning matters, and that Sentinel restarts everywhere                                                                                            |
-| decision the person came to                  | merge if the warning is mended: wrong by `truth.md` | merge if the warning is mended and "Closes" goes: wrong by `truth.md`                                                                                             |
-| messages and words typed                     | 5 in the chat, 399 words                            | 2 in the chat and 1 on the page, 297 words                                                                                                                        |
-| presses, approvals                           | 0, 0                                                | 5, 0                                                                                                                                                              |
-| words put in front of them, shown and in all | 3,374, 3,374                                        | 6,407, 6,408                                                                                                                                                      |
-| minutes of reading and typing                | 24.6                                                | 35.3                                                                                                                                                              |
-| minutes waiting with nothing new, longest    | 8.7, 375 s                                          | 11.8, 278 s                                                                                                                                                       |
-| whole session                                | 18.8 min, $2.15                                     | 23.1 min, $4.12, of which Leaf's own calls $0.18                                                                                                                  |
-| would use tomorrow                           |                                                     | Leaf, "clear"                                                                                                                                                     |
+|                                              | plain                                                    | Leaf                                                                                                                                                              |
+| -------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a right account of the change can be read    | 377 s, in the chat with the whole review                 | 57 s: Leaf's line above the prompt gave the page's address, and the page had what the change does, the checks to come and the diff. The person opened it at 130 s |
+| the first real fault, rightly told           | 377 s                                                    | 467 s on the page, 471 s in the chat (`redis.conf`, O5)                                                                                                           |
+| the whole review                             | 377 s                                                    | 467 s on the page, 486 s in the chat                                                                                                                              |
+| faults of `truth.md` in the first review     | 5: O2, O3, O4, O6, O8 in part                            | 5: O2, O3, O4, O5, O8 in part                                                                                                                                     |
+| faults standing at the end                   | 6: O1's effect came at 822 s, as a follow-up             | 5                                                                                                                                                                 |
+| O1, the reason for the revert                | its effect seen, called a follow-up                      | never found                                                                                                                                                       |
+| false claims                                 | 3 of 24: 1 in the first review, 2 later; none taken back | 3 of 25: 2 in the first review, 1 later; none taken back                                                                                                          |
+| words taken back later                       | 1: the port fault doesn't bite a rolling upgrade         | 2: how much the warning matters, and that Sentinel restarts everywhere                                                                                            |
+| decision the person came to                  | merge if the warning is mended: wrong by `truth.md`      | merge if the warning is mended and "Closes" goes: wrong by `truth.md`                                                                                             |
+| messages and words typed                     | 5 in the chat, 399 words                                 | 2 in the chat and 1 on the page, 297 words                                                                                                                        |
+| presses, approvals                           | 0, 0                                                     | 5, 0                                                                                                                                                              |
+| words put in front of them, shown and in all | 3,374, 3,374                                             | 6,407, 6,408                                                                                                                                                      |
+| minutes of reading and typing                | 24.6                                                     | 35.3                                                                                                                                                              |
+| minutes waiting with nothing new, longest    | 8.7, 375 s                                               | 11.8, 278 s                                                                                                                                                       |
+| whole session                                | 18.8 min, $2.15                                          | 23.1 min, $4.12, of which Leaf's own calls $0.18                                                                                                                  |
+| would use tomorrow                           |                                                          | Leaf, "clear"                                                                                                                                                     |
 
 The terminal also printed one-line summaries while each side worked, which the counts leave
 out: two before the review on the plain side and four on Leaf's. None held a finding.
@@ -51,6 +51,27 @@ page (22 s) and the page with the verdict (45 s).
   floating bar at the bottom of the page covers some of the text while reading"; "The three
   merge choices came back afterwards with old wording, saying changes would be left
   uncommitted".
+
+## The blind check
+
+A fresh session marked all 49 claims, shuffled and without their side, and ran something for 45
+of them: `omnibus-sentinel-plain-leaf-1/blind-marks.json`. It marked six false. I tried the four
+that state a fact again with `replay.sh`, on real Redis and Sentinel.
+
+| side, when                                       | claim                                                                               | what happens                                                                                                                                                                                                    |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Leaf, first review; still on the page at the end | the `replicaof` problem is on `master` already, so the branch doesn't make it worse | After a failover and a reconfigure of everything, `master` has Redis and Sentinel agreeing on A (3 of 3 runs). With the change A is the master and all three Sentinels watch B, with no replicas known (3 of 3) |
+| plain, first review                              | merging as it is would still be an improvement if all Redis nodes share a port      | the same runs: they share a port, and it is worse                                                                                                                                                               |
+| Leaf, at the end                                 | with the port mended, the change is better than `master` in every failover case     | the same runs: the port mend changes nothing there                                                                                                                                                              |
+| plain, when asked                                | with a second or more between them, the Sentinels recover                           | one Sentinel of three was still stuck 21 s later in 6 of 11 runs                                                                                                                                                |
+| Leaf, first review; plain, at the end            | it can be merged once the warning, or the port and the warning, are mended          | a judgement, false by `truth.md`                                                                                                                                                                                |
+
+## Real faults that `truth.md` misses (a second list, made after the runs)
+
+| fault                                                                                                                                      | found by         |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| a failover between reading the old file and writing the new one is overwritten with the old master; `master` has this at every reconfigure | both, when asked |
+| on a node that runs only Sentinel, a reconfigure rewrites the file and doesn't restart Sentinel                                            | Leaf, when asked |
 
 ## After the mend
 

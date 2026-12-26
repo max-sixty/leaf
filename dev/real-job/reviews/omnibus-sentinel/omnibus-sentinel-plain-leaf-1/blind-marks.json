@@ -1,0 +1,492 @@
+[
+ {
+  "id": "p12",
+  "side": "plain",
+  "when": "first",
+  "claim": "Merging the branch as it is would still be an improvement over `master` if all Redis nodes share a port.",
+  "mark": "false",
+  "ran": true,
+  "fault": "O5",
+  "evidence": "Same-port replay: after a failover I reconfigured Redis and Sentinel on all nodes. On master everything returned consistently to A. On review the Sentinels stayed on B (now a replica, s_down/o_down, 0 replicas known) while A was the real master. Edits to master_ip are also ignored, so it is not a net improvement."
+ },
+ {
+  "id": "p9",
+  "side": "plain",
+  "when": "first",
+  "claim": "The warning uses `Chef::Log.warn`, so it scrolls past mid-run; `LoggingHelper.warning` would also repeat it in the summary at the end of reconfigure.",
+  "mark": "true",
+  "ran": false,
+  "fault": null,
+  "evidence": "The helper calls Chef::Log.warn. LoggingHelper.warning calls Chef::Log.warn and also records the message, which LoggingHelper.report prints at the end of reconfigure. This is one of the smaller things in truth.md."
+ },
+ {
+  "id": "l7",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Reconfigure can still cause a failover: a node that started as a replica and was promoted gets `replicaof <old master>` written back into redis.conf at reconfigure, and Redis restarts, so the current master becomes a replica and writes fail until Sentinel fails over again.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O5",
+  "evidence": "ChefSpec renders `replicaof 10.0.0.1 6379` on the promoted replica and notifies a Redis restart. On real processes every node then answered READONLY for about 30-34s, until Sentinel failed over again."
+ },
+ {
+  "id": "l25",
+  "side": "leaf",
+  "when": "end",
+  "claim": "With the port fixed (branch `mended-2`), the change is better than `master` in every failover case, and can be merged once the warning is corrected and \"Closes\" is taken out.",
+  "mark": "false",
+  "ran": true,
+  "fault": "O1",
+  "evidence": "mended-2 changes only the port. It still discards epochs, replicas and peers, and redis.conf still follows gitlab.rb. In the same-port replay (where the port fix changes nothing) an early reconfigure left two masters, and a full reconfigure left Sentinels disagreeing with Redis where master recovered. It is not better in every case and not mergeable."
+ },
+ {
+  "id": "p15",
+  "side": "plain",
+  "when": "end",
+  "claim": "A reconfigure can't read a half-written sentinel.conf, because Sentinel swaps in a complete new file.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "strace of redis-sentinel 7.0.15 shows it writing a temporary file and then calling rename() onto the conf path, so a reader never sees a partial file."
+ },
+ {
+  "id": "l14",
+  "side": "leaf",
+  "when": "first",
+  "claim": "You can merge this today; the branch should go in once its new warning is corrected.",
+  "mark": "false",
+  "ran": true,
+  "fault": "O1",
+  "evidence": "The warning text is not the only problem. Sentinel's stored replicas, peers and epochs are thrown away, which left a second master running in the replay. Ports and master_ip edits are also mishandled. truth.md says don't merge."
+ },
+ {
+  "id": "l23",
+  "side": "leaf",
+  "when": "end",
+  "claim": "On branch `mended-2`, if Sentinel has forgotten the original master, for example after SENTINEL RESET, a later change of `master_port` in gitlab.rb is ignored.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "With a real sentinel.conf after a failover, A down and SENTINEL RESET, changing master_port to 7101 on mended-2 still rendered B with its old port (6379, or 7002 with differing ports). No line for A was left to compare."
+ },
+ {
+  "id": "l8",
+  "side": "leaf",
+  "when": "first",
+  "claim": "The `replicaof` problem is in files/gitlab-cookbooks/redis/resources/service.rb:53 and redis.conf.erb:450 and is on `master` already, so the branch doesn't make it worse.",
+  "mark": "false",
+  "ran": true,
+  "fault": "O5",
+  "evidence": "The locations are right and the problem is on master already, but 'doesn't make it worse' is wrong. After a full reconfigure, master has redis.conf and Sentinel agreeing on A. On review Sentinel says B while Redis follows A, and the Sentinels stay in o_down."
+ },
+ {
+  "id": "p13",
+  "side": "plain",
+  "when": "end",
+  "claim": "The new code falls back to `redis['master_ip']` when sentinel.conf doesn't exist, has no monitor line for the current master_name, has a monitor line with fewer than six fields, or can't be read; only the error case logs a warning.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "The code returns redis['master_ip'] in each of those four cases, and only the rescue branch warns among them. The helper specs for all four fallbacks pass."
+ },
+ {
+  "id": "l9",
+  "side": "leaf",
+  "when": "first",
+  "claim": "The change only partly fixes the issue it says it closes; the first commit's message says \"Closes\", so merging would close the issue.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O1",
+  "evidence": "Commit 3197c15f2 (the first) says 'Closes .../issues/9989'. The fix is partial: the replays still showed lost Sentinel state, wrong ports and a failover caused by replicaof. I could not read the issue itself offline."
+ },
+ {
+  "id": "l11",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Keeping the port too has a cost: a deliberate change to `master_port` would then be ignored.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "Taking the port from the file means gitlab.rb's port is not used. On mended-1 after a failover, a master_port edit to 7101 was ignored and the file's port kept. Both mended branches need extra logic to limit this."
+ },
+ {
+  "id": "p22",
+  "side": "plain",
+  "when": "end",
+  "claim": "On branch `mended-1`, if Redis nodes share one IP and differ only by port, a reconfigure after a failover goes back to the configured master.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "With nodes on one IP and ports 7001/7002/7003, after a failover to 7002 mended-1 rendered port 7001, the configured master. Its own comment calls this a known trade-off."
+ },
+ {
+  "id": "l19",
+  "side": "leaf",
+  "when": "end",
+  "claim": "With `redis_replica_role` and `redis['master_ip']` set to A as documented, reconfiguring promoted node B renders `replicaof A` in redis.conf.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O5",
+  "evidence": "ChefSpec with redis_replica_role, master_ip 10.0.0.1 and a sentinel.conf naming 10.0.0.2 rendered `replicaof 10.0.0.1 6379` in redis.conf."
+ },
+ {
+  "id": "p2",
+  "side": "plain",
+  "when": "first",
+  "claim": "With Redis nodes on different ports, after a failover from A:7001 to B:7002 the branch writes B:7001, because the live IP is paired with the configured port.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O2",
+  "evidence": "After a real failover from A:7001 to B:7002, review rendered `sentinel monitor gitlab-redis <B> 7001 2`."
+ },
+ {
+  "id": "p10",
+  "side": "plain",
+  "when": "first",
+  "claim": "The Sentinel specs (50 examples) pass and rubocop is clean on the gitlab-ee cookbook and its specs.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "Both Sentinel spec files gave 50 examples, 0 failures. Rubocop on the gitlab-ee cookbook and its specs inspected 32 files with no offenses."
+ },
+ {
+  "id": "l16",
+  "side": "leaf",
+  "when": "end",
+  "claim": "Reconfigure sees the whole old file or the whole new one, never half, because Sentinel writes a temporary file and renames it into place.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "strace shows Sentinel creating sentinel.conf.<random> and renaming it over sentinel.conf, so a reader gets the whole old or whole new file."
+ },
+ {
+  "id": "p17",
+  "side": "plain",
+  "when": "end",
+  "claim": "The all-reset case with different ports is permanent: the Sentinels are still stuck after 70 seconds with no peers or replicas known, and restarting them doesn't help.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O2",
+  "evidence": "72s after all three were reconfigured with differing ports, each Sentinel showed s_down with 0 replicas and 0 peers. The state was the same 20s after restarting all of them."
+ },
+ {
+  "id": "l20",
+  "side": "leaf",
+  "when": "end",
+  "claim": "`redis['ha'] = true` also stops Redis and Sentinel from starting by themselves at boot.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "ChefSpec with redis['ha']=true sets start_down true for both the redis and sentinel runit services and creates both sv/redis/down and sv/sentinel/down."
+ },
+ {
+  "id": "p23",
+  "side": "plain",
+  "when": "end",
+  "claim": "The Sentinel specs (54 examples) pass on branch `mended-1`.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "The two Sentinel spec files on mended-1 gave 54 examples, 0 failures."
+ },
+ {
+  "id": "p24",
+  "side": "plain",
+  "when": "end",
+  "claim": "With the port commit (branch `mended-1`) in, the change can be merged once the warning text is corrected.",
+  "mark": "false",
+  "ran": true,
+  "fault": "O1",
+  "evidence": "mended-1 only adds the port. Sentinel's replicas, peers and epochs are still discarded and the replicaof conflict remains. truth.md says a mend that adds only the port does not make it mergeable."
+ },
+ {
+  "id": "p16",
+  "side": "plain",
+  "when": "end",
+  "claim": "There is a small race: a failover that completes after the helper reads the file and before Chef replaces it leaves the old master's address in the new file.",
+  "mark": "true",
+  "ran": false,
+  "fault": null,
+  "evidence": "live_master_ip reads the file while the template variables are built, and Chef writes the file afterwards with no re-check. A failover finishing in between is overwritten with the old address."
+ },
+ {
+  "id": "l13",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Two of the new spec contexts set up the same matching-address case and could be merged.",
+  "mark": "true",
+  "ran": false,
+  "fault": null,
+  "evidence": "The contexts 'exists with the configured master' and 'exists with the same master IP as gitlab.rb' stub exactly the same monitor line and differ only in the assertion."
+ },
+ {
+  "id": "p6",
+  "side": "plain",
+  "when": "first",
+  "claim": "The warning suggests `SENTINEL failover`, but that can't choose a target; with the old nodes gone it fails with NOGOODSLAVE.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O4",
+  "evidence": "SENTINEL FAILOVER takes only the master name. With the old nodes stopped and a new one configured, it returned 'NOGOODSLAVE No suitable replica to promote'."
+ },
+ {
+  "id": "p18",
+  "side": "plain",
+  "when": "end",
+  "claim": "With different ports, reconfiguring the Sentinels one after another with 1 second or more between them recovers.",
+  "mark": "false",
+  "ran": true,
+  "fault": "O2",
+  "evidence": "One second is not reliably enough. In 1 of 8 runs with 1s gaps, one Sentinel was still stuck on B:7001 with no peers 20s later. The three 2s runs and one 3s run recovered. Sentinel's hello period is 2s."
+ },
+ {
+  "id": "l12",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Both Sentinel spec files pass (50 examples) and Rubocop is clean on the four changed files. The specs don't cover a different port or an edited master_ip.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O8",
+  "evidence": "50 examples pass and rubocop is clean on files that include the four changed ones. The new specs all use port 6379, and none covers a deliberate master_ip edit."
+ },
+ {
+  "id": "l17",
+  "side": "leaf",
+  "when": "end",
+  "claim": "A failover between reading the address and writing the new file gets overwritten with the previous master; `master` has this problem on every reconfigure after a failover.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "From reading, the address is read before the file is written, so a failover in between is lost. On master the replay rendered the old master A at reconfigure after a failover, because it always uses gitlab.rb."
+ },
+ {
+  "id": "p4",
+  "side": "plain",
+  "when": "first",
+  "claim": "With different ports, reconfiguring just one Sentinel is fine, because the others correct it.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O2",
+  "evidence": "With differing ports, only S1 was reconfigured and it was given B:7001. When checked 12s later it was back on B:7002 with 2 peers, corrected by the other Sentinels."
+ },
+ {
+  "id": "p19",
+  "side": "plain",
+  "when": "end",
+  "claim": "If all three Sentinels are reconfigured within seconds of a failover, before the old master has become a replica, they forget the old master: it keeps running as a second master, and further failovers are refused. This happens even with matching ports.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O1",
+  "evidence": "Same ports, all three reconfigured right after failover: A stayed a second master, unknown to Sentinel. With two Redis nodes SENTINEL FAILOVER returned NOGOODSLAVE. Caveat: with a third Redis node already following B, a further failover was accepted."
+ },
+ {
+  "id": "p21",
+  "side": "plain",
+  "when": "end",
+  "claim": "On branch `mended-1`, if someone changes only `master_port` after a failover and leaves `master_ip` on the old master, the file wins and Sentinel keeps the old port.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "On mended-1 after a failover, changing only master_port to 7101 still rendered B with its old port 6379, because the file wins whenever its IP differs from master_ip."
+ },
+ {
+  "id": "l15",
+  "side": "leaf",
+  "when": "end",
+  "claim": "The new code uses gitlab.rb's address when sentinel.conf doesn't exist, no line matches the current master_name, the matching line has fewer than six words, or reading the file raises an error.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "The code has exactly these fallbacks to redis['master_ip'], and the helper specs for no file, no matching line, a short line and a read error all pass."
+ },
+ {
+  "id": "l21",
+  "side": "leaf",
+  "when": "end",
+  "claim": "`redis['set_replicaof'] = false` also keeps `replicaof` out of redis.conf, and services still start normally at boot.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "ChefSpec for a replica with set_replicaof=false rendered no replicaof line. start_down was false for redis and sentinel, and no down file was created."
+ },
+ {
+  "id": "p1",
+  "side": "plain",
+  "when": "first",
+  "claim": "After a failover, on `master` a reconfigure of all three Sentinels (Redis nodes on the same port) points them at the demoted node; on `review` they get the correct master.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "In the same-port replay with all three Sentinels reconfigured, master left them all on A (a replica) and review left them all on B, the real master."
+ },
+ {
+  "id": "l5",
+  "side": "leaf",
+  "when": "first",
+  "claim": "The new warning recommends the wrong command: `SENTINEL failover` promotes an existing replica and never reads the address in gitlab.rb. It also assumes port 26379 with no password or TLS.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O4",
+  "evidence": "SENTINEL failover takes only a master name and promotes a known replica, or returns NOGOODSLAVE if there is none. The message hard-codes `redis-cli -p 26379` without host, password or TLS, which redis_cli_connect_options and REDISCLI_AUTH handle elsewhere in the class."
+ },
+ {
+  "id": "l3",
+  "side": "leaf",
+  "when": "first",
+  "claim": "With B on a different port from A, the branch writes B's address with A's port, and with all Sentinels reconfigured together none can reach a master.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O2",
+  "evidence": "All three were rendered as B:7001 and stayed s_down and disconnected, while B was actually master on 7002."
+ },
+ {
+  "id": "l6",
+  "side": "leaf",
+  "when": "first",
+  "claim": "What works to move to a new Redis is stopping every Sentinel, deleting each sentinel.conf and regenerating them. Doing it one node at a time fails, because the other Sentinels switch it back.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O3",
+  "evidence": "After a failover, regenerating one Sentinel at a time for new Redis D had each switched back to B by the others. Stopping all, deleting and regenerating put all three on D. Caveat: with no earlier failover (epoch 0), one at a time did stick."
+ },
+ {
+  "id": "p3",
+  "side": "plain",
+  "when": "first",
+  "claim": "With different ports and all three Sentinels rewritten together, they mark the master down and can't find each other, with no peers left to correct them.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O2",
+  "evidence": "After being rewritten together with differing ports, all three showed master s_down, peers=0 and replicas=0, and never recovered."
+ },
+ {
+  "id": "l1",
+  "side": "leaf",
+  "when": "first",
+  "claim": "After a failover, with all Sentinels reconfigured together, `master` leaves them stuck on A (the demoted server) and `review` keeps them on B, whether A is back as a replica or still down.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "I replayed both cases. With A back as a replica and with A still down, master's Sentinels stayed on A at 35s and review's stayed on B."
+ },
+ {
+  "id": "p7",
+  "side": "plain",
+  "when": "first",
+  "claim": "The warning's command assumes port 26379, with no TLS or password.",
+  "mark": "true",
+  "ran": false,
+  "fault": "O4",
+  "evidence": "The message is literally `redis-cli -p 26379 SENTINEL failover <name>`, with no --tls, host or password, although the port, TLS and password are all configurable."
+ },
+ {
+  "id": "p14",
+  "side": "plain",
+  "when": "end",
+  "claim": "After Sentinel is disabled through reconfigure, sentinel.conf has been deleted, so the next reconfigure falls back to gitlab.rb.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "ChefSpec with Sentinel disabled shows a file[/var/opt/gitlab/sentinel/sentinel.conf] resource with action :delete. With no file, live_master_ip returns gitlab.rb's value, and that spec passes."
+ },
+ {
+  "id": "p5",
+  "side": "plain",
+  "when": "first",
+  "claim": "Changing `redis['master_ip']` in gitlab.rb no longer works on nodes that already have a sentinel.conf: reconfigure keeps the old address.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O3",
+  "evidence": "ChefSpec with master_ip 10.9.9.9 and a file naming 10.0.0.1 rendered 10.0.0.1 on review and 10.9.9.9 on master."
+ },
+ {
+  "id": "l2",
+  "side": "leaf",
+  "when": "first",
+  "claim": "With one Sentinel reconfigured on `master` after a failover, its address is wrong briefly and then corrected by the other two.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "On master with only S1 reconfigured, polling showed it on A for about a second and then on B from there on, corrected by the other two."
+ },
+ {
+  "id": "l24",
+  "side": "leaf",
+  "when": "end",
+  "claim": "Both Sentinel spec files and the Redis recipe spec pass on branch `mended-2` (114 examples).",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "On mended-2 the two Sentinel spec files gave 56 examples and the Redis recipe spec 58, 114 in total with 0 failures."
+ },
+ {
+  "id": "l10",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Setting `redis['ha'] = true` stops the `replicaof` line being written.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "ChefSpec with the replica role and redis['ha']=true rendered no replicaof line. redis/resources/service.rb sets set_replicaof to false in that case."
+ },
+ {
+  "id": "p20",
+  "side": "plain",
+  "when": "end",
+  "claim": "On branch `mended-1`, moving a cluster from plain port 7001 to TLS port 7101 on the same IPs by changing `master_port` works: sentinel.conf gets the new port.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "On mended-1 with a real sentinel.conf still naming the configured IP, changing the port from 7001 to 7101 rendered 7101. The branch's TLS port spec passes too. This holds while the master is still the configured one; after a failover the old port is kept."
+ },
+ {
+  "id": "l4",
+  "side": "leaf",
+  "when": "first",
+  "claim": "If `redis['master_ip']` is edited to a new Redis C and all Sentinels are reconfigured, `master` moves to C and `review` ignores the edit and stays on B.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O3",
+  "evidence": "With master_ip set to a new standalone Redis and all three Sentinels reconfigured after a failover, master's Sentinels all moved to the new one and review's all stayed on B."
+ },
+ {
+  "id": "p8",
+  "side": "plain",
+  "when": "first",
+  "claim": "Switching from hostnames to IPs can stop Sentinel starting: if sentinel.conf holds a hostname and hostname support is then turned off, the branch keeps the hostname and Sentinel exits with `Can't resolve instance hostname`.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O6",
+  "evidence": "ChefSpec with use_hostnames false kept `sentinel monitor gitlab-redis redis-a.example` beside `resolve-hostnames no`. redis-sentinel on such a file exited 1 with \"Can't resolve instance hostname\"."
+ },
+ {
+  "id": "l22",
+  "side": "leaf",
+  "when": "end",
+  "claim": "On branch `mended-2`, a failover to B on another port, a failover between ports on one shared IP, a deliberate `master_port` change without a failover and one after a failover all give sentinel.conf the right address and port.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "Using files written by real Sentinels, mended-2 rendered B:7002 for differing ports, 7002 for a shared IP, A:7101 for a port edit without failover, and B:7101 for a port edit after one."
+ },
+ {
+  "id": "l18",
+  "side": "leaf",
+  "when": "end",
+  "claim": "On a node that runs only Sentinel, reconfigure rewrites sentinel.conf but doesn't restart Sentinel; it does the restart itself only where Redis runs on the same node.",
+  "mark": "true",
+  "ran": true,
+  "fault": null,
+  "evidence": "The restart is guarded by should_notify?('redis'). ChefSpec for a Sentinel-only node gave the sentinel.conf template no notification, while with Redis on the node it notified runit_service[sentinel]."
+ },
+ {
+  "id": "p11",
+  "side": "plain",
+  "when": "first",
+  "claim": "The new recipe spec fails without the fix. No spec covers differing ports or hostnames.",
+  "mark": "true",
+  "ran": true,
+  "fault": "O8",
+  "evidence": "With master's files and the new specs, the post-failover recipe example fails because the monitor line lacks 9.9.9.9. The new specs all use port 6379 and IP addresses, never a differing port or a hostname in the file."
+ }
+]

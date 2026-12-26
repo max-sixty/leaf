@@ -10,7 +10,7 @@ the other end, and reports where Leaf lost their work, misled them, kept them wa
 without a reason or annoyed them. Load `/developing-leaf` for repository work.
 
 Each kind of run has instructions that its agent reads itself, after
-[`references/common.md`](references/common.md), which covers what they share:
+[`references/common.md`](references/common.md), which covers what all but a phone share:
 
 - [`references/day.md`](references/day.md): someone who already knows Leaf, at work for
   a day. It finds lost words and answers, and state that goes wrong over time.
@@ -22,6 +22,9 @@ Each kind of run has instructions that its agent reads itself, after
   reach, such as an answer the agent was told wrongly. Run one after a large change to
   what it covers: deliveries and widget verbs, how a page is served and styled, or
   drafts, answers and versions.
+- [`references/phone.md`](references/phone.md): someone with a job to finish on a
+  simulated iPhone or Android phone. It finds what the keyboard, a finger and the
+  browser's bars do to a page.
 
 An agent that builds something with Leaf, such as an example page, finds what authors trip
 over. Ask it to keep a list as it works: what it tried, what Leaf said, how to repeat it
@@ -61,6 +64,28 @@ what differs:
 - **For first sessions**: the job, such as a review or a plan; five projects of real size
   that a cloud machine can reach, on GitLab for instance; and the model for each.
 - **For a probe**: which promise.
+- **For a phone**: the person and their job; the phone's SSH file; two to four pages made
+  for that job; and a folder for pictures. No login goes on the phone's machine, so a
+  second agent, which can be a cheaper model, answers on the pages
+  ([`references/phone-answers.md`](references/phone-answers.md)).
+
+### Put pages on a phone
+
+Have each page written before the phone starts, by an agent that sees only the person's
+request, as a folder holding `index.html` and `packages.txt`. Give the person a way from
+one page to the next, since they open only what they can touch. When the phone is up
+(`dev/leaf-dev phone --help`), with the folders in `PAGES`:
+
+```bash
+COPYFILE_DISABLE=1 tar --no-xattrs -C PAGES -cz . | ssh -F SSHFILE phone 'mkdir -p round/src && tar -xz -C round/src'
+scp -F SSHFILE .claude/skills/play-users/scripts/phone-session.sh phone:round/
+ssh -F SSHFILE phone '. round/phone-session.sh; for page in round/src/*/; do serve_page "$page"; done'
+```
+
+Start both agents at once, since the phone ends five minutes after the last command.
+To use the phone yourself afterwards, run `agent-device close` as that agent did, from
+the same folder, since the phone answers one session at a time. Leave long work running
+on the machine and read its output from there, since the connection can drop.
 
 ## While they play
 

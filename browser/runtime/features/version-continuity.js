@@ -46,7 +46,7 @@ import {
   renderingState,
 } from "../base/rendering.js";
 
-import { setScroll, watchScrollEnds } from "../dom/arrivals.js";
+import { drawLater, setScroll, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
@@ -208,7 +208,12 @@ export function createVersionContinuity({
     if (!currentIntent()) return;
     const { inputInView, draftEditing, questionCurrentLocation } = continuity;
     // The view restored held the box where the words it is about marked the place.
-    if (inputInView?.isConnected) bringBackSurfaceOf(inputInView);
+    // It is judged once the page's scroll is drawn, the browser's own anchoring of it
+    // included, since the box follows a scroll only then.
+    if (inputInView?.isConnected) {
+      drawLater();
+      bringBackSurfaceOf(inputInView);
+    }
     currentIntent.handoff(() =>
       restoreQuestionCurrentLocation(questionCurrentLocation),
     );

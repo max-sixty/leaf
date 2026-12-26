@@ -63,12 +63,7 @@ import {
 import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
-import {
-  type LiveFacts,
-  PRESENCE_CACHE_TTL,
-  Presence,
-  presenceFingerprint,
-} from "../agents/presence";
+import { PRESENCE_CACHE_TTL, Presence, presenceFingerprint } from "../agents/presence";
 import { threadCounts } from "../records/activity";
 import { type DraftsHostError, type DraftsReading, readDrafts } from "./drafts";
 import { PageServices, type PreviewRecord } from "./service-record";
@@ -165,11 +160,7 @@ export interface PageSource {
     throughSeq: number,
   ) => Effect.Effect<ServedViewResponse, PageSourceError>;
   readonly pageListing: Effect.Effect<
-    {
-      readonly listing: PageListingPayload;
-      readonly reading: string;
-      readonly live: LiveFacts;
-    },
+    { readonly listing: PageListingPayload },
     PageSourceError
   >;
   readonly sampleInputs: (revision: number) => Effect.Effect<
@@ -708,15 +699,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         threads: threadCounts(threads),
         unread_threads: unreadThreadHeaders(threads),
       };
-      const live: LiveFacts = {
-        listening: base.present.listening,
-        unanswered_wake: base.present.unanswered_wake,
-        session_alive: base.present.session_alive,
-        live_turn: base.present.live_turn,
-        session_name: base.present.session_name,
-        input_wakes: base.present.input_wakes,
-      };
-      return { listing, reading: base.files, live };
+      return { listing };
     }),
   );
 

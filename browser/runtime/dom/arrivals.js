@@ -561,9 +561,11 @@ export function finishGlides() {
 // comes before that update, would name it again (readings/key-badges/hints.js). Two
 // frame callbacks enclose the update. A reader waits for the writes made before it asks,
 // not for later ones, so a log a stream keeps at its end holds no reading back for as
-// long as it streams.
+// long as it streams. A version's blocks can move the page with no write of Leaf's, by
+// the browser's own scroll anchoring, so its landing says so
+// (features/version-continuity.js, `restoreEditingContinuity`).
 let undrawn                                    = null;
-function drawLater() {
+export function drawLater() {
   const write = (undrawn = Promise.withResolvers());
   nextFrame(() =>
     nextFrame(() => {
@@ -572,7 +574,7 @@ function drawLater() {
     }),
   );
 }
-// Null where every scroll the runtime wrote is drawn, else the promise of the latest.
+// Null where every scroll the runtime knows of is drawn, else the promise of the latest.
 export const scrollDrawn = () => undrawn?.promise ?? null;
 // Stop the scroll the browser drives in a box, leaving the box where it stands, as a
 // landing does before it places its destination (scrolling.js, `stopBrowserScroll`)

@@ -115,8 +115,7 @@ one where none does.
   `stored_draft`, `bin/leaf page events`); read the page through its public entries
   (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
   a library module by its served path, never a private source path. Read `events.jsonl`
-  and CLI commands in Python tests through `tests/leaf_support.py` rather than importing
-  `src/leaf/` internals.
+  and CLI commands in Python tests through `tests/leaf_support.py`.
 - What stays still for the user as something changes is a case of the matrix in
   `journeys/test_page_holds_still.py`: a place the user can be, a change that can
   arrive, or a move the maintainer chose. A separate test covers only what those cases

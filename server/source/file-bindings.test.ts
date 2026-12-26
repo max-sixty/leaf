@@ -62,10 +62,9 @@ const NoopWakeLayer = Layer.succeed(WakeNotifier, {
 });
 
 const baseLayer = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
-const serverLayer = Layer.mergeAll(
-  ServingRuntime.layer,
-  NoopWakeLayer,
-).pipe(Layer.provideMerge(baseLayer));
+const serverLayer = Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+  Layer.provideMerge(baseLayer),
+);
 
 const readText = (res: Response) => Effect.promise(() => res.text());
 const readJson = <A>(res: Response) => Effect.promise(() => res.json() as Promise<A>);

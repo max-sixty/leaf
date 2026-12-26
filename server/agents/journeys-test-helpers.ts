@@ -10,7 +10,6 @@ import {
   Clock,
   Config,
   ConfigProvider,
-  DateTime,
   Effect,
   Fiber,
   FileSystem,
@@ -25,14 +24,7 @@ import { collectStreamText, runProcess } from "../commands/cli-test-helpers";
 import { LiveLayer } from "../live-layer";
 import { cmdStop } from "../pages/hosting";
 import { ResultWriter } from "../platform/command-result";
-import { FileLock } from "../platform/file-lock";
-import {
-  SCRUBBED_ENV,
-  runScrubbed,
-  writeFile,
-} from "../platform/launcher-test-helpers";
-import { SERVER_LOCK } from "../platform/leases";
-import { randomHex } from "../platform/util";
+import { SCRUBBED_ENV, runScrubbed } from "../platform/launcher-test-helpers";
 import { type EventRecord, readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { LiveServingLayer } from "../serving-layer";
@@ -44,12 +36,8 @@ import {
   pageUrl,
 } from "../serving/service-record";
 import { KERNEL_PROTOCOL, launcher, pluginRoot } from "../storage/files";
-import { StateHome } from "../storage/state-home";
-import { Claims } from "./claims";
 import { Delivery, inlineDelivery } from "./delivery";
-import { Hooks } from "./hooks";
-import { LIFECYCLE_SUFFIX, type PageClaim, SESSION_LIFECYCLE } from "./schemas";
-import { Sessions, turnIdOf } from "./sessions";
+import { fakeServing, hook } from "./lifecycle-test-helpers";
 import { appendEvent, initTestPage } from "./thread-fork-test-helpers";
 import { cmdWait } from "./watch";
 
@@ -264,27 +252,16 @@ export const leafOk = Effect.fnUntraced(function* (
   return res;
 });
 
-export const runHook = (
-  payload: Readonly<Record<string, unknown>>,
-  harness: "claude-code" | "codex" = "claude-code",
-) =>
-  Effect.gen(function* () {
-    const lines: Array<string> = [];
-    yield* (yield* Hooks).cmdHook(harness, payload, {
-      emit: (line) => Effect.sync(() => void lines.push(line)),
-    });
-    return lines.join("\n");
-  });
-
 export const promptHook = (sessionId = "s1", promptId?: string) =>
-  runHook({
-    hook_event_name: "UserPromptSubmit",
-    session_id: sessionId,
-    ...(promptId !== undefined ? { prompt_id: promptId } : {}),
-  });
+  hook(
+    "claude-code",
+    "UserPromptSubmit",
+    sessionId,
+    promptId !== undefined ? { prompt_id: promptId } : undefined,
+  );
 
 export const startHook = (sessionId = "s1", source = "resume") =>
-  runHook({ hook_event_name: "SessionStart", session_id: sessionId, source });
+  hook("claude-code", "SessionStart", sessionId, { source });
 
 export const waitEmitted = (pageDir?: string) =>
   cmdWait(pageDir).pipe(
@@ -296,23 +273,6 @@ export const waitEmitted = (pageDir?: string) =>
           ? (res.delivery["batches"] as ReadonlyArray<DeliveryBatchView>)[0]
           : undefined,
     })),
-  );
-
-export const waitUntil = <A, E, R>(
-  what: string,
-  check: Effect.Effect<A | null | undefined | false, E, R>,
-): Effect.Effect<A, E, R> =>
-  Effect.gen(function* () {
-    while (true) {
-      const value = yield* check;
-      if (value !== null && value !== undefined && value !== false) return value;
-      yield* Effect.sleep("25 millis");
-    }
-  }).pipe(
-    Effect.timeoutOrElse({
-      duration: "30 seconds",
-      orElse: () => Effect.die(`timed out waiting for ${what}`),
-    }),
   );
 
 export const freeLoopbackPort: Effect.Effect<number> = Effect.sync(() => {
@@ -361,32 +321,8 @@ export const writeServiceRecord = (
     }),
   );
 
-export const holdServingLock = Effect.fnUntraced(function* (
-  pageDir: string,
-  port = 1,
-  serverId = `fixture-server-${port}`,
-) {
-  yield* writeServiceRecord(pageDir, { port, serverId });
-  const lockPath = (yield* Path.Path).join(pageDir, SERVER_LOCK);
-  yield* (yield* FileSystem.FileSystem).writeFileString(lockPath, serverId);
-  return yield* (yield* FileLock).acquire(lockPath);
-});
-
 export const stopOnScopeExit = (pageDir: string) =>
   Effect.addFinalizer(() => cmdStop(pageDir).pipe(Effect.ignore));
-
-export const appendComment = (
-  pageDir: string,
-  text: string,
-  extra: Readonly<Record<string, unknown>> = {},
-) =>
-  appendEvent(pageDir, {
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text,
-    ...extra,
-  });
 
 export const declareHandover = (pageDir: string, ts?: string) =>
   appendEvent(pageDir, {
@@ -394,58 +330,6 @@ export const declareHandover = (pageDir: string, ts?: string) =>
     author: "agent",
     ...(ts !== undefined ? { ts } : {}),
   });
-
-export const seedClaim = Effect.fnUntraced(function* (
-  pageDir: string,
-  opts: {
-    readonly id?: string;
-    readonly harness?: PageClaim["harness"];
-    readonly pid?: number;
-    readonly cwd?: string;
-    readonly turn?: string;
-    readonly turnOpened?: DateTime.Utc;
-    readonly turnClosed?: DateTime.Utc;
-  } = {},
-) {
-  const home = yield* StateHome;
-  const now = yield* DateTime.now;
-  const id = opts.id ?? "s1";
-  const harness = opts.harness ?? "claude-code";
-  const cur = yield* (yield* Sessions).readLifecycle(id);
-  const generation =
-    cur !== null && opts.pid === undefined ? cur.generation : randomHex(8);
-  const turn = {
-    id: opts.turn ?? (cur !== null ? turnIdOf(cur) : null) ?? "t1",
-    openedAt: opts.turnOpened ?? now,
-  };
-  const write = (pid: number) =>
-    SESSION_LIFECYCLE.write(home.sessionFile(id, LIFECYCLE_SUFFIX), {
-      id,
-      generation,
-      revision: (cur?.revision ?? 0) + 1,
-      beganAt: cur?.beganAt ?? now,
-      endedAt: null,
-      providerNamedTurns: cur?.providerNamedTurns ?? false,
-      owner: { kind: "pid", pid },
-      turn:
-        opts.turnClosed === undefined
-          ? { kind: "open", ...turn }
-          : { kind: "closed", ...turn, closedAt: opts.turnClosed },
-    });
-  yield* write(process.pid);
-  yield* (yield* Claims).publish(pageDir, {
-    page: pageDir,
-    ts: now,
-    id,
-    generation,
-    acquisition: randomHex(16),
-    harness,
-    agent: harness === "codex" ? "Codex" : "Claude",
-    cwd: opts.cwd ?? pageDir,
-  });
-  // A page is claimed only by a live session, so one that died since is written after.
-  if (opts.pid !== undefined) yield* write(opts.pid);
-});
 
 export const freezeEvents = Effect.fnUntraced(function* (
   pageDir: string,
@@ -478,12 +362,9 @@ export const receiveThrough = Effect.fnUntraced(function* (
 export const setupSettlingPage = Effect.fnUntraced(function* (pageDir: string) {
   const page = yield* createJourneyPage(pageDir, SETTLING_PAGE_HTML);
   const decision = yield* appendEvent(page, SETTLING_DECISION);
-  yield* holdServingLock(page, 1);
+  yield* fakeServing(page, "fixture-server-1", 1);
   return { page, decision };
 });
-
-export const writeJson = (filePath: string, value: unknown) =>
-  writeFile(filePath, JSON.stringify(value));
 
 export const withExpiredBudget = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
   Effect.suspend(() => {

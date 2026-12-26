@@ -19,7 +19,6 @@ import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { Hooks } from "./hooks";
 import {
-  appendComment,
   buildLiveContext,
   claudeEnv,
   createJourneyPage,
@@ -27,7 +26,6 @@ import {
   deliveredBatch,
   freeLoopbackPort,
   heldWaitProbeScript,
-  holdServingLock,
   hookContext,
   leafOk,
   makeJourneyEnv,
@@ -36,21 +34,24 @@ import {
   printedDelivery,
   promptHook,
   receiveThrough,
-  runHook,
   runLeaf,
   runningServerUrl,
-  seedClaim,
   spawnBunProbe,
   spawnInteractive,
   stopOnScopeExit,
   waitEmitted,
-  waitUntil,
   withJourney,
-  writeJson,
   writeServiceRecord,
 } from "./journeys-test-helpers";
+import {
+  claimSession,
+  fakeServing,
+  hook,
+  writeJsonFile,
+} from "./lifecycle-test-helpers";
 import { PAGE_CLAIM } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
+import { comment, eventually } from "./test-helpers";
 import { Thread } from "./thread";
 import { waitAcknowledgement } from "./watch";
 
@@ -66,9 +67,9 @@ describe("agents/wait-hooks-journeys", () => {
             const ctx = yield* buildLiveContext(env);
             const page = yield* createJourneyPage(p.join(sub, "page"));
             const turnBefore = yield* Effect.gen(function* () {
+              yield* claimSession(page);
               yield* (yield* Sessions).recordHookSeen("s1");
-              yield* seedClaim(page);
-              yield* appendComment(page, "hi");
+              yield* comment(page, "hi");
               return turnIdOf((yield* (yield* Claims).read(page))?.session);
             }).pipe(Effect.provide(ctx));
 
@@ -112,7 +113,7 @@ describe("agents/wait-hooks-journeys", () => {
 
           const { foreignClaim, mPath, mBody } = yield* Effect.gen(function* () {
             const home = yield* StateHome;
-            yield* seedClaim(page, { id: "ended-session" });
+            yield* claimSession(page, { id: "ended-session" });
             yield* (yield* Sessions).recordHookSeen("ended-session");
             yield* fs.writeFileString(
               PAGE_CLAIM.file(p.join(home.claimsHome, "mal.json"), p),
@@ -129,7 +130,7 @@ describe("agents/wait-hooks-journeys", () => {
               page: missing,
             });
             yield* fs.writeFileString(mp, mb);
-            yield* seedClaim(foreign, { id: "another-session" });
+            yield* claimSession(foreign, { id: "another-session" });
             return {
               foreignClaim: yield* (yield* Claims).read(foreign),
               mPath: mp,
@@ -170,11 +171,8 @@ describe("agents/wait-hooks-journeys", () => {
           const page = yield* createJourneyPage(p.join(root, "page"));
           yield* leafOk(["page", "check", page], env);
           assert.deepStrictEqual(yield* (yield* Claims).held("s7"), []);
-          assert.strictEqual(
-            yield* runHook({ hook_event_name: "Stop", session_id: "s7" }),
-            "",
-          );
-          yield* appendComment(page, "hi");
+          assert.strictEqual(yield* hook("claude-code", "Stop", "s7"), "");
+          yield* comment(page, "hi");
 
           assert.strictEqual((yield* runLeaf(["wait", page], { env })).exitCode, 2);
           assert.deepStrictEqual(yield* (yield* Claims).held("s7"), []);
@@ -197,18 +195,15 @@ describe("agents/wait-hooks-journeys", () => {
             CODEX_THREAD_ID: "codex-thread",
           });
           yield* Effect.gen(function* () {
-            yield* seedClaim(codexPage, { id: "codex-thread", harness: "codex" });
-            yield* holdServingLock(codexPage);
+            yield* claimSession(codexPage, { id: "codex-thread", harness: "codex" });
+            yield* fakeServing(codexPage, "fixture-server-1", 1);
             const home = yield* StateHome;
             const leases = yield* Leases;
             const harnesses = yield* Harnesses;
             yield* handoffPage(codexPage);
 
             const codexStop = (extra: Readonly<Record<string, unknown>> = {}) =>
-              runHook(
-                { hook_event_name: "Stop", session_id: "codex-thread", ...extra },
-                "codex",
-              ).pipe(
+              hook("codex", "Stop", "codex-thread", extra).pipe(
                 Effect.map((s) =>
                   s ? (JSON.parse(s) as { decision: string; reason: string }) : null,
                 ),
@@ -237,7 +232,7 @@ describe("agents/wait-hooks-journeys", () => {
             assert.isNull(yield* codexStop({ stop_hook_active: true }));
 
             yield* (yield* Sessions).promptTurn("codex-thread");
-            const c = yield* appendComment(codexPage, "Check this.");
+            const c = yield* comment(codexPage, "Check this.");
             const withInput = (yield* codexStop())!;
             assert.deepStrictEqual(
               deliveredBatch(withInput.reason).events.map((e) => e["id"]),
@@ -329,13 +324,13 @@ describe("agents/wait-hooks-journeys", () => {
               ),
               (srv) => Effect.sync(() => srv.stop(true)),
             );
-            yield* writeJson(p.join(sessionsDir, `${pid}.json`), {
+            yield* writeJsonFile(p.join(sessionsDir, `${pid}.json`), {
               pid,
               sessionId: sid,
               messagingSocketPath: sockPath,
               name: sid,
             });
-            yield* writeJson(p.join(sessionsDir, `${pid}.k${pid}.key`), {
+            yield* writeJsonFile(p.join(sessionsDir, `${pid}.k${pid}.key`), {
               peerToken: `token-${sid}`,
             });
           }
@@ -345,7 +340,6 @@ describe("agents/wait-hooks-journeys", () => {
             const sessions = yield* Sessions;
             const home = yield* StateHome;
             const leases = yield* Leases;
-            yield* sessions.recordHookSeen("s1");
             const server = yield* startManagedPageServer(page, {
               host: "127.0.0.1",
               bind: "127.0.0.1",
@@ -380,11 +374,12 @@ describe("agents/wait-hooks-journeys", () => {
               );
 
             const closed = DateTime.makeUnsafe("2026-09-17T09:00:00+00:00");
-            yield* seedClaim(page);
+            yield* claimSession(page);
+            yield* sessions.recordHookSeen("s1");
             yield* react("while the turn runs");
             assert.isNull(yield* drain("s1", false));
 
-            yield* seedClaim(page, { turnClosed: closed });
+            yield* claimSession(page, { turnClosed: closed });
             const ls = yield* Scope.make();
             yield* leases
               .takeLease(home.sessionLeasePath("s1", "wait"))
@@ -393,11 +388,11 @@ describe("agents/wait-hooks-journeys", () => {
             yield* Scope.close(ls, Exit.void);
             assert.isNull(yield* drain("s1", false));
 
-            yield* seedClaim(page, { harness: "codex", turnClosed: closed });
+            yield* claimSession(page, { harness: "codex", turnClosed: closed });
             yield* react("to a Codex task");
             assert.isNull(yield* drain("s1", false));
 
-            yield* seedClaim(page, { harness: "claude-code", turnClosed: closed });
+            yield* claimSession(page, { harness: "claude-code", turnClosed: closed });
             yield* react("after the watcher died");
             const [auth, user] = (yield* drain("s1", true))!;
             assert.deepStrictEqual(auth, { type: "auth", token: "token-s1" });
@@ -417,7 +412,10 @@ describe("agents/wait-hooks-journeys", () => {
             yield* react("in the same closed turn");
             assert.isNull(yield* drain("s1", false));
 
-            yield* seedClaim(page, { turn: "turn-2", turnClosed: closed });
+            yield* claimSession(page, {
+              turnOpened: yield* DateTime.now,
+              turnClosed: closed,
+            });
             yield* react("in the next closed turn");
             assert.isNotNull(yield* drain("s1", true));
 
@@ -430,17 +428,19 @@ describe("agents/wait-hooks-journeys", () => {
             const recPath = p.join(sessionsDir, `${process.pid}.json`);
             const saved = JSON.parse(yield* fs.readFileString(recPath)) as object;
             yield* fs.remove(recPath);
-            yield* waitUntil(
-              "s1 to leave",
-              Effect.map(registered, (n) => n === null),
+            yield* eventually(
+              Effect.map(registered, (n) => (n === null ? true : undefined)),
             );
-            yield* seedClaim(page, { turn: "turn-3", turnClosed: closed });
+            yield* claimSession(page, {
+              turnOpened: yield* DateTime.now,
+              turnClosed: closed,
+            });
             yield* react("once the claimant's session has left the registry");
             assert.isNull(yield* drain("s1", false));
             assert.isNull(yield* drain("s2", false));
 
-            yield* writeJson(recPath, saved);
-            yield* waitUntil("s1 to return", registered);
+            yield* writeJsonFile(recPath, saved);
+            yield* eventually(Effect.map(registered, (n) => n ?? undefined));
             yield* react("once it is back");
             assert.isNotNull(yield* drain("s1", true));
 
@@ -448,7 +448,7 @@ describe("agents/wait-hooks-journeys", () => {
               yield* DateTime.now,
               Duration.minutes(20),
             );
-            yield* seedClaim(page, { turn: "turn-4", turnOpened: opened });
+            yield* claimSession(page, { turnOpened: opened });
             yield* declareHandover(page, DateTime.formatIso(opened));
 
             for (const [status, doPrompt, messaged] of [
@@ -464,16 +464,19 @@ describe("agents/wait-hooks-journeys", () => {
               }
               if (status !== null) {
                 const at = yield* DateTime.now;
-                yield* writeJson(recPath, {
+                yield* writeJsonFile(recPath, {
                   ...saved,
                   status,
                   statusUpdatedAt: DateTime.toEpochMillis(at),
                 });
-                yield* waitUntil(
-                  `s1's record to read ${status}`,
+                yield* eventually(
                   harnesses
                     .liveTurn({ name: "claude-code", session: "s1", agent: "Claude" })
-                    .pipe(Effect.map((turn) => turn?.since === DateTime.formatIso(at))),
+                    .pipe(
+                      Effect.map((turn) =>
+                        turn?.since === DateTime.formatIso(at) ? true : undefined,
+                      ),
+                    ),
                 );
               }
               yield* react(`while the session's record reads ${String(status)}`);
@@ -498,14 +501,14 @@ describe("agents/wait-hooks-journeys", () => {
           // 1. Real `bin/leaf wait` revives dead session server & queues tellAgent note.
           const p1 = yield* createJourneyPage(p.join(root, "session-revive"));
           yield* stopOnScopeExit(p1);
-          yield* (yield* Sessions).recordHookSeen("s1");
           yield* writeServiceRecord(p1, {
             port: yield* freeLoopbackPort,
             lifetime: "session",
           });
-          yield* seedClaim(p1);
-          const post1 = yield* waitUntil("revived server", svcs.runningServer(p1)).pipe(
-            Effect.andThen(appendComment(p1, "back up")),
+          yield* claimSession(p1);
+          yield* (yield* Sessions).recordHookSeen("s1");
+          const post1 = yield* eventually(svcs.runningServer(p1)).pipe(
+            Effect.andThen(comment(p1, "back up")),
             Effect.forkScoped,
           );
           const waited = yield* leafOk(["wait", p1], env);
@@ -527,15 +530,15 @@ describe("agents/wait-hooks-journeys", () => {
           // 2. Reviving a persistent page keeps `lifetime: "persistent"`.
           const p2 = yield* createJourneyPage(p.join(root, "persistent-revive"));
           yield* stopOnScopeExit(p2);
-          yield* seedClaim(p2);
+          yield* claimSession(p2);
           yield* writeServiceRecord(p2, {
             port: yield* freeLoopbackPort,
             lifetime: "persistent",
           });
-          const post2 = yield* waitUntil(
-            "persistent revived",
-            svcs.runningServer(p2),
-          ).pipe(Effect.andThen(appendComment(p2, "persistent")), Effect.forkScoped);
+          const post2 = yield* eventually(svcs.runningServer(p2)).pipe(
+            Effect.andThen(comment(p2, "persistent")),
+            Effect.forkScoped,
+          );
           assert.strictEqual((yield* waitEmitted(p2)).exitCode, 0);
           yield* Fiber.join(post2);
           assert.strictEqual((yield* (yield* Claims).read(p2))?.claim.id, "s1");
@@ -548,15 +551,17 @@ describe("agents/wait-hooks-journeys", () => {
           yield* Effect.gen(function* () {
             const lock = yield* FileLock;
             const hooks = yield* Hooks;
+            yield* claimSession(p3);
             yield* (yield* Sessions).recordHookSeen("s1");
-            yield* seedClaim(p3);
-            yield* holdServingLock(p3, 1);
+            yield* fakeServing(p3, "fixture-server-1", 1);
             yield* handoffPage(p3);
             const leasePath = (yield* StateHome).sessionLeasePath("s1", "wait");
             const stop = { hook_event_name: "Stop", session_id: "s1" };
 
             const waitF = yield* waitEmitted().pipe(Effect.forkScoped);
-            yield* waitUntil("wait lease", lock.probeHeld(leasePath));
+            yield* eventually(
+              Effect.map(lock.probeHeld(leasePath), (ok) => (ok ? true : undefined)),
+            );
             const olderF = yield* hooks
               .cmdWatch("claude-code", stop)
               .pipe(Effect.forkScoped);
@@ -570,7 +575,7 @@ describe("agents/wait-hooks-journeys", () => {
               .pipe(Effect.forkScoped);
             assert.isNull(yield* Fiber.join(olderF));
             assert.isTrue(yield* lock.probeHeld(leasePath));
-            yield* appendComment(p3, "after");
+            yield* comment(p3, "after");
             assert.isTrue(
               (yield* Fiber.join(newerF))?.startsWith(`${p3} has new input`) ?? false,
             );
@@ -586,32 +591,33 @@ describe("agents/wait-hooks-journeys", () => {
           const leafBin = yield* launcher();
           yield* Effect.gen(function* () {
             yield* handoffPage(p4);
-            yield* holdServingLock(p4, 1);
+            yield* fakeServing(p4, "fixture-server-1", 1);
           }).pipe(Effect.provide(ctx4));
 
           const bare = yield* spawnInteractive(leafBin, ["wait", p4], { env: bareEnv });
           const waiterLock = p.join(p4, WAITER_LOCK);
-          yield* waitUntil(
-            "bare lease",
-            FileLock.use((l) => l.probeHeld(waiterLock)).pipe(Effect.provide(ctx4)),
+          yield* eventually(
+            FileLock.use((l) => l.probeHeld(waiterLock)).pipe(
+              Effect.map((ok) => (ok ? true : undefined)),
+              Effect.provide(ctx4),
+            ),
           );
+          yield* leafOk(["page", "claim", p4], hEnv);
           yield* Sessions.use((s) => s.recordHookSeen("harness-owner")).pipe(
             Effect.provide(ctx4),
           );
-          yield* leafOk(["page", "claim", p4], hEnv);
           const hWait = yield* spawnInteractive(leafBin, ["wait", p4], { env: hEnv });
-          yield* waitUntil(
-            "harness wait lease",
+          yield* eventually(
             Effect.gen(function* () {
               const c = yield* (yield* Claims).read(p4);
               const lp = (yield* StateHome).sessionLeasePath("harness-owner", "wait");
-              return (
-                c?.claim.id === "harness-owner" &&
+              return c?.claim.id === "harness-owner" &&
                 (yield* (yield* FileLock).probeHeld(lp))
-              );
+                ? true
+                : undefined;
             }).pipe(Effect.provide(ctx4)),
           );
-          yield* appendComment(p4, "hi", { id: "once" }).pipe(Effect.provide(ctx4));
+          yield* comment(p4, "hi", { id: "once" }).pipe(Effect.provide(ctx4));
           const bareDone = yield* bare.finish;
           const hDone = yield* hWait.finish;
           assert.strictEqual(bareDone.exitCode, 2, bareDone.stdout + bareDone.stderr);
@@ -649,15 +655,17 @@ describe("agents/wait-hooks-journeys", () => {
             const page = yield* createJourneyPage(p.join(root, name));
             if (down)
               yield* writeServiceRecord(page, { port: yield* freeLoopbackPort });
-            else yield* holdServingLock(page);
-            yield* seedClaim(page, { id: "leaf-watcher-1", harness: "codex" });
+            else yield* fakeServing(page, "fixture-server-1", 1);
+            yield* claimSession(page, { id: "leaf-watcher-1", harness: "codex" });
             yield* handoffPage(page);
             const marker = p.join(root, `${name}-selected`);
             const first = yield* spawnBunProbe(
               heldWaitProbeScript({ marker, targetPage: page, explicitPage: page }),
               { env: codexEnv("leaf-watcher-1") },
             );
-            yield* waitUntil("held Codex waiter selected page", fs.exists(marker));
+            yield* eventually(
+              Effect.map(fs.exists(marker), (ok) => (ok ? true : undefined)),
+            );
             return { page, first };
           });
 
@@ -686,17 +694,21 @@ describe("agents/wait-hooks-journeys", () => {
           // 2. Superseded Codex waiter cannot deliver the new owner's batch.
           {
             const { page, first } = yield* startRace("superseded");
-            yield* seedClaim(page, { id: "leaf-watcher-2", harness: "codex" });
+            yield* claimSession(page, { id: "leaf-watcher-2", harness: "codex" });
             const second = yield* spawnInteractive(yield* launcher(), ["wait", page], {
               env: codexEnv("leaf-watcher-2"),
             });
             const lease = (yield* StateHome).sessionLeasePath("leaf-watcher-2", "wait");
-            yield* waitUntil("second Codex wait", (yield* FileLock).probeHeld(lease));
+            yield* eventually(
+              Effect.map((yield* FileLock).probeHeld(lease), (ok) =>
+                ok ? true : undefined,
+              ),
+            );
             yield* first.sendStdin("continue\n");
             assertLost(yield* first.finish);
             assert.isTrue(yield* second.isRunning);
 
-            const c = yield* appendComment(page, "hi");
+            const c = yield* comment(page, "hi");
             const done = yield* second.finish;
             assert.strictEqual(done.exitCode, 0, done.stdout + done.stderr);
             const { payload, batch } = printedDelivery(done.stdout);
@@ -711,7 +723,7 @@ describe("agents/wait-hooks-journeys", () => {
           {
             const { page, first } = yield* startRace("mid-poll");
             yield* claimAs("replacement-3", page);
-            yield* appendComment(page, "hi");
+            yield* comment(page, "hi");
             yield* first.sendStdin("continue\n");
             assertLost(yield* first.finish);
             assert.strictEqual((yield* claims.read(page))?.claim.id, "replacement-3");

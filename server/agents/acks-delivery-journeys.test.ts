@@ -17,27 +17,25 @@ import {
   JOURNEY_PAGE_HTML,
   SETTLING_ACCEPT,
   SETTLING_DECISION,
-  appendComment,
   claudeEnv,
   createJourneyPage,
   declareHandover,
   freezeEvents,
   heldWaitProbeScript,
-  holdServingLock,
   leafOk,
   makeRealLiveLayer,
   printedDelivery,
   receiveThrough,
-  seedClaim,
   setupSettlingPage,
   spawnBunProbe,
   waitEmitted,
-  waitUntil,
   withJourney,
 } from "./journeys-test-helpers";
+import { claimSession, fakeServing } from "./lifecycle-test-helpers";
 import { Presence } from "./presence";
 import { LIFECYCLE_SUFFIX, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions } from "./sessions";
+import { comment, eventually } from "./test-helpers";
 import { appendEvent, makeAgentsTestLayer } from "./thread-fork-test-helpers";
 
 const WORKING_GRACE = Duration.minutes(15);
@@ -53,15 +51,15 @@ describe("agents/acks-delivery-journeys", () => {
         ] as const;
 
         const sessions = yield* Sessions;
+        for (const page of pages) yield* claimSession(page, { id: "s1" });
         yield* sessions.recordHookSeen("s1");
-        for (const page of pages) yield* seedClaim(page, { id: "s1" });
         yield* sessions.closeTurn("s1");
         yield* sessions.promptTurn("s1");
 
         const deliveries: Array<string> = [];
         const seqs: Array<number> = [];
         for (const page of pages.slice(0, 2)) {
-          const c = yield* appendComment(page, "Please answer");
+          const c = yield* comment(page, "Please answer");
           seqs.push(c.seq);
           deliveries.push((yield* freezeEvents(page, [c])).id);
         }
@@ -122,20 +120,22 @@ describe("agents/acks-delivery-journeys", () => {
         Effect.gen(function* () {
           const pageA = yield* createJourneyPage(p.join(root, "page-a"));
           const pageB = yield* createJourneyPage(p.join(root, "page-b"));
-          yield* holdServingLock(pageA, 1);
-          yield* holdServingLock(pageB, 2);
-          yield* seedClaim(pageA, { id: "codex-thread", harness: "codex" });
-          yield* seedClaim(pageB, { id: "codex-thread", harness: "codex" });
+          yield* fakeServing(pageA, "fixture-server-1", 1);
+          yield* fakeServing(pageB, "fixture-server-2", 2);
+          yield* claimSession(pageA, { id: "codex-thread", harness: "codex" });
+          yield* claimSession(pageB, { id: "codex-thread", harness: "codex" });
           yield* handoffPage(pageA);
           yield* handoffPage(pageB);
-          const first = yield* appendComment(pageA, "one", { id: "first" });
+          const first = yield* comment(pageA, "one", { id: "first" });
           const deliveryId = (yield* freezeEvents(pageA, [first])).id;
           yield* (yield* Delivery).cmdDeliveryAck(deliveryId);
 
           const selected = p.join(root, "selected");
           const script = heldWaitProbeScript({ marker: selected, targetPage: pageA });
           const waiting = yield* spawnBunProbe(script, { env });
-          yield* waitUntil("rearm watcher selected batch page", fs.exists(selected));
+          yield* eventually(
+            Effect.map(fs.exists(selected), (ok) => (ok ? true : undefined)),
+          );
           assert.strictEqual(acknowledged(yield* readEvents(pageA)), first.seq);
           const lease = (yield* StateHome).sessionLeasePath("codex-thread", "wait");
           assert.isTrue(yield* (yield* FileLock).probeHeld(lease));
@@ -143,7 +143,7 @@ describe("agents/acks-delivery-journeys", () => {
 
           const nextLayer = makeRealLiveLayer(claudeEnv(env, "successor"));
           yield* cmdClaim(pageA).pipe(Effect.provide(nextLayer, { local: true }));
-          yield* appendComment(pageB, "two", { id: "second" });
+          yield* comment(pageB, "two", { id: "second" });
 
           yield* waiting.sendStdin("continue\n");
           const done = yield* waiting.finish;
@@ -170,12 +170,11 @@ describe("agents/acks-delivery-journeys", () => {
     () =>
       withJourney("leaf-delivery-settle-", ({ root, p }) =>
         Effect.gen(function* () {
-          yield* (yield* Sessions).recordHookSeen("s1");
-
           const { page: p1, decision: d1 } = yield* setupSettlingPage(
             p.join(root, "acc"),
           );
-          yield* seedClaim(p1);
+          yield* claimSession(p1);
+          yield* (yield* Sessions).recordHookSeen("s1");
           yield* receiveThrough(p1, d1.seq);
           yield* appendEvent(p1, SETTLING_ACCEPT);
           const w1 = yield* waitEmitted(p1);
@@ -196,7 +195,7 @@ describe("agents/acks-delivery-journeys", () => {
           assert.deepStrictEqual(msg["drawing"], SETTLING_DECISION["drawing"]);
 
           const { page: p2 } = yield* setupSettlingPage(p.join(root, "undo"));
-          yield* seedClaim(p2);
+          yield* claimSession(p2);
           const acc = yield* appendEvent(p2, SETTLING_ACCEPT);
           yield* receiveThrough(p2, acc.seq);
           yield* appendEvent(p2, {
@@ -223,16 +222,16 @@ describe("agents/acks-delivery-journeys", () => {
   it.live("delivery envelope and page-state thread stay bounded across 30 turns", () =>
     withJourney("leaf-delivery-bound-", ({ root, p }) =>
       Effect.gen(function* () {
-        yield* (yield* Sessions).recordHookSeen("s1");
         const page = yield* createJourneyPage(p.join(root, "bound"), JOURNEY_PAGE_HTML);
-        yield* holdServingLock(page, 1);
-        const rootC = yield* appendComment(page, "y".repeat(188));
+        yield* fakeServing(page, "fixture-server-1", 1);
+        const rootC = yield* comment(page, "y".repeat(188));
         const threadLen = () =>
           cmdPageState(page).pipe(
             Effect.map((s) => JSON.stringify((s as WholePageState).threads).length),
           );
         const initialSize = yield* threadLen();
-        yield* seedClaim(page);
+        yield* claimSession(page);
+        yield* (yield* Sessions).recordHookSeen("s1");
 
         const optsHtml = (i: string) =>
           `<lf-options id="${i}">${[0, 1, 2]
@@ -293,10 +292,10 @@ describe("agents/acks-delivery-journeys", () => {
     withJourney("leaf-activity-fresh-", ({ root, env, p, fs }) =>
       Effect.gen(function* () {
         const codexPage = yield* createJourneyPage(p.join(root, "codex-page"));
-        yield* seedClaim(codexPage, { id: "codex-thread", harness: "codex" });
+        yield* claimSession(codexPage, { id: "codex-thread", harness: "codex" });
         const ccPage = yield* createJourneyPage(p.join(root, "cc-page"));
+        yield* claimSession(ccPage);
         yield* (yield* Sessions).recordHookSeen("s1");
-        yield* seedClaim(ccPage);
 
         const now = yield* DateTime.now;
         const nowIso = DateTime.formatIso(now);
@@ -339,7 +338,7 @@ describe("agents/acks-delivery-journeys", () => {
         const wholeSec = (d: DateTime.Utc) =>
           DateTime.makeUnsafe(Math.floor(DateTime.toEpochMillis(d) / 1000) * 1000);
         const openedSec = wholeSec(DateTime.subtractDuration(now, Duration.minutes(1)));
-        yield* seedClaim(ccPage, { turnOpened: openedSec });
+        yield* claimSession(ccPage, { turnOpened: openedSec });
         yield* declareHandover(ccPage, "2020-01-01T00:00:00+00:00");
         const listening = yield* act();
         assert.strictEqual(listening.presence, "here");
@@ -371,7 +370,7 @@ describe("agents/acks-delivery-journeys", () => {
 
         const staleAgo = Duration.sum(WORKING_GRACE, Duration.minutes(1));
         const staleOpened = wholeSec(DateTime.subtractDuration(now, staleAgo));
-        yield* seedClaim(ccPage, { turnOpened: staleOpened });
+        yield* claimSession(ccPage, { turnOpened: staleOpened });
         yield* declareHandover(ccPage, DateTime.formatIso(staleOpened));
         const stale = (yield* cmdPageState(ccPage)) as WholePageState;
         const stalePres = yield* (yield* Presence).presence(

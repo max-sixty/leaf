@@ -5,6 +5,7 @@
 import { Effect, FileSystem, Path } from "effect";
 import { describe, expect, it } from "vitest";
 import { Claims } from "../agents/claims";
+import { appendRawRecord } from "../agents/lifecycle-test-helpers";
 import { runProcess } from "../commands/cli-test-helpers";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
@@ -25,6 +26,7 @@ import { KERNEL_PROTOCOL } from "../source/registry";
 import { listRevisions, loadRevision, versionRevisions } from "../source/revisions";
 import { canonicalPath, walkDirectoryFiles } from "../storage/files";
 import { cmdExport } from "./exporting";
+import { checkPageStatic } from "./page-check";
 import { cmdPackageInit, cmdPackageInstall } from "./packages";
 import { renewLayer } from "./renewal";
 import { cmdInit } from "./vendoring";
@@ -262,7 +264,7 @@ describe("Plugin payload, layer, and package journeys", () => {
           '<lf-callout id="custom-note"><strong>Heads up</strong> Custom.</lf-callout>',
         );
         yield* J.writeFiles(unitP, { "index.html": html });
-        expect((yield* J.staticCheck(unitP)).status).toBe(0);
+        expect((yield* checkPageStatic(unitP)).status).toBe(0);
       }),
     ));
 
@@ -559,7 +561,7 @@ describe("Plugin payload, layer, and package journeys", () => {
         yield* J.writeFiles(custom, {
           "widgets/helper.js": "export const value = 1;\n",
         });
-        const cSel = J.relSel(process.cwd(), custom);
+        const cSel = c.path.relative(process.cwd(), custom);
         const canon = yield* initPlain("page-copy", [cSel]);
         const art1 = (yield* loadRevision(canon, 1, yield* readEvents(canon))).artifact;
         const e1 = yield* rt.executing(art1, canon);
@@ -577,7 +579,7 @@ describe("Plugin payload, layer, and package journeys", () => {
 
         const iPkg = `${c.dir}/instr-pkg`;
         yield* J.writeFiles(iPkg, { "instructions/author.md": "Initial.\n" });
-        const iSel = J.relSel(process.cwd(), iPkg);
+        const iSel = c.path.relative(process.cwd(), iPkg);
         const ci = yield* initPlain("page-instr", [iSel]);
         const iArt = (yield* loadRevision(ci, 1, yield* readEvents(ci))).artifact;
         const ie1 = yield* rt.executing(iArt, ci);
@@ -603,7 +605,9 @@ describe("Plugin payload, layer, and package journeys", () => {
       await J.withTempDir("leaf-review-exp-", (c) =>
         Effect.gen(function* () {
           const p = `${c.dir}/review`;
-          const sel = pkg.startsWith("/") ? J.relSel(process.cwd(), pkg) : pkg;
+          const sel = pkg.startsWith("/")
+            ? `./${c.path.relative(process.cwd(), pkg)}`
+            : pkg;
           yield* cmdInit(p, { selected: [sel] });
           yield* J.writeFiles(p, {
             "index.html": leafPage("Review", `<h1 id="title">Review</h1>${markup}`),
@@ -647,7 +651,14 @@ describe("Settled groups, reply markup, and wire journeys", () => {
         yield* c.stamp();
         yield* c.ok(["page", "init", c.pageDir, ...J.pkgFlags(J.pagePackages(c.dir))]);
         yield* c.stamp();
-        yield* c.carried({ kind: "comment", id: "c1", author: "user", text: "hm" });
+        yield* appendRawRecord(c.pageDir, {
+          kind: "comment",
+          id: "c1",
+          author: "user",
+          revision: 1,
+          attention: true,
+          text: "hm",
+        });
         const ref = yield* J.responseRef(c.pageDir, "c1");
         const reply = (m: string) =>
           c.cli(["thread", "reply", "--done", ref, "--text", `See:\n\n${m}`]);
@@ -680,10 +691,12 @@ describe("Settled groups, reply markup, and wire journeys", () => {
     J.withJourneyPage("leaf-wire-msg-", (c) =>
       Effect.gen(function* () {
         yield* c.stamp();
-        yield* c.carried({
+        yield* appendRawRecord(c.pageDir, {
           kind: "comment",
           id: "c1",
           author: "user",
+          revision: 1,
+          attention: true,
           text: "two things:\n\n- one\n- **two**",
         });
         const ref = yield* J.responseRef(c.pageDir, "c1");

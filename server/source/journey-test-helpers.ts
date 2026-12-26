@@ -1,26 +1,18 @@
 /** Shared fixtures and Effect helpers for server journey tests. */
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, type Layer, Path, type Scope } from "effect";
-import { revisionAdvice } from "../agents/advice";
 import { Delivery } from "../agents/delivery";
 import { runProcess } from "../commands/cli-test-helpers";
-import { cmdLintPagePackages } from "../pages/packages";
-import {
-  type SourceFinding,
-  type StructuredFinding,
-  localNowIso,
-  toStructuredFinding,
-} from "../platform/refusals";
-import { randomHex } from "../platform/util";
-import { activateSource, prospectiveActivation } from "../records/activation";
+import { checkPageStatic } from "../pages/page-check";
+import type { SourceFinding, StructuredFinding } from "../platform/refusals";
+import { activateSource } from "../records/activation";
 import {
   type InitializedPageContext,
   SESSIONLESS_ENV,
   makeServingTestLayer,
   withInitializedPage,
 } from "../records/contract-test-helpers";
-import { loggedIds, readEvents, toEventRecord } from "../records/events";
-import { checkSource } from "../records/source-checks";
+import { readEvents } from "../records/events";
 import { cmdStamp } from "../records/stamping";
 import { withPageTransaction } from "../records/transaction";
 import type { PageServerHandle } from "../serving/page-server";
@@ -29,7 +21,6 @@ import { readPageCandidate } from "../source/layer";
 import {
   type ComposedRegistry,
   type RegistryObject,
-  kernelEventKinds,
   mergeLayerDeclarations,
 } from "../source/registry";
 import { latestRevision } from "../source/revisions";
@@ -54,20 +45,14 @@ export const inPlan = (m: string, p = PAGE) =>
   p.replace("<h2>Plan</h2>", `<h2>Plan</h2>${m}`);
 export const pkgFlags = (ps: ReadonlyArray<string>) =>
   ps.flatMap((p) => ["--package", p]);
-export const relSel = (from: string, to: string): string => {
-  const a = from.replace(/\/+$/, "").split("/").filter(Boolean);
-  const b = to.replace(/\/+$/, "").split("/").filter(Boolean);
-  let i = 0;
-  while (i < a.length && i < b.length && a[i] === b[i]) i++;
-  const rel = [...Array<string>(a.length - i).fill(".."), ...b.slice(i)].join("/");
-  return rel.startsWith(".") ? rel : `./${rel}`;
+const pathService = Path.Path.use(Effect.succeed).pipe(
+  Effect.provide(Path.layer),
+  Effect.runSync,
+);
+export const pagePackages = (from = process.cwd()) => {
+  const rel = pathService.relative(from, COMMAND_HUB_PACKAGE);
+  return ["reading", rel.startsWith(".") ? rel : `./${rel}`, "diagram", "diff"];
 };
-export const pagePackages = (from = process.cwd()) => [
-  "reading",
-  relSel(from, COMMAND_HUB_PACKAGE),
-  "diagram",
-  "diff",
-];
 
 type StrMap = Readonly<Record<string, string | undefined>>;
 type Obj = Record<string, unknown>;
@@ -133,27 +118,6 @@ export const writeFiles = (root: string, files: Record<string, string | Uint8Arr
   });
 
 export type JourneyLayerEnv = Layer.Success<ReturnType<typeof makeServingTestLayer>>;
-
-/** Static half of `cmdPageCheck` (without launching a headless browser). */
-export const staticCheck = (pageDir: string) =>
-  Effect.gen(function* () {
-    const dir = yield* canonicalPath(pageDir);
-    const events = yield* readEvents(dir);
-    const res = yield* checkSource(dir, events);
-    const linted = res.registry
-      ? (yield* cmdLintPagePackages(dir)).findings.map(toStructuredFinding)
-      : [];
-    const act = yield* prospectiveActivation(dir, events, res).pipe(
-      Effect.orElseSucceed(() => null),
-    );
-    const after = (latestRevision(events) ?? 0) - 1;
-    const advice = yield* revisionAdvice(dir, res, { events, activation: act, after });
-    return {
-      status: res.errors.length > 0 ? 1 : 0,
-      findings: [...res.errors, ...advice, ...linted],
-      errors: res.errors,
-    };
-  });
 
 export const found = (
   fs: ReadonlyArray<Finding>,
@@ -221,28 +185,6 @@ export const declareDataInput = (
       const act = yield* activateSource(p);
       if (act.error !== null) throw new Error(`declareDataInput failed: ${act.error}`);
     }
-  });
-
-export const appendCarried = (p: string, ev: Obj) =>
-  Effect.gen(function* () {
-    const spec = kernelEventKinds()[String(ev["kind"])] as
-      | { record?: { required?: string[] } }
-      | undefined;
-    const needsRev = spec?.record?.required?.includes("revision") ?? false;
-    const now = yield* localNowIso;
-    return yield* withPageTransaction(p, {}, (tx) =>
-      Effect.gen(function* () {
-        const used = loggedIds(tx.events);
-        let id = typeof ev["id"] === "string" ? ev["id"] : randomHex(4);
-        while (typeof ev["id"] !== "string" && used.has(id)) id = randomHex(4);
-        const ts = typeof ev["ts"] === "string" ? ev["ts"] : now;
-        const rev = needsRev && ev["revision"] === undefined ? { revision: 1 } : {};
-        const rec: Obj = { attention: true, ...ev, id, ts, ...rev };
-        return (yield* tx.appendRecords([
-          toEventRecord(rec, tx.events.length + 1),
-        ]))[0]!;
-      }),
-    );
   });
 
 const appendCmd = (p: string, cmd: Obj) =>
@@ -352,13 +294,12 @@ const makePageCtx = (init: InitializedPageContext, env?: StrMap) => {
     ...init,
     stateHome,
     ...cli,
-    check: () => staticCheck(p),
-    chk: (h: string) => init.writeHtml(h).pipe(Effect.andThen(staticCheck(p))),
+    check: () => checkPageStatic(p),
+    chk: (h: string) => init.writeHtml(h).pipe(Effect.andThen(checkPageStatic(p))),
     stamp: (text = "stamped") => cmdStamp(p, text),
     events: () => readEvents(p),
     latestRev: () => Effect.map(readEvents(p), latestRevision),
     patchReg: (fn: (r: Record<string, any>) => Obj) => patchPageReg(p, fn),
-    carried: (ev: Obj) => appendCarried(p, ev),
     cmd: (ev: Obj) => appendCmd(p, ev),
     act: (widget: string, verb: string, detail: Obj, ex?: Obj) =>
       appendCmd(p, {

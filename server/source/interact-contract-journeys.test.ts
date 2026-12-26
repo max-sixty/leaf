@@ -6,7 +6,9 @@ import { Deferred, Effect, Fiber, Layer, Ref, type Scope } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { Claims } from "../agents/claims";
 import { Delivery } from "../agents/delivery";
+import { appendRawRecord } from "../agents/lifecycle-test-helpers";
 import { Thread } from "../agents/thread";
+import { checkPageStatic } from "../pages/page-check";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock, type HeldLock } from "../platform/file-lock";
 import type { RefusedError } from "../platform/refusals";
@@ -84,7 +86,7 @@ const runRevendorRace = <W, E>(prefix: string, setup: RaceSetup<W, E>) =>
         yield* J.writeFiles(canon, { "index.html": J.PAGE });
         yield* c.fs.makeDirectory(ov, { recursive: true });
         const makeWriter = yield* setup(canon, ov);
-        const selected = [...J.pagePackages(), J.relSel(process.cwd(), ov)];
+        const selected = [...J.pagePackages(), c.path.relative(process.cwd(), ov)];
 
         yield* Ref.set(phase, "writer");
         const mark = () => Deferred.succeed(validated, undefined).pipe(Effect.asVoid);
@@ -163,10 +165,12 @@ describe("Authored markup journeys", () => {
       Effect.gen(function* () {
         const taken = J.inMain('<section id="6d1d57ac"><h2>Shaped</h2></section>');
         expect((yield* c.chk(taken)).status).toBe(0);
-        yield* c.carried({
+        yield* appendRawRecord(c.pageDir, {
           kind: "comment",
           id: "6d1d57ac",
           author: "user",
+          revision: 1,
+          attention: true,
           text: "Q",
         });
         const bad = yield* c.check();
@@ -220,7 +224,13 @@ describe("Revendoring & vocabulary journeys", () => {
     J.withJourneyPage("leaf-drop-react-", (c) =>
       Effect.gen(function* () {
         yield* c.stamp();
-        yield* c.carried({ kind: "comment", author: "user", revision: 1, emoji: "✂️" });
+        yield* appendRawRecord(c.pageDir, {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          attention: true,
+          emoji: "✂️",
+        });
         yield* c.ok(["page", "init", c.pageDir]);
         const r = { $reactions: { emoji: ["👍", "❌", "🤔", "🔎", "🎯"] } };
         yield* J.writeFiles(c.dir, { ".leaf/registry.json": JSON.stringify(r) });
@@ -271,9 +281,11 @@ describe("Revendoring & vocabulary journeys", () => {
             expect(Array.from(yield* c.fs.readFile(src))).toEqual(unchanged);
             expect(`${r2.stdout}${r2.stderr}`.includes("unready-reinit")).toBe(!valid);
 
-            const ev = yield* c.carried({
+            const ev = yield* appendRawRecord(c.pageDir, {
               kind: "comment",
               author: "user",
+              revision: 1,
+              attention: true,
               text: "Please answer",
             });
             const claims = yield* Claims;
@@ -337,10 +349,12 @@ describe("Revendoring & vocabulary journeys", () => {
           "lf-local-thread": J.elementDecl("lf-local-thread"),
         }));
         yield* cmdStamp(p, "stamped");
-        yield* J.appendCarried(p, {
+        yield* appendRawRecord(p, {
           kind: "comment",
           id: "c1",
           author: "user",
+          revision: 1,
+          attention: true,
           text: "choose",
         });
         const thread = yield* Thread;
@@ -370,10 +384,12 @@ describe("Revendoring & vocabulary journeys", () => {
         });
         yield* c.stamp();
         const rev = (yield* c.latestRev())!;
-        yield* c.carried({
+        yield* appendRawRecord(c.pageDir, {
           kind: "comment",
           id: "c1",
           author: "user",
+          revision: 1,
+          attention: true,
           text: "Choose.",
         });
         const text =
@@ -450,7 +466,7 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
         const pkg = `${c.dir}/.leaf`;
         yield* c.fs.makeDirectory(pkg, { recursive: true });
         yield* c.fs.rename(`${c.pageDir}/page/registry.json`, `${pkg}/registry.json`);
-        const sel = [...J.pagePackages(), J.relSel(process.cwd(), pkg)];
+        const sel = [...J.pagePackages(), c.path.relative(process.cwd(), pkg)];
         yield* cmdInit(c.pageDir, { selected: sel });
         expect((yield* activateSource(c.pageDir)).error).toBeNull();
         yield* cmdDataSet(c.pageDir, "builds", []);
@@ -522,13 +538,13 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
         yield* J.writeFiles(pkg, pFiles);
 
         const p = `${c.dir}/page`;
-        yield* cmdInit(p, { selected: [J.relSel(process.cwd(), pkg)] });
+        yield* cmdInit(p, { selected: [c.path.relative(process.cwd(), pkg)] });
         const canon = yield* canonicalPath(p);
         const body = [cache, log, purge, J.PAGE_GROUP].join("\n");
         yield* J.writeFiles(canon, {
           "index.html": J.PAGE.replace(J.PAGE_GROUP, body),
         });
-        expect((yield* J.staticCheck(canon)).status).toBe(0);
+        expect((yield* checkPageStatic(canon)).status).toBe(0);
         yield* cmdStamp(canon, "stamped");
 
         const setW = (o: string) =>
@@ -537,9 +553,9 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
             return { "lf-trial": r["lf-trial"] };
           });
         yield* setW("pause");
-        expect((yield* J.staticCheck(canon)).status).toBe(0);
+        expect((yield* checkPageStatic(canon)).status).toBe(0);
         yield* setW("missing");
-        const bad = yield* J.staticCheck(canon);
+        const bad = yield* checkPageStatic(canon);
         const hit = J.found(bad.findings, "withdraws-outcome", "<lf-trial>", {
           outcome: "missing",
         });
@@ -744,10 +760,12 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
       await J.withJourneyPage(`leaf-sample-th-${seeded}-${nested}-`, (c) =>
         Effect.gen(function* () {
           if (avail)
-            yield* c.carried({
+            yield* appendRawRecord(c.pageDir, {
               kind: "comment",
               id: "aabb0011",
               author: "user",
+              revision: 1,
+              attention: true,
               text: "Q",
             });
           const sel = seeded ? ' data-sample-threads="aabb0011"' : "";

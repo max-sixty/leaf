@@ -50,13 +50,11 @@ import { ATTENTION_OPENING } from "./hook-transport";
 import {
   type EnvRecord,
   JOURNEY_PAGE_HTML,
-  appendComment,
   buildLiveContext,
   claudeEnv,
   createJourneyPage,
   deliveredBatch,
   freeLoopbackPort,
-  holdServingLock,
   hookContext,
   leafOk,
   makeDeadPid,
@@ -64,24 +62,27 @@ import {
   makeRealLiveLayer,
   makeRealServingLayer,
   promptHook,
-  runHook,
   runLeaf,
   runningServerUrl,
-  seedClaim,
   serverPidsFor,
   spawnBunProbe,
   startHook,
   stopOnScopeExit,
-  waitUntil,
   withExpiredBudget,
   withJourney,
   withLockInterceptProbe,
-  writeJson,
   writeLayer,
   writeServiceRecord,
 } from "./journeys-test-helpers";
+import {
+  claimSession,
+  fakeServing,
+  hook,
+  writeJsonFile,
+} from "./lifecycle-test-helpers";
 import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
+import { comment, eventually } from "./test-helpers";
 
 describe("agents/claims-lifecycle-journeys", () => {
   it.live("Codex CLI vs app-server ancestry records pid vs codex-chat owner", () =>
@@ -111,14 +112,9 @@ describe("agents/claims-lifecycle-journeys", () => {
                 payload: { id: name },
               });
               yield* fs.writeFileString(tPath, `${line}\n`);
-              yield* runHook(
-                {
-                  hook_event_name: "UserPromptSubmit",
-                  session_id: name,
-                  transcript_path: tPath,
-                },
-                "codex",
-              ).pipe(Effect.provide(ctx));
+              yield* hook("codex", "UserPromptSubmit", name, {
+                transcript_path: tPath,
+              }).pipe(Effect.provide(ctx));
             }
             const page = p.join(root, name);
             yield* leafOk(["page", "init", page], codexEnv);
@@ -198,7 +194,9 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           }),
           { env },
         );
-        yield* waitUntil("second init hit directory lock", fs.exists(requested));
+        yield* eventually(
+          Effect.map(fs.exists(requested), (ok) => (ok ? true : undefined)),
+        );
         yield* Deferred.succeed(release, undefined);
         yield* Fiber.join(firstFiber);
         const done = yield* second.finish;
@@ -242,8 +240,8 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           ) {
             const url = pageUrl(dir, "127.0.0.1", port, token);
             const sid = `srv-${port}`;
-            if (alive) yield* holdServingLock(dir, port, sid);
-            yield* writeJson(home.pageListingPath(dir), {
+            if (alive) yield* fakeServing(dir, sid, port);
+            yield* writeJsonFile(home.pageListingPath(dir), {
               page: dir,
               server_id: sid,
               url,
@@ -256,8 +254,8 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           });
 
           const heldUrl = yield* publish(held, "Held page", 59001, true);
-          yield* seedClaim(held, { id: "s1", cwd: "/work/held" });
-          yield* writeJson(p.join(dirs.claude, "sessions", `${process.pid}.json`), {
+          yield* claimSession(held, { id: "s1", cwd: "/work/held" });
+          yield* writeJsonFile(p.join(dirs.claude, "sessions", `${process.pid}.json`), {
             pid: process.pid,
             sessionId: "s1",
             status: "idle",
@@ -265,7 +263,11 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             name: "Fix the build",
           });
           yield* publish(stopped, "Stopped page", 59003, false);
-          yield* seedClaim(stopped, { id: "s2", pid: deadPid, cwd: "/work/stopped" });
+          yield* claimSession(stopped, {
+            id: "s2",
+            pid: deadPid,
+            cwd: "/work/stopped",
+          });
           const unclaimedUrl = yield* publish(unclaimed, "Unclaimed page", 59002, true);
 
           const row = (
@@ -514,15 +516,16 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
         const sessions = yield* Sessions;
         const svcs = yield* PageServices;
         const claims = yield* Claims;
-        yield* sessions.recordHookSeen("s1");
         yield* leafOk(["server", "start", page], env);
+        yield* sessions.recordHookSeen("s1");
         yield* sessions.takeQueuedLines("s1");
 
         for (const outage of ["first", "second"] as const) {
           yield* sessions.endHarnessInstance("s1");
-          yield* waitUntil(
-            `retire after ${outage}`,
-            svcs.runningServer(page).pipe(Effect.map((r) => r === undefined)),
+          yield* eventually(
+            svcs
+              .runningServer(page)
+              .pipe(Effect.map((r) => (r === undefined ? true : undefined))),
           );
           const stdin = JSON.stringify({
             hook_event_name: "UserPromptSubmit",
@@ -550,14 +553,14 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
       withJourney("leaf-lifecycle-refused-", ({ root, p, fs }) =>
         Effect.gen(function* () {
           const svcs = yield* PageServices;
-          yield* (yield* Sessions).recordHookSeen("s1");
 
           for (const cause of ["newer Leaf", "port held", "unreadable log"] as const) {
             const page = yield* createJourneyPage(
               p.join(root, cause.replace(" ", "-")),
             );
             yield* stopOnScopeExit(page);
-            yield* seedClaim(page);
+            yield* claimSession(page);
+            yield* (yield* Sessions).recordHookSeen("s1");
             const logPath = p.join(page, EVENTS_FILE);
             const savedLog = yield* fs.readFileString(logPath);
             let why = "server was down and did not start again: ";
@@ -623,12 +626,12 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
       withJourney("leaf-lifecycle-async-", ({ root, env, p }) =>
         Effect.gen(function* () {
           const svcs = yield* PageServices;
-          yield* (yield* Sessions).recordHookSeen("s1");
 
           for (const then of ["left alone", "stopped"] as const) {
             const page = yield* createJourneyPage(p.join(root, then.replace(" ", "-")));
             yield* stopOnScopeExit(page);
-            yield* seedClaim(page);
+            yield* claimSession(page);
+            yield* (yield* Sessions).recordHookSeen("s1");
             yield* writeServiceRecord(page, { port: yield* freeLoopbackPort });
             const lockScope = yield* Scope.make();
             const lockPath = p.join(page, SERVER_LOCK);
@@ -637,8 +640,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             for (let i = 0; i < 3; i++) {
               assert.strictEqual(yield* withExpiredBudget(promptHook()), "", then);
             }
-            const pids = yield* waitUntil(
-              `one _serve for ${then}`,
+            const pids = yield* eventually(
               serverPidsFor(page).pipe(
                 Effect.map((l) => (l.length > 0 ? l : undefined)),
               ),
@@ -651,19 +653,19 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
                 : undefined;
             yield* Scope.close(lockScope, Exit.void);
             if (then !== "stopped") {
-              yield* waitUntil(`detached start (${then})`, svcs.runningServer(page));
+              yield* eventually(svcs.runningServer(page));
             } else {
               yield* Fiber.join(stopF!);
               const dead = (yield* ProcessInfo)
                 .pidAlive(pids[0]!)
-                .pipe(Effect.map((a) => !a));
-              yield* waitUntil("stopped _serve exit", dead);
+                .pipe(Effect.map((a) => (a ? undefined : true)));
+              yield* eventually(dead);
               assert.isUndefined(yield* svcs.runningServer(page));
             }
           }
 
           const watchPage = yield* createJourneyPage(p.join(root, "watching"));
-          yield* seedClaim(watchPage);
+          yield* claimSession(watchPage);
           yield* writeServiceRecord(watchPage, { port: yield* freeLoopbackPort });
           const watchOut = yield* Effect.scoped(
             Effect.gen(function* () {
@@ -677,7 +679,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
 
           const killed = yield* createJourneyPage(p.join(root, "killed"));
           yield* stopOnScopeExit(killed);
-          yield* seedClaim(killed);
+          yield* claimSession(killed);
           yield* leafOk(["server", "start", killed], env);
           const before = (yield* svcs.runningServer(killed))!;
           yield* Effect.scoped(
@@ -725,7 +727,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           "new-session",
         ] as const) {
           let sid = `reconnect-${tc}`;
-          yield* seedClaim(page, { id: sid });
+          yield* claimSession(page, { id: sid });
           yield* writeServiceRecord(page, { port, serverId: "retired-server" });
           const claimPath = PAGE_CLAIM.file(home.claimPath(page), p);
           const svcPath = SERVICE.file(p.join(page, SERVICE_FILE), p);
@@ -747,9 +749,10 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
               started: "2026-01-01T00:00:00Z",
               input: { source: "a", authored: "b" },
             });
-          } else if (tc === "transferred") yield* seedClaim(page, { id: "successor" });
+          } else if (tc === "transferred")
+            yield* claimSession(page, { id: "successor" });
           else if (tc === "foreign-harness")
-            yield* seedClaim(page, { id: sid, harness: "codex" });
+            yield* claimSession(page, { id: sid, harness: "codex" });
           else if (tc === "obsolete-claim") {
             const raw = JSON.parse(yield* fs.readFileString(claimPath));
             yield* fs.writeFileString(
@@ -782,7 +785,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           yield* fs.remove(olderSvc, { force: true }).pipe(Effect.ignore);
         }
 
-        yield* seedClaim(page, { id: "reconnect-control" });
+        yield* claimSession(page, { id: "reconnect-control" });
         yield* writeServiceRecord(page, { port, serverId: "retired-server" });
         for (const source of ["startup", "clear", "compact"] as const) {
           yield* startHook("reconnect-control", source);
@@ -825,7 +828,6 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
               return yield* Effect.gen(function* () {
                 yield* stopOnScopeExit(page);
                 const sessions = yield* Sessions;
-                yield* sessions.recordHookSeen("s1");
                 return yield* fn({
                   dir,
                   page,
@@ -838,11 +840,12 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             });
 
           const seedDown = Effect.fnUntraced(function* (page: string, crash: boolean) {
-            yield* seedClaim(page, crash ? { pid: deadPid } : undefined);
+            yield* claimSession(page, crash ? { pid: deadPid } : undefined);
+            yield* (yield* Sessions).recordHookSeen("s1");
             if (!crash) yield* (yield* Sessions).endHarnessInstance("s1");
             const port = yield* freeLoopbackPort;
             yield* writeServiceRecord(page, { port });
-            const left = yield* appendComment(page, "Still there?");
+            const left = yield* comment(page, "Still there?");
             return { port, left };
           });
 
@@ -876,7 +879,8 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           for (const left of ["ended", "retired", "ending"] as const) {
             yield* inSub(`bg-${left}`, ({ dir, page, env, sessions, claims, svcs }) =>
               Effect.gen(function* () {
-                yield* seedClaim(page);
+                yield* claimSession(page);
+                yield* sessions.recordHookSeen("s1");
                 const port = yield* freeLoopbackPort;
                 yield* writeServiceRecord(page, { port });
                 yield* promptHook("s1", "last");
@@ -884,13 +888,14 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
                 assert.strictEqual(up.port, port, left);
                 if (left !== "ending") yield* sessions.endHarnessInstance("s1");
                 if (left === "retired") {
-                  yield* waitUntil(
-                    "retired",
-                    svcs.runningServer(page).pipe(Effect.map((r) => r === undefined)),
+                  yield* eventually(
+                    svcs
+                      .runningServer(page)
+                      .pipe(Effect.map((r) => (r === undefined ? true : undefined))),
                   );
                 }
                 const jobDir = p.join(dir, "job");
-                yield* writeJson(p.join(jobDir, "state.json"), {
+                yield* writeJsonFile(p.join(jobDir, "state.json"), {
                   sessionId: "s2",
                   movedFromSessionId: "s1",
                 });
@@ -943,11 +948,12 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
               yield* leafOk(["server", "start", page, "--lifetime", "persistent"], env);
               const before = (yield* svcs.runningServer(page))!;
               assert.strictEqual(before.lifetime, "persistent");
-              yield* seedClaim(page);
+              yield* claimSession(page);
+              yield* sessions.recordHookSeen("s1");
               yield* sessions.endHarnessInstance("s1");
               assert.isFalse(yield* claims.isActive(yield* claims.read(page)));
               assert.deepStrictEqual(yield* svcs.runningServer(page), before);
-              const left = yield* appendComment(page, "Saved while away.");
+              const left = yield* comment(page, "Saved while away.");
 
               const out = yield* promptHook("s1", "resumed-persistent");
               const after = (yield* svcs.runningServer(page))!;

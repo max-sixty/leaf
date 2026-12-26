@@ -5,6 +5,7 @@
  */
 import { Effect, FileSystem, Layer, Result } from "effect";
 import { describe, expect, it } from "vitest";
+import { appendRawRecord } from "../agents/lifecycle-test-helpers";
 import { Thread } from "../agents/thread";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { cmdInit } from "../pages/vendoring";
@@ -386,7 +387,12 @@ describe("Anchor & thread-projection journeys", () => {
         );
         yield* okCheck(c, rep);
         const acc = (yield* c.events()).find((e) => e.kind === "action")!;
-        yield* c.carried({ kind: "undo", author: "user", undoes: acc.id });
+        yield* appendRawRecord(c.pageDir, {
+          kind: "undo",
+          author: "user",
+          attention: true,
+          undoes: acc.id,
+        });
         yield* okCheck(c);
         yield* c.stamp("Replaced");
         const base = ["thread", "create", c.pageDir, "--text", "x", "--title", "T"];
@@ -411,7 +417,14 @@ describe("Anchor & thread-projection journeys", () => {
         const q =
           'Pick:\n\n<lf-group id="q1-decision" label="Pick">\n<h3 id="q1-h">Pick</h3>\n<lf-options id="q1"><lf-option id="q1-a" label="A"><strong>A</strong> <span id="thread-label">L</span></lf-option></lf-options>\n</lf-group>';
         yield* cmt(c, q, { quote: "Ship dark" });
-        yield* c.carried({ kind: "comment", id: "c1", author: "user", text: "hm" });
+        yield* appendRawRecord(c.pageDir, {
+          kind: "comment",
+          id: "c1",
+          author: "user",
+          revision: 1,
+          attention: true,
+          text: "hm",
+        });
         const ref = yield* J.responseRef(c.pageDir, "c1");
         for (const id of ["q1", "thread-label"]) {
           const text = `See:\n\n<lf-diagram id="${id}">\n<pre>graph LR\n  A --> B</pre></lf-diagram>`;
@@ -626,7 +639,7 @@ describe("Static document, version, and page-state journeys", () => {
         const redecl = yield* act();
         const extra = `${c.dir}/extra`;
         yield* J.writeFiles(extra, { "overrides.css": "/* another */\n" });
-        const sel = [...J.pagePackages(), J.relSel(process.cwd(), extra)];
+        const sel = [...J.pagePackages(), c.path.relative(process.cwd(), extra)];
         yield* cmdInit(c.pageDir, { selected: sel });
         const reissued = yield* loadRevision(
           c.pageDir,
@@ -765,10 +778,12 @@ describe("Static document, version, and page-state journeys", () => {
           `<p id="refill-rule">Refill every feeder each morning.</p>${J.PAGE_GROUP}`,
         );
         yield* c.writeHtml(keptRule);
-        yield* c.carried({
+        yield* appendRawRecord(c.pageDir, {
           kind: "comment",
           id: "c1",
           author: "user",
+          revision: 1,
+          attention: true,
           anchor: { element: "refill-camera" },
           text: "unreliable",
         });

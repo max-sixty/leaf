@@ -22,24 +22,24 @@ import {
   leafOk,
   receiveThrough,
   runningServerUrl,
-  seedClaim,
   serverPidsFor,
   setupSettlingPage,
   stopOnScopeExit,
   waitEmitted,
-  waitUntil,
   withJourney,
 } from "./journeys-test-helpers";
+import { claimSession } from "./lifecycle-test-helpers";
 import { Sessions } from "./sessions";
+import { eventually } from "./test-helpers";
 import { appendEvent } from "./thread-fork-test-helpers";
 
 describe("agents/threads-journeys", () => {
   it.live("exact thread history and wait share indirect resolution events", () =>
     withJourney("leaf-thread-reading-", ({ root, p, fs }) =>
       Effect.gen(function* () {
-        yield* (yield* Sessions).recordHookSeen("s1");
         const { page } = yield* setupSettlingPage(p.join(root, "page"));
-        yield* seedClaim(page);
+        yield* claimSession(page);
+        yield* (yield* Sessions).recordHookSeen("s1");
 
         const accepted = yield* appendEvent(page, SETTLING_ACCEPT);
         yield* receiveThrough(page, accepted.seq);
@@ -127,7 +127,7 @@ await new Promise(() => {});
           ...env,
           PATH: `${binDir}:${env["PATH"]}`,
         });
-        yield* seedClaim(page, { id: "codex-thread", harness: "codex" });
+        yield* claimSession(page, { id: "codex-thread", harness: "codex" });
 
         const eventUrl = new URL((yield* runningServerUrl(page))!);
         eventUrl.pathname = "/api/event";
@@ -145,8 +145,7 @@ await new Promise(() => {});
         );
         assert.strictEqual(res.status, 200, yield* Effect.promise(() => res.text()));
 
-        const titlePid = yield* waitUntil(
-          "Codex title App Server",
+        const titlePid = yield* eventually(
           fs.readFileString(pidFile).pipe(
             Effect.map((s) => Number.parseInt(s.trim(), 10) || undefined),
             Effect.orElseSucceed(() => undefined),
@@ -165,9 +164,10 @@ await new Promise(() => {});
         process.kill(pageServerPid!, "SIGTERM");
 
         const proc = yield* ProcessInfo;
-        const dead = (pid: number) => proc.pidAlive(pid).pipe(Effect.map((a) => !a));
-        yield* waitUntil("page server exit", dead(pageServerPid!));
-        yield* waitUntil("title App Server exit", dead(titlePid));
+        const dead = (pid: number) =>
+          proc.pidAlive(pid).pipe(Effect.map((a) => (a ? undefined : true)));
+        yield* eventually(dead(pageServerPid!));
+        yield* eventually(dead(titlePid));
       }),
     ),
   );

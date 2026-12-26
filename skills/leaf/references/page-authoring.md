@@ -114,7 +114,7 @@ disclosures and code blocks do. It still reaches a widget’s few plain links, l
 inline `code`. A heavier selector (`button:hover`, `.card button`) or an `!important`
 reaches them, so give your own controls a class and name it (`.card .action`), or name a
 widget’s id to restyle that widget (`#triage button`). A rule for your drawings, such as
-`svg` or `.story svg`, leaves Leaf’s own glyphs in the page as they are. Set
+`svg` or `.story svg`, leaves Leaf’s own symbols in the page as they are. Set
 `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
 through to Leaf’s controls. A page with light colours only opens white for someone who
 keeps their browser dark. To follow the browser, set `color-scheme: light dark` on

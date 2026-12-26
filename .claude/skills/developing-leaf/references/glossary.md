@@ -264,7 +264,7 @@ page's own boxes.
 | **Floating panel** | The box floating at the foot of the window: its **row** holds the comment field and the icon, and **folded** it is the icon alone | `panel/panel.ts` |
 | **Icon** | The square control in the window's corner, alone or at the end of the panel's row. It opens Threads, puts the panel's views away, and shows the agent's state, a count and dots | `<lf-leaf-icon>`, `leaf` in identifiers |
 | **Leaf's mark** | The drawing in `browser/icon.svg`, which the icon and the **tab icon** (the favicon) wear | |
-| **Glyph** | The drawing on a control | `lib/icon-paths.ts` |
+| **Symbol** | The drawing on a control | `lib/icon-paths.ts` |
 | **Leaf menu** | The tabbed view's first tab: the full status above the page's controls | “Menu” |
 | **View** | What opens above the panel's row: a thread, the tabbed view (tabs Menu, Questions, Tasks and Threads) or Versions | “Threads”, “Versions” |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |

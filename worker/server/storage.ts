@@ -38,7 +38,7 @@ import { capturePageSnapshot } from "../../server/pages/snapshot";
 import type { FileLockError, LockTimeoutError } from "../../server/platform/file-lock";
 import { SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../../server/platform/leases";
 import { RefusedError, errorMessage } from "../../server/platform/refusals";
-import { readEnv } from "../../server/platform/util";
+import { elapsedMs, readEnv } from "../../server/platform/util";
 import {
   type HeldActivation,
   sourceStamp,
@@ -48,7 +48,6 @@ import { type EventRecord, readEvents } from "../../server/records/events";
 import type { EventRefusedError } from "../../server/records/findings";
 import type { DuplicateEventIdError } from "../../server/records/transaction";
 import type { PageRequestContext } from "../../server/serving/context";
-import { CACHE_CONTROL } from "../../server/serving/delivery";
 import {
   DRAFTS_RECORD,
   DraftsHost,
@@ -62,6 +61,7 @@ import {
   type PageRouteServices,
   type PageRouterEffect,
   makePageRouteDispatcher,
+  stampStandardHeaders,
 } from "../../server/serving/page-server";
 import { makeSnapshotPageSource } from "../../server/serving/page-source";
 import { PageRoutesLayer, exactRouter } from "../../server/serving/routes";
@@ -100,7 +100,6 @@ import { sha256Hex } from "../../server/storage/state-home";
 import {
   PUBLICATION,
   type SiteManifest,
-  elapsedMs,
   faultFields,
   logAgent,
   publishedRevisionRoot,
@@ -620,11 +619,7 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
         reason: `cannot publish saved page response ${relPath}: ${response.status}`,
       });
     }
-    if (response.headers["cache-control"] === undefined) {
-      response = HttpServerResponse.setHeader(response, "Cache-Control", CACHE_CONTROL);
-    }
-    response = HttpServerResponse.setHeaders(response, {
-      "X-Content-Type-Options": "nosniff",
+    response = stampStandardHeaders(response, {
       "Leaf-Session": "active",
       "Leaf-Release": manifest.release,
       ...(shouldCarryDeliveryHeaders(decodedInside) ? { "Leaf-Server": serverId } : {}),

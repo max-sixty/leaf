@@ -1,4 +1,7 @@
-/** A page on its own state home, served over HTTP, for the suites that call its endpoints. */
+/**
+ * Shared no-op `WakeNotifier` / `HandoverRunner` layers and served-page helpers
+ * for serving tests.
+ */
 import { BunServices } from "@effect/platform-bun";
 import { assert } from "@effect/vitest";
 import {
@@ -20,15 +23,20 @@ import { loadRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { startPageServer } from "./page-server";
 import { ServingRuntime } from "./runtime";
-import { HandoverRunner, WakeNotifier } from "./services";
+import { HandoverRunner, WakeNotifier, type WakeNotifierService } from "./services";
 
-export const NoopWakeLayer = Layer.succeed(WakeNotifier, {
+const noopWake: WakeNotifierService = {
   wakePage: () => Effect.void,
   wakeInterrupted: () => Effect.void,
   wakeRetryAt: () => Effect.succeed(null),
   nameAdmittedThread: () => Effect.void,
   titleUntitledThreads: () => Effect.succeed(false),
-});
+};
+
+export const NoopWakeLayer = Layer.succeed(WakeNotifier, noopWake);
+
+export const noopWakeLayer = (overrides: Partial<WakeNotifierService>) =>
+  Layer.succeed(WakeNotifier, { ...noopWake, ...overrides });
 
 export const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
   runRenderPass: () =>

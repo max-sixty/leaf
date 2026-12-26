@@ -1,6 +1,7 @@
 """The runtime a Leaf serves: which kernel it runs, and what its identity covers."""
 
 import shutil
+import subprocess
 
 import pytest
 
@@ -9,7 +10,15 @@ from leaf.source import layer as layer_model
 from leaf.source import runtime_selection
 from leaf.source.package import read_package
 from leaf.source.revision_artifact import Resource
-from leaf_dev.commands.site._distribution import bundle_runtime
+from leaf_dev import ROOT
+
+
+def bundle_runtime(assets, kernel) -> None:
+    subprocess.run(
+        ["node", str(ROOT / "build/runtime-bundle.mjs"), str(assets), str(kernel)],
+        cwd=ROOT,
+        check=True,
+    )
 
 
 def test_a_leaf_serves_the_kernel_only_while_it_matches_the_tree(tmp_path, monkeypatch):

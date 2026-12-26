@@ -206,11 +206,11 @@ type Shown = {
     return by === null ? null : { at, by, message: found.messages[id] ?? null };
   }
 
-  // The page's status as the floating panel's Leaf icon names it in every paint,
+  // The page's status as the floating panel's icon names it in every paint,
   // whichever of the field's placeholder, a passing notice or a thread's turn the row
   // shows.
   function status() {
-    return document.querySelector(".lf-fp-leaf")?.getAttribute("aria-label") || null;
+    return document.querySelector(".lf-fp-icon")?.getAttribute("aria-label") || null;
   }
 
   async function serverClient() {

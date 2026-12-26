@@ -69,7 +69,7 @@ import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress,                  } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
+import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline } from "/runtime/lib/inline.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
@@ -1741,7 +1741,11 @@ export const Playground = Html.component({
           },
           ...(node.tag === "button" && {
             children: laidOut
-              ? iconSvg(h, actionIcon(undoes ? "undo" : "reset"), "lf-action-icon")
+              ? symbolSvg(
+                  h,
+                  actionSymbol(undoes ? "undo" : "reset"),
+                  "lf-action-symbol",
+                )
               : undoes
                 ? name
                 : drawSource(h, node.children),

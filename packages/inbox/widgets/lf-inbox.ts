@@ -38,7 +38,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { asSearchField, focusDestination, readLivePages } from "/runtime/widget-api.js";
 import {
   buildFocusUrl,
@@ -407,7 +407,7 @@ const Inbox = Html.component({
         : (open[0]?.key ?? snoozedItems[0]?.key ?? null);
 
     const iconNodes = (props.children ?? []).filter(
-      (node) => typeof node !== "string" && node.tag === "lf-leaf-icon",
+      (node) => typeof node !== "string" && node.tag === "lf-icon",
     );
     const hasSeat = iconNodes.length > 0;
     const openCount = open.length;
@@ -517,7 +517,7 @@ const Inbox = Html.component({
                 : null,
               h.header.class("lf-inbox-bar").children(
                 h.div.class("lf-inbox-brand").children(
-                  iconSvg(h, "inbox", "lf-action-icon"),
+                  symbolSvg(h, "inbox", "lf-action-symbol"),
                   h.span.class("lf-inbox-title").children("Decision Inbox"),
                   h.span
                     .class("lf-inbox-badge")

@@ -1293,7 +1293,7 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
     names `page check` refuses an author, so a page's CSS for its own names never
     reaches Leaf's elements (browser/AGENTS.md, "Leaf's elements wear only Leaf's
     names"). Unprefixed, a page rule for `.hi` would turn lf-code's highlighted line
-    blue, and one for `.away` the away Leaf icon red; a rule for `.choice` would
+    blue, and one for `.away` the away icon red; a rule for `.choice` would
     outline a playground's own choices the same way.
 
     The names Leaf writes without its prefix are a library's or standard's, on an element
@@ -1361,7 +1361,7 @@ def _bundled_modules():
 # What a role's face draws a press in: its ink, its ground, its frame and its lift. A
 # surface sets the rest: its type, a theme font it names (leaf-css/interface-font), its
 # size, through the density tokens the face reads (`--lf-line`,
-# `--lf-icon-action-face`), its focus ring, the shared ring, and whether it shows, its
+# `--lf-symbol-action-face`), its focus ring, the shared ring, and whether it shows, its
 # opacity.
 _PRESS_FACE = re.compile(
     r"color|fill|stroke|box-shadow|filter|background(-color|-image)?"
@@ -1558,7 +1558,7 @@ def test_a_press_wears_its_role_s_face_alone():
     census of computed looks, grouped by face, grows with every state it samples; keyed
     by role, the question has one answer per role and needs no browser."""
     faces, placed = _role_classes()
-    assert {"lf-icon-action", "lf-btn", "lf-row"} <= faces, faces
+    assert {"lf-symbol-action", "lf-btn", "lf-row"} <= faces, faces
     assert {"lf-compose-dictate", "lf-fp-tab"} <= placed, (
         "the dressings reading has stopped finding builders' classes"
     )
@@ -1588,8 +1588,8 @@ def test_the_face_reading_refuses_what_restyles_a_press(tmp_path):
     an id or a class attribute, or by where the press stands."""
     home = tmp_path / "controls.css"
     home.write_text(
-        ".lf-icon-action { color: var(--lf-muted); font: var(--lf-font-ui); }\n"
-        ".lf-icon-action[data-lf-disc]::before { background: var(--lf-chip); }\n"
+        ".lf-symbol-action { color: var(--lf-muted); font: var(--lf-font-ui); }\n"
+        ".lf-symbol-action[data-lf-disc]::before { background: var(--lf-chip); }\n"
         ":is(.lf-row, .lf-btn):hover { background: var(--lf-chip); }\n"
         '[data-lf-place="pin"]:hover > .lf-btn { border-color: var(--lf-accent); }\n'
         ":is(summary, .lf-dial-depth)::before { mask: url(a.svg); background: currentColor; }\n"
@@ -1607,11 +1607,11 @@ def test_the_face_reading_refuses_what_restyles_a_press(tmp_path):
         ".lf-dial-depth:is(a, .lf-btn) { color: var(--lf-ink); }\n"
         ".lf-dial > .lf-btn:hover { box-shadow: none; }\n"
         '[class~="lf-btn"] { background: var(--lf-chip); }\n'
-        ".lf-icon-action::before { mask: none; background: currentColor; }\n"
+        ".lf-symbol-action::before { mask: none; background: currentColor; }\n"
     )
     refused = _face_overrides(
         [home, away],
-        {"lf-icon-action", "lf-btn", "lf-row"},
+        {"lf-symbol-action", "lf-btn", "lf-row"},
         {"lf-dial-depth"},
         (home.name,),
     )
@@ -1645,7 +1645,7 @@ def test_the_face_reading_refuses_what_restyles_a_press(tmp_path):
             '[class~="lf-btn"]',
             "away from its role's rules, by a name of its own",
         ),
-        ("widget.css", ".lf-icon-action::before", "away from its role's rules"),
+        ("widget.css", ".lf-symbol-action::before", "away from its role's rules"),
     ]
 
 

@@ -19,7 +19,7 @@ from render_harness import (
 
 
 def open_keyboard_shortcuts(page):
-    """Tap the Leaf icon, then the Menu tab, then the menu's Keyboard shortcuts row: a
+    """Tap the icon, then the Menu tab, then the menu's Keyboard shortcuts row: a
     finger's door to the command reference."""
     panel_menu(page, touch=True).locator('.lf-fp-item[data-lf-row="keyboard"]').tap()
 
@@ -35,19 +35,19 @@ def test_code_reference_keeps_command_context_and_cancel_destination(browser, se
     )
     page = open_page(browser, live_url(serve(source)), context=context)
     pre = page.locator("#code .lf-code-source")
-    # The Leaf menu goes away as its row opens the reference, so the Leaf icon is the
+    # The Leaf menu goes away as its row opens the reference, so the icon is the
     # door the reference returns to.
-    leaf = page.locator(".lf-fp-leaf")
+    icon = page.locator(".lf-fp-icon")
     reference = page.locator(".lf-command-reference")
     pre.tap()
     expect(pre).to_be_focused()
     open_keyboard_shortcuts(page)
     page.keyboard.press("Escape")
-    expect(leaf).to_be_focused()
+    expect(icon).to_be_focused()
     pre.tap()
     open_keyboard_shortcuts(page)
     reference.locator(".lf-command-reference-close").tap()
-    expect(leaf).to_be_focused()
+    expect(icon).to_be_focused()
     pre.tap()
     page.keyboard.press("?")
     # Until the reader turns it, the page's styles decide whether the lines wrap, so
@@ -67,7 +67,7 @@ def test_code_reference_keeps_command_context_and_cancel_destination(browser, se
     assert pre.evaluate("e => e.scrollWidth <= e.clientWidth")
     open_keyboard_shortcuts(page)
     page.keyboard.press("Escape")
-    expect(leaf).to_be_focused()
+    expect(icon).to_be_focused()
 
 
 def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):

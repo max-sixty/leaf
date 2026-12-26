@@ -14,7 +14,7 @@ const keep = (at                 ) =>
 // A press is read before it moves focus, which may put away what held the place, and
 // the focus it moves keeps what was read.
 const fromThePage = pressRecords         ();
-/** A press on the panel, or on its Leaf icon in a page's seat, before it moves focus. */
+/** A press on the panel, or on its icon in a page's seat, before it moves focus. */
 export function keepPlaceFrom(event              ) {
   if (inPanel()) return;
   keep();

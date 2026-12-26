@@ -1182,16 +1182,6 @@ def put_away_map(tab: Tab) -> None:
         tab.page.keyboard.press("Escape")
 
 
-def aim_at_about(tab: Tab) -> Goals:
-    """Put away the About this page an earlier sample opened, open the Leaf menu and
-    rest the pointer on its About row, so the reading times the press: what About
-    reads of the tab, and the source the page's server reads, drawn."""
-    put_away_about(tab)
-    open_menu(tab.page)
-    aim_at_press(tab, '.lf-fp-item[data-lf-row="inspection"]')
-    return {"painted": ("shows", [".lf-inspection-dialog", "Source captured"])}
-
-
 REFERENCE_OPEN = "() => !!document.querySelector('.lf-command-reference[open]')"
 
 
@@ -1226,13 +1216,6 @@ def enter_reference(tab: Tab) -> Goals:
 
 def put_away_reference(tab: Tab) -> None:
     if tab.page.evaluate(REFERENCE_OPEN):
-        tab.page.keyboard.press("Escape")
-
-
-def put_away_about(tab: Tab) -> None:
-    if tab.page.evaluate(
-        "() => !!document.querySelector('.lf-inspection-dialog[open]')"
-    ):
         tab.page.keyboard.press("Escape")
 
 
@@ -1478,9 +1461,6 @@ INPUTS: dict[str, Input] = {
     ),
     "reference-key": Input(
         type_letter, 16, enter_reference, leave=put_away_reference, after=60
-    ),
-    "about": Input(
-        press, 4, aim_at_about, leave=put_away_about, paints=True, after=400, whole=True
     ),
     "errors": Input(
         press, 4, aim_at_errors, leave=dismiss_errors, paints=True, after=400

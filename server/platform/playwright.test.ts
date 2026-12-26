@@ -15,7 +15,6 @@ import {
   BROWSER_EXECUTABLE_VARS,
   type PlaywrightModule,
   browserHint,
-  discoveredExecutable,
   launchBrowser,
   namedExecutable,
 } from "./playwright";
@@ -191,10 +190,9 @@ describe("platform/playwright", () => {
           { executablePath: chromiumPath },
         ]);
 
-        // Empty PATH yields no discovered executable and names chromium + LEAF_BROWSER_EXECUTABLE.
+        // Empty PATH names chromium + LEAF_BROWSER_EXECUTABLE in browserHint.
         const emptyDir = pathService.join(tmp, "empty");
         yield* fs.makeDirectory(emptyDir);
-        assert.isUndefined(yield* withEnv({ PATH: emptyDir }, discoveredExecutable));
         const emptyHint = yield* withEnv({ PATH: emptyDir }, browserHint());
         assert.include(emptyHint, "chromium");
         assert.include(emptyHint, "LEAF_BROWSER_EXECUTABLE");

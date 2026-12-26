@@ -168,7 +168,9 @@ const collectStyleRules = (css: string): Array<StyleRuleEntry> => {
       if (rule.type === "at-rule") {
         if (!HOLDS_RULES.has(rule.lowerName) || rule.content === undefined) continue;
         const keyword = rule.lowerName;
-        const query = serializeComponentValues(rule.prelude).trim().replace(/\s+/g, " ");
+        const query = serializeComponentValues(rule.prelude)
+          .trim()
+          .replace(/\s+/g, " ");
         const inner =
           keyword === "scope" ? conditions : [...conditions, `@${keyword} ${query}`];
         const nextEnclosing = new Set(enclosing);
@@ -219,11 +221,20 @@ interface PressAlternative {
 }
 
 const faceOverrides = (
-  sheets: ReadonlyArray<{ readonly name: string; readonly label: string; readonly css: string }>,
+  sheets: ReadonlyArray<{
+    readonly name: string;
+    readonly label: string;
+    readonly css: string;
+  }>,
   faces: ReadonlySet<string>,
   placed: ReadonlySet<string>,
   homes: ReadonlySet<string>,
-): Array<{ readonly name: string; readonly label: string; readonly selector: string; readonly reason: string }> => {
+): Array<{
+  readonly name: string;
+  readonly label: string;
+  readonly selector: string;
+  readonly reason: string;
+}> => {
   const allTargets = new Set([...faces, ...placed]);
 
   const alternatives = (compound: string): Array<PressAlternative> => {
@@ -251,9 +262,8 @@ const faceOverrides = (
         token.startToken[0] === TokenType.OpenSquare
       ) {
         const said = serializeComponentValues(token.value).trim();
-        const attr = /^(class|id)\s*([~^$*|]?=)\s*["']?([^"'\]]*)["']?(\s+[is])?$/i.exec(
-          said,
-        );
+        const attr =
+          /^(class|id)\s*([~^$*|]?=)\s*["']?([^"'\]]*)["']?(\s+[is])?$/i.exec(said);
         if (attr !== null || /^(class|id)$/i.test(said)) named = true;
         if (attr !== null && attr[1]!.toLowerCase() === "class") {
           const op = attr[2]!;
@@ -292,7 +302,9 @@ const faceOverrides = (
       previous = token;
     }
 
-    let read: Array<PressAlternative> = [{ classes: found, byName: named, tags, held: false }];
+    let read: Array<PressAlternative> = [
+      { classes: found, byName: named, tags, held: false },
+    ];
     for (const options of choices) {
       const next: Array<PressAlternative> = [];
       for (const a of read) {
@@ -414,10 +426,11 @@ const runJsFacts = Effect.fnUntraced(function* (
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const root = yield* pluginRoot();
   return yield* spawner.string(
-    ChildProcess.make(
-      process.execPath,
-      [pathService.join(root, "tests", "js_facts.mjs"), command, ...files],
-    ),
+    ChildProcess.make(process.execPath, [
+      pathService.join(root, "tests", "js_facts.mjs"),
+      command,
+      ...files,
+    ]),
   );
 });
 
@@ -534,7 +547,11 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           }
         }
         assert.isAbove(scopedChrome.size, 0, "no scoped rules read from chrome.css");
-        assert.isAbove(topChromeFaces.size, 0, "no top-level faces read from chrome.css");
+        assert.isAbove(
+          topChromeFaces.size,
+          0,
+          "no top-level faces read from chrome.css",
+        );
 
         const pageSide = yield* readPageSideSheets();
         const restated: Array<string> = [];
@@ -601,8 +618,14 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           .map((e) => e.name)
           .sort();
         const partsOrder: Array<{ readonly owner: string; readonly css: string }> = [];
-        for (const rel of ["styles/control-face.css", "styles/parts.css", "elements.css"]) {
-          if ((yield* statIfExists(pathService.join(browserDir, rel)))?.type === "File") {
+        for (const rel of [
+          "styles/control-face.css",
+          "styles/parts.css",
+          "elements.css",
+        ]) {
+          if (
+            (yield* statIfExists(pathService.join(browserDir, rel)))?.type === "File"
+          ) {
             partsOrder.push({
               owner: `browser/${rel}`,
               css: yield* expandCssSheet(browserDir, canonicalBrowser, rel),
@@ -613,7 +636,9 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           const pkgDir = pathService.join(packagesDir, pkgName);
           const canonicalPkg = yield* fs.realPath(pkgDir);
           for (const name of ["widget-shadow.css", "defaults.css", "overrides.css"]) {
-            if ((yield* statIfExists(pathService.join(pkgDir, name)))?.type === "File") {
+            if (
+              (yield* statIfExists(pathService.join(pkgDir, name)))?.type === "File"
+            ) {
               partsOrder.push({
                 owner: `${pkgName}/${name}`,
                 css: yield* expandCssSheet(pkgDir, canonicalPkg, name),
@@ -623,7 +648,10 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
         }
 
         const halves: Array<{
-          readonly order: ReadonlyArray<{ readonly owner: string; readonly css: string }>;
+          readonly order: ReadonlyArray<{
+            readonly owner: string;
+            readonly css: string;
+          }>;
           readonly owner: string;
           readonly selectors: ReadonlyArray<string>;
         }> = [
@@ -785,9 +813,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
                 Effect.map((rels) =>
                   rels
                     .sort()
-                    .map((rel) =>
-                      pathService.join(root, "examples", "packages", rel),
-                    ),
+                    .map((rel) => pathService.join(root, "examples", "packages", rel)),
                 ),
               ),
           ],
@@ -832,16 +858,14 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "data-code",
           "data-final-focus",
           "data-line-type",
-          "language-json",
           "task-list-item-checkbox",
         ]);
         const marksByFile = JSON.parse(marksRaw) as Record<
           string,
           Array<{ readonly line: number; readonly kind: string; readonly name: string }>
         >;
-        const allMarks: Array<
-          readonly [where: string, kind: string, name: string]
-        > = [];
+        const allMarks: Array<readonly [where: string, kind: string, name: string]> =
+          [];
         for (const [mod, entries] of Object.entries(marksByFile)) {
           for (const entry of entries) {
             allMarks.push([
@@ -912,7 +936,9 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
         );
 
         // 3. Layer CSS consumes runtime layout & served-document state markers.
-        const baseCss = yield* fs.readFileString(pathService.join(browserDir, "base.css"));
+        const baseCss = yield* fs.readFileString(
+          pathService.join(browserDir, "base.css"),
+        );
         const marksCss = yield* fs.readFileString(
           pathService.join(browserDir, "styles", "components", "element-marks.css"),
         );

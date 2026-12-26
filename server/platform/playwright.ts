@@ -88,7 +88,7 @@ export const namedExecutable: Effect.Effect<NamedBrowserExecutable | undefined> 
     return undefined;
   });
 
-export const discoveredExecutable: Effect.Effect<string | undefined> = Effect.gen(
+const discoveredExecutable: Effect.Effect<string | undefined> = Effect.gen(
   function* () {
     const pathEnv = yield* readConfigString("PATH");
     if (pathEnv === undefined) return undefined;

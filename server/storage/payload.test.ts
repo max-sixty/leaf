@@ -72,22 +72,6 @@ describe("storage/payload (plugin payload, skills, instructions, and workflows)"
           "sidecars/leaf/main.mjs",
           "sidecars/leaf/state.mjs",
           "skills/leaf/SKILL.md",
-          "skills/leaf/references/authoring-questions.md",
-          "skills/leaf/references/authoring-evidence.md",
-          "skills/leaf/references/authoring-revisions.md",
-          "skills/leaf/references/conversation-loop.md",
-          "skills/leaf/references/handoff.md",
-          "skills/leaf/references/threads.md",
-          "skills/leaf/references/harnesses.md",
-          "skills/leaf/references/page-checkpoints.md",
-          "skills/leaf/references/extending-leaf.md",
-          "skills/leaf/references/page-authoring.md",
-          "skills/leaf/references/page-behavior.md",
-          "skills/leaf/references/page-layout.md",
-          "skills/leaf/references/page-margins-and-layers.md",
-          "skills/leaf/references/live-samples.md",
-          "skills/leaf/references/picture-parts.md",
-          "skills/leaf/references/serving-pages.md",
           "skills/leaf-session-review/SKILL.md",
           "packages/default/registry.json",
           "packages/diagram/registry.json",
@@ -148,9 +132,9 @@ describe("storage/payload (plugin payload, skills, instructions, and workflows)"
         );
 
         // No custom package index or uv.toml; uv.lock is the sole .lock file.
-        const pyprojectLines = (
-          yield* fs.readFileString(pathService.join(root, "pyproject.toml"))
-        ).split(/\r?\n/);
+        const pyprojectLines = (yield* fs.readFileString(
+          pathService.join(root, "pyproject.toml"),
+        )).split(/\r?\n/);
         assert.deepStrictEqual(
           pyprojectLines.filter(
             (line) => line.includes("index") && !line.trimStart().startsWith("#"),
@@ -167,7 +151,9 @@ describe("storage/payload (plugin payload, skills, instructions, and workflows)"
         );
 
         // Root AGENTS.md names every non-dot top-level directory in the tree.
-        const rootAgents = yield* fs.readFileString(pathService.join(root, "AGENTS.md"));
+        const rootAgents = yield* fs.readFileString(
+          pathService.join(root, "AGENTS.md"),
+        );
         const unnamed = [...topDirs]
           .sort()
           .filter((dir) => !rootAgents.includes(`\`${dir}/`));
@@ -183,24 +169,32 @@ describe("storage/payload (plugin payload, skills, instructions, and workflows)"
         const pathService = yield* Path.Path;
         const root = yield* pluginRoot();
 
-        // Every shipped skill routes every references/**/*.md file in SKILL.md.
-        const skillFiles = (
-          yield* fs.glob("*/SKILL.md", { root: pathService.join(root, "skills") })
-        ).sort();
+        // Every shipped skill's SKILL.md and references/**/*.md agree two ways.
+        const skillFiles = (yield* fs.glob("*/SKILL.md", {
+          root: pathService.join(root, "skills"),
+        })).sort();
         assert.isNotEmpty(skillFiles);
         for (const relSkill of skillFiles) {
-          const skillRoot = pathService.join(root, "skills", pathService.dirname(relSkill));
+          const skillRoot = pathService.join(
+            root,
+            "skills",
+            pathService.dirname(relSkill),
+          );
           const refDir = pathService.join(skillRoot, "references");
           if ((yield* statIfExists(refDir))?.type !== "Directory") continue;
           const skillText = yield* fs.readFileString(
             pathService.join(skillRoot, "SKILL.md"),
           );
-          const refs = (yield* fs.glob("**/*.md", { root: refDir })).sort();
-          assert.isNotEmpty(refs, `empty references dir under ${skillRoot}`);
-          for (const ref of refs) {
-            const relRef = `references/${ref}`;
-            assert.include(skillText, relRef, `${skillRoot}: ${relRef}`);
-          }
+          const onDisk = (yield* fs.glob("**/*.md", { root: refDir }))
+            .sort()
+            .map((ref) => `references/${ref}`);
+          const routed = [
+            ...new Set(
+              [...skillText.matchAll(/\breferences\/[\w/-]+\.md\b/g)].map((m) => m[0]),
+            ),
+          ].sort();
+          assert.isNotEmpty(onDisk, `empty references dir under ${skillRoot}`);
+          assert.deepStrictEqual(routed, onDisk, skillRoot);
         }
 
         // Every skill markdown file under skills/ and .claude/skills/ stays <= 30,000 chars.
@@ -235,26 +229,28 @@ describe("storage/payload (plugin payload, skills, instructions, and workflows)"
       }).pipe(Effect.provide(BunServices.layer)),
   );
 
-  it.live("workflow shell continuations use literal blocks rather than plain scalars", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const root = yield* pluginRoot();
-      const workflowsDir = pathService.join(root, ".github", "workflows");
-      const files = (yield* fs.glob("*.y*ml", { root: workflowsDir })).sort();
-      assert.isNotEmpty(files);
-      const offenders: Array<string> = [];
-      for (const rel of files) {
-        const lines = (
-          yield* fs.readFileString(pathService.join(workflowsDir, rel))
-        ).split(/\r?\n/);
-        lines.forEach((line, idx) => {
-          if (/^\s*run:\s+.*\\\s*$/.test(line)) {
-            offenders.push(`.github/workflows/${rel}:${idx + 1}`);
-          }
-        });
-      }
-      assert.deepStrictEqual(offenders, []);
-    }).pipe(Effect.provide(BunServices.layer)),
+  it.live(
+    "workflow shell continuations use literal blocks rather than plain scalars",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const root = yield* pluginRoot();
+        const workflowsDir = pathService.join(root, ".github", "workflows");
+        const files = (yield* fs.glob("*.y*ml", { root: workflowsDir })).sort();
+        assert.isNotEmpty(files);
+        const offenders: Array<string> = [];
+        for (const rel of files) {
+          const lines = (yield* fs.readFileString(
+            pathService.join(workflowsDir, rel),
+          )).split(/\r?\n/);
+          lines.forEach((line, idx) => {
+            if (/^\s*run:\s+.*\\\s*$/.test(line)) {
+              offenders.push(`.github/workflows/${rel}:${idx + 1}`);
+            }
+          });
+        }
+        assert.deepStrictEqual(offenders, []);
+      }).pipe(Effect.provide(BunServices.layer)),
   );
 });

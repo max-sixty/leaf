@@ -29,7 +29,12 @@ import { ChildProcessSpawner } from "effect/process";
 import { describe, expect, it, vi } from "vitest";
 import { Claims } from "../agents/claims";
 import { Hooks } from "../agents/hooks";
-import { runMainCli } from "../commands/cli-test-helpers";
+import {
+  relPkg,
+  runMainCli,
+  runMainCliWithStdin,
+  writeFiles,
+} from "../commands/cli-test-helpers";
 import { cmdPageState } from "../commands/page-state";
 import { serverCommand } from "../commands/server";
 import { LiveLayer } from "../live-layer";
@@ -114,25 +119,6 @@ const UnavailableExportBrowserLayer = Layer.succeed(StaticExportBrowser, {
       }),
     ),
 });
-
-const writeFiles = Effect.fnUntraced(function* (
-  root: string,
-  files: Readonly<Record<string, string | Uint8Array>>,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  for (const [rel, body] of Object.entries(files)) {
-    const dest = pathService.join(root, rel);
-    yield* fs.makeDirectory(pathService.dirname(dest), { recursive: true });
-    if (typeof body === "string") yield* fs.writeFileString(dest, body);
-    else yield* fs.writeFile(dest, body);
-  }
-});
-
-const relPkg = (pathService: Path.Path, dir: string) => {
-  const r = pathService.relative(process.cwd(), dir);
-  return r.startsWith(".") ? r : `./${r}`;
-};
 
 const makePagesLayer = (
   browserLayer = UnavailableExportBrowserLayer,
@@ -832,10 +818,7 @@ describe("server/pages/hosting", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const rel = (dir: string) => {
-          const r = pathService.relative(process.cwd(), dir);
-          return r.startsWith(".") ? r : `./${r}`;
-        };
+        const rel = (dir: string) => relPkg(pathService, dir);
 
         // 1. Page-owned `page/` contribution survives init and re-init untouched.
         const authoredPage = pathService.join(temp, "authored");
@@ -852,11 +835,7 @@ describe("server/pages/hosting", () => {
           "theme.css": ".authored { color: rebeccapurple; }\n",
           "config.json": '{"title": "Authored configuration"}\n',
         };
-        for (const [name, content] of Object.entries(authoredFiles)) {
-          const dest = pathService.join(authoredPage, "page", name);
-          yield* fs.makeDirectory(pathService.dirname(dest), { recursive: true });
-          yield* fs.writeFileString(dest, content);
-        }
+        yield* writeFiles(pathService.join(authoredPage, "page"), authoredFiles);
         yield* cmdInit(authoredPage);
         const runtime = yield* ServingRuntime;
         const id1 = (yield* runtime.layerMetadata(authoredPage, [])).identity;
@@ -905,11 +884,9 @@ describe("server/pages/hosting", () => {
         // 3. Preview server opens away from the project directory whose relative package was copied.
         const project = pathService.join(temp, "project");
         const localPkg = pathService.join(project, ".leaf");
-        yield* fs.makeDirectory(localPkg, { recursive: true });
-        yield* fs.writeFileString(
-          pathService.join(localPkg, "overrides.css"),
-          ":root { --test-accent: red }\n",
-        );
+        yield* writeFiles(localPkg, {
+          "overrides.css": ":root { --test-accent: red }\n",
+        });
         const previewPage = pathService.join(project, "page");
         yield* cmdInit(previewPage, { selected: [rel(localPkg)] });
         yield* fs.writeFileString(
@@ -938,21 +915,45 @@ describe("server/pages/hosting", () => {
           }),
         );
 
-        // 4. Hooks and `page state` read vocabulary without composing broken stylesheets;
-        //    a package whose stylesheet or registry stops composing is refused by `page check` & `judgePage`.
+        // 4. Hooks & `page state` tolerate broken stylesheets/non-widget entries without
+        //    blocking sibling deliveries, broken `awaits.value` relations fail cleanly to
+        //    a repair notice instead of crashing hooks, and `page check`/`judgePage` refuse.
         const notes = pathService.join(temp, "notes");
-        yield* fs.makeDirectory(pathService.join(notes, "widgets"), {
-          recursive: true,
+        yield* writeFiles(notes, {
+          "registry.json": JSON.stringify({
+            "lf-bad": {
+              description: "A note widget.",
+              attributes: { properties: {} },
+              content: "empty",
+            },
+          }),
+          "defaults.css": ".note { color: teal; }\n",
+          "widgets/helper.js": "export const x = 1;\n",
         });
-        yield* fs.writeFileString(pathService.join(notes, "registry.json"), "{}");
-        yield* fs.writeFileString(
-          pathService.join(notes, "defaults.css"),
-          ".note { color: teal; }\n",
-        );
-        yield* fs.writeFileString(
-          pathService.join(notes, "widgets", "helper.js"),
-          "export const x = 1;\n",
-        );
+        const claims = yield* Claims;
+        const hookEnv = (sid: string) => ({
+          XDG_STATE_HOME: `${temp}/state`,
+          CLAUDE_CODE_SESSION_ID: sid,
+          CLAUDE_PID: String(process.pid),
+          LEAF_DELIVERS: String(process.pid),
+          LEAF_SESSION_ID: undefined,
+          CODEX_THREAD_ID: undefined,
+          PI_SESSION_ID: undefined,
+          ANTIGRAVITY_CONVERSATION_ID: undefined,
+        });
+        const claimFor = (dir: string, sid: string) =>
+          Effect.gen(function* () {
+            const canon = yield* canonicalPath(dir);
+            yield* claims.publish(
+              canon,
+              yield* claims.prepare(
+                { name: "claude-code", session: sid, agent: "Claude" },
+                canon,
+                temp,
+              ),
+            );
+            return canon;
+          });
 
         for (const testCase of [
           {
@@ -960,48 +961,86 @@ describe("server/pages/hosting", () => {
             file: "defaults.css",
             contents: ".note { color: red } }\n",
             named: "defaults.css syntax error",
+            readable: true,
           },
           {
             id: "registry",
             file: "registry.json",
             contents: '{".note": {"description": "A note."}}\n',
             named: "names no widget",
+            readable: true,
+          },
+          {
+            id: "awaits",
+            file: "registry.json",
+            contents: JSON.stringify({
+              "lf-bad": {
+                description: "Broken awaits.",
+                attributes: { properties: {} },
+                content: "empty",
+                awaits: { value: "missing" },
+              },
+            }),
+            named: "must name a user-written verb",
+            readable: false,
           },
         ] as const) {
+          const sid = `vocab-${testCase.id}`;
           const p = pathService.join(temp, `broken-${testCase.id}`);
           yield* cmdInit(p, { selected: [rel(notes)] });
-          yield* fs.writeFileString(pathService.join(p, "index.html"), BASIC_HTML);
+          yield* fs.writeFileString(
+            pathService.join(p, "index.html"),
+            testCase.id === "awaits"
+              ? BASIC_HTML.replace("</main>", '<lf-bad id="b1"></lf-bad></main>')
+              : BASIC_HTML,
+          );
           yield* activateSource(p);
+          const canonP = yield* claimFor(p, sid);
+
+          // Healthy sibling page claimed by the same session with a pending comment.
+          const healthy = pathService.join(temp, `healthy-${testCase.id}`);
+          yield* cmdInit(healthy);
+          yield* fs.writeFileString(
+            pathService.join(healthy, "index.html"),
+            BASIC_HTML,
+          );
+          yield* activateSource(healthy);
+          const canonHealthy = yield* claimFor(healthy, sid);
+          yield* withPageTransaction(canonHealthy, {}, (txn) =>
+            txn.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: `Healthy note for ${testCase.id}`,
+            }),
+          );
+
           yield* fs.writeFileString(
             pathService.join(p, PACKAGES_DIR, "notes", testCase.file),
             testCase.contents,
           );
 
-          // Hooks + `page state` still succeed on the already-activated page.
-          if (testCase.id === "sheet") {
-            const claims = yield* Claims;
-            const canonP = yield* canonicalPath(p);
-            yield* claims.publish(
-              canonP,
-              yield* claims.prepare(
-                { name: "claude-code", session: "vocab-s1", agent: "Claude" },
-                canonP,
-                temp,
-              ),
-            );
-            const hooks = yield* Hooks;
-            yield* hooks.dispatchHook("claude-code", {
+          // Real prompt hook exits 0 and delivers the healthy sibling's comment in all cases.
+          const prompted = yield* runMainCliWithStdin(
+            ["hook", "--harness", "claude-code"],
+            JSON.stringify({
               hook_event_name: "UserPromptSubmit",
-              session_id: "vocab-s1",
+              session_id: sid,
               prompt: "go",
-            });
-            yield* hooks.dispatchHook("claude-code", {
-              hook_event_name: "Stop",
-              session_id: "vocab-s1",
-            });
+            }),
+            { env: hookEnv(sid) },
+          );
+          expect(prompted.exitCode, `${testCase.id}: ${prompted.stderr}`).toBe(0);
+          const ctx = String(
+            JSON.parse(prompted.stdout).hookSpecificOutput?.additionalContext ?? "",
+          );
+          expect(ctx).toContain(`Healthy note for ${testCase.id}`);
+          if (testCase.readable) {
+            const state = yield* cmdPageState(p);
+            expect("active" in state && state.active?.revision).toBe(1);
+          } else {
+            expect(ctx).toContain(`${canonP}: Leaf can't read the page`);
           }
-          const state = yield* cmdPageState(p);
-          expect("active" in state && state.active?.revision).toBe(1);
 
           // `page check` refuses with `layer-unavailable` naming the error and repair command.
           const checked = yield* cmdPageCheck(p);
@@ -1543,21 +1582,18 @@ describe("server/pages/hosting", () => {
         const dropPage = pathService.join(temp, "drop-page");
         const initWithNotes = (selected: ReadonlyArray<string>) =>
           collectNotes(cmdInit(dropPage, { selected }));
+        const dropped = (notes: ReadonlyArray<StructuredFinding>) =>
+          notes
+            .filter((n) => n.code === "dropped-packages")
+            .map((n) => n.values["packages"]);
 
-        expect(
-          (yield* initWithNotes(["reading", "diagram"])).notes.filter(
-            (n) => n.code === "dropped-packages",
-          ),
-        ).toEqual([]);
-        const drop1 = (yield* initWithNotes(["diagram"])).notes.filter(
-          (n) => n.code === "dropped-packages",
+        expect(dropped((yield* initWithNotes(["reading", "diagram"])).notes)).toEqual(
+          [],
         );
-        expect(drop1.map((n) => n.values["packages"])).toEqual([["reading"]]);
-        expect(
-          (yield* initWithNotes(["diagram"])).notes.filter(
-            (n) => n.code === "dropped-packages",
-          ),
-        ).toEqual([]);
+        expect(dropped((yield* initWithNotes(["diagram"])).notes)).toEqual([
+          ["reading"],
+        ]);
+        expect(dropped((yield* initWithNotes(["diagram"])).notes)).toEqual([]);
 
         // While re-init waits on the page lock, another writer replaces `layer.json` with `["diagram", "diff"]`.
         yield* cmdInit(dropPage, { selected: ["reading", "diagram"] });
@@ -1586,11 +1622,7 @@ describe("server/pages/hosting", () => {
         yield* Scope.close(holdScope, Exit.void);
         const raced = yield* Fiber.join(racing);
         expect(raced.value.packages).toEqual(["diagram"]);
-        expect(
-          raced.notes
-            .filter((n) => n.code === "dropped-packages")
-            .map((n) => n.values["packages"]),
-        ).toEqual([["diff"]]);
+        expect(dropped(raced.notes)).toEqual([["diff"]]);
 
         // Re-init whose server fails to restart still names what its written selection dropped.
         const restartPage = pathService.join(temp, "restart-drop");
@@ -1633,11 +1665,7 @@ describe("server/pages/hosting", () => {
         );
         expect(reviveNotes).toHaveLength(1);
         expect(String(reviveNotes[0]!.values["error"])).toContain("bind failed");
-        expect(
-          restartResult.notes
-            .filter((n) => n.code === "dropped-packages")
-            .map((n) => n.values["packages"]),
-        ).toEqual([["reading"]]);
+        expect(dropped(restartResult.notes)).toEqual([["reading"]]);
       }),
     ));
 

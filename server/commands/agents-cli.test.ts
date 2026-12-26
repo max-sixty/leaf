@@ -2444,6 +2444,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           "Follow-up",
           "--done",
         );
+        assert.deepStrictEqual(yield* nextHookNotes(), []);
         yield* leafJson(
           env,
           "thread",
@@ -2454,6 +2455,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           "Follow-up",
           "--question",
         );
+        assert.deepStrictEqual(yield* nextHookNotes(), []);
         const lastEv = (yield* readEvents(page)).at(-1)!;
         assert.strictEqual(lastEv.parent, u1.id);
         assert.strictEqual(lastEv.question, true);
@@ -2480,6 +2482,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const resolved = yield* leafJson(env, "thread", "resolve", page, reaction.id);
         assert.strictEqual(resolved.kind, "resolve");
         assert.strictEqual(resolved.thread, reaction.id);
+        assert.deepStrictEqual(yield* nextHookNotes(), []);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

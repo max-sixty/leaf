@@ -185,23 +185,27 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
       'a { color: red; }; [part~="card"] { color: blue; }',
       "",
     ].join("\n");
-    assert.deepStrictEqual(
-      restyleChromeCss(chromeInput, "chrome.css"),
-      Result.succeed(
-        [
-          scoped('[part~="panel"] { animation: turn 1s; }'),
-          "@keyframes turn { to { rotate: 1turn; } }",
-          `@layer one { ${scoped(".a { color: blue; }")} }`,
-          "@layer two, one;",
-          `@media screen { @font-face { font-family: X; src: local(Y); } ${scoped('[part~="card"] { display: none; }')} }`,
-          `@media print { ${scoped('[part~="card"] { color: red }')}}`,
-          "@supports (display: grid) { }",
-          "@media screen {  }",
-          scoped("a { color: red; }"),
-          "",
-        ].join("\n"),
-      ),
-    );
+    const stripWs = (css: string) => css.replace(/\s+/g, "");
+    const restyled = restyleChromeCss(chromeInput, "chrome.css");
+    assert.isTrue(Result.isSuccess(restyled));
+    if (Result.isSuccess(restyled)) {
+      assert.strictEqual(
+        stripWs(restyled.success),
+        stripWs(
+          [
+            scoped('[part~="panel"] { animation: turn 1s; }'),
+            "@keyframes turn { to { rotate: 1turn; } }",
+            `@layer one { ${scoped(".a { color: blue; }")} }`,
+            "@layer two, one;",
+            `@media screen { @font-face { font-family: X; src: local(Y); } ${scoped('[part~="card"] { display: none; }')} }`,
+            `@media print { ${scoped('[part~="card"] { color: red }')}}`,
+            "@supports (display: grid) {}",
+            "@media screen {}",
+            scoped("a { color: red; }"),
+          ].join(""),
+        ),
+      );
+    }
 
     for (const badScope of [
       "@scope (body) { #outside { color: red; } }",

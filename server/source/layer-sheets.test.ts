@@ -6,6 +6,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import { relPkg, writeFiles } from "../commands/cli-test-helpers";
 import { cmdPackageInstall } from "../pages/packages";
 import { FileLock } from "../platform/file-lock";
 import { pluginRoot } from "../storage/files";
@@ -28,14 +29,10 @@ import { decodeUtf8Strict, dependencyReference } from "./urls";
 
 const utf8 = new TextDecoder();
 
-const composeFromRoots = Effect.fnUntraced(function* (
-  ...roots: ReadonlyArray<string>
-) {
+const composeFromRoots = Effect.fnUntraced(function* (...roots: ReadonlyArray<string>) {
   const snapshots = yield* Effect.forEach(roots, readPackage);
   const files = yield* composeLayerFiles(snapshots);
-  return new Map(
-    [...files.entries()].map(([logical, { data }]) => [logical, data]),
-  );
+  return new Map([...files.entries()].map(([logical, { data }]) => [logical, data]));
 });
 
 const cssShape = (rule: CssBlockItem): unknown => {
@@ -69,11 +66,10 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
           "packages",
           "work",
         );
-        const relHub = pathService.relative(tmp, commandHub);
         const pkgs = yield* readLayerPackages(
           {
             packages: [
-              relHub.startsWith(".") ? relHub : `./${relHub}`,
+              relPkg(pathService, commandHub, tmp),
               "diagram",
               "diff",
               "playground",
@@ -105,21 +101,9 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
         assert.isFalse([...files.keys()].some((p) => p.startsWith("/runtime/")));
 
         // 2. Nested widget modules compose verbatim while path-traversal references are refused.
-        const nestedPkg = pathService.join(tmp, "nested");
-        yield* fs.makeDirectory(
-          pathService.join(nestedPkg, "widgets", "nested-package", "fold"),
-          { recursive: true },
-        );
-        yield* fs.writeFileString(
-          pathService.join(
-            nestedPkg,
-            "widgets",
-            "nested-package",
-            "fold",
-            "model.js",
-          ),
-          "export const model = 'package';\n",
-        );
+        yield* writeFiles(pathService.join(tmp, "nested"), {
+          "widgets/nested-package/fold/model.js": "export const model = 'package';\n",
+        });
         const nestedFiles = yield* composeLayerFiles(
           yield* readLayerPackages({ packages: ["./nested"] }, tmp),
         );
@@ -137,10 +121,9 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
         );
 
         // 3. Layer composer is the complete browser module population including helper modules.
-        const diagramSnap = yield* readPackageBytes(
-          pathService.join(root, "packages", "diagram"),
+        const diagramComp = yield* checkPackageLayer(
+          yield* readPackageBytes(pathService.join(root, "packages", "diagram")),
         );
-        const diagramComp = yield* checkPackageLayer(diagramSnap);
         const upgraded = new Set(
           Object.keys(diagramComp.registry[MODULES] as Record<string, string>).map(
             (tag) => `/widgets/${tag}.js`,
@@ -153,9 +136,7 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
         ]) {
           assert.isTrue(upgraded.has(tag), tag);
         }
-        for (const mod of upgraded) {
-          assert.isTrue(diagramComp.files.has(mod), mod);
-        }
+        for (const mod of upgraded) assert.isTrue(diagramComp.files.has(mod), mod);
         for (const helper of [
           "/widgets/option-face.js",
           "/widgets/lf-options-settled.js",
@@ -168,38 +149,32 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
         const bundledHelper = yield* fs.readFileString(
           pathService.join(root, "packages", "default", helperRel),
         );
-        const makeHelperPkg = Effect.fnUntraced(function* (
-          name: string,
-          modules: ReadonlyArray<string>,
-        ) {
+        const makeHelperPkg = (name: string, modules: ReadonlyArray<string>) => {
           const pkg = pathService.join(tmp, name);
-          yield* fs.makeDirectory(pathService.join(pkg, "widgets"), {
-            recursive: true,
-          });
-          yield* fs.writeFileString(pathService.join(pkg, "registry.json"), "{}");
-          for (const mod of modules) {
-            yield* fs.writeFileString(
-              pathService.join(pkg, mod),
-              `${bundledHelper}// The package's own.\n`,
-            );
-          }
-          return pkg;
-        });
+          return writeFiles(pkg, {
+            "registry.json": "{}",
+            ...Object.fromEntries(
+              modules.map((m) => [m, `${bundledHelper}// The package's own.\n`]),
+            ),
+          }).pipe(Effect.as(pkg));
+        };
 
-        const ownPkg = yield* makeHelperPkg("own", [helperRel]);
-        const ownComp = yield* checkPackageLayer(yield* readPackageBytes(ownPkg));
+        const ownComp = yield* checkPackageLayer(
+          yield* readPackageBytes(yield* makeHelperPkg("own", [helperRel])),
+        );
         assert.isTrue(
           utf8
             .decode(ownComp.files.get(`/${helperRel}`)!.data)
             .endsWith("// The package's own.\n"),
         );
 
-        const misnamedPkg = yield* makeHelperPkg("misnamed", [
-          helperRel,
-          "widgets/lf-options-setled.js",
-        ]);
         const refused = yield* checkPackageLayer(
-          yield* readPackageBytes(misnamedPkg),
+          yield* readPackageBytes(
+            yield* makeHelperPkg("misnamed", [
+              helperRel,
+              "widgets/lf-options-setled.js",
+            ]),
+          ),
         ).pipe(Effect.flip);
         assert.strictEqual(refused._tag, "RefusedError");
         if (refused._tag === "RefusedError") {
@@ -227,17 +202,11 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
         ].entries()) {
           const first = pathService.join(tmp, `eof-${idx}-a`);
           const second = pathService.join(tmp, `eof-${idx}-b`);
-          yield* fs.makeDirectory(first);
-          yield* fs.makeDirectory(second);
-          yield* fs.writeFileString(pathService.join(first, "base.css"), firstCss);
-          yield* fs.writeFileString(
-            pathService.join(second, "theme.css"),
-            ".y { color: red; }",
+          yield* writeFiles(first, { "base.css": firstCss });
+          yield* writeFiles(second, { "theme.css": ".y { color: red; }" });
+          const rules = parseStylesheet(
+            utf8.decode((yield* composeFromRoots(first, second)).get("/theme.css")!),
           );
-          const composed = utf8.decode(
-            (yield* composeFromRoots(first, second)).get("/theme.css")!,
-          );
-          const rules = parseStylesheet(composed);
           assert.deepStrictEqual(
             rules.map((r) => (r.type === "at-rule" ? r.lowerName : r.type)),
             ["layer", "layer", "layer"],
@@ -258,24 +227,14 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
 
         // 2. @import expands in place with optional layer() and preserves EOF recovery.
         const kernel = pathService.join(tmp, "kernel");
-        yield* fs.makeDirectory(kernel);
-        yield* fs.writeFileString(pathService.join(kernel, "base.css"), "");
         const impPkg = pathService.join(tmp, "imp-pkg");
-        yield* fs.makeDirectory(pathService.join(impPkg, "parts"), {
-          recursive: true,
+        yield* writeFiles(kernel, { "base.css": "" });
+        yield* writeFiles(impPkg, {
+          "defaults.css":
+            '@import "./parts/open.css";\n@import url(parts/layered.css) layer(extra);\n.after { color: blue; }\n',
+          "parts/open.css": ".open { color: red;",
+          "parts/layered.css": ".layered { color: green; }",
         });
-        yield* fs.writeFileString(
-          pathService.join(impPkg, "defaults.css"),
-          '@import "./parts/open.css";\n@import url(parts/layered.css) layer(extra);\n.after { color: blue; }\n',
-        );
-        yield* fs.writeFileString(
-          pathService.join(impPkg, "parts", "open.css"),
-          ".open { color: red;",
-        );
-        yield* fs.writeFileString(
-          pathService.join(impPkg, "parts", "layered.css"),
-          ".layered { color: green; }",
-        );
         const impComposed = utf8.decode(
           (yield* composeFromRoots(kernel, impPkg)).get("/theme.css")!,
         );
@@ -291,49 +250,35 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
 
         // 3. Invalid @import targets (outside, rooted, remote, media condition) are refused.
         const badImpDir = pathService.join(tmp, "bad-imp");
-        yield* fs.makeDirectory(badImpDir);
-        yield* fs.writeFileString(pathService.join(tmp, "outside.css"), ".outside {}");
-        yield* fs.writeFileString(pathService.join(badImpDir, "a.css"), ".a {}");
+        yield* writeFiles(tmp, { "outside.css": ".outside {}" });
+        yield* writeFiles(badImpDir, { "a.css": ".a {}" });
         for (const imported of [
           '"../outside.css"',
           '"/theme.css"',
           '"https://example.com/a.css"',
           '"a.css" print',
         ]) {
-          yield* fs.writeFileString(
-            pathService.join(badImpDir, "base.css"),
-            `@import ${imported};\n`,
-          );
+          yield* writeFiles(badImpDir, { "base.css": `@import ${imported};\n` });
           const err = yield* composeFromRoots(badImpDir).pipe(Effect.flip);
           assert.strictEqual(err._tag, "RefusedError", imported);
-          if (err._tag === "RefusedError") {
+          if (err._tag === "RefusedError")
             assert.match(err.reason, /import/i, imported);
-          }
         }
 
         // 4. Cyclic @import is refused naming the cycle while readPackageBytes still terminates.
         const cyclePkg = pathService.join(tmp, "cycle");
-        yield* fs.makeDirectory(cyclePkg);
-        yield* fs.writeFileString(
-          pathService.join(cyclePkg, "defaults.css"),
-          '@import "a.css";\n',
-        );
-        yield* fs.writeFileString(
-          pathService.join(cyclePkg, "a.css"),
-          '@import "b.css";\n.a {}\n',
-        );
-        yield* fs.writeFileString(
-          pathService.join(cyclePkg, "b.css"),
-          '@import "a.css";\n.b {}\n',
-        );
+        yield* writeFiles(cyclePkg, {
+          "defaults.css": '@import "a.css";\n',
+          "a.css": '@import "b.css";\n.a {}\n',
+          "b.css": '@import "a.css";\n.b {}\n',
+        });
         const cycleErr = yield* composeFromRoots(kernel, cyclePkg).pipe(Effect.flip);
         assert.strictEqual(cycleErr._tag, "RefusedError");
         if (cycleErr._tag === "RefusedError") {
           assert.match(cycleErr.reason, /a\.css -> .*b\.css -> .*a\.css/);
         }
         const cycleBytes = yield* readPackageBytes(cyclePkg);
-        assert.isTrue(cycleBytes.bytes.has("a.css"));
-        assert.isTrue(cycleBytes.bytes.has("b.css"));
+        assert.isTrue(cycleBytes.bytes.has("a.css") && cycleBytes.bytes.has("b.css"));
 
         // 5. Surrogate escapes compose as valid UTF-8 without losing surrounding non-ASCII text.
         for (const [idx, css] of [
@@ -342,13 +287,10 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
           String.raw`.x { background: url(\d800.svg); }`,
         ].entries()) {
           const surr = pathService.join(tmp, `surr-${idx}`);
-          yield* fs.makeDirectory(surr);
-          yield* fs.writeFileString(
-            pathService.join(surr, "base.css"),
-            `:root { --kept: "é🍂"; }\n${css}`,
+          yield* writeFiles(surr, { "base.css": `:root { --kept: "é🍂"; }\n${css}` });
+          const decoded = decodeUtf8Strict(
+            (yield* composeFromRoots(surr)).get("/theme.css")!,
           );
-          const raw = (yield* composeFromRoots(surr)).get("/theme.css")!;
-          const decoded = decodeUtf8Strict(raw);
           assert.strictEqual(decoded._tag, "Success", css);
           if (decoded._tag === "Success") {
             assert.include(decoded.success, "é🍂");
@@ -364,26 +306,17 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const root = yield* pluginRoot();
-        const browserDir = pathService.join(root, "browser");
+        const browserDir = pathService.join(yield* pluginRoot(), "browser");
         const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-sheets-" });
 
         // 1. readPackageBytes follows @import through comments, /**/, uppercase, escapes, and broken CSS.
         const split = pathService.join(tmp, "split");
-        yield* fs.makeDirectory(pathService.join(split, "styles"), {
-          recursive: true,
+        yield* writeFiles(split, {
+          "defaults.css": '@import "./styles/part.css";\n',
+          "styles/old.css": ".split-part { color: green; }\n",
+          "styles/new.css": ".split-part { color: green; }\n",
         });
-        yield* fs.writeFileString(
-          pathService.join(split, "defaults.css"),
-          '@import "./styles/part.css";\n',
-        );
         const part = pathService.join(split, "styles", "part.css");
-        for (const name of ["old", "new"]) {
-          yield* fs.writeFileString(
-            pathService.join(split, "styles", `${name}.css`),
-            ".split-part { color: green; }\n",
-          );
-        }
         const held = () =>
           readPackageBytes(split).pipe(
             Effect.map((pkg) =>
@@ -406,10 +339,9 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
           yield* fs.writeFileString(part, content);
           assert.deepStrictEqual(yield* held(), [...expected], content);
         }
-        const canonicalSplit = yield* fs.realPath(split);
         const brokenSheetErr = yield* expandCssSheet(
           split,
-          canonicalSplit,
+          yield* fs.realPath(split),
           "defaults.css",
         ).pipe(Effect.flip);
         assert.strictEqual(brokenSheetErr._tag, "RefusedError");
@@ -419,42 +351,34 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
 
         // 2. Adding a widget declaration leaves composed sheets unchanged, and installing preserves every sheet identically.
         const contrib = pathService.join(tmp, "contributions");
-        yield* fs.makeDirectory(contrib);
-        yield* fs.writeFileString(pathService.join(contrib, "registry.json"), "{}");
-        yield* fs.writeFileString(
-          pathService.join(contrib, "overrides.css"),
-          "/* overrides.css */ p { color: purple; }",
-        );
+        yield* writeFiles(contrib, {
+          "registry.json": "{}",
+          "overrides.css": "/* overrides.css */ p { color: purple; }",
+        });
         const before = yield* composeFromRoots(browserDir, contrib);
-        yield* fs.writeFileString(
-          pathService.join(contrib, "registry.json"),
-          JSON.stringify({
+        yield* writeFiles(contrib, {
+          "registry.json": JSON.stringify({
             "lf-contribution": {
               description: "Contribution.",
               attributes: { properties: {} },
               content: "empty",
             },
           }),
-        );
-        const afterWidget = yield* composeFromRoots(browserDir, contrib);
-        assert.deepStrictEqual(afterWidget, before);
+        });
+        assert.deepStrictEqual(yield* composeFromRoots(browserDir, contrib), before);
 
-        for (const name of [
-          "theme.css",
-          "defaults.css",
-          "widget-shadow.css",
-          "chrome.css",
-        ]) {
-          yield* fs.writeFileString(
-            pathService.join(contrib, name),
-            "lf-contribution { color: green; }",
-          );
-        }
-        const stateHome = pathService.join(tmp, "state");
+        yield* writeFiles(contrib, {
+          "theme.css": "lf-contribution { color: green; }",
+          "defaults.css": "lf-contribution { color: green; }",
+          "widget-shadow.css": "lf-contribution { color: green; }",
+          "chrome.css": "lf-contribution { color: green; }",
+        });
         const installLayer = Layer.mergeAll(FileLock.layer, StateHome.layer).pipe(
           Layer.provideMerge(
             ConfigProvider.layer(
-              ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome }),
+              ConfigProvider.fromEnvRecord({
+                XDG_STATE_HOME: pathService.join(tmp, "state"),
+              }),
             ),
           ),
         );

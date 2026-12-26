@@ -177,6 +177,7 @@ function createDelivery({
     retrying                                           ,
   )                                =>
     attemptOnce(entry, retrying).pipe(
+      Effect.tapError(() => Effect.sync(() => ledger.miss())),
       Effect.retry(Schedule.spaced(RETRY_MS)),
       Effect.orDie,
     );

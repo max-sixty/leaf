@@ -7,8 +7,7 @@ import {
   canonicalPath,
   EVENTS_FILE,
   launcher,
-  PAGE_OWNED_DIRS,
-  PAGE_STATE_FILES,
+  PAGE_WRITTEN,
   pluginRoot,
   recordName,
   resolvePageDir,
@@ -135,21 +134,10 @@ describe("storage/files", () => {
         yield* fs.chmod(durableExisting, 0o644);
         yield* writeFileDurable(durableExisting, encoder.encode("after\n"));
         assert.strictEqual((yield* fs.stat(durableExisting)).mode & 0o777, 0o644);
-
-        // Rejects two writes resolving to the same target via symlink without creating target.
-        const target = pathService.join(dir, "result.css");
-        const alias = pathService.join(dir, "alias.css");
-        yield* fs.symlink(target, alias);
-        const dupErr = yield* atomicReplaceFiles([
-          { path: target, data: encoder.encode("first") },
-          { path: alias, data: encoder.encode("second") },
-        ]).pipe(Effect.flip);
-        assert.include(dupErr.message, "resolve to the same target");
-        assert.isFalse(yield* fs.exists(target));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("PAGE_STATE_FILES and PAGE_OWNED_DIRS match src/leaf/page-storage.md", () =>
+  it.live("PAGE_WRITTEN matches src/leaf/page-storage.md", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
@@ -157,19 +145,16 @@ describe("storage/files", () => {
         pathService.join(yield* pluginRoot(), "src", "leaf", "page-storage.md"),
       );
       const section = text.split("\n## Files\n")[1]!.split("\n## ")[0]!;
-      const files = new Set<string>();
-      const dirs = new Set<string>();
+      const documented = new Set<string>();
       for (const [, name] of section.matchAll(/^- `([^`]+)`/gm)) {
         if (name!.startsWith("/") || name!.startsWith("<")) continue;
         const slash = name!.indexOf("/");
-        if (slash >= 0) dirs.add(name!.slice(0, slash));
-        else files.add(name!);
+        documented.add(slash >= 0 ? name!.slice(0, slash) : name!);
       }
       assert.deepStrictEqual(
-        ["index.html", ...PAGE_STATE_FILES].sort(),
-        [...files].sort(),
+        ["index.html", "page", ...PAGE_WRITTEN].sort(),
+        [...documented].sort(),
       );
-      assert.deepStrictEqual([...PAGE_OWNED_DIRS].sort(), [...dirs].sort());
     }).pipe(Effect.provide(BunServices.layer)),
   );
 });

@@ -2004,11 +2004,22 @@ export const composeRegistry = (options: {
       ? merged["$tones"]["names"]
       : undefined;
     const tones = Array.isArray(rawTones) ? rawTones.filter(Predicate.isString) : [];
-    const { declarations } = decodeWidgetSchemas(
+    const { declarations, findings: schemaFindings } = decodeWidgetSchemas(
       elementDeclarations(merged),
       options.source,
     );
+    if (schemaFindings.length > 0) return Result.fail(schemaFindings);
     const stamped = stampAttributeConstraints(merged, declarations, tones);
+    for (const [tag, decl] of Object.entries(stamped)) {
+      const problem = validateWidgetRelationsEntry(
+        tag,
+        decl,
+        merged,
+        stamped,
+        options.source,
+      );
+      if (problem !== null) return Result.fail([problem]);
+    }
     stampDerivedStates(merged, stamped);
   } else {
     const validated = validateRegistry(merged, options.source);

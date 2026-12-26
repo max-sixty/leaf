@@ -1,4 +1,4 @@
-import { Effect, Path, Stream } from "effect";
+import { Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { STDIN_PIPED_ENV } from "../platform/util";
 
@@ -11,22 +11,54 @@ export const getMainTs = Path.Path.useSync((pathService) =>
 export const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
   stream.pipe(Stream.decodeText(), Stream.mkString);
 
-const spawnMainCli = (
+/** Write a map of relative paths under `root`, creating parent directories as needed. */
+export const writeFiles = Effect.fnUntraced(function* (
+  root: string,
+  files: Readonly<Record<string, string | Uint8Array>>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  for (const [rel, body] of Object.entries(files)) {
+    const dest = pathService.join(root, rel);
+    yield* fs.makeDirectory(pathService.dirname(dest), { recursive: true });
+    if (typeof body === "string") yield* fs.writeFileString(dest, body);
+    else yield* fs.writeFile(dest, body);
+  }
+});
+
+/** Format `dir` as an explicit relative package path from `base` (default `process.cwd()`). */
+export const relPkg = (
+  pathService: Path.Path,
+  dir: string,
+  base: string = process.cwd(),
+): string => {
+  const r = pathService.relative(base, dir);
+  return r.startsWith(".") ? r : `./${r}`;
+};
+
+/** Run a program to its end; given `env`, over this process's own environment. */
+export const runProcess = (
+  command: string,
   args: ReadonlyArray<string>,
-  options: {
+  options?: {
     readonly cwd?: string | undefined;
-    readonly env?: Record<string, string | undefined> | undefined;
-    readonly stdin: "ignore" | { readonly stream: Stream.Stream<Uint8Array, never> };
+    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+    readonly stdin?: string | Uint8Array | undefined;
   },
 ) =>
   Effect.gen(function* () {
-    const mainTs = yield* getMainTs;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const stdin = options?.stdin;
     const handle = yield* spawner.spawn(
-      ChildProcess.make(process.execPath, ["--no-install", mainTs, ...args], {
-        ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
-        ...(options.env !== undefined ? { env: options.env, extendEnv: true } : {}),
-        stdin: options.stdin,
+      ChildProcess.make(command, args, {
+        ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
+        ...(options?.env !== undefined ? { env: options.env, extendEnv: true } : {}),
+        stdin:
+          stdin === undefined
+            ? "ignore"
+            : Stream.make(
+                typeof stdin === "string" ? utf8Encoder.encode(stdin) : stdin,
+              ),
         stdout: "pipe",
         stderr: "pipe",
       }),
@@ -43,13 +75,23 @@ const spawnMainCli = (
     return { exitCode, stdout, stderr };
   });
 
+const runMain = (
+  args: ReadonlyArray<string>,
+  options?: Parameters<typeof runProcess>[2],
+) =>
+  getMainTs.pipe(
+    Effect.flatMap((mainTs) =>
+      runProcess(process.execPath, ["--no-install", mainTs, ...args], options),
+    ),
+  );
+
 export const runMainCli = (
   args: ReadonlyArray<string>,
   options?: {
     readonly cwd?: string | undefined;
     readonly env?: Record<string, string | undefined>;
   },
-) => spawnMainCli(args, { cwd: options?.cwd, env: options?.env, stdin: "ignore" });
+) => runMain(args, { cwd: options?.cwd, env: options?.env });
 
 export const runMainCliWithStdin = (
   args: ReadonlyArray<string>,
@@ -59,12 +101,8 @@ export const runMainCliWithStdin = (
     readonly env?: Record<string, string | undefined>;
   },
 ) =>
-  spawnMainCli(args, {
+  runMain(args, {
     cwd: options?.cwd,
     env: { [STDIN_PIPED_ENV]: "1", ...options?.env },
-    stdin: {
-      stream: Stream.make(
-        typeof stdin === "string" ? utf8Encoder.encode(stdin) : stdin,
-      ),
-    },
+    stdin,
   });

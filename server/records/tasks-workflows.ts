@@ -1281,7 +1281,7 @@ export class WorkReading {
 interface KeptWork {
   readonly revision: number;
   readonly length: number;
-  readonly last: string | undefined;
+  readonly last: EventRecord | undefined;
   readonly reading: WorkReading;
 }
 const keptWork = new WeakMap<SourceReading, KeptWork>();
@@ -1298,7 +1298,7 @@ export const pageWork = (
   revision: number,
 ): WorkReading => {
   const { length } = events;
-  const last = events[length - 1]?.id;
+  const last = events[length - 1];
   const kept = keptWork.get(source);
   if (kept?.revision === revision && kept.length === length && kept.last === last) {
     return kept.reading;

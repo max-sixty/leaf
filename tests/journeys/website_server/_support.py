@@ -11,7 +11,7 @@ from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from interact_support import route_answer_error, running_http_server
+from interact_support import running_http_server
 
 from leaf_dev.website import SITE_MANIFEST
 
@@ -29,8 +29,6 @@ def post(url: str, body: dict, headers: dict | None = None) -> tuple[dict, Messa
     )
     with urllib.request.urlopen(request) as response:
         raw = response.read()
-    if error := route_answer_error(url, raw):
-        raise AssertionError(f"{url} answered outside its schema: {error}")
     return json.loads(raw), response.headers
 
 

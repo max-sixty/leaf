@@ -2,7 +2,6 @@
 
 import pytest
 from in_page import focus
-from interact_support import append_command
 from playwright.sync_api import expect
 from render_harness import (
     clocked,
@@ -147,8 +146,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_questions_and_chang
     dwelt(page)
     expect(page.locator(".lf-preview")).to_have_count(0)
 
-    append_command(
-        serve.page_dir,
+    serve.post_event(
         {
             "kind": "comment",
             "author": "user",

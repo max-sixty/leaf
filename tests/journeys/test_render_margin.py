@@ -16,10 +16,8 @@ from browser.margin import (
 )
 from interact_support import (
     append_carried_log_record,
-    record_claim,
-    write_handover,
 )
-from leaf_support import read_events, run_leaf
+from leaf_support import claim_page, read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import (
     QUESTION_PAGE,
@@ -105,7 +103,7 @@ def test_agent_status_leaves_the_margin_transcript_where_the_user_scrolled_it(
     what the placement itself did.
     """
     page, preview, transcript = open_long_thread(browser, serve)
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     transcript.evaluate("list => list.style.overflowAnchor = 'none'")
     text_field(preview, name="Reply", exact=True).click()
     expect(preview.locator("leaf-text")).to_be_focused()
@@ -129,7 +127,14 @@ def test_agent_status_leaves_the_margin_transcript_where_the_user_scrolled_it(
 
     def statuses():
         yield "working", measure(start_reading)
-        yield "waiting", measure(lambda: write_handover(serve.page_dir))
+        yield (
+            "waiting",
+            measure(
+                lambda: append_carried_log_record(
+                    serve.page_dir, {"kind": "handover", "author": "agent"}
+                )
+            ),
+        )
 
     partway = transcript.evaluate(place)
     assert 0 < partway[0] < partway[1] - 20, partway

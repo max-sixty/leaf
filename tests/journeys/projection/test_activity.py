@@ -1,7 +1,7 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from interact_support import append_command
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -32,8 +32,7 @@ def test_activity_holds_arrivals_until_the_reader_reveals_them(browser, serve):
     line = page.locator("#reading")
     expect(control).to_have_text("Show activity")
     before = line.bounding_box()
-    first = append_command(
-        serve.page_dir,
+    first = serve.post_event(
         {
             "revision": 1,
             "kind": "comment",
@@ -60,7 +59,7 @@ def test_activity_holds_arrivals_until_the_reader_reveals_them(browser, serve):
     expect(focused_row).to_be_focused()
     before = line.bounding_box()
     trigger = control.bounding_box()
-    append_command(
+    append_carried_log_record(
         serve.page_dir,
         {
             "revision": 1,
@@ -88,15 +87,13 @@ def test_activity_holds_arrivals_until_the_reader_reveals_them(browser, serve):
 
     # An existing row changing shape is news too, even with no newly added row.
     before = line.bounding_box()
-    resolution = append_command(
-        serve.page_dir, {"kind": "resolve", "author": "user", "thread": first["id"]}
+    resolution = serve.post_event(
+        {"kind": "resolve", "author": "user", "thread": first["id"]}
     )
     told(page)
     control.click()
     before = line.bounding_box()
-    append_command(
-        serve.page_dir, {"kind": "undo", "author": "user", "undoes": resolution["id"]}
-    )
+    serve.post_event({"kind": "undo", "author": "user", "undoes": resolution["id"]})
     told(page)
     expect(control).to_have_text("Refresh activity")
     assert line.bounding_box()["y"] == pytest.approx(before["y"], abs=0.5)

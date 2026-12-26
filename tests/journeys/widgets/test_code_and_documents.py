@@ -7,7 +7,6 @@ from browser.threads import open_panel_thread
 from interact_support import append_carried_log_record
 from leaf_support import read_events, set_data
 from playwright.sync_api import expect
-from render_cases_navigation import source_revision
 from render_harness import (
     comment_note,
     expect_comment_notes,
@@ -97,9 +96,12 @@ def closed_documents(serve, count):
         leaf_page("Documents", f'<lf-tabs id="docs" list="side">{tabs}</lf-tabs>')
     )
     for at in range(count):
-        lines = "".join(f"line {line} of document {at}\n" for line in range(40))
-        set_data(serve.page_dir, f"text-{at}", lines)
+        set_data(serve.page_dir, f"text-{at}", document_text(at))
     return url
+
+
+def document_text(at):
+    return "".join(f"line {line} of document {at}\n" for line in range(40))
 
 
 def drawn_numbers(page, document):
@@ -286,6 +288,7 @@ def test_a_comment_on_a_closed_tab_s_document_never_reads_as_earlier_data(
     data: the comment is on the data the document will draw. Read as a revision
     mismatch, it would say "Earlier data" for the seconds before the document drew."""
     url = closed_documents(serve, 3)
+    held = set_data(serve.page_dir, "text-2", document_text(2))["revision"]
     comment = append_carried_log_record(
         serve.page_dir,
         {
@@ -298,7 +301,7 @@ def test_a_comment_on_a_closed_tab_s_document_never_reads_as_earlier_data(
                 "datum": "document",
                 "identity": "document",
                 "source": "text-2",
-                "source_revision": source_revision(serve.page_dir, "text-2"),
+                "source_revision": held,
                 "quote": "line 7 of document 2",
             },
         },

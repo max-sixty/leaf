@@ -16,9 +16,6 @@ from render_harness import (
     write,
 )
 
-from leaf.source import data as data_model
-from leaf.source.vocabulary import read_page_registry
-
 
 def call_node(label, file=None, line=None, *, status="same", children=(), kind="call"):
     """A native CallDiff node, including optional locations and ordered children."""
@@ -454,17 +451,6 @@ DATA_PROJECTION_PAGE = leaf_page(
 )
 
 DATA_PROJECTION_MODULE = (WIDGET_FIXTURES / "data-feed.js").read_text()
-
-
-def _source_reading(page_dir, source):
-    registry = read_page_registry(page_dir).registry
-    return data_model.read_data(page_dir, registry)["sources"][source]
-
-
-def source_revision(page_dir, source):
-    """The revision a reader of `source` receives now, as a comment on a datum with an
-    identity records it."""
-    return _source_reading(page_dir, source)["revision"]
 
 
 def value_digest(value):

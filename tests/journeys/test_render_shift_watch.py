@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 import pytest
 from in_page import render_shift_watch
-from interact_support import record_claim
+from leaf_support import claim_page
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE
 from render_harness import (
@@ -338,7 +338,7 @@ def test_message_age_may_shift_metadata_but_leaves_the_thread_in_place(
             }
         ],
     )
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     page = open_page(browser, url)
     resized(page, 1440, 900)
     if surface == "card":

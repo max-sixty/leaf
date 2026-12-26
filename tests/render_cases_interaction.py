@@ -7,7 +7,6 @@ from interact_support import (
     WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
-    append_command,
 )
 from model_folds import CELLS
 from playwright.sync_api import expect
@@ -489,7 +488,7 @@ HONORED_PICK = {
 def serve_questions(serve, **kwargs):
     """Serve QUESTIONS_PAGE with the user's answer to `honored-decision` in its log."""
     url = serve(QUESTIONS_PAGE, **kwargs)
-    append_command(serve.page_dir, HONORED_PICK)
+    serve.post_event(HONORED_PICK)
     return url
 
 

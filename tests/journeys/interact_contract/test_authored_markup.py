@@ -1,15 +1,22 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import json
+
 from interact_support import (
     PAGE,
     PAGE_GROUP,
     append_carried_log_record,
-    check,
-    check_findings,
-    command_findings,
     found,
-    stamped,
 )
+from leaf_support import run_leaf
+from page_probes import Finding
+
+
+def findings_of(*command) -> tuple[int, list[Finding]]:
+    """The exit status of the `leaf` command and what it found."""
+    ran = run_leaf(*command, check=False)
+    report = json.loads(ran.stdout)
+    return ran.returncode, [Finding.loads(finding) for finding in report["findings"]]
 
 
 def test_check_takes_a_stated_height_in_whole_css_pixels(page_dir):
@@ -19,12 +26,12 @@ def test_check_takes_a_stated_height_in_whole_css_pixels(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + chart.format(240))
     )
-    result = check(page_dir)
-    assert result.exit_code == 0, result.output
+    status, findings = findings_of("page", "check", page_dir)
+    assert status == 0, findings
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + chart.format("240px"))
     )
-    status, findings = check_findings(page_dir)
+    status, findings = findings_of("page", "check", page_dir)
     assert status == 1
     assert found(
         findings,
@@ -63,7 +70,7 @@ def test_check_advises_an_allocation_leaf_ignores_where_it_stands(page_dir):
             "  </lf-group>",
         )
     )
-    status, findings = check_findings(page_dir)
+    status, findings = findings_of("page", "check", page_dir)
     assert status == 0
     assert [
         (f.at, f.values["attr"], f.values["holds"], f.severity)
@@ -80,20 +87,20 @@ def test_an_id_the_log_gives_an_event_is_refused_in_a_page_and_a_message(page_di
     a hash written as a section's id, names nothing else and passes."""
     shaped = '<section id="6d1d57ac"><h2>Shaped</h2></section>'
     (page_dir / "index.html").write_text(PAGE.replace("</main>", shaped + "</main>"))
-    status, findings = check_findings(page_dir)
+    status, findings = findings_of("page", "check", page_dir)
     assert status == 0, findings
     append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "6d1d57ac", "author": "user", "text": "A question"},
     )
-    status, findings = check_findings(page_dir)
+    status, findings = findings_of("page", "check", page_dir)
     assert status == 1
     assert [(f.code, f.values) for f in findings] == [
         ("ids-taken-by-events", {"ids": ["6d1d57ac"]})
     ]
     (page_dir / "index.html").write_text(PAGE)
-    stamped(page_dir)
-    message = command_findings(
+    run_leaf("page", "stamp", page_dir, "--text", "first")
+    status, message = findings_of(
         "thread",
         "create",
         page_dir,
@@ -102,6 +109,7 @@ def test_an_id_the_log_gives_an_event_is_refused_in_a_page_and_a_message(page_di
         "--title",
         "Agent thread",
     )
+    assert status == 1
     assert [(f.code, f.values) for f in message] == [
         ("ids-taken-by-events", {"ids": ["6d1d57ac"]})
     ]
@@ -140,7 +148,7 @@ def test_package_ergonomic_attribute_schemas(tmp_path):
         'after-label="Proposed" focus="10 20 100 50"></lf-shot>'
     )
     (page / "index.html").write_text(PAGE.replace("</main>", valid + "</main>"))
-    status, findings = check_findings(page)
+    status, findings = findings_of("page", "check", page)
     assert status == 0, findings
 
     invalid = (
@@ -155,7 +163,7 @@ def test_package_ergonomic_attribute_schemas(tmp_path):
         'after="/media/0000000000000001.png" before-label="" after-label="   "></lf-shot>'
     )
     (page / "index.html").write_text(PAGE.replace("</main>", invalid + "</main>"))
-    status, findings = check_findings(page)
+    status, findings = findings_of("page", "check", page)
     assert status == 1
     assert found(findings, "attribute-schema", "<lf-trace-bookmark>")
     assert len(found(findings, "attribute-schema", "<lf-shot>")) == 4

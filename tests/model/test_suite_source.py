@@ -70,7 +70,9 @@ def test_the_resources_a_fixture_owns_are_taken_from_that_fixture(path):
     # collector that fixture reads.
     lending = {"browser", "iphone", "held_events", "one_user", "opened_tab"}
     owners = {
-        "Popen": ("spawn", {"conftest.py"}),
+        # The Bun host serves a worker's pages for the whole run, and the session
+        # fixture `_bun_leaf_host` ends it.
+        "Popen": ("spawn", {"conftest.py", "render_harness.py"}),
         "mkdtemp": ("socket_dir", {"interact_support.py"}),
         # The cached Codex schema helper in conftest.py closes its output
         # directory with a context manager before returning the schemas.

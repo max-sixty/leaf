@@ -3,7 +3,8 @@
 import re
 
 import pytest
-from interact_support import append_carried_log_record, record_claim
+from interact_support import append_carried_log_record
+from leaf_support import claim_page
 from playwright.sync_api import expect
 from render_harness import (
     LONG_PAGE,
@@ -39,7 +40,7 @@ def test_a_page_whose_read_failed_asks_again_on_its_own(browser, serve):
     spacing a failed exchange has. Without that a page would sit under
     an offline status until something else happened to it."""
     url = serve(LONG_PAGE)
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     page = open_page(browser, url, init_script=COUNT_ASKS)
     open_threads(page)
     page.route("**/api/state*", refuse)

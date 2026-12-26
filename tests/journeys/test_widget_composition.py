@@ -3,11 +3,9 @@
 from leaf_support import run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_harness import leaf_page, open_page, round_trip, sending
+from render_harness import ROOT, leaf_page, open_page, round_trip, sending
 
-from leaf.base.schema import PLUGIN_ROOT
-
-FIXTURES = PLUGIN_ROOT / "tests" / "fixtures" / "packages"
+FIXTURES = ROOT / "tests" / "fixtures" / "packages"
 SHORTLIST = FIXTURES / "shortlist"
 FINALISTS = FIXTURES / "finalists"
 ADA = ("ada", "Ada Lovelace")

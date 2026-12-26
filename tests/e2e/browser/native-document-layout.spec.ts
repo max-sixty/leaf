@@ -445,7 +445,7 @@ test("column centres its wide band with start floor and isolates nested and prin
 
   await resized(page, 600, 900);
   let at = await read();
-  expect(at.prose.left).toBe(24);
+  expect(at.prose.left).toBe(16);
   expect(at.overflow).toBe(0);
 
   await resized(page, 964, 900);

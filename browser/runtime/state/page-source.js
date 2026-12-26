@@ -139,6 +139,24 @@ export const sourceParentsOf = (
   index                              ,
 )                                            => indexParents.get(index) ?? NO_PARENTS;
 
+/** Whether `holder`, an element or an id, is `node` (or the element of its id) or holds it
+ *  in the page or message `index` reads. */
+export function sourceHolds(
+  index                              ,
+  holder                        ,
+  node                                           ,
+)          {
+  const parents = sourceParentsOf(index);
+  let at = (typeof node === "string" ? index.get(node) : node)
+
+
+               ;
+  for (; at; at = parents.get(at))
+    if (typeof holder === "string" ? at.attrs.id === holder : at === holder)
+      return true;
+  return false;
+}
+
 export const sourceKeysOf = (
   index                              ,
 )                                     => indexKeys.get(index) ?? NO_KEYS;

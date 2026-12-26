@@ -168,10 +168,11 @@ import { PageModes } from "./dom/page-modes.js";
 import { registered } from "./lib/effect-helpers.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex } from "./state/widget-output.js";
-import { sourceParentsOf, type SourceElement } from "./state/page-source.js";
+import { sourceHolds } from "./state/page-source.js";
 import { ServerClient } from "./transport/server-client.js";
 import { Application } from "./page-startup.js";
-import type { ContentVersion } from "../types/domain.js";
+import type { Anchor, ContentVersion } from "../types/domain.js";
+import { immutable } from "./base/snapshot.js";
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
 import type { CreateComment } from "./records/thread/actions.js";
@@ -182,48 +183,16 @@ type ApplicationOptions = {
   annotationRenderer: typeof AnnotationOverlay | null;
 };
 
-const freezeAnchor = (
-  anchor: import("../types/domain.js").Anchor,
-): import("../types/domain.js").Anchor =>
-  Object.freeze(
-    Object.fromEntries(
-      Object.entries(anchor).map(([key, value]) => [
-        key,
-        Array.isArray(value)
-          ? Object.freeze([...value])
-          : value && typeof value === "object"
-            ? Object.freeze({ ...(value as Record<string, unknown>) })
-            : value,
-      ]),
-    ),
-  ) as import("../types/domain.js").Anchor;
-const sourceSectionInRegion = (
-  get: AtomRead,
-  section: string | null | undefined,
-  region: ThreadRegion,
-): boolean => {
-  if (!section) return false;
-  if (typeof region === "string") {
-    if (section === region) return true;
-  } else if ("tag" in region) {
-    if (region.attrs.id === section) return true;
-  } else {
+// Whether the section an anchor names, drawn or not, is `region` or stands in it.
+const sectionIn = (get: AtomRead, section: string, region: ThreadRegion) => {
+  if (typeof region !== "string" && !("tag" in region))
     return region instanceof Element && region.id === section;
-  }
-  const index = readPageSourceIndex(get);
-  const parents = sourceParentsOf(index);
-  for (
-    let cur = index.get(section) as SourceElement | undefined;
-    cur;
-    cur = parents.get(cur)
-  ) {
-    if (typeof region === "string" ? cur.attrs.id === region : cur === region)
-      return true;
-  }
-  return false;
+  const id = typeof region === "string" ? region : region.attrs.id;
+  return section === id || sourceHolds(readPageSourceIndex(get), region, section);
 };
-// The open comment box a widget's reading names (`composing`), read through `get`: the
-// box's state and where placement puts it.
+
+// The comment the user is writing, about the page or a place in `region`: what it is
+// about, whether a widget seats its box there, and whether placement finds that exactly.
 const readActiveComposition = (
   get: AtomRead,
   region?: ThreadRegion,
@@ -232,23 +201,18 @@ const readActiveComposition = (
   if (!anchor) return null;
   const seat = get(commentSeatAtom);
   const pending = pendingPlacement(get);
-  const exact = pending?.status === "exact";
-  if (region === undefined) {
-    return Object.freeze({
-      anchor: freezeAnchor(anchor),
-      seated: seat !== null,
-      exact,
-    });
-  }
-  const matchesRegion =
-    sourceSectionInRegion(get, anchor.element, region) ||
-    Boolean(pending?.place && nodeInRegion(pending.place, region));
-  if (!matchesRegion) return null;
-  const outlet = seat && elementById(seat.outlet);
+  if (
+    region !== undefined &&
+    !(anchor.element && sectionIn(get, anchor.element, region)) &&
+    !nodeInRegion(pending?.place ?? null, region)
+  )
+    return null;
   return Object.freeze({
-    anchor: freezeAnchor(anchor),
-    seated: Boolean(outlet && nodeInRegion(outlet, region)),
-    exact,
+    anchor: immutable(structuredClone(anchor)) as Anchor,
+    seated:
+      seat !== null &&
+      (region === undefined || nodeInRegion(elementById(seat.outlet), region)),
+    exact: pending?.status === "exact",
   });
 };
 // A widget's reading of the threads (threads.js, `readThreads`), made anew at each

@@ -147,6 +147,7 @@ where a package answers with the browser's own call instead.
 | The element a URL fragment names, or the part of a widget its key names; a package's address too           | `readings/anchor-resolution.js` `fragmentTarget`, `fragmentAddress`, `elementNamed`    |
 | The element an id names, read from the element that gives it: its message first, then the page             | `readings/references.js` `authoredElement`                                             |
 | The element an id names: the page's, else one an agent's message keeps, drawn or not                       | `records/thread/messages.js` `addressableAt`                                           |
+| Whether one element of a page's or a message's source is another or holds it                               | `state/page-source.js` `sourceHolds`                                                   |
 | This page's URL with a fragment naming an element, or a widget's key                                       | `base/anchor-coordinate.js` `fragmentUrl`                                              |
 | The address a heading's link names                                                                         | `records/block-controls.js` `headingAddress`                                           |
 | The language a file path means                                                                             | `state/registry.js` `langForPath`, from the registry's `$languages`                    |

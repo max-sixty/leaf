@@ -129,11 +129,13 @@ Running that again replaces the page's packages, so name every one it keeps. Sel
 `reading` theme, ahead of any other package, for prose-led narratives, essays, and
 editorial reports. Give any other page its own type, colours and spacing
 (`references/page-authoring.md`, "Style the page"), and select another theme only where the
-user installed one or asks for it. A command that prints `user_instructions` gives you the user's own instructions under
+user installed one or asks for it.
+
+A command that prints `user_instructions` gives you the user's own instructions under
 [SOUL.md](SOUL.md): follow them, load any skill they name (tell the user if it isn't
 installed here), and run `page init` again if they change the packages. They live in
-`instructions` in `~/.config/leaf/config.toml`, where you offer to add a preference that
-the user states for every page.
+`instructions` in `~/.config/leaf/config.toml` (or `$XDG_CONFIG_HOME/leaf/config.toml`),
+where you offer to add a preference that the user states for every page.
 
 Then read the references whose condition holds (**Author a revision** below) and write
 `<page>/index.html`. Each valid save of it, or of a file under `page/`, becomes a live

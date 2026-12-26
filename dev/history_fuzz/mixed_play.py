@@ -86,6 +86,8 @@ class Play(Troubles):
         self.acted: set[str] = set()
         self.last: dict[str, tuple] = {}
         self.undos = 0
+        # Whether a form was set on one device and written anew as another was away.
+        self.form_asleep = False
         # Letters and forms the agent has written anew.
         self.rewritten: set[str] = set()
         self.waiter = None
@@ -355,6 +357,8 @@ class Play(Troubles):
         moment = "none" if quick else p.by_weight({"sent": 6, "none": 2})
         if d.view()["place"]:
             d.quiet()
+        if times == 2 and d.hand == "touch":
+            d.clicks = p.of([[2], [1, 2], [2, 1]])
         since = len(self.events())
         owed, value = acts.PRESSES[name][2](self, d, thing, p, times)
         self.say(d.name, f"({d.engine}, {d.hand})", "presses", name, "on", thing, "twice at once" if times == 2 else "", "which owes", owed, value)
@@ -465,6 +469,42 @@ class Play(Troubles):
             self.pump(1000)
             act(near, 100)
         self.forget(thing)
+
+    def step_asleep(self, p):
+        """One device is away as the other answers and the agent writes a version. It comes
+        back to both at once, and the person goes on there."""
+        if len(self.devices) < 2:
+            raise No("one device only")
+        far, near = p.of([self.devices, self.devices[::-1]])
+        thing = self.something(p, lambda t: any(k[1](self, t) for k in acts.PRESSES.values()))
+        self.forget(thing)
+        self.net(far, "offline")
+        self.last.pop(thing, None)
+        for _ in range(p.of([1, 1, 2])):
+            with suppress(No):
+                if p.chance(75):
+                    self.press(near, *self.draw(p, acts.PRESSES, thing), p, quick=True)
+                else:
+                    self.write(near, *self.draw(p, acts.WRITES, thing), p, quick=True, ending="send")
+        self.pump(700)
+        with suppress(No):
+            self.agent(thing, p)
+        self.pump(700)
+        self.form_asleep |= thing == "pg"
+        # The other device counts as having acted long ago: this one has its act to go on.
+        self.last.pop(thing, None)
+        self.net(far, "pass")
+        self.count_as("one device away as the other acts and a version comes")
+        self.pump(p.of([2000, 3000]))
+        with suppress(No):
+            name, _ = self.draw(p, acts.PRESSES, thing)
+            owed, was = self.expect.get(("chosen", thing)), far.state()["chosen"].get(thing)
+            self.press(far, name, thing, p, quick=True)
+            now = self.expect.get(("chosen", thing))
+            if name == "pick" and thing in acts.MANY and owed and now and now is not owed:
+                # It adds to what the other device answered, whatever this one showed.
+                now["value"] = sorted({*owed["value"]} ^ {*was} ^ {*now["value"]})
+            self.pump(1000)
 
     def step_agent(self, p):
         with suppress(No):

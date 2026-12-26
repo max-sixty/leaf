@@ -25,6 +25,9 @@ SO_FAR = re.compile(r"(.*\s)?r\d+(\.(a(l(ly?( w?\d*)?)?)?)?)?", re.DOTALL)
 
 def excused(h, rule, what):
     """Why something wrong is no fault, if it isn't."""
+    if h.form_asleep and what[0] in ("fields", "used"):
+        # Until #12058 is on main. Use sends the old setting as well, and stands for less.
+        return "a form's setting from another device, come with a version"
     if rule == "one double press counted as two" and what[3]["engine"] == "webkit" and what[3]["hand"] == "touch":
         owed = what[3]
         if not any(e.get("widget") == owed["thing"] for e in h.events()[owed["since"] :]):
@@ -57,6 +60,9 @@ def lost(h, word, entry):
     gone = {e["undoes"] for e in events if e["kind"] == "undo"}
     undone = any(e["id"] in gone and f" {word}" in str(e.get("detail")) for e in events)
     later = any((int(w[1:]) > int(word[1:]) or x["device"] != entry["device"]) and x["kind"] == entry["kind"] for w, x in h.typed.items())
+    if entry["kind"] == "field" and h.form_asleep:
+        # Until #12058 is on main.
+        return "a form's setting from another device, come with a version"
     if undone and entry["kind"] == "field":
         return "a form's field taken back by an undo"
     if undone and entry["kind"] == "letter" and later:

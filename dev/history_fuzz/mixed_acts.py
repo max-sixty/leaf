@@ -191,7 +191,8 @@ def into_thread(h, d, thing):
     if thread is None:
         raise No("the thread is gone")
     keys = {thread["id"], thread.get("attempt")}
-    by_words = h.count % 2 == 1
+    # A press on an option's words picks it as well.
+    by_words = h.count % 2 == 1 and thread["on"] not in h.source.questions
     if keys & {*d.view()["threads"]} and not by_words:
         return thread
     d.quiet()

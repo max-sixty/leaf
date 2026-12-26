@@ -78,6 +78,15 @@ HELPER = r"""() => {
       document.activeElement?.blur(); getSelection().removeAllRanges(); getSelection().addRange(at.range);
       return true;
     },
+    taps: (x, y, clicks) => {
+      let el = document.elementFromPoint(x, y);
+      while (el?.shadowRoot) { const inner = el.shadowRoot.elementFromPoint(x, y); if (!inner || inner === el) break; el = inner; }
+      const at = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y };
+      for (const pointerId of [7, 8]) for (const type of ["pointerdown", "pointerup"])
+        el.dispatchEvent(new PointerEvent(type, { ...at, isPrimary: true, pointerType: "touch", pointerId }));
+      for (const detail of clicks) for (const type of ["mousedown", "mouseup", "click"])
+        el.dispatchEvent(new MouseEvent(type, { ...at, detail }));
+    },
     focus: (at) => { const e = one(at); if (!e?.getClientRects().length) return false; if (!fits(e.getBoundingClientRect())) e.scrollIntoView({ block: "center", behavior: "instant" }); e.focus({ preventScroll: true }); return Boolean(near(deep(), "*") && (e === document.activeElement || e.contains(document.activeElement) || e === deep() || near(deep(), at))); },
     state: () => ({
       chosen: Object.fromEntries(all("lf-options").map((g) => [g.id, [...new Set([...g.querySelectorAll(":scope > lf-option[selected]")].map((o) => o.hasAttribute("data-lf-gen") ? "own" : o.id))].sort()])),
@@ -211,13 +220,9 @@ class Device:
         if abs(x - wx) < 40 and abs(y - wy) < 40:
             self.h.pump(max(0, 1050 - (time.monotonic() - at) * 1000))
         if self.hand == "touch" and self.engine == "webkit" and times == 2:
-            # What Safari sends for a quick double tap on an iPhone: the first tap's click
-            # never comes, and the one that does says it is the second.
-            mouse = self.page.mouse
-            mouse.move(x, y)
-            mouse.down(click_count=1)
-            mouse.down(click_count=2)
-            mouse.up(click_count=2)
+            # What Safari sends for a quick double tap on an iPhone: the second tap's click
+            # alone, or the first tap's too, before it or after it.
+            self.js("([x, y, clicks]) => mx.taps(x, y, clicks)", [x, y, self.clicks])
         elif self.hand == "touch":
             for n in range(times):
                 if n and gap:

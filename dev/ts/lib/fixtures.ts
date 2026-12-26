@@ -46,6 +46,7 @@ import {
   type RevisionCache,
 } from "../../../server/source/revisions.ts";
 import { MEDIA_DIR, MEDIA_TYPES } from "../../../server/source/urls.ts";
+import { admitEventBatch, collectMissingMedia } from "./arm-records.ts";
 import { asUserError, tryUser, userError } from "./cli.ts";
 import { composeProductDoc, PRODUCT_DOCS, WORKED_EXAMPLES } from "./docs.ts";
 import { assetsCheckout, pinnedAssets, pinnedCopy } from "./leaf-assets.ts";
@@ -603,6 +604,41 @@ export const incomingFiles = (
     return files;
   });
 
+type MissingMediaFinder = (
+  pageDir: string,
+  documents: ReadonlyArray<string>,
+) => Effect.Effect<
+  ReadonlyArray<string>,
+  CliError.UserError,
+  FileLock | FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+>;
+
+type SeedAdmitter = (
+  pageDir: string,
+  events: ReadonlyArray<Record<string, unknown>>,
+  options: {
+    readonly log: string;
+    readonly stamped: boolean;
+    readonly acknowledge: boolean;
+  },
+) => Effect.Effect<
+  number,
+  CliError.UserError,
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | RevisionCache
+  | ChildProcessSpawner.ChildProcessSpawner
+>;
+
+const localMissingMedia: MissingMediaFinder = (pageDir, documents) =>
+  collectMissingMedia(pageDir, documents, {
+    readPageCandidate,
+    captureCandidateArtifact,
+    parseSourceDocument,
+    mediaDir: MEDIA_DIR,
+  }).pipe(Effect.mapError(asUserError));
+
 /**
  * Materialize missing `/media/<digest><ext>` references discovered by the server's
  * candidate artifact capture (`missing-media` findings) from `options.assets` or the
@@ -612,7 +648,11 @@ const importReferencedMedia = (
   pageDir: string,
   documents: ReadonlyArray<string>,
   runLeaf: LeafRunner,
-  options: { readonly source: string; readonly assets?: string | undefined },
+  options: {
+    readonly source: string;
+    readonly assets?: string | undefined;
+    readonly missingMedia?: MissingMediaFinder | undefined;
+  },
 ): Effect.Effect<
   void,
   CliError.UserError | ExitStatusError,
@@ -621,30 +661,11 @@ const importReferencedMedia = (
   Effect.gen(function* () {
     const checkout = assetsCheckout(options.source);
     if (options.assets === undefined && checkout === null) return;
-    const candidate = yield* readPageCandidate(pageDir).pipe(
-      Effect.mapError(asUserError),
+    const missing = yield* (options.missingMedia ?? localMissingMedia)(
+      pageDir,
+      documents,
     );
-    if (candidate === null) return;
-
-    const missing = new Set<string>();
-    for (const html of documents) {
-      const result = yield* captureCandidateArtifact(
-        pageDir,
-        parseSourceDocument(html),
-        candidate,
-      ).pipe(Effect.result);
-      if (result._tag === "Failure" && result.failure._tag === "RefusedError") {
-        for (const finding of result.failure.findings ?? []) {
-          if (finding.code === "missing-media") {
-            const ref = finding.values["ref"];
-            if (typeof ref === "string" && ref.startsWith(`/${MEDIA_DIR}/`)) {
-              missing.add(ref.slice(MEDIA_DIR.length + 2));
-            }
-          }
-        }
-      }
-    }
-    if (missing.size === 0) return;
+    if (missing.length === 0) return;
 
     const assetDir = options.assets ?? (yield* pinnedAssets(checkout!));
     const index = new Map<string, string>();
@@ -734,56 +755,20 @@ const readEventLines = (filePath: string): Array<Record<string, unknown>> =>
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 
 /** Admit leading seed events directly in-process via `withPageTransaction`. */
-const admitSeedEvents = (
-  pageDir: string,
-  events: ReadonlyArray<Record<string, unknown>>,
-  options: {
-    readonly log: string;
-    readonly stamped: boolean;
-    readonly acknowledge: boolean;
-  },
-): Effect.Effect<
-  number,
-  CliError.UserError,
-  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
-> =>
-  withPageTransaction(pageDir, {}, (tx) =>
-    Effect.gen(function* () {
-      const newest = listRevisions(tx.events).at(-1) ?? 0;
-      let admitted = 0;
-      for (const event of events) {
-        const rev = typeof event["revision"] === "number" ? event["revision"] : newest;
-        if (options.stamped && rev > newest) break;
-        yield* tx
-          .appendAdmitted(event)
-          .pipe(
-            Effect.mapError((err) =>
-              userError(
-                `admitting ${options.log}: event ${JSON.stringify(event["id"])} refused: ${errorMessage(err)}`,
-                err,
-              ),
-            ),
-          );
-        admitted += 1;
-      }
-      if (options.acknowledge && tx.events.length > 0) {
-        const through = tx.events.at(-1)!.seq;
-        if (through > tx.cursor) {
-          yield* tx
-            .appendAdmitted({ kind: "ack", author: "page", through })
-            .pipe(
-              Effect.mapError((err) =>
-                userError(`admitting ${options.log}: ${errorMessage(err)}`, err),
-              ),
-            );
-        }
-      }
-      return admitted;
-    }),
+const admitSeedEvents: SeedAdmitter = (pageDir, events, options) =>
+  admitEventBatch(
+    pageDir,
+    events,
+    { withPageTransaction, listRevisions },
+    {
+      logLabel: options.log,
+      stamped: options.stamped,
+      acknowledge: options.acknowledge,
+    },
   ).pipe(
     Effect.mapError((cause) =>
-      cause._tag === "UserError"
-        ? cause
+      cause._tag === "ArmRecordError"
+        ? userError(cause.message, cause)
         : userError(`admitting ${options.log}: ${errorMessage(cause)}`, cause),
     ),
   );
@@ -798,6 +783,8 @@ export const preparePage = (
     readonly currentNote?: string | undefined;
     readonly composedMarkup?: string | undefined;
     readonly dress?: ((markup: string) => string) | undefined;
+    readonly missingMedia?: MissingMediaFinder | undefined;
+    readonly admitEvents?: SeedAdmitter | undefined;
   },
 ): Effect.Effect<
   PreparedPage,
@@ -849,6 +836,7 @@ export const preparePage = (
     yield* importReferencedMedia(pageDir, [...markups.values()], runLeaf, {
       source: fixture.source,
       assets: options?.assets,
+      missingMedia: options?.missingMedia,
     });
     for (const op of fixture.data) {
       yield* runLeaf(
@@ -857,6 +845,7 @@ export const preparePage = (
       );
     }
     const currentNote = options?.currentNote ?? "Draft as authored";
+    const admit = options?.admitEvents ?? admitSeedEvents;
     const pending = fixture.seed !== null ? readEventLines(fixture.seed) : [];
     for (let order = 0; order < fixture.versions.length; order += 1) {
       const version = fixture.versions[order]!;
@@ -870,7 +859,7 @@ export const preparePage = (
         last ? currentNote : "Earlier draft",
       ]);
       if (fixture.seed !== null && (pending.length > 0 || last)) {
-        const admitted = yield* admitSeedEvents(pageDir, pending, {
+        const admitted = yield* admit(pageDir, pending, {
           log: fixture.seed,
           stamped: !last,
           acknowledge: last,

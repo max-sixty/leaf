@@ -1,25 +1,26 @@
-"""Check each WAI-ARIA composite a Leaf page shows against its APG keyboard pattern.
+/**
+ * Check each WAI-ARIA composite a Leaf page shows against its APG keyboard pattern.
+ *
+ * A `leaf-dev probe --journey`: it imports UI SDK's experimental `checkPattern` from
+ * jsDelivr, so it needs the network. It checks every visible element whose explicit
+ * role names an APG pattern, open shadow roots included, plus menus and dialogs that
+ * are open, and returns what `checkPattern` reported for each.
+ *
+ * It has found real defects in controls Leaf draws. It also reports defects that aren't
+ * there, which keeps it out of `page check`:
+ *
+ * - It presses keys with synthetic events, which move no focus between native radios.
+ * - It reads `aria-controls` as an attribute, and misses a reference set through
+ *   `ariaControlsElements`.
+ * - It reads focus from `document.activeElement`, which stops at a shadow host.
+ * - A role on an element in a shadow root whose items are slotted reads as owning none of
+ *   them.
+ *
+ * Pierre's file tree puts its search field inside `role="tree"`. That report is right, and
+ * the defect is `@pierre/trees`'s.
+ */
 
-A `leaf-dev probe --journey`: it imports UI SDK's experimental `checkPattern` from
-jsDelivr, so it needs the network. It checks every visible element whose explicit
-role names an APG pattern, open shadow roots included, plus menus and dialogs that
-are open, and returns what `checkPattern` reported for each.
-
-It has found real defects in controls Leaf draws. It also reports defects that aren't
-there, which keeps it out of `page check`:
-
-- It presses keys with synthetic events, which move no focus between native radios.
-- It reads `aria-controls` as an attribute, and misses a reference set through
-  `ariaControlsElements`.
-- It reads focus from `document.activeElement`, which stops at a shadow host.
-- A role on an element in a shadow root whose items are slotted reads as owning none of
-  them.
-
-Pierre's file tree puts its search field inside `role="tree"`. That report is right, and
-the defect is `@pierre/trees`'s.
-"""
-
-CHECK = r"""
+const CHECK = `
 async () => {
   const { checkPattern } = await import(
     "https://cdn.jsdelivr.net/npm/@ui-sdk/core@0.1.0-beta.1/testing/+esm"
@@ -41,7 +42,7 @@ async () => {
     all.filter((el) => el.getAttribute("role") === "combobox")
       .map((el) => el.getAttribute("aria-controls")),
   );
-  // The nearest custom element around `el`, crossing shadow roots.
+  // The nearest custom element around \`el\`, crossing shadow roots.
   const widget = (el) => {
     for (let at = el; at; at = at.parentElement ?? at.getRootNode().host) {
       if (at !== el && at.localName.includes("-")) return at.localName;
@@ -64,8 +65,8 @@ async () => {
     }
     const label = el.getAttribute("aria-label");
     results.push({
-      element: `${el.localName}[role=${role}]` + (el.id ? `#${el.id}` : "") +
-        (label ? ` "${label}"` : ""),
+      element: \`\${el.localName}[role=\${role}]\` + (el.id ? \`#\${el.id}\` : "") +
+        (label ? \` "\${label}"\` : ""),
       widget: widget(el) ?? null,
       pattern,
       problems,
@@ -73,8 +74,7 @@ async () => {
   }
   return results;
 }
-"""
+`;
 
-
-def run(page):
-    return page.evaluate(CHECK)
+/** @param {{ evaluate(expr: string): Promise<unknown> }} page */
+export const run = (page) => page.evaluate(`(${CHECK})()`);

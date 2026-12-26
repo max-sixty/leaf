@@ -95,7 +95,7 @@ module header give its options.
   those faults before handoff. A change that moves a rule to another sheet, layer or
   selector can affect any page, so read the style lists as well as the crops: the
   catalogue has a state for every authored page. Where no state reaches a
-  surface the change touches, add one to `STATES` (`dev/leaf_dev/states.py`).
+  surface the change touches, add one to `STATES` (`dev/ts/lib/states/index.ts`).
 - **A command for one surface**, such as `placement cards` for where thread cards
   stand, runs that surface through every case in a list it keeps. `leaf-dev --help`
   lists these commands.

@@ -1100,28 +1100,36 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from leaf.base.service import page_claim
+from leaf.base.claims import claim_path, remove_claim
+from leaf.base.findings import with_held
+from leaf.base.leases import serving_locked
+from leaf.base.server import read_service
+from leaf.base.service import claim_is_active, page_claim, prepare_claim, same_claim
 from leaf.base.sessions import end_session
 from leaf.base.state import write_json
 from leaf.base.harness import session_harness
-from leaf.pages.hosting import cmd_stop, preparing_delivery
-from leaf_dev import ROOT
-from leaf_dev.commands.preview import PreviewService
+from leaf.pages.hosting import cmd_stop, end_server, preparing_delivery, server_reading, start_page
+from leaf.records.transaction import PageTransaction
 
 page, ready, done = map(Path, sys.argv[1:4])
 handoff = sys.argv[4]
 stated_timeout = float(sys.argv[5])
-preview = PreviewService(page, True, ROOT / "bin/leaf", ROOT)
+preview_claim = None
 foreground = None
 try:
     if handoff == "preview":
-        url = preview.start()
-        started = (url, preview.reading(url))
+        harness = session_harness()
+        preview_claim = prepare_claim(harness, page) if harness is not None else None
+        url = start_page(page, alongside=True, claim=preview_claim)
+        started = (url, json.dumps(with_held({"url": url} | server_reading(page))))
         # Joining the current adapter preserves the preview's acquisition.
         with preparing_delivery(session_harness()):
             pass
-        assert page_claim(page)["acquisition"] == preview.claim["acquisition"]
-        assert not preview.ended
+        assert page_claim(page)["acquisition"] == preview_claim["acquisition"]
+        svc = read_service(page)
+        held = page_claim(page)
+        assert svc and svc["enabled"] and same_claim(held, preview_claim)
+        assert held is None or claim_is_active(held)
     elif handoff == "start":
         result = subprocess.run(
             [sys.executable, "-m", "leaf", "server", "start", str(page)],
@@ -1146,7 +1154,12 @@ try:
         time.sleep(0.01)
 finally:
     if handoff == "preview":
-        preview.stop()
+        with serving_locked(page):
+            held = page_claim(page)
+            if held is None or same_claim(held, preview_claim):
+                end_server(page, stopping=True)
+                with PageTransaction(page):
+                    remove_claim(claim_path(page))
     else:
         cmd_stop(page)
     if foreground is not None:

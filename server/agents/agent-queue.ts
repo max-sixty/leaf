@@ -23,7 +23,7 @@
  * and when no hook will print the queue. A subagent's command shares the session's
  * queue, so on Claude Code its notes reach the main thread.
  *
- * A line leaves the queue once a hook prints it (`markAgentLinesHeard`), without
+ * A line leaves the queue once a hook prints it (`Sessions.takeQueuedLines`), without
  * confirmation that the agent read it. In Claude Code,
  * lines are lost when Escape cancels a prompt while its hooks run, or when a module
  * reload discards a hook's output. What a lost line reported still stands on the page
@@ -48,16 +48,6 @@ type QueueError =
   | FileLockError
   | LockTimeoutError;
 
-/** Queue `lines` for `sessionId`'s next prompt or tool boundary. */
-export const queueAgentLines = Effect.fn("agentQueue.queue")(function* (
-  sessionId: string,
-  lines: ReadonlyArray<string>,
-): Effect.fn.Return<void, QueueError, Sessions> {
-  if (lines.length === 0) return;
-  const sessions = yield* Sessions;
-  yield* sessions.queueLines(sessionId, lines);
-});
-
 /** Read all lines currently queued for `sessionId`'s next step. */
 export const queuedAgentLines = Effect.fn("agentQueue.queued")(function* (
   sessionId: string,
@@ -69,16 +59,6 @@ export const queuedAgentLines = Effect.fn("agentQueue.queued")(function* (
   const sessions = yield* Sessions;
   const state = yield* sessions.readState(sessionId);
   return state?.queuedLines ?? [];
-});
-
-/** Remove `lines` that a hook or wake has already printed from `sessionId`'s queue. */
-export const markAgentLinesHeard = Effect.fn("agentQueue.heard")(function* (
-  sessionId: string,
-  lines: ReadonlyArray<string>,
-): Effect.fn.Return<void, QueueError, Sessions> {
-  if (lines.length === 0) return;
-  const sessions = yield* Sessions;
-  yield* sessions.takeQueuedLines(sessionId, lines);
 });
 
 /**
@@ -94,6 +74,7 @@ export const tellAgent = Effect.fn("agentQueue.tell")(function* (
   if (found.length === 0) return false;
   const harnesses = yield* Harnesses;
   const claims = yield* Claims;
+  const sessions = yield* Sessions;
   const harness = yield* harnesses.fromEnv;
   if (harness === null) return false;
   if (!(yield* harnesses.turnTakesInput(harness))) return false;
@@ -101,7 +82,7 @@ export const tellAgent = Effect.fn("agentQueue.tell")(function* (
 
   const idSuffix = typeof record["id"] === "string" ? ` (${record["id"]})` : "";
   const what = `\`leaf ${command}\`${idSuffix}`;
-  yield* queueAgentLines(
+  yield* sessions.queueLines(
     harness.session,
     found.map((note) => `Leaf's note on ${what}: ${note.text}`),
   );

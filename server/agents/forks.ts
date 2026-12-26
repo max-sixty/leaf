@@ -56,7 +56,7 @@
  * `leaf-dev eval run 'line-fork*' --harness claude-code --base` scores a change to the
  * prompt (`dev/leaf_dev/fork_eval.py`).
  */
-import { Effect, FileSystem, Path, Predicate } from "effect";
+import { Effect, FileSystem, Path, Predicate, Result, Schema } from "effect";
 import { errorMessage } from "../platform/refusals";
 import { FileLock } from "../platform/file-lock";
 import { type EventRecord, type PageLog, readPageLog } from "../records/events";
@@ -68,7 +68,7 @@ import { Claims } from "./claims";
 import { Delivery, type DeliveryBatch, jsonBlock } from "./delivery";
 import {
   type ForkInstruction,
-  WORDS_SCHEMA,
+  Words,
   lightFork,
   readAnswer,
   runFacts,
@@ -79,12 +79,7 @@ import { Thread } from "./thread";
 
 const LINE_OPENING = "<leaf-line-fork>";
 
-const LINE_ANSWER_SCHEMA = {
-  type: "object",
-  properties: { line: WORDS_SCHEMA },
-  required: ["line"],
-  additionalProperties: false,
-} as const;
+const LineAnswer = Schema.Struct({ line: Words });
 
 export interface LineRoundBasis {
   readonly page: string;
@@ -307,15 +302,9 @@ const lineRoute = Effect.fn("forks.route")(function* (
   let failed = options.failed ?? null;
   let parsedLine: string | undefined;
   if (options.answer !== null && options.answer !== undefined) {
-    const parsed = yield* readAnswer(options.answer, LINE_ANSWER_SCHEMA).pipe(
-      Effect.map((obj) => ({ ok: true as const, line: String(obj["line"]).trim() })),
-      Effect.catch((err) => Effect.succeed({ ok: false as const, error: err.reason })),
-    );
-    if (parsed.ok) {
-      parsedLine = parsed.line;
-    } else {
-      failed = parsed.error;
-    }
+    const parsed = yield* Effect.result(readAnswer(options.answer, LineAnswer));
+    if (Result.isSuccess(parsed)) parsedLine = parsed.success.line.trim();
+    else failed = parsed.failure.reason;
   }
 
   let outcome: Readonly<Record<string, unknown>>;

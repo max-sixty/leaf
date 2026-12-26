@@ -603,9 +603,15 @@ for (const logged of [false, true])
       const held = await holdSends(page);
       await sendReply(page, "Make it five.");
       await undo(page);
-      if (logged) await (await held.next()).fetch();
+      if (logged) {
+        await (await held.next()).continue();
+        await held.next();
+      }
       await restarting(page, () => page.reload());
-      await expect(page.locator(".lf-fp-error-line")).toHaveCount(0);
+      const said = page.locator(".lf-fp-error-line");
+      if (logged)
+        await expect(said).toContainText("Not undone: Replied “Make it five.”");
+      else await expect(said).toHaveCount(0);
       await openPanelThread(page, root);
       await expect(page.locator(PANEL_REPLY)).toHaveJSProperty(
         "value",

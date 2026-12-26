@@ -1,7 +1,6 @@
 /** Reactions: one-press emoji on a passage, an item, or a reply, including
  *  multi-tab live SSE sync across independent watched browser contexts. */
 import type { Locator, Page } from "playwright/test";
-import { TARGETS_PAGE } from "../browser/navigation/helpers.ts";
 import {
   focus,
   hintCode,
@@ -9,7 +8,7 @@ import {
   selectParagraph,
 } from "../browser/reactions/helpers.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { PANEL_PAGE } from "../harness/pages.ts";
+import { PANEL_PAGE, TARGETS_PAGE } from "../harness/pages.ts";
 import { openPage, sending, told } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });

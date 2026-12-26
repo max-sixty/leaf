@@ -51,8 +51,9 @@ import os from "node:os";
 import path from "node:path";
 import parser from "@babel/eslint-parser";
 import { Config, Console, Effect } from "effect";
-import { CliError, Command, Flag } from "effect/cli";
+import { Command, Flag } from "effect/cli";
 import type { Scope } from "eslint";
+import { userError } from "../lib/cli.ts";
 import { mergeBase, REPO_ROOT } from "../lib/repo.ts";
 
 const options = {
@@ -523,25 +524,23 @@ export const checkEffectCensus = (root: string, revision: string) =>
     const baseline = yield* Effect.try({
       try: () => censusAt(root, revision),
       catch: (cause) =>
-        new CliError.UserError({
+        userError(
+          `No modules at EFFECT_CENSUS_BASE ${revision}: ${String(cause)}`,
           cause,
-          userMessage: `No modules at EFFECT_CENSUS_BASE ${revision}: ${String(cause)}`,
-        }),
+        ),
     });
     const changed = changes(baseline, current);
     const more = total(current) - total(baseline);
     if (more > 0)
-      return yield* new CliError.UserError({
-        cause: undefined,
-        userMessage:
-          "The total of imperative bridges and Effect UI anti-idioms cannot grow, and " +
+      return yield* userError(
+        "The total of imperative bridges and Effect UI anti-idioms cannot grow, and " +
           `this change adds ${more}:\n\n${changed}\n` +
           "Fix an unported surface in its existing owner without adding a new " +
           "bridge. New work goes in an Effect UI view or a `Layer.effect` host " +
           "service, keeps its state there, and yields its services and " +
           "`AtomRegistry.AtomRegistry` instead of calling `getService`, `readAtom` " +
           'or `.peek()` (`browser/AGENTS.md`, "Renderers").',
-      });
+      );
     return changed ? `Total: ${signed(more)}\n${changed.trimEnd()}` : "";
   });
 

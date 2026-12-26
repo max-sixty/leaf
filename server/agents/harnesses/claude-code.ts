@@ -139,15 +139,38 @@ export interface ClaudeCodeDeps {
   readonly sessions: SessionsService;
 }
 
+/** Claude Code's configuration directory. */
+export const claudeCodeConfigDir = Effect.gen(function* () {
+  const pathService = yield* Path.Path;
+  return (
+    (yield* readEnv("CLAUDE_CONFIG_DIR")) ?? pathService.join(homeDir(), ".claude")
+  );
+});
+
+/** Where Claude Code keeps a session's transcript, or `undefined` where it isn't here. */
+export const claudeCodeTranscriptPath = Effect.fn("claudeCode.transcriptPath")(
+  function* (sessionId: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const projectsDir = pathService.join(yield* claudeCodeConfigDir, "projects");
+    const projects = yield* fs
+      .readDirectory(projectsDir)
+      .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+    for (const project of projects.sort()) {
+      const candidate = pathService.join(projectsDir, project, `${sessionId}.jsonl`);
+      if (yield* isRegularFile(fs, candidate)) return candidate;
+    }
+    return undefined;
+  },
+);
+
 export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
   Effect.gen(function* () {
     const { fs, pathService, proc, spawner, sessions } = deps;
 
-    const configDir = Effect.gen(function* () {
-      return (
-        (yield* readEnv("CLAUDE_CONFIG_DIR")) ?? pathService.join(homeDir(), ".claude")
-      );
-    });
+    const configDir = claudeCodeConfigDir.pipe(
+      Effect.provideService(Path.Path, pathService),
+    );
 
     const registryCache = yield* Effect.cachedWithTTL(
       Effect.gen(function* () {
@@ -557,21 +580,10 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       });
 
     const transcriptPath = (sessionId: string): Effect.Effect<string | undefined> =>
-      Effect.gen(function* () {
-        const projectsDir = pathService.join(yield* configDir, "projects");
-        const projects = yield* fs
-          .readDirectory(projectsDir)
-          .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-        const candidates: Array<string> = [];
-        for (const proj of projects) {
-          const candidate = pathService.join(projectsDir, proj, `${sessionId}.jsonl`);
-          if (yield* isRegularFile(fs, candidate)) {
-            candidates.push(candidate);
-          }
-        }
-        candidates.sort();
-        return candidates[0];
-      });
+      claudeCodeTranscriptPath(sessionId).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, pathService),
+      );
 
     const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> =>
       Effect.gen(function* () {

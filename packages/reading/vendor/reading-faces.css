@@ -610,9 +610,12 @@ th[scope="row"] {
   font-weight: 600;
 }
 
-/* A scrolling table whose rows open with their names keeps that column in view as its
-   other columns scroll sideways, with a fade on the names' far edge while columns scroll
-   beneath them (cleared when focus enters the table via `--lf-names-focus`).
+/* A scrolling table of three or more columns whose rows open with their names keeps
+   that column in view as its other columns scroll sideways, with a fade on the names'
+   far edge while columns scroll beneath them (cleared when focus enters the table via
+   `--lf-names-focus`). Two-column tables (name and value) have only one sibling column
+   to scroll past and stay unpinned so their first column is never capped at 35cqi and
+   squeezed to a narrow strip on phones.
    Every row's first cell asks the table whether its rows open with names, and
    Chromium reads a `:has(> …)` afresh for each one that asks, so asked alone, the
    exact question made a table's style grow with the square of its rows. It keeps a
@@ -626,7 +629,9 @@ th[scope="row"] {
    elsewhere on the page restyles none of the table
    (test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes;
    `css-no-has-focus` in `server/source/css-lint.ts` says why). */
-table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-child) {
+table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
+    > * > tr > th[scope="row"]:first-child ~ :where(th, td):nth-child(3)
+  ) {
   isolation: isolate;
   --lf-more-fade-start: 0px;
   --lf-names-clear-to: right;

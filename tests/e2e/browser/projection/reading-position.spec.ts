@@ -343,6 +343,54 @@ test(
   },
 );
 
+// WebKit's scroll anchoring stands still as a page holding a box CSS anchors to another
+// grows, so there only Leaf's own place holds the reader. A section's top is no place for
+// a reader whose line below it went.
+for (const [label, wrap] of [
+  [
+    "beside a box CSS anchors",
+    (lines: string) =>
+      "<style>#held { anchor-name: --held; } #rider { position: absolute; position-anchor: --held; top: anchor(top); }</style>" +
+      `<h1 id="held">Berths</h1><span id="rider">Open</span>${lines}`,
+  ],
+  [
+    "in a section",
+    (lines: string) => `<h1>Berths</h1><section id="log">${lines}</section>`,
+  ],
+] as const) {
+  test(
+    `a revision that removes the line at the edge leaves the lines below it still (${label})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const source = (revised: boolean) =>
+        leafPage(
+          revised ? "Revised" : "Berths",
+          wrap(
+            (revised ? "<p>A berth opened above.</p>".repeat(3) : "") +
+              Array.from({ length: 80 }, (_, n) =>
+                revised && n === 20 ? "" : `<p>Berth ${n} is ready.</p>`,
+              ).join(""),
+          ),
+        );
+      const served = await serve(source(false));
+      await openPage(page, served.baseUrl);
+      const line = (n: number) => page.getByText(`Berth ${n} is ready.`);
+      const top = (n: number) =>
+        line(n).evaluate((node) => node.getBoundingClientRect().top);
+      await line(20).evaluate((node) => {
+        node.scrollIntoView({ block: "start", behavior: "instant" });
+      });
+      await scrollSettled(page);
+      const before = await top(21);
+      await saveSource(served, page, source(true));
+      await expect(page).toHaveTitle("Revised");
+      await rendered(page);
+      await expect(line(20)).toHaveCount(0);
+      expect(Math.abs((await top(21)) - before)).toBeLessThanOrEqual(1);
+    },
+  );
+}
+
 for (const [label, head, carded] of [
   ["script-head", "written-by-a-script", false],
   ["script-head-with-card", "written-by-a-script", true],

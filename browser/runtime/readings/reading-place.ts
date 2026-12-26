@@ -37,6 +37,8 @@
  *   beside the reader, so where the page holds the line's words more than once, the first
  *   line below it that names one copy stands for it. Words in navigation, in a stuck box or
  *   in a box scrolling on its own name no place.
+ * - Where a revision took that line's words away, the first block still drawn of those on
+ *   screen from the edge down, so what the reader sees around the words stays put.
  * - The section around the first block read, and failing that the raw offset, which only the
  *   same scroller can take back, at the same width and, where it shows the document, in the
  *   same revision. Leaf's own interface draws the log rather than the revision, so the box
@@ -150,11 +152,13 @@ export type ReadingPlace = Partial<Anchor> & {
     pointer: ReturnType<typeof pointerAt> | null;
     top: number;
   };
-  [DRAWN_PLACE]?: { node: WeakRef<Element> } & Cut;
+  [DRAWN_PLACE]?: LiveCut;
+  [SHOWN_BLOCKS]?: LiveCut[];
   [REGION_BAND]?: number;
 };
 // Where the landing edge stands in a box: `through` its height, and `below` its top.
 type Cut = { through: number; below: number };
+type LiveCut = { node: WeakRef<Element> } & Cut;
 
 // A live focused place belongs to this DOM, not a serialized history record. Its
 // symbol keeps that node out of JSON; the ordinary passage reading remains the
@@ -189,11 +193,12 @@ const READ_BOX = Symbol("box that read the offset");
 // that keeps the node keeps the place; one that replaces it leaves its section to stand
 // for it.
 const DRAWN_PLACE = Symbol("live drawn place");
+// The blocks on screen from the edge down, as live and local as a drawn place.
+const SHOWN_BLOCKS = Symbol("live blocks shown");
 // Where a region's landing band stood in the window, so the words or the control that the
 // box around the region takes over from it keep their place there.
 const REGION_BAND = Symbol("band of the region in the window");
-const drawnPlace = (reading: ReadingPlace | null | undefined) => {
-  const place = reading?.[DRAWN_PLACE];
+const drawnPlace = (place: LiveCut | undefined) => {
   const node = place?.node.deref();
   if (!place || !node?.isConnected || !drawsText(node)) return null;
   const top = () => {
@@ -711,6 +716,8 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     let section: Element | null = null;
     let landmark: ReturnType<typeof lineAnchor> = null;
     let foot = Infinity;
+    let settled = false;
+    const shown = new Set<Element>();
     const reads = (block: Element) =>
       !scrollsAlone(block, box) && !closestAcross(block, NAVIGATION);
     for (const { block, segments, box: line } of linesDown(
@@ -719,6 +726,8 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       false,
       reads,
     )) {
+      shown.add(block);
+      if (settled) continue;
       foot = Math.min(foot, line.top);
       named ??= block;
       section ??= closestAcross(block, ADDRESSABLE);
@@ -732,8 +741,13 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       // and on the line at the edge, with its context, only where none on screen does.
       if (!namesOneCopy(quoted.anchor)) continue;
       landmark = quoted;
-      break;
+      settled = true;
     }
+    view[SHOWN_BLOCKS] = [...shown].map((block) => ({
+      node: new WeakRef(block),
+      through: 0,
+      below: boxTop - shownBox(block).top,
+    }));
     // The section the first block stands in, kept only until a line supplies its own: a
     // page with nothing quotable on screen still has somewhere to land.
     if (section)
@@ -782,10 +796,15 @@ const drawnQuote = (view: ReadingPlace) => {
   return segments.every(({ node }) => drawsText(renderedParent(node))) ? segments : [];
 };
 // Where a place's content stands now, `was` below the landing edge when it was read: the
-// drawing the edge cut, or else the passage's drawn words.
+// drawing the edge cut, or else the passage's drawn words, or else the first block shown
+// from them down that the page still draws.
 function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
-  const drawn = drawnPlace(view);
-  if (drawn && under(drawn.node, body)) return { ...drawn, was: 0, quoted: false };
+  const live = (place: LiveCut | undefined) => {
+    const drawn = drawnPlace(place);
+    return drawn && under(drawn.node, body) ? { ...drawn, was: 0, quoted: false } : null;
+  };
+  const drawn = live(view[DRAWN_PLACE]);
+  if (drawn) return drawn;
   const segments = drawnQuote(view);
   return segments[0]
     ? {
@@ -794,7 +813,7 @@ function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
         was: Number(view.quoteTop),
         quoted: true,
       }
-    : null;
+    : (view[SHOWN_BLOCKS]?.map(live).find(Boolean) ?? null);
 }
 function sectionOf(view: ReadingPlace) {
   const section =
@@ -828,7 +847,7 @@ export function placeOffset(view: ReadingPlace, region: ReadingRegion | null = n
 export const hasLandmark = (reading: ReadingPlace | null | undefined) =>
   Boolean(
     focusedPlace(reading) ||
-    drawnPlace(reading) ||
+    drawnPlace(reading?.[DRAWN_PLACE]) ||
     reading?.end ||
     reading?.quote ||
     reading?.element,

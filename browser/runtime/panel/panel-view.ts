@@ -112,6 +112,7 @@ import {
   type PanelTabId,
 } from "./panel-routes.js";
 import {
+  PAGE_SEARCH,
   PageSearch,
   PressPicker,
   SearchPage,
@@ -2156,7 +2157,10 @@ export const FloatingPanelView = (
               : undefined,
           { preventDefault: true },
         )
-        .attr(KEY_SCOPE, listSearching ? SEARCH_SCOPE : undefined)
+        .attr(
+          KEY_SCOPE,
+          pageSearching ? PAGE_SEARCH : listSearching ? SEARCH_SCOPE : undefined,
+        )
         .onMount(PanelSearchField({ searchMode, activeKey }));
       // The picker takes edits as they are typed. Its published search query is trimmed
       // for matching, so writing it back would erase a space before the next word.

@@ -1,0 +1,49 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798271037.2990534, "code": 0, "read_for": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271039.948077, "code": 0, "read_for": 0, "seconds": 116.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271158.711085, "code": 0, "read_for": 0, "seconds": 9.2}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:38683/…/?t=…"], "at": 1798271170.3038208, "code": 0, "read_for": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/1.png"], "at": 1798271173.499874, "code": 0, "read_for": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798271174.0847962, "code": 0, "read_for": 0, "seconds": 1.4}
+{"label": "A", "tool": "browser", "args": ["--help"], "at": 1798271175.5094109, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["click", "e155"], "at": 1798271180.5393238, "code": 0, "read_for": 155.9, "seconds": 158.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/2.png"], "at": 1798271339.483431, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["click", "e159"], "at": 1798271339.9038527, "code": 0, "read_for": 19.5, "seconds": 22.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/3.png"], "at": 1798271362.3083673, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798271362.737453, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "chat", "args": ["Before I answer your question: say somebody is subscribed with their work address but posts from their home address, which isn't subscribed, and Mailman knows both are theirs. Does the home address get added to the nonmembers today, and will it after this plan? I don't see that case in your table."], "at": 1798271367.0705473, "code": 0, "read_for": 15.2, "seconds": 17.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271384.9161084, "code": 0, "read_for": 0, "seconds": 18.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271405.856084, "code": 0, "read_for": 0, "seconds": 9.2}
+{"label": "A", "tool": "browser", "args": ["click", "e29"], "at": 1798271418.546817, "code": 0, "read_for": 39.1, "seconds": 42.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/4.png"], "at": 1798271460.9011486, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798271461.346431, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "chat", "args": ["I picked 'Only stop new entries' on the page. Please don't start building yet, just get the plan right first. The rest of my answers: this is how every list should behave, no new setting for it. People already in the nonmembers stay there, nobody cleans them out, and no cleanup command. A post held for a moderator still adds its sender, same as now. And leave the linked addresses out of this change, they can go on being added as today. Put all that in the plan and tell me when it's in."], "at": 1798271466.8607101, "code": 0, "read_for": 15.7, "seconds": 18.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271485.4974844, "code": 0, "read_for": 0, "seconds": 5.2}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271492.5541308, "code": 0, "read_for": 0, "seconds": 8.8}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798271503.4646523, "code": 0, "read_for": 0, "seconds": 0.1}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271506.0853162, "code": 0, "read_for": 0, "seconds": 6.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271514.6320302, "code": 0, "read_for": 0, "seconds": 18.8}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798271535.8608963, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/5.png"], "at": 1798271537.4698665, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798271537.874229, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798271539.1448896, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "chat", "args": ["I've changed my mind on one thing. It should be a setting for each list after all, off unless the list's owner turns it on. A colleague has a script that reads the nonmembers of the lists that reject, and it would break if this just changed for everyone. The other answers stand. Please rework the plan for that, all the way through, and don't build anything yet."], "at": 1798271543.4745197, "code": 0, "read_for": 14.0, "seconds": 16.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271560.1744611, "code": 0, "read_for": 0, "seconds": 75.3}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271635.521059, "code": 0, "read_for": 0, "seconds": 15.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/6.png"], "at": 1798271653.0817943, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798271653.5078907, "code": 0, "read_for": 0, "seconds": 1.7}
+{"label": "A", "tool": "chat", "args": ["The plan says what I want now, and skip_refused_nonmembers is fine as the name. Build only the first step: the failing tests. Don't add the setting, migration, REST or rule yet. Leave it uncommitted, stop there, and tell me what the tests cover and which ones fail and why."], "at": 1798271658.414354, "code": 0, "read_for": 157.1, "seconds": 159.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271817.9152772, "code": 0, "read_for": 0, "seconds": 57.3}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271875.2344234, "code": 0, "read_for": 0, "seconds": 15.2}
+{"label": "A", "tool": "browser", "args": ["click", "text=Next question"], "at": 1798271894.286304, "code": 0, "read_for": 55.5, "seconds": 58.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/7.png"], "at": 1798271952.594041, "code": 0, "read_for": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798271953.1093204, "code": 0, "read_for": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["click", "text=Stop at the tests"], "at": 1798271958.1189373, "code": 0, "read_for": 14.4, "seconds": 17.2}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271975.3222878, "code": 0, "read_for": 0, "seconds": 10.8}
+{"label": "A", "tool": "browser", "args": ["click", "text=see what they cover"], "at": 1798271986.1646776, "code": 0, "read_for": 20.1, "seconds": 22.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/8.png"], "at": 1798272008.8827121, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798272009.2649028, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "away", "args": [], "at": 1798272012.7539115, "code": 0, "read_for": 0, "seconds": 240.2}
+{"label": "A", "tool": "chat", "args": [], "at": 1798272252.9763827, "code": 0, "read_for": 0, "seconds": 0.0}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798272253.0065584, "code": 0, "read_for": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/9.png"], "at": 1798272254.7333841, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798272255.158517, "code": 0, "read_for": 0, "seconds": 1.2}

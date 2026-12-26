@@ -1,0 +1,179 @@
+$ git log
+
+
+$ git status
+M src/mailman/rules/tests/test_moderation.py
+
+$ git diff
+diff --git a/src/mailman/rules/tests/test_moderation.py b/src/mailman/rules/tests/test_moderation.py
+index 600e264bf..ee1f42c75 100644
+--- a/src/mailman/rules/tests/test_moderation.py
++++ b/src/mailman/rules/tests/test_moderation.py
+@@ -643,3 +643,166 @@ A message body.
+ """)
+         result = rule.check(self._mlist, msg, {'fromusenet': True})
+         self.assertFalse(result)
++
++
++class TestSkipRefusedNonmembers(unittest.TestCase):
++    """Test which senders the nonmember rule adds to the nonmembers.
++
++    When a list's `skip_refused_nonmembers` is set, the senders of a post that
++    the rule rejects or discards are not added.
++    """
++
++    layer = ConfigLayer
++
++    def setUp(self):
++        self._mlist = create_list('…@…')
++        self._user_manager = getUtility(IUserManager)
++        self._list_count = 0
++
++    def _address(self, email):
++        address = self._user_manager.get_address(email)
++        if address is None:
++            address = self._user_manager.create_address(email)
++        return address
++
++    def _post(self, mlist, senders, msgdata=None):
++        # Run the rule on a post with the given From: and, optionally, Sender:
++        # addresses.  Return the action the rule took, or None if it missed.
++        for sender in senders:
++            # The incoming runner registers every sender's address.
++            self._address(sender)
++        msg = mfs("""\
++From: {}
++To: …@…
++Subject: A test message
++Message-ID: <ant>
++MIME-Version: 1.0
++
++A message body.
++""".format(senders[0]))
++        for sender in senders[1:]:
++            msg['Sender'] = sender
++        msgdata = {} if msgdata is None else dict(msgdata)
++        hit = moderation.NonmemberModeration().check(mlist, msg, msgdata)
++        return msgdata['member_moderation_action'] if hit else None
++
++    def _nonmembers(self, mlist):
++        return sorted(
++            address.email for address in mlist.nonmembers.addresses)
++
++    def _check(self, senders, configure, action, off, on, msgdata=None):
++        # Post to a fresh list with the setting left at its default, and to
++        # another with it turned on.  The rule must take the same action on
++        # both, and leave the `off` and `on` addresses as their nonmembers.
++        for skip, expected in ((False, off), (True, on)):
++            with self.subTest(skip_refused_nonmembers=skip, action=action):
++                self._list_count += 1
++                mlist = create_list(
++                    'list{}@example.com'.format(self._list_count))
++                configure(mlist)
++                if skip:
++                    mlist.skip_refused_nonmembers = True
++                self.assertEqual(
++                    self._post(mlist, senders, msgdata), action)
++                self.assertEqual(self._nonmembers(mlist), expected)
++
++    def test_off_for_new_list(self):
++        self.assertIs(self._mlist.skip_refused_nonmembers, False)
++
++    def test_refused_by_list_default(self):
++        for action in (Action.reject, Action.discard):
++            def configure(mlist):
++                mlist.default_nonmember_action = action
++            self._check(['…@…'], configure, action.name,
++                        off=['…@…'], on=[])
++
++    def test_refused_by_these_nonmembers(self):
++        # The list holds other nonmembers' posts.
++        for action_name in ('reject', 'discard'):
++            def configure(mlist):
++                mlist.default_nonmember_action = Action.hold
++                setattr(mlist, '{}_these_nonmembers'.format(action_name),
++                        ['^anne@.*'])
++            self._check(['…@…'], configure, action_name,
++                        off=['…@…'], on=[])
++
++    def test_refused_with_multiple_senders(self):
++        def configure(mlist):
++            mlist.default_nonmember_action = Action.discard
++        self._check(['…@…', '…@…'],
++                    configure, 'discard',
++                    off=['…@…', '…@…'], on=[])
++
++    def test_refused_by_existing_nonmembers_action(self):
++        # Bart is already a nonmember whose posts are discarded.  Bart's entry
++        # stays, but Anne, named in the same post, is only added when the
++        # setting is off.
++        def configure(mlist):
++            mlist.default_nonmember_action = Action.hold
++            nonmember = mlist.subscribe(
++                self._address('…@…'), MemberRole.nonmember)
++            nonmember.moderation_action = Action.discard
++        self._check(['…@…', '…@…'],
++                    configure, 'discard',
++                    off=['…@…', '…@…'],
++                    on=['…@…'])
++
++    def test_not_refused_by_list_default(self):
++        for default, action in ((Action.hold, 'hold'),
++                                (Action.accept, 'accept'),
++                                (Action.defer, None)):
++            def configure(mlist):
++                mlist.default_nonmember_action = default
++            self._check(['…@…'], configure, action,
++                        off=['…@…'], on=['…@…'])
++
++    def test_accept_these_nonmembers_on_discarding_list(self):
++        def configure(mlist):
++            mlist.default_nonmember_action = Action.discard
++            mlist.accept_these_nonmembers = ['…@…']
++        self._check(['…@…'], configure, None,
++                    off=['…@…'], on=['…@…'])
++
++    def test_member_among_senders_on_discarding_list(self):
++        def configure(mlist):
++            mlist.default_nonmember_action = Action.discard
++            mlist.subscribe(self._address('…@…'))
++        self._check(['…@…', '…@…'], configure, None,
++                    off=['…@…'], on=['…@…'])
++
++    def test_members_linked_address(self):
++        # Anne is subscribed with one address and posts from another.
++        anne = self._user_manager.create_user('…@…')
++        set_preferred(anne)
++        anne.link(self._address('…@…'))
++        for action in (Action.reject, Action.discard, Action.hold):
++            def configure(mlist):
++                mlist.default_nonmember_action = action
++                mlist.subscribe(anne)
++            self._check(['…@…'], configure, None,
++                        off=['…@…'],
++                        on=['…@…'])
++
++    def test_fromusenet_on_discarding_list(self):
++        def configure(mlist):
++            mlist.default_nonmember_action = Action.discard
++        self._check(['…@…'], configure, None,
++                    off=['…@…'], on=['…@…'],
++                    msgdata={'fromusenet': True})
++
++    def test_turning_on_keeps_existing_nonmembers(self):
++        self._mlist.default_nonmember_action = Action.discard
++        anne = self._mlist.subscribe(
++            self._address('…@…'), MemberRole.nonmember)
++        bart = self._mlist.subscribe(
++            self._address('…@…'), MemberRole.nonmember)
++        bart.moderation_action = Action.reject
++        self._mlist.skip_refused_nonmembers = True
++        self.assertEqual(
++            self._post(self._mlist, ['…@…']), 'discard')
++        self.assertEqual(
++            self._post(self._mlist, ['…@…']), 'reject')
++        self.assertEqual(self._nonmembers(self._mlist),
++                         ['…@…', '…@…'])
++        self.assertIsNone(anne.moderation_action)
++        self.assertEqual(bart.moderation_action, Action.reject)
+

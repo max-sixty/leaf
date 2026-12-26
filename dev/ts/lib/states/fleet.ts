@@ -1,0 +1,316 @@
+/**
+ * State drivers for Fleet (`examples/fleet.html`).
+ */
+import { DateTime } from "effect";
+import type * as Playwright from "playwright-core";
+import type { DriveContext } from "../visits.ts";
+import { asAgent, pasteScreenshot, restPastDwell } from "./helpers.ts";
+
+interface FleetRow {
+  readonly page_key: string;
+  readonly url: string;
+  readonly title: string;
+  readonly claim_session: string;
+  readonly session_name: string | null;
+  readonly session_cwd: string;
+  readonly agent: string;
+  readonly activity: Record<string, unknown>;
+  readonly questions: Array<{
+    readonly id: string;
+    readonly kind: string;
+    title: string | null;
+    readonly target: null;
+    readonly thread: null;
+  }>;
+  readonly threads: { readonly open: number; readonly unread: number };
+  readonly unread_threads: Array<{
+    readonly id: string;
+    readonly title: null;
+    readonly last_unread: string;
+  }>;
+}
+
+const fleetRow = (
+  origin: string,
+  key: string,
+  title: string,
+  agent: string,
+  questions: number,
+  unread: number,
+  options?: {
+    readonly session?: string;
+    readonly name?: string;
+    readonly activity?: Readonly<Record<string, unknown>>;
+  },
+): FleetRow => {
+  const anHourAgo = DateTime.formatIso(
+    DateTime.subtract(DateTime.nowUnsafe(), { hours: 1 }),
+  );
+  const session = options?.session ?? `session-${key}`;
+  return {
+    page_key: key,
+    url: `${origin}/fleet-listing/${key}`,
+    title,
+    claim_session: session,
+    session_name: options?.name ?? null,
+    session_cwd: `/Users/max/workspace/aviary.${options?.session ?? key}`,
+    agent,
+    activity: {
+      presence: "here",
+      state: "idle",
+      reason: null,
+      intervention: null,
+      detail: "",
+      observed: "",
+      observed_kind: null,
+      counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
+      ts: anHourAgo,
+      next_transition_at: null,
+      ...options?.activity,
+    },
+    questions: Array.from({ length: questions }, (_, n) => ({
+      id: `w:${n}`,
+      kind: "widget",
+      title: null,
+      target: null,
+      thread: null,
+    })),
+    threads: { open: unread, unread },
+    unread_threads: Array.from({ length: unread }, (_, n) => ({
+      id: `t${n}`,
+      title: null,
+      last_unread: `m${n}`,
+    })),
+  };
+};
+
+const openFleetSidebar = async (page: Playwright.Page): Promise<void> => {
+  const title = page.locator(".lf-fleet-ribbon-trigger");
+  if (await title.isVisible()) {
+    await title.click();
+  }
+};
+
+const serveFleetListing = async (
+  page: Playwright.Page,
+  ctx: DriveContext,
+  pages: ReadonlyArray<FleetRow>,
+): Promise<void> => {
+  const listing = JSON.stringify({ reading: "fixture", pages });
+  await page.route("**/api/news*", async (route) => {
+    if (!route.request().url().includes("pages=1")) {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      body: `event: pages\ndata: ${listing}\n\n`,
+      contentType: "text/event-stream",
+    });
+  });
+  await page.route("**/fleet-listing/**", (route) =>
+    route.fulfill({ body: "<!doctype html>", contentType: "text/html" }),
+  );
+  await page.reload();
+  await ctx.waitUntilReady(await ctx.requireServed().client.state());
+  const counts = new Map<string, number>();
+  for (const row of pages) {
+    counts.set(row.claim_session, (counts.get(row.claim_session) ?? 0) + 1);
+  }
+  const multiSessions = [...counts.values()].filter((c) => c > 1).length;
+  const rows = page.locator(".lf-fleet-row-shell:not(.lf-fleet-request)");
+  await ctx.expect(rows).toHaveCount(pages.length + multiSessions);
+  await openFleetSidebar(page);
+};
+
+export async function fleetRowMarks(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const origin = await page.evaluate<string>("location.origin");
+  const pages = [
+    fleetRow(origin, "baffles", "Fit the squirrel baffles", "Claude", 2, 1, {
+      activity: {
+        state: "running",
+        intervention: "terminal",
+        observed_kind: "terminal",
+      },
+    }),
+    fleetRow(origin, "importer", "Cut the importer over", "Claude", 2, 1),
+    fleetRow(origin, "survey", "Feeder survey notes", "Codex", 0, 2, {
+      activity: { state: "idle" },
+    }),
+  ];
+  await serveFleetListing(page, ctx, pages);
+}
+
+const STARTED = [
+  "Started a Claude Code session in `~/workspace/leaf` with your prompt.",
+  "Started · Claude Code in leaf",
+  false,
+] as const;
+
+const FAILED = [
+  "Claude Code won't start in `~/work` until you trust the folder. Open it there " +
+    "once, and tell me when it's done.",
+  "Couldn't start: folder untrusted",
+  true,
+] as const;
+
+export async function fleetRequests(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const served = ctx.requireServed();
+  const now = DateTime.nowUnsafe();
+  const answers: Record<string, unknown> = {};
+  const specs: ReadonlyArray<
+    readonly [
+      number,
+      string,
+      Readonly<Record<string, string>>,
+      readonly [string, string, boolean] | null,
+    ]
+  > = [
+    [9, "launch", { prompt: "Find why the bench test flakes on CI" }, FAILED],
+    [6, "launch", { prompt: "Reword the docs" }, STARTED],
+    [1, "end", { page_key: "survey", title: "Feeder survey notes" }, null],
+    [0, "launch", { prompt: "Port the importer to the new API" }, null],
+  ];
+
+  for (const [minutes, verb, detail, answer] of specs) {
+    const request = `stills-request-${minutes}`;
+    const asked = DateTime.formatIso(DateTime.subtract(now, { minutes }));
+    await served.client.post({
+      kind: "action",
+      widget: "fleet",
+      verb,
+      detail: { request, asked, ...detail },
+      attempt: request,
+    });
+    if (answer === null) continue;
+    const [words, line, failed] = answer;
+    const opened = await ctx.leaf(
+      [
+        "thread",
+        "create",
+        served.directory,
+        "--title",
+        detail["prompt"]!,
+        "--text",
+        words,
+        ...(failed ? ["--question"] : []),
+      ],
+      { session: "stills-agent" },
+    );
+    const thread = (JSON.parse(opened) as { readonly id: string }).id;
+    answers[request] = { thread, line, failed };
+  }
+  await asAgent(ctx, "data", "set", [
+    "fleet-answers",
+    "--text",
+    JSON.stringify({ answers }),
+  ]);
+  const origin = await page.evaluate<string>("location.origin");
+  const importer = fleetRow(origin, "importer", "Cut the importer over", "Claude", 2, 1);
+  const survey = fleetRow(origin, "survey", "Feeder survey notes", "Codex", 0, 2);
+  await serveFleetListing(page, ctx, [importer, survey]);
+}
+
+export async function fleetRowPopover(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetRowMarks(page, ctx);
+  const title = "Cut the importer over";
+  const row = page.locator(".lf-fleet-row-shell", { hasText: title });
+  await row.hover();
+  await row.getByRole("button", { name: `Details and actions for ${title}` }).click();
+  await ctx
+    .expect(page.getByRole("dialog", { name: `Details and actions for ${title}` }))
+    .toBeVisible();
+  await ctx.settle();
+}
+
+export async function fleetAgentOrder(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const origin = await page.evaluate<string>("location.origin");
+  const working = { state: "running" };
+  const importer = { session: "importer", name: "Importer release" };
+  const camera = fleetRow(origin, "camera", "Nest box camera", "Claude", 1, 0);
+  camera.questions[0]!.title = "Which box should it watch first?";
+  const pages = [
+    camera,
+    fleetRow(origin, "release", "Ship the importer release", "Claude", 1, 1, importer),
+    fleetRow(origin, "schema", "Schema review", "Claude", 1, 0, {
+      ...importer,
+      activity: working,
+    }),
+    fleetRow(origin, "notes", "Feeder survey notes", "Claude", 0, 2, {
+      activity: { state: "idle" },
+    }),
+    fleetRow(origin, "fitting", "Fit the squirrel baffles", "Claude", 2, 0),
+    fleetRow(origin, "docs", "Docs sweep", "Codex", 0, 0, {
+      activity: { detail: "Rewording", ...working },
+    }),
+  ];
+  await serveFleetListing(page, ctx, pages);
+}
+
+export async function fleetRowTooltip(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetAgentOrder(page, ctx);
+  await page.locator(".lf-fleet-row", { hasText: "Ship the importer release" }).hover();
+  await restPastDwell(page, ctx);
+}
+
+export async function fleetComposerPicture(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await openFleetSidebar(page);
+  await page.getByRole("button", { name: "New session" }).click();
+  const field = ctx.textField(
+    page.getByRole("dialog", { name: "New session" }),
+    "Prompt",
+    { exact: true },
+  );
+  await field.click();
+  await page.keyboard.insertText("Make the empty state look like this");
+  await pasteScreenshot(page, ctx, field);
+}
+
+export async function fleetSessionMenu(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetAgentOrder(page, ctx);
+  const row = page.locator('lf-fleet [data-lf-row="session"]').first();
+  await row.hover();
+  await row
+    .getByRole("button", { name: "Details and actions for Importer release" })
+    .click();
+  await ctx
+    .expect(
+      page.getByRole("dialog", { name: "Details and actions for Importer release" }),
+    )
+    .toBeVisible();
+  await ctx.settle();
+}
+
+export async function fleetSessions(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetAgentOrder(page, ctx);
+  const group = page.getByRole("button", { name: /^Sessions without a page/ });
+  await group.click();
+  const first = group.locator("xpath=..").locator(".lf-fleet-row-shell").first();
+  await first.hover();
+  await first.getByRole("button", { name: /^Details and actions for/ }).click();
+  await page.getByRole("button", { name: "Ask for a page" }).click();
+  await ctx.settle();
+}

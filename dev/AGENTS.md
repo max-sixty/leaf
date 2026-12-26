@@ -27,7 +27,9 @@ A command is named for what it examines, so the code a new tool needs may sit in
 command whose name doesn't suggest it, or in a shared module (page directories in
 `dev/ts/lib/page-fixtures.ts` and `page_fixtures.py`, the browser in
 `dev/ts/lib/browser.ts` and `browser.py`, subprocesses in `dev/ts/lib/process.ts`,
-arms in `arms.py`, a Leaf page of captures in `gallery.py`). Before writing a mechanism,
+arms in `dev/ts/lib/arms.ts` and `arms.py`, visits and catalogue states in
+`dev/ts/lib/visits.ts`, `dev/ts/lib/states/`, `visits.py`, and `states.py`, a Leaf page
+of captures in `gallery.py`). Before writing a mechanism,
 search `dev/`, `evals/` and `server/` by
 the calls it has to make (the widget whose markup it writes, the library it draws or
 measures with) rather than by name, and move what you find into a module both tools

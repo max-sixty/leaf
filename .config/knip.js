@@ -66,8 +66,9 @@ export default {
     "hooks/*.ts",
     "hooks/scripts/*.ts",
     "packages/*/scripts/*.ts",
-    // Ambient declarations, which nothing imports.
-    "browser/types/{markdown-it-task-lists,markdown-source,native-modules,runtime-globals,vendor-assets,widgets}.ts",
+    ".claude/skills/developing-leaf/scripts/*.ts",
+    // Ambient declarations and compile-time contract checks, which nothing imports.
+    "browser/types/{dev-in-page-contracts,markdown-it-task-lists,markdown-source,native-modules,runtime-globals,vendor-assets,widgets}.ts",
     "sidecars/*/{main.mjs,app.js}",
     "worker/{src/index,test/**/*}.ts",
     "worker/server/{answer-choice,main,stalls-worker}.ts",

@@ -9,7 +9,6 @@ import { Cause, Duration, Effect, Exit, Option, Stream } from "effect";
 import { type CliError, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright-core";
-import { ensureTypescriptOutputs } from "../../../../build/typescript.mjs";
 import { SCRUBBED_IDENTITY_OVERLAY } from "../../../../server/agents/harnesses/types.ts";
 import {
   firstLine,
@@ -18,21 +17,21 @@ import {
   SERVED_TIMEOUT_MS,
 } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
-import { BROWSER_PROBES, callInPage, ENGINES } from "../../lib/browser.ts";
+import {
+  type Arm,
+  armEntries,
+  type Arms,
+  chooseArms,
+  optionalBaseFlag as baseFlag,
+  runArmLeaf,
+} from "../../lib/arms.ts";
+import { browserProbes, ENGINES } from "../../lib/browser.ts";
 import { asUserError, tryAsync, tryUser, userError } from "../../lib/cli.ts";
 import { packageSelectionArgs } from "../../lib/page-fixtures.ts";
-import { mergeBase, runChecked, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import type { Box } from "./pin-cases.ts";
 
-export interface Arm {
-  readonly directory: string;
-  readonly commit: string;
-}
-export interface Arms {
-  readonly base?: Arm;
-  readonly head: Arm;
-}
+export { type Arm, armEntries, type Arms, baseFlag, chooseArms };
 export type Rect = readonly [left: number, top: number, right: number, bottom: number];
 interface PngEdit {
   readonly color?: readonly [number, number, number];
@@ -46,24 +45,6 @@ export type PngEditor = (
   opts: PngEdit,
 ) => Effect.Effect<Uint8Array, CliError.UserError>;
 
-export const armEntries = (
-  arms: Arms,
-): ReadonlyArray<readonly ["base" | "head", Arm]> =>
-  arms.base
-    ? [
-        ["base", arms.base],
-        ["head", arms.head],
-      ]
-    : [["head", arms.head]];
-
-export const baseFlag = Flag.String("base").pipe(
-  Flag.withMetavar("REF"),
-  Flag.withOptionalValue(""),
-  Flag.optional,
-  Flag.withDescription(
-    "Also run the merge base with origin/main, or REF (pass --base=REF).",
-  ),
-);
 export const browserFlag = Flag.Literals("browser", ENGINES).pipe(
   Flag.withDefault("chromium" as const),
   Flag.withDescription(
@@ -114,113 +95,7 @@ export const galleryPage = (
   `<meta name="description" content="${escapeHtml(description)}">\n${opts?.head ?? ""}\n</head>\n` +
   `<body>\n<main class="${opts?.layout ?? "layout-column"}">\n${body}\n</main>\n</body>\n</html>\n`;
 
-// --- Arms and page serving ---
-
-const runArmLeaf = (armDir: string, stateDir: string, args: ReadonlyArray<string>) =>
-  runProcess(path.join(armDir, "bin", "leaf"), args, {
-    cwd: REPO_ROOT,
-    env: { ...SCRUBBED_IDENTITY_OVERLAY, XDG_STATE_HOME: stateDir },
-    extendEnv: true,
-  }).pipe(
-    Effect.flatMap((r) => {
-      if (r.exitCode === 0) return Effect.succeed(r.stdout);
-      const output = `${r.stdout}\n${r.stderr}`.trim();
-      const last = output
-        .split("\n")
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0)
-        .at(-1);
-      const head =
-        last !== undefined
-          ? `${last} (leaf ${args.join(" ")} exited ${r.exitCode})`
-          : `leaf ${args.join(" ")} exited ${r.exitCode}`;
-      return Effect.fail(
-        userError(output.includes("\n") ? `${head}\n${output}` : head),
-      );
-    }),
-  );
-
-export const chooseArms = Effect.fn(function* (
-  baseOption: Option.Option<string>,
-  scratch: string,
-) {
-  const baseRef = Option.getOrUndefined(baseOption);
-  const headCommit = (yield* runChecked("git", [
-    "-C",
-    REPO_ROOT,
-    "rev-parse",
-    "HEAD^{commit}",
-  ])).trim();
-  const baseCommit =
-    baseRef === undefined
-      ? undefined
-      : baseRef === ""
-        ? yield* mergeBase(REPO_ROOT)
-        : (yield* runChecked("git", [
-            "-C",
-            REPO_ROOT,
-            "rev-parse",
-            "--verify",
-            "-q",
-            `${baseRef}^{commit}`,
-          ]).pipe(
-            Effect.mapError(() => userError(`no commit ${JSON.stringify(baseRef)}`)),
-          )).trim();
-
-  const headDir = path.join(scratch, "arms", "head");
-  const listed = yield* runChecked("git", [
-    "-C",
-    REPO_ROOT,
-    "ls-files",
-    "-z",
-    "--cached",
-    "--others",
-    "--exclude-standard",
-    "--",
-    ".",
-  ]);
-  yield* tryUser(() => {
-    for (const rel of new Set(listed.split("\0"))) {
-      if (!rel) continue;
-      const src = path.join(REPO_ROOT, rel);
-      let stat: fs.Stats;
-      try {
-        stat = fs.lstatSync(src);
-      } catch {
-        continue;
-      }
-      if (!stat.isFile() && !stat.isSymbolicLink()) continue;
-      const dst = path.join(headDir, rel);
-      fs.mkdirSync(path.dirname(dst), { recursive: true });
-      if (stat.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(src), dst);
-      else {
-        fs.copyFileSync(src, dst);
-        fs.chmodSync(dst, stat.mode);
-      }
-    }
-  });
-  yield* tryAsync(() => ensureTypescriptOutputs(headDir));
-  yield* runArmLeaf(headDir, path.join(scratch, "check-head"), ["--root"]);
-  const head: Arm = { directory: headDir, commit: headCommit };
-  if (baseCommit === undefined) return { head } as Arms;
-
-  const baseDir = path.join(scratch, "arms", "base");
-  fs.mkdirSync(baseDir, { recursive: true });
-  const tar = path.join(scratch, "base.tar");
-  yield* runChecked("git", [
-    "-C",
-    REPO_ROOT,
-    "archive",
-    "--worktree-attributes",
-    "-o",
-    tar,
-    baseCommit,
-    ".",
-  ]);
-  yield* runChecked("tar", ["-x", "-f", tar, "-C", baseDir]);
-  yield* runArmLeaf(baseDir, path.join(scratch, "check-base"), ["--root"]);
-  return { base: { directory: baseDir, commit: baseCommit }, head } as Arms;
-});
+// --- Page serving ---
 
 const DEFAULT_PACKAGES = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
@@ -328,15 +203,17 @@ export type ServedArmPage = Effect.Success<ReturnType<typeof serveArmPage>>;
 export const openPngEditor = Effect.fn(function* (browser: Playwright.Browser) {
   const page = yield* scopedRenderPage(browser).pipe(Effect.mapError(asUserError));
   const edit: PngEditor = (data, opts) =>
-    callInPage<string>(page, BROWSER_PROBES, "editPngInCanvas", {
-      b64: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString(
-        "base64",
-      ),
-      ...opts,
-    }).pipe(
-      Effect.map((out) => new Uint8Array(Buffer.from(out, "base64"))),
-      Effect.mapError((err) => userError(`marking PNG: ${err.message}`, err)),
-    );
+    browserProbes
+      .call("editPngInCanvas", page, {
+        b64: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString(
+          "base64",
+        ),
+        ...opts,
+      })
+      .pipe(
+        Effect.map((out) => new Uint8Array(Buffer.from(out, "base64"))),
+        Effect.mapError((err) => userError(`marking PNG: ${err.message}`, err)),
+      );
   return edit;
 });
 

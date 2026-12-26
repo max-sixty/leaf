@@ -7,42 +7,62 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { diffArrays } from "diff";
 import { Cause, Console, Effect, Exit, Layer, Option, type Scope } from "effect";
-import { Command, Flag } from "effect/cli";
-import { FileLock } from "../../../server/platform/file-lock.ts";
+import { type CliError, Command, Flag } from "effect/cli";
+import type * as Playwright from "playwright-core";
+import browserRegistryJson from "../../../browser/registry.json";
 import {
   scopedRenderContext,
   scopedRenderPage,
   tryPlaywright,
 } from "../../../server/render/probes.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
-import { RevisionCache } from "../../../server/source/revisions.ts";
-import { launchHeadlessShell } from "../lib/browser.ts";
-import { runDirectory } from "../lib/cli.ts";
+import { isElementName } from "../../../server/source/registry.ts";
 import {
   armCommit,
   authoredFlag,
+  chooseArms,
   describeArms,
-  type Engine,
-  engineFlag,
-  formatTraceback,
-  type GeometryFinding,
   pairedBaseFlag,
-  type RegionRect,
-  said,
+} from "../lib/arms.ts";
+import {
+  asBrowserFn,
+  inPage,
+  launchHeadlessShell,
   schemeFlag,
-  scopedPythonStillsWorker,
-  type StateInfo,
-  type StillsWorkerVisit,
   touchFlag,
+  type ViewportWindow,
   viewportFlag,
-} from "../lib/py-states.ts";
+  type VisitEngine,
+  visitEngineFlag,
+} from "../lib/browser.ts";
+import { runDirectory, tryAsync } from "../lib/cli.ts";
+import type { FrameEdgesModule } from "../lib/in-page-contracts.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { ringsDrawn } from "../lib/rings.ts";
+import { resolveStates } from "../lib/states/index.ts";
+import {
+  formatTraceback,
+  isIosTab,
+  launchVisitBrowser,
+  loadPlaywrightExpect,
+  said,
+  screenshotTab,
+  type Visit,
+  visitArms,
+  VisitsLayer,
+  type VisitsServices,
+  type VisitTab,
+} from "../lib/visits.ts";
 
 const DEFAULT_PACKAGE = path.join(REPO_ROOT, "packages", "default");
 const DIFFERENCE = path.join(DEFAULT_PACKAGE, "widgets", "image-difference.js");
 const ORIGIN = "http://stills.invalid";
 const CROP_MARGIN = 32;
 const SCALE = 2;
+
+const frameEdgesInPage = inPage<FrameEdgesModule>(
+  "dev/leaf_dev/in_page/frame_edges.js",
+);
 
 export const STYLED: ReadonlyArray<string> = [
   "color background-color background-image",
@@ -86,10 +106,164 @@ const STYLES = `(properties) => {
   return { faces: [...faces.keys()].map((f) => JSON.parse(f)), elements };
 }`;
 
+export interface RegionRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly side?: string;
+  readonly kind?: string;
+}
+
+export interface GeometryFinding {
+  readonly kind: string;
+  readonly side: string;
+  readonly box: string;
+  readonly frame: string;
+  readonly gap?: number;
+  readonly said?: string;
+}
+
+export interface StillsStateInfo {
+  readonly name: string;
+  readonly source: string;
+  readonly window: ViewportWindow;
+}
+
+export interface StillsArmVisit {
+  readonly region: RegionRect | null;
+  readonly styles: Record<string, ReadonlyArray<string>> | null;
+  readonly geometry: ReadonlyArray<GeometryFinding>;
+  readonly error: string | null;
+  readonly traceback: string | null;
+}
+
 export interface CompareResult {
   readonly changed: number;
   readonly regions: ReadonlyArray<RegionRect>;
 }
+
+const authoredClasses = (): Array<string> => {
+  const classes = new Set<string>();
+  for (const key of Object.keys(browserRegistryJson)) {
+    if (key.startsWith("$") || isElementName(key)) continue;
+    for (const match of key.matchAll(/\.(lf-[\w-]+)/g)) {
+      classes.add(match[1]!);
+    }
+  }
+  return [...classes].sort();
+};
+
+const readGeometry = (
+  tab: VisitTab,
+  upgraded: boolean,
+  idioms: ReadonlyArray<string>,
+): Effect.Effect<Array<GeometryFinding>, CliError.UserError, VisitsServices> =>
+  Effect.gen(function* () {
+    if (isIosTab(tab)) return [];
+    const findings: Array<GeometryFinding> = yield* frameEdgesInPage.call(
+      "findings",
+      tab,
+      idioms,
+    );
+    const browser = tab.context().browser();
+    if (upgraded && browser?.browserType().name() === "chromium") {
+      for (const seen of yield* ringsDrawn(tab)) {
+        const faults = [...seen.cuts, ...seen.covers];
+        if (faults.length > 0) {
+          findings.push({
+            kind: "ring",
+            side: "",
+            box: seen.who,
+            frame: seen.rule,
+            said: faults.join("; "),
+          });
+        }
+      }
+    }
+    return findings;
+  });
+
+interface CdpSheetHeader {
+  readonly styleSheetId: string;
+  readonly isConstructed?: boolean;
+  readonly isInline?: boolean;
+  readonly sourceURL?: string;
+}
+
+interface CdpMatchedRule {
+  readonly origin: string;
+  readonly styleSheetId?: string;
+  readonly layers?: ReadonlyArray<{ readonly text?: string }>;
+  readonly scopes?: ReadonlyArray<{ readonly text: string }>;
+  readonly selectorList: { readonly text: string };
+  readonly style: {
+    readonly cssProperties: ReadonlyArray<{ readonly text?: string }>;
+  };
+}
+
+const readDeclarationsForPage = (
+  page: Playwright.Page,
+  keys: ReadonlyArray<string>,
+): Effect.Effect<Record<string, ReadonlyArray<string>>, unknown> =>
+  tryAsync(async () => {
+    const cdp = await page.context().newCDPSession(page);
+    const sheets = new Map<string, CdpSheetHeader>();
+    cdp.on("CSS.styleSheetAdded", (ev: { readonly header: CdpSheetHeader }) => {
+      sheets.set(ev.header.styleSheetId, ev.header);
+    });
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    await cdp.send("DOM.getDocument");
+
+    const label = (rule: CdpMatchedRule): string => {
+      const header = sheets.get(rule.styleSheetId ?? "");
+      let sheet: string;
+      if (rule.origin !== "regular") sheet = rule.origin;
+      else if (header?.isConstructed) sheet = "constructed";
+      else if (header?.isInline || !header?.sourceURL) sheet = "<style>";
+      else sheet = header.sourceURL.split("/").at(-1) ?? header.sourceURL;
+      const layers = (rule.layers ?? [])
+        .map((layer) => layer.text || "anonymous")
+        .join(".");
+      return [
+        sheet,
+        ...(layers ? [`@layer ${layers}`] : []),
+        ...(rule.scopes ?? []).map((scope) => `@scope ${scope.text}`),
+        rule.selectorList.text,
+      ].join(" ");
+    };
+
+    const out: Record<string, ReadonlyArray<string>> = {};
+    for (const key of keys) {
+      const el = (await cdp.send("Runtime.evaluate", {
+        expression: `stillsRead.get(${JSON.stringify(key)})`,
+      })) as { readonly result: { readonly objectId?: string } };
+      if (!el.result.objectId) {
+        out[key] = [];
+        continue;
+      }
+      const node = (await cdp.send("DOM.requestNode", {
+        objectId: el.result.objectId,
+      })) as { readonly nodeId: number };
+      const matched = (await cdp.send("CSS.getMatchedStylesForNode", node)) as {
+        readonly matchedCSSRules: ReadonlyArray<{ readonly rule: CdpMatchedRule }>;
+        readonly inlineStyle?: CdpMatchedRule["style"];
+      };
+      const rules: Array<readonly [string, CdpMatchedRule["style"]]> =
+        matched.matchedCSSRules.map((entry) => [label(entry.rule), entry.rule.style]);
+      if (matched.inlineStyle) {
+        rules.push(["style attribute", matched.inlineStyle]);
+      }
+      out[key] = rules.flatMap(([ruleName, style]) =>
+        style.cssProperties
+          .filter((decl): decl is { readonly text: string } => decl.text !== undefined)
+          .map((decl) => `${ruleName} { ${decl.text.trim().split(/\s+/).join(" ")} }`),
+      );
+    }
+    await cdp.detach().catch(() => undefined);
+    return out;
+  });
 
 export const geometryAdded = (
   base: ReadonlyArray<GeometryFinding>,
@@ -247,10 +421,7 @@ const scopedDifferences = (out: string) =>
       compare: (name: string) =>
         tryPlaywright(() =>
           compareHandle.evaluate(
-            new Function("return " + COMPARE_PAIR_JS)() as (
-              fn: unknown,
-              s: string,
-            ) => Promise<CompareResult>,
+            asBrowserFn<Promise<CompareResult>>(COMPARE_PAIR_JS),
             name,
           ),
         ),
@@ -261,9 +432,12 @@ const scopedDifferences = (out: string) =>
         framing: ReadonlyArray<RegionRect> | null,
       ) =>
         tryPlaywright(async () => {
-          const pngs = (await page.evaluate(
-            `(${CROP_PAIR_JS})(${JSON.stringify({ stateName: name, regs: regions, frms: framing ?? regions, margin: CROP_MARGIN })})`,
-          )) as { base: string; head: string; diff: string };
+          const pngs = (await page.evaluate(asBrowserFn(CROP_PAIR_JS), {
+            stateName: name,
+            regs: regions,
+            frms: framing ?? regions,
+            margin: CROP_MARGIN,
+          })) as { base: string; head: string; diff: string };
           for (const [f, b64] of [
             ["base-crop.png", pngs.base],
             ["head-crop.png", pngs.head],
@@ -276,15 +450,15 @@ const scopedDifferences = (out: string) =>
   });
 
 export interface StillsDeps<R = never> {
-  readonly states: ReadonlyArray<StateInfo>;
+  readonly states: ReadonlyArray<StillsStateInfo>;
   readonly out: string;
   readonly arms: Readonly<Record<string, string>>;
   readonly visitState: (req: {
-    readonly state: StateInfo;
+    readonly state: StillsStateInfo;
     readonly folder: string;
   }) => Effect.Effect<
     {
-      readonly arms: Record<string, StillsWorkerVisit>;
+      readonly arms: Record<string, StillsArmVisit>;
       readonly declarations: (
         keys: ReadonlyArray<string>,
       ) => Effect.Effect<
@@ -308,7 +482,7 @@ export interface StillsDeps<R = never> {
 
 /** Core orchestration loop for `leaf-dev stills`, testable without launching a browser. */
 export const runStills = <R>(
-  options: { readonly engine: Engine },
+  options: { readonly engine: VisitEngine },
   deps: StillsDeps<R>,
 ) =>
   Effect.gen(function* () {
@@ -418,7 +592,7 @@ export const runStills = <R>(
     return { failedCount: failed.size };
   });
 
-const RuntimeDeps = Layer.mergeAll(FileLock.layer, RevisionCache.layer);
+const StillsLayer = ServingRuntime.layer.pipe(Layer.provideMerge(VisitsLayer));
 
 export default Command.make(
   "stills",
@@ -428,61 +602,154 @@ export default Command.make(
       Flag.atLeast(0),
       Flag.withMetavar("NAME"),
       Flag.withDescription(
-        "Capture a state of dev/leaf_dev/states.py; repeat for more. Defaults to them all.",
+        "Capture a state of dev/ts/lib/states/; repeat for more. Defaults to them all.",
       ),
     ),
     authored: authoredFlag,
     viewport: viewportFlag,
     scheme: schemeFlag,
     touch: touchFlag,
-    engine: engineFlag,
+    engine: visitEngineFlag,
   },
   Effect.fn(function* ({ base, names, authored, viewport, scheme, touch, engine }) {
     if (base) yield* armCommit(base);
     const result = yield* Effect.scoped(
       Effect.gen(function* () {
-        const { outDir: out, scratch } = yield* runDirectory(REPO_ROOT, "stills");
-        const worker = yield* scopedPythonStillsWorker({
-          base,
+        const resolved = yield* resolveStates(
           names,
-          viewport: Option.getOrNull(viewport),
-          touch: Option.getOrNull(touch),
-          engine,
-          scheme,
-          scale: SCALE,
-          authored,
-          styled: STYLED,
-          stylesJs: STYLES,
-          scratch,
-        });
+          Option.getOrNull(viewport),
+          Option.getOrNull(touch),
+        );
+        const byName = new Map(resolved.map((entry) => [entry.state.name, entry]));
+        const { outDir: out, scratch } = yield* runDirectory(REPO_ROOT, "stills");
+        const arms = yield* chooseArms(base, scratch);
+        const armCommits: Record<string, string> = {
+          ...(arms.base ? { base: arms.base.commit } : {}),
+          head: arms.head.commit,
+        };
+        const browser = yield* launchVisitBrowser(engine, scheme);
         const diffs = yield* scopedDifferences(out);
+        const idioms = authoredClasses();
+        const expect = engine === "ios" ? undefined : yield* loadPlaywrightExpect();
+
         return yield* runStills(
           { engine },
           {
-            states: worker.states,
+            states: resolved.map((entry) => ({
+              name: entry.state.name,
+              source: entry.source,
+              window: entry.window,
+            })),
             out,
-            arms: worker.arms,
+            arms: armCommits,
             ...diffs,
             writeLine: (line) => Console.log(line),
-            visitState: ({ state, folder }) =>
+            visitState: ({ state: stateInfo, folder }) =>
               Effect.gen(function* () {
-                yield* Effect.addFinalizer((exit) =>
-                  Exit.isSuccess(exit)
-                    ? worker.closeState.pipe(Effect.ignore)
-                    : Effect.void,
+                const entry = byName.get(stateInfo.name)!;
+                const found = yield* visitArms(
+                  browser,
+                  arms,
+                  entry.state,
+                  entry.source,
+                  path.join(scratch, entry.state.name),
+                  {
+                    window: entry.window,
+                    scheme,
+                    scale: SCALE,
+                    authored,
+                    read: (arm, visit) =>
+                      Effect.gen(function* () {
+                        const tab = visit.page!;
+                        if (entry.state.region && !isIosTab(tab)) {
+                          const target = tab.locator(entry.state.region);
+                          yield* tryAsync(() => expect!(target).toBeVisible());
+                          const box = yield* tryAsync(() => target.boundingBox());
+                          const vp = tab.viewportSize();
+                          if (box !== null && vp !== null) {
+                            const x = Math.max(0, box.x - 8);
+                            const y = Math.max(0, box.y - 8);
+                            visit.reading["region"] = {
+                              x: x * SCALE,
+                              y: y * SCALE,
+                              width:
+                                (Math.min(vp.width, box.x + box.width + 8) - x) * SCALE,
+                              height:
+                                (Math.min(vp.height, box.y + box.height + 8) - y) *
+                                SCALE,
+                            } satisfies RegionRect;
+                          }
+                        }
+                        const rawStyles = (yield* isIosTab(tab)
+                          ? tab.evaluate<{
+                              readonly faces: ReadonlyArray<ReadonlyArray<string>>;
+                              readonly elements: Readonly<Record<string, number>>;
+                            }>(STYLES, STYLED)
+                          : tryAsync(() =>
+                              tab.evaluate(asBrowserFn(STYLES), STYLED),
+                            )) as {
+                          readonly faces: ReadonlyArray<ReadonlyArray<string>>;
+                          readonly elements: Readonly<Record<string, number>>;
+                        };
+                        const styles: Record<string, ReadonlyArray<string>> = {};
+                        for (const [k, face] of Object.entries(rawStyles.elements)) {
+                          styles[k] = rawStyles.faces[face]!;
+                        }
+                        visit.reading["styles"] = styles;
+                        visit.reading["geometry"] = yield* readGeometry(
+                          tab,
+                          entry.state.upgraded,
+                          idioms,
+                        );
+                        const png = yield* screenshotTab(tab);
+                        writeFileSync(path.join(folder, `${arm}.png`), png);
+                      }),
+                  },
                 );
-                const visited = yield* worker.visit({
-                  state: state.name,
-                  folder,
-                  scratch: path.join(scratch, state.name),
-                  window: state.window,
-                });
-                return { arms: visited, declarations: worker.declarations };
+
+                const armVisits: Record<string, StillsArmVisit> = {};
+                const pagesByArm = new Map<string, Visit>();
+                for (const v of found) {
+                  pagesByArm.set(v.arm, v);
+                  armVisits[v.arm] = {
+                    region: (v.reading["region"] as RegionRect | undefined) ?? null,
+                    styles:
+                      (v.reading["styles"] as
+                        | Record<string, ReadonlyArray<string>>
+                        | undefined) ?? null,
+                    geometry:
+                      (v.reading["geometry"] as
+                        | ReadonlyArray<GeometryFinding>
+                        | undefined) ?? [],
+                    error: v.error !== null ? said(v.error) : null,
+                    traceback: v.error !== null ? formatTraceback(v.error) : null,
+                  };
+                }
+
+                return {
+                  arms: armVisits,
+                  declarations: (keys) =>
+                    Effect.gen(function* () {
+                      const outDecls: Record<
+                        string,
+                        Record<string, ReadonlyArray<string>>
+                      > = {};
+                      for (const [arm, visit] of pagesByArm) {
+                        if (visit.page !== null && !isIosTab(visit.page)) {
+                          outDecls[arm] = yield* readDeclarationsForPage(
+                            visit.page,
+                            keys,
+                          );
+                        }
+                      }
+                      return outDecls;
+                    }),
+                };
               }),
           },
         );
       }),
-    ).pipe(Effect.provide(ServingRuntime.layer.pipe(Layer.provide(RuntimeDeps))));
+    ).pipe(Effect.provide(StillsLayer));
     if (result.failedCount > 0) process.exitCode = 1;
   }),
 ).pipe(

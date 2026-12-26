@@ -84,6 +84,7 @@ import {
   type SampleRow,
   type SessionRecordsLoader,
 } from "../../lib/page-timings.ts";
+import { runProcess } from "../../lib/process.ts";
 import { instantUs, type PhaseRecord } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
@@ -742,16 +743,7 @@ export interface CommandOutput {
   readonly stderr: string;
 }
 
-const collectStream = (
-  stream: Stream.Stream<Uint8Array, unknown>,
-): Effect.Effect<string> =>
-  stream.pipe(
-    Stream.runCollect,
-    Effect.map((chunks) => new TextDecoder().decode(Buffer.concat([...chunks]))),
-    Effect.orElseSucceed(() => ""),
-  );
-
-/** Run a subprocess via Effect `ChildProcessSpawner`, returning exit code and captured output. */
+/** Run a subprocess via `dev/ts/lib/process.ts` (`runProcess`), returning exit code and captured output. */
 export const execCommand = Effect.fn("journey.execCommand")(function* (
   command: string,
   args: ReadonlyArray<string>,
@@ -767,45 +759,23 @@ export const execCommand = Effect.fn("journey.execCommand")(function* (
   CliError.UserError,
   ChildProcessSpawner.ChildProcessSpawner
 > {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const run = Effect.gen(function* () {
-    const stdin =
-      options?.input === undefined
-        ? ("ignore" as const)
-        : Stream.succeed(
-            typeof options.input === "string"
-              ? new TextEncoder().encode(options.input)
-              : options.input,
-          );
-    const child = yield* spawner.spawn(
-      ChildProcess.make(command, args, {
-        cwd: options?.cwd,
-        env: options?.env,
-        extendEnv: options?.extendEnv ?? options?.env === undefined,
-        stdin,
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
-    const [stdout, stderr, exit] = yield* Effect.all(
-      [collectStream(child.stdout), collectStream(child.stderr), child.exitStatus],
-      { concurrency: "unbounded" },
-    );
-    const status = exit._tag === "Exited" ? Number(exit.code) : 128;
-    return { status, stdout, stderr };
+  const { stdout, stderr, exitCode } = yield* runProcess(command, args, {
+    cwd: options?.cwd ?? process.cwd(),
+    ...(options?.env !== undefined ? { env: options.env } : {}),
+    extendEnv: options?.extendEnv ?? options?.env === undefined,
+    ...(options?.input !== undefined ? { stdin: options.input } : {}),
   }).pipe(
-    Effect.scoped,
     Effect.mapError((cause) =>
       userError(`${command} failed: ${errorMessage(cause)}`, cause),
     ),
   );
-  const out = yield* run;
-  if (options?.check && out.status !== 0) {
+  const status = exitCode < 0 ? 128 : exitCode;
+  if (options?.check && status !== 0) {
     return yield* userError(
-      `${command} ${args.join(" ")} exited ${out.status}:\n${out.stdout}${out.stderr}`,
+      `${command} ${args.join(" ")} exited ${status}:\n${stdout}${stderr}`,
     );
   }
-  return out;
+  return { status, stdout, stderr };
 });
 
 /** Run `<arm>/bin/leaf` with a clean environment (and optional state home). */

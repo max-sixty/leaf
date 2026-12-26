@@ -12,9 +12,9 @@ import type * as Playwright from "playwright-core";
 import { firstLine, tryPlaywright } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
 import {
-  BROWSER_PROBES,
-  callInPage,
+  browserProbes,
   type Engine,
+  inPage,
   launchEngine,
   loadPage,
   openTab,
@@ -22,6 +22,7 @@ import {
   WINDOWS,
 } from "../../lib/browser.ts";
 import { runDirectory, userError } from "../../lib/cli.ts";
+import type { MarkReadingModule } from "../../lib/in-page-contracts.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   armEntries,
@@ -328,8 +329,6 @@ export interface MarkRecord {
   readonly traceback?: string;
 }
 
-const MARK_MOD = "dev/leaf_dev/in_page/mark_reading.js";
-
 const waitOn = (
   page: Playwright.Page,
   selector: string,
@@ -349,6 +348,8 @@ const aimAt = async (page: Playwright.Page, sel: string) => {
   await waitOn(page, sel, "data-lf-aimed");
 };
 
+const markReading = inPage<MarkReadingModule>("dev/leaf_dev/in_page/mark_reading.js");
+
 const visitMarks = Effect.fn(function* (
   page: Playwright.Page,
   cases: ReadonlyArray<MarkCase>,
@@ -359,8 +360,8 @@ const visitMarks = Effect.fn(function* (
   for (const item of cases) {
     const section = page.locator(`#case-${item.name}`),
       holder = section.locator(":scope > :last-child");
-    yield* callInPage<void>(holder, MARK_MOD, "scrollCenterInstant");
-    yield* callInPage<void>(page, BROWSER_PROBES, "twoFrames");
+    yield* markReading.call("scrollCenterInstant", holder);
+    yield* browserProbes.call("twoFrames", page);
     for (const mark of item.marks) {
       const outcome = yield* captureOutcome(
         Effect.gen(function* () {
@@ -389,19 +390,18 @@ const visitMarks = Effect.fn(function* (
             let reached = false;
             for (let i = 0; i < 12 && !reached; i++) {
               yield* tryPlaywright(() => page.keyboard.press("Tab"));
-              reached = yield* callInPage<boolean>(target, MARK_MOD, "isFocusWithin");
+              reached = yield* markReading.call("isFocusWithin", target);
             }
             if (!reached) return yield* userError(`Tab never reached ${sel}`);
           }
-          yield* callInPage<void>(page, BROWSER_PROBES, "twoFrames");
-          const reading = yield* callInPage<MarkReading>(
-            page.locator(sel),
-            MARK_MOD,
+          yield* browserProbes.call("twoFrames", page);
+          const reading: MarkReading = yield* markReading.call(
             "readMark",
+            page.locator(sel),
             mark,
           );
-          const spill = yield* callInPage<number>(section, MARK_MOD, "scrollSpill");
-          const holderBox = yield* callInPage<Box>(holder, MARK_MOD, "elementBox");
+          const spill = yield* markReading.call("scrollSpill", section);
+          const holderBox: Box = yield* markReading.call("elementBox", holder);
           const shotPath = path.join(outDir, `${item.name}-${mark}-${arm}.png`);
           fs.writeFileSync(shotPath, yield* takeScreenshot(page));
           if (mark !== "comment") {
@@ -409,9 +409,9 @@ const visitMarks = Effect.fn(function* (
               if (mark === "aim") await page.keyboard.up("Alt");
               await page.mouse.move(0, 0);
             });
-            yield* callInPage<void>(page, BROWSER_PROBES, "blurActive");
+            yield* browserProbes.call("blurActive", page);
             yield* tryPlaywright(() => waitOn(page, rootSel, "data-lf-aimed", false));
-            yield* callInPage<void>(page, BROWSER_PROBES, "twoFrames");
+            yield* browserProbes.call("twoFrames", page);
           }
           return {
             case: item.name,

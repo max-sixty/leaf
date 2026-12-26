@@ -24,7 +24,6 @@ from leaf_support import (
     read_events,
     run_leaf,
     set_data,
-    start_server,
     state_home,
     stop_page,
     version_revisions,
@@ -51,7 +50,7 @@ def test_export_omits_neighboring_pages_and_their_access_key(serve, tmp_path, re
     run_leaf("page", "init", neighbor)
     title = "Private neighboring page"
     (neighbor / "index.html").write_text(leaf_page(title, f"<h1>{title}</h1>"))
-    url = start_server(neighbor)["url"]
+    url = json.loads(run_leaf("server", "start", neighbor).stdout)["url"]
     request.addfinalizer(lambda: stop_page(neighbor))
     [key] = parse_qs(urlsplit(url).query)["t"]
 

@@ -302,7 +302,7 @@ test("sends behind a slow one read as unsent until each gets through", async (t)
   await Effect.runPromise(
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
-      for (const _ of attempts) {
+      for (let sent = 0; sent < attempts.length; sent++) {
         yield* TestClock.adjust(3000);
         answer();
         yield* Effect.promise(() => setImmediate());

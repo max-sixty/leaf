@@ -1163,8 +1163,8 @@ export function createSemanticApplication({
   };
   // Whether what is left in the ledger still waits behind a miss. That one send was
   // taken or refused says nothing of whether the next gets through.
-  const stillMissed = (unresolved                        ) =>
-    publisher.peek().missed && unresolved.some((item) => SENDING.has(item.state));
+  const stillMissed = (missed         , unresolved                        ) =>
+    missed && unresolved.some((item) => SENDING.has(item.state));
   // Each receipt among `events`, by the attempt it carries.
   const byAttempt = (events                  )                            =>
     new Map(
@@ -1409,10 +1409,11 @@ export function createSemanticApplication({
     accept(attempt        , accepted       ) {
       if (!entry(attempt)) return;
       const { unresolved, left } = transition("accept", new Map([[attempt, accepted]]));
+      const { missed, settled } = publisher.peek();
       publishFold({
         unresolved,
-        missed: stillMissed(unresolved),
-        ...(left.length && { settled: [...publisher.peek().settled, ...left] }),
+        missed: stillMissed(missed, unresolved),
+        ...(left.length && { settled: [...settled, ...left] }),
       });
     },
     // A POST came back with its gesture neither logged nor refused, or hasn't come back
@@ -1449,7 +1450,7 @@ export function createSemanticApplication({
       const unresolved = ledger.filter((item) => !dropped.has(item.event.attempt));
       publishFold({
         unresolved,
-        missed: stillMissed(unresolved),
+        missed: stillMissed(prior.missed, unresolved),
         settled: [...prior.settled, ...left],
       });
       return dependents;

@@ -187,6 +187,12 @@ describe("source/html (parse5)", () => {
       doc.deliveredSheets().map(({ sheet }) => sheet),
       ["page <style> (line 4)", "<p style> (line 5)"],
     );
+    const left = parseSourceDocument("<p>a &\nb &\nc</p>\n<div>\n<b id='x'>d</b>");
+    assert.deepStrictEqual(left.authoring.unclosed, [{ tag: "div", line: 4 }]);
+    assert.deepStrictEqual(left.positionOf(left.elements.get("x")!), {
+      line: 5,
+      column: 1,
+    });
   });
 });
 

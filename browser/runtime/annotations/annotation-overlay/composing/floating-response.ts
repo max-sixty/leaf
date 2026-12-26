@@ -15,6 +15,7 @@
    controls, where the next press would open it (browser/AGENTS.md, "Controls stay where
    the user aims"), so there it waits for `c`. */
 import { Atom, AtomRegistry, Effect } from "/vendor/effect-ui.js";
+import { scrollDrawn } from "../../../dom/arrivals.js";
 import { pageRange } from "../../../dom/native-selection.js";
 import { cancelRender, nextRender, sizeObserver } from "../../../lib/frame-pass.js";
 import { sameAnchor } from "../../../base/anchor-coordinate.js";
@@ -592,10 +593,13 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   yield* registered(() =>
     declareOffFlowSurface(boxElement, {
       floats,
-      standing: () =>
-        get(solving.atom)
+      standing: () => {
+        const solved = get(solving.atom)
           ? until((read) => (read(solving.atom) ? null : read(placed.atom) !== null))
-          : null,
+          : null;
+        // The CSS anchor follows a scroll of the page at the next layout.
+        return scrollDrawn()?.then(() => solved ?? true) ?? solved;
+      },
       box: boxField,
       subject: () => {
         const anchor = subject();

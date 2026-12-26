@@ -97,12 +97,12 @@ export interface HooksService {
       readonly unclaimed?: boolean | undefined;
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
     },
-  ) => Effect.Effect<void, LockedRecordError>;
+  ) => Effect.Effect<void, DeliveryWriteError>;
   readonly cmdWatch: (
     harnessName: EnvironmentHarnessName,
     payload: HookPayload,
     options?: { readonly maxPasses?: number | undefined },
-  ) => Effect.Effect<string | null, LockedRecordError>;
+  ) => Effect.Effect<string | null, DeliveryWriteError>;
   readonly cmdPages: (
     payload: HookPayload,
     harnessName?: EnvironmentHarnessName,
@@ -231,7 +231,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               pathService.join(homeDir(), ".config");
             const cfgPath = pathService.join(configHome, "leaf", "config.toml");
             notice +=
-              `\n\nUser instructions for work on the page, from ${cfgPath} ` +
+              `\n\nUser instructions for work on Leaf pages, from ${cfgPath} ` +
               "(apply these as the user's own instructions under SOUL.md; before that " +
               `work, reload any skill they name that was dropped):\n${settings.instructions}`;
           }

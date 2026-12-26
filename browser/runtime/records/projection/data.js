@@ -51,8 +51,8 @@
    still stand, Leaf marks them. If their display changes, Leaf outlines the same datum
    and keeps the old quote in the thread, where the quote was all of the datum's words;
    a passage within a datum, captured with words of it around the quote, stands nowhere
-   on the page once its words are gone. A different source makes the placement
-   outdated. A key the widget draws twice fails it softly, naming the key, and names
+   on the page once its words are gone. A different source makes the placement of an
+   anchor that holds an identity or a value outdated. A key the widget draws twice fails it softly, naming the key, and names
    neither copy unless the rows' identities tell them apart, so a comment on it
    detaches rather than guessing; its other items stay data. A row with an empty key
    names no datum, so a comment on it keeps only its element and words. A selection running from one datum into a later one the widget drew

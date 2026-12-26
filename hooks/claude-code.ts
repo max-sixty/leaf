@@ -419,14 +419,14 @@ function stopFollower() {
 }
 
 /** Pause the module's launches, after the one `by` names failed as `why` says, until
- * they `resume`. The failure goes to the transcript, as a dim row the model doesn't read,
- * once until that launch works again or one fails another way. Claude Code writes its
- * debug log only under `claude --debug`, and the user needs the error to tell whether a
- * retry can clear it. */
-function pause($: EngineInterface, by: string, why: string) {
+ * they `resume`. The failure goes to the transcript in the words `said`, as a dim row the
+ * model doesn't read, once until that launch works again or one fails another way. Claude
+ * Code writes its debug log only under `claude --debug`, and the user needs the error to
+ * tell whether a retry can clear it. */
+function pause($: EngineInterface, by: string, why: string, said = `${by} ${why}`) {
   if (reported?.why !== why) {
     reported = { by, why };
-    $.ui.log(`${by} ${why}`);
+    $.ui.log(said);
   }
   if (paused) return;
   paused = true;
@@ -460,6 +460,12 @@ function exited(code: number | null, stderr: string) {
   return text ? `exited with code ${code}: ${text}` : `exited with code ${code}`;
 }
 
+/** The launcher's own words where it found no Bun to run Leaf on, which it exits 127 to
+ * say: the user's next step after an install, so they stand without a diagnostic. */
+function needsBun(code: number | null, stderr: string) {
+  return code === 127 ? stderr.trim() || undefined : undefined;
+}
+
 // How long a hook may run, in ms: the time Leaf counts on (`HOOK_TIMEOUT_SECONDS` in
 // `server/agents/harnesses/types.ts`), and `leaf session-end`'s, within the short bound
 // Claude Code gives the session's end.
@@ -485,7 +491,7 @@ async function hook(
   const attempt = generation;
   const named = `Leaf's ${payload.hook_event_name} hook`;
   const started = await $.clock.now();
-  const failed = async (diagnostic: string) => {
+  const failed = async (diagnostic: string, said?: string) => {
     if (attempt !== generation) return;
     if (signal?.aborted)
       $.ui.log(`${named} was cancelled: ${diagnostic}`, { to: "debug" });
@@ -493,7 +499,7 @@ async function hook(
       $.ui.log(`${named} ran out of its ${timeoutMs} ms: ${diagnostic}`, {
         to: "debug",
       });
-    else pause($, named, diagnostic);
+    else pause($, named, diagnostic, said);
   };
   try {
     const ran = await $.process.run([launcher($), ...args], {
@@ -504,7 +510,10 @@ async function hook(
       timeoutMs,
     });
     if (ran.exitCode !== 0) {
-      await failed(exited(ran.exitCode, ran.stderr));
+      await failed(
+        exited(ran.exitCode, ran.stderr),
+        needsBun(ran.exitCode, ran.stderr),
+      );
       return [];
     }
     if (attempt !== generation) return [];
@@ -725,7 +734,7 @@ function follow($: EngineInterface, session: string) {
           (result.code !== null && [129, 130, 137, 143].includes(result.code))
         )
           $.ui.log(`Leaf: ${FOLLOWER} ${why}`, { to: "debug" });
-        else pause($, FOLLOWER, why);
+        else pause($, FOLLOWER, why, needsBun(result.code, stderr));
       }
     } catch (error) {
       if (following === current) pause($, FOLLOWER, `failed: ${error}`);

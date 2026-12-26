@@ -4,14 +4,23 @@
  *
  *   dev/leaf-dev journey first-run
  */
-import { Console, Effect, Fiber, Stream } from "effect";
+import { Console, Effect, Fiber, Schema, Stream } from "effect";
 import type { CliError } from "effect/cli";
 import { Command } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { ServerStartResultSchema } from "../../../../server/commands/server.ts";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
-import { userError } from "../../lib/cli.ts";
+import { decodeDeliveryJson, decodeJson, userError } from "../../lib/cli.ts";
+import { makePageClient } from "../../lib/page-client.ts";
+import { runChecked, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import { checkFlag, clockS, execCommand, PageClient, requireValue } from "./shared.ts";
+import { checkFlag, clockS, requireValue } from "./shared.ts";
+
+const ClaudeHookOutputSchema = Schema.Struct({
+  hookSpecificOutput: Schema.Struct({
+    additionalContext: Schema.String,
+  }),
+});
 
 const PAGE = new TextEncoder().encode(
   '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>First page</title></head>\n' +
@@ -38,18 +47,15 @@ interface StartedContainerCmd {
   readonly end: (exits?: number) => Effect.Effect<string, CliError.UserError>;
 }
 
-class Machine {
-  readonly container: string;
-  last = "";
-  readonly environment: Record<string, string> = {
+type Machine = ReturnType<typeof makeMachine>;
+
+const makeMachine = (container: string) => {
+  let last = "";
+  const environment: Record<string, string> = {
     PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
   };
 
-  constructor(container: string) {
-    this.container = container;
-  }
-
-  start(
+  const start = Effect.fnUntraced(function* (
     command: string,
     options?: {
       readonly user?: string | undefined;
@@ -57,69 +63,67 @@ class Machine {
     },
   ) {
     const user = options?.user ?? "new";
-    const envArgs = Object.entries(this.environment).map(
+    const envArgs = Object.entries(environment).map(
       ([name, value]) => `--env=${name}=${value}`,
     );
-    return Effect.gen({ self: this }, function* () {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      this.last = `$ ${command}\n`;
-      const stdin =
-        options?.given !== undefined
-          ? Stream.succeed(options.given)
-          : ("ignore" as const);
-      const handle = yield* spawner
-        .spawn(
-          ChildProcess.make(
-            "docker",
-            [
-              "exec",
-              "--interactive",
-              `--user=${user}`,
-              ...envArgs,
-              this.container,
-              "bash",
-              "-o",
-              "pipefail",
-              "-c",
-              `cd ~${user}; ${command}`,
-            ],
-            {
-              stdin,
-              stdout: "pipe",
-              stderr: "pipe",
-            },
-          ),
-        )
-        .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    last = `$ ${command}\n`;
+    const stdin =
+      options?.given !== undefined
+        ? Stream.succeed(options.given)
+        : ("ignore" as const);
+    const handle = yield* spawner
+      .spawn(
+        ChildProcess.make(
+          "docker",
+          [
+            "exec",
+            "--interactive",
+            `--user=${user}`,
+            ...envArgs,
+            container,
+            "bash",
+            "-o",
+            "pipefail",
+            "-c",
+            `cd ~${user}; ${command}`,
+          ],
+          {
+            stdin,
+            stdout: "pipe",
+            stderr: "pipe",
+          },
+        ),
+      )
+      .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
 
-      const outFiber = yield* Stream.merge(handle.stdout, handle.stderr).pipe(
-        Stream.runCollect,
-        Effect.map((chunks) => new TextDecoder().decode(Buffer.concat([...chunks]))),
-        Effect.orElseSucceed(() => ""),
-        Effect.forkScoped,
-      );
+    const outFiber = yield* Stream.merge(handle.stdout, handle.stderr).pipe(
+      Stream.runCollect,
+      Effect.map((chunks) => new TextDecoder().decode(Buffer.concat([...chunks]))),
+      Effect.orElseSucceed(() => ""),
+      Effect.forkScoped,
+    );
 
-      const started: StartedContainerCmd = {
-        command,
-        end: (exits = 0) =>
-          Effect.gen({ self: this }, function* () {
-            const exit = yield* handle.exitStatus.pipe(
-              Effect.mapError((e) => userError(errorMessage(e), e)),
-            );
-            const code = exit._tag === "Exited" ? Number(exit.code) : 128;
-            const printed = yield* Fiber.await(outFiber).pipe(
-              Effect.map((e) => (e._tag === "Success" ? e.value : "")),
-            );
-            this.last += `${printed}[exit ${code}]`;
-            yield* checkFlag(code === exits, `exit ${code}, not ${exits}`);
-            return printed;
-          }),
-      };
-      return started;
-    });
-  }
+    const started: StartedContainerCmd = {
+      command,
+      end: (exits = 0) =>
+        Effect.gen(function* () {
+          const exit = yield* handle.exitStatus.pipe(
+            Effect.mapError((e) => userError(errorMessage(e), e)),
+          );
+          const code = exit._tag === "Exited" ? Number(exit.code) : 128;
+          const printed = yield* Fiber.await(outFiber).pipe(
+            Effect.map((e) => (e._tag === "Success" ? e.value : "")),
+          );
+          last += `${printed}[exit ${code}]`;
+          yield* checkFlag(code === exits, `exit ${code}, not ${exits}`);
+          return printed;
+        }),
+    };
+    return started;
+  });
 
-  run(
+  const run = (
     step: string,
     command: string,
     options?: {
@@ -127,45 +131,43 @@ class Machine {
       readonly exits?: number | undefined;
       readonly user?: string | undefined;
     },
-  ) {
-    return timed(
+  ) =>
+    timed(
       step,
       Effect.scoped(
-        Effect.gen({ self: this }, function* () {
-          const proc = yield* this.start(command, options);
+        Effect.gen(function* () {
+          const proc = yield* start(command, options);
           return yield* proc.end(options?.exits ?? 0);
         }),
       ),
     );
-  }
-}
+
+  return { environment, lastOutput: () => last, start, run };
+};
 
 const bareMachine = Effect.fn("journey.bareMachine")(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const container = yield* timed(
     "A bare machine",
-    execCommand(
-      "docker",
-      [
-        "run",
-        "--detach",
-        "--rm",
-        "--init",
-        "--network=host",
-        "debian:12",
-        "sleep",
-        "infinity",
-      ],
-      { check: true },
-    ).pipe(Effect.map((out) => out.stdout.trim())),
+    runChecked("docker", [
+      "run",
+      "--detach",
+      "--rm",
+      "--init",
+      "--network=host",
+      "debian:12",
+      "sleep",
+      "infinity",
+    ]).pipe(Effect.map((out) => out.trim())),
   );
-  const machine = new Machine(container);
+  const machine = makeMachine(container);
   yield* Effect.addFinalizer((exit) =>
     Effect.gen(function* () {
-      if (exit._tag === "Failure" && machine.last.length > 0) {
-        yield* Console.log(machine.last);
+      const output = machine.lastOutput();
+      if (exit._tag === "Failure" && output.length > 0) {
+        yield* Console.log(output);
       }
-      yield* execCommand("docker", ["rm", "--force", container]).pipe(
+      yield* runProcess("docker", ["rm", "--force", container]).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Effect.ignore,
       );
@@ -274,8 +276,8 @@ export const firstRunCommand = Command.make(
           "The page's server",
           "leaf server start first-page",
         );
-        const user = new PageClient(
-          (JSON.parse(served) as { readonly url: string }).url,
+        const user = makePageClient(
+          (yield* decodeJson(ServerStartResultSchema, served, "server start")).url,
         );
 
         const payload = (event: string): Uint8Array =>
@@ -326,34 +328,31 @@ export const firstRunCommand = Command.make(
         const handed = yield* machine.run("The comment's delivery", hook, {
           given: payload("UserPromptSubmit"),
         });
-        const context = (
-          JSON.parse(handed) as {
-            readonly hookSpecificOutput: { readonly additionalContext: string };
-          }
-        ).hookSpecificOutput.additionalContext;
+        const context = (yield* decodeJson(
+          ClaudeHookOutputSchema,
+          handed,
+          "hook output",
+        )).hookSpecificOutput.additionalContext;
         const parts = context.split(/^```(?:json)?$/m);
-        const delivery = JSON.parse(parts[1] ?? "") as {
-          readonly batches: ReadonlyArray<{
-            readonly events: ReadonlyArray<{
-              readonly text: string;
-              readonly answer: { readonly ref: string };
-            }>;
-          }>;
-        };
+        const delivery = yield* decodeDeliveryJson(parts[1] ?? "", "hook delivery");
         const event = yield* requireValue(
           delivery.batches[0]?.events[0],
           "the delivery carries no event",
         );
         yield* checkFlag(event.text === COMMENT, "the delivery isn't the comment");
+        const answerRef = yield* requireValue(
+          event.answer?.ref,
+          "the delivery carries no answer ref",
+        );
         yield* machine.run(
           "The agent's answer",
-          `leaf thread reply ${event.answer.ref} --done`,
+          `leaf thread reply ${answerRef} --done`,
           { given: new TextEncoder().encode(ANSWER) },
         );
         yield* timed(
           "The answer on the user's page",
           Effect.gen(function* () {
-            const state = yield* user.state();
+            const state = yield* user.state;
             yield* checkFlag(
               JSON.stringify(state).includes(ANSWER),
               "the page doesn't show it",

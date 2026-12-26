@@ -1092,14 +1092,12 @@ describe("agents/claude-code-module", () => {
     const mended = path.join(dir, "mended");
     const stub = yield* writeLeaf(
       dir,
-      `[ -e '${mended}' ] || { echo 'Leaf needs bun' >&2; exit 127; }\nexec '${yield* launcher()}' "$@"`,
+      `[ -e '${mended}' ] || { echo 'Leaf needs Bun' >&2; exit 127; }\nexec '${yield* launcher()}' "$@"`,
     );
     const cc = yield* startCC("cc-mended", { pluginRoot: dir });
     const services = yield* Layer.build(makeAgentTestLayer(cc.env()));
     yield* cc.emit("session.start", { cwd: dir, isInteractive: true });
-    expect(yield* take(cc.diagnostics)).toBe(
-      "the pages follower exited with code 127: Leaf needs bun",
-    );
+    expect(yield* take(cc.diagnostics)).toBe("Leaf needs Bun");
     yield* waitPause(cc);
     const claim = call(`${stub} page claim ${pageDir}`, "u", { runs: true });
     yield* cc.emit("tool.call", claim);

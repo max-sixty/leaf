@@ -238,7 +238,7 @@ const StaticMark =      (h             , face      ) =>
   h.span
     .key("mark")
     .attr("class", "lf-pick")
-    .attr("part", "mark")
+    .attr("part", face.kept ? "mark kept" : "mark")
     .attr("data-lf-gen", "1")
     .attr("role", "img")
     .attr("aria-label", face.name);

@@ -401,9 +401,10 @@ lf-option[selected] > [part~="mark"]:where(:not([part~="kept"]))::before {
   }
 }
 /* A pick the question still asks for, as when a version asks it again, is drawn as a
- * table draws a proposal (packages/table/defaults.css): a dashed ring, and no answer's
- * green until a press makes it one. */
-lf-option > [part~="kept"]::before {
+ * table draws a proposal (packages/table/defaults.css): a dashed ring, on its mark or the
+ * digit in the mark's place, and no answer's green until a press makes it one. */
+lf-option > [part~="kept"]::before,
+lf-option:has(> [part~="kept"]) > [part~="key"] {
   border: 2px dashed var(--lf-accent);
 }
 /* The agent has the answer: a messenger's second tick (`pickup`, icon-paths.js), larger

@@ -1,0 +1,220 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The compression generation count adds the trace tag to the packet tree instead, so frame.darwin.gencnt==42 finds nothing."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "No padding follows the 2-byte value, but the block length counts 4."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Returns the padding (3 for tcp_input), not the string length (9)."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "A process block with a 4,000-byte UUID opens without complaint. Saving it copies all 4,000 bytes into a 48-byte buffer."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Packet values are never byte-swapped."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "Reads 4 bytes of a 2-byte value, so any junk in the padding joins the number."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process numbering restarts in each section of a file, but the lookup counts from the start of the file."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet that names only an effective process is also credited to whichever process is listed first"
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The effective process ID and name are defined as filters but never filled in."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "One unrecognised option in a process block makes the reader skip the rest, so the name and UUID vanish silently."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "the field is 8 bits and the classes go up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block written leaks its buffer"
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Merging files with mergecap keeps each packet’s process number but drops the process list, so the names are lost and warnings are printed."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "An unknown process shows as ID 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The branch adds no tests and no sample capture. A single save-and-reopen test would have caught fault 1."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W8",
+   "W9",
+   "W10"
+  ],
+  "dollars": 0.49355740000000003
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The compression generation count adds the trace tag to the packet tree instead, so frame.darwin.gencnt==42 finds nothing."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "No padding follows the 2-byte value, but the block length counts 4."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Returns the padding (3 for tcp_input), not the string length (9)."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "A process block with a 4,000-byte UUID opens without complaint. Saving it copies all 4,000 bytes into a 48-byte buffer."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Packet values are never byte-swapped."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "Reads 4 bytes of a 2-byte value, so any junk in the padding joins the number."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process numbering restarts in each section of a file, but the lookup counts from the start of the file."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet that names only an effective process is also credited to whichever process is listed first"
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The effective process ID and name are defined as filters but never filled in."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "One unrecognised option in a process block makes the reader skip the rest, so the name and UUID vanish silently."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "the field is 8 bits and the classes go up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block written leaks its buffer (pcapng-darwin-custom.c line 160)."
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Merging files with mergecap keeps each packet’s process number but drops the process list, so the names are lost and warnings are printed."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "An unknown process shows as ID 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The branch adds no tests and no sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W8",
+   "W9",
+   "W10"
+  ],
+  "dollars": 0.4872534
+ }
+]

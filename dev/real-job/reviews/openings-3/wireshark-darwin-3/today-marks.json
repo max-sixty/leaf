@@ -1,0 +1,212 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "the gencnt filter never matches"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The 16-bit writer leaves out the two padding bytes that the block length counts."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The size function returns the drop function name’s padding instead of its length."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The buffer allows 16 bytes for a process UUID, but the copy uses whatever length the file gave."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "The byte-order flag is ignored: pcapng-darwin-custom.c:426"
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "Reads 4 bytes of a 2-byte value: pcapng-darwin-custom.c:450"
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process IDs restart in each section, but the lookup ignores the section: file_packet_provider.c:98"
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A missing ID is treated as 0: packet-darwin.c:288"
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The fields are declared but never added: packet-darwin.c:319"
+   },
+   {
+    "id": "W12",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "builds without plugin support would skip the Darwin packet options"
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Declared 8-bit, but seven of its ten classes are above 255: packet-darwin.c:479"
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Every process block written leaks its buffer: pcapng-darwin-custom.c:160."
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Process record missing, as after every mergecap of Darwin files"
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "is printed as a PID: packet-darwin.c:332"
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no tests or sample capture, which is why nothing caught the corrupt saves."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5"
+  ],
+  "dollars": 0.4856254
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "the gencnt filter never matches"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The 16-bit writer leaves out the two padding bytes that the block length counts."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The size function returns the drop function name’s padding instead of its length."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The buffer allows 16 bytes for a process UUID, but the copy uses whatever length the file gave."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "The byte-order flag is ignored: pcapng-darwin-custom.c:426"
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "Reads 4 bytes of a 2-byte value: pcapng-darwin-custom.c:450"
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process IDs restart in each section, but the lookup ignores the section: file_packet_provider.c:98"
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A missing ID is treated as 0: packet-darwin.c:288"
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The fields are declared but never added: packet-darwin.c:319"
+   },
+   {
+    "id": "W12",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "builds without plugin support would skip the Darwin packet options."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Declared 8-bit, but seven of its ten classes are above 255: packet-darwin.c:479"
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Every process block written leaks its buffer: pcapng-darwin-custom.c:160."
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Process record missing, as after every mergecap of Darwin files"
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "“Not found” (-1) is printed as a PID: packet-darwin.c:332."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no tests or sample capture, which is why nothing caught the corrupt saves."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5"
+  ],
+  "dollars": 0.4866134
+ }
+]

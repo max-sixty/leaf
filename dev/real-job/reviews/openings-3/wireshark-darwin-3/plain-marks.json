@@ -1,0 +1,214 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "it's displayed as a second \"Trace Tag\", and `frame.darwin.gencnt` never matches"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "16-bit options are written without their 2 padding bytes."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "the string size returns only the padding, not the string length."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "The block is added to `wth->dpibs` before its trailer is checked, then freed when that check fails."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The process UUID is sized as 16 bytes but copied at whatever length the file gives."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "option values aren't byte-swapped, so IDs and flow values are wrong."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "the parser reads 4 bytes, so non-zero padding corrupts the value"
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "packets are matched to the wrong process, because `section_number` is ignored"
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "the packet is attributed to process 0 in the list"
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "`epid` and `epname` are never filled in, so they never match."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "Errors from parsing process block options are ignored"
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "the field is 8-bit but values go up to 900, so `frame.darwin.sc == 900` is rejected."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block written leaks its buffer"
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is never registered."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Every packet with a process ID looks like this after `mergecap`, which also prints a warning for each one."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "it shows as `pid: 4294967295`."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "the branch adds no tests or sample captures, which is why none of this was caught."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5"
+  ],
+  "dollars": 0.0837734
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "it's displayed as a second \"Trace Tag\", and `frame.darwin.gencnt` never matches (`packet-darwin.c:427`)."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "16-bit options are written without their 2 padding bytes."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "the string size returns only the padding, not the string length."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "The block is added to `wth->dpibs` before its trailer is checked, then freed when that check fails."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The process UUID is sized as 16 bytes but copied at whatever length the file gives."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "option values aren't byte-swapped, so IDs and flow values are wrong."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "the parser reads 4 bytes, so non-zero padding corrupts the value (`pcapng-darwin-custom.c:450`)."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "packets are matched to the wrong process, because `section_number` is ignored (`file_packet_provider.c:98`)."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "the packet is attributed to process 0 in the list (`packet-darwin.c:288`)."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "`epid` and `epname` are never filled in, so they never match."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "Errors from parsing process block options are ignored (`:405`)."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "the field is 8-bit but values go up to 900, so `frame.darwin.sc == 900` is rejected."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block written leaks its buffer (`pcapng-darwin-custom.c:160`)."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is never registered."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Every packet with a process ID looks like this after `mergecap`, which also prints a warning for each one."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "it shows as `pid: 4294967295`."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "the branch adds no tests or sample captures, which is why none of this was caught."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5"
+  ],
+  "dollars": 0.0847734
+ }
+]

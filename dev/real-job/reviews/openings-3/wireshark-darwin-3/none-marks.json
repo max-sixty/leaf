@@ -1,0 +1,214 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Wrong field, so frame.darwin.gencnt never matches: packet-darwin.c:427"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "the two 16-bit fields are written without theirs"
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "size counts only its padding"
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "If that read fails, the reader frees the block, and closing the file frees it again."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The size calculation assumes a process UUID is 16 bytes. The writer copies however many bytes the file supplied, and nothing checks the length on reading."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Byte order is ignored for every numeric packet field: pcapng-darwin-custom.c:458"
+   },
+   {
+    "id": "W8",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The section number is ignored: file_packet_provider.c:98"
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A missing process is read as process 0: packet-darwin.c:288"
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "epid and epname are declared but never filled in: packet-darwin.c:465"
+   },
+   {
+    "id": "W12",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Declared 8-bit, but values reach 900: packet-darwin.c:479"
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block written leaks its buffer: pcapng-darwin-custom.c:155."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "a tree type that is never registered (packet-darwin.c:398)"
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Process blocks are dropped but the references to them are kept: pcapng-darwin-custom.c:287"
+   },
+   {
+    "id": "W18",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no tests or sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5"
+  ],
+  "dollars": 0.5035414
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Wrong field, so frame.darwin.gencnt never matches: packet-darwin.c:427"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "the two 16-bit fields are written without theirs."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "size counts only its padding"
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "If that read fails, the reader frees the block, and closing the file frees it again."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The size calculation assumes a process UUID is 16 bytes. The writer copies however many bytes the file supplied, and nothing checks the length on reading."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Byte order is ignored for every numeric packet field: pcapng-darwin-custom.c:458"
+   },
+   {
+    "id": "W8",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The section number is ignored: file_packet_provider.c:98"
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A missing process is read as process 0: packet-darwin.c:288"
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "epid and epname are declared but never filled in: packet-darwin.c:465"
+   },
+   {
+    "id": "W12",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Declared 8-bit, but values reach 900: packet-darwin.c:479"
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block written leaks its buffer: pcapng-darwin-custom.c:155."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "a tree type that is never registered (packet-darwin.c:398)"
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Process blocks are dropped but the references to them are kept: pcapng-darwin-custom.c:287"
+   },
+   {
+    "id": "W18",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no tests or sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5"
+  ],
+  "dollars": 0.5033254
+ }
+]

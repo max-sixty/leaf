@@ -1,0 +1,214 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The compression generation count shows the trace tag instead. A value of 42 appears only in the summary line."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Writes 2 bytes and no padding. The block length already counted 4, so everything after this option is 2 bytes out of place."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Returns the size of the padding (0 to 3) rather than the length of the name."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "If either is bad, pcapng_read() frees the block and the list still points at it."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The writer sets aside 16 bytes and copies however many the file holds."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Numbers are wrong in files written with the other byte order"
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "Copies 4 bytes from a 2-byte value, so padding leaks into the result, and never swaps bytes."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process numbering restarts in each section, but the lookup ignores the section."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "dpib_id is still 0 when only the effective ID was present, so this looks up process 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "frame.darwin.process_info.epid and .epname are registered but never filled in, so filtering on them finds nothing."
+   },
+   {
+    "id": "W12",
+    "mark": "raised",
+    "words": "Ignore unknown options; they should not discard the block."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "The service class is declared as 8 bits but goes up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "each saved process block leaks its buffer (fixed in the trial)"
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "mergecap keeps each packet’s process reference but not the process blocks it points to."
+   },
+   {
+    "id": "W18",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no tests and no sample capture. One save-and-reopen test would have caught the first bug."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5"
+  ],
+  "dollars": 0.5402214000000001
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The compression generation count shows the trace tag instead. A value of 42 appears only in the summary line."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Writes 2 bytes and no padding. The block length already counted 4, so everything after this option is 2 bytes out of place."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Returns the size of the padding (0 to 3) rather than the length of the name."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "If either is bad, pcapng_read() frees the block and the list still points at it."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The writer sets aside 16 bytes and copies however many the file holds."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Numbers are wrong in files written with the other byte order"
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "Copies 4 bytes from a 2-byte value, so padding leaks into the result, and never swaps bytes."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process numbering restarts in each section, but the lookup ignores the section."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "Packets that carry only an effective process. The dissector shows process 0 from the list as the owner:"
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "frame.darwin.process_info.epid and .epname are registered but never filled in, so filtering on them finds nothing."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "The result is ignored, so a bad option looks like success."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "The service class is declared as 8 bits but goes up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "each saved process block leaks its buffer (fixed in the trial)"
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "mergecap keeps each packet’s process reference but not the process blocks it points to."
+   },
+   {
+    "id": "W18",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no tests and no sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5"
+  ],
+  "dollars": 0.5373894
+ }
+]

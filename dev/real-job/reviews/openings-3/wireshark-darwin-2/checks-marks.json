@@ -1,0 +1,212 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Adds the trace tag field instead of hf_darwin_metadata_comp_gencnt."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "16-bit options are written without their 2 padding bytes."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The drop function’s size is computed as its padding (0–3) rather than its length."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The size function assumes every process UUID is 16 bytes, but the reader accepts any length and the writer copies all of it."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "The byte-order flag reaches every option parser and is ignored too"
+   },
+   {
+    "id": "W8",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The section number is passed down to the lookup and ignored there."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "Runs even when only the effective id is present, so it looks up id 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "frame.darwin.process_info.epid and .epname are registered but never filled in, even when the summary line shows an effective process."
+   },
+   {
+    "id": "W12",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "Builds with ENABLE_PLUGINS=OFF show none of the packet details. Those options are parsed only under HAVE_PLUGINS."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Service classes run to 900 but the field is 8 bits."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block written leaks its buffer (pcapng-darwin-custom.c:160); LeakSanitizer confirms it."
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "The commit message says merging isn’t supported, but merged files still carry process ids that point at nothing."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "pid: 4294967295, plus console warnings per packet"
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no test and no sample capture. One round-trip test would have caught finding 1."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5"
+  ],
+  "dollars": 0.4934494
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Adds the trace tag field instead of hf_darwin_metadata_comp_gencnt."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "16-bit options are written without their 2 padding bytes."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The drop function’s size is computed as its padding (0–3) rather than its length."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The size function assumes every process UUID is 16 bytes, but the reader accepts any length and the writer copies all of it."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "The byte-order flag reaches every option parser and is ignored too"
+   },
+   {
+    "id": "W8",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The section number is passed down to the lookup and ignored there."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "Runs even when only the effective id is present, so it looks up id 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "frame.darwin.process_info.epid and .epname are registered but never filled in, even when the summary line shows an effective process."
+   },
+   {
+    "id": "W12",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "Builds with ENABLE_PLUGINS=OFF show none of the packet details. Those options are parsed only under HAVE_PLUGINS."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Service classes run to 900 but the field is 8 bits."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block written leaks its buffer (pcapng-darwin-custom.c:160); LeakSanitizer confirms it."
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "The commit message says merging isn’t supported, but merged files still carry process ids that point at nothing."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "pid: 4294967295, plus console warnings per packet"
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no test and no sample capture. One round-trip test would have caught finding 1."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5"
+  ],
+  "dollars": 0.49466140000000003
+ }
+]

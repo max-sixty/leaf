@@ -2419,15 +2419,18 @@
       opacity: 0;
     }
   }
-  /* Its words take a press where the notice opens something (transport/notifications.ts,
+  /* The press filling it where the notice opens something (transport/notifications.ts,
      `opens`). */
-  .lf-fp-peek[data-lf-presses] {
+  .lf-fp-peek > .lf-fp-peek-press {
+    display: block;
+    margin: -6px -10px;
+    padding: 6px 10px;
+    text-align: start;
     pointer-events: auto;
-    cursor: pointer;
-    @media (hover: hover) {
-      &:hover {
-        color: var(--lf-ink);
-      }
+  }
+  @media (hover: hover) {
+    .lf-fp-peek:hover {
+      color: var(--lf-ink);
     }
   }
 

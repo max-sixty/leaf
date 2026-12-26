@@ -67,6 +67,7 @@
 
 
 import { box, commentSeatAtom } from "../composing/box.js";
+import { inkStands } from "../composing/drawing-ink.js";
 import { marksFor } from "../comment-marks.js";
 import { placeComment } from "./composing/floating-response.js";
 import { CARD_SCOPE, createMarginCard,                       } from "./margin-card.js";
@@ -132,7 +133,7 @@ import {
   focused,
   currentLocationIn,
 } from "../../dom/focus.js";
-import { onPressAway } from "../../dom/press.js";
+import { onMenuPressAway, onPressAway } from "../../dom/press.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
@@ -149,7 +150,7 @@ import {
 } from "../../lib/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
-
+import { blurFocused,                       } from "../../dom/focus-targets.js";
 import {
   addressedFocus,
   standsIn,
@@ -927,7 +928,7 @@ export function createMarginProjection({
     const drawingOnly =
       entry?.items.length &&
       entry.items.every(
-        (item) => item.kind === "comment" && Boolean(item.thread?.root.drawing),
+        (item) => item.kind === "comment" && item.thread && inkStands(get, item.thread),
       );
     // So does the thread the user is in, where the comment marks mark it: its words lit,
     // or its element's contour (annotations/comment-marks.js). A card whose thread
@@ -2028,7 +2029,7 @@ export function createMarginProjection({
         // puts it away.
         yield* registered(() => onPressAway(pressedAway, () => closePreview()));
         yield* registered(() =>
-          onPressAway(
+          onMenuPressAway(
             (path) => {
               const element = unfolded();
               return (
@@ -2037,7 +2038,16 @@ export function createMarginProjection({
                 !path.some(inRetainedContext)
               );
             },
-            () => setOptionsOpen(null, false),
+            () => {
+              // A touch that only folds the row moves no focus, and a row holding the user
+              // keeps its unfolded seat (margin-layout.js, `letGo`).
+              if (unfolded()?.matches(":focus-within")) blurFocused();
+              setOptionsOpen(null, false);
+            },
+            () => {
+              const key = registry.get(optionsOpen.atom);
+              return key !== null && !previewOpen() && registry.get(foldedAt(key));
+            },
           ),
         );
       }),

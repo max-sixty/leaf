@@ -115,7 +115,7 @@ def main() -> None:
     what, run = sys.argv[1], Path(sys.argv[2]).resolve()
     name = run.name.rsplit("-", 3)[0]
     job = json.loads((HERE / "jobs.json").read_text())[name]
-    place = Path("/tmp/work-review")
+    place = Path("/tmp") / f"claims-{name}"
     place.mkdir()
     try:
         if what == "list":
@@ -177,5 +177,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    os.umask(0o077)
+    os.umask(0o022)
     main()

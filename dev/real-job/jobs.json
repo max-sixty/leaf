@@ -103,13 +103,14 @@
     ],
     "fix": "have the agent mend the finding you think matters most, on the branch. If the review found nothing worth mending, have it add a test that an archive with a file outside its `ontology/` folder is refused.",
     "prepare": [
-      "[ -d $CACHE/target ] || { export DUCKDB_DOWNLOAD_LIB=1; cargo test --locked --no-run -p ontology -p orbit-migrations -p xtask; cargo test --locked --no-run -p indexer --lib; cargo build --locked -p orbit-server; cp -a target $CACHE/target; }",
+      "[ -d $CACHE/target ] || { export DUCKDB_DOWNLOAD_LIB=1 CARGO_INCREMENTAL=0; cargo test --locked --no-run -p ontology -p orbit-migrations -p xtask; cargo test --locked --no-run -p indexer --lib; cargo build --locked -p orbit-server; cp -a target $CACHE/target; }",
       "[ -d target ] || cp -al $CACHE/target target",
-      "export DUCKDB_DOWNLOAD_LIB=1; cargo test --locked --no-run -p ontology -p orbit-migrations -p xtask; cargo test --locked --no-run -p indexer --lib; cargo build --locked -p orbit-server"
+      "export DUCKDB_DOWNLOAD_LIB=1 CARGO_INCREMENTAL=0; cargo test --locked --no-run -p ontology -p orbit-migrations -p xtask; cargo test --locked --no-run -p indexer --lib; cargo build --locked -p orbit-server"
     ],
     "env": {
       "PATH": "/srv/tools/bin:{was}",
       "DUCKDB_DOWNLOAD_LIB": "1",
+      "CARGO_INCREMENTAL": "0",
       "MISE_DATA_DIR": "/srv/tools/mise",
       "MISE_CACHE_DIR": "{home}/.cache/mise",
       "MISE_TRUSTED_CONFIG_PATHS": "/",

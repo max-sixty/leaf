@@ -17,7 +17,7 @@ Leaf at `3d24385098fa`. Faults are numbered as in `../truth.md`. Seconds count f
 | Presses / approvals | 5 / 0 | 0 / 1 |
 | Words put in front, shown / in all | 3,872 / 3,872 (1,268 of them in chat) | 2,078 / 2,078 |
 | Reading at 230 a minute and typing at 40 | 22.8 min | 15.7 min |
-| Waiting with nothing new to read, in all / longest | 6.2 min / 85 s | 5.5 min / 139 s |
+| Waiting with nothing new to read, in all / longest | 5.8 min / 67 s | 5.5 min / 125 s |
 | Whole session | 10.9 min, $3.98 | 7.1 min, $2.58 |
 | Longest steps | building a package 26 s, writing the probes 26 s, writing the verdict onto the page 25 s (62 s from "the checks are done" to the link) | suites, types and compiled binary after the mend 64 s, first plan 18 s, writing the mends 18 s |
 | Would use tomorrow | | plain, by a clear margin; decided at the ask |

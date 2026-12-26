@@ -44,8 +44,33 @@ READ, TYPED = 230, 40  # words a minute
 
 def clock(run: Path, label: str) -> tuple[float, float]:
     used = [use for use in lines(run / "used.jsonl") if use["label"] == label]
-    asked = next(e for e in lines(run / label / "desk/chat.jsonl"))
-    return at(asked["at"]), max(use["until"] for use in used)
+    asked = next(  # words sent by a slip before the request aren't the request
+        entry
+        for entry in lines(run / label / "desk/chat.jsonl")
+        if entry["from"] == "person" and not entry["text"].startswith("--")
+    )
+    # A bare `./chat` only glances at a session, such as at the one already done with.
+    return at(asked["at"]), max(
+        use["until"] for use in used if use["args"] or use["tool"] != "chat"
+    )
+
+
+def spoken(run: Path, label: str) -> list[dict]:
+    """The chat, with each thing the agent said at the time the terminal showed it. Claude
+    Code writes words it says before a slow tool to its transcript only when the tool ends,
+    so `chat.jsonl`, and the person's `./chat` and `./wait`, have them up to 30 s late."""
+    shown = {
+        block["text"]: record["timestamp"]
+        for path in (run / label / "claude").glob("*.jsonl")
+        for record in lines(path)
+        if record.get("type") == "assistant"
+        for block in record["message"]["content"]
+        if block["type"] == "text"
+    }
+    return [
+        entry | {"at": shown.get(entry["text"], entry["at"])}
+        for entry in lines(run / label / "desk/chat.jsonl")
+    ]
 
 
 def revisions(run: Path, label: str) -> list[tuple[float, str]]:
@@ -61,7 +86,7 @@ def arrivals(run: Path, label: str) -> list[tuple[float, int]]:
     """When words came in the chat or on the page, and how many were new there."""
     came = [
         (at(entry["at"]), words(entry["text"]))
-        for entry in lines(run / label / "desk/chat.jsonl")
+        for entry in spoken(run, label)
         if entry["from"] == "agent"
     ]
     seen: Counter = Counter()
@@ -141,7 +166,7 @@ def count(run: Path, label: str) -> dict:
     said = [
         entry["text"]
         for entry in lines(side / "desk/chat.jsonl")
-        if entry["from"] == "agent" and at(entry["at"]) <= end
+        if entry["from"] == "agent" and start <= at(entry["at"]) <= end
     ]
     in_chat = sum(map(words, said))
     wrote = sum(map(words, chat)) + sum(map(words, typed))
@@ -189,9 +214,10 @@ def terminal(run: Path, label: str, seconds: float, out: Path) -> None:
     start, _ = clock(run, label)
     screens = lines(run / label / "screens.jsonl")
     screen = [s for s in screens if at(s["at"]) <= start + seconds][-1]["screen"]
-    # The pictures are kept, so a page's address loses its key.
-    screen = re.sub(r"/[0-9a-f]{16}/\?t=[\w-]+", "/…", screen)
     console = Console(record=True, width=160, file=io.StringIO())
+    # Page keys, and the line that names the account's plan.
+    screen = re.sub(r"(127\.0\.0\.1:\d+)/[0-9a-f]{16}[/\w?=-]*", r"\1/…", screen)
+    screen = re.sub(r"[^\n]*Claude subscription[^\n]*", "", screen)
     console.print(Text.from_ansi(screen), soft_wrap=True)
     page = console.export_html(
         theme=DIMMED_MONOKAI,

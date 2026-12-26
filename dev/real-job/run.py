@@ -290,7 +290,7 @@ class Side:
             # A review's checkout, whose changes are all anyone needs of it.
             with (self.out / "branch.diff").open("w") as diff:
                 for words in (
-                    ["log", "--stat", "--format=%h %an %s%n%b", "--max-count=8"],
+                    ["log", "--stat", "--format=%h %s", f"{self.head}..HEAD"],
                     ["status", "--short"],
                     ["diff", self.head],
                 ):

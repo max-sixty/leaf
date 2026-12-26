@@ -9,10 +9,10 @@ import argparse
 import json
 import re
 import shutil
-from datetime import datetime
 from pathlib import Path
 
-from score import lines, page_log
+from review import clock, spoken
+from score import at, lines, page_log
 
 
 def clean(text: str) -> str:
@@ -40,18 +40,24 @@ def keep(run: Path, results: Path) -> None:
     (out / "person-did.jsonl").write_text(
         clean("".join(json.dumps(use, ensure_ascii=False) + "\n" for use in did))
     )
-    for name in ("verdict.json", "costs.json", "counts.json", "judged.json"):
+    for name in (
+        "verdict.json",
+        "costs.json",
+        "counts.json",
+        "claims.json",
+        "marks.json",
+    ):
         if (run / name).exists():
             (out / name).write_text(clean((run / name).read_text()))
     for label, kind in zip("AB", order, strict=True):
         side = run / label
-        chat = lines(side / "desk/chat.jsonl")
+        chat = spoken(run, label)
         if not chat:
             continue
-        start = datetime.fromisoformat(chat[0]["at"])
+        start, _ = clock(run, label)
         said = [
             f"### {'Person' if entry['from'] == 'person' else 'Agent'}, "
-            f"{(datetime.fromisoformat(entry['at']) - start).total_seconds() / 60:.1f} min"
+            f"{at(entry['at']) - start:.0f} s after the request"
             f"\n\n{entry['text']}\n"
             for entry in chat
         ]

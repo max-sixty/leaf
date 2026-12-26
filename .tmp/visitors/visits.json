@@ -1,0 +1,746 @@
+[
+  {
+    "page": "alert-review",
+    "visit": 0,
+    "id": "ar-canary-suppress",
+    "words": "Mute for five minutes after each deploy",
+    "first": "add a 10 minute version of this, our deploys are slow",
+    "then": "actually five is fine, undo that"
+  },
+  {
+    "page": "alert-review",
+    "visit": 1,
+    "id": "ar-next",
+    "words": "Payments on-call was paged 158 times in week 38",
+    "first": "which alert was the worst?",
+    "then": "and which one was actually useful?"
+  },
+  {
+    "page": "alert-review",
+    "visit": 2,
+    "id": "ar-canary-decision",
+    "words": "It was never down long enough to act on.",
+    "first": "so how would we find out if the canary was really broken?",
+    "then": "90 seconds is a long time for payments. why not two in a row?"
+  },
+  {
+    "page": "alert-thresholds",
+    "visit": 0,
+    "id": "finance-counts",
+    "words": "Count finance-ops pages in the budget",
+    "first": "Tick this by default please, a page is a page",
+    "then": "ok what did that do to the total?"
+  },
+  {
+    "page": "alert-thresholds",
+    "visit": 1,
+    "id": "alert-rate-evidence",
+    "words": "Over 5% would have missed the 19 September partial outage",
+    "first": "and what would 2% have missed?",
+    "then": "so why not just go with 2%?"
+  },
+  {
+    "page": "alert-thresholds",
+    "visit": 2,
+    "id": "alert-cert-evidence",
+    "words": "It fires once per renewal whatever the threshold",
+    "first": "then why give me a choice at all?",
+    "then": "ok set it to 30 days then, extra warning is free"
+  },
+  {
+    "page": "cafe-takings",
+    "visit": 0,
+    "id": "lunch-table",
+    "words": "Average takings a day, before and since 12 October",
+    "first": "can you show this per week instead?",
+    "then": "too many numbers now. just keep the food column"
+  },
+  {
+    "page": "cafe-takings",
+    "visit": 1,
+    "id": "basis",
+    "words": "You were closed on Sundays, Christmas Day, Boxing Day",
+    "first": "so what do I take on a normal open day?",
+    "then": "is that before wages?"
+  },
+  {
+    "page": "cafe-takings",
+    "visit": 2,
+    "id": "coffee",
+    "words": "It probably isn’t the cause.",
+    "first": "I think it is. regulars were moaning about the price all september",
+    "then": "10 cups a day is still a lot to lose though, no?"
+  },
+  {
+    "page": "catch-up",
+    "visit": 0,
+    "id": "cu-windows-reply",
+    "words": "Thanks for the clear report!",
+    "first": "less chirpy please, and no exclamation mark",
+    "then": "still long. make the whole reply one sentence"
+  },
+  {
+    "page": "catch-up",
+    "visit": 1,
+    "id": "cu-windows",
+    "words": "The reply already tells Rhea which release to wait for.",
+    "first": "when does that release actually come out?",
+    "then": "so put the date in the reply"
+  },
+  {
+    "page": "catch-up",
+    "visit": 2,
+    "id": "cu-lede",
+    "words": "post, merge or close anything on them until you answer",
+    "first": "but you already merged and closed stuff without asking me?",
+    "then": "ok but list the ones you closed up here where I can see them"
+  },
+  {
+    "page": "code-comparison",
+    "visit": 0,
+    "id": "code-comparison-ask",
+    "words": "way of showing code",
+    "first": "use a longer line in the sample, hard to judge with these",
+    "then": "that's too long now, somewhere in between"
+  },
+  {
+    "page": "code-comparison",
+    "visit": 1,
+    "id": "code-comparison-ask",
+    "words": "Which way of showing code",
+    "first": "whats actually different between A and B?",
+    "then": "and which one would you pick"
+  },
+  {
+    "page": "code-comparison",
+    "visit": 2,
+    "id": "code-comparison-ask",
+    "words": "code should I keep?",
+    "first": "why keep only one? just make it a setting",
+    "then": "you still need a default. which one?"
+  },
+  {
+    "page": "data-explorer",
+    "visit": 0,
+    "id": "explorer-about",
+    "words": "read on 21 December 2026",
+    "first": "put this up at the top so I know how fresh it is",
+    "then": "a bit smaller please"
+  },
+  {
+    "page": "data-explorer",
+    "visit": 1,
+    "id": "explorer-lede",
+    "words": "5,840 planets around other stars.",
+    "first": "is that all the ones we know about?",
+    "then": "why did you leave the rest out?"
+  },
+  {
+    "page": "data-explorer",
+    "visit": 2,
+    "id": "explorer-lede",
+    "words": "Planets like ours are among the hardest to find.",
+    "first": "doesn't that make the twelve kind of meaningless? could be loads more",
+    "then": "then say that here"
+  },
+  {
+    "page": "deploy-config",
+    "visit": 0,
+    "id": "dc-paging",
+    "words": "I put payments on-call, because the queue runs on their cluster.",
+    "first": "page the receipts team instead, payments will hate this",
+    "then": "did that change alerts.yaml or just the text here?"
+  },
+  {
+    "page": "deploy-config",
+    "visit": 1,
+    "id": "dc-replicas",
+    "words": "I set three pods, which leaves 6% headroom.",
+    "first": "how do you get 6%?",
+    "then": "so what happens if one of the three dies at 9?"
+  },
+  {
+    "page": "deploy-config",
+    "visit": 2,
+    "id": "dc-memory",
+    "words": "a pod over it is killed mid-render",
+    "first": "1536 looks tight if it already hit 1.35Gi",
+    "then": "go to 2Gi then"
+  },
+  {
+    "page": "drawer",
+    "visit": 0,
+    "id": "dial-launch",
+    "words": "Higher leaves the edge faster and lands softer.",
+    "first": "i don't get this. say it in normal words",
+    "then": "better. can you do one like that for overshoot too"
+  },
+  {
+    "page": "drawer",
+    "visit": 1,
+    "id": "curve",
+    "words": "Height over 0.9 s:",
+    "first": "why 0.9? i thought it opens in less than half a second",
+    "then": "cut the graph off at 0.5 then"
+  },
+  {
+    "page": "drawer",
+    "visit": 2,
+    "id": "drawer-asked",
+    "words": "let me play with how it opens until it feels right",
+    "first": "do we really need this many sliders for one drawer?",
+    "then": "hide everything except opening time"
+  },
+  {
+    "page": "edit-a-draft",
+    "visit": 0,
+    "id": "ed-guidelines",
+    "words": "What we’d do sooner next time",
+    "first": "just call this Lessons",
+    "then": "hmm no, put the old heading back"
+  },
+  {
+    "page": "edit-a-draft",
+    "visit": 1,
+    "id": "ed-architecture",
+    "words": "the median build fell from 276 seconds to 170",
+    "first": "what's that in percent?",
+    "then": "add that to the sentence"
+  },
+  {
+    "page": "edit-a-draft",
+    "visit": 2,
+    "id": "ed-opening",
+    "words": "because 94% of builds still found one",
+    "first": "94% sounds pretty good to me. are you sure it was the cache?",
+    "then": "then open with the three minutes, that's the interesting bit"
+  },
+  {
+    "page": "heat-loss",
+    "visit": 0,
+    "id": "heat-decision-basis",
+    "words": "I have a quote for each of these.",
+    "first": "add how many years each one takes to pay for itself",
+    "then": "what gas price did you use?"
+  },
+  {
+    "page": "heat-loss",
+    "visit": 1,
+    "id": "heat-lede",
+    "words": "loses slightly more heat than the timber floor",
+    "first": "how much more?",
+    "then": "that's nothing. why not do the floor first then?"
+  },
+  {
+    "page": "heat-loss",
+    "visit": 2,
+    "id": "heat-weather-note",
+    "words": "Four weeks is too few to say how much",
+    "first": "could it just have been a mild month?",
+    "then": "so how many weeks before you'd believe it?"
+  },
+  {
+    "page": "ideas-to-implement",
+    "visit": 0,
+    "id": "idea-csv-export",
+    "words": "a button that exports the rows and columns on screen",
+    "first": "make this Excel, ops won't know what to do with a csv",
+    "then": "does that change the two days?"
+  },
+  {
+    "page": "ideas-to-implement",
+    "visit": 1,
+    "id": "ideas-premise",
+    "words": "Each can ship on its own.",
+    "first": "how long if we do all four?",
+    "then": "which two would you do first?"
+  },
+  {
+    "page": "ideas-to-implement",
+    "visit": 2,
+    "id": "idea-report-prefetch",
+    "words": "Some of those loads will be wasted.",
+    "first": "seems like a lot of extra server load to save a second",
+    "then": "yeah drop it"
+  },
+  {
+    "page": "incident-report",
+    "visit": 0,
+    "id": "incident-impact-2",
+    "words": "Shoppers just waited longer after pressing Pay.",
+    "first": "\"just\" is doing a lot of work here. we lost sales, say that",
+    "then": "good. say it at the top too"
+  },
+  {
+    "page": "incident-report",
+    "visit": 1,
+    "id": "incident-timeline-summary",
+    "words": "It took two hours for anyone to connect the slowdown",
+    "first": "two hours from when to when?",
+    "then": "and how long after the first support ticket?"
+  },
+  {
+    "page": "incident-report",
+    "visit": 2,
+    "id": "incident-fix-warm",
+    "words": "A job copies every cart to its new key first",
+    "first": "1.9 million carts in half a day? i don't buy it",
+    "then": "what if the job dies halfway?"
+  },
+  {
+    "page": "jpeg",
+    "visit": 0,
+    "id": "lettering",
+    "words": "It sets how coarsely each small square is rounded off.",
+    "first": "how small? put the size in",
+    "then": "nice. what does rounded off mean though"
+  },
+  {
+    "page": "jpeg",
+    "visit": 1,
+    "id": "lost-blocks",
+    "words": "error × 4, including halved colour detail",
+    "first": "what does the x4 mean",
+    "then": "so the real damage is a lot fainter than this?"
+  },
+  {
+    "page": "jpeg",
+    "visit": 2,
+    "id": "sample-sky",
+    "words": "so there is almost nothing to spoil",
+    "first": "not true, i've seen awful banding in skies",
+    "then": "show me a picture of that then"
+  },
+  {
+    "page": "live-progress",
+    "visit": 0,
+    "id": "lp-current-state",
+    "words": "Customers are checking out normally.",
+    "first": "move this to the start, it's the first thing I want to know",
+    "then": "now cut the order number, too much detail"
+  },
+  {
+    "page": "live-progress",
+    "visit": 1,
+    "id": "lp-agent-ledger",
+    "words": "It had two refunds in the same minute",
+    "first": "are there any others like this one?",
+    "then": "so is the double refund the bug?"
+  },
+  {
+    "page": "live-progress",
+    "visit": 2,
+    "id": "lp-hold-policy",
+    "words": "I’ll roll back without asking.",
+    "first": "uh no, ask me first",
+    "then": "and if I don't answer in 2 minutes?"
+  },
+  {
+    "page": "lost-update",
+    "visit": 0,
+    "id": "race-lede",
+    "words": "Step through both runs with the arrows",
+    "first": "can it just play by itself",
+    "then": "too fast, slow it down"
+  },
+  {
+    "page": "lost-update",
+    "visit": 1,
+    "id": "race-before-summary",
+    "words": "its write wipes out A’s deposit",
+    "first": "so whats the final balance here?",
+    "then": "and if A writes last?"
+  },
+  {
+    "page": "lost-update",
+    "visit": 2,
+    "id": "race-after-summary",
+    "words": "The whole run takes three seconds longer.",
+    "first": "that's a big price. why not just UPDATE balance = balance + 50?",
+    "then": "so when would you actually need the lock?"
+  },
+  {
+    "page": "motion-playground",
+    "visit": 0,
+    "id": "timing-glide",
+    "words": "Builds up speed, then slows to a stop.",
+    "first": "drop this one, four is too many",
+    "then": "actually bring it back"
+  },
+  {
+    "page": "motion-playground",
+    "visit": 1,
+    "id": "motion-question",
+    "words": "easier to follow than the original and still quick",
+    "first": "how much quicker is it?",
+    "then": "can anyone even see that?"
+  },
+  {
+    "page": "motion-playground",
+    "visit": 2,
+    "id": "motion-question",
+    "words": "In each recording a panel closes, opens, and turns back halfway.",
+    "first": "why turn back halfway? nobody does that",
+    "then": "ok but can I see one without it"
+  },
+  {
+    "page": "notification-playground",
+    "visit": 0,
+    "id": "format-status-strip",
+    "words": "rows · compact summary",
+    "first": "can the rows show how long each deploy took",
+    "then": "only when it's over a minute"
+  },
+  {
+    "page": "notification-playground",
+    "visit": 1,
+    "id": "notification-playground",
+    "words": "Several services can finish deploying at once.",
+    "first": "how many can I try here?",
+    "then": "what would it look like with 20?"
+  },
+  {
+    "page": "notification-playground",
+    "visit": 2,
+    "id": "notification-ask",
+    "words": "Which deploy notification should I build?",
+    "first": "neither? slack already tells me this",
+    "then": "fair. go with the strip then"
+  },
+  {
+    "page": "orders-store",
+    "visit": 0,
+    "id": "r-base-backup",
+    "words": "Nightly, done by 02:40 UTC",
+    "first": "show this in New York time, that's where we are",
+    "then": "do the restore test one too"
+  },
+  {
+    "page": "orders-store",
+    "visit": 1,
+    "id": "shards",
+    "words": "Each a primary and one replica",
+    "first": "so how many postgres servers is that in total?",
+    "then": "why only one replica each?"
+  },
+  {
+    "page": "orders-store",
+    "visit": 2,
+    "id": "note-read",
+    "words": "passed 30 s six times in the last half hour",
+    "first": "is that really a problem? it catches up every time",
+    "then": "what breaks if I just leave it?"
+  },
+  {
+    "page": "p-values",
+    "visit": 0,
+    "id": "means-q",
+    "words": "Crisp packets claim a mean weight of 150 g.",
+    "first": "whats a crisp packet lol. make it bags of chips",
+    "then": "thanks. can you make the numbers easier too"
+  },
+  {
+    "page": "p-values",
+    "visit": 1,
+    "id": "errors",
+    "words": "does that in only 42% of tests",
+    "first": "so is 42% the power?",
+    "then": "that's terrible. how do i get it higher"
+  },
+  {
+    "page": "p-values",
+    "visit": 2,
+    "id": "definition",
+    "words": "choose one tail or two before you see the data",
+    "first": "why does it matter when i choose? the data's the same",
+    "then": "so it's basically cheating?"
+  },
+  {
+    "page": "payment-retry",
+    "visit": 0,
+    "id": "retry-verdict",
+    "words": "so that a retry gets the first answer back",
+    "first": "this paragraph is hard going, can you make it simpler",
+    "then": "still too long"
+  },
+  {
+    "page": "payment-retry",
+    "visit": 1,
+    "id": "retry-connections-body",
+    "words": "The page usually takes 3 ms.",
+    "first": "so how many times slower does it get?",
+    "then": "does fix 2 slow anything else down?"
+  },
+  {
+    "page": "payment-retry",
+    "visit": 2,
+    "id": "retry-decision-why",
+    "words": "I recommend fix 2.",
+    "first": "fix 1 is one line. why not ship that today and do 2 later?",
+    "then": "ok let's do that. what would you tell the author?"
+  },
+  {
+    "page": "pr-walkthrough",
+    "visit": 0,
+    "id": "pr-follow-up-latency",
+    "words": "Worktrees further down the list now load only when you reach them",
+    "first": "say this in terms of what I'd notice using it",
+    "then": "good, now do the same for the other follow-up"
+  },
+  {
+    "page": "pr-walkthrough",
+    "visit": 1,
+    "id": "pr-verdict",
+    "words": "Review found four bugs, and this revision fixes all of them.",
+    "first": "which four?",
+    "then": "how bad was the symlink one?"
+  },
+  {
+    "page": "pr-walkthrough",
+    "visit": 2,
+    "id": "pr-evidence-table",
+    "words": "The one test on this path waits up to 60 seconds",
+    "first": "60 seconds?? and you'd still approve it?",
+    "then": "I'd rather hold it then"
+  },
+  {
+    "page": "queue",
+    "visit": 0,
+    "id": "queue-yours",
+    "words": "then compare your measured slowdown with this table",
+    "first": "we run 8 workers, add a column for that",
+    "then": "where did you put it?"
+  },
+  {
+    "page": "queue",
+    "visit": 1,
+    "id": "try-drag",
+    "words": "so the average response goes from 6.7× the work to 20×",
+    "first": "where does 6.7 come from?",
+    "then": "so at 99% it's 100x??"
+  },
+  {
+    "page": "queue",
+    "visit": 2,
+    "id": "queue-lede",
+    "words": "This is a simulated queue, not measurements from your API.",
+    "first": "then how do i know mine behaves like this?",
+    "then": "what if mine is 3x worse than the table?"
+  },
+  {
+    "page": "release-notes",
+    "visit": 0,
+    "id": "rn-cli",
+    "words": "Existing scripts work as before.",
+    "first": "cut this, it's obvious",
+    "then": "actually put it back, someone will ask"
+  },
+  {
+    "page": "release-notes",
+    "visit": 1,
+    "id": "rn-ops-why",
+    "words": "People can read runs while it builds",
+    "first": "how long does that take?",
+    "then": "we have about 10x that many runs. so 10 minutes?"
+  },
+  {
+    "page": "release-notes",
+    "visit": 2,
+    "id": "rn-console",
+    "words": "Filtering by status is planned for 3.3.",
+    "first": "don't promise this, it'll slip",
+    "then": "anything else in here that's a promise?"
+  },
+  {
+    "page": "review-a-fix",
+    "visit": 0,
+    "id": "fix-ship-basis",
+    "words": "They differ at the third moment, Back from the preview.",
+    "first": "start the recording there, I don't want to click through the rest",
+    "then": "can both play at the same time?"
+  },
+  {
+    "page": "review-a-fix",
+    "visit": 1,
+    "id": "fix-ship-coverage",
+    "words": "The recordings show Escape, in Chrome.",
+    "first": "did you try clicking outside it as well?",
+    "then": "and firefox?"
+  },
+  {
+    "page": "review-a-fix",
+    "visit": 2,
+    "id": "fix-ship-hold",
+    "words": "Replies had the same fault with a different cause.",
+    "first": "if the cause is different how do you know this fixes both?",
+    "then": "ok record the reply one first then"
+  },
+  {
+    "page": "review-a-plan",
+    "visit": 0,
+    "id": "plan-button",
+    "words": "and asks for their password",
+    "first": "half our users sign in with google, they don't have one. make them type DELETE instead",
+    "then": "do both then"
+  },
+  {
+    "page": "review-a-plan",
+    "visit": 1,
+    "id": "plan-vendors",
+    "words": "The mailing list and the error tracker hold their address too.",
+    "first": "what if one of them never deletes it?",
+    "then": "who gets the ticket?"
+  },
+  {
+    "page": "review-a-plan",
+    "visit": 2,
+    "id": "plan-lede",
+    "words": "closes the account for 14 days, in case they change their mind",
+    "first": "14 days is too long. if I press delete I want it gone",
+    "then": "what about a \"delete it now\" option?"
+  },
+  {
+    "page": "review-parts",
+    "visit": 0,
+    "id": "parts-run-list-result",
+    "words": "The new Status column comes after Run.",
+    "first": "put status last instead",
+    "then": "hm no, undo that"
+  },
+  {
+    "page": "review-parts",
+    "visit": 1,
+    "id": "parts-lede",
+    "words": "Six screens, before and after.",
+    "first": "did any of them stay the same?",
+    "then": "so why is it in here?"
+  },
+  {
+    "page": "review-parts",
+    "visit": 2,
+    "id": "parts-run-list-result",
+    "words": "The other columns are as they were.",
+    "first": "are you sure? duration looks narrower to me",
+    "then": "how did you check?"
+  },
+  {
+    "page": "rust-sort",
+    "visit": 0,
+    "id": "sort-source-note",
+    "words": "so that 40 elements make several runs",
+    "first": "use the real 32 and more elements, I want to see the actual thing",
+    "then": "too busy, go back to 6"
+  },
+  {
+    "page": "rust-sort",
+    "visit": 1,
+    "id": "sort-lede",
+    "words": "sorting an already ascending slice got 89% faster",
+    "first": "why so much for that and only 4% for random?",
+    "then": "is real data ever already sorted though"
+  },
+  {
+    "page": "rust-sort",
+    "visit": 2,
+    "id": "sort-stage-pane",
+    "words": "The slice, its scratch buffer, and the stack of runs",
+    "first": "needing a scratch buffer seems wasteful. quicksort doesn't",
+    "then": "so why didn't they just use that?"
+  },
+  {
+    "page": "shadow-scale",
+    "visit": 0,
+    "id": "levels",
+    "words": "Menus and dialogs",
+    "first": "make this one float higher",
+    "then": "too much. go halfway back"
+  },
+  {
+    "page": "shadow-scale",
+    "visit": 1,
+    "id": "levels",
+    "words": "Cards on the page",
+    "first": "how many shadows is this one using?",
+    "then": "try it with just one"
+  },
+  {
+    "page": "shadow-scale",
+    "visit": 2,
+    "id": "shadow-ask",
+    "words": "How strong should the card’s three shadows be?",
+    "first": "do we need three? i can barely tell resting from raised",
+    "then": "get rid of raised then"
+  },
+  {
+    "page": "ship-review",
+    "visit": 0,
+    "id": "off-t-support",
+    "words": "It explains the spinner, where the edits are",
+    "first": "add what support should actually say to people",
+    "then": "shorter, like one line"
+  },
+  {
+    "page": "ship-review",
+    "visit": 1,
+    "id": "off-facts",
+    "words": "six weeks, 96 teams, 8,412 offline sessions",
+    "first": "roughly how many of those got stuck?",
+    "then": "and nobody lost anything?"
+  },
+  {
+    "page": "ship-review",
+    "visit": 2,
+    "id": "off-t-vendor",
+    "words": "Its maker has reproduced it but hasn’t said when",
+    "first": "so we could be waiting forever. why not switch library?",
+    "then": "how long would that take?"
+  },
+  {
+    "page": "triage-board",
+    "visit": 0,
+    "id": "card-export",
+    "words": "One customer’s import can’t read the file.",
+    "first": "move this one up, that customer is huge",
+    "then": "ok what would you push back to make room?"
+  },
+  {
+    "page": "triage-board",
+    "visit": 1,
+    "id": "card-tz",
+    "words": "In Auckland it shows the wrong day.",
+    "first": "why only auckland?",
+    "then": "so sydney too?"
+  },
+  {
+    "page": "triage-board",
+    "visit": 2,
+    "id": "triage-why",
+    "words": "The other six look safe to leave for a week.",
+    "first": "logout failing is not safe imo, that's a security bug",
+    "then": "move it up anyway"
+  },
+  {
+    "page": "wt-merge",
+    "visit": 0,
+    "id": "step-squash",
+    "words": "Every commit since the fork, plus any edits, becomes one commit.",
+    "first": "i never squash. show me the run without it",
+    "then": "do i have to pass that flag every time?"
+  },
+  {
+    "page": "wt-merge",
+    "visit": 1,
+    "id": "step-squash",
+    "words": "first, so the squash can be undone",
+    "first": "ok how do i undo it?",
+    "then": "does it keep that backup forever?"
+  },
+  {
+    "page": "wt-merge",
+    "visit": 2,
+    "id": "step-rebase",
+    "words": "A conflict stops the merge here, with the rebase left open",
+    "first": "i'd rather it gave up and put me back where i was",
+    "then": "is there a flag for that?"
+  }
+]

@@ -1062,6 +1062,9 @@ test("drawings, charts, pictures, and authored controls mark changes from their 
     "aria-label",
     "8 changes since v1",
   );
+  // A bar is drawn a frame or more after its change is marked.
+  for (const name of ["inline", "size", "sources", "labelled"])
+    await expect(page.locator(`.lf-change-bar[data-lf-for="${name}"]`)).toBeVisible();
   for (const name of ["inline", "size", "sources"]) {
     expect(
       await page.locator(`#${name}`).evaluate((t) => {

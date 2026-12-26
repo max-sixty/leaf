@@ -309,7 +309,8 @@ const ChartSurface = Mount.makeStream(
           }
           over = true;
           const hit = drawing.hit(event.clientX, event.clientY);
-          if (!hit || hit === away) return;
+          // A point clicked, or reached by the keys, stands as it is under the pointer.
+          if (!hit || hit === away || (hit === at && by === "kept")) return;
           away = null;
           select(hit, "pointer");
         };

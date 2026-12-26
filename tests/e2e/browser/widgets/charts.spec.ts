@@ -1621,6 +1621,7 @@ test(
     await page.mouse.click(...(await column(page, "hours", "w2", 0.15)));
     await expect(chart).toBeFocused();
     await expect(details).toHaveText(["hours 14", "week w2"]);
+    await page.mouse.move(...(await column(page, "hours", "w2", 0.17)));
     await page.mouse.move(0, 0);
     await expect(details).toHaveText(["hours 14", "week w2"]);
     await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));

@@ -11,7 +11,7 @@ import { writeFdLine } from "../../server/platform/fs-ops";
 import { RefusedError } from "../../server/platform/refusals";
 import { SignalExit } from "../../server/platform/run-main";
 import { readEnv } from "../../server/platform/util";
-import { HOSTED_MODEL, WebsiteCodexHarness, makeWebsiteCodexHarness } from "./agent";
+import { WebsiteCodexHarness, makeWebsiteCodexHarness } from "./agent";
 import { startWebsiteServer } from "./http";
 import { initialState, writeLiveShell } from "./live-shell";
 import { PORT, logAgent, readSiteManifest, siteMetadata } from "./manifest";
@@ -222,6 +222,4 @@ const rawArgs = process.argv.slice(2);
 const effectiveArgs =
   rawArgs.length === 0 || rawArgs[0]!.startsWith("-") ? ["serve", ...rawArgs] : rawArgs;
 
-runLeafCliMain(rootCommand, effectiveArgs, {
-  version: `leaf-website/${HOSTED_MODEL}`,
-});
+runLeafCliMain(rootCommand, effectiveArgs);

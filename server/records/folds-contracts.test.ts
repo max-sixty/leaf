@@ -183,14 +183,14 @@ const foldResult = (
   const revs = Object.keys(docMap)
     .map(Number)
     .sort((x, y) => x - y);
-  const parsed = new Map(
-    revs.map((n) => [n, parseSourceDocument(docMap[n]!)] as const),
-  );
   const readings = new Map(
-    revs.map((n) => [n, createSourceReading(parsed.get(n)!, registry)] as const),
+    revs.map(
+      (n) =>
+        [n, createSourceReading(parseSourceDocument(docMap[n]!), registry)] as const,
+    ),
   );
   const view = createMemoryPageView({
-    revisions: new Map(revs.map((n) => [n, { document: parsed.get(n)!, registry }])),
+    revisions: readings,
     sources: new Map(Object.entries(data.sources)),
   });
 

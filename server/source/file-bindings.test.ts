@@ -888,7 +888,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           { url: "/", process: false },
         );
         yield* withServer(
-          startPageServer({ mode: "preview", snapshot: snapshot.sourceInput }),
+          startPageServer({ mode: "preview", snapshot: snapshot.source }),
           ({ ask }) =>
             Effect.gen(function* () {
               assert.strictEqual((yield* ask("/files.json")).status, 404);

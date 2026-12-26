@@ -749,6 +749,9 @@ function paired(base          , { from, to, put }      )         {
 // parts, down to the words of a sentence. Two rewrites of a sentence make no sense
 // interleaved, so one where both changed the same words, or words side by side, stays
 // the user's, as does a part that either of them took out or put another in place of.
+// In a paragraph the user changed, no sentence that stood in their box goes, nor stands
+// twice: where the agent's version takes one out, or splits one both reworded, the
+// paragraph stays whole as the user has it.
 function mergeBy(
   [split, ...finer]         ,
   was        ,
@@ -779,17 +782,26 @@ function mergeBy(
   };
   const mine = editsIn(split (own));
   const edits = [...mine];
-  for (const edit of editsIn(split (now))) {
-    const { from, to, put } = edit;
+  const theirs = editsIn(split (now));
+  const recut = finer.length === 1 && theirs.some(({ still }) => !still);
+  for (const edit of theirs) {
+    const { from, to, put, still } = edit;
     const same = mine.find((at) => at.from === from && at.to === to);
     const apart = (end        , start        ) =>
       finer.length ? end <= start : end < start;
+    const gone = base
+      .slice(from, to)
+      .filter((part) => part.trim() && !now.includes(part));
+    if (recut && gone.length > put.filter((part) => part.trim()).length) return own;
     if (!same && mine.every((at) => apart(at.to, from) || apart(to, at.from)))
       edits.push(edit);
-    else if (same?.put.join() === put.join()) continue;
+    else if (same?.put.join() === put.join() && (put.length || !recut)) continue;
     else if (!finer.length) return own;
-    else if (same?.still && edit.still)
-      same.put = [mergeBy(finer, base[from] , same.put[0] , put[0] )];
+    else if (same?.still && still) {
+      const both = mergeBy(finer, base[from] , same.put[0] , put[0] );
+      if (recut && both === same.put[0]) return own;
+      same.put = [both];
+    }
     // Each part goes with the space beside it, and one both added stands once, as does
     // one the user wrote on from after another device saved it.
     else if (same && from === to)
@@ -801,6 +813,7 @@ function mergeBy(
             ),
         ),
       );
+    else if (recut) return own;
   }
   for (const { from, to, put } of edits.sort((a, b) => b.from - a.from || b.to - a.to))
     base.splice(from, to - from, ...put);

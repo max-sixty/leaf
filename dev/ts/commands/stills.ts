@@ -36,7 +36,7 @@ import {
   visitEngineFlag,
 } from "../lib/browser.ts";
 import { runDirectory, tryAsync } from "../lib/cli.ts";
-import type { FrameEdgesModule } from "../lib/in-page-contracts.ts";
+import type * as FrameEdgesMod from "../../leaf_dev/in_page/frame_edges.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { ringsDrawn } from "../lib/rings.ts";
 import { resolveStates } from "../lib/states/index.ts";
@@ -60,7 +60,7 @@ const ORIGIN = "http://stills.invalid";
 const CROP_MARGIN = 32;
 const SCALE = 2;
 
-const frameEdgesInPage = inPage<FrameEdgesModule>(
+const frameEdgesInPage = inPage<typeof FrameEdgesMod>(
   "dev/leaf_dev/in_page/frame_edges.js",
 );
 

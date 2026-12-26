@@ -19,11 +19,8 @@ import {
 } from "../lib/arms.ts";
 import { inPage, visitEngineFlag, WINDOWS } from "../lib/browser.ts";
 import { runDirectory, userError } from "../lib/cli.ts";
-import type {
-  KeyRoutesModule,
-  WordsSurveyModule,
-  WordsSurveyReading,
-} from "../lib/in-page-contracts.ts";
+import type * as KeyRoutesMod from "../../leaf_dev/in_page/key_routes.ts";
+import type * as WordsSurveyMod from "../../leaf_dev/in_page/words_survey.ts";
 import { namedSource } from "../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { makeState } from "../lib/states/index.ts";
@@ -74,10 +71,14 @@ const TAB_STOPS = 150;
 const SETTLE_MS = 300;
 const LATER_MS = 4500;
 
-const keyRoutesInPage = inPage<KeyRoutesModule>("dev/leaf_dev/in_page/key_routes.js");
-const wordsSurveyInPage = inPage<WordsSurveyModule>(
+const keyRoutesInPage = inPage<typeof KeyRoutesMod>(
+  "dev/leaf_dev/in_page/key_routes.js",
+);
+const wordsSurveyInPage = inPage<typeof WordsSurveyMod>(
   "dev/leaf_dev/in_page/words_survey.js",
 );
+
+type WordsSurveyReading = ReturnType<typeof WordsSurveyMod.read>;
 
 export interface WordRow {
   readonly step: string;

@@ -21,7 +21,8 @@ import {
   waitUntilReady,
 } from "../../../server/render/probes.ts";
 import { asUserError, tryAsync, userError } from "./cli.ts";
-import type { BrowserProbesModule, ClockModule, DomNode } from "./in-page-contracts.ts";
+import type * as BrowserProbesMod from "../../leaf_dev/in_page/browser_probes.ts";
+import type * as ClockMod from "../../leaf_dev/in_page/clock.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 export interface ViewportWindow {
@@ -325,12 +326,12 @@ type FnKeys<Mod> = {
 }[keyof Mod & string];
 
 type CallTarget<F extends ExportedFn> =
-  Parameters<F> extends [DomNode, ...unknown[]]
+  Parameters<F> extends [Node, ...unknown[]]
     ? Playwright.Locator
     : Playwright.Page | Playwright.Frame;
 
 type CallArgs<F extends ExportedFn> =
-  Parameters<F> extends [DomNode, ...infer Rest] ? Rest : Parameters<F>;
+  Parameters<F> extends [Node, ...infer Rest] ? Rest : Parameters<F>;
 
 type CallableFnKeys<Mod> = {
   [K in FnKeys<Mod>]: true extends ContainsFunction<CallArgs<Fn<Mod, K>>> ? never : K;
@@ -340,7 +341,7 @@ type SyncDocumentFnKeys<Mod> = {
   [K in FnKeys<Mod>]: Mod[K] extends (...args: infer Args) => infer R
     ? R extends Promise<unknown>
       ? never
-      : Args extends [DomNode, ...unknown[]]
+      : Args extends [Node, ...unknown[]]
         ? never
         : true extends ContainsFunction<Args>
           ? never
@@ -480,8 +481,8 @@ export const callInPage = <A>(
     CliError.UserError
   >;
 
-export const browserProbes = inPage<BrowserProbesModule>(BROWSER_PROBES);
-const clockInPage = inPage<ClockModule>("dev/leaf_dev/in_page/clock.js");
+export const browserProbes = inPage<typeof BrowserProbesMod>(BROWSER_PROBES);
+const clockInPage = inPage<typeof ClockMod>("dev/leaf_dev/in_page/clock.js");
 
 // --- Settlement, scrolling, and screenshots ---
 

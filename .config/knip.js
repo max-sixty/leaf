@@ -57,6 +57,7 @@ export default {
     "server/**/*.test.ts",
     ".config/vitest.server.config.ts",
     "dev/ts/main.ts",
+    "dev/ts/panel-paint.ts",
     "dev/ts/**/*.test.ts",
     "dev/ts/bench-server.ts",
     "dev/ts/server-bridge.ts",
@@ -67,8 +68,8 @@ export default {
     "hooks/scripts/*.ts",
     "packages/*/scripts/*.ts",
     ".claude/skills/developing-leaf/scripts/*.ts",
-    // Ambient declarations and compile-time contract checks, which nothing imports.
-    "browser/types/{dev-in-page-contracts,markdown-it-task-lists,markdown-source,native-modules,runtime-globals,vendor-assets,widgets}.ts",
+    // Ambient declarations, which nothing imports.
+    "browser/types/{markdown-it-task-lists,markdown-source,native-modules,runtime-globals,vendor-assets,widgets}.ts",
     "sidecars/*/{main.mjs,app.js}",
     "worker/{src/index,test/**/*}.ts",
     "worker/server/{answer-choice,main,stalls-worker}.ts",

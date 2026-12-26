@@ -25,7 +25,7 @@ import {
   WINDOWS,
 } from "../../lib/browser.ts";
 import { runDirectory, userError } from "../../lib/cli.ts";
-import type { CardPlacementModule } from "../../lib/in-page-contracts.ts";
+import type * as CardPlacementMod from "../../../leaf_dev/in_page/card_placement.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   armEntries,
@@ -711,7 +711,7 @@ export const cardsPage = (sections: string, arms: Arms, engine: Engine): string 
 
 // --- Browser journey execution ---
 
-const cardPlacement = inPage<CardPlacementModule>(
+const cardPlacement = inPage<typeof CardPlacementMod>(
   "dev/leaf_dev/in_page/card_placement.js",
 );
 

@@ -6,20 +6,18 @@ import path from "node:path";
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
 import { asBrowserFn, inPage, panelView, textField } from "../browser.ts";
-import type {
-  RaisedErrorsModule,
-  StateDrivesModule,
-  ThreadsInPanelModule,
-} from "../in-page-contracts.ts";
+import type * as RaisedErrorsMod from "../../../leaf_dev/in_page/raised_errors.ts";
+import type * as StateDrivesMod from "../../../leaf_dev/in_page/state_drives.ts";
+import type * as ThreadsInPanelMod from "../../../leaf_dev/in_page/threads_in_panel.ts";
 import type { AsyncPageClient, DriveContext } from "../visits.ts";
 
-export const stateDrivesInPage = inPage<StateDrivesModule>(
+export const stateDrivesInPage = inPage<typeof StateDrivesMod>(
   "dev/leaf_dev/in_page/state_drives.js",
 );
-export const raisedErrorsInPage = inPage<RaisedErrorsModule>(
+export const raisedErrorsInPage = inPage<typeof RaisedErrorsMod>(
   "dev/leaf_dev/in_page/raised_errors.js",
 );
-export const threadsInPanelInPage = inPage<ThreadsInPanelModule>(
+export const threadsInPanelInPage = inPage<typeof ThreadsInPanelMod>(
   "dev/leaf_dev/in_page/threads_in_panel.js",
 );
 

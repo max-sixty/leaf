@@ -6,23 +6,18 @@ import net from "node:net";
 import { Clock, Duration, Effect, Scope } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { askedAgain } from "../../../server/render/probes.ts";
+import {
+  askedAgain,
+  HANDOVER_DEADLINE_MS,
+  refusedFn,
+  standingMovedFn,
+  UNREADY_MESSAGES,
+} from "../../../server/render/probes.ts";
 import type { Scheme } from "./browser.ts";
 import { asUserError, tryAsync, userError } from "./cli.ts";
 import { runChecked } from "./process.ts";
 
 const SCRIPT_TIMEOUT_MS = 120_000;
-const HANDOVER_DEADLINE_MS = 240_000;
-
-const UNREADY_MESSAGES: Readonly<Record<string, string>> = {
-  answering: "the page stopped answering",
-  started: "the runtime never started",
-  upgraded: "the widget layer never finished upgrading",
-  state: "the runtime never applied the state the server held",
-  presented: "the runtime never presented the page after applying its current state",
-  arrived: "work the page deferred past presentation never landed",
-  rendering: "the page's rendering never settled",
-};
 
 const SETTLED_JS = `async () => {
   await document.fonts.ready;
@@ -32,24 +27,11 @@ const SETTLED_JS = `async () => {
   await Promise.all(finite.map(played => played.finished.catch(() => {})));
 }`;
 
-const STANDING_LEAF_JS = `() => {
-  if (window.__leafProbeLeft) return ['started', 0];
-  const root = document.documentElement;
-  if (root.hasAttribute('data-lf-startup-error') && !root.hasAttribute('data-lf-interactive')) return 'refused';
-  const entry = document.querySelector('script[data-lf-entry]');
-  if (!entry?.lfReadiness) return ['started', 0];
-  const stage = entry.lfReadiness(null, undefined);
-  return stage === null ? 'ready' : [stage, entry.lfArrivalsOutstanding?.() ?? 0];
-}`;
+const STANDING_LEAF_JS = `() => window.__leafProbeLeft ? ['started', 0] : (${String(standingMovedFn)})({ asked: { held: null, through: null }, refusable: true, last: null })`;
 
 const STANDING_PLAIN_JS = `() => window.__leafProbeLeft ? ['started', 0] : (document.readyState === 'complete' ? 'ready' : ['started', 0])`;
 
-const REFUSED_JS = `() => {
-  const root = document.documentElement;
-  return root.hasAttribute('data-lf-startup-error') && !root.hasAttribute('data-lf-interactive')
-    ? (root.dataset.lfStartupError ?? '')
-    : null;
-}`;
+const REFUSED_JS = String(refusedFn);
 
 export interface IosTab {
   readonly isIosTab: true;

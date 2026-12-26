@@ -40,9 +40,10 @@ import {
   SERVED_TIMEOUT_MS,
   waitUntilReady,
 } from "../../../server/render/probes.ts";
-import { listRevisions, RevisionCache } from "../../../server/source/revisions.ts";
+import { latestRevision, RevisionCache } from "../../../server/source/revisions.ts";
 import {
   armEntries,
+  armEnvironment,
   type ArmName,
   type Arms,
   armSource,
@@ -77,6 +78,7 @@ import {
   refreshComposition,
   safeRealPath,
 } from "./page-fixtures.ts";
+import { runProcess } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "startup.js");
@@ -177,56 +179,170 @@ export interface ServedPage {
   >;
 }
 
-/** Admit unacknowledged JSONL events directly in-process via `withPageTransaction`. */
-const admitLogEvents = (
+const readLogLines = (logPath: string) =>
+  tryUser(() =>
+    fs
+      .readFileSync(logPath, "utf8")
+      .split("\n")
+      .filter((line) => line.trim().length > 0)
+      .map((line) => JSON.parse(line) as Record<string, unknown>),
+  );
+
+const ARM_RECORDS_SCRIPT = `
+import path from "node:path";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer, Result } from "effect";
+
+try {
+  const { armDir, pageDir, observations, events, logPath } = JSON.parse(
+    await Bun.stdin.text(),
+  );
+  const load = (rel) => import(path.join(armDir, "server", rel));
+
+  const [fileLockMod, revisionsMod, obsMod, txMod] = await Promise.all([
+    load("platform/file-lock.ts"),
+    load("source/revisions.ts"),
+    observations.length > 0 ? load("records/observations.ts") : Promise.resolve(null),
+    events.length > 0 ? load("records/transaction.ts") : Promise.resolve(null),
+  ]);
+
+  const layer = Layer.mergeAll(
+    fileLockMod.FileLock.layer,
+    revisionsMod.RevisionCache.layer,
+  ).pipe(Layer.provideMerge(BunServices.layer));
+
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      if (obsMod && observations.length > 0) {
+        yield* obsMod.appendObservations(pageDir, observations);
+      }
+      if (txMod && events.length > 0) {
+        yield* txMod.withPageTransaction(pageDir, {}, (tx) =>
+          Effect.gen(function* () {
+            const newest = revisionsMod.latestRevision(tx.events);
+            if (newest === null) {
+              throw new Error(\`no revisions stamped in \${pageDir}\`);
+            }
+            for (const event of events) {
+              const outcome = yield* tx.appendAdmitted(event).pipe(Effect.result);
+              if (Result.isFailure(outcome)) {
+                const id = JSON.stringify(event["id"] ?? null);
+                throw new Error(
+                  \`admitting \${logPath ?? "log"}: event \${id} refused: \${outcome.failure.message ?? String(outcome.failure)}\`,
+                );
+              }
+            }
+          }),
+        );
+      }
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+} catch (error) {
+  process.stderr.write(\`\${error instanceof Error ? error.message : String(error)}\\n\`);
+  process.exit(1);
+}
+`;
+
+/** Run observation writes and/or log event admission against `armDir`'s own `server/` modules. */
+const runArmRecords = (
+  armDir: string,
   pageDir: string,
+  observations: ReadonlyArray<Record<string, unknown>>,
+  events: ReadonlyArray<Record<string, unknown>>,
+  logPath?: string | null,
+): Effect.Effect<void, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.gen(function* () {
+    const tsconfig = path.join(armDir, "server", "vendor", "tsconfig.json");
+    const result = yield* runProcess(
+      process.execPath,
+      [
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        ...(fs.existsSync(tsconfig) ? [`--tsconfig-override=${tsconfig}`] : []),
+        "-e",
+        ARM_RECORDS_SCRIPT,
+      ],
+      {
+        cwd: armDir,
+        env: armEnvironment(),
+        extendEnv: false,
+        stdin: JSON.stringify({
+          armDir,
+          pageDir,
+          observations,
+          events,
+          logPath: logPath ?? null,
+        }),
+      },
+    );
+    if (result.exitCode !== 0) {
+      const detail = `${result.stderr}\n${result.stdout}`.trim();
+      return yield* userError(
+        detail || `arm server records script exited ${result.exitCode}`,
+      );
+    }
+  });
+
+const admitLocalEvents = (
+  pageDir: string,
+  events: ReadonlyArray<Record<string, unknown>>,
   logPath: string,
 ): Effect.Effect<
   void,
   CliError.UserError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > =>
-  Effect.gen(function* () {
-    const lines = yield* tryUser(() =>
-      fs
-        .readFileSync(logPath, "utf8")
-        .split("\n")
-        .filter((line) => line.trim().length > 0)
-        .map((line) => JSON.parse(line) as Record<string, unknown>),
-    );
-    if (lines.length === 0) return;
-    yield* withPageTransaction(pageDir, {}, (tx) =>
-      Effect.gen(function* () {
-        const newest = listRevisions(tx.events).at(-1) ?? 0;
-        for (const event of lines) {
-          const withRev =
-            typeof event["revision"] === "number"
-              ? event
-              : { ...event, revision: newest };
-          yield* tx
-            .appendAdmitted(withRev)
-            .pipe(
-              Effect.mapError((err) =>
-                userError(
-                  `admitting ${logPath}: event ${JSON.stringify(event["id"])} refused: ${errorMessage(err)}`,
-                  err,
-                ),
+  withPageTransaction(pageDir, {}, (tx) =>
+    Effect.gen(function* () {
+      const newest = latestRevision(tx.events);
+      if (newest === null) {
+        return yield* userError(`no revisions stamped in ${pageDir}`);
+      }
+      for (const event of events) {
+        yield* tx
+          .appendAdmitted(event)
+          .pipe(
+            Effect.mapError((err) =>
+              userError(
+                `admitting ${logPath}: event ${JSON.stringify(event["id"] ?? null)} refused: ${errorMessage(err)}`,
+                err,
               ),
-            );
-        }
-      }),
-    ).pipe(
-      Effect.mapError((err) =>
-        err._tag === "UserError"
-          ? err
-          : userError(`admitting ${logPath}: ${errorMessage(err)}`, err),
-      ),
-    );
+            ),
+          );
+      }
+    }),
+  ).pipe(
+    Effect.mapError((err) =>
+      err._tag === "UserError"
+        ? err
+        : userError(`admitting ${logPath}: ${errorMessage(err)}`, err),
+    ),
+  );
+
+/** Admit unacknowledged JSONL events using `armDir`'s own `server/` admission rules. */
+export const admitLogEvents = (
+  armDir: string,
+  pageDir: string,
+  logPath: string,
+  options?: { readonly useLocalServer?: boolean },
+): Effect.Effect<void, CliError.UserError, VisitsServices> =>
+  Effect.gen(function* () {
+    const lines = yield* readLogLines(logPath);
+    if (lines.length === 0) return;
+    const useLocal =
+      options?.useLocalServer ?? safeRealPath(armDir) === safeRealPath(REPO_ROOT);
+    if (useLocal) {
+      yield* admitLocalEvents(pageDir, lines, logPath);
+    } else {
+      yield* runArmRecords(armDir, pageDir, [], lines, logPath);
+    }
   });
 
-/** Build `source` into `scratch/page`, admit optional `logPath`, and serve it from `arm`. */
+/** Build `source` into `scratch/page`, record run context, admit optional `logPath`, and serve it from `armDir`. */
 const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
-  arm: string,
+  armName: ArmName,
+  armDir: string,
   source: string,
   scratch: string,
   logPath?: string | null,
@@ -237,38 +353,45 @@ const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
   const pageDir = path.join(scratch, "page");
   const runLeaf: LeafRunner = (args, inputText) =>
     runArmLeaf(
-      arm,
+      armDir,
       stateDir,
       args,
       inputText !== undefined ? { stdin: inputText } : {},
     );
 
   yield* refreshComposition(source);
-  const fixture = yield* readFixture(source, { runtime: arm, runLeaf }).pipe(
+  const fixture = yield* readFixture(source, { runtime: armDir, runLeaf }).pipe(
     Effect.mapError(asUserError),
   );
   yield* preparePage(pageDir, fixture, runLeaf).pipe(Effect.mapError(asUserError));
-  yield* appendObservations(pageDir, [
-    {
-      source: "developer",
-      type: "run_context",
-      purpose: "automated",
-      run: safeRealPath(stateDir),
-      authored_source: safeRealPath(source),
-    },
-  ]).pipe(Effect.asVoid, Effect.mapError(asUserError));
 
-  if (logPath) {
-    yield* admitLogEvents(pageDir, logPath);
+  const runContext = {
+    source: "developer",
+    type: "run_context",
+    purpose: "automated",
+    run: safeRealPath(stateDir),
+    authored_source: safeRealPath(source),
+  };
+  if (armName === "head") {
+    yield* appendObservations(pageDir, [runContext]).pipe(
+      Effect.asVoid,
+      Effect.mapError(asUserError),
+    );
+    if (logPath) {
+      yield* admitLogEvents(armDir, pageDir, logPath, { useLocalServer: true });
+    }
+  } else {
+    const logLines = logPath ? yield* readLogLines(logPath) : [];
+    yield* runArmRecords(armDir, pageDir, [runContext], logLines, logPath);
   }
 
-  const address = yield* spawnTempServer(arm, stateDir, pageDir);
+  const address = yield* spawnTempServer(armDir, stateDir, pageDir);
   const rawClient = new PageClient(address);
 
   return {
     directory: pageDir,
     address,
-    arm,
+    arm: armDir,
     state: stateDir,
     client: {
       state: () => run(rawClient.state()),
@@ -276,7 +399,7 @@ const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
     },
     leaf: (args, options) =>
       runArmLeaf(
-        arm,
+        armDir,
         stateDir,
         args,
         options?.session !== undefined
@@ -655,6 +778,7 @@ export const visitArms = Effect.fn("visits.visitArms")(function* (
             options.authored ?? false,
           );
           served = yield* serveArmSource(
+            arm,
             version.directory,
             pageSource,
             path.join(scratch, arm),

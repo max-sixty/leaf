@@ -22,7 +22,7 @@ import {
   WINDOWS,
 } from "../../lib/browser.ts";
 import { runDirectory, userError } from "../../lib/cli.ts";
-import type { MarkReadingModule } from "../../lib/in-page-contracts.ts";
+import type * as MarkReadingMod from "../../../leaf_dev/in_page/mark_reading.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   armEntries,
@@ -348,7 +348,9 @@ const aimAt = async (page: Playwright.Page, sel: string) => {
   await waitOn(page, sel, "data-lf-aimed");
 };
 
-const markReading = inPage<MarkReadingModule>("dev/leaf_dev/in_page/mark_reading.js");
+const markReading = inPage<typeof MarkReadingMod>(
+  "dev/leaf_dev/in_page/mark_reading.js",
+);
 
 const visitMarks = Effect.fn(function* (
   page: Playwright.Page,

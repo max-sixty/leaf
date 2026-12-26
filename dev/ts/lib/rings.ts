@@ -9,13 +9,13 @@ import type * as Playwright from "playwright-core";
 import { rendered } from "../../../server/render/probes.ts";
 import { inPage, takeScreenshot } from "./browser.ts";
 import { asUserError, tryAsync } from "./cli.ts";
-import type {
-  DrawnRing,
-  FocusRingsModule,
-  InPageBox,
-  RingCarrier,
-  RingPseudo,
-} from "./in-page-contracts.ts";
+import type * as FocusRingsMod from "../../leaf_dev/in_page/focus_rings.ts";
+
+type RingCandidate = ReturnType<typeof FocusRingsMod.ringCandidates>[number];
+type RingPseudo = RingCandidate["pseudo"];
+type RingCarrier = RingCandidate["carrier"];
+type DrawnRing = NonNullable<ReturnType<typeof FocusRingsMod.ringsDrawn>>[number];
+type RingBox = NonNullable<Parameters<typeof FocusRingsMod.ringsDrawn>[0][number]>;
 
 export interface DrawnRingWithRule extends DrawnRing {
   readonly rule: string;
@@ -33,7 +33,7 @@ const RING_TOKEN: Readonly<Record<RingCarrier, RegExp>> = {
   stroke: /--lf-(?:ok|shape-ink)(?![\w-])/,
 };
 
-const focusRingsInPage = inPage<FocusRingsModule>(
+const focusRingsInPage = inPage<typeof FocusRingsMod>(
   "dev/leaf_dev/in_page/focus_rings.js",
 );
 
@@ -157,7 +157,7 @@ const readRingBoxes = (
 ): Effect.Effect<
   {
     readonly rules: Array<string>;
-    readonly rectangles: Array<InPageBox | null>;
+    readonly rectangles: Array<RingBox | null>;
   },
   CliError.UserError
 > =>
@@ -189,7 +189,7 @@ const readRingBoxes = (
     }
 
     const rules: Array<string> = [];
-    const rectangles: Array<InPageBox | null> = [];
+    const rectangles: Array<RingBox | null> = [];
     for (let index = 0; index < wants.length; index += 1) {
       const { pseudo, carrier } = wants[index]!;
       const { nodeId } = (await cdp.send("DOM.requestNode", {

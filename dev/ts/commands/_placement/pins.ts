@@ -18,7 +18,7 @@ import {
   takeScreenshot,
 } from "../../lib/browser.ts";
 import { runDirectory } from "../../lib/cli.ts";
-import type { PinReadingModule } from "../../lib/in-page-contracts.ts";
+import type * as PinReadingMod from "../../../leaf_dev/in_page/pin_reading.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   type Arm,
@@ -49,7 +49,7 @@ import {
   VIEWPORTS,
 } from "./pin-cases.ts";
 
-const pinReading = inPage<PinReadingModule>("dev/leaf_dev/in_page/pin_reading.js");
+const pinReading = inPage<typeof PinReadingMod>("dev/leaf_dev/in_page/pin_reading.js");
 
 const REPORT = path.join(REPO_ROOT, ".tmp", "pins", "report");
 const SCALE = 2;

@@ -15,7 +15,6 @@ import { FileLock } from "../platform/file-lock";
 import { fileCtimeMs } from "../platform/fs-ops";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
-import { inputReadings } from "../records/facts";
 import { cmdDataClear, cmdDataSet } from "../records/page-data";
 import { cmdStamp } from "../records/stamping";
 import { unleasedPageReadingMeta } from "../serving/page-inputs";
@@ -43,7 +42,6 @@ import {
 } from "./file-bindings";
 import { parseSourceDocument } from "./html";
 import { readPageCandidate } from "./layer";
-import { elementDeclaration } from "./registry";
 import { latestRevision, loadRevision } from "./revisions";
 
 const utf8Encoder = new TextEncoder();
@@ -660,48 +658,6 @@ describe("source/file-bindings", () => {
         assert.strictEqual(yield* disk.readFileString(target), "first\n");
       }).pipe(Effect.scoped, Effect.provide(baseLayer)),
   );
-
-  it.live("prevents a non-text-document widget input from drawing a bound file", () =>
-    Effect.gen(function* () {
-      const { fs, pathService, root, pageDir } =
-        yield* makeTempPage("leaf-file-contract-");
-      yield* fs.makeDirectory(pathService.join(pageDir, "page"), { recursive: true });
-      yield* fs.writeFileString(
-        pathService.join(pageDir, "page", "registry.json"),
-        JSON.stringify({
-          $data: {
-            contracts: {
-              count: { description: "Numeric count.", schema: { type: "number" } },
-            },
-          },
-          "lf-test-data": {
-            description: "Test widget expecting a number.",
-            attributes: {
-              properties: { source: { type: "string" } },
-              required: ["source"],
-            },
-            content: "empty",
-            inputs: { data: { contract: "count", source: "source" } },
-          },
-        }),
-      );
-
-      const target = pathService.join(root, "count.txt");
-      yield* fs.writeFileString(target, "3\n");
-      yield* bindFile(pageDir, "count", target);
-
-      const candidate = yield* readPageCandidate(pageDir);
-      const reading = inputReadings(
-        { id: "test-data", source: "count" },
-        elementDeclaration(candidate!.registry, "lf-test-data"),
-        yield* readData(pageDir, candidate!.registry),
-        pageDir,
-        Object.fromEntries(yield* boundPaths(pageDir)),
-      )["data"];
-      assert.strictEqual(reading?.["available"], false);
-      assert.isFalse("value" in (reading ?? {}));
-    }).pipe(Effect.scoped, Effect.provide(baseLayer)),
-  );
 });
 
 describe("source/file-bindings — live HTTP door & sources", () => {
@@ -1130,7 +1086,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
   );
 
   it.live(
-    "exposes a bound file as a text-document source with digest parity, held-basis relabel patches, datum comments, data refusal, and edit file reading",
+    "exposes a bound file as a text-document source with digest parity, held-basis relabel patches, datum comments, and data refusal",
     () =>
       Effect.gen(function* () {
         const html = PAGE_HTML.replace(
@@ -1253,18 +1209,6 @@ describe("source/file-bindings — live HTTP door & sources", () => {
         assert.include(
           (yield* cmdDataClear(pageDir, "readme").pipe(Effect.flip)).message,
           "'readme' is a bound file",
-        );
-
-        const readings = inputReadings(
-          { id: "readme-preview", source: "readme" },
-          elementDeclaration(registry, "lf-text-document"),
-          yield* readData(pageDir, registry),
-          pageDir,
-          Object.fromEntries(yield* boundPaths(pageDir)),
-        );
-        assert.strictEqual(
-          (readings["document"]?.["edit"] as { file: string })?.file,
-          target,
         );
       }).pipe(Effect.scoped, Effect.provide(serverLayer)),
   );

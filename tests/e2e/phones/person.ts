@@ -134,7 +134,7 @@ export class Person {
 
   /** What the phone shows once nothing on it has moved for a second. */
   async look(after?: number): Promise<Look> {
-    return this.see(await this.next(still, after));
+    return this.see(await this.settled(after));
   }
 
   async until(what: string, answers: (look: Look) => boolean) {
@@ -231,6 +231,13 @@ export class Person {
     return sure(this.eye.until(this.page, answers, after));
   }
 
+  private async settled(after?: number) {
+    const end = (await this.next(() => true, after)).at + 30_000;
+    const now = await this.next((then) => still(then) || then.at > end, after);
+    if (!still(now)) throw new Error(`“${this.page}” never came to rest`);
+    return now;
+  }
+
   /** `reading` in points of the screen. */
   private see(reading: Reading): Look {
     const inFrame = this.framed && this.page !== "Fleet";
@@ -256,18 +263,22 @@ export class Person {
   }
 
   private async touch(part: Part, how: (at: Point) => Promise<unknown>, along = 0.5) {
-    const before = await this.next(still);
-    const [aim, at] = [before.boxes, this.see(before).boxes].map((boxes) => {
+    const before = await this.settled();
+    const look = this.see(before);
+    const [aim, at] = [before.boxes, look.boxes].map((boxes) => {
       const box = boxes[part];
       if (!box) throw new Error(`${this.page} doesn't show ${part}`);
       return { x: box[0] + (box[2] - box[0]) * along, y: (box[1] + box[3]) / 2 };
     }) as [Point, Point];
+    const hidden = new Error(`Something covers ${part}, or it's out of sight`);
+    const [left, top, right, bottom] = look.window;
+    const foot = Math.min(bottom, (await hand.keyboard())?.top ?? Infinity);
+    if (at.x < left || at.x > right || at.y < top || at.y > foot) throw hidden;
     await how(at);
     const { touch: felt } = await this.next(({ touch }) => touch.n > before.touch.n);
     if (Math.hypot(felt.x - aim.x, felt.y - aim.y) > 4)
       await sure(Promise.reject(new Error(`the finger missed ${part}`)));
-    if (!felt.on.includes(part))
-      throw new Error(`Something covers ${part}, or it's out of sight`);
+    if (!felt.on.includes(part)) throw hidden;
   }
 }
 

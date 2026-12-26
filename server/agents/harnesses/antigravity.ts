@@ -617,58 +617,42 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         return true;
       });
 
-    const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> =>
-      Effect.succeed(
-        (() => {
-          const rawEvent =
-            (typeof payload["hookEventName"] === "string" &&
-              payload["hookEventName"]) ||
-            (typeof payload["hook_event_name"] === "string" &&
-              payload["hook_event_name"]) ||
-            "";
-          const sid =
-            (typeof payload["conversationId"] === "string" &&
-              payload["conversationId"]) ||
-            (typeof payload["session_id"] === "string" && payload["session_id"]) ||
-            "";
-          const transcript =
-            (typeof payload["transcriptPath"] === "string" &&
-              payload["transcriptPath"]) ||
-            (typeof payload["transcript_path"] === "string" &&
-              payload["transcript_path"]) ||
-            undefined;
-          const normalized: Record<string, unknown> = { ...payload };
-          if (sid) normalized["session_id"] = sid;
-          if (transcript !== undefined) normalized["transcript_path"] = transcript;
-          if (rawEvent === "PreInvocation") {
-            const invocation =
-              typeof payload["invocationNum"] === "number"
-                ? payload["invocationNum"]
-                : 0;
-            normalized["hook_event_name"] =
-              invocation === 0 ? "UserPromptSubmit" : "PostToolBatch";
-          } else if (rawEvent === "Stop") {
-            const reason = payload["terminationReason"];
-            if (
-              reason === undefined ||
-              reason === null ||
-              reason === "" ||
-              reason === "NO_TOOL_CALL" ||
-              reason === "model_stop"
-            ) {
-              normalized["hook_event_name"] = "Stop";
-              if (payload["continuationActive"]) {
-                normalized["stop_hook_active"] = true;
-              }
-            } else {
-              normalized["hook_event_name"] = "Interrupt";
-            }
-          } else if (rawEvent) {
-            normalized["hook_event_name"] = rawEvent;
-          }
-          return normalized;
-        })(),
-      );
+    const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> => {
+      const rawEvent = payload.hookEventName || payload.hook_event_name || "";
+      const sid = payload.conversationId || payload.session_id || "";
+      const transcript = payload.transcriptPath || payload.transcript_path || undefined;
+      let hookEventName: string | undefined;
+      let stopHookActive = false;
+
+      if (rawEvent === "PreInvocation") {
+        const invocation = payload.invocationNum ?? 0;
+        hookEventName = invocation === 0 ? "UserPromptSubmit" : "PostToolBatch";
+      } else if (rawEvent === "Stop") {
+        const reason = payload.terminationReason;
+        if (
+          reason === undefined ||
+          reason === null ||
+          reason === "" ||
+          reason === "NO_TOOL_CALL" ||
+          reason === "model_stop"
+        ) {
+          hookEventName = "Stop";
+          stopHookActive = Boolean(payload.continuationActive);
+        } else {
+          hookEventName = "Interrupt";
+        }
+      } else if (rawEvent) {
+        hookEventName = rawEvent;
+      }
+
+      return Effect.succeed<HookPayload>({
+        ...payload,
+        ...(sid ? { session_id: sid } : {}),
+        ...(transcript !== undefined ? { transcript_path: transcript } : {}),
+        ...(hookEventName !== undefined ? { hook_event_name: hookEventName } : {}),
+        ...(stopHookActive ? { stop_hook_active: true } : {}),
+      });
+    };
 
     const formatHookContext = (
       event: string,

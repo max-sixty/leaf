@@ -323,7 +323,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
             { title: "Choose" },
           );
 
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const cookieHeader = `${server.cookieName}=${server.token}`;
           const rev = latestRevision(yield* readEvents(pageDir));
           expect(rev).not.toBeNull();
@@ -613,7 +613,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
         const revision = latestRevision(yield* readEvents(pageDir));
         expect(revision).not.toBeNull();
 
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const cookieHeader = `${server.cookieName}=${server.token}`;
 
         const send = (verb: string, detail: Record<string, unknown>, attempt: string) =>

@@ -257,6 +257,7 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
     ],
     what: "Codex delivery",
     lock,
+    cwd: home.root,
     answerSchema: Schema.Record(Schema.String, Schema.Unknown),
     env: detachedEnvOverlay(harness),
     logPath: home.sessionCodexLogPath(harness.session),

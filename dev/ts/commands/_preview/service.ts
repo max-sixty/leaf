@@ -107,6 +107,7 @@ import {
 } from "./fixtures.ts";
 import {
   diffSnapshots,
+  reconcileSnapshot,
   snapshotWatched,
   type Watched,
   watchPaths,
@@ -819,14 +820,8 @@ export const servePreview = (
             }),
           );
           if (rebuilt !== undefined) {
+            reconcileSnapshot(snapshot, watched, rebuilt);
             watched = rebuilt;
-            const after = snapshotWatched(watched);
-            for (const key of [...snapshot.keys()]) {
-              if (!after.has(key)) snapshot.delete(key);
-            }
-            for (const [key, stamp] of after) {
-              if (!snapshot.has(key)) snapshot.set(key, stamp);
-            }
           }
           if (service.user && !(yield* service.running())) {
             yield* service.serveAgain();

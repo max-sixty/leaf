@@ -8,7 +8,7 @@
  */
 import { Bytes, Data, Effect, FileSystem, Path, type PlatformError } from "effect";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { withPageTransaction } from "../records/transaction";
 import { MEDIA_DIGEST, MEDIA_DIR, MEDIA_TYPES } from "../source/urls";
 import { atomicReplaceFiles, lstatIfExists } from "../storage/files";
@@ -172,7 +172,14 @@ export const cmdMedia = Effect.fn("media.cmdMedia")(function* (
           reason: `${src}: not a media type leaf serves — ${allowed}`,
         });
       }
-      return { source: src, suffix, data: yield* fs.readFile(src) };
+      const data = yield* fs
+        .readFile(src)
+        .pipe(
+          Effect.mapError(
+            (error) => new RefusedError({ reason: errorMessage(error), exitCode: 2 }),
+          ),
+        );
+      return { source: src, suffix, data };
     }),
   );
   return yield* Effect.forEach(read, ({ data, source, suffix }) =>

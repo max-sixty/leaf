@@ -960,7 +960,8 @@ export const hintWalkRows =
    redraws the two chips it moves between and a typed letter those whose codes start
    with it, however many the map holds. The map is read and seated again once a scroll
    settles, on a resize, when the chrome comes to cover other boxes, as a panel view the user
-   opens does, when a member leaves the document, and when the caller invalidates it. A
+   opens does, when a member leaves the document, when the caller invalidates it, and once
+   more if the scene was still arriving then (`arriving`). A
    member's code stays its own until the map is disarmed, in view or not (`HeldCodes`), so
    neither a new version nor a scroll changes what a key the user has read takes.
    Between readings a chip rides its target by its anchor (chip-seats.js), so a
@@ -1262,8 +1263,10 @@ export function createHintSession                            (
       !moving &&
       !typed.peek() &&
       (stale.peek() || covered || detached || !candidates.length)
-    )
+    ) {
       readAgain();
+      arrived(() => armed)?.then(moved);
+    }
     // A scroll holds the seats: their covers stay those measured at rest.
     const plans =
       seen.members === candidates

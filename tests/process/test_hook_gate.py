@@ -3,26 +3,36 @@ unclaimed sessions and for worker tool batches, and the pages follower, which en
 with the signal that stopped it."""
 
 import json
+import os
 import signal
 import subprocess
 
 from interact_support import (
     ROOT,
     STATED_TIMEOUT,
-    record_claim,
+    available_loopback_port,
     session_state,
     spawn_probe,
 )
-
-from leaf.base import sessions as sessions_model
+from leaf_support import (
+    claim_page,
+    session_file,
+    session_lifecycle,
+    write_json,
+)
 
 LAUNCHER = str(ROOT / "bin" / "leaf")
 
 
-def test_a_terminated_pages_follower_exits_with_its_signal(claimed, spawn):
+def test_a_terminated_pages_follower_exits_with_its_signal(
+    page_dir, monkeypatch, spawn
+):
     """Leaf's Claude Code hooks module ends the pages follower with SIGTERM while a
     session sits idle, and reads an exit of 128 plus the signal as that ending
     rather than a failure to show the user (`report` in `hooks/claude-code.ts`)."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    claim_page(page_dir)
     follower = spawn(
         [LAUNCHER, "hook", "--harness", "claude-code", "--if-claimed", "--pages"],
         stdin=subprocess.PIPE,
@@ -87,7 +97,9 @@ cli_model.cli(
     )
 
 
-def test_antigravity_if_claimed_hook_says_nothing_and_writes_no_state(page_dir):
+def test_antigravity_if_claimed_hook_says_nothing_and_writes_no_state(
+    page_dir, monkeypatch, sessionless
+):
     """Antigravity runs `PreInvocation` and `Stop` with `--if-claimed`. In an
     unclaimed conversation the hook prints nothing, which lets either go on, and
     writes no session files. Once the conversation claims a page, the hook runs in
@@ -109,12 +121,23 @@ def test_antigravity_if_claimed_hook_says_nothing_and_writes_no_state(page_dir):
     stop = run("Stop", "unclaimed-agy")
     assert (stop.returncode, stop.stdout, stop.stderr) == (0, "", "")
     assert session_state("unclaimed-agy") == {}
-    assert sessions_model.session_record("unclaimed-agy") is None
+    assert session_lifecycle("unclaimed-agy") is None
 
     claimed_session = "claimed-agy"
-    record_claim(
-        page_dir, id=claimed_session, harness="antigravity", agent="Antigravity"
+    write_json(
+        session_file(claimed_session, "state@1.json"),
+        {
+            "format": "leaf-session-state/1",
+            "antigravityEndpoint": {
+                "address": f"127.0.0.1:{available_loopback_port()}",
+                "token": "",
+                "pid": os.getpid(),
+            },
+        },
     )
+    monkeypatch.setenv("ANTIGRAVITY_CONVERSATION_ID", claimed_session)
+    claim_page(page_dir)
+    assert not session_state(claimed_session).get("hooksRan")
     claimed_pre = run("PreInvocation", claimed_session)
     assert (claimed_pre.returncode, claimed_pre.stdout, claimed_pre.stderr) == (
         0,

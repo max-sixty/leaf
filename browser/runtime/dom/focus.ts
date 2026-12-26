@@ -58,7 +58,6 @@ import {
   readAtom,
   type AtomRead,
 } from "../base/state-atom.js";
-import { RUNTIME_PROJECTED_ATTRIBUTE } from "../base/page-paint.js";
 import { coarsePointer } from "../base/pointer.js";
 import { TAB_STOP, TEXT_FIELD } from "./control-selectors.js";
 import {
@@ -77,6 +76,7 @@ import { handsBusy } from "./user-inputs.js";
 import {
   boxless,
   canPlaceFocus,
+  claimReachStop,
   deepFocus,
   drawn,
   focusElement,
@@ -86,6 +86,7 @@ import {
   landedOn,
   nativeFocusTarget,
   placeable,
+  releaseReachStop,
   typesText,
   type FocusDestination,
 } from "./focus-targets.js";
@@ -97,8 +98,6 @@ type LocationReader = (
   cause: CurrentLocationCause,
   left: Element | null,
 ) => unknown;
-
-const { tabIndex: TAB_INDEX } = RUNTIME_PROJECTED_ATTRIBUTE;
 
 // ---------- the facts ----------
 
@@ -331,6 +330,11 @@ export const shownFocusAtom = Atom.make((get) => {
 export const shownFocus = (get: AtomRead) => get(shownFocusAtom);
 export const visibleFocus = () => shownFocus(readAtom);
 
+/** Whether focus has gone into a frame here. The window's `blur` tells it, as an iPhone's
+ *  browser leaves `activeElement` on what had focus here before the tap. */
+const inFrame = createStateAtom(false);
+export const inFrameAtom = inFrame.atom;
+
 /** Whether keys reach this document: it holds focus, and no frame inside it does. */
 export const documentHoldsKeys = () =>
   document.hasFocus() && deepFocus()?.localName !== "iframe";
@@ -520,15 +524,12 @@ function placeOn(node: Element, showFocus: boolean): Element | null {
   nativeFocusTarget(node).focus(options);
   // A control that would not take focus is disabled, inert or hidden, which a stop
   // doesn't change.
-  if (
-    !landedOn(node) &&
-    drawn(node) &&
-    !node.matches(TAB_STOP) &&
-    !node.hasAttribute(TAB_INDEX)
-  ) {
+  if (!landedOn(node) && drawn(node) && !node.matches(TAB_STOP)) {
     const settle = lendStop(node);
-    nativeFocusTarget(node).focus(options);
-    settle();
+    if (settle) {
+      nativeFocusTarget(node).focus(options);
+      settle();
+    }
   }
   if (landedOn(node)) return node;
   // No engine focuses an element laid out `display: contents`, so the user lands on the
@@ -544,15 +545,16 @@ function placeOn(node: Element, showFocus: boolean): Element | null {
 
 // Lend `element` a stop until the user moves off it, or until what is returned finds
 // they never came. Taken back under them, it would drop them to the body, so a blur the
-// same script undoes keeps it, and so does the window losing focus.
+// same script undoes keeps it, and so does the window losing focus. Null where the element
+// already has a `tabindex`.
 function lendStop(element: Element) {
+  if (!claimReachStop(element)) return null;
   const settle = () => {
     if (landedOn(element)) return;
     element.removeEventListener("blur", left);
-    if (element.getAttribute(TAB_INDEX) === "-1") element.removeAttribute(TAB_INDEX);
+    releaseReachStop(element);
   };
   const left = () => queueMicrotask(settle);
-  element.setAttribute(TAB_INDEX, "-1");
   element.addEventListener("blur", left);
   return settle;
 }
@@ -693,7 +695,8 @@ export const currentLocationLayer = Layer.effectDiscard(
       (event) => {
         const box = event.button === 0 && pressedScroller(event.composedPath());
         if (box) {
-          setTimeout(lendStop(box));
+          const settle = lendStop(box);
+          if (settle) setTimeout(settle);
           return;
         }
         // A press on what the tab panel they are on holds moves no focus.
@@ -719,6 +722,8 @@ export const currentLocationLayer = Layer.effectDiscard(
         if (event.target !== event.currentTarget) return;
         const how =
           placing?.cause ?? (read(latestInput.atom) === "tab" ? "step" : null);
+        // The window going to the back leaves focus where it was.
+        if (document.hasFocus()) inFrame.set(true);
         invalidate(focusMoved);
         setTimeout(() => {
           invalidate(focusMoved);
@@ -731,6 +736,7 @@ export const currentLocationLayer = Layer.effectDiscard(
       "focus",
       (event) => {
         if (event.target !== event.currentTarget) return;
+        inFrame.set(false);
         invalidate(focusMoved);
         // Focus can come back from a frame to nothing.
         setTimeout(lookAgain);

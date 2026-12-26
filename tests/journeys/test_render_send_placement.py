@@ -37,6 +37,7 @@ import pytest
 from browser.threads import append_agent_reply
 from in_page import anchored_box, landing, render_send_placement
 from interact_support import wait_for, yaml_document
+from leaf_support import read_events
 from model_folds import leaf_page
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
@@ -45,6 +46,7 @@ from render_harness import (
     judge_watches,
     open_page,
     pane_scroll_behavior,
+    rendered,
     resized,
     scroll_writes,
     select,
@@ -54,8 +56,6 @@ from render_harness import (
     write,
 )
 
-from leaf.log import event_log
-from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 
 # One source line, so a phrase's offset in the source is its offset in the text node.
@@ -514,7 +514,7 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
     stood = card.bounding_box()
     root = next(
         event
-        for event in reversed(event_log.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event["kind"] == "comment"
     )["id"]
     page.evaluate("() => {" + HOLD_MOTION + "}")

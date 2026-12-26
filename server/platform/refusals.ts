@@ -1,9 +1,27 @@
 /**
  * Canonical Leaf refusal contract, shared `StructuredFinding` shape, and
  * shared string/timestamp formatting helpers.
+ *
+ * Whether a finding refuses is decided by its code, once, beside its words: it refuses
+ * only where its entry names the guarantee it keeps (`keeps`), and is advice otherwise.
+ * The maintainer chose this, following `skills/leaf/SOUL.md`, "Let the agent decide":
+ * Leaf refuses only input that would break a guarantee whatever the agent meant, so a
+ * new check advises until its author names one. Choosing the severity where a check
+ * builds its finding, as a later change may be tempted to, lets a check refuse by
+ * default without saying what it protects, and lets one code refuse at one door and
+ * advise at another.
  */
-import { Config, DateTime, Effect, Option, Schema } from "effect";
-import { stdoutStderrApart } from "./fs-ops";
+import {
+  Clock,
+  Config,
+  DateTime,
+  Effect,
+  Option,
+  PlatformError,
+  Predicate,
+  Schema,
+} from "effect";
+import { errorCode, stdoutStderrApart, systemErrorMessage } from "./fs-ops";
 
 export const SourceFindingSchema = Schema.Struct({
   code: Schema.String,
@@ -83,23 +101,40 @@ export const formatQuoted = (value: string): string => {
 };
 
 /** Format an epoch-millisecond timestamp in the host's local timezone with offset. */
-export const formatLocalIsoFromMs = (epochMs: number): string =>
-  DateTime.formatIsoOffset(
-    DateTime.setZone(DateTime.makeUnsafe(epochMs), DateTime.zoneMakeLocal()),
+export const formatLocalIsoFromMs = (epochMs: number): string => {
+  const moment = DateTime.makeUnsafe(epochMs);
+  const minutesBehind = DateTime.toDateUtc(moment).getTimezoneOffset();
+  return DateTime.formatIsoOffset(
+    DateTime.setZoneOffset(moment, -minutesBehind * 60_000),
   );
+};
 
 /** Current wall-clock time formatted in the host's local timezone with offset. */
-export const localNowIso: Effect.Effect<string> = DateTime.now.pipe(
-  Effect.map((now) =>
-    DateTime.formatIsoOffset(DateTime.setZone(now, DateTime.zoneMakeLocal())),
-  ),
+export const localNowIso: Effect.Effect<string> = Effect.map(
+  Clock.currentTimeMillis,
+  formatLocalIsoFromMs,
 );
 
-/** What failed, with the cause it wraps, such as the system's "no space left on device". */
+/** What failed, for a person or agent: the file and the system's reason, or the error with its cause. */
 export const errorMessage = (error: unknown): string => {
+  if (PlatformError.isPlatformError(error)) {
+    const { reason } = error;
+    const words = systemErrorMessage(error);
+    return "pathOrDescriptor" in reason && Predicate.isString(reason.pathOrDescriptor)
+      ? `${reason.pathOrDescriptor}: ${words}`
+      : words;
+  }
   if (!(error instanceof Error)) return String(error);
+  const base =
+    error.message.length > 0
+      ? error.message
+      : error instanceof AggregateError
+        ? error.errors.map(errorMessage).filter(Boolean).join("; ") ||
+          errorCode(error) ||
+          error.name
+        : errorCode(error) || error.name;
   const cause = error.cause === undefined ? "" : errorMessage(error.cause);
-  return error.message.includes(cause) ? error.message : `${error.message}: ${cause}`;
+  return base.includes(cause) ? base : `${base}: ${cause}`;
 };
 
 export interface RefusalJson {
@@ -125,7 +160,7 @@ export class RefusedError extends Schema.TaggedError<
 }
 
 export const asRefusal = (err: Error): RefusedError =>
-  err instanceof RefusedError ? err : new RefusedError({ reason: err.message });
+  err instanceof RefusedError ? err : new RefusedError({ reason: errorMessage(err) });
 
 /**
  * Quiet non-zero process exit for a command whose output already carried the

@@ -6,65 +6,50 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { diffArrays } from "diff";
-import {
-  Cause,
-  Console,
-  Effect,
-  Exit,
-  FileSystem,
-  Layer,
-  Option,
-  type Scope,
-} from "effect";
+import { Cause, Console, Effect, Exit, Layer, Option, type Scope } from "effect";
 import { Command, Flag } from "effect/cli";
+import { FileLock } from "../../../server/platform/file-lock.ts";
 import {
   scopedRenderContext,
   scopedRenderPage,
   tryPlaywright,
 } from "../../../server/render/probes.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
+import { RevisionCache } from "../../../server/source/revisions.ts";
+import { runDirectory, userError } from "../lib/cli.ts";
 import {
-  type Arm,
   armCommit,
   authoredFlag,
-  chooseArms,
-  describeArms,
-  namedSource,
-  PagePrepLayer,
-  pairedBaseFlag,
-  runDirectory,
-  toDevToolError,
-} from "../lib/arms.ts";
-import { userError } from "../lib/cli.ts";
-import {
   chosenWindow,
+  describeArms,
   type Engine,
   engineFlag,
   formatTraceback,
-  resolveViewport,
+  type GeometryFinding,
+  pairedBaseFlag,
+  type RegionRect,
   said,
   schemeFlag,
-  scopedHeadlessShell,
+  scopedPythonStillsWorker,
+  type StateInfo,
+  type StillsWorkerVisit,
+  toDevToolError,
   touchFlag,
   viewportFlag,
   type Window,
-} from "../lib/browser.ts";
-import {
-  listPythonStates,
-  scopedPythonStillsWorker,
-  type StateInfo,
-  type GeometryFinding,
-  type RegionRect,
-  type StillsWorkerVisit,
 } from "../lib/py-states.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
-const OUT = path.join(REPO_ROOT, ".tmp", "stills");
 const DEFAULT_PACKAGE = path.join(REPO_ROOT, "packages", "default");
 const DIFFERENCE = path.join(DEFAULT_PACKAGE, "widgets", "image-difference.js");
 const ORIGIN = "http://stills.invalid";
 const CROP_MARGIN = 32;
 const SCALE = 2;
+const NO_SIGNALS = {
+  handleSIGINT: false,
+  handleSIGTERM: false,
+  handleSIGHUP: false,
+} as const;
 
 export const STYLED: ReadonlyArray<string> = [
   "color background-color background-image",
@@ -240,7 +225,14 @@ const CROP_PAIR_JS = `async ({ stateName, regs, frms, margin }) => {
 const scopedDifferences = (out: string) =>
   Effect.gen(function* () {
     const runtime = (yield* ServingRuntime).source;
-    const context = yield* scopedRenderContext(yield* scopedHeadlessShell);
+    const shell = yield* Effect.acquireRelease(
+      Effect.tryPromise({
+        try: async () => (await import("playwright-core")).chromium.launch(NO_SIGNALS),
+        catch: (cause) => userError(String(cause), cause),
+      }),
+      (b) => Effect.promise(() => b.close().catch(() => undefined)),
+    );
+    const context = yield* scopedRenderContext(shell);
     yield* tryPlaywright(() =>
       context.route(`${ORIGIN}/**`, async (route) => {
         const reqPath = route.request().url().slice(ORIGIN.length);
@@ -304,11 +296,9 @@ const scopedDifferences = (out: string) =>
 export interface StillsDeps<R = never> {
   readonly states: ReadonlyArray<StateInfo>;
   readonly out: string;
-  readonly arms: Readonly<Record<string, Arm>>;
-  readonly resolveSource: (name: string) => Effect.Effect<string, unknown, R>;
+  readonly arms: Readonly<Record<string, string>>;
   readonly visitState: (req: {
     readonly state: StateInfo;
-    readonly source: string;
     readonly folder: string;
     readonly window: Window;
   }) => Effect.Effect<
@@ -354,9 +344,6 @@ export const runStills = <R>(
       options.names.length > 0
         ? deps.states.filter((s) => options.names.includes(s.name))
         : deps.states;
-    const sources = new Map<string, string>();
-    for (const state of states)
-      sources.set(state.name, yield* deps.resolveSource(state.source));
 
     const failed = new Map<string, Array<string>>();
     const read = new Map<
@@ -379,20 +366,10 @@ export const runStills = <R>(
       const window = chosenWindow(state.window, options.viewport, options.touch);
       yield* Effect.scoped(
         Effect.gen(function* () {
-          const visited = yield* deps.visitState({
-            state,
-            source: sources.get(state.name)!,
-            folder,
-            window,
-          });
+          const visited = yield* deps.visitState({ state, folder, window });
           for (const [arm, entry] of Object.entries(visited.arms)) {
             if (entry.error)
-              recordFailure(
-                state.name,
-                arm,
-                entry.error,
-                entry.traceback ?? entry.error,
-              );
+              recordFailure(state.name, arm, entry.error, entry.traceback ?? entry.error);
           }
           if (failed.has(state.name)) return;
           const exit = yield* Effect.exit(
@@ -470,6 +447,8 @@ export const runStills = <R>(
     return { failedCount: failed.size };
   });
 
+const RuntimeDeps = Layer.mergeAll(FileLock.layer, RevisionCache.layer);
+
 export default Command.make(
   "stills",
   {
@@ -489,39 +468,32 @@ export default Command.make(
   },
   Effect.fn(function* ({ base, names, authored, viewport, scheme, touch, engine }) {
     if (base) yield* armCommit(base);
-    const parsedViewport = yield* resolveViewport(viewport);
-    const states = yield* listPythonStates;
-    const out = yield* runDirectory(OUT);
     const result = yield* Effect.scoped(
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const scratch = yield* fs.makeTempDirectoryScoped({ directory: out });
-        const diffs = yield* scopedDifferences(out);
-        const arms = yield* chooseArms(base, scratch);
+        const { outDir: out, scratch } = yield* runDirectory(REPO_ROOT, "stills");
         const worker = yield* scopedPythonStillsWorker({
+          base,
+          names,
+          viewport: Option.getOrNull(viewport),
+          touch: Option.getOrNull(touch),
           engine,
           scheme,
           scale: SCALE,
           authored,
           styled: STYLED,
           stylesJs: STYLES,
-          arms,
+          scratch,
         });
+        const diffs = yield* scopedDifferences(out);
         return yield* runStills(
+          { names: [], engine },
           {
-            names,
-            viewport: parsedViewport,
-            touch: Option.getOrUndefined(touch),
-            engine,
-          },
-          {
-            states,
+            states: worker.states,
             out,
-            arms,
-            resolveSource: (name) => namedSource(name),
+            arms: worker.arms,
             ...diffs,
             writeLine: (line) => Console.log(line),
-            visitState: ({ state, source, folder, window }) =>
+            visitState: ({ state, folder, window }) =>
               Effect.gen(function* () {
                 yield* Effect.addFinalizer((exit) =>
                   Exit.isSuccess(exit)
@@ -530,7 +502,6 @@ export default Command.make(
                 );
                 const visited = yield* worker.visit({
                   state: state.name,
-                  source,
                   folder,
                   scratch: path.join(scratch, state.name),
                   window,
@@ -540,7 +511,7 @@ export default Command.make(
           },
         );
       }),
-    ).pipe(Effect.provide(ServingRuntime.layer.pipe(Layer.provide(PagePrepLayer))));
+    ).pipe(Effect.provide(ServingRuntime.layer.pipe(Layer.provide(RuntimeDeps))));
     if (result.failedCount > 0) process.exitCode = 1;
   }),
 ).pipe(

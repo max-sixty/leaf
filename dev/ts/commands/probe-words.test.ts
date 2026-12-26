@@ -2,11 +2,8 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { BunServices } from "@effect/platform-bun";
-import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseWindow, WINDOWS } from "../lib/browser.ts";
-import { parseStep, resolveSourceArg } from "./probe.ts";
+import { isHttpUrl, parseStep } from "./probe.ts";
 import {
   keyed,
   type PageArmLine,
@@ -39,8 +36,8 @@ const sampleRow = (over: Partial<WordRow> = {}): WordRow => ({
   ...over,
 });
 
-describe("probe & browser helpers", () => {
-  it("parses --do steps and viewports, and resolves URLs and example names", async () => {
+describe("probe helpers", () => {
+  it("parses --do steps and classifies http(s) URLs", () => {
     expect(parseStep("press:Tab")).toEqual({
       raw: "press:Tab",
       verb: "press",
@@ -54,23 +51,10 @@ describe("probe & browser helpers", () => {
     expect(parseStep("hover:.foo")).toBeNull();
     expect(parseStep("press:")).toBeNull();
     expect(parseStep("nocolon")).toBeNull();
-    expect(parseWindow("phone")).toEqual(WINDOWS["phone"]);
-    expect(parseWindow("640x480")).toEqual({ width: 640, height: 480, touch: false });
-    expect(parseWindow("bad")).toBeNull();
-
-    const urlRes = await Effect.runPromise(
-      resolveSourceArg("http://127.0.0.1:8080/").pipe(
-        Effect.provide(BunServices.layer),
-      ),
-    );
-    expect(urlRes).toEqual({ source: "http://127.0.0.1:8080/", isUrl: true });
-    const exRes = await Effect.runPromise(
-      resolveSourceArg("review-a-plan").pipe(Effect.provide(BunServices.layer)),
-    );
-    expect(exRes.isUrl).toBe(false);
-    expect(exRes.source.endsWith(path.join("examples", "review-a-plan.html"))).toBe(
-      true,
-    );
+    expect(isHttpUrl("http://127.0.0.1:8080/")).toBe(true);
+    expect(isHttpUrl("https://leaf.page/")).toBe(true);
+    expect(isHttpUrl("review-a-plan")).toBe(false);
+    expect(isHttpUrl("./foo.html")).toBe(false);
   });
 });
 

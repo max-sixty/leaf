@@ -6,35 +6,23 @@
  * `dev/leaf_dev/states.py`. `--base[=REF]` adds the merge base or REF before `head`.
  */
 import { writeFileSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { Console, Effect, FileSystem, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { runDirectory, userError } from "../lib/cli.ts";
 import {
-  type Arm,
   armCommit,
   authoredFlag,
-  chooseArms,
-  namedSource,
-  optionalBaseFlag,
-  PagePrepLayer,
-  runDirectory,
-} from "../lib/arms.ts";
-import { userError } from "../lib/cli.ts";
-import {
-  chosenWindow,
   engineFlag,
-  resolveViewport,
+  optionalBaseFlag,
+  runPythonProbe,
   schemeFlag,
   touchFlag,
   viewportFlag,
-  WINDOWS,
-} from "../lib/browser.ts";
-import { listPythonStates, runPythonProbe, type StateInfo } from "../lib/py-states.ts";
+} from "../lib/py-states.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
 const OUT = path.join(REPO_ROOT, ".tmp", "probe");
-
 const STEP_VERBS = ["press", "type", "click", "focus"];
 
 export interface ParsedStep {
@@ -52,25 +40,10 @@ export const parseStep = (raw: string): ParsedStep | null => {
     : null;
 };
 
-export const resolveSourceArg = (raw: string) =>
-  Effect.gen(function* () {
-    const parsed = URL.parse(raw);
-    if (parsed && (parsed.protocol === "http:" || parsed.protocol === "https:")) {
-      return { source: raw, isUrl: true } as const;
-    }
-    const expanded =
-      raw === "~"
-        ? os.homedir()
-        : raw.startsWith("~/")
-          ? path.join(os.homedir(), raw.slice(2))
-          : raw;
-    return {
-      source: expanded.endsWith(".html")
-        ? path.resolve(expanded)
-        : yield* namedSource(raw),
-      isUrl: false,
-    } as const;
-  });
+export const isHttpUrl = (raw: string): boolean => {
+  const parsed = URL.parse(raw);
+  return parsed !== null && (parsed.protocol === "http:" || parsed.protocol === "https:");
+};
 
 export default Command.make(
   "probe",
@@ -170,7 +143,6 @@ export default Command.make(
     }
     const baseOpt = Option.getOrUndefined(args.base);
     if (baseOpt) yield* armCommit(baseOpt);
-    const parsedViewport = yield* resolveViewport(args.viewport);
 
     const parsedSteps: Array<ParsedStep> = [];
     for (const raw of args.rawSteps) {
@@ -183,19 +155,8 @@ export default Command.make(
       parsedSteps.push(parsed);
     }
 
-    let stateInfo: StateInfo | null = null;
-    let source: string;
-    let isUrl = false;
-    if (Option.isSome(args.stateName)) {
-      const wanted = args.stateName.value;
-      stateInfo = (yield* listPythonStates).find((s) => s.name === wanted) ?? null;
-      if (stateInfo === null)
-        return yield* userError(`unknown state ${JSON.stringify(wanted)}`);
-      source = yield* namedSource(stateInfo.source);
-    } else {
-      ({ source, isUrl } = yield* resolveSourceArg(Option.getOrThrow(args.sourceArg)));
-    }
-
+    const rawSource = Option.getOrUndefined(args.sourceArg);
+    const isUrl = rawSource !== undefined && isHttpUrl(rawSource);
     const logPath = Option.getOrUndefined(args.log);
     if (isUrl && (baseOpt !== undefined || logPath !== undefined || args.authored)) {
       return yield* userError(
@@ -203,51 +164,38 @@ export default Command.make(
       );
     }
 
-    const journeyPath = Option.map(args.journey, (p) => path.resolve(p));
-    const window = chosenWindow(
-      stateInfo?.window ?? WINDOWS["macbook"]!,
-      parsedViewport,
-      Option.getOrUndefined(args.touch),
-    );
-    const motion = Option.getOrElse(args.motion, () => "no-preference" as const);
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(OUT, { recursive: true });
-    let evidenceDir: string | undefined = args.shot
-      ? yield* runDirectory(OUT)
-      : undefined;
+    let evidenceDir: string | undefined;
     const ensureEvidenceDir = () =>
       Effect.gen(function* () {
-        evidenceDir ??= yield* runDirectory(OUT);
+        evidenceDir ??= (yield* Effect.scoped(runDirectory(REPO_ROOT, "probe"))).outDir;
         return evidenceDir;
       });
-    const jsExpr = Option.getOrUndefined(args.expression);
-    const frameExpr = Option.getOrUndefined(args.frameExpression);
+    if (args.shot) yield* ensureEvidenceDir();
 
     const failed = yield* Effect.scoped(
       Effect.gen(function* () {
         const built = yield* fs.makeTempDirectoryScoped({ directory: OUT });
-        const arms: Record<string, Arm> = isUrl
-          ? { head: { directory: REPO_ROOT, commit: yield* armCommit(null) } }
-          : yield* chooseArms(baseOpt, built);
-
         const results = yield* runPythonProbe({
-          source,
+          source: rawSource ?? null,
           isUrl,
-          stateName: stateInfo?.name ?? null,
-          arms,
+          stateName: Option.getOrNull(args.stateName),
+          base: baseOpt ?? null,
           built,
-          window,
+          viewport: Option.getOrNull(args.viewport),
+          touch: Option.getOrNull(args.touch),
           scheme: args.scheme,
           engine: args.engine,
-          motion,
+          motion: Option.getOrElse(args.motion, () => "no-preference" as const),
           log: logPath ? path.resolve(logPath) : null,
           authored: args.authored,
           steps: parsedSteps,
-          js: jsExpr ?? null,
-          frames: frameExpr ?? null,
+          js: Option.getOrNull(args.expression),
+          frames: Option.getOrNull(args.frameExpression),
           animations: args.animations,
           shots: evidenceDir ?? null,
-          journey: Option.getOrUndefined(journeyPath) ?? null,
+          journey: Option.getOrNull(Option.map(args.journey, (p) => path.resolve(p))),
           recordDir: recordDir ? path.resolve(recordDir) : null,
           throttle: throttle ?? null,
         });
@@ -256,10 +204,7 @@ export default Command.make(
           const reading = { ...row.reading };
           if (row.traceback !== null) {
             anyFailed = true;
-            const tbPath = path.join(
-              yield* ensureEvidenceDir(),
-              `${row.arm}-error.txt`,
-            );
+            const tbPath = path.join(yield* ensureEvidenceDir(), `${row.arm}-error.txt`);
             writeFileSync(tbPath, row.traceback, "utf8");
             reading["traceback"] = tbPath;
           }
@@ -269,7 +214,7 @@ export default Command.make(
         }
         return anyFailed;
       }),
-    ).pipe(Effect.provide(PagePrepLayer));
+    );
 
     if (failed)
       return yield* userError("probe failed; see the arm's reading and recording");

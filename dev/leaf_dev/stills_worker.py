@@ -1,9 +1,9 @@
 """Persistent Python Playwright worker for `leaf-dev stills` (`dev/ts/commands/stills.ts`).
 
-With `--list`, prints `leaf_dev.states.STATES` metadata as JSON. Otherwise reads one
-init line and newline-delimited commands (`visit`, `declarations`, `close`) on stdin,
-writing one JSON line per reply to the original stdout while redirecting any other
-prints to stderr.
+Reads one init JSON line, validates states and `--viewport`, builds arms through
+`leaf_dev.arms.choose_arms`, replies with arm commits and resolved states, and then
+serves newline-delimited `visit`, `declarations`, and `close` commands over stdin/stdout
+while redirecting any other prints to stderr.
 """
 
 from __future__ import annotations
@@ -16,10 +16,12 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
+import click
 from playwright.sync_api import Page, expect
 
-from leaf_dev.arms import Arm
-from leaf_dev.browser import Window, launch, screenshot
+from leaf_dev.arms import choose_arms
+from leaf_dev.browser import Window, chosen_window, launch, parse_window, screenshot
+from leaf_dev.example_data import named_source
 from leaf_dev.in_page import frame_edges
 from leaf_dev.page_io import authored_classes
 from leaf_dev.rings import rings_drawn
@@ -105,37 +107,59 @@ def _declaration_reader(page: Page) -> Callable[[str], list[str]]:
 
 
 def main() -> None:
-    if "--list" in sys.argv[1:]:
-        print(
-            json.dumps(
-                [
-                    {
-                        "name": s.name,
-                        "source": s.source,
-                        "hasDrive": s.drive is not None,
-                        "window": {
-                            "width": s.window.size[0],
-                            "height": s.window.size[1],
-                            "touch": s.window.touch,
-                        },
-                        "region": s.region,
-                        "upgraded": s.upgraded,
-                    }
-                    for s in STATES
-                ]
-            )
-        )
-        return
-
     proto = sys.stdout
     sys.stdout = sys.stderr
     cfg: dict[str, Any] = json.loads(sys.stdin.readline())
+    by_name = {s.name: s for s in STATES}
+
+    try:
+        viewport = parse_window(cfg["viewport"]) if cfg["viewport"] else None
+        for name in cfg["names"]:
+            if name not in by_name:
+                raise ValueError(f"unknown state {name!r}")
+        selected = (
+            [s for s in STATES if s.name in cfg["names"]]
+            if cfg["names"]
+            else list(STATES)
+        )
+        sources = {s.name: named_source(s.source) for s in selected}
+        arms = choose_arms(cfg["base"], Path(cfg["scratch"]))
+    except (click.ClickException, ValueError) as error:
+        msg = (
+            error.format_message()
+            if isinstance(error, click.ClickException)
+            else str(error)
+        )
+        print(json.dumps({"error": msg}), file=proto, flush=True)
+        return
+
+    resolved = [
+        {
+            "name": s.name,
+            "source": str(sources[s.name]),
+            "window": {
+                "width": (w := chosen_window(s.window, viewport, cfg["touch"])).size[0],
+                "height": w.size[1],
+                "touch": w.touch,
+            },
+        }
+        for s in selected
+    ]
+    print(
+        json.dumps(
+            {
+                "arms": {k: v.commit for k, v in arms.items()},
+                "states": resolved,
+            }
+        ),
+        file=proto,
+        flush=True,
+    )
+
     scale: int = cfg["scale"]
     styled: list[str] = cfg["styled"]
     styles_js: str = cfg["stylesJs"]
     idioms = sorted(authored_classes())
-    by_name = {s.name: s for s in STATES}
-    arms = {k: Arm(Path(v["directory"]), v["commit"]) for k, v in cfg["arms"].items()}
 
     with launch(cfg["engine"], cfg["scheme"]) as browser:
         stack: ExitStack | None = None
@@ -195,7 +219,7 @@ def main() -> None:
                             browser,
                             arms,
                             state,
-                            Path(msg["source"]),
+                            sources[state.name],
                             Path(msg["scratch"]),
                             window=Window(
                                 (win["width"], win["height"]),

@@ -5,35 +5,19 @@
  * Writes `.tmp/words/run-*\/readings.jsonl`, screenshots under `shots/`, and a Leaf
  * comparison page at `index.html`.
  */
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { Console, Effect, FileSystem, Option } from "effect";
+import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
-import type * as Playwright from "playwright-core";
-import { tryPlaywright } from "../../../server/render/probes.ts";
+import { runDirectory, userError } from "../lib/cli.ts";
 import {
-  type Arm,
   armCommit,
-  chooseArms,
-  namedSource,
-  optionalBaseFlag,
-  PagePrepLayer,
-  runDirectory,
-} from "../lib/arms.ts";
-import { userError } from "../lib/cli.ts";
-import {
-  callInPage,
   engineFlag,
-  formatTraceback,
-  scopedBrowser,
-  settle,
-  visitArms,
-} from "../lib/browser.ts";
+  optionalBaseFlag,
+  runPythonWords,
+} from "../lib/py-states.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
-const OUT = path.join(REPO_ROOT, ".tmp", "words");
-const WORDS_MOD = "dev/leaf_dev/in_page/words_survey.js";
-const ROUTES_MOD = "dev/leaf_dev/in_page/key_routes.js";
 const PAGES = [
   "review-a-plan",
   "alert-review",
@@ -44,33 +28,9 @@ const PAGES = [
   "deploy-config",
   "security-boundary",
 ] as const;
-const OPENERS = new Set([
-  "comment.create",
-  "page.search.open",
-  "navigation.go-to.open",
-  "command.reference.open",
-  "select.mode.open",
-]);
-const SCROLLS = new Set(["page.down", "page.up", "scroll.down", "scroll.up"]);
-const LAST = new Set(["history.undo"]);
-const JOURNEYS: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
-  ["comment.create", ["c"]],
-  ["page.search.open", ["/", "type:the", "Enter", "n", "n", "Shift+n"]],
-  ["command.reference.open", ["?", "ArrowDown", "ArrowDown", "End"]],
-  ["select.mode.open", ["s", "ArrowDown", "ArrowDown"]],
-  [
-    "navigation.go-to.open",
-    ["g", "Shift+v", "v", "h", "h", "Shift+h", "g", "Shift+v", "v"],
-  ],
-  ["question.next", ["q", "ArrowDown", "ArrowDown"]],
-  ["thread.next", ["t", "Escape", "t"]],
-];
-const WALK_KEYS = ["ArrowDown", "ArrowRight", "End"] as const;
-const TAB_STOPS = 150;
-const SETTLE_MS = 300;
-const LATER_MS = 4500;
 
-interface NowReading {
+export interface WordRow {
+  readonly step: string;
   readonly seat: string;
   readonly says: string | null;
   readonly press: string | null;
@@ -80,10 +40,6 @@ interface NowReading {
   readonly focus: string;
   readonly view: string | null;
   readonly scroll: number;
-}
-
-export interface WordRow extends NowReading {
-  readonly step: string;
   readonly later: string;
   readonly later_says: string | null;
   readonly heard_later: ReadonlyArray<string>;
@@ -97,188 +53,6 @@ export interface PageArmLine {
   readonly failed?: string;
   readonly rows: ReadonlyArray<WordRow>;
 }
-
-const signature = (r: NowReading): string =>
-  JSON.stringify([r.seat, r.says, r.walk, r.focus, r.view, r.scroll, r.press]);
-
-const runSurvey = (page: Playwright.Page, shotsDir: string, outDir: string) =>
-  Effect.gen(function* () {
-    const rows: Array<WordRow> = [];
-    let restSig = "";
-    const press = (key: string) =>
-      tryPlaywright(() =>
-        key.startsWith("type:")
-          ? page.keyboard.type(key.slice(5))
-          : page.keyboard.press(key.replace("Mod+", "ControlOrMeta+")),
-      );
-    const readNow = () => callInPage<NowReading>(page, WORDS_MOD, "read");
-    const observe = (step: string) =>
-      Effect.gen(function* () {
-        yield* tryPlaywright(() => page.waitForTimeout(SETTLE_MS));
-        const now = yield* readNow();
-        const shotFile = path.join(
-          shotsDir,
-          `${String(rows.length).padStart(3, "0")}.jpg`,
-        );
-        writeFileSync(
-          shotFile,
-          yield* tryPlaywright(() => page.screenshot({ type: "jpeg", quality: 60 })),
-        );
-        yield* tryPlaywright(async () => {
-          await page.clock.runFor(LATER_MS);
-          await page.waitForTimeout(50);
-        });
-        const later = yield* readNow();
-        const row: WordRow = {
-          step,
-          ...now,
-          later: later.seat,
-          later_says: later.says,
-          heard_later: later.heard,
-          shot: path.relative(outDir, shotFile),
-        };
-        rows.push(row);
-        return row;
-      });
-    const settleRest = () =>
-      Effect.gen(function* () {
-        yield* tryPlaywright(async () => {
-          await page.keyboard.press("Escape");
-          await page.keyboard.press("Escape");
-          await page.waitForTimeout(150);
-          await page.clock.runFor(LATER_MS);
-        });
-        if (signature(yield* readNow()) === restSig) return;
-        yield* tryPlaywright(() => page.reload());
-        yield* settle(page);
-        yield* callInPage(page, WORDS_MOD, "listen");
-        yield* readNow();
-      });
-    const sequence = (route: string, keys: ReadonlyArray<string>, first = 0) =>
-      Effect.gen(function* () {
-        for (let at = 0; at < keys.length; at++) {
-          yield* press(keys[at]!);
-          yield* observe(at === first ? `${keys[at]!} (${route})` : keys[at]!);
-        }
-        yield* settleRest();
-      });
-
-    yield* callInPage(page, WORDS_MOD, "listen");
-    restSig = signature(yield* observe("at rest"));
-    const routes = yield* callInPage<Array<[string, string]>>(
-      page,
-      ROUTES_MOD,
-      "routesAtRest",
-    );
-    const available = new Set(routes.map(([r]) => r));
-
-    for (const [route, key] of routes) {
-      if (!OPENERS.has(route) && !SCROLLS.has(route) && !LAST.has(route))
-        yield* sequence(route, [key, key]);
-    }
-    for (const [route, keys] of JOURNEYS)
-      if (available.has(route)) yield* sequence(route, keys);
-    if (available.has("navigation.go-to.open")) {
-      yield* press("g");
-      const seconds = (yield* callInPage<Array<[string, string]>>(
-        page,
-        ROUTES_MOD,
-        "routesAtRest",
-      )).filter(
-        ([route, key]) =>
-          route !== "navigation.go-to.back" &&
-          route !== "command.reference.open" &&
-          !SCROLLS.has(route) &&
-          !key.startsWith("Tab") &&
-          !key.startsWith("Shift+Tab"),
-      );
-      yield* settleRest();
-      for (const [route, key] of seconds) yield* sequence(route, ["g", key], 1);
-      if (seconds.some(([route]) => route === "navigation.target"))
-        yield* sequence("navigation.target", ["g", "a", "Tab", "Tab"], 1);
-    }
-
-    const seen = new Set<string>();
-    const sortedRoutes = [...available].sort();
-    for (let i = 0; i < TAB_STOPS; i++) {
-      yield* tryPlaywright(async () => {
-        await page.keyboard.press("Tab");
-        await page.waitForTimeout(60);
-      });
-      const focus = yield* callInPage<{ kind: string; name: string; panel: boolean }>(
-        page,
-        WORDS_MOD,
-        "focus",
-      );
-      if (focus.panel || seen.has(focus.kind)) continue;
-      seen.add(focus.kind);
-      const declared = yield* callInPage<Array<[string, string]>>(
-        page,
-        ROUTES_MOD,
-        "walksHere",
-        sortedRoutes,
-      );
-      const walks: ReadonlyArray<readonly [string | null, string]> =
-        declared.length > 0 ? declared : WALK_KEYS.map((k) => [null, k] as const);
-      for (const [route, key] of walks) {
-        yield* tryPlaywright(() => page.keyboard.press(key));
-        yield* observe(`Tab to ${focus.name}, ${key}${route ? ` (${route})` : ""}`);
-        yield* tryPlaywright(async () => {
-          await page.keyboard.press("Shift+Tab");
-          await page.keyboard.press("Tab");
-        });
-      }
-    }
-    for (const [route, key] of routes)
-      if (LAST.has(route)) yield* sequence(route, [key, key]);
-    return rows;
-  });
-
-const surveyPage = (
-  browser: Playwright.Browser,
-  arms: Readonly<Record<string, Arm>>,
-  name: string,
-  outDir: string,
-  scratch: string,
-) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const source = yield* namedSource(name);
-      const visited = yield* visitArms({
-        browser,
-        arms,
-        source,
-        scratch: path.join(scratch, name),
-        run: (page, arm) =>
-          Effect.gen(function* () {
-            const shotsDir = path.join(outDir, "shots", name, arm);
-            mkdirSync(shotsDir, { recursive: true });
-            yield* tryPlaywright(() => page.clock.install());
-            return yield* runSurvey(page, shotsDir, outDir);
-          }),
-      });
-      return Object.fromEntries(
-        visited.map(([arm, visit]) => {
-          if (visit.failed !== undefined)
-            writeFileSync(
-              path.join(outDir, `${name}-${arm}-error.txt`),
-              formatTraceback(visit.error),
-              "utf8",
-            );
-          return [
-            arm,
-            {
-              page: name,
-              arm,
-              commit: visit.commit,
-              ...(visit.failed !== undefined ? { failed: visit.failed } : {}),
-              rows: visit.result ?? [],
-            } satisfies PageArmLine,
-          ];
-        }),
-      );
-    }),
-  );
 
 const escapeHtml = (s: string): string =>
   s
@@ -409,31 +183,38 @@ export default Command.make(
       return yield* userError(
         "the iOS simulator's Safari takes no input, so words can't run there",
       );
-    const out = yield* runDirectory(OUT);
-    const scratch = path.join(out, "scratch");
-    mkdirSync(scratch, { recursive: true });
-    const pages: Record<string, Record<string, PageArmLine>> = {};
-    const readingsPath = path.join(out, "readings.jsonl");
-    writeFileSync(readingsPath, "", "utf8");
 
-    yield* Effect.scoped(
+    const pages: Record<string, Record<string, PageArmLine>> = {};
+    const out = yield* Effect.scoped(
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const built = yield* fs.makeTempDirectoryScoped({ directory: scratch });
-        const browser = yield* scopedBrowser(engine);
-        const arms = yield* chooseArms(baseOpt, built);
-        for (const name of names.length > 0 ? names : PAGES) {
-          const lines = yield* surveyPage(browser, arms, name, out, scratch);
-          pages[name] = lines;
-          for (const [arm, line] of Object.entries(lines)) {
-            appendFileSync(readingsPath, `${JSON.stringify(line)}\n`, "utf8");
-            yield* Console.log(
-              `${name} ${arm}: ${line.failed ?? `${line.rows.length} rows`}`,
-            );
-          }
-        }
+        const { outDir, scratch } = yield* runDirectory(REPO_ROOT, "words");
+        const readingsPath = path.join(outDir, "readings.jsonl");
+        writeFileSync(readingsPath, "", "utf8");
+        yield* runPythonWords<
+          { readonly page: string; readonly lines: Record<string, PageArmLine> },
+          never
+        >(
+          {
+            pages: names.length > 0 ? names : PAGES,
+            engine,
+            base: baseOpt ?? null,
+            out: outDir,
+            scratch,
+          },
+          ({ page, lines }) =>
+            Effect.gen(function* () {
+              pages[page] = lines;
+              for (const [arm, line] of Object.entries(lines)) {
+                appendFileSync(readingsPath, `${JSON.stringify(line)}\n`, "utf8");
+                yield* Console.log(
+                  `${page} ${arm}: ${line.failed ?? `${line.rows.length} rows`}`,
+                );
+              }
+            }),
+        );
+        return outDir;
       }),
-    ).pipe(Effect.provide(PagePrepLayer));
+    );
 
     yield* Console.log(renderReport(pages, out));
     if (

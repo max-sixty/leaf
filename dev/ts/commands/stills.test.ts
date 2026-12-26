@@ -14,15 +14,16 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { Cause, Effect, Exit } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import { type Arm, DevToolError } from "../lib/arms.ts";
 import {
   chosenWindow,
+  DevToolError,
   formatTraceback,
+  type RegionRect,
   said,
-  WINDOWS,
+  type StateInfo,
+  type StillsWorkerVisit,
   type Window,
-} from "../lib/browser.ts";
-import type { RegionRect, StateInfo, StillsWorkerVisit } from "../lib/py-states.ts";
+} from "../lib/py-states.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import {
   type CompareResult,
@@ -34,17 +35,13 @@ import {
 } from "./stills.ts";
 
 const execFileAsync = promisify(execFile);
+const MACBOOK: Window = { width: 1440, height: 900, touch: false };
+const PHONE: Window = { width: 390, height: 844, touch: true };
 
-const makeState = (
-  name: string,
-  opts?: Partial<Pick<StateInfo, "hasDrive" | "window" | "region" | "upgraded">>,
-): StateInfo => ({
+const makeState = (name: string, window: Window = MACBOOK): StateInfo => ({
   name,
   source: "fixture",
-  hasDrive: opts?.hasDrive ?? false,
-  window: opts?.window ?? WINDOWS["macbook"]!,
-  region: opts?.region ?? null,
-  upgraded: opts?.upgraded ?? true,
+  window,
 });
 
 const tempDirs: Array<string> = [];
@@ -62,12 +59,8 @@ const createHarness = () => {
   tempDirs.push(root);
   const out = path.join(root, "stills");
   mkdirSync(out, { recursive: true });
-  const arms: Record<string, Arm> = {
-    base: { directory: path.join(root, "base"), commit: "b".repeat(40) },
-    head: { directory: path.join(root, "head"), commit: "a".repeat(40) },
-  };
+  const arms = { base: "b".repeat(40), head: "a".repeat(40) };
   const h = {
-    root,
     out,
     arms,
     visited: [] as Array<[string, string]>,
@@ -94,7 +87,6 @@ const createHarness = () => {
         states,
         out: h.out,
         arms: h.arms,
-        resolveSource: (name) => Effect.succeed(path.join(h.root, name)),
         writeLine: (line) =>
           Effect.sync(() => {
             h.lines.push(line);
@@ -157,11 +149,7 @@ const createHarness = () => {
 describe("leaf-dev stills", () => {
   it("preserves other states and both arm diagnostics when drivers fail, and propagates interrupts", async () => {
     const h = createHarness();
-    const states = [
-      makeState("assertions", { hasDrive: true }),
-      makeState("partial", { hasDrive: true }),
-      makeState("healthy", { hasDrive: true }),
-    ];
+    const states = [makeState("assertions"), makeState("partial"), makeState("healthy")];
     h.driveFn = (state, arm) =>
       Effect.gen(function* () {
         h.visited.push([state.name, arm]);
@@ -242,7 +230,7 @@ describe("leaf-dev stills", () => {
     const exit = await Effect.runPromiseExit(
       runStills(
         { names: [], engine: "chromium" },
-        h.makeDeps([makeState("interrupt", { hasDrive: true })]),
+        h.makeDeps([makeState("interrupt")]),
       ),
     );
     expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
@@ -299,8 +287,8 @@ describe("leaf-dev stills", () => {
     const finger: Window = { width: 1440, height: 900, touch: true };
     const states = [
       makeState("anywhere"),
-      makeState("short", { window: short }),
-      makeState("finger", { window: finger }),
+      makeState("short", short),
+      makeState("finger", finger),
     ];
     const runWindows = async (opts: { viewport?: Window; touch?: boolean }) => {
       const h = createHarness();
@@ -314,19 +302,17 @@ describe("leaf-dev stills", () => {
       return [...new Set(h.windows.map((w) => JSON.stringify(w)))].sort();
     };
     expect(await runWindows({})).toEqual(
-      [WINDOWS["macbook"]!, short, finger].map((w) => JSON.stringify(w)).sort(),
+      [MACBOOK, short, finger].map((w) => JSON.stringify(w)).sort(),
     );
     expect(
       await runWindows({ viewport: { width: 390, height: 844, touch: false } }),
     ).toEqual([JSON.stringify({ width: 390, height: 844, touch: false })]);
-    expect(await runWindows({ viewport: WINDOWS["phone"]! })).toEqual([
-      JSON.stringify(WINDOWS["phone"]!),
-    ]);
+    expect(await runWindows({ viewport: PHONE })).toEqual([JSON.stringify(PHONE)]);
     expect(await runWindows({ touch: true })).toEqual(
       [
         ...new Set(
           [
-            chosenWindow(WINDOWS["macbook"]!, undefined, true),
+            chosenWindow(MACBOOK, undefined, true),
             { ...short, touch: true },
             finger,
           ].map((w) => JSON.stringify(w)),

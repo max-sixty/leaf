@@ -1,8 +1,9 @@
 """Python Playwright runner for `leaf-dev probe` (`dev/ts/commands/probe.ts`).
 
-Reads one JSON request from stdin, runs each arm through `leaf_dev.visits`, and prints
-the arm readings as JSON to the original stdout while redirecting journey `print()`
-output to stderr so it reaches the caller without corrupting the JSON payload.
+Reads one JSON request from stdin, resolves arms, source, and window through Leaf's
+canonical Python helpers (`arms`, `browser`, `example_data`, `visits`), and prints the
+arm readings as JSON to the original stdout while sending journey `print()` output
+straight to stderr.
 """
 
 from __future__ import annotations
@@ -15,11 +16,19 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import click
 from playwright.sync_api import Page
 
 from leaf_dev import ROOT
-from leaf_dev.arms import Arm
-from leaf_dev.browser import Window, launch, screenshot
+from leaf_dev.arms import Arm, arm_commit, choose_arms
+from leaf_dev.browser import (
+    WINDOWS,
+    chosen_window,
+    launch,
+    parse_window,
+    screenshot,
+)
+from leaf_dev.example_data import named_source
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
 from leaf_dev.recording import recording
 from leaf_dev.states import STATES, State
@@ -63,16 +72,49 @@ def main() -> None:
     sys.stdout = sys.stderr
     cfg: dict[str, Any] = json.load(sys.stdin)
 
+    try:
+        viewport = parse_window(cfg["viewport"]) if cfg["viewport"] else None
+        if cfg["stateName"]:
+            state = next((s for s in STATES if s.name == cfg["stateName"]), None)
+            if state is None:
+                sys.exit(f"unknown state {cfg['stateName']!r}")
+            source: Path | str = named_source(state.source)
+        else:
+            raw: str = cfg["source"]
+            source = (
+                raw
+                if cfg["isUrl"]
+                else (
+                    Path(raw).expanduser().resolve()
+                    if raw.endswith(".html")
+                    else named_source(raw)
+                )
+            )
+            state = State(str(source), str(source))
+        window = chosen_window(
+            state.window if cfg["stateName"] else WINDOWS["macbook"],
+            viewport,
+            cfg["touch"],
+        )
+        run: Callable[[Page], object] | None = None
+        if cfg["journey"]:
+            candidate = runpy.run_path(cfg["journey"]).get("run")
+            if not callable(candidate):
+                sys.exit("the journey must define run(page)")
+            run = candidate
+        arms = (
+            {"head": Arm(ROOT, arm_commit())}
+            if cfg["isUrl"]
+            else choose_arms(cfg["base"], Path(cfg["built"]))
+        )
+    except click.ClickException as error:
+        sys.exit(error.format_message())
+    except ValueError as error:
+        sys.exit(str(error))
+
     steps: list[tuple[str, Callable[[Page], object]]] = [
         (s["raw"], _make_step(s["verb"], s["arg"])) for s in cfg["steps"]
     ]
-    run: Callable[[Page], object] | None = None
-    if cfg["journey"]:
-        candidate = runpy.run_path(cfg["journey"]).get("run")
-        if not callable(candidate):
-            sys.exit("the journey must define run(page)")
-        run = candidate
-
     if cfg["animations"]:
         anim_js = ANIMATIONS_SCRIPT.read_text()
 
@@ -104,17 +146,6 @@ def main() -> None:
 
         steps = [("frames", begin_frames), *steps]
 
-    state = (
-        next(s for s in STATES if s.name == cfg["stateName"])
-        if cfg["stateName"]
-        else State(cfg["source"], cfg["source"])
-    )
-    source: Path | str = cfg["source"] if cfg["isUrl"] else Path(cfg["source"])
-    arms = {k: Arm(Path(v["directory"]), v["commit"]) for k, v in cfg["arms"].items()}
-    window = Window(
-        (cfg["window"]["width"], cfg["window"]["height"]),
-        touch=bool(cfg["window"]["touch"]),
-    )
     shots = Path(cfg["shots"]) if cfg["shots"] else None
     rec_dir = Path(cfg["recordDir"]) if cfg["recordDir"] else None
     recorded: set[str] = set()

@@ -92,7 +92,6 @@ from leaf.base.findings import Finding
 from leaf.base.harness import session_harness
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
-from leaf.base.standing import collection
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hook_transport as hook_transport_model

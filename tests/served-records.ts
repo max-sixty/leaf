@@ -1,7 +1,7 @@
 /**
  * Served thread, workflow, activity, tail, gesture, question-value, and state
  * records folded through the live Bun TypeScript server (`server/`), consumed
- * by `tests/served.mjs` for Node runtime tests. Pass `--gestures` to fold
+ * by `tests/served.mjs` for runtime tests. Pass `--gestures` to fold
  * `tests/gesture_cases.json` before and after each gesture instead.
  */
 import { BunServices } from "@effect/platform-bun";

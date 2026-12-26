@@ -1,0 +1,163 @@
+London firefighters were called to about 290 cats a year until 2019, then a record 338 in 2020
+
+Those 338 call-outs cost an estimated £135,827, or about £400 each. The number held steady from 2009 to 2019, then jumped in 2020. The cost has been climbing for longer, mostly because the Brigade’s hourly rate went up.
+
+The list stops on 31 May 2021, so it can’t show what is happening now. Give the year whenever you quote a figure, or get a newer list before the campaign goes out.
+
+Decided: leaflets go to Newham, Haringey and Lambeth from March, the three boroughs with the most cat call-outs over the whole list. The press release will say “estimated cost of more than £135,000”, in 2020.
+
+Call-outs: steady, then a jump
+
+Cat call-outs per year, 2009–2020
+
+0
+100
+200
+300
+↑ call-outs
+2009
+2012
+2015
+2018
+2020
+338
+Cost: rising over the decade
+
+Estimated cost per year, not adjusted for inflation
+
+£0
+£50,000
+£100,000
+↑ cost
+2009
+2012
+2015
+2018
+2020
+£135,827
+Is it going up?
+
+Call-outs: not until 2020. For 11 years the total moved between 258 and 313 with no upward trend. In 2020 it rose 26% on the year before. The first five months of 2021 were busier still, with 151 call-outs, against 91 to 131 in the same months of earlier years. That is too short a run to call a lasting rise, and the list doesn’t say what caused it. Call-outs to other animals rose by a similar 25% in 2020.
+
+Cost: yes. The Brigade was called to 297 cats in 2010 and 297 again in 2016, but the estimate went from £88,920 to £113,482. The hourly rate per fire engine was £260 in 2010 and had reached £326 by the end of 2016. It was £346 by the end of 2020.
+
+Where there are most
+
+Newham (178) and Haringey (176) have had the most cat call-outs, followed by Lambeth, Southwark and Hackney. Kingston upon Thames (55) and Harrow (56) have had the fewest.
+
+These are plain totals. They don’t allow for how many people or cats live in each borough, so a high number doesn’t mean a cat there is more likely to get stuck.
+
+Cat call-outs by borough, 1 January 2009 to 31 May 2021
+
+Newham
+Haringey
+Lambeth
+Southwark
+Hackney
+Croydon
+Lewisham
+Tower Hamlets
+Enfield
+Greenwich
+Camden
+Wandsworth
+Islington
+Ealing
+Barnet
+Waltham Forest
+Bromley
+Redbridge
+Kensington and Chelsea
+Westminster
+Brent
+Hammersmith and Fulham
+Barking and Dagenham
+Hounslow
+Hillingdon
+Richmond upon Thames
+Bexley
+Sutton
+Havering
+Merton
+Harrow
+Kingston upon Thames
+178
+176
+167
+160
+154
+152
+148
+144
+139
+127
+126
+126
+125
+122
+119
+117
+108
+108
+105
+104
+102
+99
+98
+91
+83
+82
+81
+77
+70
+66
+56
+55
+
+One call-out has no borough recorded, so it isn’t shown. The City of London has no cat call-outs in the list.
+
+The line for the press release
+In 2020, London’s firefighters were called out to 338 cats, at an estimated cost of more than £135,000.
+Say “called out to”, not “rescued”. The list records call-outs, and doesn’t say how each one ended.
+Say “estimated cost”. It is the hours fire engines spent multiplied by a standard hourly rate, not a bill paid by owners or an extra sum the Brigade spent.
+Spring is a good time to ask. From 2009 to 2020, call-outs rose from 195 in all the Februaries combined to 347 in the Aprils, and peaked at 413 in the Julys.
+Every year’s figures, and how they were counted
+Year	Call-outs	Estimated cost	Average each	No cost given
+2009	263	£76,945	£295	2
+2010	297	£88,920	£299	0
+2011	309	£89,440	£289	0
+2012	305	£86,320	£287	4
+2013	313	£97,780	£313	1
+2014	298	£100,300	£340	3
+2015	263	£86,574	£330	1
+2016	297	£113,482	£382	0
+2017	258	£98,898	£385	1
+2018	305	£112,607	£374	4
+2019	269	£99,669	£372	1
+2020	338	£135,827	£403	1
+2021 (Jan–May)	151	£58,626	£391	1
+Source: animal_rescues.csv, 7,544 animal call-outs from 1 January 2009 to 31 May 2021. Of these, 3,666 are cats, including 17 entered as “cat” rather than “Cat”.
+19 cat call-outs have no cost recorded. They count as call-outs but add nothing to the cost, so yearly costs are slightly low. The average leaves them out.
+Most entries from November 2015 on have “NA” as their incident number. I checked for repeated entries by comparing the other details and found none.
+Another 191 call-outs are listed as an unknown domestic animal. Some may have been cats, and they aren’t counted here.
+Threads
+
+No open threads.
+
+Resolved
+1
+Menu
+Questions 0
+Tasks 0
+Threads 0
+Claude awaits
+Comment…
+c
+Respond to chart · Call-outs: steady, then a jump
+Respond to y axis, call-outs
+Respond to x axis
+Respond to chart · Cost: rising over the decade
+Respond to y axis, cost
+Respond to x axis
+Respond to chart · Where there are most
+Respond to y axis

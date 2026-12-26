@@ -186,6 +186,32 @@ test(
   },
 );
 
+test(
+  "a user who steps out of an open search comments on the words they select",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(NOTES);
+    const { field, status } = await searching(page, served.url);
+    await field.press("End");
+    await page.keyboard.type("c");
+    await expect(field).toHaveValue("needlec");
+    await page.keyboard.press("Backspace");
+    await expect(status).toHaveText("1 of 5");
+
+    const { x, right, y, height } = await wordBox(page.locator("#opening"), "opening");
+    await select(page, [x + 1, y + height / 2], [right, y + height / 2]);
+    await expect(field).not.toBeFocused();
+    await page.keyboard.press("c");
+    await page.keyboard.type("Reword this");
+    await sending(page, "the comment", () => page.keyboard.press("Enter"));
+    expect((await served.readEvents()).at(-1)).toMatchObject({
+      text: "Reword this",
+      anchor: { quote: "opening" },
+    });
+    await expect(field).toHaveValue("needle");
+  },
+);
+
 const LINES = Array.from({ length: 60 }, (_, n) => `<p>Reading line ${n}.</p>`).join(
   "",
 );

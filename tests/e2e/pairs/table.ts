@@ -69,6 +69,34 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
     place === "text in a playground" &&
     arrival === "answers, then undo here in the box" &&
     words === "empty",
+  "a comment box beside the page closes as another device sends the comment being written in it":
+    ({ arrival, ran }) => arrival === "sends the same draft there" && ran !== "",
+  "Redo in a box that holds a picture takes the picture out and leaves the words gone":
+    ({ place, arrival, verdict }) =>
+      place === "comment with a picture uploading" &&
+      arrival === "answers, then undo here in the box" &&
+      verdict === "lost",
+  "an input method puts its unfinished word in again after another device's words replace it":
+    ({ place, arrival, doubled }) =>
+      place.includes("by an input method") &&
+      arrival === "types in the same draft there" &&
+      doubled.length > 0,
+  "a comment box in a diff leaves it as new data replaces its line, with its words": ({
+    place,
+    arrival,
+    verdict,
+  }) =>
+    place === "comment on a line of a diff" &&
+    arrival === "new data" &&
+    verdict === "kept",
+  "a reply in a card goes into the panel, with its words, as what it is about leaves the page":
+    ({ place, arrival, verdict }) =>
+      place.startsWith("reply in a card") &&
+      /^(removes|suggests)/.test(arrival) &&
+      verdict === "kept",
+  "a card that gains a heading or a message moves its reply box down while that is empty":
+    ({ place, verdict, moved }) =>
+      place.startsWith("reply in a card") && verdict === "kept" && (moved ?? 0) > 0,
 };
 const UNTRACED = "not traced";
 const failed = Map.groupBy(

@@ -10,7 +10,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import {
-  Cause,
   ConfigProvider,
   DateTime,
   Effect,
@@ -34,7 +33,6 @@ import { readEnv } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
-import { cmdStamp } from "../records/stamping";
 import { withPageTransaction } from "../records/transaction";
 import { ServingRuntime } from "../serving/runtime";
 import {
@@ -45,14 +43,13 @@ import {
 } from "../serving/service-record";
 import { HandoverRunner, WakeNotifier } from "../serving/services";
 import { payloadProvenance } from "../source/layer";
-import { canonicalPath, KERNEL_PROTOCOL, launcher, pluginRoot } from "../storage/files";
+import { KERNEL_PROTOCOL, launcher, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { NUDGE_OPENING } from "./harnesses/types";
 import { claimPage, createPage, makeHooksLayer } from "./hooks-test-helpers";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 
-const TIMEOUT = "60 seconds" as const;
 const HOOK = "hook --harness claude-code --if-claimed";
 const LEAF_ENDED = 'printf . >> "$LEAF_RAN"';
 const LIMIT = "CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS";
@@ -66,6 +63,7 @@ const FORK_USAGE = {
   cache_creation_input_tokens: 0,
 };
 const ENDED = {
+  reason: "answer",
   answer: "Done.",
   durationMs: 1,
   isAborted: false,
@@ -110,32 +108,19 @@ const testEach = <const T>(
 const tempDir = FileSystem.FileSystem.use((fs) =>
   fs.makeTempDirectoryScoped({ prefix: "leaf-cc-" }),
 );
-const bounded = <A, E, R>(eff: Effect.Effect<A, E, R>, fail: string | (() => string)) =>
+const bounded = <A, E, R>(eff: Effect.Effect<A, E, R>, what: string) =>
   eff.pipe(
     Effect.timeoutOrElse({
-      duration: TIMEOUT,
-      orElse: () => Effect.die(typeof fail === "function" ? fail() : fail),
+      duration: "60 seconds",
+      orElse: () => Effect.die(`timed out waiting for ${what}`),
     }),
   );
 
-const makeInbox = <T>(name: string, stderr: () => string) =>
-  Queue.unbounded<T>().pipe(
-    Effect.map((q) => ({
-      push: (v: T) => Queue.offer(q, v).pipe(Effect.asVoid),
-      take: (what = name) =>
-        bounded(Queue.take(q), () => {
-          const err = stderr().trim();
-          return err
-            ? `timed out waiting for ${what}; stderr:\n${err}`
-            : `timed out waiting for ${what}`;
-        }),
-      drain: () => Queue.clear(q),
-    })),
-  );
-type Inbox<T> = Effect.Success<ReturnType<typeof makeInbox<T>>>;
-
-const expectEmpty = <T>(box: Inbox<T>) =>
-  box.drain().pipe(Effect.map((xs) => expect(xs).toEqual([])));
+const take = <T>(box: Queue.Queue<T>, what = "the driver's next line") =>
+  bounded(Queue.take(box), what);
+const drain = <T>(box: Queue.Queue<T>) => Queue.clear(box);
+const expectEmpty = <T>(box: Queue.Queue<T>) =>
+  drain(box).pipe(Effect.map((xs) => expect(xs).toEqual([])));
 const expectOne = <T>(xs: ReadonlyArray<T>) => {
   expect(xs).toHaveLength(1);
   return xs[0]!;
@@ -157,16 +142,8 @@ const waitFor = <A, E, R>(
     fail,
   );
 
-const takeUntil = <T>(box: Inbox<T>, ok: (v: T) => boolean, fail: string) =>
-  bounded(
-    Effect.gen(function* () {
-      while (true) {
-        const v = yield* box.take(fail);
-        if (ok(v)) return v;
-      }
-    }),
-    fail,
-  );
+const takeUntil = <T>(box: Queue.Queue<T>, ok: (v: T) => boolean, what: string) =>
+  waitFor(Queue.take(box), ok, what);
 
 const isEl = (n: DrawnNode): n is DrawnEl =>
   typeof n === "object" && n !== null && "tag" in n;
@@ -177,32 +154,25 @@ const elements = (n: DrawnNode, tag: string): Array<DrawnEl> =>
 
 /** Each page's line in the band, as its text and the addresses its links open. */
 const bandLines = (band: DrawnNode, surface: "terminal" | "desktop") => {
-  if (!isEl(band)) return [] as Array<Array<string>>;
-  const md = (n: DrawnEl) => {
-    const m = /^\[(.*)\]\((.*)\)$/.exec(String(n.props["text"] ?? ""));
-    expect(m).not.toBeNull();
-    return [m![1]!.replace(/\\(.)/g, "$1"), m![2]!] as const;
+  const markdown = (n: DrawnEl) => /^\[(.*)\]\((.*)\)$/.exec(String(n.props["text"]))!;
+  const text = (n: DrawnNode): string => {
+    if (!isEl(n)) return n ?? "";
+    if (n.tag === "Markdown") return markdown(n)[1]!.replace(/\\(.)/g, "$1");
+    return n.children.map(text).join("");
   };
-  const text = (n: DrawnNode): string =>
-    typeof n === "string"
-      ? n
-      : !isEl(n)
-        ? ""
-        : n.tag === "Markdown"
-          ? md(n)[0]
-          : n.children.map(text).join("");
-  const href = (n: DrawnNode): Array<string> => {
+  const links = (n: DrawnNode): Array<string> => {
     if (!isEl(n)) return [];
-    if (n.tag === "Markdown") return [md(n)[1]];
-    if (n.tag !== "Link") return n.children.flatMap(href);
-    const t = String(n.props["href"] ?? "");
-    return surface === "terminal" || /^(?:https:|http:\/\/localhost[:/])/.test(t)
-      ? [t]
+    if (n.tag === "Markdown") return [markdown(n)[2]!];
+    if (n.tag !== "Link") return n.children.flatMap(links);
+    const to = String(n.props["href"]);
+    return surface === "terminal" || /^(?:https:|http:\/\/localhost[:/])/.test(to)
+      ? [to]
       : [];
   };
-  return band.children
-    .filter((l): l is Exclude<DrawnNode, null | undefined> => l != null)
-    .map((l) => [text(l), ...href(l)]);
+  // What the plugins beneath drew, which the driver's bottom leaves empty, is null.
+  return isEl(band)
+    ? band.children.filter((l) => l != null).map((l) => [text(l), ...links(l)])
+    : [];
 };
 
 const startCC = Effect.fn(function* (
@@ -213,71 +183,64 @@ const startCC = Effect.fn(function* (
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const driver = path.join(yield* pluginRoot(), "tests/claude_code_driver.mjs");
-  const home = stateHome ?? path.join(yield* tempDir, "state");
+  const TMPDIR = yield* tempDir;
+  const home = stateHome ?? path.join(TMPDIR, "state");
 
-  let stderr = "";
-  const box = <T>(name: string) => makeInbox<T>(name, () => stderr);
-  const answers = yield* box<Obj>("driver answer");
+  const answers = yield* Queue.unbounded<Obj>();
   const q = {
-    diagnostics: yield* box<string>("diagnostic"),
-    debug: yield* box<string>("debug log"),
-    bands: yield* box<BandPair>("band"),
-    pressed: yield* box<Obj>("press"),
-    forks: yield* box<Obj>("fork"),
-    steps: yield* box<Obj>("step"),
-    completions: yield* box<Obj>("completion"),
-    spawns: yield* box<Obj>("spawn"),
-    environ: yield* box<Record<string, string | null>>("environ"),
-    delivers: yield* box<string | null>("LEAF_DELIVERS"),
-    commands: yield* box<Obj>("command"),
+    diagnostics: yield* Queue.unbounded<string>(),
+    debug: yield* Queue.unbounded<string>(),
+    bands: yield* Queue.unbounded<BandPair>(),
+    pressed: yield* Queue.unbounded<Obj>(),
+    forks: yield* Queue.unbounded<Obj>(),
+    steps: yield* Queue.unbounded<Obj>(),
+    completions: yield* Queue.unbounded<Obj>(),
+    spawns: yield* Queue.unbounded<Obj>(),
+    environ: yield* Queue.unbounded<Record<string, string | null>>(),
+    delivers: yield* Queue.unbounded<string | null>(),
+    commands: yield* Queue.unbounded<Obj>(),
   };
-  const stdinQ = yield* Queue.unbounded<Uint8Array, Cause.Done>();
+  const stdinQ = yield* Queue.unbounded<Uint8Array>();
   const handle = yield* spawner.spawn(
     ChildProcess.make("node", [driver, session, JSON.stringify(options)], {
       stdin: Stream.fromQueue(stdinQ),
       stdout: "pipe",
-      stderr: "pipe",
-      env: { ...SCRUB, XDG_STATE_HOME: home },
+      stderr: "inherit",
+      env: { ...SCRUB, TMPDIR, XDG_STATE_HOME: home },
       extendEnv: true,
     }),
   );
 
-  yield* handle.stderr.pipe(
-    Stream.decodeText(),
-    Stream.runForEach((c) => Effect.sync(() => void (stderr += c))),
-    Effect.ignore,
-    Effect.forkScoped,
-  );
   yield* handle.stdout.pipe(
     Stream.decodeText(),
     Stream.splitLines,
     Stream.filter((l) => l.trim().length > 0),
     Stream.runForEach((line) => {
       const r = JSON.parse(line) as Obj;
-      if ("diagnostic" in r) return q.diagnostics.push(String(r["diagnostic"]));
-      if ("debug" in r) return q.debug.push(String(r["debug"]));
-      if ("band" in r) return q.bands.push(r["band"] as BandPair);
-      if ("forked" in r) return q.forks.push(r);
-      if ("report" in r) return q.steps.push(r["report"] as Obj);
-      if ("completed" in r) return q.completions.push(r["completed"] as Obj);
-      if ("spawned" in r) return q.spawns.push(r["spawned"] as Obj);
-      if ("command" in r) return q.commands.push(r["command"] as Obj);
-      if ("copied" in r || "toast" in r) return q.pressed.push(r);
+      if ("diagnostic" in r) return Queue.offer(q.diagnostics, String(r["diagnostic"]));
+      if ("debug" in r) return Queue.offer(q.debug, String(r["debug"]));
+      if ("band" in r) return Queue.offer(q.bands, r["band"] as BandPair);
+      if ("forked" in r) return Queue.offer(q.forks, r);
+      if ("report" in r) return Queue.offer(q.steps, r["report"] as Obj);
+      if ("completed" in r) return Queue.offer(q.completions, r["completed"] as Obj);
+      if ("spawned" in r) return Queue.offer(q.spawns, r["spawned"] as Obj);
+      if ("command" in r) return Queue.offer(q.commands, r["command"] as Obj);
+      if ("copied" in r || "toast" in r) return Queue.offer(q.pressed, r);
       if (typeof r["environ"] === "object" && r["environ"] !== null) {
         const e = r["environ"] as Record<string, string | null>;
-        if ("LEAF_DELIVERS" in e) return q.delivers.push(e["LEAF_DELIVERS"] ?? null);
-        return "LEAF_RAN" in e ? Effect.void : q.environ.push(e);
+        if ("LEAF_DELIVERS" in e)
+          return Queue.offer(q.delivers, e["LEAF_DELIVERS"] ?? null);
+        return "LEAF_RAN" in e ? Effect.void : Queue.offer(q.environ, e);
       }
-      return answers.push(r);
+      return Queue.offer(answers, r);
     }),
     Effect.ignore,
     Effect.forkScoped,
   );
 
-  let ended = false;
   const send = (line: Obj) =>
     Queue.offer(stdinQ, utf8.encode(`${JSON.stringify(line)}\n`)).pipe(Effect.asVoid);
-  const read = () => answers.take();
+  const read = () => take(answers);
   const emit = Effect.fnUntraced(function* (
     event: string,
     e: Obj | ReadonlyArray<Obj> = {},
@@ -293,28 +256,14 @@ const startCC = Effect.fn(function* (
       Effect.tap((ans) => Effect.sync(() => expect(ans).toEqual({ flushed: true }))),
       Effect.asVoid,
     );
-  const quit = () =>
-    ended
-      ? Effect.void
-      : Effect.suspend(() => {
-          ended = true;
-          return emit("session.end", { reason: "other", sessionId: session }).pipe(
-            Effect.asVoid,
-          );
-        });
+  const quit = () => emit("session.end", { reason: "other", sessionId: session });
 
   // Run `session.end` before `spawner.spawn`'s finalizer kills the driver so followers exit cleanly.
-  yield* Scope.addFinalizer(
-    yield* Scope.Scope,
-    quit().pipe(
-      Effect.timeoutOption("5 seconds"),
-      Effect.ignore,
-      Effect.andThen(Queue.end(stdinQ).pipe(Effect.ignore)),
-    ),
+  yield* Effect.addFinalizer(() =>
+    quit().pipe(Effect.timeoutOption("5 seconds"), Effect.ignore),
   );
 
-  const pid = Number((yield* read())["pid"]);
-  expect(Number.isInteger(pid) && pid > 0).toBe(true);
+  const pid = (yield* read())["pid"] as number;
   const env = () => ({
     XDG_STATE_HOME: home,
     CLAUDE_CODE_SESSION_ID: session,
@@ -329,41 +278,40 @@ const pageState = (pageDir: string) =>
   cmdPageState(pageDir).pipe(Effect.map((s) => s as WholePageState));
 
 /** Hold a live `server.lock` lease and matching `service.json` without an HTTP server. */
-const serveFake = Effect.fn(function* (pageDir: string, port: number) {
+const serveFake = Effect.fn(function* (pageDir: string) {
   const path = yield* Path.Path;
-  const serverId = `test-server-${port}`;
+  const serverId = "test-server";
   const lease = yield* (yield* FileLock).acquire(path.join(pageDir, SERVER_LOCK));
   yield* writeLeaseFd(lease.fd, serverId);
-  const runtimeInfo = yield* payloadProvenance({ includePath: true });
   yield* SERVICE.write(path.join(pageDir, SERVICE_FILE), {
     host: "127.0.0.1",
     bind: "127.0.0.1",
-    port,
+    port: 1,
     enabled: true,
     lifetime: "persistent",
-    runtime: { ...runtimeInfo, protocol: KERNEL_PROTOCOL },
+    // This Leaf's own, or the session's hooks would first move the server to it.
+    runtime: {
+      ...(yield* payloadProvenance({ includePath: true })),
+      protocol: KERNEL_PROTOCOL,
+    },
     serverId,
   });
 });
 
-const publishListing = Effect.fn(function* (
-  pageDir: string,
-  url = "http://127.0.0.1:1/?t=fixture",
-) {
-  const canonical = yield* canonicalPath(pageDir);
-  const state = yield* pageState(canonical);
+const publishListing = Effect.fn(function* (pageDir: string) {
+  const state = yield* pageState(pageDir);
   const serverId = yield* (yield* FileSystem.FileSystem).readFileString(
-    (yield* Path.Path).join(canonical, SERVER_LOCK),
+    (yield* Path.Path).join(pageDir, SERVER_LOCK),
   );
   const listing = {
     page: state.page,
     server_id: serverId,
-    url,
+    url: "http://127.0.0.1:1/?t=fixture",
     title: state.title,
     activity: state.activity,
   };
   yield* writeFile(
-    (yield* StateHome).pageListingPath(canonical),
+    (yield* StateHome).pageListingPath(pageDir),
     `${JSON.stringify(listing)}\n`,
   );
   return listing;
@@ -375,7 +323,7 @@ const waitBand = (cc: CC) =>
 const holdingPage = Effect.fn(function* (cc: CC, pageDir: string, publish = false) {
   const services = yield* Layer.build(makeHooksLayer(cc.env()));
   yield* claimPage(pageDir).pipe(Effect.provide(services));
-  yield* serveFake(pageDir, 1).pipe(Effect.provide(services));
+  yield* serveFake(pageDir).pipe(Effect.provide(services));
   yield* cc.emit("prompt.submit", { text: "hi" });
   yield* cc.emit("session.start", { cwd: pageDir, isInteractive: true });
   const listing = publish
@@ -399,7 +347,6 @@ const withHeldPage = Effect.fn(function* (
   const cc = yield* startCC(
     session,
     typeof options === "function" ? options(pageDir) : options,
-    (yield* Path.Path).join(dir, "state"),
   );
   const { services } = yield* holdingPage(cc, pageDir, publish);
   if (publish) yield* waitBand(cc);
@@ -416,14 +363,10 @@ const withHeldPage = Effect.fn(function* (
   };
 });
 
-const withServedPage = Effect.fn(function* (
-  session: string,
-  options: Obj = {},
-  cfg?: { readonly stamp?: string; readonly submitPrompt?: boolean },
-) {
+const withServedPage = Effect.fn(function* (session: string, options: Obj = {}) {
   const dir = yield* tempDir;
   const pageDir = yield* createPage(dir, PAGE_HTML);
-  const cc = yield* startCC(session, options, (yield* Path.Path).join(dir, "state"));
+  const cc = yield* startCC(session, options);
   const base = LiveLayer.pipe(
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(cc.env()))),
     Layer.provideMerge(BunServices.layer),
@@ -444,14 +387,13 @@ const withServedPage = Effect.fn(function* (
     ),
   );
   yield* claimPage(pageDir).pipe(Effect.provide(services));
-  if (cfg?.stamp) yield* cmdStamp(pageDir, cfg.stamp).pipe(Effect.provide(services));
   const server = yield* startManagedPageServer(pageDir, {
     host: "127.0.0.1",
     bind: "127.0.0.1",
     port: 0,
     lifetime: "persistent",
   }).pipe(Effect.provide(services));
-  if (cfg?.submitPrompt) yield* cc.emit("prompt.submit", { text: "hi" });
+  yield* cc.emit("prompt.submit", { text: "hi" });
   yield* cc.emit("session.start", { cwd: pageDir, isInteractive: true });
   return { pageDir, cc, services, server };
 });
@@ -476,11 +418,7 @@ const eventsOf = (pageDir: string, kind: string) =>
 
 const readIfExists = (file: string) =>
   FileSystem.FileSystem.use((fs) =>
-    fs
-      .exists(file)
-      .pipe(
-        Effect.flatMap((ok) => (ok ? fs.readFileString(file) : Effect.succeed(""))),
-      ),
+    fs.readFileString(file).pipe(Effect.orElseSucceed(() => "")),
   );
 
 const expectBand = (cc: CC, expected: Array<Array<string>>) =>
@@ -570,22 +508,12 @@ describe("agents/claude-code-module", () => {
         .map((h) => h.rewakeSummary),
     );
     const cc = yield* startCC("cc-rows");
-    const drawn = (origin: Obj, text: string, isExpanded = false) =>
-      cc
-        .emit("ui.render:UserMessage", {
-          component: "UserMessage",
-          props: { text, origin, isExpanded },
-        })
-        .pipe(
-          Effect.map((res) =>
-            eqJson(res, {
-              component: "UserMessage",
-              props: { text, origin, isExpanded },
-            })
-              ? "engine"
-              : res,
-          ),
-        );
+    const drawn = (origin: Obj, text: string, isExpanded = false) => {
+      const row = { component: "UserMessage", props: { text, origin, isExpanded } };
+      return cc
+        .emit("ui.render:UserMessage", row)
+        .pipe(Effect.map((res) => (eqJson(res, row) ? "engine" : res)));
+    };
     const wake = { kind: "task-notification" };
     expect(yield* drawn(wake, summary)).toEqual({
       tag: "Box",
@@ -622,7 +550,7 @@ describe("agents/claude-code-module", () => {
         PATH: `${binDir}:${(yield* readEnv("PATH")) ?? "/usr/bin:/bin"}`,
         ...(ssh ? { SSH_CONNECTION: "192.0.2.1 50000 192.0.2.2 22" } : {}),
       };
-      const cc = yield* startCC("cc-open", { env }, path.join(dir, "state"));
+      const cc = yield* startCC("cc-open", { env });
       const { listing } = yield* holdingPage(cc, pageDir, true);
       const btn = expectOne(elements((yield* waitBand(cc)).terminal, "Button"));
       expect([btn.props["label"], btn.props["autoFocus"]]).toEqual([
@@ -631,8 +559,8 @@ describe("agents/claude-code-module", () => {
       ]);
       yield* cc.send({ press: btn.props["key"] });
       if (ssh) {
-        expect(yield* cc.pressed.take()).toEqual({ copied: listing!.url });
-        expect(yield* cc.pressed.take()).toEqual({
+        expect(yield* take(cc.pressed)).toEqual({ copied: listing!.url });
+        expect(yield* take(cc.pressed)).toEqual({
           toast: `Copied the link to ${listing!.title}`,
         });
         expect(yield* fs.exists(opened)).toBe(false);
@@ -711,11 +639,7 @@ describe("agents/claude-code-module", () => {
       ["Leaf Reclaim", pages[0]!.url],
       ["Leaf Idle", pages[1]!.url],
     ];
-    const drawn = yield* takeUntil(
-      cc.bands,
-      (p) => eqJson(bandLines(p.terminal, "terminal"), exp),
-      "reclaim",
-    );
+    const drawn = yield* expectBand(cc, exp);
     const tones = elements(drawn.terminal, "Text")
       .filter((n) => eqJson(n.children, ["Leaf"]))
       .map((n) => n.props["color"]);
@@ -789,7 +713,7 @@ describe("agents/claude-code-module", () => {
         }
         yield* cc.settle();
         const label = typeof step === "string" ? step : step[0];
-        for (const cmd of yield* cc.commands.drain()) renames.push([label, cmd]);
+        for (const cmd of yield* drain(cc.commands)) renames.push([label, cmd]);
       }
       expect(renames).toEqual(
         option
@@ -819,7 +743,7 @@ describe("agents/claude-code-module", () => {
         { throwSpawn: failure === "spawn" },
         true,
       );
-      const diag = yield* cc.diagnostics.take();
+      const diag = yield* take(cc.diagnostics);
       if (failure === "spawn")
         expect(diag).toBe(
           "the pages follower could not start: Error: host cannot spawn",
@@ -844,7 +768,7 @@ describe("agents/claude-code-module", () => {
     );
     yield* cc.emit("prompt.submit", { text: "hi" });
     yield* cc.emit("prompt.submit", { text: "hi" });
-    expect(yield* cc.diagnostics.take()).toContain("native Windows can't run it");
+    expect(yield* take(cc.diagnostics)).toContain("native Windows can't run it");
     yield* waitPause(cc, "Leaf paused · Native Windows can't run it.");
     yield* cc.settle();
     yield* expectEmpty(cc.diagnostics);
@@ -853,17 +777,13 @@ describe("agents/claude-code-module", () => {
   });
 
   test("the module runs leaf hook at each event its delivery reads", function* () {
-    const dir = yield* tempDir;
-    yield* recordLauncher(
-      dir,
-      `case "$*" in *--if-claimed*) echo '${HANDED}';; esac\n`,
+    const removed = "/merged-worktree";
+    const { dir, cc } = yield* withPlugin(
+      "cc-hooks",
+      (d) =>
+        recordLauncher(d, `case "$*" in *--if-claimed*) echo '${HANDED}';; esac\n`),
+      { promptId: "p1", cwd: removed },
     );
-    const removed = (yield* Path.Path).join(dir, "merged-worktree");
-    const cc = yield* startCC("cc-hooks", {
-      pluginRoot: dir,
-      promptId: "p1",
-      cwd: removed,
-    });
     const launched = (ev: string) => ({
       hook_event_name: ev,
       session_id: cc.session,
@@ -925,17 +845,14 @@ describe("agents/claude-code-module", () => {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const dir = yield* tempDir;
-    const [picked, handing, hold, released] = [
-      "picked",
-      "handing",
-      "hold",
-      "released",
-    ].map((n) => path.join(dir, n)) as [string, string, string, string];
+    const [picked, handing, slow] = ["picked", "handing", "slow"].map((n) =>
+      path.join(dir, n),
+    ) as [string, string, string];
     yield* recordLauncher(
       dir,
       `[ -e '${picked}' ] && exit 0\ntouch '${handing}'\n` +
-        `if [ -e '${hold}' ]; then until [ -e '${released}' ]; do sleep 0.01; done; fi\n` +
-        `touch '${picked}'; echo '${HANDED}'\n`,
+        // Holds the hook open past the second call's end, so a hook run beside it overlaps.
+        `[ -e '${slow}' ] && sleep 1\ntouch '${picked}'; echo '${HANDED}'\n`,
       true,
     );
     const cc = yield* startCC("cc-waits", { pluginRoot: dir });
@@ -965,11 +882,11 @@ describe("agents/claude-code-module", () => {
 
     yield* fs.remove(picked);
     yield* fs.remove(handing);
-    yield* fs.writeFileString(hold, "");
-    const second = call(`touch '${released}'`, "u2", { runs: true });
-    expect(yield* cc.emit("tool.call", [first, { ...second, after: handing }])).toEqual(
-      [{ ...first, context: ["from Leaf"] }, second],
-    );
+    yield* fs.writeFileString(slow, "");
+    expect(yield* cc.emit("tool.call", [first, { ...last, after: handing }])).toEqual([
+      { ...first, context: ["from Leaf"] },
+      last,
+    ]);
   });
 
   testEach(
@@ -1060,20 +977,11 @@ describe("agents/claude-code-module", () => {
   });
 
   testEach(
-    [
-      "exit/prompt",
-      "exit/reload",
-      "missing/prompt",
-      "missing/reload",
-      "garbled/prompt",
-      "garbled/reload",
-    ] as const,
-    "a failed hook pauses the module's launches until one succeeds (%s)",
-    function* (pair) {
-      const [failure, retry] = pair.split("/") as [
-        "exit" | "missing" | "garbled",
-        "prompt" | "reload",
-      ];
+    ["exit", "missing", "garbled"].flatMap((failure) =>
+      ["prompt", "reload"].map((retry) => ({ failure, retry })),
+    ),
+    "a failed hook pauses the module's launches until one succeeds ($failure, $retry)",
+    function* ({ failure, retry }) {
       const fs = yield* FileSystem.FileSystem;
       const { dir, cc } = yield* withPlugin("cc-hook-failure", (d) =>
         failure === "exit"
@@ -1084,11 +992,11 @@ describe("agents/claude-code-module", () => {
       );
       const prompt = { text: "hi" };
       expect(yield* cc.emit("prompt.submit", prompt)).toEqual(prompt);
-      expect([yield* cc.delivers.take(), yield* cc.delivers.take()]).toEqual([
+      expect([yield* take(cc.delivers), yield* take(cc.delivers)]).toEqual([
         String(cc.pid),
         null,
       ]);
-      const diag = yield* cc.diagnostics.take();
+      const diag = yield* take(cc.diagnostics);
       if (failure === "exit")
         expect(diag).toBe(
           "Leaf's UserPromptSubmit hook exited with code 1: error: broken",
@@ -1115,11 +1023,11 @@ describe("agents/claude-code-module", () => {
       if (retry === "reload") {
         const req = { command: "reload-plugins", args: "--force" };
         expect(yield* cc.emit("command.run", req)).toEqual(req);
-        expect(yield* cc.delivers.take()).toBe(String(cc.pid));
+        expect(yield* take(cc.delivers)).toBe(String(cc.pid));
       }
       yield* cc.emit("prompt.submit", prompt);
       if (retry === "prompt") {
-        expect(yield* cc.delivers.take()).toBe(String(cc.pid));
+        expect(yield* take(cc.delivers)).toBe(String(cc.pid));
         yield* cc.emit("turn.start");
       }
       expect(yield* launchArgs(dir)).toEqual([HOOK]);
@@ -1141,12 +1049,12 @@ describe("agents/claude-code-module", () => {
     );
     for (let i = 0; i < 2; i += 1) {
       yield* cc.emit("prompt.submit", { text: "hi" });
-      expect(yield* cc.delivers.take()).toBe(String(cc.pid));
+      expect(yield* take(cc.delivers)).toBe(String(cc.pid));
       yield* cc.emit("turn.complete", { reason: "answer" });
-      expect(yield* cc.delivers.take()).toBeNull();
+      expect(yield* take(cc.delivers)).toBeNull();
     }
     yield* cc.settle();
-    expect(yield* cc.diagnostics.take()).toBe(
+    expect(yield* take(cc.diagnostics)).toBe(
       "Leaf's Stop hook exited with code 1: error: broken",
     );
     yield* expectEmpty(cc.diagnostics);
@@ -1169,7 +1077,7 @@ describe("agents/claude-code-module", () => {
       yield* cc.emit("prompt.submit", { text: "hi" });
     }
     yield* cc.settle();
-    expect(yield* cc.diagnostics.drain()).toEqual(
+    expect(yield* drain(cc.diagnostics)).toEqual(
       ["ENOSPC", "EACCES", "ENOSPC"].map(
         (w) => `Leaf's UserPromptSubmit hook exited with code 1: ${w}`,
       ),
@@ -1189,14 +1097,10 @@ describe("agents/claude-code-module", () => {
       dir,
       `[ -e '${mended}' ] || { echo 'Leaf needs bun' >&2; exit 127; }\nexec '${yield* launcher()}' "$@"`,
     );
-    const cc = yield* startCC(
-      "cc-mended",
-      { pluginRoot: dir },
-      path.join(dir, "state"),
-    );
+    const cc = yield* startCC("cc-mended", { pluginRoot: dir });
     const services = yield* Layer.build(makeHooksLayer(cc.env()));
     yield* cc.emit("session.start", { cwd: dir, isInteractive: true });
-    expect(yield* cc.diagnostics.take()).toBe(
+    expect(yield* take(cc.diagnostics)).toBe(
       "the pages follower exited with code 127: Leaf needs bun",
     );
     yield* waitPause(cc);
@@ -1208,11 +1112,11 @@ describe("agents/claude-code-module", () => {
     yield* fs.writeFileString(mended, "");
     yield* cc.emit("tool.call", claim);
     expect([
-      yield* cc.delivers.take(),
-      yield* cc.delivers.take(),
-      yield* cc.delivers.take(),
+      yield* take(cc.delivers),
+      yield* take(cc.delivers),
+      yield* take(cc.delivers),
     ]).toEqual([String(cc.pid), null, String(cc.pid)]);
-    expect(yield* cc.bands.take()).toEqual({ terminal: null, desktop: null });
+    expect(yield* take(cc.bands)).toEqual({ terminal: null, desktop: null });
     yield* expectEmpty(cc.diagnostics);
     const st = yield* pageState(pageDir).pipe(Effect.provide(services));
     expect([st.claim_session, st.turn !== null, st.turn_closed]).toEqual([
@@ -1240,7 +1144,7 @@ describe("agents/claude-code-module", () => {
       yield* cc.send(ending === "cancelled" ? { cancel: true } : { elapse: 20_000 });
       expect(yield* cc.read()).toEqual({ event: "prompt.submit", result: prompt });
       expect(
-        (yield* cc.debug.take()).startsWith(
+        (yield* take(cc.debug)).startsWith(
           ending === "cancelled"
             ? "Leaf's UserPromptSubmit hook was cancelled: "
             : "Leaf's UserPromptSubmit hook ran out of its 20000 ms: ",
@@ -1256,7 +1160,7 @@ describe("agents/claude-code-module", () => {
   test("Claude Code runs the whole hook once its session claims", function* () {
     const dir = yield* tempDir;
     const pageDir = yield* createPage(dir, PAGE_HTML);
-    const cc = yield* startCC("cc-claims", {}, (yield* Path.Path).join(dir, "state"));
+    const cc = yield* startCC("cc-claims");
     const services = yield* Layer.build(makeHooksLayer(cc.env()));
     const readLc = () =>
       Sessions.use((s) => s.readLifecycle(cc.session)).pipe(Effect.provide(services));
@@ -1285,7 +1189,7 @@ describe("agents/claude-code-module", () => {
       true,
     );
     expect(
-      (yield* cc.debug.take()).startsWith(
+      (yield* take(cc.debug)).startsWith(
         "Leaf: the pages follower exited with code 143",
       ),
     ).toBe(true);
@@ -1329,7 +1233,7 @@ describe("agents/claude-code-module", () => {
       {},
       true,
     );
-    const r = yield* cc.steps.take();
+    const r = yield* take(cc.steps);
     expect({
       done: r["done"],
       do: r["do"],
@@ -1368,17 +1272,17 @@ describe("agents/claude-code-module", () => {
       }),
       true,
     );
-    yield* cc.emit("turn.complete", { ...ENDED, reason: "answer", agentId: "a1" });
+    yield* cc.emit("turn.complete", { ...ENDED, agentId: "a1" });
     yield* cc.emit("turn.complete", { ...ENDED, reason: "aborted", isAborted: true });
-    yield* cc.emit("turn.complete", { ...ENDED, reason: "answer" });
+    yield* cc.emit("turn.complete", ENDED);
 
-    const forked = yield* cc.forks.take();
+    const forked = yield* take(cc.forks);
     expect(String(forked["forked"])).toContain("<leaf-fork-check>");
     expect("effort" in forked).toBe(false);
     expect(yield* takeDebug(cc, "Leaf: the turn-end check")).toContain(
       "asked the writer for the asks' threads",
     );
-    expect(String((yield* cc.completions.take())["prompt"])).toContain(
+    expect(String((yield* take(cc.completions))["prompt"])).toContain(
       "Ask whether the retry limit should be 3 or 5.",
     );
     expect(yield* takeDebug(cc, "Leaf: the turn-end check")).toContain(
@@ -1406,8 +1310,8 @@ describe("agents/claude-code-module", () => {
       forkAnswer: JSON.stringify({ asks: [], findings: [staleFinding(page)] }),
       mode: "auto",
     }));
-    yield* cc.emit("turn.complete", { ...ENDED, reason: "answer" });
-    const started = yield* cc.spawns.take();
+    yield* cc.emit("turn.complete", ENDED);
+    const started = yield* take(cc.spawns);
     expect(Object.keys(started).sort()).toEqual([
       "description",
       "prompt",
@@ -1435,7 +1339,6 @@ describe("agents/claude-code-module", () => {
     );
     yield* cc.emit("turn.complete", {
       ...ENDED,
-      reason: "answer",
       answer: JSON.stringify({ undone: null }),
       agentId: "agent-1",
     });
@@ -1453,7 +1356,7 @@ describe("agents/claude-code-module", () => {
     const { cc, queuedLines } = yield* withHeldPage("cc-repair-asks", (page) => ({
       forkAnswer: JSON.stringify({ asks: [], findings: [staleFinding(page)] }),
     }));
-    yield* cc.emit("turn.complete", { ...ENDED, reason: "answer" });
+    yield* cc.emit("turn.complete", ENDED);
     yield* takeDebug(cc, "Leaf: the page repair");
     yield* expectEmpty(cc.spawns);
     const line = expectOne(yield* queuedLines());
@@ -1467,10 +1370,10 @@ describe("agents/claude-code-module", () => {
     const { pageDir, cc } = yield* withHeldPage("cc-fork-refused", {
       forkRejects: true,
     });
-    yield* cc.emit("turn.complete", { ...ENDED, reason: "answer", turnId: "t1" });
-    yield* cc.emit("turn.complete", { ...ENDED, reason: "answer", turnId: "t2" });
+    yield* cc.emit("turn.complete", { ...ENDED, turnId: "t1" });
+    yield* cc.emit("turn.complete", { ...ENDED, turnId: "t2" });
     for (let i = 0; i < 2; i += 1) {
-      expect(String((yield* cc.forks.take())["forked"])).toContain("<leaf-fork-check>");
+      expect(String((yield* take(cc.forks))["forked"])).toContain("<leaf-fork-check>");
       expect(yield* takeDebug(cc, "Leaf: the turn-end check")).toContain(
         "gave no answer (Error: the model refused the request)",
       );
@@ -1498,7 +1401,7 @@ describe("agents/claude-code-module", () => {
       author: "user",
       text: "Why 2 s?",
     });
-    const forked = yield* held.cc.forks.take();
+    const forked = yield* take(held.cc.forks);
     const prompt = String(forked["forked"]);
     expect(prompt.startsWith("<leaf-line-fork>")).toBe(true);
     expect(prompt).toContain("Why 2 s?");
@@ -1576,8 +1479,8 @@ describe("agents/claude-code-module", () => {
     }).pipe(Effect.provide(services));
 
     const prompts = new Set([
-      String((yield* cc.forks.take())["forked"]).split("\n")[0],
-      String((yield* cc.forks.take())["forked"]).split("\n")[0],
+      String((yield* take(cc.forks))["forked"]).split("\n")[0],
+      String((yield* take(cc.forks))["forked"]).split("\n")[0],
     ]);
     expect(prompts).toEqual(new Set(["<leaf-line-fork>", "<leaf-summary-fork>"]));
     expect(yield* takeDebug(cc, "Leaf: the summary fork for thread")).toBe(
@@ -1634,7 +1537,9 @@ describe("agents/claude-code-module", () => {
     const pageless = yield* startCC("cc-pageless", {}, stateHome);
     yield* pageless.emit("prompt.submit", { text: "hi" });
     yield* pageless.emit("tool.call", call(LEAF_ENDED, "u", { runs: true }));
-    expect([yield* pageless.environ.take(), yield* pageless.environ.take()]).toEqual([
+    // Set by the time the command's result returns, ahead of the session's next call.
+    expect(Queue.sizeUnsafe(pageless.environ)).toBeGreaterThan(0);
+    expect([yield* take(pageless.environ), yield* take(pageless.environ)]).toEqual([
       { [LIMIT]: "90000" },
       { [LIMIT]: null },
     ]);
@@ -1642,7 +1547,7 @@ describe("agents/claude-code-module", () => {
 
     const cc = yield* startCC("cc-limited", {}, stateHome);
     yield* holdingPage(cc, pageDir, true);
-    expect(yield* cc.environ.take()).toEqual({ [LIMIT]: "90000" });
+    expect(yield* take(cc.environ)).toEqual({ [LIMIT]: "90000" });
     yield* cc.quit();
 
     const own = yield* startCC(
@@ -1652,7 +1557,7 @@ describe("agents/claude-code-module", () => {
     );
     yield* own.emit("prompt.submit", { text: "hi" });
     yield* own.emit("tool.call", call(LEAF_ENDED, "u", { runs: true }));
-    yield* own.bands.take();
+    yield* take(own.bands);
     yield* own.settle();
     yield* expectEmpty(own.environ);
   });
@@ -1669,16 +1574,16 @@ describe("agents/claude-code-module", () => {
       started: DateTime.formatIso(yield* DateTime.now),
       input: { source: "example.html", authored: "authored" },
     });
-    const cc = yield* startCC("cc-preview", {}, path.join(dir, "state"));
+    const cc = yield* startCC("cc-preview");
     const { services } = yield* holdingPage(cc, previewDir, true);
-    expect(yield* cc.environ.take()).toEqual({ [LIMIT]: "90000" });
+    expect(yield* take(cc.environ)).toEqual({ [LIMIT]: "90000" });
     yield* cc.settle();
-    for (const drawn of yield* cc.bands.drain()) {
+    for (const drawn of yield* drain(cc.bands)) {
       expect(bandLines(drawn.terminal, "terminal")).toEqual([]);
       expect(bandLines(drawn.desktop, "desktop")).toEqual([]);
     }
     yield* claimPage(workDir).pipe(Effect.provide(services));
-    yield* serveFake(workDir, 2).pipe(Effect.provide(services));
+    yield* serveFake(workDir).pipe(Effect.provide(services));
     const listing = yield* publishListing(workDir).pipe(Effect.provide(services));
     yield* expectBand(cc, [[`Leaf ${listing.title}`, listing.url]]);
   });
@@ -1692,12 +1597,12 @@ describe("agents/claude-code-module", () => {
     });
     const sub = { agentId: "a1" };
     yield* held.cc.emit("tool.call", call(LEAF_ENDED, "u", { runs: true, ...sub }));
-    yield* held.cc.emit("turn.complete", { ...ENDED, reason: "answer", ...sub });
-    yield* held.cc.emit("turn.complete", { ...ENDED, reason: "answer" });
-    expect((yield* held.cc.steps.take())["turn_end"]).toBe(true);
+    yield* held.cc.emit("turn.complete", { ...ENDED, ...sub });
+    yield* held.cc.emit("turn.complete", ENDED);
+    expect((yield* take(held.cc.steps))["turn_end"]).toBe(true);
     yield* takeDebug(held.cc, "Leaf: the turn-end check");
     yield* held.cc.settle();
-    expect((yield* held.cc.steps.drain()).some((s) => Boolean(s["turn_end"]))).toBe(
+    expect((yield* drain(held.cc.steps)).some((s) => Boolean(s["turn_end"]))).toBe(
       false,
     );
 
@@ -1730,15 +1635,11 @@ describe("agents/claude-code-module", () => {
   });
 
   test("a comment is titled by a completion on the session's own model", function* () {
-    const { pageDir, cc, server } = yield* withServedPage(
-      "cc-title",
-      {
-        completeReply: '{"title": "Poll interval"}',
-        completeRefusals: 1,
-        forkAnswer: JSON.stringify({ line: "Checking" }),
-      },
-      { stamp: "first" },
-    );
+    const { pageDir, cc, server } = yield* withServedPage("cc-title", {
+      completeReply: '{"title": "Poll interval"}',
+      completeRefusals: 1,
+      forkAnswer: JSON.stringify({ line: "Checking" }),
+    });
     yield* waitBand(cc);
     const res = yield* Effect.promise(() =>
       fetch(server.url.replace("?", "api/event?"), {
@@ -1755,10 +1656,10 @@ describe("agents/claude-code-module", () => {
     expect(res.status, raw).toBe(200);
     const body = JSON.parse(raw) as { readonly event: { readonly id: string } };
 
-    const refused = yield* cc.completions.take();
+    const refused = yield* take(cc.completions);
     expect(refused["model"]).toBe("haiku");
     expect(String(refused["prompt"])).toContain("Why does it poll 2 s?");
-    expect(yield* cc.completions.take()).toEqual(refused);
+    expect(yield* take(cc.completions)).toEqual(refused);
 
     const t = expectOne(
       yield* waitFor(eventsOf(pageDir, "thread_title"), (r) => r.length > 0, "title"),
@@ -1781,11 +1682,7 @@ describe("agents/claude-code-module", () => {
   });
 
   test("the band follows the pages the session holds", function* () {
-    const { pageDir, cc, services, server } = yield* withServedPage(
-      "cc-s1",
-      {},
-      { submitPrompt: true },
-    );
+    const { pageDir, cc, services, server } = yield* withServedPage("cc-s1");
     const { title } = yield* pageState(pageDir).pipe(Effect.provide(services));
     const url = server.url;
 

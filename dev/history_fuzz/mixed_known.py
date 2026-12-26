@@ -47,6 +47,8 @@ def excused(h, rule, what):
         return "one draft sent from both devices, one of which had an earlier copy of it"
     if rule == "a message sent and still in a box as unsent" and h.undos and len(h.devices) > 1:
         return "words an undo put back in the box, which another device sent or keeps sent"
+    if rule == "a message sent and still in a box as unsent" and what[1]["trouble"] == f"the other device writes {what[1]['kind']}":
+        return "words of a box typed in on both devices at once, sent from one and left in the draft"
     if rule == "a message sent and still in a box as unsent" and len(h.devices) > 1 and any(f"presses resolve on {what[1]['thing']} " in line for line in h.log):
         # A save the server refused puts words back in the box. Resolve on that device then
         # sends them, while the other device's own words were joining them in the draft.

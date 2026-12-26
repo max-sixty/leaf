@@ -355,7 +355,7 @@ class Play(Troubles):
         return how != "writing over it"
 
     def send(self, d, place, thing, entry):
-        entry["state"] = "sent" if place not in ("field", "file", "other") else "draft"
+        entry["state"] = "forgiven" if place == "other" else "sent" if place not in ("field", "file") else "draft"
         if place in ("field", "file", "other"):
             if place == "field":
                 d.key("Tab")
@@ -751,7 +751,7 @@ class Play(Troubles):
                 # To be a fault once its mend is on main.
                 self.count_as("KNOWN an undo with no signal, in a playground, that " + ("takes back more than its act" if ended else "doesn't last"))
             else:
-                known.stop(self, True, "an undo that takes back more or less than its own act", wrong, want)
+                known.stop(self, True, "an undo that takes back more or less than its own act", wrong, [*want.items()])
 
     def step_digits(self, p):
         """The agent has asked something about a card of the deck. Someone who knows Leaf's

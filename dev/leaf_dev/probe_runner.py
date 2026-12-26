@@ -27,6 +27,14 @@ from leaf_dev.visits import Visit, said, visits
 
 ANIMATIONS_SCRIPT = ROOT / "dev" / "leaf_dev" / "animations.js"
 
+BEGIN_FRAMES = """(expression) => {
+  let read = null;
+  try { const v = (0, eval)(`(${expression})`); if (typeof v === "function") read = v; }
+  catch (e) { if (e instanceof SyntaxError) throw e; }
+  read ??= () => (0, eval)(`(${expression})`);
+  lfFrames.begin(() => { try { return read(); } catch (e) { return { error: String(e) }; } });
+}"""
+
 STEP_VERBS: dict[str, Callable[[Page, str], object]] = {
     "press": lambda page, arg: page.keyboard.press(arg),
     "type": lambda page, arg: page.keyboard.type(arg),
@@ -88,12 +96,11 @@ def main() -> None:
 
     if cfg["frames"]:
         frames_js = FRAMES_SCRIPT.read_text()
-        begin_frames_js: str = cfg["beginFrames"]
         frame_expr: str = cfg["frames"]
 
         def begin_frames(page: Page) -> None:
             page.evaluate(frames_js)
-            page.evaluate(begin_frames_js, frame_expr)
+            page.evaluate(BEGIN_FRAMES, frame_expr)
 
         steps = [("frames", begin_frames), *steps]
 

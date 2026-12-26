@@ -523,7 +523,11 @@ export default Command.make(
             writeLine: (line) => Console.log(line),
             visitState: ({ state, source, folder, window }) =>
               Effect.gen(function* () {
-                yield* Effect.addFinalizer(() => worker.closeState.pipe(Effect.ignore));
+                yield* Effect.addFinalizer((exit) =>
+                  Exit.isSuccess(exit)
+                    ? worker.closeState.pipe(Effect.ignore)
+                    : Effect.void,
+                );
                 const visited = yield* worker.visit({
                   state: state.name,
                   source,

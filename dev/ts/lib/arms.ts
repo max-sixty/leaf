@@ -203,7 +203,7 @@ export const armCommit = (ref?: string | null) =>
     if (res.exitCode !== 0)
       return yield* userError(
         ref
-          ? `no commit ${JSON.stringify(ref)}; without REF, pass --base with no value`
+          ? `no commit ${JSON.stringify(ref)}; omit --base to use the merge base`
           : res.stderr.trim() || "no commit HEAD",
       );
     return res.stdout.trim();

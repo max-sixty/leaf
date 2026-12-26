@@ -34,13 +34,6 @@ import { listPythonStates, runPythonProbe, type StateInfo } from "../lib/py-stat
 import { REPO_ROOT } from "../lib/repo.ts";
 
 const OUT = path.join(REPO_ROOT, ".tmp", "probe");
-const BEGIN_FRAMES = `(expression) => {
-  let read = null;
-  try { const v = (0, eval)(\`(\${expression})\`); if (typeof v === "function") read = v; }
-  catch (e) { if (e instanceof SyntaxError) throw e; }
-  read ??= () => (0, eval)(\`(\${expression})\`);
-  lfFrames.begin(() => { try { return read(); } catch (e) { return { error: String(e) }; } });
-}`;
 
 const STEP_VERBS = ["press", "type", "click", "focus"];
 
@@ -237,47 +230,44 @@ export default Command.make(
           ? { head: { directory: REPO_ROOT, commit: yield* armCommit(null) } }
           : yield* chooseArms(baseOpt, built);
 
-        {
-          const results = yield* runPythonProbe({
-            source,
-            isUrl,
-            stateName: stateInfo?.name ?? null,
-            arms,
-            built,
-            window,
-            scheme: args.scheme,
-            engine: args.engine,
-            motion,
-            log: logPath ? path.resolve(logPath) : null,
-            authored: args.authored,
-            steps: parsedSteps,
-            js: jsExpr ?? null,
-            frames: frameExpr ?? null,
-            beginFrames: BEGIN_FRAMES,
-            animations: args.animations,
-            shots: evidenceDir ?? null,
-            journey: Option.getOrUndefined(journeyPath) ?? null,
-            recordDir: recordDir ? path.resolve(recordDir) : null,
-            throttle: throttle ?? null,
-          });
-          let anyFailed = false;
-          for (const row of results) {
-            const reading = { ...row.reading };
-            if (row.traceback !== null) {
-              anyFailed = true;
-              const tbPath = path.join(
-                yield* ensureEvidenceDir(),
-                `${row.arm}-error.txt`,
-              );
-              writeFileSync(tbPath, row.traceback, "utf8");
-              reading["traceback"] = tbPath;
-            }
-            yield* Console.log(
-              JSON.stringify({ arm: row.arm, commit: row.commit, ...reading }),
+        const results = yield* runPythonProbe({
+          source,
+          isUrl,
+          stateName: stateInfo?.name ?? null,
+          arms,
+          built,
+          window,
+          scheme: args.scheme,
+          engine: args.engine,
+          motion,
+          log: logPath ? path.resolve(logPath) : null,
+          authored: args.authored,
+          steps: parsedSteps,
+          js: jsExpr ?? null,
+          frames: frameExpr ?? null,
+          animations: args.animations,
+          shots: evidenceDir ?? null,
+          journey: Option.getOrUndefined(journeyPath) ?? null,
+          recordDir: recordDir ? path.resolve(recordDir) : null,
+          throttle: throttle ?? null,
+        });
+        let anyFailed = false;
+        for (const row of results) {
+          const reading = { ...row.reading };
+          if (row.traceback !== null) {
+            anyFailed = true;
+            const tbPath = path.join(
+              yield* ensureEvidenceDir(),
+              `${row.arm}-error.txt`,
             );
+            writeFileSync(tbPath, row.traceback, "utf8");
+            reading["traceback"] = tbPath;
           }
-          return anyFailed;
+          yield* Console.log(
+            JSON.stringify({ arm: row.arm, commit: row.commit, ...reading }),
+          );
         }
+        return anyFailed;
       }),
     ).pipe(Effect.provide(PagePrepLayer));
 

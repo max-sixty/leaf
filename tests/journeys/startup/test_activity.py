@@ -306,7 +306,7 @@ def test_the_leaf_says_the_served_activity(browser, serve):
     """The served activity reaches the Leaf icon's name, its peek and dot, dated by the
     clock that wrote it. What it says for every reading
     is `tests/runtime/activity-words.test.mjs`'s, and which reading a log and claim come
-    to is `tests/model/test_activity.py`'s.
+    to is `server/agents/activity-contracts.test.ts`'s.
 
     Every timestamp a seat reads out was written by the server; `Date.now()` is the
     machine holding the tab. A laptop an hour fast therefore called a claim made this

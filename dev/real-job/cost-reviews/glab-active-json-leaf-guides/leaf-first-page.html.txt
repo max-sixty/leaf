@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Token --active review</title>
+<meta name="description" content="Review of the --active JSON fix for glab token list">
+<style>
+:root{color-scheme:light dark;--lf-paper:light-dark(#fbfbfd,#17171c);--lf-ink:light-dark(#22222a,#e6e6ec);--lf-accent:light-dark(#5b3fc4,#b3a0ff)}
+body{background:var(--lf-paper);color:var(--lf-ink);font:16px/1.55 system-ui,sans-serif;margin:0}
+</style></head><body><main class="layout-column">
+<h1>Should the <code>--active</code> JSON fix merge?</h1>
+<p id="status"><strong>No verdict yet.</strong> <code>glab token list --active --output json</code> printed inactive tokens too. Commit <code>d9ec79fd</code> (closes #8155) prints the filtered list instead. The verdict waits on a comparison of the real JSON from <code>main</code> and this branch, and on the tests.</p>
+<section id="patch-section"><h2>The whole patch</h2>
+<lf-diff id="review-patch" source="review-patch"></lf-diff></section>
+</main></body></html>

@@ -15,9 +15,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from costs import PICTURE, read_session, size
+from costs import PICTURE, read_session
 from reads import outputs, told
-from score import at, lines
+from score import lines
 
 GUIDE = re.compile(
     r"page reference|package list|package show|--help|plugin/(skills|packages)|"
@@ -29,6 +29,13 @@ LEAF = re.compile(
 )
 PAGE = re.compile(r"index\.html|styles\.css|\.leaf/|leaf/pages|\$\{?(P|PAGE|page)\}?\b")
 WRITES = re.compile(r"cat\s*>|>\s*\S*index\.html|tee |write_text|open\([^)]*[\"']w|\.write\(|sed -i|\bcp\b|mkdir|perl -[\w]*i")  # fmt: skip
+
+
+# What only names a place, and what of the project's can take long.
+SETS_UP = re.compile(
+    r"\s*(cd|export|[A-Za-z_]\w*=\S*|D=\$\(mktemp.*|rm|mkdir)\b[^|]{0,120}$"
+)
+RUNS = re.compile(r"\b(go (test|build|vet|run)|golangci|pytest|python|uv |make|ruff|mypy|git (diff|log|show|commit|archive))")  # fmt: skip
 
 
 def statements(command: str) -> list[str]:
@@ -49,16 +56,26 @@ def statements(command: str) -> list[str]:
     return [each for each in found if each.strip()]
 
 
-def row_of(statement: str, work: int) -> int:
+def row_of(statement: str, work: int, made: dict[str, int]) -> int:
+    """`made` remembers the scripts and files a session wrote, by name: a script that
+    builds the page is the page's, and a copy of the page reference is a guide."""
     head = statement.split("\n")[0]
+    file = re.search(r">\s*[\"']?\S*?([\w-]+\.(?:py|json|js|html|txt|md))\b", head)
+    markup = re.search(r"</(h1|h2|p|section|lf-[\w-]+)>|<lf-|<h1", statement)
     writes = PAGE.search(statement) and WRITES.search(statement)
-    if writes and not LEAF.search(head):
-        return 3
-    if GUIDE.search(head) and not writes:
-        return 1
-    if LEAF.search(head):
-        return 4
-    return work
+    if "<<" in head and (markup or writes):
+        row = 3
+    elif GUIDE.search(head) and not (writes and not LEAF.search(head)):
+        row = 1
+    elif LEAF.search(head):
+        row = 4
+    elif writes:
+        row = 3
+    else:
+        row = next((r for name, r in made.items() if name in head), work)
+    if file and row in (1, 3) and "index.html" not in file[0]:
+        made[file[1]] = row
+    return row
 
 
 def guides(payload: Path) -> dict[str, str]:
@@ -108,7 +125,7 @@ def main(run: Path, payload: Path) -> None:
         for each in lines(side / "page-files.jsonl")
         if each["path"].endswith("index.html")
     ]
-    rules, came = {}, []
+    rules, came, made = {}, [], {}
     for number, call in enumerate(calls):
         work = 8 if number >= mend else 2
         tools = [part for _, part in call["parts"] if part["type"] == "tool_use"]
@@ -134,14 +151,18 @@ def main(run: Path, payload: Path) -> None:
                 back_rows[row] += n
             whole = sum(back_rows.values()) or 1
             shares: dict[int, float] = defaultdict(float)
+            runs = name != "Bash"
             if name == "Bash":
                 for each in statements(command):
-                    shares[row_of(each, work)] += len(each)
+                    row = row_of(each, work, made)
+                    if not SETS_UP.match(each):
+                        shares[row] += len(each)
+                        runs |= row == work and bool(RUNS.search(each))
             else:
-                shares[row_of(command, work)] = 1
-            total = sum(shares.values())
+                shares[row_of(command, work, made)] = 1
+            total = sum(shares.values()) or shares.update({work: 1}) or 1
             # What ran longest: the project's own commands, then Leaf's.
-            order = [work, 4, 3, 1]
+            order = [work, 4, 3, 1] if runs else [4, 3, 1, work]
             ran = next(row for row in order if row in shares)
             rules[key] = fix.get(key) or {
                 "shares": {str(r): round(n / total, 3) for r, n in shares.items()},

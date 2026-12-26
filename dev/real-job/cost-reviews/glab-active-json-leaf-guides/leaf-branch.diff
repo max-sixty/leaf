@@ -1,0 +1,287 @@
+$ git log
+d5a37542 fix(token): keep the API structure in JSON token lists
+
+ internal/commands/token/list/list.go      | 94 +++++++++++++++++--------------
+ internal/commands/token/list/list_test.go | 86 +++++++++++++++++++++++++++-
+ 2 files changed, 134 insertions(+), 46 deletions(-)
+
+$ git status
+
+
+$ git diff
+diff --git a/internal/commands/token/list/list.go b/internal/commands/token/list/list.go
+index b47e6957..46c6104c 100644
+--- a/internal/commands/token/list/list.go
++++ b/internal/commands/token/list/list.go
+@@ -13,6 +13,7 @@ import (
+ 	"gitlab.com/gitlab-org/cli/internal/api"
+ 	"gitlab.com/gitlab-org/cli/internal/cmdutils"
+ 	"gitlab.com/gitlab-org/cli/internal/commands/token/…"
++	"gitlab.com/gitlab-org/cli/internal/commands/token/filter"
+ 	"gitlab.com/gitlab-org/cli/internal/glrepo"
+ 	"gitlab.com/gitlab-org/cli/internal/iostreams"
+ 	"gitlab.com/gitlab-org/cli/internal/mcpannotations"
+@@ -160,6 +161,7 @@ func (o *options) run() error {
+ 	}
+ 	client := apiClient.Lab()
+ 
++	var apiTokens any
+ 	var outputTokens Tokens
+ 	switch {
+ 	case o.user != "":
+@@ -176,22 +178,24 @@ func (o *options) run() error {
+ 		if err != nil {
+ 			return err
+ 		}
++		if o.listActive {
++			tokens = filter.Filter(tokens, func(t *gitlab.PersonalAccessToken) bool { return t.Active })
++		}
++		apiTokens = tokens
+ 		outputTokens = make([]Token, 0, len(tokens))
+ 		for _, token := range tokens {
+-			if !o.listActive || token.Active {
+-				outputTokens = append(outputTokens, Token{
+-					ID:          strconv.FormatInt(token.ID, 10),
+-					Name:        token.Name,
+-					Description: formatDescription(token.Description),
+-					AccessLevel: "-",
+-					Active:      strconv.FormatBool(token.Active),
+-					Revoked:     strconv.FormatBool(token.Revoked),
+-					CreatedAt:   token.CreatedAt.Format(time.RFC3339),
+-					ExpiresAt:   formatExpiresAt(token.ExpiresAt),
+-					LastUsedAt:  formatLastUsedAt(token.LastUsedAt),
+-					Scopes:      strings.Join(token.Scopes, ","),
+-				})
+-			}
++			outputTokens = append(outputTokens, Token{
++				ID:          strconv.FormatInt(token.ID, 10),
++				Name:        token.Name,
++				Description: formatDescription(token.Description),
++				AccessLevel: "-",
++				Active:      strconv.FormatBool(token.Active),
++				Revoked:     strconv.FormatBool(token.Revoked),
++				CreatedAt:   token.CreatedAt.Format(time.RFC3339),
++				ExpiresAt:   formatExpiresAt(token.ExpiresAt),
++				LastUsedAt:  formatLastUsedAt(token.LastUsedAt),
++				Scopes:      strings.Join(token.Scopes, ","),
++			})
+ 		}
+ 	case o.group != "":
+ 		options := &gitlab.ListGroupAccessTokensOptions{}
+@@ -201,22 +205,24 @@ func (o *options) run() error {
+ 		if err != nil {
+ 			return err
+ 		}
++		if o.listActive {
++			tokens = filter.Filter(tokens, func(t *gitlab.GroupAccessToken) bool { return t.Active })
++		}
++		apiTokens = tokens
+ 		outputTokens = make([]Token, 0, len(tokens))
+ 		for _, token := range tokens {
+-			if !o.listActive || token.Active {
+-				outputTokens = append(outputTokens, Token{
+-					ID:          strconv.FormatInt(token.ID, 10),
+-					Name:        token.Name,
+-					Description: formatDescription(token.Description),
+-					AccessLevel: formatAccessLevel(token.AccessLevel),
+-					Active:      strconv.FormatBool(token.Active),
+-					Revoked:     strconv.FormatBool(token.Revoked),
+-					CreatedAt:   token.CreatedAt.Format(time.RFC3339),
+-					ExpiresAt:   formatExpiresAt(token.ExpiresAt),
+-					LastUsedAt:  formatLastUsedAt(token.LastUsedAt),
+-					Scopes:      strings.Join(token.Scopes, ","),
+-				})
+-			}
++			outputTokens = append(outputTokens, Token{
++				ID:          strconv.FormatInt(token.ID, 10),
++				Name:        token.Name,
++				Description: formatDescription(token.Description),
++				AccessLevel: formatAccessLevel(token.AccessLevel),
++				Active:      strconv.FormatBool(token.Active),
++				Revoked:     strconv.FormatBool(token.Revoked),
++				CreatedAt:   token.CreatedAt.Format(time.RFC3339),
++				ExpiresAt:   formatExpiresAt(token.ExpiresAt),
++				LastUsedAt:  formatLastUsedAt(token.LastUsedAt),
++				Scopes:      strings.Join(token.Scopes, ","),
++			})
+ 		}
+ 	default:
+ 		repo, err := o.baseRepo()
+@@ -231,27 +237,29 @@ func (o *options) run() error {
+ 		if err != nil {
+ 			return err
+ 		}
++		if o.listActive {
++			tokens = filter.Filter(tokens, func(t *gitlab.ProjectAccessToken) bool { return t.Active })
++		}
++		apiTokens = tokens
+ 		outputTokens = make([]Token, 0, len(tokens))
+ 		for _, token := range tokens {
+-			if !o.listActive || token.Active {
+-				outputTokens = append(outputTokens, Token{
+-					ID:          strconv.FormatInt(token.ID, 10),
+-					Name:        token.Name,
+-					Description: formatDescription(token.Description),
+-					AccessLevel: formatAccessLevel(token.AccessLevel),
+-					Active:      strconv.FormatBool(token.Active),
+-					Revoked:     strconv.FormatBool(token.Revoked),
+-					CreatedAt:   token.CreatedAt.Format(time.RFC3339),
+-					ExpiresAt:   formatExpiresAt(token.ExpiresAt),
+-					LastUsedAt:  formatLastUsedAt(token.LastUsedAt),
+-					Scopes:      strings.Join(token.Scopes, ","),
+-				})
+-			}
++			outputTokens = append(outputTokens, Token{
++				ID:          strconv.FormatInt(token.ID, 10),
++				Name:        token.Name,
++				Description: formatDescription(token.Description),
++				AccessLevel: formatAccessLevel(token.AccessLevel),
++				Active:      strconv.FormatBool(token.Active),
++				Revoked:     strconv.FormatBool(token.Revoked),
++				CreatedAt:   token.CreatedAt.Format(time.RFC3339),
++				ExpiresAt:   formatExpiresAt(token.ExpiresAt),
++				LastUsedAt:  formatLastUsedAt(token.LastUsedAt),
++				Scopes:      strings.Join(token.Scopes, ","),
++			})
+ 		}
+ 	}
+ 
+ 	if o.outputFormat == "json" {
+-		return o.io.PrintJSON(outputTokens)
++		return o.io.PrintJSON(apiTokens)
+ 	}
+ 
+ 	table := createTablePrinter(outputTokens)
+diff --git a/internal/commands/token/list/list_test.go b/internal/commands/token/list/list_test.go
+index 4724a002..c8c16d79 100644
+--- a/internal/commands/token/list/list_test.go
++++ b/internal/commands/token/list/list_test.go
+@@ -73,6 +73,18 @@ func TestListProjectAccessToken(t *testing.T) {
+ 					Return([]*gitlab.ProjectAccessToken{testProjectToken}, noMorePages(), nil)
+ 			},
+ 		},
++		{
++			name: "list active project access tokens as json",
++			cli:  "--active --output json",
++			setupMock: func(tc *gitlabtesting.TestClient) {
++				inactiveToken := *testProjectToken
++				inactiveToken.ID = 1
++				inactiveToken.Active = false
++				tc.MockProjectAccessTokens.EXPECT().
++					ListProjectAccessTokens("OWNER/REPO", gomock.Any(), gomock.Any()).
++					Return([]*gitlab.ProjectAccessToken{&inactiveToken, testProjectToken}, noMorePages(), nil)
++			},
++		},
+ 	}
+ 
+ 	for _, tc := range testCases {
+@@ -107,6 +119,16 @@ func TestListProjectAccessToken(t *testing.T) {
+ 				require.NoError(t, err)
+ 				assert.Len(t, result, 1)
+ 			}
++			if tc.cli == "--active --output json" {
++				// Only the active token is returned, in the API's own JSON structure
++				var result []map[string]any
++				err := json.Unmarshal(out.OutBuf.Bytes(), &result)
++				require.NoError(t, err)
++				require.Len(t, result, 1)
++				assert.Equal(t, float64(testProjectToken.ID), result[0]["id"])
++				assert.Equal(t, true, result[0]["active"])
++				assert.Equal(t, float64(testProjectToken.AccessLevel), result[0]["access_level"])
++			}
+ 			assert.Empty(t, out.ErrBuf.String())
+ 		})
+ 	}
+@@ -157,6 +179,18 @@ func TestListGroupAccessToken(t *testing.T) {
+ 					Return([]*gitlab.GroupAccessToken{testGroupToken}, noMorePages(), nil)
+ 			},
+ 		},
++		{
++			name: "list active group access tokens as json",
++			cli:  "--group GROUP --active --output json",
++			setupMock: func(tc *gitlabtesting.TestClient) {
++				inactiveToken := *testGroupToken
++				inactiveToken.ID = 1
++				inactiveToken.Active = false
++				tc.MockGroupAccessTokens.EXPECT().
++					ListGroupAccessTokens("GROUP", gomock.Any(), gomock.Any()).
++					Return([]*gitlab.GroupAccessToken{&inactiveToken, testGroupToken}, noMorePages(), nil)
++			},
++		},
+ 	}
+ 
+ 	for _, tc := range testCases {
+@@ -191,6 +225,16 @@ func TestListGroupAccessToken(t *testing.T) {
+ 				require.NoError(t, err)
+ 				assert.Len(t, result, 1)
+ 			}
++			if tc.cli == "--group GROUP --active --output json" {
++				// Only the active token is returned, in the API's own JSON structure
++				var result []map[string]any
++				err := json.Unmarshal(out.OutBuf.Bytes(), &result)
++				require.NoError(t, err)
++				require.Len(t, result, 1)
++				assert.Equal(t, float64(testGroupToken.ID), result[0]["id"])
++				assert.Equal(t, true, result[0]["active"])
++				assert.Equal(t, float64(testGroupToken.AccessLevel), result[0]["access_level"])
++			}
+ 			assert.Empty(t, out.ErrBuf.String())
+ 		})
+ 	}
+@@ -341,16 +385,52 @@ func TestListPersonalAccessToken(t *testing.T) {
+ 				var result []map[string]any
+ 				err := json.Unmarshal(out.OutBuf.Bytes(), &result)
+ 				require.NoError(t, err)
+-				assert.Len(t, result, 1, "should only return 1 active token")
++				require.Len(t, result, 1, "should only return 1 active token")
+ 				// Verify the returned token is the active one
+-				assert.Equal(t, "10171440", result[0]["ID"])
+-				assert.Equal(t, "true", result[0]["Active"])
++				assert.Equal(t, float64(10171440), result[0]["id"])
++				assert.Equal(t, true, result[0]["active"])
++				// Personal access tokens have no access level
++				assert.NotContains(t, result[0], "access_level")
+ 			}
+ 			assert.Empty(t, out.ErrBuf.String())
+ 		})
+ 	}
+ }
+ 
++func TestListActiveTokensAsJSONWithoutActiveTokens(t *testing.T) {
++	// GIVEN
++	testClient := gitlabtesting.NewTestClient(t)
++	testClient.MockProjectAccessTokens.EXPECT().
++		ListProjectAccessTokens("OWNER/REPO", gomock.Any(), gomock.Any()).
++		Return([]*gitlab.ProjectAccessToken{
++			{
++				PersonalAccessToken: gitlab.PersonalAccessToken{
++					ID:        1,
++					Name:      "inactive",
++					Scopes:    []string{"api"},
++					CreatedAt: parseTime("2024-07-07T07:59:35.767Z"),
++					Active:    false,
++				},
++				AccessLevel: gitlab.GuestPermissions,
++			},
++		}, noMorePages(), nil)
++
++	exec := cmdtest.SetupCmdForTest(
++		t,
++		NewCmdList,
++		true,
++		cmdtest.WithApiClient(cmdtest.NewTestApiClient(t, nil, "", "", api.WithGitLabClient(testClient.Client))),
++	)
++
++	// WHEN
++	out, err := exec("--active --output json")
++
++	// THEN
++	require.NoError(t, err)
++	assert.Equal(t, "[]\n", out.OutBuf.String())
++	assert.Empty(t, out.ErrBuf.String())
++}
++
+ func TestListPersonalAccessTokenWithoutExpiration(t *testing.T) {
+ 	testUser := &gitlab.User{
+ 		ID:       1,
+

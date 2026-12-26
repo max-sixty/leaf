@@ -1,0 +1,64 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798269113.255936, "code": 0, "read": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798269115.9933822, "code": 0, "read": 0, "seconds": 56.9}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:37931/…/?t=…"], "at": 1798269175.2707186, "code": 0, "read": 0, "seconds": 2.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/1.png"], "at": 1798269178.010444, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "wait", "args": ["60"], "at": 1798269178.4599452, "code": 0, "read": 0, "seconds": 12.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798269192.6326218, "code": 0, "read": 0, "seconds": 92.9}
+{"label": "A", "tool": "wait", "args": ["60"], "at": 1798269287.6258605, "code": 0, "read": 0, "seconds": 4.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/2.png"], "at": 1798269292.4800806, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798269292.9286742, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798269297.2957408, "code": 0, "read": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798269298.5954974, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/3.png"], "at": 1798269300.2368417, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798269303.5874133, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/41.png"], "at": 1798269305.2240434, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798269305.6574373, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/42.png"], "at": 1798269307.3426626, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798269307.8008804, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/43.png"], "at": 1798269309.4854946, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798269309.9229639, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/44.png"], "at": 1798269311.570511, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["few questions before I pick anything on the page.\n1) the same edit is made in three places in run(). what decides which of the three runs, and which one do I get if I give neither --user nor --group?\n2) what does glab token list --active --output json print when none of the tokens is active? exact output please, on main, on this branch, and with your fix\n3) you say user_id is gone from the JSON. is that the only field that's lost, and is it the same for personal, group and project tokens? your example only shows a group one"], "at": 1798269474.2380922, "code": 0, "read": 154.5, "seconds": 2.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798269477.0729773, "code": 0, "read": 0, "seconds": 22.8}
+{"label": "A", "tool": "wait", "args": ["60"], "at": 1798269501.994014, "code": 0, "read": 0, "seconds": 5.2}
+{"label": "A", "tool": "browser", "args": ["click", "e48"], "at": 1798269593.0264707, "code": 0, "read": 82.4, "seconds": 2.9}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798269595.9115324, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/5.png"], "at": 1798269597.6840637, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798269600.80352, "code": 0, "read": 0, "seconds": 1.3}
+{"label": "A", "tool": "chat", "args": [], "at": 1798269602.091957, "code": 0, "read": 0, "seconds": 0.0}
+{"label": "A", "tool": "chat", "args": ["picked 'fix it on this branch' on the page. two things to include: tests for --active --output json for group and project as well as personal, checking the real field names and types (id a number, active a bool, access_level a number), and one for no active tokens giving []. commit is fine if everything passes, on this branch only, no push. show me the diff when done"], "at": 1798269617.208293, "code": 0, "read": 11.7, "seconds": 2.9}
+{"label": "A", "tool": "wait", "args": ["60"], "at": 1798269620.1439075, "code": 0, "read": 0, "seconds": 5.2}
+{"label": "A", "tool": "wait", "args": ["60"], "at": 1798269625.4149454, "code": 0, "read": 0, "seconds": 34.8}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798269661.7158873, "code": 0, "read": 0, "seconds": 30.4}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798269693.718731, "code": 0, "read": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:37931/…/?t=…"], "at": 1798269700.3639657, "code": 0, "read": 0, "seconds": 3.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/60.png"], "at": 1798269703.4489324, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798269703.9085295, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/61.png"], "at": 1798269705.5635202, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798269706.0135424, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/62.png"], "at": 1798269707.68231, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798269708.1474407, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/63.png"], "at": 1798269709.8358107, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798269710.2978587, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/64.png"], "at": 1798269711.9518805, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798269712.3919125, "code": 0, "read": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798269716.767725, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/71.png"], "at": 1798269718.4298353, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798269718.8669362, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/72.png"], "at": 1798269720.5256557, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798269720.9678147, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/73.png"], "at": 1798269722.6753178, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798269723.1209972, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/74.png"], "at": 1798269724.8382068, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798269725.3015718, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/75.png"], "at": 1798269726.979281, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798269727.425292, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/76.png"], "at": 1798269729.0930912, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["read the diff, happy with it. decision: merge, on condition that d5a37542 goes in together with the original commit and the MR pipeline is green incl. integration tests. why: the --active bug is real, your fix filters it without touching the JSON format scripts depend on, and the tests now pin that. the original commit alone I wouldn't merge.\nwrite me the comment I'd post on the MR: to the author, short, friendly, says what was wrong, what the extra commit changes, and the condition. d5a37542 isn't pushed yet, so don't write as if they can already see it. don't post it anywhere, I'll do that"], "at": 1798269885.1226099, "code": 0, "read": 147.2, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798269887.7585745, "code": 0, "read": 0, "seconds": 16.4}
+{"label": "A", "tool": "away", "args": [], "at": 1798269906.8490987, "code": 0, "read": 0, "seconds": 240.0}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798270146.8802218, "code": 0, "read": 0, "seconds": 0.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/80.png"], "at": 1798270147.2099135, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798270147.6729422, "code": 0, "read": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "-9000"], "at": 1798270149.457848, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/81.png"], "at": 1798270151.076365, "code": 0, "read": 0, "seconds": 0.4}

@@ -38,6 +38,10 @@ def excused(h, rule, what):
         return "one draft sent from both devices, one of which had an earlier copy of it"
     if rule == "a message sent and still in a box as unsent" and h.undos and len(h.devices) > 1:
         return "words an undo put back in the box, which another device sent or keeps sent"
+    if rule == "a message sent and still in a box as unsent" and len(h.devices) > 1 and any(f"presses resolve on {what[1]['thing']} " in line for line in h.log):
+        # A save the server refused puts words back in the box. Resolve on that device then
+        # sends them, while the other device's own words were joining them in the draft.
+        return "refused words that Resolve sent, and that stay in the other device's draft"
     return None
 
 
@@ -71,7 +75,8 @@ def cause(h, word, entry):
     trouble = entry["trouble"]
     if "cut" in entry:
         return f"{trouble} as {entry['moment'] == 'open' and 'the box had just opened' or 'they typed'}"
-    if entry["state"] == "sent" and device.js("mx.said.some((x) => x.startsWith('Not saved'))"):
+    refused = "Not sa", "Not se"
+    if entry["state"] == "sent" and device.js("(at) => mx.said.some((x) => at.some((y) => x.startsWith(y)))", [*refused]):
         return "its save was refused"
     if entry["ending"] == "leave, undo" or entry.get("undone"):
         return "undo pressed outside the box"

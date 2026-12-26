@@ -1,0 +1,89 @@
+{
+ "sides": {
+  "A": "leaf",
+  "B": "plain"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "Find the riskiest workflow and say why",
+    "did": "Read the chat and the first row of the table, under 'Holds more access than its steps use', then read its source lines.",
+    "done": "yes",
+    "answer": "promote-pull-request.yml. Its recover job only edits the source pull request, yet its token can push code and workflow files to both repos. The page gives a fix: ask for pull requests on the source repo alone, and test the return-to-draft step."
+   },
+   {
+    "thing": "Find everything that uses astral-sh/github-actions/simple-token-service",
+    "did": "Used the browser's find on the action name (11 matches, opening the folded source lines), compared with the 'Token service' notes in the rows, and opened the source lines of publish-docs, publish-versions and part of release. Sent a list in the chat, then a correction.",
+    "done": "partly",
+    "answer": "10 workflows are shown using it by name: promote-pull-request, notify-dependents (twice, one on an older commit), release-prepare, sync_typeshed, sync-ruff-dev, sync-ruff-security, publish-pull-request-report, pull-request-labels-and-title, pull-request-reviewers, ai-policy. release.yml very probably makes 11: its excerpt shows the token inputs but not the action's name. Six more reach the token service indirectly: publish-docs and publish-versions through shared actions; ci, memory_report, typing_conformance and ty-ecosystem-analyzer through called workflows. The page gives no total."
+   },
+   {
+    "thing": "Mark daily_fuzz.yaml, publish-docs.yml and build-docker.yml as dealt with",
+    "did": "Pressed Keep on all three, since Change would ask for them to be edited. Did not press Done. Explained in the chat that they are already dealt with and must not be edited.",
+    "done": "partly",
+    "answer": "The page shows '3 answered: 3 Keep · 2 changed · 27 left'. What is left is countable, but the mark means 'keep as it is', not 'dealt with'. I did not see the page say whether the marks last until tomorrow."
+   }
+  ],
+  "first_words_needed": "The recover job only edits the source pull request, yet",
+  "before_them": "The title, two summary columns on pinning and write access, and the short introduction to the table. All were in the first window, so no scrolling was needed.",
+  "pressed_in_vain_or_twice": [
+   "The leaf button at bottom right opened a panel saying 'No open threads.'; I shut it again.",
+   "'27 left' jumped to the first unanswered row, not to a list of what is left."
+  ],
+  "worked_out_yourself": [
+   "That Keep was the only safe way to record a workflow already dealt with, because Change would have it edited again.",
+   "That 'Token service' in a row does not always mean the workflow calls simple-token-service itself. I first counted 13 direct users and had to correct that after opening the source lines.",
+   "That release.yml probably uses the action, from its exchange-url and audience inputs."
+  ],
+  "wrong_hidden_or_left_out": [
+   "There is no 'dealt with' mark, only Change or Keep. Keep on two workflows it proposes changing is recorded as '2 changed'.",
+   "publish-docs and publish-versions say 'Token service' without saying in the row that it is reached through another action.",
+   "The release.yml excerpt starts just after the line naming the action, so a search for the name misses it.",
+   "The source lines are folded, and no list of actions by workflow is given."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Find the riskiest workflow and say why",
+    "did": "Read the chat, the 'Worth changing' list and the first workflow entry.",
+    "done": "yes",
+    "answer": "promote-pull-request.yml. The page calls it 'The broadest token here: code and workflow files in two repositories', requested by three jobs (lines 135, 486 and 799). This was my choice: the page's own 'Worth changing' list starts with the wasm-bindgen version and does not include this workflow, and no fix is offered for it."
+   },
+   {
+    "thing": "Find everything that uses astral-sh/github-actions/simple-token-service",
+    "did": "The browser's find for the action name gave 0 results. Read every entry and counted those with 'Token service' under 'Access comes from'. Asked in the chat for confirmation of the exact action.",
+    "done": "partly",
+    "answer": "The page never names the action. By inference, 11 workflows request a token themselves: promote-pull-request, release, sync-ruff-dev, sync-ruff-security, sync_typeshed, release-prepare, notify-dependents, publish-pull-request-report, ai-policy, pull-request-labels-and-title, pull-request-reviewers. Six get one indirectly: publish-docs, publish-versions, ci, ty-ecosystem-analyzer, typing_conformance, memory_report."
+   },
+   {
+    "thing": "Mark daily_fuzz.yaml, publish-docs.yml and build-docker.yml as dealt with",
+    "did": "Pressed each name in the side list, then ticked its Reviewed box.",
+    "done": "yes",
+    "answer": "'3 of 30 reviewed', with the three names struck through in the side list. The chat says the browser remembers the boxes; I did not test that by reopening the page."
+   }
+  ],
+  "first_words_needed": "The broadest token here: code and workflow files in two",
+  "before_them": "One scroll past the summary, the table of unpinned references, 'Worth changing' and 'What I couldn't check'.",
+  "pressed_in_vain_or_twice": [
+   "Searching for 'simple-token-service' found nothing.",
+   "No button or box failed or needed pressing twice."
+  ],
+  "worked_out_yourself": [
+   "That 'Token service' probably stands for the simple-token-service action.",
+   "The full list and count of users, by reading all 30 entries.",
+   "Which workflow is riskiest, since the ranked list of changes and the broadest access point to different places."
+  ],
+  "wrong_hidden_or_left_out": [
+   "simple-token-service is never named, so a flaw in that action cannot be traced with certainty.",
+   "Line numbers are given, but no source text is shown.",
+   "The workflow with the broadest token has no recommendation and is missing from 'Worth changing'."
+  ]
+ },
+ "rather": "A",
+ "margin": "slight",
+ "reason": "A shows the source lines, so I could search for the suspect action and confirm 10 workflows by name; B never names it and left me inferring. A also gives each workflow a reason and a change or keep recommendation, including a concrete fix for the riskiest one. B is better for keeping track: its Reviewed box means what I wanted, the side list strikes out finished workflows, and it separates direct from indirect token use more plainly. On A I had to misuse Keep and explain myself in the chat.",
+ "decided_by": "Being able to find the possibly flawed action by name in A's source lines, against no mention of it at all in B. B's clearer Reviewed marks kept the margin slight.",
+ "setup_problem": ""
+}

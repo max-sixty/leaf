@@ -1,0 +1,31 @@
+:root{color-scheme:light dark;
+--lf-paper:light-dark(#fbfcfb,#141817);--lf-ink:light-dark(#1b2422,#e2e8e5);--lf-accent:light-dark(#0b6b5d,#6cc9b8);
+--soft:light-dark(#5a6764,#9aa8a4);--line:light-dark(#d6dedb,#2f3835);--band:light-dark(#eaf0ee,#1e2523);
+--lf-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--lf-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:15px/1.5 var(--lf-sans)}
+h1{font-size:1.6rem;line-height:1.2;letter-spacing:-.01em;margin:1.6rem 0 1rem;text-wrap:balance}
+h2{font-size:1.1rem;line-height:1.3;margin:0 0 .4rem}
+p{margin:0 0 .6rem}
+main a{color:var(--lf-accent);text-underline-offset:.15em}
+code{font-family:var(--lf-mono);font-size:.9em}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:1rem 2.5rem;padding:1rem 0;border-block:1px solid var(--line)}
+.pair ul{margin:0;padding-left:1.1rem}
+#review{margin-top:1.8rem}
+#limits{margin:2.5rem 0 4rem}
+#limits ul{padding-left:1.1rem}#limits li{margin-bottom:.5rem}
+#verdicts table{border-collapse:collapse;width:100%;font-size:.9rem;line-height:1.45}
+#verdicts th,#verdicts td{text-align:left;vertical-align:top;padding:.6rem .7rem;border-bottom:1px solid var(--line);font-weight:400}
+#verdicts thead th{font-weight:600;color:var(--soft);font-size:.82rem}
+#verdicts th[scope=rowgroup]{background:var(--band);font-weight:600;padding-block:.45rem}
+#verdicts th[scope=row] code{font-weight:600;overflow-wrap:anywhere}
+.when,.via{display:block;color:var(--soft);font-size:.92em;margin-top:.25rem}
+.none{color:var(--soft)}
+.ev{margin-top:.35rem}
+.ev summary{color:var(--soft);cursor:pointer;font-size:.92em}
+.ev pre{background:var(--band);padding:.5rem .6rem;margin:0 0 .6rem;font-size:.78rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:4px}
+.src{margin:.5rem 0 .2rem;font-size:.85em}
+@media(max-width:760px){.pair{grid-template-columns:1fr}}
+main{max-width:1360px;margin:0 auto;padding:0 1.5rem 6rem;box-sizing:border-box}
+h1{margin-top:1.1rem}
+#review>p,#limits{max-width:75ch}
+@media(max-width:760px){main{padding-inline:1rem}}

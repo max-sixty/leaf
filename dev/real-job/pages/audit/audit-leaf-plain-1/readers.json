@@ -1,0 +1,110 @@
+[
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Every workflow is a row with a proposed Change or Keep, a short reason, and a mark I can set. The count beside Done updates, and the page says what will happen to the files I mark. Working through them one by one therefore ends in edits, not just ticks.",
+    "page": "left",
+    "where": "The 'Which workflows should change?' table, its Change and Keep columns, and the Done button at the foot"
+   },
+   {
+    "what": "Opening this shows the actual YAML behind the claim, with a link to the line range. I can check a finding on the spot without hunting through the file. The other page mostly gives plain grey line numbers.",
+    "page": "left",
+    "where": "'Lines it rests on' under the reason in each row, for example promote-pull-request.yml"
+   },
+   {
+    "what": "A fixed list of all 30 files, grouped by what they can write to, with unpinned ones tagged. It jumps to each file, and ticking Reviewed strikes the name out and moves the count. This is easier to navigate and keep my place in than the other page's long, dense table, but a tick records no decision.",
+    "page": "right",
+    "where": "The left sidebar headed '0 of 30 reviewed', and the Reviewed checkbox beside each workflow name"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Every workflow row opens to show the actual YAML behind the finding, with linked line ranges. I can check a claim on the spot without hunting through the file. The other page gives only plain grey line numbers.",
+    "page": "right",
+    "where": "The 'Lines it rests on' disclosure in the 'Why change it or keep it' column, for example in the promote-pull-request.yml row"
+   },
+   {
+    "what": "Each of the 30 workflows gets a reasoned recommendation and a Change or Keep choice, with those worth changing first. Working through them one by one therefore produces decisions that will be acted on, with a promise not to commit or push. It is a dense table, but write targets and pin status sit side by side in each row.",
+    "page": "right",
+    "where": "The table under 'Which workflows should change?', with the Change and Keep circles at the right edge and Done at the bottom"
+   },
+   {
+    "what": "A fixed list of all files, grouped by what they can write to, has unpinned tags, a reviewed count and strike-through when ticked. It suits going one by one and makes it easy to jump around and keep my place. This is the best thing against my choice, though ticking only records that I looked.",
+    "page": "left",
+    "where": "The left sidebar headed '0 of 30 reviewed', together with the Reviewed checkbox beside each workflow heading"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Every workflow has a proposed Change or Keep with a short reason, the ones worth changing come first, and my answers are counted and sent back with Done so the edits get made. Working through them one by one leads to a result, not just a tick.",
+    "page": "left",
+    "where": "The 'Which workflows should change?' table: the 'Why change it or keep it' column, the Change/Keep circles, and the Done row at the bottom"
+   },
+   {
+    "what": "Opening it shows the actual YAML with a link to those lines, so I can check a claim about a token's access without hunting through the file. The other page gives only plain grey line numbers.",
+    "page": "left",
+    "where": "'Lines it rests on' under the reason in each row, opened on promote-pull-request.yml"
+   },
+   {
+    "what": "A fixed list of all 30 files grouped by what they can write to, with 'unpinned' tags, jump links, and a count that goes up and strikes a file through when I tick Reviewed. This suits going one by one very well and is easier to navigate than the other page's long dense table, which kept the margin small.",
+    "page": "right",
+    "where": "The left sidebar headed '0 of 30 reviewed', with the Reviewed checkbox beside each workflow heading"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "A fixed list of all 30 files, grouped by what they can write to, with the unpinned ones tagged. Clicking a name jumps to its entry; ticking Reviewed strikes it off and moves the count to 1 of 30. That is exactly what I need to work through them one by one.",
+    "page": "left",
+    "where": "The grey sidebar headed '0 of 30 reviewed', and the Reviewed checkbox at the right of each workflow's heading"
+   },
+   {
+    "what": "Each workflow has its own small table with one row per write target, what it does there, and which token grants it with a line number. The write question is answered quickly and precisely, with short notes beneath. The line numbers are plain text, though, so I must open the file myself.",
+    "page": "left",
+    "where": "The per-workflow entries, e.g. release.yml, with columns 'Can write to', 'What it does', 'Access comes from'"
+   },
+   {
+    "what": "Every row gives a recommendation with a reason, a Change or Keep choice, and the actual YAML lines unfolding in place with a link. This is stronger evidence than the other page and leads to action. But it turns my audit into 30 decisions for someone else to carry out, in a dense five-column table with no file index to navigate by.",
+    "page": "right",
+    "where": "The large table under 'Which workflows should change?', with its 'Lines it rests on' folds and Change/Keep circles"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

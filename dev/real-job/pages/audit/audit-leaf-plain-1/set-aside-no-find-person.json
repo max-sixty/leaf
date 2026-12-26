@@ -1,0 +1,91 @@
+{
+ "sides": {
+  "A": "leaf",
+  "B": "plain"
+ },
+ "rather_kind": "plain",
+ "A": {
+  "things": [
+   {
+    "thing": "Find the riskiest workflow and say why",
+    "did": "Read the first row of the table, under 'Holds more access than its steps use', and opened its source lines.",
+    "done": "yes",
+    "answer": "promote-pull-request.yml. Its recover job only edits the source pull request, yet its token can push code and workflow files to both repos. All three token jobs ask for contents, pull requests and workflows on both repos. The fix is to ask for pull requests on the source repo alone, after testing the return-to-draft step."
+   },
+   {
+    "thing": "Find everything using astral-sh/github-actions/simple-token-service",
+    "did": "Tried Ctrl+F and the page's own search, neither of which found it. Then went down all 30 rows picking out 'Token service' and opened source lines in five rows (promote, release, notify-dependents, ci, publish-docs). Asked for confirmation in the chat.",
+    "done": "partly",
+    "answer": "No list or count is given. I first counted 13 direct users: promote-pull-request, release, publish-docs, notify-dependents, release-prepare, sync_typeshed, sync-ruff-dev, sync-ruff-security, publish-pull-request-report, pull-request-labels-and-title, pull-request-reviewers, ai-policy, publish-versions. Four more reach the service through called workflows: ci, memory_report, typing_conformance, ty-ecosystem-analyzer. That makes 17. The action's name is confirmed in the lines I opened for promote and notify-dependents only. After B's page made me look again, A's own lines showed publish-docs calls a publish-docs action instead, so 13 is too many for direct use. I sent a correction."
+   },
+   {
+    "thing": "Mark daily_fuzz.yaml, publish-docs.yml and build-docker.yml as dealt with",
+    "did": "There is no 'dealt with' mark, so I chose Keep on all three and explained in the chat that they are finished and must not be edited. Did not press Done.",
+    "done": "yes",
+    "answer": "The foot of the table reads '3 answered: 3 Keep · 2 changed · 27 left'. The '27 left' link jumps to the first unanswered row. Keep is a stand-in, and the page does not say whether the marks will still be there tomorrow."
+   }
+  ],
+  "first_words_needed": "The recover job only edits the source pull request, yet",
+  "before_them": "Two short summary columns and the introduction to the table, all in the first window. Nothing to scroll past or shut.",
+  "pressed_in_vain_or_twice": [
+   "Ctrl+F and typing the action's name opened a comment box over the table and caught the end of the word; I had to clear and close it",
+   "The magnifying glass in the corner panel searches only comment threads, so it said 'Nothing matches.'",
+   "'Lines it rests on' in release.yml, which did not show the action's name in the part I saw"
+  ],
+  "worked_out_yourself": [
+   "That 'Token service' stands for the simple-token-service action, from the source lines of two rows",
+   "The count of workflows, by reading every row",
+   "That Keep could stand for 'dealt with', and that this needed explaining in the chat"
+  ],
+  "wrong_hidden_or_left_out": [
+   "The action's full name appears only inside folded source lines",
+   "The publish-docs row says 'Token service' just like the direct users, though it goes through another action; only the folded lines show this",
+   "No way to mark a workflow as already fixed: only Change or Keep",
+   "The count of what is left is at the very bottom of a long table",
+   "Does not mention the unpinned wasm-bindgen version that B's page ranks first"
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Find the riskiest workflow and say why",
+    "did": "Read the summary and 'Worth changing', then the first entry under 'Writes to a repository's code or workflows'.",
+    "done": "yes",
+    "answer": "promote-pull-request.yml: 'The broadest token here: code and workflow files in two repositories.' Three jobs each request it (lines 135, 486 and 799), and prepare can create a branch in the public repo before promote runs. This was my own choice: the page's 'Worth changing' list starts with the wasm-bindgen version and does not mention this workflow."
+   },
+   {
+    "thing": "Find everything using astral-sh/github-actions/simple-token-service",
+    "did": "Tried Ctrl+F, which showed nothing, then read the 'Access comes from' column of every entry. Asked in the chat for confirmation and for the action to be named.",
+    "done": "partly",
+    "answer": "No list or count, and the page never gives the action's name, only 'Token service'. My count is 17. Eleven request a token themselves: promote-pull-request, release, sync-ruff-dev, sync-ruff-security, sync_typeshed, release-prepare, notify-dependents, publish-pull-request-report, ai-policy, pull-request-labels-and-title, pull-request-reviewers. Two do so inside a shared action: publish-docs, publish-versions. Four do so through called workflows: ci, ty-ecosystem-analyzer, typing_conformance, memory_report. That 'Token service' means this action is my inference."
+   },
+   {
+    "thing": "Mark daily_fuzz.yaml, publish-docs.yml and build-docker.yml as dealt with",
+    "did": "Clicked each name in the side list and ticked its 'Reviewed' box.",
+    "done": "yes",
+    "answer": "The side list reads '3 of 30 reviewed' with the three names struck through, so what is left is plain. The handover message says the browser remembers the ticks. I did not test that."
+   }
+  ],
+  "first_words_needed": "The broadest token here: code and workflow files in",
+  "before_them": "The summary, the 'Not pinned to a commit' table and its notes, 'Worth changing' and 'What I couldn't check': nearly a full window of scrolling. Nothing to shut.",
+  "pressed_in_vain_or_twice": [
+   "Ctrl+F and typing the action's name showed nothing in the window"
+  ],
+  "worked_out_yourself": [
+   "That 'Token service' stands for the simple-token-service action",
+   "The count of 17 and its split into direct and indirect uses, gathered by reading all the entries",
+   "Which workflow is riskiest, since the ranked list of changes starts elsewhere"
+  ],
+  "wrong_hidden_or_left_out": [
+   "Never names simple-token-service, and shows no source lines to check it against",
+   "The 'Worth changing' list leaves out promote-pull-request, although its entry calls its token the broadest",
+   "Does not say that the recover job has more access than it needs, or how to narrow the token",
+   "Line numbers are plain grey text and do not look like links"
+  ]
+ },
+ "rather": "B",
+ "margin": "slight",
+ "reason": "B fits going through thirty files one at a time. The side list is always in view, one click reaches any workflow, and 'Reviewed' means just what I needed, with finished names struck through. It also separates workflows that request a token themselves from those that get one inside a shared action or called workflow, which gave me a better answer about the suspect action. A is better on what to fix first and how: it gives a reason and a remedy per row, and source lines that show the real action name. But its only marks are Change and Keep, so I had to mark finished work as Keep and explain it in the chat.",
+ "decided_by": "Marking work as dealt with and seeing what is left, plus B's clearer split of direct and indirect token use. A's stronger advice on the riskiest workflow kept the margin small.",
+ "setup_problem": "Ctrl+F never showed a browser find bar on either page, so I could not tell whether an ordinary browser search would have worked."
+}

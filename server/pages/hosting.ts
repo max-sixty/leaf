@@ -1003,15 +1003,13 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
         (access.port === undefined || running.port === access.port) &&
         (!options?.persistent || running.lifetime === "persistent");
 
+      if (!matches && claim === null) yield* claims.refuseHeld(canonicalDir, harness);
       // A server started for the page would refuse it too, but could pass back only words.
       yield* requireLayerRecord(canonicalDir);
       let servedUrl: string;
       if (matches && running !== undefined) {
         servedUrl = pageUrl(canonicalDir, running.host, running.port, token);
       } else {
-        if (claim === null) {
-          yield* claims.refuseHeld(canonicalDir, harness);
-        }
         const serviceOpts: ManagedServerOptions = {
           host: access.host,
           bind: access.bind,

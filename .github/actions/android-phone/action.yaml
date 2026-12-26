@@ -19,29 +19,43 @@ runs:
     - name: Start the Android phone
       shell: bash
       env:
-        # Google's image for 37 crashes with no graphics chip.
         IMAGE: system-images;android-36;google_apis;x86_64
         ANDROID_AVD_HOME: ${{ runner.temp }}/avd
       run: |
         cd "$RUNNER_TEMP"
         sudo chmod 666 /dev/kvm
         { yes || true; } | sdkmanager --licenses > /dev/null || true
-        sdkmanager --install emulator platform-tools "$IMAGE" > sdk.log 2>&1 || { tail -30 sdk.log; exit 1; }
+        newest=$(sdkmanager --list 2> /dev/null | grep -oE 'system-images;android-[0-9.]+;google_apis;x86_64' | sort -V | tail -1)
+        sdkmanager --install emulator platform-tools "$IMAGE" "$newest" > sdk.log 2>&1 || { tail -30 sdk.log; exit 1; }
         mkdir -p "$ANDROID_AVD_HOME"
-        echo no | avdmanager create avd --name phone --package "$IMAGE" --device pixel_7
-        # With a hardware keyboard configured, Android keeps its on-screen one down.
-        printf 'hw.keyboard=no\nhw.ramSize=4096\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
-        nohup emulator -avd phone -no-window -gpu swiftshader_indirect -no-audio \
-          -no-boot-anim -no-snapshot -no-metrics > emulator.log 2>&1 &
-        until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
-          kill -0 $! || { tail -30 emulator.log; exit 1; }
-          sleep 1
-        done
+        # start NAME IMAGE CHECK: start a phone, and wait until CHECK passes on it
+        start() {
+          echo no | avdmanager create avd --name "$1" --package "$2" --device pixel_7
+          # With a hardware keyboard configured, Android keeps its on-screen one down.
+          printf 'hw.keyboard=no\nhw.ramSize=4096\n' >> "$ANDROID_AVD_HOME/$1.avd/config.ini"
+          nohup emulator -avd "$1" -no-window -gpu swiftshader_indirect -no-audio \
+            -no-boot-anim -no-snapshot -no-metrics > "$1.log" 2>&1 &
+          until adb shell "$3" > /dev/null 2>&1; do
+            kill -0 $! || { tail -30 "$1.log"; exit 1; }
+            sleep 1
+          done
+        }
+        # Android 36 comes with a Chrome from early 2025. Google's images from 37 on crash
+        # with no graphics chip, but run for long enough to copy their Chrome off.
+        apps=/product/app
+        start newest "$newest" "ls $apps/Chrome/Chrome.apk.gz"
+        adb pull $apps/TrichromeLibrary/TrichromeLibrary.apk.gz .
+        adb pull $apps/Chrome/Chrome.apk.gz .
+        gunzip TrichromeLibrary.apk.gz Chrome.apk.gz
+        { kill $!; wait $!; } || true
+        start phone "$IMAGE" '[ "$(getprop sys.boot_completed)" = 1 ]'
+        adb install TrichromeLibrary.apk
+        adb install -r Chrome.apk
         adb shell settings put system screen_off_timeout 86400000
-        # Chrome otherwise opens on its first-run pages and asks about notifications.
+        # Chrome otherwise opens on its first-run pages and asks about notifications. Its
+        # own flags can stop that too, but then it lays a notice of them over the page.
+        adb shell su 0 setprop persist.sys.test_harness 1
         adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS
-        adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line'
-        adb shell am set-debug-app --persistent com.android.chrome
         # A phone still busy with its first start draws "Chrome isn't responding" over the
         # page, which takes every touch.
         adb shell am wait-for-broadcast-idle > /dev/null

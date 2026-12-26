@@ -54,7 +54,7 @@ export type Part = keyof typeof PARTS;
 // Safari keeps its bar at the foot.
 const CLOCK = ANDROID ? 51.8 : 62;
 const BAR = ANDROID ? 56 : 0;
-const UNFOLDED = 800;
+const UNFOLDED = 820;
 
 export interface Look extends Omit<Reading, "boxes" | "touch"> {
   readonly boxes: Partial<Record<Part, Box>>;

@@ -69,7 +69,7 @@ const story = (state, body, kept) =>
       id: "card",
       attrs: { id: "card", label: "Which card?" },
       children,
-      ...(kept && { kept: { unsent: kept } }),
+      ...(kept && { kept: { unsent: { mine: kept, logged: {} } } }),
     });
     const s = {
       ...["props", "resolve"].reduce(
@@ -162,6 +162,27 @@ test("an edit waits for a page that can record, and outlives a refusal", () =>
     },
     { title: "Ridge note" },
   ));
+
+test("settings refused over another device's go again over them", () =>
+  story(verbs({ tune: { tone: "calm" } }), (s) => {
+    s.send(read({ tone: "calm", width: "narrow" }));
+    pause(s);
+    log(s, { tune: { tone: "calm", width: "narrow" } });
+    // Another change, made before the first is answered, holds the first one too.
+    s.send(read({ tone: "loud", width: "narrow" }));
+    pause(s);
+    log(s, { tune: { tone: "loud", width: "narrow" } });
+    record(s, "refused");
+    assert.equal(s.model.unsent, false);
+    log(s, { tune: { tone: "calm", title: "Typed there" } });
+    record(s, "refused");
+    const all = { tone: "loud", width: "narrow", title: "Typed there" };
+    assert.deepEqual(s.model.mine, all);
+    pause(s);
+    log(s, { tune: all });
+    assert.deepEqual(record(s).detail, { values: all });
+    assert.equal(s.model.unsent, false);
+  }));
 
 test("a setting the author has taken up stays the user's as they change another", () =>
   story(verbs({ tune: { title: "Ridge note" } }), (s) => {

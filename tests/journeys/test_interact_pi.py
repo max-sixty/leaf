@@ -12,14 +12,10 @@ from pathlib import Path
 
 import pytest
 from interact_support import (
-    HELD_LEASES,
     STATED_TIMEOUT,
     append_carried_log_record,
-    available_loopback_port,
-    inlined,
-    serving,
+    server_processes,
     wait_for,
-    write_record,
 )
 from leaf_support import (
     claim_page,
@@ -31,9 +27,13 @@ from leaf_support import (
     session_lifecycle,
 )
 
-from leaf.base import leases as leases_model
-
 DRIVER = Path(__file__).parents[1].joinpath("pi_driver.mjs")
+
+
+def inlined(context: str) -> dict:
+    """The delivery an extension's entry hands Pi whole, in the first JSON block."""
+    _, _, block = context.partition("```json\n")
+    return json.JSONDecoder().raw_decode(block)[0]
 
 
 class Pi:
@@ -147,7 +147,7 @@ def start_pi_fixture(page_dir, monkeypatch, spawn, sessionless):
         monkeypatch.setenv("PI_SESSION_ID", driven.session)
         monkeypatch.setenv("LEAF_PI_PID", str(driven.pid))
         claim_page(page_dir)
-        serving(page_dir, 1)
+        run_leaf("server", "start", page_dir)
         driven.emit("session_start", idle=True, reason="startup")
         return driven
 
@@ -331,20 +331,12 @@ def test_the_pi_watch_restarts_a_session_server_that_died(page_dir, pi):
     """The watch the extension runs revives the session's server as `leaf wait`
     would. The server it starts must serve as the Pi session the hook names,
     though nothing in the hook's environment names that session."""
-    leases_model.release_lease(HELD_LEASES.pop())
-    write_record(
-        page_dir / "service.json",
-        {
-            "host": "127.0.0.1",
-            "bind": "127.0.0.1",
-            "port": available_loopback_port(),
-            "enabled": True,
-            "lifetime": "session",
-        },
-    )
+    died = page_state(page_dir)["server"]["server_id"]
+    for process in server_processes(page_dir):
+        process.kill()
     wait_for(
         lambda: page_state(page_dir)["server"],
-        bool,
+        lambda server: server and server["server_id"] != died,
         failure="the Pi watch never restarted the dead session server",
     )
     listed = _listed_page(page_dir)

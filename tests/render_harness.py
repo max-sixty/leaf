@@ -677,6 +677,19 @@ class _BunLeafHost:
             },
         )
 
+    def claim_codex(self, url: str, page_dir: Path) -> None:
+        """Claim the page served at `url` for a Codex task that listens on it until the
+        server stops."""
+        self._ask(
+            f"claiming {page_dir} for Codex",
+            {
+                "op": "claimCodex",
+                "url": url,
+                "pageDir": str(page_dir),
+                "env": dict(os.environ),
+            },
+        )
+
     def set_clock(self, time_ms: int | None) -> None:
         self._ask(f"setting clock to {time_ms}", {"op": "setClock", "timeMs": time_ms})
 
@@ -733,9 +746,9 @@ def leaf_hosted(*args: str, input_text: str | None = None) -> str:
     return what it printed. A failure raises with the command's output.
 
     The host works from the checkout, so a package path given from here is restated from
-    there. It has the page and data commands and no stdin, so another command, or one
-    that reads some, runs as its own process."""
-    if input_text is not None or args[0] not in ("page", "data"):
+    there. It has the page, data and thread commands and no stdin, so another command, or
+    one that reads some, runs as its own process."""
+    if input_text is not None or args[0] not in ("page", "data", "thread"):
         return run_leaf(*args, input=input_text).stdout
     assert _ACTIVE_LEAF_HOST is not None, "leaf_hosted needs the _bun_leaf_host fixture"
     restated = [
@@ -744,10 +757,7 @@ def leaf_hosted(*args: str, input_text: str | None = None) -> str:
         else arg
         for before, arg in zip(("", *args), args, strict=False)
     ]
-    return _ACTIVE_LEAF_HOST._ask(
-        f"leaf {' '.join(args)}",
-        {"op": "run", "args": restated, "env": dict(os.environ)},
-    )
+    return _ACTIVE_LEAF_HOST.run(*restated)
 
 
 @pytest.fixture
@@ -788,6 +798,8 @@ def serve(tmp_path, monkeypatch, initialized_page, request, _bun_leaf_host):
         # Post an event as the user's browser does, for a test whose subject is what
         # follows from one, and return the record the server admitted.
         post_event: Callable[[dict], dict]
+        # Claim the page for a Codex task listening on it, as App Server's adapter does.
+        claim_for_codex: Callable[[], None]
 
         def __call__(self, *args, **kwargs) -> str: ...
 
@@ -942,6 +954,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request, _bun_leaf_host):
         servers.append(server)
         serving.servers = servers
         serving.post_event = post_event_to(server.url, token)
+        serving.claim_for_codex = lambda: _bun_leaf_host.claim_codex(server.url, d)
         serving.page_dir = d  # for tests that publish a v2 or read the event log
         # The key rides in the URL exactly as it does in a handover, so the first
         # navigation of each browser context earns the cookie the rest of the
@@ -4331,11 +4344,3 @@ def render_revision(
         render["complete"],
         render["visuals"],
     )
-
-
-def __getattr__(name: str):
-    """What the tests still running Leaf's Python server import from here
-    (`old_server_support`)."""
-    import old_server_support
-
-    return getattr(old_server_support, name)

@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from browser.threads import claim_for_codex, reply_by_keyboard
+from browser.threads import reply_by_keyboard
 from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
@@ -39,7 +39,7 @@ def test_a_reply_sent_after_progress_stands_below_it(
     including the one above the user's message."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Record the release", {"element": "h-how"})
-    claim_for_codex(serve.page_dir, request)
+    serve.claim_for_codex()
     _bun_leaf_host.post_reply(
         serve.page_dir,
         {"parent": root, "responds": root},

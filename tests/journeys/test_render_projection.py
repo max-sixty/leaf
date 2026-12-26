@@ -11,13 +11,10 @@ from interact_support import (
     ROOT,
     add_test_widget,
     append_carried_log_record,
-    append_command,
     moved_threads,
-    record_claim,
     trial_family,
-    working,
 )
-from leaf_support import run_leaf
+from leaf_support import claim_page, run_leaf, start_work
 from playwright.sync_api import expect
 from render_cases_interaction import (
     ACTIONS_IN_FORCE,
@@ -140,8 +137,7 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
             {},
         ),
     ]:
-        append_command(
-            d,
+        serve.post_event(
             {
                 "kind": "action",
                 "author": "user",
@@ -240,8 +236,7 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
         ("tally-fitted", "caption", {"value": "Two greys at the north feeder."}, {}),
     ]
     for widget, action, detail, word in [*ACTIONS_IN_FORCE, *relative_actions]:
-        append_command(
-            serve.page_dir,
+        serve.post_event(
             {
                 "kind": "action",
                 "author": "user",
@@ -397,7 +392,7 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
         request.pass_on()
         if document and not landed:
             landed.append(request.path)
-            append_command(serve.page_dir, settle)
+            serve.post_event(settle)
             arrived.set()
         return True
 
@@ -427,7 +422,7 @@ def test_a_moved_card_identifies_its_user_origin_across_tabs(browser, serve):
     neighbours. The honoring version says the state itself, so on it the
     disagreement and both renderings are gone."""
     url = serve(REPLAYED_PAGE)
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     page = open_page(browser, url)
 
     # The keyboard gesture takes the same #send path as a drag. The sender's own
@@ -543,8 +538,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
         anchored=[("th-next", "warmed on the first request")],
         packages=(*EXAMPLE_PACKAGES, "./.leaf"),
     )
-    append_command(
-        serve.page_dir,
+    serve.post_event(
         {
             "kind": "action",
             "author": "user",
@@ -573,8 +567,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
     # last surviving action per verb and unit, so a decision on an outcome that
     # settles nothing displaces the one before it, and a mark left in place would
     # silence a slot the log has handed back.
-    append_command(
-        serve.page_dir,
+    serve.post_event(
         {
             "kind": "action",
             "author": "user",
@@ -858,7 +851,7 @@ def test_an_old_document_state_request_cannot_update_the_new_revision(browser, s
 
     page.route("**/api/state*", hold_the_first_read)
     try:
-        working(serve.page_dir, "exercising the held state request")
+        start_work(serve.page_dir, "exercising the held state request")
         holding(page, held, 1, "the read from revision 1")
 
         # Open latest's own read remains independent of the background read held

@@ -13,7 +13,7 @@ from browser.navigation import (
 from browser.threads import open_panel_thread
 from in_page import focus, notices, render_navigation
 from interact_support import append_carried_log_record
-from leaf_support import page_state, read_events, set_data
+from leaf_support import read_events, run_leaf, set_data, state_home, stop_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
     WORKSHOP_THREAD_EVENTS,
@@ -1672,6 +1672,19 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     assert page.evaluate("() => document.scrollingElement.scrollTop") == held
 
 
+@pytest.fixture
+def other_leaf(request):
+    """Another page the user has, served: its address with no key, and with it."""
+    directory = state_home() / "pages" / "other"
+    run_leaf("page", "init", directory)
+    (directory / "index.html").write_text(
+        leaf_page("The other leaf", "<h1>The other leaf</h1>")
+    )
+    keyed = json.loads(run_leaf("server", "start", directory).stdout)["url"]
+    request.addfinalizer(lambda: stop_page(directory))
+    return keyed.partition("?")[0], keyed
+
+
 def test_an_addressed_link_leaves_the_user_at_its_destination(
     browser, serve, other_leaf, one_user
 ):
@@ -1681,8 +1694,7 @@ def test_an_addressed_link_leaves_the_user_at_its_destination(
     left. A link its author sends to a new tab opens there and names that context change
     even though the sequence activates the link without first moving focus through
     it."""
-    other_url, other_dir = other_leaf
-    destination = page_state(other_dir)["server"]["url"]
+    other_url, destination = other_leaf
     page = open_page(
         browser,
         serve(
@@ -1713,7 +1725,7 @@ def test_an_addressed_link_leaves_the_user_at_its_destination(
     page.keyboard.press("g")
     external_code = address_code(page, "Link", "external")
     tab = opened_tab(page, destination, lambda: page.keyboard.type(external_code))
-    expect(tab).to_have_url(f"{other_url}/")
+    expect(tab).to_have_url(other_url)
     expect(page.locator(".lf-live")).to_have_text("Opened Leaf guide in a new tab")
 
 
@@ -1723,8 +1735,7 @@ def test_an_external_link_wears_its_mark_and_opens_in_a_new_tab(
     """A link that leaves the page wears the mark after it and keeps the attributes its
     author wrote. With no `target` it opens in a new tab, as a Markdown link does, so
     the page stays where the reader left it; a `target` its author wrote stands."""
-    other_url, other_dir = other_leaf
-    destination = page_state(other_dir)["server"]["url"]
+    other_url, destination = other_leaf
     url = serve(
         leaf_page(
             "external link",
@@ -1774,5 +1785,5 @@ def test_an_external_link_wears_its_mark_and_opens_in_a_new_tab(
     )
 
     tab = opened_tab(page, destination, external.click)
-    expect(tab).to_have_url(f"{other_url}/")
+    expect(tab).to_have_url(other_url)
     expect(page.locator("#external")).to_be_visible()

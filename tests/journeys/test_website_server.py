@@ -10,7 +10,7 @@ from urllib.parse import urljoin
 
 import pytest
 from browser.threads import open_panel_thread
-from interact_support import append_carried_log_record, declare_work
+from interact_support import append_carried_log_record
 from leaf_support import (
     activate_source,
     claim_page,
@@ -115,8 +115,15 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     # A line from before the hosted session took the page changes On it to the longer
     # Stopped while its answer still waits. The words spend their own retained box.
     renewed = datetime.now().astimezone() - timedelta(hours=1)
-    declare_work(
-        page_dir, "Looking at the page.", item=comment["id"], ts=renewed.isoformat()
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "start",
+            "author": "agent",
+            "item": comment["id"],
+            "text": "Looking at the page.",
+            "ts": renewed.isoformat(),
+        },
     )
     told(page)
     rendered(page)

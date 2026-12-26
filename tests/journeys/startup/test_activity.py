@@ -1,7 +1,6 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import json
-import os
 import re
 from datetime import datetime, timedelta
 
@@ -9,18 +8,14 @@ import pytest
 from browser.threads import open_panel_thread
 from interact_support import (
     append_carried_log_record,
-    declare_work,
-    end_work,
-    record_claim,
-    working,
-    write_handover,
 )
-from leaf_support import now_iso, read_events, run_leaf
+from leaf_support import claim_page, now_iso, read_events, run_leaf, start_work
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_harness import (
     LONG_PAGE,
     expect_preview_words,
+    hold_server_time,
     open_page,
     open_threads,
     panel_settled,
@@ -75,7 +70,7 @@ def thread_row_says(page, thread, resolved=False):
 
 
 def test_a_thread_says_what_the_agent_is_doing_about_it(
-    browser, serve, dead_pid, _bun_leaf_host
+    browser, serve, spawn, _bun_leaf_host
 ):
     """An exact message workflow says which user question the agent is working on,
     beside the icon's account of the page as a whole.
@@ -142,13 +137,20 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     # The old page-wide start is deliberately stale: delivery into this exact turn,
     # rather than a fresh start, must be what changes the shared activity reading.
-    record_claim(d, id="s", pid=os.getpid(), agent="Claude")
-    declare_work(
-        d,
-        "the earlier task",
-        ts=(datetime.now().astimezone() - timedelta(minutes=20)).isoformat(
+    holder = spawn(["sleep", "infinity"])
+    claim_page(d, session="s", pid=holder.pid)
+    dated = {
+        "author": "agent",
+        "ts": (datetime.now().astimezone() - timedelta(minutes=20)).isoformat(
             timespec="seconds"
         ),
+    }
+    earlier = append_carried_log_record(
+        d,
+        {"kind": "task", **dated, "subject": {"kind": "page"}, "title": "Earlier"},
+    )["id"]
+    append_carried_log_record(
+        d, {"kind": "start", **dated, "item": earlier, "text": "the earlier task"}
     )
     # Durable delivery into the open turn advances the exact same row in place.
     _bun_leaf_host.pick_up(d, held)
@@ -157,8 +159,8 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     expect(held_workflow).to_have_attribute("data-identity-probe", "kept")
 
     # The agent finishes the earlier task and waits on the user.
-    end_work(d)
-    write_handover(d)
+    run_leaf("task", "status", d, earlier, "done")
+    append_carried_log_record(d, {"kind": "handover", "author": "agent"})
     told(page)
     expect(held_workflow).to_have_text("Delivered")
 
@@ -249,7 +251,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     # A later start on the page's own task is not an answer to the thread, so the
     # thread's line stands.
-    working(d, "drafting v2")
+    start_work(d, "drafting v2")
     told(page)
     expect(held_workflow).to_have_count(1)
     expect_preview_words(held_workflow, "On it · reading the reconnect traces")
@@ -274,7 +276,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     # Once the answer has settled the input, renewed work opens a task in a new
     # thread reply rather than opened without a message.
-    run_leaf(
+    replied = run_leaf(
         "thread",
         "reply",
         d,
@@ -284,7 +286,11 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
         "--task",
         "Re-run against the rolling deploy",
     )
-    working(d, "re-running it against the rolling deploy", subject=held)
+    start_work(
+        d,
+        "re-running it against the rolling deploy",
+        task=json.loads(replied.stdout)["id"],
+    )
     told(page)
     expect(held_workflow).to_have_count(0)
     # No message carries this work, so the thread's row still says it.
@@ -302,7 +308,8 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     append_carried_log_record(d, {"kind": "reopen", "author": "user", "thread": held})
     told(page)
     expect(thread_row_says(page, held)).to_contain_text("On it")
-    record_claim(d, id="s", pid=dead_pid)
+    holder.kill()
+    holder.wait()
     told(page)
     expect(thread_row_says(page, held)).to_contain_text("Still to do")
 
@@ -324,8 +331,8 @@ def test_the_leaf_says_the_served_activity(browser, serve):
     has to survive: the server writes the timestamps it later reads back and cannot
     disagree with itself, while the user's machine is not the page's to correct."""
     page = open_page(browser, serve(LONG_PAGE))
-    record_claim(serve.page_dir, id="s", pid=os.getpid(), agent="Claude")
-    declare_work(serve.page_dir, "Writing the page")
+    claim_page(serve.page_dir)
+    task = start_work(serve.page_dir, "Writing the page")
     told(page)
     expect(page.locator(".lf-fp-icon")).to_have_attribute(
         "aria-label", "Threads · Writing the page"
@@ -341,8 +348,7 @@ def test_the_leaf_says_the_served_activity(browser, serve):
     page.clock.set_fixed_time(datetime.now().astimezone() + timedelta(hours=1))
     # New words, so the line under test can only be one this user painted after the
     # clock moved: an unchanged sentence would pass on the render before it.
-    record_claim(serve.page_dir, id="s", pid=os.getpid(), agent="Claude")
-    declare_work(serve.page_dir, "Waiting on the shard")
+    start_work(serve.page_dir, "Waiting on the shard", task=task)
     told(page)
     expect_status_says(
         page,
@@ -352,7 +358,7 @@ def test_the_leaf_says_the_served_activity(browser, serve):
 
 
 def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
-    browser, serve, tmp_path
+    browser, serve, monkeypatch, _bun_leaf_host
 ):
     """A stale exact-input workflow, another session's start gone quiet, says so beside
     its message even while a fresh start on the page's own task keeps the icon
@@ -366,25 +372,69 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     work_button = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
     page_work = re.compile(r"^\s*rerunning the failing shard")
 
+    own = append_carried_log_record(
+        d,
+        {
+            "kind": "task",
+            "author": "agent",
+            "subject": {"kind": "page"},
+            "title": "Work on the page",
+        },
+    )["id"]
+
     def claim(claim_ts, session="s"):
         """A start on the comment last renewed whenever, beside a start on the page's
         own task made now."""
-        declare_work(
+        append_carried_log_record(
             d,
-            "reading the reconnect traces",
-            item=held,
-            ts=claim_ts,
-            agent="Claude",
-            session=session,
-            turn="turn-1",
+            {
+                "kind": "start",
+                "author": "agent",
+                "agent": "Claude",
+                "session": session,
+                "item": held,
+                "text": "reading the reconnect traces",
+                "ts": claim_ts,
+            },
         )
-        declare_work(d, "rerunning the failing shard")
+        append_carried_log_record(
+            d,
+            {
+                "kind": "start",
+                "author": "agent",
+                "item": own,
+                "text": "rerunning the failing shard",
+            },
+        )
         told(page)
+
+    def held_by(session):
+        """`session` takes the page, an hour ago by the server's clock."""
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
+        hold_server_time(held_since)
+        _bun_leaf_host.run("page", "claim", "--alongside", d)
+        _bun_leaf_host.set_clock(None)
+
+    def turn_ends(session):
+        """`session`'s turn is seen to end five minutes ago."""
+        ended = datetime.now().astimezone() - timedelta(minutes=5)
+        run_leaf(
+            "hook",
+            "--harness",
+            "claude-code",
+            input=json.dumps(
+                {
+                    "hook_event_name": "Interrupt",
+                    "session_id": session,
+                    "ended_at": ended.timestamp(),
+                }
+            ),
+        )
 
     # Each holder took the page before any start here was written, so none of them ended
     # as it changed hands.
-    held_since = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
-    record_claim(d, id="s", ts=held_since)
+    held_since = datetime.now().astimezone() - timedelta(hours=1)
+    held_by("s")
     claim(now_iso())
     # A claim somebody is keeping says nothing about silence.
     expect(work_line).to_have_count(1)
@@ -410,13 +460,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
 
     # The claimant's own start, written before its turn was seen to end, stands.
     work_line = workflow_of(open_panel_thread(page, held), held)
-    record_claim(
-        d,
-        id="s",
-        turn_closed=(datetime.now().astimezone() - timedelta(minutes=5)).isoformat(
-            timespec="seconds"
-        ),
-    )
+    turn_ends("s")
     claim(
         (datetime.now().astimezone() - timedelta(minutes=6)).isoformat(
             timespec="seconds"
@@ -429,14 +473,8 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     # Turn closure belongs to one exact session. When a Codex watcher task holds the
     # page, its turn ending is no evidence that the page task, which wrote this claim,
     # has abandoned it.
-    record_claim(
-        d,
-        id="watcher",
-        ts=held_since,
-        turn_closed=(datetime.now().astimezone() - timedelta(minutes=5)).isoformat(
-            timespec="seconds"
-        ),
-    )
+    held_by("watcher")
+    turn_ends("watcher")
     claim(
         (datetime.now().astimezone() - timedelta(minutes=6)).isoformat(
             timespec="seconds"
@@ -449,7 +487,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
 
     # And it goes when the claim is kept again, so the word tracks the claim rather
     # than latching on the first time it is late.
-    record_claim(d, id="s", ts=held_since)
+    held_by("s")
     claim(now_iso())
     expect(work_line).to_have_text("On it")
     expect(work_line).to_have_count(1)

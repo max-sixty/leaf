@@ -33,7 +33,6 @@ from in_page import thread_reading
 # The suite's own page primitives, so a navigation here waits on what every other
 # navigation waits on. tests/AGENTS.md, "Waits".
 from interact_support import (
-    stored_file,
     wait_for,
 )
 from leaf_support import (
@@ -431,7 +430,7 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
     assert list((example_root / "versions").glob("v*.html"))
     assert list((example_root / "revisions").glob("r*.html"))
     for private in ("data", "events.jsonl"):
-        assert not stored_file(example_root / private).exists()
+        assert not (example_root / private).exists()
 
     # A captured page widget's import of a public runtime module is bound to the
     # page's release address, as every module it loads from the layer is.
@@ -637,8 +636,7 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
         # (`runtime_selection`).
         for sub in ("media", "revisions"):
             assert list((page_dir / sub).iterdir()), f"{source.name}: {sub}/ is empty"
-        assert not stored_file(page_dir / "service.json").exists()
-        assert not stored_file(page_dir / "preview.json").exists()
+        assert not [*page_dir.glob("service*.json"), *page_dir.glob("preview*.json")]
         assert not (page_dir / "versions").exists()
 
 
@@ -1394,7 +1392,7 @@ def test_a_published_example_has_no_agent_claim(served_example, browser):
         "sessionAlive": None,
         "listening": False,
     }
-    assert not stored_file(page_dir / "service.json").exists()
+    assert not list(page_dir.glob("service*.json"))
 
     # The page backend answers the exact projection path the runtime asks for.
     assert site_page.view_answer(page) == {"status": 200, "revision": 1}

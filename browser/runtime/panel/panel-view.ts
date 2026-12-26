@@ -152,9 +152,11 @@ import {
   threadsWalkStops,
 } from "./threads-list.js";
 import {
+  compareKey,
   opensAt,
   pressedVersion,
   versionKey,
+  versionOf,
   versionsListView,
   versionsWalkModel,
 } from "./versions-list.js";
@@ -209,16 +211,11 @@ const NOWHERE: PanelFocusFacts = {
   rtl: false,
 };
 
-const SearchSelection = Schema.Struct({
-  key: Schema.String,
-  mode: Schema.String,
-  openingKey: Schema.NullOr(Schema.String),
-  queryEdit: Schema.Number,
-});
-type SearchSelection = typeof SearchSelection.Type;
-
 const FloatingPanelModel = Schema.Struct({
-  searchSelection: Schema.NullOr(SearchSelection),
+  // The match ↑ or ↓ chose, and the search it chose it in (`searchOf`).
+  searchSelection: Schema.NullOr(
+    Schema.Struct({ key: Schema.String, of: Schema.String }),
+  ),
   focus: PanelFocusFacts,
   // The row the walk stands on where a press of Threads' notice settled the list
   // without taking focus into it, until focus next moves (`Settled`, `PanelWalk`).
@@ -276,37 +273,24 @@ type H = Html.H<FloatingPanelMessage>;
 // `PanelSearchField` rather than roving DOM focus, while still reporting `rovingKeys` so
 // `PanelWalk` keeps newly mounted combobox options at `tabindex="-1"`.
 export function panelWalkModel(stage: PanelStageProps | null, searchMode = "") {
-  const empty = {
-    stops: [] as string[],
-    rovingKeys: [] as string[],
-    defaultAtKey: null as string | null,
-    compareFor: new Map<string, string>(),
-    versionFor: new Map<string, string>(),
-  };
-  if (!stage) return empty;
-  const { body } = stage;
-  switch (body.kind) {
-    case "menu": {
-      const stops = menuWalkStops(body.props);
-      return searchMode === "menu"
-        ? { ...empty, rovingKeys: stops }
-        : { ...empty, stops, rovingKeys: stops };
-    }
+  const walk = (keys: string[], defaultAtKey: string | null = null) =>
+    searchMode && searchMode === stage?.body.kind
+      ? { stops: [], rovingKeys: keys, defaultAtKey: null }
+      : { stops: keys, rovingKeys: keys, defaultAtKey };
+  const body = stage?.body;
+  switch (body?.kind) {
+    case "menu":
+      return walk(menuWalkStops(body.props));
     case "threads": {
       const { stops, defaultAtKey } = threadsWalkStops(body.props);
-      return searchMode === "threads"
-        ? { ...empty, rovingKeys: stops }
-        : { ...empty, stops, rovingKeys: stops, defaultAtKey };
+      return walk(stops, defaultAtKey);
     }
-    case "work-list": {
-      const stops = questionWalkStops(body.props);
-      return { ...empty, stops, rovingKeys: stops };
-    }
+    case "work-list":
+      return walk(questionWalkStops(body.props));
     case "versions":
       return versionsWalkModel(body.props);
-    case "errors":
-    case "thread":
-      return empty;
+    default:
+      return walk([]);
   }
 }
 
@@ -367,6 +351,9 @@ const searchOptionKeys = (stage: PanelStageProps | null, mode: string): string[]
   return [];
 };
 
+// Which search stands over which opening, with its words as they last changed.
+const searchOf = ({ searchMode, stage, queryEdit }: FloatingPanelProps) =>
+  [searchMode, stage?.openingKey, queryEdit].join("\0");
 const activeSearchKey = (
   props: FloatingPanelProps,
   model: FloatingPanelModel,
@@ -374,13 +361,7 @@ const activeSearchKey = (
 ): string | null => {
   if (!isListSearch(props.searchMode) || !stops.length) return null;
   const picked = model.searchSelection;
-  const openingKey = props.stage?.openingKey ?? null;
-  const sameContext =
-    picked !== null &&
-    picked.mode === props.searchMode &&
-    picked.openingKey === openingKey &&
-    picked.queryEdit === props.queryEdit;
-  if (sameContext && stops.includes(picked.key)) return picked.key;
+  if (picked?.of === searchOf(props) && stops.includes(picked.key)) return picked.key;
   return props.query.trim() !== "" ? (stops[0] ?? null) : null;
 };
 
@@ -554,7 +535,7 @@ const numbered = (versions: VersionsReading) =>
 // The version `v` compares with: the row the user is on, its version or its Compare,
 // else the one Versions opened at.
 const comparedRow = (versions: VersionsReading, { row }: PanelFocusFacts) => {
-  const key = row?.startsWith("compare:") ? row.slice("compare:".length) : row;
+  const key = row && versionOf(row);
   return (
     versions.rows.find((one) => versionKey(one) === key) ??
     versions.rows.find((one) => opensAt(versions, one)) ??
@@ -578,11 +559,11 @@ const panelScope = (
   { focus }: FloatingPanelModel,
 ): KeyScope => {
   const { stage, controls } = props;
-  const { stops, compareFor, versionFor } = panelWalkModel(stage, props.searchMode);
+  const { stops, rovingKeys } = panelWalkModel(stage, props.searchMode);
   const inList = standsInList(stops, focus);
   const tabs = controls?.tabs ?? [];
   const column =
-    focus.row !== null && (compareFor.has(focus.row) || versionFor.has(focus.row));
+    focus.row !== null && rovingKeys.includes(compareKey(versionOf(focus.row)));
   const atTabs =
     tabs.length > 0 && (focus.tab !== null || focus.view || inList) && !column;
   const versions = stage?.body.kind === "versions" ? stage.body.props : null;
@@ -1902,23 +1883,15 @@ export const FloatingPanelView = (
           ? $.run(SearchPage.make({ value: press.value }))
           : doPress($, press),
       Walked: ($, { binding, from }) => {
-        const { stops, versionFor } = panelWalkModel(
-          $.reads.panel.stage,
-          $.reads.panel.searchMode,
-        );
-        const current = from !== null ? (versionFor.get(from) ?? from) : null;
-        const target = walkTarget(stops, current, binding);
+        const { stops } = panelWalkModel($.reads.panel.stage, $.reads.panel.searchMode);
+        const target = walkTarget(stops, from && versionOf(from), binding);
         if (target === undefined) return $.model;
         return $.run(LandOnStop.make({ key: target }));
       },
       SwitchedVersionColumn: ($, { direction, from }) => {
-        const { compareFor, versionFor } = panelWalkModel(
-          $.reads.panel.stage,
-          $.reads.panel.searchMode,
-        );
-        const target =
-          direction === "forward" ? compareFor.get(from) : versionFor.get(from);
-        if (target === undefined) return $.model;
+        const { rovingKeys } = panelWalkModel($.reads.panel.stage);
+        const target = direction === "forward" ? compareKey(from) : versionOf(from);
+        if (target === from || !rovingKeys.includes(target)) return $.model;
         return $.run(HtmlCommand.focus(PanelRowAnyRef.at(target), noop));
       },
       SteppedTab: ($, { direction, fromTab }) => {
@@ -1944,12 +1917,7 @@ export const FloatingPanelView = (
         const next = stops[ListNavigation.step(at, stops.length - 1, direction)];
         if (next === undefined) return $.model;
         return $.evolve({
-          searchSelection: {
-            key: next,
-            mode: $.reads.panel.searchMode,
-            openingKey: $.reads.panel.stage?.openingKey ?? null,
-            queryEdit: $.reads.panel.queryEdit,
-          },
+          searchSelection: { key: next, of: searchOf($.reads.panel) },
         }).run(
           HtmlCommand.scrollIntoView(PanelRowAnyRef.at(next), noop, {
             block: "nearest",

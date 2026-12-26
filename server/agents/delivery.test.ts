@@ -952,4 +952,54 @@ describe("what the user changed beside an open question", () => {
           }),
         ),
     );
+
+  it.live("delivers a rewrite with the words it replaced when the user made it", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        const message = yield* p.comment;
+        const rewrite = (base: string, text: string) =>
+          p.post({ kind: "edit", message, base, text });
+        const second = yield* rewrite(message, "B.");
+        const third = yield* rewrite(second, "C.");
+        yield* p.undo(second);
+        const { batches } = yield* p.frozen;
+        const event = batches[0]!.events.find(({ id }) => id === third)!;
+        assert.deepStrictEqual([event["text"], event["was"]], ["C.", "B."]);
+      }),
+    ),
+  );
+
+  it.live("keeps the newest exchange out of the suggested summary once rewritten", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        const delivery = yield* Delivery;
+        const opened = yield* p.comment;
+        const reply = { kind: "reply", parent: opened, revision: 1 };
+        const said = [opened];
+        const answers: Array<string> = [];
+        for (const n of [1, 2, 3]) {
+          const answer = { author: "agent", text: `A${n}`, responds: said.at(-1)! };
+          answers.push(yield* p.post({ ...reply, ...answer }));
+          if (n < 3) said.push(yield* p.post({ ...reply, text: `U${n}` }));
+        }
+        const newest = said.at(-1)!;
+        const suggested = Effect.fnUntraced(function* (id: string) {
+          const log = (yield* readPageLog(p.pageDir))!;
+          const event = log.events.find((e) => e.id === id)!;
+          const batch = yield* delivery.batchData(p.pageDir, log, [event]);
+          const { from, through } = batch.threads[0]!["summary_hint"] as {
+            readonly from: string;
+            readonly through: string;
+          };
+          return [from, through];
+        });
+        assert.deepStrictEqual(yield* suggested(newest), [opened, answers[1]]);
+        const edit = { kind: "edit", message: newest, base: newest, text: "Again" };
+        assert.deepStrictEqual(yield* suggested(yield* p.post(edit)), [
+          opened,
+          answers[1],
+        ]);
+      }),
+    ),
+  );
 });

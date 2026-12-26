@@ -554,7 +554,6 @@ test("a reaction taken back before it is logged leaves no error behind", async (
     leafPage("Too soon", '<h1>Review</h1><button id="aim">A control</button>'),
   );
   await openPage(page, served.url);
-  const wait = "Wait for the current change to finish before undoing";
   await page.locator("#aim").click();
   await holdRoutes(page, "**/api/event", async (held) => {
     await page.keyboard.press("e");
@@ -562,9 +561,13 @@ test("a reaction taken back before it is logged leaves no error behind", async (
     await held;
     await page.keyboard.press("e");
     await page.keyboard.press("1");
-    await expectPanelSays(page, wait);
+    await expectPanelSays(page, "Undone: ");
   });
-  await expectPanelSays(page, wait, false);
+  await expect
+    .poll(async () => (await served.readEvents()).at(-1)?.kind, {
+      message: "the log never held the undo",
+    })
+    .toBe("undo");
   await expect((await panelMenu(page)).locator('[data-lf-row="errors"]')).toHaveCount(
     0,
   );

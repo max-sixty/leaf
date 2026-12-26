@@ -227,13 +227,13 @@ function createDelivery({
         );
 
   // A widget's refusal stands until a later gesture on the same coordinate is answered.
-  const refusals = new Map<string | undefined, { clear: () => void }>();
+  const refusals = new Map<string | null | undefined, { clear: () => void }>();
 
   const drainEffect: Effect.Effect<void> = Effect.gen(function* () {
     for (;;) {
       const entry = ledger.nextSending();
       if (!entry) break;
-      const thing = applicationState.entry(entry.event.attempt)?.projection?.coordinate;
+      const thing = applicationState.entry(entry.event.attempt)?.coordinate;
       const { accepted, refusal, state } = yield* deliver(entry);
       refusals.get(thing)?.clear();
       const application =

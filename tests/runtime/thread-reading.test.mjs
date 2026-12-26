@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
-import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
+import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
 import { drawRoot } from "/runtime/effect-widget.js";
 import "./page-inputs.mjs";
 
@@ -290,7 +290,7 @@ test("a resolved thread keeps reactions on agent messages and stays resolved whe
     "pending:down",
   );
 
-  const [taken] = foldThreads([thread], [{ kind: "undo", undoes: "liked" }]);
+  const [taken] = foldThreads([thread], [], undoing("liked"));
   assert.deepEqual(taken.resolved, resolved);
   assert.equal(
     readThreadRecords([taken], reacting, new Map(), [])[0].msgs[1].reactions?.choices[0]
@@ -1618,7 +1618,7 @@ test("every surface drawing an authored message receives its shared SourceNodes"
   assert.equal(authoredMessage(model).sourceNodes, prepared.sourceNodes);
 });
 
-test("a pending edit does not reuse the stale captured body.text, and a pending undo of one keeps it", () => {
+test("a pending edit does not reuse the stale captured body.text, nor a pending undo of one", () => {
   const root = {
     id: "m1",
     seq: 1,
@@ -1668,13 +1668,9 @@ test("a pending edit does not reuse the stale captured body.text, and a pending 
   const [edited] = readThreadRecords(withPendingEdit, doc, new Map(), []);
   assert.equal(edited.root.body.text, "New pending words");
 
-  // A pending undo of the admitted edit leaves the words it stands at, captured, until
-  // the log's answer brings the prior version.
-  const withPendingUndo = foldThreads(
-    [served],
-    [{ kind: "undo", author: "user", attempt: "a2", undoes: "e1" }],
-  );
+  // A pending undo of the admitted edit gives the words under it.
+  const withPendingUndo = foldThreads([served], [], undoing("e1"));
   const [undone] = readThreadRecords(withPendingUndo, doc, new Map(), []);
-  assert.equal(undone.root.body.text, "Edited server words");
-  assert.equal(undone.root.withdrawing, true);
+  assert.equal(undone.root.body.text, "Original words");
+  assert.equal(undone.root.edited, undefined);
 });

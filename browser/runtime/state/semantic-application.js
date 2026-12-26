@@ -27,7 +27,6 @@ import {
   foldedValue,
   foldWidgetStates,
   questionValue,
-  isProjectionEntry,
   stateCoordinate,
 } from "./projection/model.js";
 import { stampedState, sameStateDefinition } from "./registry-contract.js";
@@ -35,6 +34,7 @@ import {
   foldThreads,
   readThreadRecords,
   threadNames,
+
   versionKey,
 } from "./thread/model.js";
 import {
@@ -48,7 +48,6 @@ import {
   turnMessage,
 } from "./pending/model.js";
 import { PENDING } from "./thread/identity.js";
-
 
 
 
@@ -109,6 +108,14 @@ const DRAWN_LOCALLY                    = new Set(["sending", "accepted"]);
 
 /** One unresolved gesture. `admitted` is the log's event for it, known from the
  * POST's answer or from a reading, whichever came first. */
+
+
+
+
+
+
+
+
 
 
 
@@ -450,12 +457,6 @@ const servingIndex = (workflows                     ) => {
   return serving;
 };
 
-// A pending undo with the id the log gave its target.
-const pendingUndo = (
-  projection                                              ,
-  targetId               ,
-) => ({ ...projection, targetId });
-
 // A served view as the page reads it, less its basis.
 const shownView = (served                        )                  =>
   served ? (({ basis: _basis, ...rest }) => rest)(served) : null;
@@ -540,13 +541,15 @@ const localRow = (item      )               => ({
 /** Each row carries its record and the strongest workflow serving it.
  * @param records each question and task by its id, in the inventory's order
  * @param sendingIn the record a send this tab has in flight publishes, by its thread
- * @param serving the strongest workflow serving each record (`servingIndex`) */
+ * @param serving the strongest workflow serving each record (`servingIndex`)
+ * @param stands whether what a gesture opened stands, by the gesture's id */
 function localWorkLists(
   served               ,
   local                 ,
   records                                      ,
   sendingIn                             ,
   serving                               ,
+  stands                         ,
 ) {
   const inventoryAt = new Map([...records.keys()].map((id, at) => [id, at]));
   const ours = new Set                 (local);
@@ -561,6 +564,7 @@ function localWorkLists(
     ...served.done,
   ]) {
     const record = records.get(item.id);
+    if (!stands(item.id)) continue;
     if (!record) throw new Error(`Work-list item ${item.id} names no question or task`);
     const list = rowList(record);
     // A served update open in a thread this tab is sending to is the send's to answer,
@@ -807,6 +811,17 @@ export function createSemanticApplication({
   }            ) {
     const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
+    // What this tab's undos on their way take back, by each id it can go by here: the one
+    // the undo names, its pending id and the log's.
+    const undone                       = new Map();
+    for (const { event, undoes, unsent, closing } of local) {
+      if (event.kind !== "undo") continue;
+      const logged = admittedId(undoes, unresolved, events);
+      for (const name of [event.undoes, undoes && PENDING + undoes, logged])
+        if (name) undone.set(name, { unsent, closing });
+    }
+    // A gesture taken back before the log had it goes with the workflow and task it opens.
+    const stands = (id        ) => !undone.get(id)?.unsent;
     // The shown revision's server view, resolved here once for every reader of this
     // document's page state. Its basis is transport identity, which the adoption
     // boundary has already matched to the log reading; left in, a read that only moved
@@ -817,38 +832,22 @@ export function createSemanticApplication({
     const threadProjection = view?.thread.projection;
     const admitted = normalizedProjection([pageProjection, threadProjection]);
     const coverage = logCoverage(pageProjection, threadProjection, events);
-    const classifiedIds = new Set(admitted.entries.map(({ e }) => e.id));
     // A revision may reuse a widget/verb with a different operation. Keep its pending
     // delivery, but stop drawing it against that new declaration. This tab wrote a
     // pending action's definition itself, so it draws while the shown declaration
-    // still defines the same one; the server validates the durable payload. An undo
-    // draws while its target draws: in the server's reading of this document, under
-    // the id the log gave it, or as a pending action by the rule above, and withdraws
-    // it under the id it draws under, so a target the log has answered but no reading
-    // holds yet goes by its pending id.
+    // still defines the same one; the server validates the durable payload.
     const drawsAction = (e                      ) => {
       const descriptor = document.descriptors.get(e.widget);
       const state = descriptor && stampedState(document.registry, descriptor.tag, e);
       return Boolean(state && sameStateDefinition(e.meaning.state, state.definition));
     };
-    const localProjections = local.flatMap((entry)                      => {
-      const projection = entry.projection;
-      if (!projection) return [];
-      if (projection.kind !== "undo")
-        return drawsAction(projection.e) ? [projection] : [];
-      const { target } = projection;
-      const logged = admittedId(entry.undoTarget, unresolved, events);
-      const targetId = logged !== null && classifiedIds.has(logged) ? logged : null;
-      const pending = !Number.isInteger(target.e.seq);
-      const draws =
-        classifiedIds.has(targetId ?? target.e.id) ||
-        (pending && drawsAction(target.e));
-      return draws ? [pendingUndo(projection, targetId)] : [];
-    });
     const projection = foldProjection({
       ...admitted,
       coverage,
-      pendingEntries: localProjections,
+      pendingEntries: local.flatMap(({ projection }) =>
+        projection && drawsAction(projection.e) ? [projection] : [],
+      ),
+      undone,
     });
     // A local comment belongs to the shown document even before saved history arrives.
     // Fold it through the same ledger and receipt path in every phase; collection.phase
@@ -870,11 +869,9 @@ export function createSemanticApplication({
                   ...(pendingName ? { localName: pendingName } : {}),
                 },
               ]
-            : event.kind === "undo"
-              ? [event]
-              : [],
+            : [],
     );
-    const folded = foldThreads(view?.thread.threads ?? [], gestures);
+    const folded = foldThreads(view?.thread.threads ?? [], gestures, undone, events);
     const widgets = foldWidgetStates(document.authored, projection);
     const { memberships } = currentWidgetRelations(document.descriptors, widgets);
     const servedQuestions = ready
@@ -886,7 +883,7 @@ export function createSemanticApplication({
           gestureAnswers(local),
         )
       : [];
-    const servedTasks = ready ? (view?.tasks ?? []) : [];
+    const servedTasks = ready ? (view?.tasks ?? []).filter(({ id }) => stands(id)) : [];
     const servedItems = recordIndex([...servedQuestions, ...servedTasks]);
     // The thread a gesture stands in. A message stands in the thread that draws it,
     // under its pending id or, once the log has it, its attempt. Until one does, a
@@ -938,7 +935,7 @@ export function createSemanticApplication({
       const { event } = entry;
       if (event.kind === "undo") {
         const target = trackedEntries.find(
-          (each) => each.localId === event.undoes || each.admitted?.id === event.undoes,
+          (each) => each.event.attempt === entry.undoes,
         );
         return target ? threadsOfEntry(target) : (logged[event.undoes] ?? []);
       }
@@ -951,7 +948,7 @@ export function createSemanticApplication({
     const localWorkflow = (entry             )                  => {
       const turn = isTurnEvent(entry.event) ? entry.thread : null;
       const thread = threadOfEntry(entry);
-      if (!turn || thread === null) return null;
+      if (!turn || thread === null || !stands(turn.id)) return null;
       return {
         id: `pending:${entry.event.attempt}`,
         seq: entry.order,
@@ -984,12 +981,13 @@ export function createSemanticApplication({
         revision: entry.event.revision ?? document.revision,
       };
     };
+    const servedWorkflows = (state?.workflows ?? []).filter(({ input }) =>
+      stands(input),
+    );
     const sends = localUpdates([
-      ...(state
-        ? unheld
-          ? state.workflows.map((workflow) => ({ ...workflow, unheld: true }))
-          : state.workflows
-        : []),
+      ...(unheld
+        ? servedWorkflows.map((workflow) => ({ ...workflow, unheld: true }))
+        : servedWorkflows),
       ...local.flatMap((entry) => localWorkflow(entry) ?? []),
     ]);
     const workflows = sends.workflows;
@@ -1035,6 +1033,7 @@ export function createSemanticApplication({
         recordsById,
         sendingIn,
         servingIndex(workflows),
+        stands,
       ),
     };
     return {
@@ -1066,6 +1065,7 @@ export function createSemanticApplication({
       // Part of the effective reading, so a read that changes only the view's
       // reports, publication time, or undo list moves the reading and reaches its readers.
       view,
+      undone,
       coverage,
       memberships,
       // The attempts still waiting for their POST's answer, in ledger order.
@@ -1307,10 +1307,16 @@ export function createSemanticApplication({
         event.kind === "undo"
           ? before.unresolved.find((item) => item.localId === event.undoes)
           : null;
-      const localTarget = undoTarget?.projection;
+      const undone =
+        undoTarget?.event ??
+        before.authoritative?.events.find(({ id }) => id === event.undoes);
+      const inThread = event.parent ?? event.message ?? event.thread;
+      const { named, collection } = before.effective.thread;
+      const resolved =
+        collection.threads[named.get(inThread ?? "") ?? -1]?.resolved ?? null;
       const target =
         event.kind === "undo"
-          ? ((localTarget?.kind !== "undo" ? localTarget : null) ??
+          ? (undoTarget?.projection ??
             before.effective.projection.classified.get(event.undoes))
           : null;
       const widget =
@@ -1330,44 +1336,29 @@ export function createSemanticApplication({
             : event.detail[spec.unit]
           : null;
       const localOrder = ++order;
-      const projection                           =
-        event.kind === "undo" &&
-        target &&
-        isProjectionEntry(target) &&
-        target.e.kind === "action"
+      const projection                         =
+        event.kind === "action" && widget && spec && typeof unit === "string"
           ? {
-              kind: "undo",
-              target,
-              coordinate: target.coordinate,
+              unit,
+              spec,
+              coordinate: stateCoordinate(event.widget, unit, event.verb),
               localOrder,
-            }
-          : event.kind === "action" && widget && spec && typeof unit === "string"
-            ? {
-                unit,
-                spec,
-                coordinate: stateCoordinate(event.widget, unit, event.verb),
-                localOrder,
-                e: {
-                  ...event,
-                  id: localId,
-                  meaning: {
-                    state:
-                      before.document.registry.$states[widget.tag]?.[event.verb]
-                        ?.definition,
-                  },
+              e: {
+                ...event,
+                id: localId,
+                meaning: {
+                  state:
+                    before.document.registry.$states[widget.tag]?.[event.verb]
+                      ?.definition,
                 },
-                value: spec.record ? foldedValue(event, spec.record) : event.verb,
-              }
-            : null;
+              },
+              value: spec.record ? foldedValue(event, spec.record) : event.verb,
+            }
+          : null;
       // The action whose widget's question the gesture speaks for: the action itself,
       // or the one an undo takes back, drawn, still sending or in the log, whose
       // `origin` names the widget's kind where no captured descriptor does.
-      const acted =
-        event.kind === "undo"
-          ? (target?.e ??
-            undoTarget?.event ??
-            before.authoritative?.events.find(({ id }) => id === event.undoes))
-          : event;
+      const acted = event.kind === "undo" ? (target?.e ?? undone) : event;
       const concerned = acted?.kind === "action" ? acted.widget : null;
       const kind = concerned
         ? (before.document.descriptors.get(concerned)?.tag ??
@@ -1380,8 +1371,18 @@ export function createSemanticApplication({
         timestamp,
         order: localOrder,
         projection,
+        coordinate: (projection ?? target)?.coordinate ?? null,
         thread,
-        undoTarget: undoTarget?.event.attempt ?? null,
+        undoes: undone?.attempt ?? null,
+        closing: undoTarget
+          ? undoTarget.closing
+          : inThread && resolved && event.kind !== "resolve" && !event.emoji
+            ? {
+                thread: inThread,
+                resolved: resolved                                   ,
+              }
+            : null,
+        unsent: Boolean(undoTarget),
         state: "sending",
         admitted: null,
         launching,

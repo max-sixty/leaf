@@ -6,7 +6,8 @@ import { type WholePageState, cmdPageState } from "../commands/page-state";
 import { pageLog } from "../pages/exporting";
 import { cmdPageCheck } from "../pages/page-check";
 import * as pageServer from "../serving/page-server";
-import type { SnapshotSourceInput } from "../serving/page-source";
+import type { PageSource } from "../serving/page-source";
+import { toStructuredFinding } from "../platform/refusals";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import { loadRevision } from "../source/revisions";
@@ -281,9 +282,9 @@ describe("records/projection — board position folds across revisions, undo, ch
           yield* fx.stamp();
           assert.deepStrictEqual(yield* fx.todoOrder(), ["a", "x", "b", "c"]);
           const err = yield* fx.move("c", "c-todo", "19", 1).pipe(Effect.flip);
-          assert.strictEqual(err._tag, "EventRefusedError");
-          if (err._tag === "EventRefusedError") {
-            assert.strictEqual(err.finding.code, "stale-move");
+          assert.strictEqual(err._tag, "RefusedError");
+          if (err._tag === "RefusedError") {
+            assert.strictEqual(err.findings![0]!.code, "stale-move");
           }
         });
 
@@ -293,12 +294,12 @@ describe("records/projection — board position folds across revisions, undo, ch
           yield* fx.writeBoard("nabc", "x");
           yield* fx.stamp();
           const err = yield* fx.move("x", "c-todo", "1i", 1).pipe(Effect.flip);
-          assert.strictEqual(err._tag, "EventRefusedError");
-          if (err._tag === "EventRefusedError") {
-            assert.strictEqual(err.finding.code, "stale-move");
-            assert.strictEqual(err.finding.values["container"], "c-todo");
+          assert.strictEqual(err._tag, "RefusedError");
+          if (err._tag === "RefusedError") {
+            assert.strictEqual(err.findings![0]!.code, "stale-move");
+            assert.strictEqual(err.findings![0]!.values["container"], "c-todo");
             assert.strictEqual(
-              personWords(err.finding),
+              personWords(toStructuredFinding(err.findings![0]!)),
               "The page changed while I moved this; move it again",
             );
           }
@@ -326,8 +327,8 @@ describe("records/projection — board position folds across revisions, undo, ch
           yield* fx.writeBoard("naxbc");
           class ServedSnapshot {
             readonly _tag = "ServedSnapshot";
-            readonly snapshot: SnapshotSourceInput;
-            constructor(snapshot: SnapshotSourceInput) {
+            readonly snapshot: PageSource;
+            constructor(snapshot: PageSource) {
               this.snapshot = snapshot;
             }
           }
@@ -344,18 +345,14 @@ describe("records/projection — board position folds across revisions, undo, ch
           );
           assert.instanceOf(served, ServedSnapshot);
           const { snapshot } = served as ServedSnapshot;
-          assert.isNotNull(snapshot.activeRevision);
+          const revision = yield* snapshot.activeRevision;
+          assert.isNotNull(revision);
+          const candidate = yield* snapshot.executingFor(revision!);
           const snapReading = createSourceReading(
-            parseSourceDocument(
-              new TextDecoder().decode(snapshot.candidate.artifact.html),
-            ),
-            snapshot.candidate.registry,
+            parseSourceDocument(new TextDecoder().decode(candidate.artifact.html)),
+            candidate.registry,
           );
-          const snapPage = pageReading(
-            snapReading,
-            snapshot.events,
-            snapshot.activeRevision!,
-          );
+          const snapPage = pageReading(snapReading, yield* snapshot.events, revision!);
           const shown = foldedPositions(
             "b1",
             "move",

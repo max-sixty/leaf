@@ -16,7 +16,7 @@ import {
   type EventRecord,
   toEventRecord,
 } from "../server/records/events";
-import { type EventRefusedError } from "../server/records/findings";
+import type { RefusedError } from "../server/platform/refusals";
 import {
   AuthoredOrders,
   type ProjectedEntry,
@@ -160,7 +160,7 @@ const fold = (
     readonly presence: PagePresence;
     readonly eventCount: number;
   },
-  EventRefusedError
+  RefusedError
 > => {
   const entries: ReadonlyArray<readonly [number, string]> =
     typeof documents === "string"
@@ -687,7 +687,7 @@ const build = Effect.gen(function* () {
     documents: string | Readonly<Record<number, string>>,
     events: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
     options: FoldOptions = {},
-  ): Effect.Effect<ServedReading | ServedTail, EventRefusedError> =>
+  ): Effect.Effect<ServedReading | ServedTail, RefusedError> =>
     Effect.gen(function* () {
       const { reading } = yield* Effect.fromResult(
         fold(defaultLayer, documents, events, options),
@@ -720,7 +720,7 @@ const build = Effect.gen(function* () {
 
   const servedAnswer = (
     events: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
-  ): Effect.Effect<ServedState, EventRefusedError> =>
+  ): Effect.Effect<ServedState, RefusedError> =>
     Effect.gen(function* () {
       const { reading, registry, presence, eventCount } = yield* Effect.fromResult(
         fold(defaultLayer, PAGE, events),
@@ -822,7 +822,7 @@ const build = Effect.gen(function* () {
     );
     if (
       Result.isSuccess(duplicateResult) ||
-      duplicateResult.failure.finding.code !== "withdrawn-event"
+      duplicateResult.failure.findings?.[0]?.code !== "withdrawn-event"
     ) {
       throw new Error("The duplicate undo must be refused with withdrawn-event");
     }

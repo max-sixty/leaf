@@ -53,7 +53,6 @@ EVAL_OPTIONS = frozenset(
         "--plugin-dir",
         "--resume",
         "--json-schema",
-        "--append-system-prompt",
     }
 )
 

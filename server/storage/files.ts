@@ -124,7 +124,7 @@ export const PAGE_STATE_FILES: ReadonlySet<string> = new Set([
  * A symbolic link under any of these names (including shaped `@<since>` forms)
  * is refused so Leaf never writes outside the page directory.
  */
-const PAGE_WRITTEN: ReadonlySet<string> = new Set([
+export const PAGE_WRITTEN: ReadonlySet<string> = new Set([
   ...PAGE_STATE_FILES,
   "revisions",
   "media",

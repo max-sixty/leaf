@@ -59,9 +59,14 @@ from leaf_dev.page_io import (
 # needs that file to read the lock. The package itself stays out: the launcher never
 # installs the dev group. A ref from before the package has no such file. The root
 # `package.json` makes the payload a Pi package. Shared with
-# `dev/ts/commands/_site/distribution.ts`.
-PAYLOAD = tuple(
+# `dev/ts/commands/_site/distribution.ts` and `dev/ts/commands/_journey/shared.ts`.
+PAYLOAD: tuple[str, ...] = tuple(
     json.loads((ROOT / "dev" / "distribution-payload.json").read_text(encoding="utf-8"))
+)
+# Canonical model pins live in `dev/arms.json` so Python and TypeScript dev
+# tooling stay in sync.
+_ARMS = json.loads(
+    (Path(__file__).resolve().parent.parent / "arms.json").read_text(encoding="utf-8")
 )
 
 # The harnesses an arm's child runs, named as the shipped harness names itself.
@@ -69,20 +74,8 @@ HARNESSES = (CLAUDE_CODE, CODEX, ANTIGRAVITY)
 
 # Pin authors and the simulated user separately from quality judges, so changing
 # the author under evaluation never changes who assesses its output.
-MODELS = {
-    CLAUDE_CODE: "claude-opus-5-6",
-    CODEX: "gpt-6.2-sol",
-    ANTIGRAVITY: "gemini-4-neon-medium",
-    "user": "gpt-6.2-sol",
-    "user-antigravity": "gemini-4-neon-medium",
-    # It answers only setup and the developer's turns, so a fast one does.
-    "journey-session": "claude-sonnet-5-6",
-}
-JUDGE_MODELS = {
-    CLAUDE_CODE: "claude-opus-5-6",
-    CODEX: "gpt-6.3-astra",
-    ANTIGRAVITY: "gemini-4-neon-high",
-}
+MODELS: dict[str, str] = dict(_ARMS["models"])
+JUDGE_MODELS: dict[str, str] = dict(_ARMS["judge_models"])
 
 # Official list rates ($/1M tokens) for API-equivalent eval cost accounting.
 # Cache writes default to `input` when a family has no separate write surcharge.

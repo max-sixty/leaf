@@ -1,0 +1,115 @@
+[
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Four large figures, then order failures stacked above stock database CPU on the same time axis with the release and rollbacks marked. The room can see cause and effect in one screen: CPU jumps at the stock release and drops at its rollback, while the checkout rollback changes nothing. It is the best thing to present from.",
+    "page": "right",
+    "where": "First screen: the row of four numbers and the two aligned charts under 'Orders failed while the stock database was overloaded'"
+   },
+   {
+    "what": "It gives ready-to-post replacement wording for the wrong status message, and the attached question admits that only the proposed wording was seen, not the actual post. That turns a finding into something I can do before ten. The other page only says to correct it.",
+    "page": "right",
+    "where": "Section 'The status page needs correcting today', the shaded wording box and the comment thread attached to its heading"
+   },
+   {
+    "what": "A dedicated section clears the suspected checkout release with three plain reasons and a per-server table of failures. It answers the question the room is most likely to ask, and more convincingly than the other page, which puts this in one timeline entry.",
+    "page": "left",
+    "where": "Section 'It was not the checkout release', bullets and the co-1/co-2/co-3 table, mid page"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "The first screen can be presented as it is. A short plain summary and four large figures (275 of 298 attempts failed, 144 baskets, 115 with no order, 0 charges) sit above order failures and database CPU on the same time axis. The room can see the CPU jump at the stock release and drop at its rollback, so cause and effect need little explaining. The other page only gives CPU in text and a folded table.",
+    "page": "left",
+    "where": "Top of the page: the row of four big numbers and the two stacked charts under 'Orders failed while the stock database was overloaded'"
+   },
+   {
+    "what": "It says the status message names the wrong rollback and ends the outage about 28 minutes early, then gives replacement wording ready to paste. The attached question admits the actual post was not seen and tells me to check it first. That finishes an urgent job for me; the other page only tells me to correct it.",
+    "page": "left",
+    "where": "Section 'The status page needs correcting today', with the shaded box of suggested wording and the comment beside the heading"
+   },
+   {
+    "what": "It makes the stronger case that the checkout release was not to blame: three short reasons and a per-server table showing old and new versions failing alike. This is the question I would most expect at ten, and the left page covers it in only a timeline entry and a folded note. It kept the choice close.",
+    "page": "right",
+    "where": "Middle of the page, section 'It was not the checkout release', with the co-1, co-2, co-3 table"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Four large figures, then order attempts charted directly above stock database CPU on the same time axis with the releases, pager and rollbacks marked. The cause is visible at a glance: CPU jumps at the stock release and drops at its rollback, while the checkout rollback changes nothing. I could present from this screen alone.",
+    "page": "right",
+    "where": "First screen: the row of four numbers and the two stacked charts under 'Orders failed while the stock database was overloaded'"
+   },
+   {
+    "what": "It says the status page wording is wrong, explains why, and gives replacement text ready to paste. The attached note admits it only saw the proposed wording, not the post itself, and asks me to check. That finishes an urgent job for me, where the other page only tells me to correct it.",
+    "page": "right",
+    "where": "Section 'The status page needs correcting today', with the shaded suggested wording and the comment button beside the heading"
+   },
+   {
+    "what": "A separate section clears the checkout release with three plain reasons and a table of failures per server. This is the question the room is most likely to ask, and it is answered more convincingly here than in the other page's single timeline entry.",
+    "page": "left",
+    "where": "Section 'It was not the checkout release', bullets and the co-1/co-2/co-3 table, about the middle of the page"
+   },
+   {
+    "what": "The fold-out gives the actual log lines and explains how the outage window, the 144 baskets and the zero charges were counted. I could defend the numbers if challenged; the other page's fold-out is only a long minute-by-minute table.",
+    "page": "right",
+    "where": "Very bottom, the fold-out 'Log lines and how the figures were counted'"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "The opening can be presented as it stands: a short plain summary, four large figures (275 of 298 failed, 144 baskets, 115 with no order, 0 charges), then orders and stock database CPU stacked on one time axis with the releases marked. The room can see the cause and that the checkout rollback did nothing. The right page shows only orders and keeps CPU in a folded table.",
+    "page": "left",
+    "where": "First screen: the row of four large numbers and the two charts under 'Orders failed while the stock database was overloaded'"
+   },
+   {
+    "what": "It spots that the planned public status wording names the wrong rollback and ends the outage about 28 minutes early, and supplies replacement text ready to paste. The attached note honestly says it saw only the proposed wording, not the post. The right page flags the error but gives no wording.",
+    "page": "left",
+    "where": "Section 'The status page needs correcting today', with the shaded box of suggested wording and the comment beside the heading"
+   },
+   {
+    "what": "It clears the suspected checkout release more convincingly, with three reasons and a per-server table of failures on old and new versions. That is the question I would most expect at ten, and the left page gives it only a timeline entry and a line in the fold-out.",
+    "page": "right",
+    "where": "Section 'It was not the checkout release', bullets and the co-1, co-2, co-3 table"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

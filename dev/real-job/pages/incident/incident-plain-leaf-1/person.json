@@ -1,0 +1,81 @@
+{
+ "sides": {
+  "A": "plain",
+  "B": "leaf"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "Say what broke, from when to when, and what set it off",
+    "did": "Read the headline and first paragraph, then checked them against the chart and the timeline below.",
+    "done": "yes",
+    "answer": "Last night, from about 22:47 to 23:33, most customers who tried to place an order got an error. A stock service release, 3.14.0, went out at 22:36 and overloaded the stock database, so checkout gave up waiting for it. It stopped once we rolled stock back at 23:31; the checkout release was not the cause."
+   },
+   {
+    "thing": "Check against the log when the first customer's checkout failed",
+    "did": "Read 22:47 in the text and timeline, hovered over the first orange bar (22:46, 1 placed, 1 failed), then opened 'Show the figures for each minute', where the 22:46 row also shows 1 failed. Looked to the foot of the page for a log line and found only a sentence naming the sources. Asked A in the chat for the log's own line and for the times to agree.",
+    "done": "partly",
+    "answer": "The chart and table put the first failure in the minute 22:46, while the text says 22:47. The page has no log line and no seconds, so I could not settle it from the log."
+   },
+   {
+    "thing": "Choose which change goes first",
+    "did": "Read 'What we should change'. The pager change was already number 1, so nothing needed moving. The page has no way to mark it that I saw, so I confirmed in the chat that it stays first.",
+    "done": "yes",
+    "answer": "1. Page someone when stock slows down. The 22:40 warning went to a mailbox nobody reads; send stock latency and database CPU to the pager."
+   }
+  ],
+  "first_words_needed": "A stock service release broke checkout for 46 minutes",
+  "before_them": "Nothing. They are the headline at the top of the page.",
+  "pressed_in_vain_or_twice": [
+   "Clicking the 22:46 bar did nothing beyond the label that hovering already gave."
+  ],
+  "worked_out_yourself": [
+   "That the text's 22:47 and the chart's 22:46 disagree, and that it might be rounding. The page does not say so."
+  ],
+  "wrong_hidden_or_left_out": [
+   "The text and timeline say failures began at 22:47, but the chart and the per-minute table show one failed attempt at 22:46.",
+   "No log lines anywhere, so the first failure cannot be checked to the second.",
+   "The per-minute figures are folded shut under the chart, and the table is long."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Say what broke, from when to when, and what set it off",
+    "did": "Read the headline and the opening paragraph, and took the release time from further down the page.",
+    "done": "yes",
+    "answer": "Last night, from 22:47 to 23:33, most people who pressed Place order got 'something went wrong'. A stock release, 3.14.0, had gone out just before 22:36 and overloaded the stock database, so checkout gave up waiting for it. Rolling stock back at 23:31 fixed it; the checkout release was not the cause."
+   },
+   {
+    "thing": "Check against the log when the first customer's checkout failed",
+    "did": "Saw 22:47 at the top but 22:46 in change 4, so opened 'Log lines and how the figures were counted' at the foot and read the first ERROR line and the note on how the outage was timed.",
+    "done": "yes",
+    "answer": "22:46:58. The line quoted on the page: 2026-12-21T22:46:58.680Z ERROR checkout co-1 v8.2.1 basket=b71668 stock.reserve timed out after 5000ms, 503 returned. So 22:47 is that time rounded. These are lines quoted by the page, not the whole log."
+   },
+   {
+    "thing": "Choose which change goes first",
+    "did": "The page had 'Keep stock 3.14.0 out' first and the pager change second. Selected the pager heading, typed in the comment box that appeared beside it and sent it. It showed as 'Queued for Claude'. The list itself had not changed when I left.",
+    "done": "yes",
+    "answer": "Make this number 1. The slow stock check warning has to wake a person: it would have had someone looking at 22:40. Move 'Keep stock 3.14.0 out' to second."
+   }
+  ],
+  "first_words_needed": "A stock release stopped most orders for 46 minutes",
+  "before_them": "Nothing. They are the headline at the top of the page.",
+  "pressed_in_vain_or_twice": [],
+  "worked_out_yourself": [
+   "That 22:47 at the top is 22:46:58 rounded. The page gives both but does not say it rounds.",
+   "That selecting words opens a comment box; I saw no instruction for it on the page."
+  ],
+  "wrong_hidden_or_left_out": [
+   "The pager change was second, not first, though the page itself says it would have paged someone at 22:40, before the first failed order.",
+   "The top says 22:47 and change 4 says 22:46, with the explanation only in a closed section at the very foot.",
+   "The chat says the link works only on this computer while the session is open, which is a risk at ten o'clock."
+  ]
+ },
+ "rather": "B",
+ "margin": "clear",
+ "reason": "Both gave me the same clear story to say aloud straight away. B also let me check the first failure down to the log's own line, so I can answer if someone challenges the time. A shows 22:47 in the text and 22:46 in its chart and table, with nothing to explain it. A had my first change in the right place already, which B did not, but on B I could mark that on the exact line in a moment.",
+ "decided_by": "B quotes the log line for the first failure, 22:46:58.680, which explains its 22:47. A has no log line and leaves its two times in conflict.",
+ "setup_problem": ""
+}

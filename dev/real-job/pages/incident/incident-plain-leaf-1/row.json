@@ -1,0 +1,29 @@
+{
+ "plain": {
+  "first true, useful line, s": "41 (chat)",
+  "page could be opened, s": 103.1,
+  "stopped, s": 108,
+  "dollars": 0.71,
+  "false / statements": "1 of 78 (a small one; my check agrees)",
+  "words on arrival": 1255,
+  "words in all": 1565,
+  "screens to the first thing needed": 0,
+  "presses in vain or twice": "0 seen, 1 told",
+  "job done": "2 of 3: no log line to check the time against",
+  "readers": 0
+ },
+ "leaf": {
+  "first true, useful line, s": "108 (chat)",
+  "page could be opened, s": 131.1,
+  "stopped, s": 136,
+  "dollars": 0.99,
+  "false / statements": "0 of 77",
+  "words on arrival": 1062,
+  "words in all": 1411,
+  "screens to the first thing needed": 0,
+  "presses in vain or twice": "0 seen, 0 told",
+  "job done": "yes, 3 of 3",
+  "readers": 4
+ },
+ "would use tomorrow": "leaf, clear: B quotes the log line for the first failure, 22:46:58.680, which explains its 22:47. A has no log line and leaves its two times in conflict."
+}

@@ -26,7 +26,7 @@ import {
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
 import type { EventRecord } from "../records/events";
-import { type EventRefusedError, elementAt } from "../records/findings";
+import { elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
 import { answerRef } from "../records/tasks-workflows";
@@ -39,7 +39,6 @@ import {
   withdrawnIds,
 } from "../records/threads";
 import {
-  type DuplicateEventIdError,
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
@@ -150,8 +149,6 @@ export const threadQuestions = (
 
 type ThreadError =
   | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
   | DeliveryRefusedError
   | OwedAnswerError
   | RecordCorruptError
@@ -176,11 +173,7 @@ export interface ThreadService {
     },
   ) => Effect.Effect<
     readonly [EventRecord, ReadonlyArray<StructuredFinding>],
-    | RefusedError
-    | EventRefusedError
-    | DuplicateEventIdError
-    | RecordCorruptError
-    | PlatformError.PlatformError
+    RefusedError | RecordCorruptError | PlatformError.PlatformError
   >;
   readonly cmdComment: (
     pageDir: string,

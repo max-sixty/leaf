@@ -14,7 +14,6 @@ import {
   Path,
   type PlatformError,
   Predicate,
-  Schema,
 } from "effect";
 import { actingOn, jsonlLine } from "../platform/command-result";
 import { FileLock, type FileLockError, LockTimeoutError } from "../platform/file-lock";
@@ -40,15 +39,7 @@ import {
   readEvents,
   readLockedLog,
 } from "./events";
-import { EventRefusedError, eventRefused } from "./findings";
-
-export class DuplicateEventIdError extends Schema.TaggedError<
-  DuplicateEventIdError,
-  { readonly brand: unique symbol }
->()("DuplicateEventIdError", {
-  ids: Schema.Array(Schema.String),
-  message: Schema.String,
-}) {}
+import { eventRefused } from "./findings";
 
 /** The harness's details of a session, stored as `context` beside what it writes. */
 export const SessionContext = Context.Reference<
@@ -59,18 +50,6 @@ export const SessionContext = Context.Reference<
 >("leaf/server/records/SessionContext", {
   defaultValue: () => () => Effect.succeed(null),
 });
-
-/** Turn a write that admission or the log refused into the command's refusal. */
-export const refusingWrites = <A, E, R>(
-  write: Effect.Effect<A, E | EventRefusedError | DuplicateEventIdError, R>,
-): Effect.Effect<A, E | RefusedError, R> =>
-  Effect.mapError(write, (err) =>
-    err instanceof EventRefusedError
-      ? new RefusedError({ reason: err.message, findings: [err.finding] })
-      : err instanceof DuplicateEventIdError
-        ? new RefusedError({ reason: err.message })
-        : err,
-  );
 
 export interface PageTransactionOptions {
   /** Maximum duration to wait for `events.jsonl`'s lock. `<= 0` fails immediately. */
@@ -90,7 +69,7 @@ export interface PageTransactionHandle extends PageLog {
     records: ReadonlyArray<EventRecord>,
   ) => Effect.Effect<
     ReadonlyArray<EventRecord>,
-    DuplicateEventIdError | PlatformError.PlatformError,
+    RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   >;
   /** Admit and append one event (with attempt idempotency & conflict detection). */
@@ -99,10 +78,7 @@ export interface PageTransactionHandle extends PageLog {
     options?: AppendAdmittedOptions,
   ) => Effect.Effect<
     { readonly record: EventRecord; readonly appended: boolean },
-    | EventRefusedError
-    | DuplicateEventIdError
-    | RefusedError
-    | PlatformError.PlatformError,
+    RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | RevisionCache
   >;
   /** Admit and append several events atomically (all or nothing). */
@@ -111,10 +87,7 @@ export interface PageTransactionHandle extends PageLog {
     options?: AppendAdmittedOptions,
   ) => Effect.Effect<
     ReadonlyArray<EventRecord>,
-    | EventRefusedError
-    | DuplicateEventIdError
-    | RefusedError
-    | PlatformError.PlatformError,
+    RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | RevisionCache
   >;
 }
@@ -176,9 +149,8 @@ export const withPageTransaction = <A, E, R>(
             }
             if (duplicates.length > 0) {
               duplicates.sort();
-              return yield* new DuplicateEventIdError({
-                ids: duplicates,
-                message: `event ids already exist: ${JSON.stringify(duplicates)}`,
+              return yield* new RefusedError({
+                reason: `event ids already exist: ${JSON.stringify(duplicates)}`,
               });
             }
 

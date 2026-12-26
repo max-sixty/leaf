@@ -30,7 +30,7 @@ import { pluginRoot } from "../storage/files";
 import { workState } from "./activity";
 import { admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, toEventRecord } from "./events";
-import type { EventRefusedError } from "./findings";
+import type { RefusedError } from "../platform/refusals";
 import { pageReading, replaced } from "./projection";
 import { answered } from "./standing";
 import { withdrawnIds } from "./threads";
@@ -174,7 +174,7 @@ const foldResult = (
   documents: string | Readonly<Record<number, string>>,
   commands: ReadonlyArray<Cmd> = [],
   opts: FoldOpts = {},
-): Result.Result<ServedReading, EventRefusedError> => {
+): Result.Result<ServedReading, RefusedError> => {
   const docMap: Record<number, string> =
     typeof documents === "string" ? { 1: documents } : { ...documents };
   const registry = opts.registry ?? defaultRegistry;
@@ -678,7 +678,9 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
     ];
 
     const dup = foldResult({ 1: docs[1]! }, [...cmds.slice(0, 4), undoE3]);
-    expect(Result.isFailure(dup) && dup.failure.finding.code).toBe("withdrawn-event");
+    expect(Result.isFailure(dup) && dup.failure.findings?.[0]?.code).toBe(
+      "withdrawn-event",
+    );
     expect(states[4]!.revision_labels).toEqual({ "1": "Draft" });
     expect(states[5]!.revision_labels).toEqual({ "1": "Draft", "2": "v1" });
     expect(states[6]!.revision_labels).toEqual({ "1": "Draft", "2": "v1", "3": "v2" });

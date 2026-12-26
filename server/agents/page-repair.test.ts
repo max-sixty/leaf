@@ -20,12 +20,13 @@ const SUGGESTION =
   "<lf-new><p>Refill when half-empty.</p></lf-new></lf-suggestion>";
 
 /** Make `edit` on a page holding `source`, after the user's `act` where one is given.
- *  `logFails` keeps the page's log from taking the revision that holds the fix. */
+ *  `logFails` keeps the page's log from taking the revision that holds the fix.
+ *  `linked` keeps the source outside the page, whose `index.html` leads to it. */
 const fix = (
   source: string,
   [words, replacement]: readonly [string, string],
   act?: Readonly<Record<string, unknown>>,
-  logFails = false,
+  { logFails = false, linked = false } = {},
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -42,7 +43,16 @@ const fix = (
         packages: ["default"],
       }),
     );
-    yield* fs.writeFileString(index, source);
+    if (linked) {
+      const kept = pathService.join(
+        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-page-kept-" }),
+        "timetable.html",
+      );
+      yield* fs.writeFileString(kept, source);
+      yield* fs.symlink(kept, index);
+    } else {
+      yield* fs.writeFileString(index, source);
+    }
     assert.isNull((yield* activateSource(page)).error);
     const change = yield* withPageTransaction(page, {}, (txn) =>
       Effect.gen(function* () {
@@ -66,7 +76,8 @@ const fix = (
         ).pipe(Effect.orElseSucceed(() => "failed" as const));
       }),
     );
-    return { change, written: yield* fs.readFileString(index) };
+    const file = linked ? yield* fs.readLink(index) : index;
+    return { change, written: yield* fs.readFileString(file) };
   }).pipe(
     Effect.scoped,
     Effect.provide(
@@ -204,6 +215,18 @@ describe("agents/page-repair", () => {
     }),
   );
 
+  it.live("changes the file that the page's index.html leads to", () =>
+    Effect.gen(function* () {
+      const { written } = yield* fix(
+        document("<p>The timetable ships Thursday.</p>"),
+        ["The timetable ships Thursday.", "The timetable ships Friday."],
+        undefined,
+        { linked: true },
+      );
+      assert.strictEqual(written, document("<p>The timetable ships Friday.</p>"));
+    }),
+  );
+
   it.live("changes the heading rather than the title", () =>
     Effect.gen(function* () {
       const head = "<title>Backfill: running</title>";
@@ -286,12 +309,9 @@ describe("agents/page-repair", () => {
   it.live("puts the source back where the fixed page can't be activated", () =>
     Effect.gen(function* () {
       const source = document("<p>Due Monday.</p>");
-      const failed = yield* fix(
-        source,
-        ["Due Monday.", "Due Friday."],
-        undefined,
-        true,
-      );
+      const failed = yield* fix(source, ["Due Monday.", "Due Friday."], undefined, {
+        logFails: true,
+      });
       assert.deepStrictEqual(failed, { change: "failed", written: source });
     }),
   );

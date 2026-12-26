@@ -40,11 +40,12 @@ import {
   launcher,
   pluginRoot,
 } from "../storage/files";
+import type { LockedRecordError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
-import { Delivery, type DeliveryInfraError, type DeliveryWriteError } from "./delivery";
+import { Delivery, type DeliveryWriteError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import {
@@ -87,7 +88,7 @@ interface DispatchHookOptions {
 export interface HooksService {
   readonly reloadSkill: (
     sessionId: string,
-  ) => Effect.Effect<string | null, DeliveryInfraError>;
+  ) => Effect.Effect<string | null, LockedRecordError>;
   readonly cmdHook: (
     harnessName: EnvironmentHarnessName,
     payload: HookPayload,
@@ -96,12 +97,12 @@ export interface HooksService {
       readonly unclaimed?: boolean | undefined;
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
     },
-  ) => Effect.Effect<void, DeliveryInfraError>;
+  ) => Effect.Effect<void, LockedRecordError>;
   readonly cmdWatch: (
     harnessName: EnvironmentHarnessName,
     payload: HookPayload,
     options?: { readonly maxPasses?: number | undefined },
-  ) => Effect.Effect<string | null, DeliveryInfraError>;
+  ) => Effect.Effect<string | null, LockedRecordError>;
   readonly cmdPages: (
     payload: HookPayload,
     harnessName?: EnvironmentHarnessName,
@@ -109,7 +110,7 @@ export interface HooksService {
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
       readonly maxPasses?: number | undefined;
     },
-  ) => Effect.Effect<void, ExitStatusError | DeliveryInfraError>;
+  ) => Effect.Effect<void, ExitStatusError | LockedRecordError>;
   readonly cmdFork: (
     payload: HookPayload,
   ) => Effect.Effect<Readonly<Record<string, unknown>> | null, DeliveryWriteError>;

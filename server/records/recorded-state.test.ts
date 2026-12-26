@@ -38,7 +38,7 @@ import {
 } from "./admission";
 import { type EventRecord, readEvents, unacknowledged } from "./events";
 import { actionSummary } from "./facts";
-import type { EventRefusedError } from "./findings";
+import type { RefusedError } from "../platform/refusals";
 import { markupFindings } from "./markup-checks";
 import { AuthoredOrders, foldedPositions, pageReading } from "./projection";
 import { checkSource } from "./source-checks";
@@ -49,15 +49,15 @@ const NOW = "2026-12-25T12:00:00.000+00:00";
 const BOOL = { type: "boolean" } as const;
 
 const refuseEvent = (
-  res: Result.Result<unknown, EventRefusedError>,
+  res: Result.Result<unknown, RefusedError>,
   code?: string,
   values?: Obj,
 ) => {
   assert.isTrue(Result.isFailure(res));
   if (Result.isFailure(res)) {
-    if (code !== undefined) assert.strictEqual(res.failure.finding.code, code);
+    if (code !== undefined) assert.strictEqual(res.failure.findings![0]!.code, code);
     for (const [k, v] of Object.entries(values ?? {})) {
-      assert.deepStrictEqual(res.failure.finding.values?.[k], v);
+      assert.deepStrictEqual(res.failure.findings![0]!.values?.[k], v);
     }
   }
 };

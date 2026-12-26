@@ -1,0 +1,102 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "The port isn't kept. If Redis nodes use different ports, reconfigure combines the new master's IP with the port in gitlab.rb."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "The old primary is gone and the operator sets redis['master_ip'] to its replacement. The branch keeps the dead address on all three Sentinels."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "This command promotes an existing replica of the old master. It can't select the address in gitlab.rb."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "redis.conf still takes replicaof from gitlab.rb, so reconfiguring a Redis node after a failover can still write the old master there."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "Reconfigure keeps the old hostname and writes resolve-hostnames no, and Sentinel exits when it reads the file"
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.1043574
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "The port isn't kept. If Redis nodes use different ports, reconfigure combines the new master's IP with the port in gitlab.rb."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "a new `master_ip` in `gitlab.rb` is ignored"
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "This command promotes an existing replica of the old master. It can't select the address in gitlab.rb."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "redis.conf still takes replicaof from gitlab.rb, so reconfiguring a Redis node after a failover can still write the old master there."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "Reconfigure keeps the old hostname and writes resolve-hostnames no, and Sentinel exits when it reads the file"
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.10675340000000001
+ }
+]

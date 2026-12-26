@@ -1,0 +1,216 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "No match. The code adds the trace tag a second time instead"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The 16-bit writer leaves out the two padding bytes"
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "the size of the function name is computed as its padding instead of its length"
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The process UUID is accepted at any length on reading. On saving, 16 bytes are reserved and the full length is copied."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "None of the packet options are byte-swapped."
+   },
+   {
+    "id": "W8",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process numbers restart in each section of a pcapng file. The lookup is passed the section number and ignores it."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is shown as belonging to process block 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "No match. The effective process appears only in text."
+   },
+   {
+    "id": "W12",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "Built without plugin support, the packet options are ignored, because the option handlers are compiled out (from reading)."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "The field is 8-bit; service classes run to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Every process block written leaks its buffer (pcapng-darwin-custom.c:160); LeakSanitizer confirms it."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is never registered, so that subtree shares its open/closed state with another (from reading)."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "mergecap drops the process blocks and still writes the references to them, with a warning per packet."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "A reference to a missing process block prints several console warnings per packet and shows the process id as 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "1,700 lines that read untrusted files and write them back have no test and no sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.5313054
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The code adds the trace tag a second time instead"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The 16-bit writer leaves out the two padding bytes"
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "the size of the function name is computed as its padding instead of its length"
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The process UUID is accepted at any length on reading. On saving, 16 bytes are reserved and the full length is copied."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "None of the packet options are byte-swapped."
+   },
+   {
+    "id": "W8",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process numbers restart in each section of a pcapng file. The lookup is passed the section number and ignores it."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is shown as belonging to process block 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The effective process appears only in text."
+   },
+   {
+    "id": "W12",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "Built without plugin support, the packet options are ignored, because the option handlers are compiled out (from reading)."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "The field is 8-bit; service classes run to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Every process block written leaks its buffer"
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is never registered, so that subtree shares its open/closed state with another (from reading)."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "What happens is that mergecap drops the process blocks and still writes the references to them, with a warning per packet."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "A reference to a missing process block prints several console warnings per packet and shows the process id as 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "1,700 lines that read untrusted files and write them back have no test and no sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.5292334
+ }
+]

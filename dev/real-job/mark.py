@@ -7,6 +7,7 @@
     uv run --frozen python dev/real-job/mark.py claims RUN SIDE     what `check.py` can try
     uv run --frozen python dev/real-job/mark.py keep RUN SIDE       the evidence, stripped
     uv run --frozen python dev/real-job/mark.py handed RUN SIDE     a subagent's own review
+    uv run --frozen python dev/real-job/mark.py when RUN SIDE       each fault's first times
 
 RUN is a directory that `first.py` left. The markers see the chat's and the page's words with
 "Leaf" and every link blanked, and the project's `truth.md`.
@@ -21,7 +22,6 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from keep import clean
@@ -77,13 +77,14 @@ def blank(text: str) -> str:
 def ask(prompt: str, schema: dict, model: str = "claude-opus-5-6") -> dict:
     """One fresh `claude -p` with no tools, in an empty folder."""
     keep = {k: os.environ[k] for k in ("HOME", "PATH", "TERM") if k in os.environ}
-    with tempfile.TemporaryDirectory() as empty:
-        done = subprocess.run(
-            ["claude", "-p", "--model", model, "--output-format", "json", "--tools", "",
-             "--strict-mcp-config", "--json-schema", json.dumps(schema)],
-            input=prompt, env={**keep, "CLAUDE_CODE_DISABLE_ARTIFACT": "1"}, cwd=empty,
-            capture_output=True, text=True, timeout=600,
-        )  # fmt: skip
+    empty = Path(tempfile.gettempdir()) / "real-job-marker"
+    empty.mkdir(exist_ok=True)
+    done = subprocess.run(
+        ["claude", "-p", "--model", model, "--output-format", "json", "--tools", "",
+         "--strict-mcp-config", "--json-schema", json.dumps(schema)],
+        input=prompt, env={**keep, "CLAUDE_CODE_DISABLE_ARTIFACT": "1"}, cwd=empty,
+        capture_output=True, text=True, timeout=600,
+    )  # fmt: skip
     said = json.loads(done.stdout)
     return {**said["structured_output"], "dollars": said["total_cost_usd"]}
 
@@ -106,8 +107,8 @@ def mark(run: Path, words: str, out: Path) -> None:
     project = run.name.rsplit("-", 1)[0]
     truth = (HERE / "reviews" / project / "truth.md").read_text()
     prompt = PROMPT.format(truth=truth, review=words)
-    with ThreadPoolExecutor() as both:
-        marks = list(both.map(lambda _: ask(prompt, SCHEMA), range(2)))
+    # One after the other, so the second reads the prompt the first one cached.
+    marks = [ask(prompt, SCHEMA) for _ in range(2)]
     out.write_text(json.dumps(marks, indent=1, ensure_ascii=False))
     one, two = ({m["id"]: m for m in each["marks"]} for each in marks)
     for key in one:
@@ -280,39 +281,94 @@ def split(run: Path, kind: str) -> dict:
     return {**{k: round(v) for k, v in spent.items()}, "guide_chars": guides}
 
 
+def sent(side: Path) -> list[tuple[float, str, str]]:
+    """What the session gave its subagents, what it sent them later, and what they sent it."""
+    start, came = start_of(side), {}
+    for path, record in calls_of(side):
+        content = (record.get("message") or {}).get("content")
+        if record.get("type") != "assistant" or not isinstance(content, list):
+            continue
+        whose = "the subagent" if "subagents" in str(path) else "the session"
+        for part in content:
+            when = at(record["timestamp"]) - start
+            if part["type"] == "tool_use" and part["name"] in ("Agent", "Task"):
+                came[part["id"]] = (when, f"{whose} gave", part["input"]["prompt"])
+            elif part["type"] == "tool_use" and part["name"] == "SendMessage":
+                words = part["input"].get("message")
+                words = words if isinstance(words, str) else json.dumps(words)
+                came[part["id"]] = (when, f"{whose} sent", words)
+            elif part["type"] == "text" and whose == "the subagent":
+                if record["message"].get("stop_reason") == "end_turn":
+                    came[record["uuid"]] = (when, f"{whose} ended with", part["text"])
+    return sorted(came.values())
+
+
+WHEN = """\
+Below are a list of the faults that one change to a project is known to have, and, numbered in \
+the order they came, everything that one reviewer wrote: messages in chat, messages to an \
+assistant that keeps a page, and the words newly added to that page. For each fault, give the \
+number of the first message to the assistant that says it, of the first addition to the page \
+that says it, and of the first message in chat that says it, as something wrong with the \
+change. Give null where none does. Judge what the words say: another wording, or another effect \
+of the same defect, counts, and a shared topic alone doesn't.
+
+<faults>
+{truth}
+</faults>
+
+{events}"""
+KINDS_OF_EVENT = ("message", "page", "chat")
+FIRSTS = {
+    "type": "object", "additionalProperties": False, "required": ["faults"],
+    "properties": {"faults": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["id", *KINDS_OF_EVENT],
+        "properties": {
+            "id": {"type": "string"},
+            **{k: {"type": ["integer", "null"]} for k in KINDS_OF_EVENT},
+        }}}},
+}  # fmt: skip
+
+
+def firsts(run: Path, kind: str) -> None:
+    """When each fault was first sent to the page's keeper, on the page, and in chat."""
+    side, project = run / kind, run.name.rsplit("-", 1)[0]
+    came = [
+        (when, "chat" if where == "chat" else "page", words)
+        for when, where, words in timeline(run, kind)
+        if where != "ADDRESS" and words.strip()
+    ]
+    came += [
+        (when, "message", words)
+        for when, how, words in sent(side)
+        if how.startswith("the session")
+    ]
+    came.sort()
+    events = "\n\n".join(
+        f'<event number="{n}" kind="{what}">\n{blank(words)}\n</event>'
+        for n, (_, what, words) in enumerate(came, 1)
+    )
+    truth = (HERE / "reviews" / project / "truth.md").read_text()
+    said = ask(WHEN.format(truth=truth, events=events), FIRSTS)
+    out = {
+        each["id"]: {k: each[k] and round(came[each[k] - 1][0]) for k in KINDS_OF_EVENT}
+        for each in said["faults"]
+    }
+    (side / "firsts.json").write_text(json.dumps(out, indent=1))
+    for key, times in out.items():
+        print(key, times)
+    print(said["dollars"])
+
+
 def handed(run: Path, kind: str) -> None:
     """What the session gave each subagent and what came back, and the marks of the latter."""
     side, out = run / kind, HERE / "reviews/openings-3" / run.name
-    start, asked, told, reports = start_of(side), [], [], []
-    for path, record in calls_of(side):
-        content = (record.get("message") or {}).get("content")
-        if "subagents" in str(path) or record.get("type") != "assistant":
-            continue
-        for part in content:
-            if part["type"] == "tool_use" and part["name"] in ("Agent", "Task"):
-                asked.append((at(record["timestamp"]) - start, part["input"]))
-    for when, given in asked:
-        options = {k: v for k, v in given.items() if k != "prompt"}
-        told.append(
-            f"### {when:.0f} s, given ({json.dumps(options)})\n\n{given['prompt']}\n"
-        )
-    for path in sorted((side / "claude").rglob("subagents/*.jsonl")):
-        for record in lines(path):
-            message = record.get("message") or {}
-            # A subagent answers again when something it left running ends.
-            if message.get("stop_reason") != "end_turn":
-                continue
-            for part in message["content"]:
-                if part["type"] == "text":
-                    when = at(record["timestamp"]) - start
-                    reports.append(part["text"])
-                    told.append(f"### {when:.0f} s, sent back\n\n{part['text']}\n")
+    told = [f"### {when:.0f} s, {how}\n\n{words}\n" for when, how, words in sent(side)]
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{kind}-handed.md").write_text(clean("\n".join(told)))
     print("\n".join(told))
-    if reports:
-        words = blank("\n\n".join(reports))
-        mark(run, words, side / "handed-marks.json")
+    reports = [words for _, how, words in sent(side) if "ended with" in how]
+    if reports and kind == "apart":
+        mark(run, blank("\n\n".join(reports)), side / "handed-marks.json")
 
 
 def dollars(side: Path) -> dict:
@@ -359,7 +415,7 @@ def keep(run: Path, kind: str) -> None:
     steps = re.split(r"\n(?= *\d+ +-?\d+)", did.getvalue())
     listed = [" ".join(step.split())[:260] for step in steps if step.strip()]
     (out / f"{kind}-did.txt").write_text(clean("\n".join(listed)) + "\n")
-    for name in ("marks.json", "handed-marks.json"):
+    for name in ("marks.json", "handed-marks.json", "firsts.json"):
         if (side / name).exists():
             (out / f"{kind}-{name}").write_text(clean((side / name).read_text()))
 
@@ -376,6 +432,8 @@ if __name__ == "__main__":
         print(run.name, kind, split(run, kind), dollars(run / kind))
     elif what == "claims":
         claims(run, kind)
+    elif what == "when":
+        firsts(run, kind)
     elif what == "handed":
         handed(run, kind)
     elif what == "keep":

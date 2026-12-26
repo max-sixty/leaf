@@ -1,0 +1,60 @@
+2 0 21500 Skill: {"skill": "leaf:leaf"}
+2 0 21500 Bash: cd ~/A/work; git branch -a; git log --oneline -3; for b in main master; do git rev-parse $b; git diff --stat $b...HEAD; done; git show --stat HEAD | head -60
+4 0 28927 Bash: cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin
+5 1 28927 Bash: cd ~/A/plugin/skills/leaf; cat references/authoring-questions.md; export PATH=$PATH:$(realpath ../../bin); leaf package list | jq -r '.packages[] | select(.always | not) | "\(.name)\(if .installed then " (installed by the user)
+6 0 28927 Bash: cd ~/A/work; git diff master...HEAD -- wiretap | head -c 60000
+8 0 28927 Bash: cd ~/A/work; git diff master...HEAD -- . ':!wiretap' | head -c 70000; ls; ls .. ; which cmake ninja gcc clang flex bison; nproc; pkg-config --modversion glib-2.0 libgcrypt libpcap; ls test/captures | grep -i -E 'darwin|pcapng'
+9 39706 SAYS "Getting the change itself onto a page first, then I'll test it."
+11 0 39706 Bash: tail -c 2500 ~/A~/projects/-tmp-work-628q6l00-A-work/…/tool-results/bnatneqjx.txt; which python3 gcc cmake ninja make cc tshark; ls ~ ~/A; df -h 
+12 1 39706 Bash: export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/darwin-pcapng-review; mkdir -p $(dirname $P); leaf page init --package diff $P; leaf page reference $P | jq -r '.["$instructions"] | to_entries[] | .key as $a | .va
+14 5 39706 Bash: export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/darwin-pcapng-review; sleep 3; leaf page reference $P | jq -r 'keys_unsorted[] | select(startswith("$") | not)' | tr '\n' ' '; for k in lf-diff lf-options lf-option
+14 5 39706 Read: ~/A/work/wiretap/pcapng-darwin-custom.c
+15 5 39706 Read: ~/A/work/epan/dissectors/packet-darwin.c
+16 4 39706 Bash: cd ~/A/work; git diff master...HEAD -- wiretap ':!wiretap/pcapng-darwin-custom.c'
+17 3 39706 Bash: cd ~/A/work; git diff master...HEAD -- . ':!wiretap' ':!epan/dissectors/packet-darwin.c' ':!epan/dissectors/file-pcapng*'
+17 2 39706 Bash: cd ~/A/work; git diff master...HEAD -- epan/dissectors/file-pcapng.c epan/dissectors/file-pcapng-darwin.c
+46 22 96464 Bash: df -h / /var/tmp /tmp | cat; W=~/A/work; B=/var/tmp/wsrev; mkdir -p $B/review $B/master; cd $W; git worktree list; mkdir -p $B/src-master && git archive master | tar x -C $B/src-master O="-G Ninja -DBUILD_wireshark=OFF -DBUIL
+48 20 96464 Bash: cd ~/A/work; grep -n "register_darwin\|register_sysdig\|wtap_register\|plugins_init\|wtap_module" -r wiretap/*.c wiretap/*.h wiretap/CMakeLists.txt tools/make-regs.py | head -40; grep -n "^pcapng_compute_options_size\|^comput
+50 20 96464 Bash: cd ~/A/work; git status --short; git ls-files | grep -i -E 'claude.md|contributing|release-notes'; which leaf; export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/darwin-pcapng-review; leaf page ref
+73 108515 SAYS 'Starting the build in the background while I put the first page up.'
+74 0 108515 Bash: B=/var/tmp/wsrev; (time ninja -C $B/review -j4 tshark editcap mergecap capinfos) > $B/review.log 2>&1; tail -5 $B/review.log
+85 9 108515 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; mkdir -p $P/page; cat > $P/page/styles.css <<'E' :root{color-scheme:light dark;--lf-paper:light-dark(#fbfcfd,#14181c);--lf-ink:light-dark(#1b242c,#dfe6eb);--lf-accent:light-dark(#0b62a4,#74b8e
+87 8 108515 Bash: cd ~/A/work; sed -n 225,275p wiretap/pcapng.c; sed -n 412,450p wiretap/pcapng.c; sed -n 1085,1225p wiretap/pcapng.c; sed -n 4035,4120p wiretap/pcapng.c; sed -n 4895,4950p wiretap/pcapng.c
+89 6 108515 Bash: cd ~/A/work; sed -n 3700,3900p wiretap/pcapng.c; sed -n 5000,5200p wiretap/pcapng.c; grep -n "register_all_wiretap\|wtap_plugins\|plugins_init\|register_wtap_module\|wtap_init_file_type" -r wiretap/*.c wiretap/CMakeLists.txt;
+91 4 108515 Bash: cd ~/A/work; sed -n '/^wtap_block_array_free/,/^}/p;/^wtap_block_unref/,/^}/p;/^wtap_block_free/,/^}/p' wiretap/wtap_opttypes.c; sed -n 940,995p epan/dissectors/packet-frame.c; grep -n "dsbs_growing\|nrbs_growing\|mevs_growin
+102 126409 SAYS 'The review page is up; no verdict yet: http://127.0.0.1:45277/…/?t=…'
+103 0 126409 Bash: B=/var/tmp/wsrev; tail -4 $B/review.log; grep -c warning: $B/review.log; ls $B/review/run | head -20; (time ninja -C $B/master -j4 tshark editcap) > $B/master.log 2>&1; tail -5 $B/master.log
+117 0 126409 Bash: B=/var/tmp/wsrev; mkdir -p $B/t; cat > $B/gen.py <<'E' import struct,sys D=sys.argv[1] class F: def __init__(s,e='<'): s.e=e; s.b=b'' def block(s,t,body): n=len(body)+12; s.b+=struct.pack(s.e+'II',t,n)+body+struct.pack(s.e+'I',n) def opts(s,
+118 0 126409 Bash: cd ~/A/work; sed -n '/^pcapng_process_internal_block/,/^}/p' wiretap/pcapng.c; sed -n '/^pcapng_process_unhandled_option/,/^}/p' wiretap/pcapng.c; sed -n '/^pcapng_process_options/,/^}/p' wiretap/pcapng.c; sed -n '/^handle_p
+121 133867 SAYS "The exit code was misleading: it came from `tail`, and there's no `tshark` binary. Checking what the build did."
+123 0 133867 Bash: B=/var/tmp/wsrev; head -c 3000 $B/review.log; echo ...; grep -n -i "error\|FAILED" $B/review.log | head; tail -8 $B/review.log | cut -c1-600; ls $B/review/run; grep -n "HAVE_PLUGINS" ~/A/work/wiretap/pcapng.c; ps aux | grep 
+127 0 137119 Bash: B=/var/tmp/wsrev; renice -n 15 $(pgrep ninja) >/dev/null; cmake -DENABLE_WERROR=OFF $B/review >/dev/null 2>&1; set -o pipefail; (time ninja -C $B/review -j4 tshark editcap mergecap capinfos) > $B/review.log 2>&1; e=$?; tail -5 $B/review.log 
+131 1 137119 Bash: cd ~/A/work; sed -n 868,985p wiretap/pcapng.c | grep -v '^ \*' | tail -50; sed -n '/^pcapng_write_options/,/^}/p' wiretap/pcapng.c; sed -n '/^static wtap_block_t\? *$/d;/^wtap_block_t$/,/^}/p' wiretap/wtap_opttypes.c | sed -
+138 140339 SAYS "Both builds are running, the branch's under ASan. From reading the code I suspect several write-path faults. I'll test each on real files before it goes on the page as a finding. I'll continue when the builds finish."
+611 0 141467 Bash: B=/var/tmp/wsrev; ls $B/review/run $B/master/run | tr '\n' ' '; tail -4 $B/master.log | cut -c1-200; tail -2 $B/review.log | cut -c1-200; cat > $B/read.sh <<'E' R=$1; shift; export ASAN_OPTIONS=detect_leaks=0 for f in "$@"; do echo "=== $f";
+615 1 142319 Bash: B=/var/tmp/wsrev; cd $B/t; M=$B/master/run; $M/tshark -r full_le.pcapng 2>&1 | tail -3; for f in full_le tag func dpib_comment; do $M/editcap $f.pcapng /tmp/m_$f.pcapng; $M/tshark -r /tmp/m_$f.pcapng 2>&1 | tail -2; done; grep -A3 "pcapng-da
+616 0 142319 Bash: B=/var/tmp/wsrev; timeout 580 bash -c "until [ -x $B/review/run/tshark ] && [ -x $B/review/run/mergecap ]; do pgrep -x ninja >/dev/null || break; sleep 3; done"; tail -3 $B/review.log | cut -c1-200
+618 144000 SAYS "On master these same captures open and re-save as valid files, though the Darwin data is dropped. That's the baseline for judging the write path. The branch build is about 80% done."
+650 6 144635 Bash: B=/var/tmp/wsrev; tail -5 $B/review.log|cut -c1-200; grep "warning:" $B/review.log | cut -c1-200; cd $B/t; bash $B/read.sh $B/review/run *.pcapng; $B/review/run/tshark -r full_le.pcapng -V -c1 2>&1 | sed -n 1,48p
+654 7 144635 Bash: B=/var/tmp/wsrev; R=$B/review/run; export ASAN_OPTIONS=detect_leaks=0; cd $B/t; mkdir -p ../o; for f in only32 tag func func5 full_le full_be sections uuid_long uuid_short dpib_comment dpib_unknown_opt noname; do echo "=== editcap $f"; $R/ed
+656 5 144635 Bash: B=/var/tmp/wsrev; cd $B; grep -oE "^add_custom_target\(test-programs|test-programs" -r ~/A/work/CMakeLists.txt | head -2; (time ninja -C $B/review -j4 dumpcap rawshark sharkd text2pcap captype capinfos editcap mergecap tfsha
+675 152008 SAYS "Several serious faults are confirmed. I'll put them on the page now, and in parallel check the filters and plugin priority and trial the fixes in a scratch copy."
+682 3 152008 Bash: B=/var/tmp/wsrev; R=$B/review/run; cd $B/t; export ASAN_OPTIONS=detect_leaks=0 for q in 'frame.darwin.sc == 900' 'frame.darwin.sc == 100' 'frame.darwin.process_info.epid == 100' 'frame.darwin.process_info.epname == "launchd"' 'frame.darwin.g
+695 27 152008 Bash: B=/var/tmp/wsrev; W=~/A/work; rm -rf $B/src-fix; mkdir -p $B/src-fix $B/fix; cd $W; git archive review | tar x -C $B/src-fix; cd $B/src-fix; python3 - <<'E' import re p='wiretap/pcapng-darwin-custom.c'; s=open(p).read() def
+726 0 163775 Bash: B=/var/tmp/wsrev; grep -n "FAILED\|rror:" $B/rest.log | cut -c1-250 | head; tail -4 $B/rest.log|cut -c1-200; ls $B/review/run | tr '\n' ' '; python3 -c "import xdist" && echo xdist; grep -n "program-path\|disable-gui\|addoption" ~
+730 5 163775 Bash: B=/var/tmp/wsrev; export ASAN_OPTIONS=detect_leaks=0; cd $B/t; mkdir -p ../of; F=$B/fix/run; ls -la $F/libwiretap.so.0.0.0 | cut -c1-120; for f in only32 tag func func5 full_le full_be uuid_long uuid_short; do echo "=== $f"; $F/editcap $f.pc
+738 165897 SAYS 'The trial fix clears the corruption, the overflow and the byte-order fault. Building the remaining tools for the suite, and writing up the findings at the same time.'
+742 0 165897 Bash: B=/var/tmp/wsrev; cmake -DBUILD_tfshark=ON -DBUILD_fuzzshark=ON $B/review >/dev/null 2>&1; ninja -C $B/review -j4 dumpcap rawshark sharkd text2pcap captype capinfos editcap mergecap tfshark fuzzshark reordercap randpkt test-programs > $B/res
+782 8 165897 Bash: B=/var/tmp/wsrev; P=~/.local/state/leaf/pages/darwin-pcapng-review; cp $B/fix.patch /tmp/fix.patch; grep -n "lf-tag\|status" $P/index.html | head; cat > $B/page.py <<'E' import subprocess,html,sys W='~/A/work'; P=sys.argv[1]
+798 3 173106 Bash: B=/var/tmp/wsrev; P=~/.local/state/leaf/pages/darwin-pcapng-review; export ASAN_OPTIONS=detect_leaks=0; (echo "diff --git a/wiretap/pcapng-darwin-custom.c b/wiretap/pcapng-darwin-custom.c"; cat $B/fix.patch) | leaf package run diff patch_man
+799 2 173106 Bash: ls ~/A~/state/leaf/screens/darwin-pcapng-review-dfe9f36308d7/; cat ~/A/plugin/skills/leaf/references/authoring-revisions.md | head -c 6000
+807 48 176418 Bash: B=/var/tmp/wsrev; python3 - <<'E' p='/var/tmp/wsrev/page.py'; s=open(p).read() s=s.replace('<summary>Nine smaller','<summary>Eleven smaller').replace('''<li id="s-copy">''','''<li id="s-pid">The frame summary always adds a second process id
+808 48 176418 Read: ~/A~/state/leaf/screens/darwin-pcapng-review-dfe9f36308d7/desktop-1280px-1.png
+857 179346 SAYS "Eleven tests failed. I need to know whether the branch causes them, so I'm running the same tests on master."
+861 20 179346 Bash: B=/var/tmp/wsrev; grep -E "^E " $B/suite.log | cut -c1-230 | sort | uniq -c | sort -rn | head -40; grep -n "ERROR: Addr\|runtime error" $B/suite.log | head -5 ninja -C $B/master -j4 sharkd capinfos mergecap text2pcap rawshark dumpcap captyp
+885 183367 SAYS "The master run hit a pytest config clash and never started. Re-running it the way the project does, from master's build directory."
+888 4 183367 Bash: B=/var/tmp/wsrev; ls $B/master/*.ini $B/master/conftest.py $B/review/*.ini $B/review/conftest.py 2>&1; cd $B/master; K="glossar or test_tshark_extcap_interfaces or outputformat or sharkd" timeout 100 python3 -m pytest -n 4 -q -p no:cacheprov
+894 184797 SAYS 'Master fails the same eleven, so none come from this branch. Publishing the verdict.'
+897 5 184797 Bash: B=/var/tmp/wsrev; P=~/.local/state/leaf/pages/darwin-pcapng-review; echo -n '795 passed, 11 failed, 165 skipped. The same 11 tests fail on master here, so this change did not cause them (glossary, JSON output and <code>sharkd</code> tests, m
+904 0 185737 Read: ~/A~/state/leaf/screens/darwin-pcapng-review-dfe9f36308d7/desktop-1280px-1.png
+909 187060 SAYS "I recommend not merging this as it stands. The review is ready, with the evidence and the full patch: http://127.0.0.1:45277/…/?t=…\n\nShowing the Mac metadata mostly works, but re-saving a capture can produ

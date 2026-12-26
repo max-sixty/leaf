@@ -1,0 +1,226 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "frame.darwin.gencnt is never set. packet-darwin.c:427 adds the trace tag field instead"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The trace tag and drop line are 16-bit values, written without the 2 padding bytes that should follow"
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The size counted for the function name is the length of its padding, not of the name"
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "A file cut off inside a process block causes a use after free"
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "Saving a file with an oversized UUID writes past the buffer"
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Open a big-endian capture and the packet options come out with their bytes reversed."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "Copies 4 bytes from a 2-byte option, relying on the padding being zero."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The lookup ignores the section and uses one list for the whole file."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is credited to process 0"
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "frame.darwin.process_info.epid and .epname are registered (packet-darwin.c:465) but never added to a packet."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "The result of pcapng_process_options is ignored at pcapng-darwin-custom.c:405, so a damaged options area in a process block is accepted."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "frame.darwin.sc is an 8-bit field (packet-darwin.c:479), but service classes go up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each saved process block leaks memory. The buffer allocated at pcapng-darwin-custom.c:137 is freed only when the write fails."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is missing from the subtree array at packet-darwin.c:543."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Merged files lose their process blocks but keep the references"
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "A process missing from the file shows as “pid: 4294967295”, with three console warnings per packet."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "No tests or sample capture come with the change."
+   }
+  ],
+  "blocks": [
+   "W1",
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W9",
+   "W10",
+   "W11",
+   "W14"
+  ],
+  "dollars": 0.5206054
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "frame.darwin.gencnt is never set. packet-darwin.c:427 adds the trace tag field instead"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The trace tag and drop line are 16-bit values, written without the 2 padding bytes that should follow"
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The size counted for the function name is the length of its padding, not of the name"
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "When that read fails, pcapng.c frees the block, at line 3768 or, while opening the file, line 3723. The list still points to it."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "Saving allows 16 bytes for the UUID (pcapng-darwin-custom.c:44) but copies the length found in the file (pcapng-darwin-custom.c:101)."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Open a big-endian capture and the packet options come out with their bytes reversed. No parser swaps them"
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "Copies 4 bytes from a 2-byte option, relying on the padding being zero."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The lookup ignores the section and uses one list for the whole file."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is credited to process 0"
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "frame.darwin.process_info.epid and .epname are registered (packet-darwin.c:465) but never added to a packet."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "The result of pcapng_process_options is ignored at pcapng-darwin-custom.c:405, so a damaged options area in a process block is accepted."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "frame.darwin.sc is an 8-bit field (packet-darwin.c:479), but service classes go up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each saved process block leaks memory. The buffer allocated at pcapng-darwin-custom.c:137 is freed only when the write fails."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is missing from the subtree array at packet-darwin.c:543."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Merged files lose their process blocks but keep the references"
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "A process missing from the file shows as “pid: 4294967295”, with three console warnings per packet."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "No tests or sample capture come with the change."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W1",
+   "W7",
+   "W9",
+   "W10",
+   "W11",
+   "W14"
+  ],
+  "dollars": 0.5175894
+ }
+]

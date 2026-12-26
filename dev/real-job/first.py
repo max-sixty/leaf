@@ -35,6 +35,8 @@ LEAF = {
     "none": "0a72098e1075565818871c214dff829d3c6d051d",
     "checks": "6b10344bd85e631ddcd18ccbaf849313d113a034",
     "apart": "026bad92e0b4b4053edf609cf0428bb0ce4752a2",
+    "named": "3b26053edc29906a303f5f0bc07203bc69cdd789",
+    "author": "994257a2b8627dbadf3d5e09570c94967fdf9b43",
 }
 SIDES = ("plain", *LEAF)
 LIMIT, QUIET = 25 * 60, 45
@@ -103,15 +105,29 @@ def commands_left(root: Path) -> list[str]:
 
 
 def agents_left(root: Path) -> list[str]:
-    """The background subagents a session started and hasn't been told have ended."""
-    started, told = [], ""
+    """The background subagents at work, or whose last end the session hasn't been told of. A
+    message starts one again after it has ended, so each is judged by its latest records."""
+    started, told, left = set(), {}, []
     for file in root.glob("home/.claude/projects/*/*.jsonl"):
         for line in file.read_text(errors="replace").splitlines():
             if "async_launched" in line:
-                started += re.findall(r'"agentId":\s*"([\w-]+)"', line)
-            if "<task-notification>" in line:
-                told += line
-    return sorted({each for each in started if each not in told})
+                started.update(re.findall(r'"agentId":\s*"([\w-]+)"', line))
+            if "<task-notification>" in line and line.endswith("}"):
+                when = json.loads(line).get("timestamp") or ""
+                for each in re.findall(r"<task-id>([\w-]+)</task-id>", line):
+                    told[each] = max(told.get(each, ""), when)
+    for each in sorted(started):
+        last = ""
+        for file in root.glob(
+            f"home/.claude/projects/*/*/subagents/agent-{each}.jsonl"
+        ):
+            for line in file.read_text(errors="replace").splitlines():
+                record = json.loads(line) if line.endswith("}") else {}
+                if record.get("type") in ("assistant", "user"):
+                    last = max(last, record["timestamp"])
+        if each not in told or told[each] < last:
+            left.append(each)
+    return left
 
 
 def one(kind: str, root: Path, out: Path, job: dict, asked: str) -> None:

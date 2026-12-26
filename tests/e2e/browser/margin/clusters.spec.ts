@@ -24,8 +24,10 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import {
+  ACTION_PAGE,
   blurActive,
   claimPage,
+  COMMENT_ON_SUGGESTION,
   commentOn,
   contributions,
   dispatchResizes,
@@ -74,15 +76,6 @@ async function openHostedPage(
   return openPage(page, url);
 }
 
-const ACTION_PAGE = SUGGESTION_PAGE.replace(
-  '<main class="layout-column">',
-  '<main class="layout-column"><section id="action-section">',
-).replace(
-  "</main>",
-  '<lf-draft id="draft-ops"><pre>\n  Run the migration before deploying.\n</pre></lf-draft>' +
-    '<div style="height: 500px" aria-hidden="true"></div></section></main>',
-);
-
 const BLOCK_SUGGESTION_PAGE = leafPage(
   "Block suggestion",
   `<h1 id="t">Block suggestion</h1>
@@ -90,11 +83,6 @@ const BLOCK_SUGGESTION_PAGE = leafPage(
   courtyard, and the practice session follows it.</p></lf-old><lf-new><p>The sample
   meeting starts at ten on the covered terrace.</p></lf-new></lf-suggestion>
 <p id="crowded-line">Bring a notebook and a pencil.</p>`,
-);
-
-const COMMENT_ON_SUGGESTION = commentOn(
-  "sug-refill",
-  "Check this wording before accepting it.",
 );
 
 async function unfoldSuggestionUndo(page: Page, target: string): Promise<Locator> {

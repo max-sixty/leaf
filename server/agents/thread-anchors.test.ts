@@ -912,6 +912,34 @@ describe("agents/thread: closed, resolved, and reopened threads", () => {
 
 describe("agents/thread: visual parts", () => {
   pageTest(
+    "puts a thread on a data item by the anchor the page drew, and refuses a key it didn't",
+    function* () {
+      const p = yield* makeTestPage({
+        html: DRAFTED.replace(
+          "</lf-draft>",
+          '</lf-draft><lf-text-document id="sent" for="note" label="As sent"></lf-text-document>',
+        ),
+      });
+      const on = (part: string) => p.comment("x", { element: "sent", part });
+      const refused = (part: string) =>
+        on(part).pipe(Effect.flip, Effect.map(failureText));
+      expect(yield* refused("line:2")).toContain(
+        "`leaf page check <page> --render` draws it",
+      );
+
+      const anchor = { element: "sent", datum: "line:2", identity: "second" };
+      yield* p.leaveDrawing({
+        sent: { parts: [], whole: false, items: [{ id: "line:2", label: "", anchor }] },
+      });
+      const [placed, notes] = yield* on("line:2");
+      expect([placed.anchor, notes]).toEqual([anchor, []]);
+      expect(yield* refused("line:99")).toContain(
+        "#sent drew no part or item 'line:99' when the page was last drawn",
+      );
+    },
+  );
+
+  pageTest(
     "puts a thread on a part a whole visual didn't draw, and refuses one a visual with no parts can't show",
     function* () {
       const p = yield* makeTestPage({ html: FLOW_PAGE });

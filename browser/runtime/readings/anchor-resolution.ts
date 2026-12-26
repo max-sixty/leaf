@@ -1129,6 +1129,16 @@ export function keyedTarget(widget: Element, key: string): AimTarget | null {
     : datumAimTarget(projectedDatum(widget, key));
 }
 
+/** The items of its data a widget has drawn, by the keys that name them alone, each with
+ *  the anchor a comment on it takes. A key that names a part of its picture is left out. */
+export const drawnItems = (widget: Element) =>
+  [...widgetData(widget).byKey.keys()].flatMap((id) => {
+    const target = keyedTarget(widget, id);
+    return target?.anchor.datum
+      ? [{ id, label: target.label, anchor: target.anchor }]
+      : [];
+  });
+
 // The target focus on `node` names: the part a visual holding focus stands on, as a
 // chart on the point its keys reached (`focusedVisualPart`), else the target a press
 // on `node` takes. Only focus asks the visual itself, so a reading of the picture as

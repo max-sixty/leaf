@@ -246,6 +246,10 @@ class Play(Troubles):
         """Open a box, type in it and leave it or send it, with a trouble at some moment.
         `quick` has none; `amid` is called half way through the words instead of one."""
         _, _, opens, place = acts.WRITES[name]
+        self.acted.add(thing)
+        if name in ("comment", "drag"):
+            # A double click on an option's words presses it too.
+            self.forget(thing)
         got = opens(self, d, thing, p)
         if not acts.waits(self, d, lambda: (d.view()["place"] or "").startswith(place), 20):
             self.count_as(f"a box for {name} didn't open")
@@ -263,7 +267,6 @@ class Play(Troubles):
             "kind": name, "place": place, "thing": thing, "device": d.name, "state": "typing", "quote": got.get("quote"), "also": got.get("also"),
             "thread": got.get("thread"), "name": got.get("name"), "moment": moment, "ending": ending, "trouble": "none", "engine": d.engine, "hand": d.hand,
         }
-        self.acted.add(thing)
         self.count_as(f"write {name}")
         self.count_as(f"by {d.hand} in {d.engine}")
         self.say(d.name, f"({d.engine}, {d.hand})", "types", word, "as", name, "on", thing, got, "after", repr(view["text"]) if view["text"] else "nothing")
@@ -538,12 +541,12 @@ class Play(Troubles):
                 continue
             words = [w for w in words_in(e.get("text") or "") if w in self.typed]
             if e["kind"] == "action":
-                known.stop(self, e["widget"] not in self.acted, "an answer nobody gave", e)
+                known.stop(self, e["widget"] not in self.acted, "an answer nobody gave", e, {d.name: d.js("mx.clicks.slice(-8)") for d in self.devices})
                 for w in words_in(e["detail"]):
                     if w in self.typed:
                         known.stop(self, self.typed[w]["thing"] != e["widget"], "words sent to the wrong place", w, self.typed[w], e)
             elif e["kind"] in ("comment", "reply", "edit"):
-                rest = re.sub(r"r\d+\.a|lly w\d+|\s+", "", e["text"])
+                rest = re.sub(r"r\d+|w\d+|[aly.\s]", "", e["text"])
                 cut = any("cut" in x for x in self.typed.values())
                 known.stop(self, not words and not cut, "a message nobody wrote", e)
                 known.stop(self, rest and not cut, "a message holds letters nobody typed there", e)
@@ -603,6 +606,10 @@ class Play(Troubles):
             for place, text in d.js("mx.boxes()"):
                 for w in set(words_in(text)):
                     found.setdefault(w, []).append(f"box {place} on {d.name}")
+            # The file's editor keeps its unsaved words with the tab (lf-file-editor.ts).
+            for w in set(words_in(d.js("JSON.stringify(Object.values(sessionStorage))"))):
+                if self.typed.get(w, {}).get("place") == "file":
+                    found.setdefault(w, []).append(f"kept by the tab on {d.name}")
         file = self.leaf.root / "notes.md"
         if file.exists():
             for w in set(words_in(file.read_text())):

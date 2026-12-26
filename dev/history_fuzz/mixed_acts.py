@@ -84,7 +84,8 @@ def comment_places(h, thing):
 
 def open_comment(h, d, thing, p):
     places = comment_places(h, thing)
-    if not places:
+    if not places or thing == "tr" and d.hand != "mouse":
+        # The tree's rows aren't text to select: only Alt and a click comment on it.
         raise No("nothing to comment on")
     root, words = p.of(places)
     if thing in PLACE:

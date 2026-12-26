@@ -29,6 +29,8 @@ def excused(h, rule, what):
         # Resolve sends what the box holds, which on a device away from the network is the
         # other's words as far as they had come.
         return "words half typed on one device, sent by Resolve on the other"
+    if rule == "a message sent and still in a box as unsent" and h.undos and len(h.devices) > 1:
+        return "words an undo put back in the box, which another device sent or keeps sent"
     return None
 
 

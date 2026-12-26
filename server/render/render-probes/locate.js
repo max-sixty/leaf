@@ -9,7 +9,7 @@
  *
  * Written once, for the reason `open-roots.js` is: a probe that names elements its own
  * way reports the same box under two names. */
-import { ADDRESSABLE } from "/runtime/check-api.js";
+import { ADDRESSABLE, visualAt } from "/runtime/check-api.js";
 import { builtIn } from "/runtime/lib/shadow-tree.js";
 
 /** @param {Element} el */
@@ -31,15 +31,17 @@ export const at = (el) => {
   return tag(el);
 };
 
-// The same, saying between the two which item of a widget drew the element, by the key a
-// comment on that item carries, for words that a widget draws many alike of from data.
+// The same, saying between the two which item or part of a widget drew the element, by
+// the key a comment on it carries, for words that a widget draws many alike of. A part is
+// read as a comment reads it, so the widget itself needs no id.
 /** @param {Element} el */
 export const atItem = (el) => {
   const named = el.closest(ADDRESSABLE);
-  const item = el.closest("[data-lf-datum], [data-lf-part]");
-  if (!named || !item || item.contains(named)) return at(el);
-  const key = item.getAttribute("data-lf-datum") ?? item.getAttribute("data-lf-part");
-  return `${tag(el)} in ${JSON.stringify(key)} in ${tag(named)}`;
+  const item = el.closest("[data-lf-datum]");
+  const datum = item && !item.contains(named) && item.getAttribute("data-lf-datum");
+  const visual = visualAt(el, { unclaimed: false });
+  const [key, seat] = datum ? [datum, named] : [visual?.part?.id, visual?.seat];
+  return key && seat ? `${tag(el)} in ${JSON.stringify(key)} in ${tag(seat)}` : at(el);
 };
 
 // A structured path under the nearest authored id, or the document when none exists.

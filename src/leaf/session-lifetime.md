@@ -349,7 +349,8 @@ installing a new version of Leaf never frees a page by accident:
 
 **When a copy is broken.** In Claude Code, the first Leaf hook to fail pauses the
 others, so that a broken launcher is reported once. Each prompt still tries its own
-hook, and one that succeeds ends the pause, as `/reload-plugins` does. A failure of the
+hook, and one that succeeds ends the pause, as do `/reload-plugins` and a `leaf` command
+that runs on a page, such as the first after the agent installs Bun. A failure of the
 follower, the process that lists the session's pages above the prompt, does the same
 (`hooks/claude-code.ts`). A page this Leaf can't read, for its log or for a package that
 broke, pauses nothing: the hooks and watch skip it, and the prompt hook names it to the

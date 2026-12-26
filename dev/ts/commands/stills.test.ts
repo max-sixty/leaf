@@ -14,9 +14,8 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { Cause, Effect, Exit } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
+import { userError } from "../lib/cli.ts";
 import {
-  chosenWindow,
-  DevToolError,
   formatTraceback,
   type RegionRect,
   said,
@@ -36,7 +35,9 @@ import {
 
 const execFileAsync = promisify(execFile);
 const MACBOOK: Window = { width: 1440, height: 900, touch: false };
-const PHONE: Window = { width: 390, height: 844, touch: true };
+
+const namedError = (name: string, message: string): Error =>
+  Object.assign(new Error(message), { name });
 
 const makeState = (name: string, window: Window = MACBOOK): StateInfo => ({
   name,
@@ -158,25 +159,24 @@ describe("leaf-dev stills", () => {
       Effect.gen(function* () {
         h.visited.push([state.name, arm]);
         if (state.name === "assertions") {
-          return yield* new DevToolError(
+          return yield* Effect.fail(
             arm === "base"
-              ? {
-                  nameOverride: "AssertionError",
-                  message: "Missing pasted image\nCall log: waiting for image",
-                }
-              : { nameOverride: "AssertionError", message: "" },
+              ? namedError(
+                  "AssertionError",
+                  "Missing pasted image\nCall log: waiting for image",
+                )
+              : namedError("AssertionError", ""),
           );
         }
         if (state.name === "partial" && arm === "head") {
-          return yield* new DevToolError({
-            nameOverride: "RuntimeError",
-            message: "Driver lost its target",
-          });
+          return yield* Effect.fail(
+            namedError("RuntimeError", "Driver lost its target"),
+          );
         }
       });
 
     const res = await Effect.runPromise(
-      runStills({ names: [], engine: "chromium" }, h.makeDeps(states)),
+      runStills({ engine: "chromium" }, h.makeDeps(states)),
     );
     expect(res.failedCount).toBe(2);
     expect(h.visited).toEqual([
@@ -221,10 +221,7 @@ describe("leaf-dev stills", () => {
     expect(
       (
         await Effect.runPromise(
-          runStills(
-            { names: [], engine: "chromium" },
-            h.makeDeps([makeState("clean")]),
-          ),
+          runStills({ engine: "chromium" }, h.makeDeps([makeState("clean")])),
         )
       ).failedCount,
     ).toBe(0);
@@ -232,10 +229,7 @@ describe("leaf-dev stills", () => {
     h.compared.length = 0;
     h.driveFn = () => Effect.interrupt;
     const exit = await Effect.runPromiseExit(
-      runStills(
-        { names: [], engine: "chromium" },
-        h.makeDeps([makeState("interrupt")]),
-      ),
+      runStills({ engine: "chromium" }, h.makeDeps([makeState("interrupt")])),
     );
     expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
     expect(h.compared).toEqual([]);
@@ -254,16 +248,16 @@ describe("leaf-dev stills", () => {
         origCrop = h.cropFn;
       h.compareFn = (name) =>
         phase === "comparison" && name === "broken"
-          ? Effect.fail(new DevToolError({ message: "Image decoding failed" }))
+          ? Effect.fail(userError("Image decoding failed"))
           : origCompare(name);
       h.cropFn = (name, folder, r, f) =>
         phase === "crop" && path.basename(folder) === "broken"
-          ? Effect.fail(new DevToolError({ message: "Crop writing failed" }))
+          ? Effect.fail(userError("Crop writing failed"))
           : origCrop(name, folder, r, f);
 
       const res = await Effect.runPromise(
         runStills(
-          { names: [], engine: "chromium" },
+          { engine: "chromium" },
           h.makeDeps([makeState("broken"), makeState("healthy")]),
         ),
       );
@@ -286,42 +280,89 @@ describe("leaf-dev stills", () => {
     },
   );
 
-  it("opens each state in its own window unless overridden by viewport or touch", async () => {
-    const short: Window = { width: 1440, height: 480, touch: false };
-    const finger: Window = { width: 1440, height: 900, touch: true };
-    const states = [
-      makeState("anywhere"),
-      makeState("short", short),
-      makeState("finger", finger),
-    ];
-    const runWindows = async (opts: { viewport?: Window; touch?: boolean }) => {
-      const h = createHarness();
-      expect(
-        (
-          await Effect.runPromise(
-            runStills({ names: [], engine: "chromium", ...opts }, h.makeDeps(states)),
-          )
-        ).failedCount,
-      ).toBe(0);
-      return [...new Set(h.windows.map((w) => JSON.stringify(w)))].sort();
-    };
-    expect(await runWindows({})).toEqual(
-      [MACBOOK, short, finger].map((w) => JSON.stringify(w)).sort(),
+  it("resolves state windows, --viewport, --touch, and refuses unknown states/viewports via stills_worker", async () => {
+    const py = `
+import json
+from leaf_dev.stills_worker import resolve_states
+names = ["security-boundary", "playground-short-window", "margin-gallery"]
+cases = {
+    "default": resolve_states(names, None, None)[2],
+    "dims": resolve_states(names, "390x844", None)[2],
+    "phone": resolve_states(names, "phone", None)[2],
+    "touch": resolve_states(names, None, True)[2],
+    "no_touch": resolve_states(names, None, False)[2],
+}
+print(json.dumps({k: {s["name"]: s["window"] for s in v} for k, v in cases.items()}))
+`;
+    const { stdout } = await execFileAsync(
+      "uv",
+      ["run", "--frozen", "python", "-c", py],
+      { cwd: REPO_ROOT },
     );
+    const got = JSON.parse(stdout) as Record<string, Record<string, Window>>;
+    expect(got["default"]).toEqual({
+      "security-boundary": { width: 1440, height: 900, touch: false },
+      "playground-short-window": { width: 844, height: 390, touch: false },
+      "margin-gallery": { width: 390, height: 844, touch: true },
+    });
+    expect(got["dims"]).toEqual({
+      "security-boundary": { width: 390, height: 844, touch: false },
+      "playground-short-window": { width: 390, height: 844, touch: false },
+      "margin-gallery": { width: 390, height: 844, touch: false },
+    });
+    expect(got["phone"]).toEqual({
+      "security-boundary": { width: 390, height: 844, touch: true },
+      "playground-short-window": { width: 390, height: 844, touch: true },
+      "margin-gallery": { width: 390, height: 844, touch: true },
+    });
+    expect(got["touch"]).toEqual({
+      "security-boundary": { width: 1440, height: 900, touch: true },
+      "playground-short-window": { width: 844, height: 390, touch: true },
+      "margin-gallery": { width: 390, height: 844, touch: true },
+    });
+    expect(got["no_touch"]).toEqual({
+      "security-boundary": { width: 1440, height: 900, touch: false },
+      "playground-short-window": { width: 844, height: 390, touch: false },
+      "margin-gallery": { width: 390, height: 844, touch: false },
+    });
+
+    const h = createHarness();
+    const short: Window = { width: 844, height: 390, touch: false };
     expect(
-      await runWindows({ viewport: { width: 390, height: 844, touch: false } }),
-    ).toEqual([JSON.stringify({ width: 390, height: 844, touch: false })]);
-    expect(await runWindows({ viewport: PHONE })).toEqual([JSON.stringify(PHONE)]);
-    expect(await runWindows({ touch: true })).toEqual(
-      [
-        ...new Set(
-          [
-            chosenWindow(MACBOOK, undefined, true),
-            { ...short, touch: true },
-            finger,
-          ].map((w) => JSON.stringify(w)),
-        ),
-      ].sort(),
+      (
+        await Effect.runPromise(
+          runStills(
+            { engine: "chromium" },
+            h.makeDeps([makeState("a"), makeState("b", short)]),
+          ),
+        )
+      ).failedCount,
+    ).toBe(0);
+    expect(h.windows).toEqual([MACBOOK, MACBOOK, short, short]);
+
+    const leafDev = path.join(REPO_ROOT, "dev", "leaf-dev");
+    const badState = await execFileAsync(
+      leafDev,
+      ["stills", "--state", "no-such-state"],
+      {
+        cwd: REPO_ROOT,
+      },
+    ).catch((err: { code?: number; stdout?: string; stderr?: string }) => err);
+    expect(badState).toMatchObject({ code: 1 });
+    expect(`${badState.stdout ?? ""}${badState.stderr ?? ""}`).toContain(
+      "unknown state 'no-such-state'",
+    );
+
+    const badViewport = await execFileAsync(
+      leafDev,
+      ["stills", "--viewport", "bogus"],
+      {
+        cwd: REPO_ROOT,
+      },
+    ).catch((err: { code?: number; stdout?: string; stderr?: string }) => err);
+    expect(badViewport).toMatchObject({ code: 1 });
+    expect(`${badViewport.stdout ?? ""}${badViewport.stderr ?? ""}`).toContain(
+      "is neither WIDTHxHEIGHT nor a window",
     );
   });
 

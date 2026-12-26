@@ -1,5 +1,5 @@
 /**
- * Input discovery and file-stamp snapshots for `leaf-dev preview`.
+ * Input discovery, TypeScript compilation, and file-stamp snapshots for `leaf-dev preview`.
  *
  * Resolves every authored, package, server, and worker input a preview follows,
  * excludes compiled `.js` siblings of `.ts` sources so compiling never re-triggers
@@ -7,9 +7,12 @@
  */
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { Effect, FileSystem, Path } from "effect";
+import type { CliError } from "effect/cli";
 import type { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
+import { readEnv } from "../../../../server/platform/util.ts";
 import { filesIdentity } from "../../../../server/serving/runtime.ts";
 import { readPackageFiles } from "../../../../server/source/layer.ts";
 import {
@@ -18,10 +21,9 @@ import {
   readPackageBytes,
 } from "../../../../server/source/layer-sheets.ts";
 import { STAGED_NAME_RE } from "../../../../server/storage/files.ts";
+import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
+import { ASSETS_LOCK, assetsCacheDir, assetsCheckout } from "../../lib/leaf-assets.ts";
 import {
-  ASSETS_LOCK,
-  assetsCacheDir,
-  assetsCheckout,
   captureFile,
   compositionInputs,
   dataCompanion,
@@ -32,15 +34,13 @@ import {
   mediaManifest,
   mediaSource,
   pageFiles,
-  type PreviewError,
   safeRealPath,
   sourceManifest,
   sourceManifestCandidates,
-  toPreviewError,
-  typescriptModules,
   walkFiles,
   withSuffix,
-} from "./fixtures.ts";
+} from "../../lib/page-fixtures.ts";
+import { REPO_ROOT } from "../../lib/repo.ts";
 
 const SKIP_DIRS = new Set([".git", "node_modules", "__pycache__", ".venv"]);
 
@@ -48,6 +48,55 @@ const isInside = (child: string, parent: string): boolean => {
   const rel = path.relative(parent, child);
   return rel.length > 0 && !rel.startsWith("..") && !path.isAbsolute(rel);
 };
+
+// --- TypeScript compilation (`build/typescript.mjs`) ---
+
+interface TypescriptBuildModule {
+  readonly typescriptModules: (directory?: string) => Promise<Array<string>>;
+  readonly writeTypescriptOutputs: (
+    directory?: string,
+    options?: { readonly allowOverwrite?: boolean },
+  ) => Promise<void>;
+}
+
+const loadTypescriptBuild: Effect.Effect<TypescriptBuildModule, CliError.UserError> =
+  Effect.gen(function* () {
+    const envPath = yield* readEnv("LEAF_TYPESCRIPT_BUILD");
+    const buildPath = envPath || path.join(REPO_ROOT, "build", "typescript.mjs");
+    return yield* tryAsync(
+      () => import(pathToFileURL(buildPath).href) as Promise<TypescriptBuildModule>,
+    ).pipe(
+      Effect.mapError((err) =>
+        userError(`could not load ${buildPath}: ${err.message}`, err),
+      ),
+    );
+  });
+
+/** Compile changed `.ts` modules in `runtime` to their sibling `.js` files. */
+export const compileTypescript = (
+  runtime: string = REPO_ROOT,
+): Effect.Effect<void, CliError.UserError> =>
+  Effect.gen(function* () {
+    if (!isFile(path.join(runtime, "build", "typescript.mjs"))) return;
+    const mod = yield* loadTypescriptBuild;
+    yield* tryAsync(() =>
+      mod.writeTypescriptOutputs(runtime, { allowOverwrite: true }),
+    );
+  });
+
+/** Resolved `.ts` source modules that `build/typescript.mjs` compiles in `runtime`. */
+const typescriptModules = (
+  runtime: string = REPO_ROOT,
+): Effect.Effect<Array<string>, CliError.UserError> =>
+  Effect.gen(function* () {
+    if (!isFile(path.join(runtime, "build", "typescript.mjs"))) return [];
+    const mod = yield* loadTypescriptBuild;
+    return yield* tryAsync(async () =>
+      (await mod.typescriptModules(runtime)).map((rel) =>
+        safeRealPath(path.join(runtime, rel)),
+      ),
+    );
+  });
 
 /**
  * Code, schemas, and manifests loaded by Bun (`server/` and `dev/ts/`), which a
@@ -165,7 +214,7 @@ export const watchPaths = (
   roots: ReadonlyArray<string>,
 ): Effect.Effect<
   Watched,
-  PreviewError,
+  CliError.UserError,
   FileSystem.FileSystem | Path.Path | FileLock | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -192,16 +241,13 @@ export const watchPaths = (
     const companions = pageFiles(source);
     const media = yield* mediaSource(source);
     const checkout = assetsCheckout(source);
-    const cacheDir = safeRealPath(yield* assetsCacheDir);
+    const cacheDir = safeRealPath(yield* assetsCacheDir());
     const [composed, composedTrees] = yield* compositionInputs(source);
     const sharedMedia =
       sharedMediaManifest !== null && isFile(sharedMediaManifest)
         ? [path.join(path.dirname(sharedMediaManifest), "media")]
         : [];
-    const { captures } = yield* Effect.try({
-      try: () => dataCompanion(source),
-      catch: toPreviewError,
-    });
+    const { captures } = yield* tryUser(() => dataCompanion(source));
     const capturePaths: Array<string> = [];
     for (const spec of Object.values(captures)) {
       if (spec.asset === undefined) {

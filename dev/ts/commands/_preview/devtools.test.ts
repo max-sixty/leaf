@@ -8,9 +8,14 @@ import { Effect, Exit, Layer, Scope } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { startTemporaryPageServer } from "../../../../server/pages/hosting.ts";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
+import {
+  namedSource,
+  preparePage,
+  readFixture,
+  safeRealPath,
+} from "../../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { DEVTOOLS_CLIENT_PATH, startDevTools } from "./devtools.ts";
-import { namedSource, preparePage, readFixture, safeRealPath } from "./fixtures.ts";
 import { runLeaf } from "./service.ts";
 
 const ServingLayer = LiveServingLayer.pipe(Layer.provideMerge(BunServices.layer));

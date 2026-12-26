@@ -1,32 +1,17 @@
 /**
- * Shared paths, clean subprocess environment, Leaf runner, local server supervision,
- * and Playwright headless-shell helpers for `leaf-dev site`.
+ * Shared paths, clean subprocess environment, Leaf runner, and local server
+ * supervision for `leaf-dev site`.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import {
-  Clock,
-  Effect,
-  type FileSystem,
-  Layer,
-  type Path,
-  Scope,
-  Stream,
-} from "effect";
-import { CliError } from "effect/cli";
+import { Clock, Effect, Layer, Scope, Stream } from "effect";
+import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type * as Playwright from "playwright-core";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
-import {
-  oneFrame,
-  scopedRenderContext,
-  scopedRenderPage,
-  waitForProbe,
-  waitUntilReady,
-} from "../../../../server/render/probes.ts";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
 import { asUserError, userError } from "../../lib/cli.ts";
+import type { LeafRunner } from "../../lib/page-fixtures.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
@@ -34,18 +19,12 @@ export const SITE = path.join(REPO_ROOT, ".tmp", "site");
 export const HOSTED_PACKAGE = "worker/hosted-agent";
 export const SOCIAL_CARD = "demo/session-card.png";
 export const FILM = "film/uncut.mp4";
-const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "person.js");
 
 const IDENTITY_VARIABLES: ReadonlySet<string> = new Set(HARNESS_IDENTITY_ENV_VARS);
 
 export const SiteServingLayer = LiveServingLayer.pipe(
   Layer.provideMerge(BunServices.layer),
 );
-
-export const tryAsync = <A>(
-  fn: () => Promise<A>,
-): Effect.Effect<A, CliError.UserError> =>
-  Effect.tryPromise({ try: fn, catch: asUserError });
 
 /** The sibling tree exposed through Cloudflare's static asset binding. */
 export const assetSite = (out: string): string =>
@@ -81,22 +60,17 @@ export const cleanEnvironment = (
   return { ...env, ...extra };
 };
 
-export type LeafRunner = (
-  args: ReadonlyArray<string>,
-  options?: { readonly input?: string },
-) => Effect.Effect<string, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner>;
-
 /** Create a runner invoking `bin/leaf` from `install` (default: this checkout). */
 export const makeLeafRunner = (
   install: string = REPO_ROOT,
   env?: Readonly<Record<string, string>>,
 ): LeafRunner => {
   const launcher = path.join(install, "bin", "leaf");
-  return (args, options) =>
+  return (args, inputText) =>
     runChecked(launcher, args, {
       cwd: REPO_ROOT,
       env: env ?? cleanEnvironment(),
-      ...(options?.input !== undefined ? { stdin: options.input } : {}),
+      ...(inputText !== undefined ? { stdin: inputText } : {}),
       label: `leaf ${args.join(" ")}`,
     });
 };
@@ -200,73 +174,3 @@ export const scopedServer = (options: {
       yield* Effect.sleep("100 millis");
     }
   });
-
-/** Launch Playwright's pinned Chromium headless shell inside `Scope`. */
-export const scopedHeadlessShell: Effect.Effect<
-  Playwright.Browser,
-  CliError.UserError,
-  Scope.Scope
-> = Effect.acquireRelease(
-  tryAsync(async () => (await import("playwright-core")).chromium.launch()),
-  (browser) => Effect.promise(() => browser.close().catch(() => undefined)),
-);
-
-const HELD_CARET_STYLE = `* { caret-animation: manual !important; }
-@supports not (caret-animation: manual) {
-  * { caret-color: transparent !important; }
-}`;
-
-/** Open a scoped Playwright tab configured like `leaf_dev.browser.tab`. */
-export const scopedTab = (
-  browser: Playwright.Browser,
-  options: {
-    readonly width: number;
-    readonly height: number;
-    readonly scale?: number;
-  },
-): Effect.Effect<Playwright.Page, CliError.UserError, Scope.Scope> =>
-  Effect.gen(function* () {
-    const context = yield* scopedRenderContext(browser, {
-      viewport: { width: options.width, height: options.height },
-      deviceScaleFactor: options.scale ?? 1,
-      colorScheme: "light",
-      reducedMotion: "reduce",
-    }).pipe(Effect.mapError(asUserError));
-    yield* tryAsync(() => context.addInitScript({ path: PERSON_SCRIPT }));
-    return yield* scopedRenderPage(context).pipe(Effect.mapError(asUserError));
-  });
-
-/** Capture a viewport PNG screenshot holding caret blink still. */
-export const screenshot = (
-  page: Playwright.Page,
-): Effect.Effect<Uint8Array, CliError.UserError> =>
-  tryAsync(
-    async () =>
-      new Uint8Array(
-        await page.screenshot({ caret: "initial", style: HELD_CARET_STYLE }),
-      ),
-  );
-
-/** Wait until a page is ready, its fonts have loaded, and `pageSettled` holds. */
-export const settlePage = (
-  page: Playwright.Page,
-): Effect.Effect<void, CliError.UserError, FileSystem.FileSystem | Path.Path> =>
-  Effect.gen(function* () {
-    yield* oneFrame(page);
-    yield* waitUntilReady(page);
-    yield* tryAsync(() =>
-      page.evaluate(
-        () =>
-          (
-            globalThis as typeof globalThis & {
-              readonly document: {
-                readonly fonts: { readonly ready: Promise<unknown> };
-              };
-            }
-          ).document.fonts.ready,
-      ),
-    );
-    yield* waitForProbe(page, "pageSettled");
-    yield* oneFrame(page);
-    yield* waitUntilReady(page);
-  }).pipe(Effect.mapError(asUserError));

@@ -11,10 +11,9 @@ import { Console, Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import { checkTypescriptOutputs } from "../../../../build/typescript.mjs";
 import { payloadProvenance } from "../../../../server/source/layer.ts";
-import { asUserError, userError } from "../../lib/cli.ts";
+import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
 import { runChecked, runInherited } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import { tryAsync } from "./common.ts";
 
 /** Paths shipped in a Leaf plugin/website installation payload (shared with `arms.py`). */
 const PAYLOAD: ReadonlyArray<string> = JSON.parse(

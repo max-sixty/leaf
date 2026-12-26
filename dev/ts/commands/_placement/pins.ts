@@ -9,27 +9,29 @@ import { Console, Effect } from "effect";
 import { Command } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { escapeHtml } from "../../../../server/source/html.ts";
+import {
+  callInPage,
+  launchHeadlessShell,
+  linuxFontEnv,
+  loadPage,
+  openTab,
+  takeScreenshot,
+  WINDOWS,
+} from "../../lib/browser.ts";
 import { runDirectory } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   type Arm,
   baseFlag,
-  callInPage,
   chooseArms,
   frame,
   galleryPage,
-  launchHeadlessShell,
-  linuxFontEnv,
-  loadPage,
   media,
   openPngEditor,
-  openTab,
   type PngEditor,
   type Rect,
   serveArmPage,
   shot,
-  takeScreenshot,
-  WINDOWS,
 } from "./harness.ts";
 import {
   accepted,

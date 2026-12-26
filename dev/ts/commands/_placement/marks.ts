@@ -11,32 +11,34 @@ import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { firstLine, tryPlaywright } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
+import {
+  BROWSER_PROBES,
+  callInPage,
+  type Engine,
+  launchEngine,
+  loadPage,
+  openTab,
+  takeScreenshot,
+  WINDOWS,
+} from "../../lib/browser.ts";
 import { runDirectory, userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   armEntries,
   type Arms,
   baseFlag,
-  type BrowserDom,
   browserFlag,
   capitalize,
   captureOutcome,
   chooseArms,
-  type DomEl,
-  type Engine,
   frame,
   galleryPage,
-  launchEngine,
-  loadPage,
   media,
   openPngEditor,
-  openTab,
   type PngEditor,
   type Rect,
   serveArmPage,
   shot,
-  takeScreenshot,
-  WINDOWS,
 } from "./harness.ts";
 import type { Box } from "./pin-cases.ts";
 
@@ -326,138 +328,7 @@ export interface MarkRecord {
   readonly traceback?: string;
 }
 
-const readMarkFn = (target: DomEl, kind: MarkKind): MarkReading => {
-  const g = globalThis as unknown as BrowserDom;
-  const up = (el: DomEl): DomEl | null =>
-    el.assignedSlot ??
-    el.parentElement ??
-    (el.getRootNode() instanceof g.ShadowRoot ? (el.getRootNode().host ?? null) : null);
-  let start: DomEl | null = target;
-  if (kind === "tab") {
-    start = g.document.activeElement;
-    while (start?.shadowRoot?.activeElement) start = start.shadowRoot.activeElement;
-  }
-  const px = (v: string) => Number.parseFloat(v) || 0;
-  const sides = (v: string): readonly [number, number, number, number] => {
-    const a = v.split(" ").map(px);
-    return [a[0]!, a[1] ?? a[0]!, a[2] ?? a[0]!, a[3] ?? a[1] ?? a[0]!];
-  };
-  let carrier: DomEl | null = null;
-  let style: ReturnType<BrowserDom["getComputedStyle"]> | null = null;
-  for (let at = start; at; at = up(at)) {
-    const s = g.getComputedStyle(at);
-    if (
-      (s.outlineStyle !== "none" && px(s.outlineWidth) > 0) ||
-      s.borderImageSource !== "none"
-    ) {
-      carrier = at;
-      style = s;
-      break;
-    }
-    if (kind !== "tab") break;
-  }
-  const name = (el: DomEl) =>
-    el.localName +
-    (el.id ? `#${el.id}` : "") +
-    (el.getAttribute("part") ? `::part(${el.getAttribute("part")})` : "");
-  const r = (carrier ?? target).getBoundingClientRect();
-  const box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-  const base = {
-    box,
-    focused: start && start !== target ? name(start) : null,
-    flush: target.hasAttribute("data-lf-flush"),
-  };
-  if (!carrier || !style) return { ...base, carrier: null };
-  const byBorder = style.borderImageSource !== "none";
-  const [t, ri, b, l] = byBorder
-    ? sides(style.borderImageOutset)
-    : Array<number>(4).fill(px(style.outlineOffset) + px(style.outlineWidth));
-  const outer = {
-    left: box.left - l!,
-    top: box.top - t!,
-    right: box.right + ri!,
-    bottom: box.bottom + b!,
-  };
-  const band = byBorder ? sides(style.borderImageWidth)[0] : px(style.outlineWidth);
-  const inner = {
-    left: outer.left + band,
-    top: outer.top + band,
-    right: outer.right - band,
-    bottom: outer.bottom - band,
-  };
-  let clip: DomEl | null = null;
-  const cut = { left: 0, top: 0, right: 0, bottom: 0 };
-  for (
-    let at = up(carrier);
-    at && at !== g.document.documentElement && at !== g.document.body;
-    at = up(at)
-  ) {
-    const s = g.getComputedStyle(at);
-    if (s.overflowX === "visible" && s.overflowY === "visible") continue;
-    const ar = at.getBoundingClientRect();
-    const ax = s.overflowX === "auto" || s.overflowX === "scroll",
-      ay = s.overflowY === "auto" || s.overflowY === "scroll";
-    const left = ar.left + at.clientLeft - (ax ? at.scrollLeft : 0),
-      top = ar.top + at.clientTop - (ay ? at.scrollTop : 0);
-    const right = left + (ax ? at.scrollWidth : at.clientWidth),
-      bottom = top + (ay ? at.scrollHeight : at.clientHeight);
-    const here = {
-      left: s.overflowX !== "visible" ? Math.max(0, left - outer.left) : 0,
-      right: s.overflowX !== "visible" ? Math.max(0, outer.right - right) : 0,
-      top: s.overflowY !== "visible" ? Math.max(0, top - outer.top) : 0,
-      bottom: s.overflowY !== "visible" ? Math.max(0, outer.bottom - bottom) : 0,
-    };
-    if (
-      !clip ||
-      (Object.values(here).some((a) => a >= 0.5) &&
-        !Object.values(cut).some((a) => a >= 0.5))
-    )
-      clip = at;
-    for (const side of ["left", "top", "right", "bottom"] as const)
-      cut[side] = Math.max(cut[side], here[side]);
-  }
-  const words = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
-  const walker = g.document.createTreeWalker(carrier, g.NodeFilter.SHOW_TEXT);
-  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-    if (!text.data.trim()) continue;
-    const range = g.document.createRange();
-    range.selectNodeContents(text);
-    for (const wr of range.getClientRects()) {
-      if (!wr.width || !wr.height) continue;
-      words.left = Math.min(words.left, wr.left);
-      words.top = Math.min(words.top, wr.top);
-      words.right = Math.max(words.right, wr.right);
-      words.bottom = Math.max(words.bottom, wr.bottom);
-    }
-  }
-  const over =
-    words.left < Infinity
-      ? {
-          left: Math.max(0, inner.left - words.left),
-          right: Math.max(0, words.right - inner.right),
-          top: Math.max(0, inner.top - words.top),
-          bottom: Math.max(0, words.bottom - inner.bottom),
-        }
-      : { left: 0, top: 0, right: 0, bottom: 0 };
-  return {
-    ...base,
-    carrier: name(carrier),
-    offset: byBorder ? null : style.outlineOffset,
-    mark: outer,
-    clip: clip ? name(clip) : null,
-    cut,
-    over,
-  };
-};
-
-const twoFrames = (page: Playwright.Page) =>
-  page.evaluate(
-    () =>
-      new Promise<void>((done) => {
-        const g = globalThis as unknown as BrowserDom;
-        g.requestAnimationFrame(() => g.requestAnimationFrame(() => done()));
-      }),
-  );
+const MARK_MOD = "dev/leaf_dev/in_page/mark_reading.js";
 
 const waitOn = (
   page: Playwright.Page,
@@ -488,77 +359,59 @@ const visitMarks = Effect.fn(function* (
   for (const item of cases) {
     const section = page.locator(`#case-${item.name}`),
       holder = section.locator(":scope > :last-child");
-    yield* tryPlaywright(async () => {
-      await holder.evaluate(((el: DomEl) =>
-        el.scrollIntoView({ block: "center", behavior: "instant" })) as never);
-      await twoFrames(page);
-    });
+    yield* callInPage<void>(holder, MARK_MOD, "scrollCenterInstant");
+    yield* callInPage<void>(page, BROWSER_PROBES, "twoFrames");
     for (const mark of item.marks) {
       const outcome = yield* captureOutcome(
         Effect.gen(function* () {
           const sel = selectorOf(item),
             rootSel = sel.split(" ")[0]!;
-          const { reading, spill, holderBox } = yield* tryPlaywright(async () => {
-            if (mark === "aim") await aimAt(page, sel);
-            else if (mark === "comment") {
+          if (mark === "aim") {
+            yield* tryPlaywright(() => aimAt(page, sel));
+          } else if (mark === "comment") {
+            yield* tryPlaywright(async () => {
               await aimAt(page, sel);
               await page.mouse.down();
               await page.mouse.up();
               await page.keyboard.up("Alt");
               await waitOn(page, sel, "data-lf-mark");
-            } else if (mark === "focus") {
+            });
+          } else if (mark === "focus") {
+            yield* tryPlaywright(async () => {
               await page.keyboard.press("Escape");
               await page
                 .locator(`${rootSel}[data-lf-mark="focus"]`)
                 .waitFor({ state: "attached" });
-            } else {
-              await section.focus();
-              const target = page.locator(sel);
-              let reached = false;
-              for (let i = 0; i < 12 && !reached; i++) {
-                await page.keyboard.press("Tab");
-                reached = await target.evaluate(((t: DomEl) =>
-                  t.matches(":focus-within")) as never);
-              }
-              if (!reached) throw new Error(`Tab never reached ${sel}`);
+            });
+          } else {
+            yield* tryPlaywright(() => section.focus());
+            const target = page.locator(sel);
+            let reached = false;
+            for (let i = 0; i < 12 && !reached; i++) {
+              yield* tryPlaywright(() => page.keyboard.press("Tab"));
+              reached = yield* callInPage<boolean>(target, MARK_MOD, "isFocusWithin");
             }
-            await twoFrames(page);
-            const reading = (await page
-              .locator(sel)
-              .evaluate(readMarkFn as never, mark)) as MarkReading;
-            const spill = (await section.evaluate(((el: DomEl) => {
-              const g = globalThis as unknown as BrowserDom;
-              for (
-                let at = el.parentElement;
-                at && at !== g.document.body;
-                at = at.parentElement
-              ) {
-                const o = g.getComputedStyle(at).overflowX;
-                if (o === "auto" || o === "scroll")
-                  return at.scrollWidth - at.clientWidth;
-              }
-              return 0;
-            }) as never)) as number;
-            const holderBox = (await holder.evaluate(((el: DomEl) => {
-              const r = el.getBoundingClientRect();
-              return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-            }) as never)) as Box;
-            return { reading, spill, holderBox };
-          });
+            if (!reached) return yield* userError(`Tab never reached ${sel}`);
+          }
+          yield* callInPage<void>(page, BROWSER_PROBES, "twoFrames");
+          const reading = yield* callInPage<MarkReading>(
+            page.locator(sel),
+            MARK_MOD,
+            "readMark",
+            mark,
+          );
+          const spill = yield* callInPage<number>(section, MARK_MOD, "scrollSpill");
+          const holderBox = yield* callInPage<Box>(holder, MARK_MOD, "elementBox");
           const shotPath = path.join(outDir, `${item.name}-${mark}-${arm}.png`);
           fs.writeFileSync(shotPath, yield* takeScreenshot(page));
           if (mark !== "comment") {
             yield* tryPlaywright(async () => {
               if (mark === "aim") await page.keyboard.up("Alt");
               await page.mouse.move(0, 0);
-              await page.evaluate(() => {
-                let at = (globalThis as unknown as BrowserDom).document.activeElement;
-                while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-                at?.blur();
-              });
-              await waitOn(page, rootSel, "data-lf-aimed", false);
-              await twoFrames(page);
             });
+            yield* callInPage<void>(page, BROWSER_PROBES, "blurActive");
+            yield* tryPlaywright(() => waitOn(page, rootSel, "data-lf-aimed", false));
+            yield* callInPage<void>(page, BROWSER_PROBES, "twoFrames");
           }
           return {
             case: item.name,

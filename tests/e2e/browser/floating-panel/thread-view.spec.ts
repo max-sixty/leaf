@@ -324,8 +324,10 @@ test("a resolve notice stands for that resolve alone and withdraws on refusal", 
       await thread.focus();
       await press(page, "r");
       const route = await hold.next();
-      await expectPlaceholder(page, "All threads resolved");
-      await expect(undoBtn).toHaveCount(0);
+      // Undo is offered in the press while the Resolve is still in flight (#11848),
+      // and clears if the server refuses it.
+      await expect(said).toHaveText("All threads resolved");
+      await expect(undoBtn).toContainText("Undo");
       await pageAtRest(page);
       await route.fulfill({ json: { ok: false, final: true, error: "Please retry." } });
     } finally {

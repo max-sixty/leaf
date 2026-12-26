@@ -7,6 +7,7 @@ from urllib.parse import urljoin
 
 from leaf_dev import render_probes
 from leaf_dev.render_probes import (
+    OUTSTANDING,
     PROBE_ROOT,
     SERVED_TIMEOUT_MS,
     PageNotReady,
@@ -150,10 +151,8 @@ UNSHOWN_STALL_MS = 20_000
 
 def leaf_frame(frame) -> bool:
     """Whether Leaf's runtime has started in `frame`'s document, as its entry script
-    says by handing out its readiness reading (`STANDING`)."""
-    return frame.evaluate(
-        "() => Boolean(document.querySelector('script[data-lf-entry]')?.lfReadiness)"
-    )
+    says by handing out its readiness reading (`OUTSTANDING`)."""
+    return frame.evaluate(OUTSTANDING, {"held": None, "through": None}) != "started"
 
 
 def start_near_work(page, state: dict | None = None, **ready) -> None:

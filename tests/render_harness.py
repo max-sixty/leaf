@@ -691,12 +691,13 @@ def response_reference(page_dir: Path, message: str) -> str:
 
 
 def leaf_hosted(*args: str, input_text: str | None = None) -> str:
-    """Run one of the page and data commands in the worker's Bun host, with this test's
-    environment, and return what it printed. A failure raises with the command's output.
+    """Run a `leaf` command in the worker's Bun host, with this test's environment, and
+    return what it printed. A failure raises with the command's output.
 
     The host works from the checkout, so a package path given from here is restated from
-    there, and it has no stdin, so a command that reads some runs as its own process."""
-    if input_text is not None:
+    there. It has the page and data commands and no stdin, so another command, or one
+    that reads some, runs as its own process."""
+    if input_text is not None or args[0] not in ("page", "data"):
         return run_leaf(*args, input=input_text).stdout
     assert _ACTIVE_LEAF_HOST is not None, "leaf_hosted needs the _bun_leaf_host fixture"
     restated = [

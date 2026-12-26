@@ -145,7 +145,7 @@ export const readJsonBlock = (text: string): readonly [unknown, string] | undefi
 const DELIVERY_ID_RE = /^[0-9a-f]{16}$/;
 const DELIVERY_POINTER_RE = /<leaf-delivery id="([0-9a-f]{16})"/;
 
-const INLINE_OPENING =
+export const INLINE_OPENING =
   "Leaf has new input for your turn. Read this complete delivery before answering.";
 
 export const CUT_SHORT =

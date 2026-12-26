@@ -306,9 +306,6 @@ importers:
       '@types/d3':
         specifier: 7.4.3
         version: 7.4.3
-      '@types/json-schema':
-        specifier: 7.0.15
-        version: 7.0.15
       '@types/markdown-it':
         specifier: 14.2.0
         version: 14.2.0

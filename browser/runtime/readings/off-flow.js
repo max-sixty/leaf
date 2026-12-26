@@ -108,14 +108,20 @@ function follow(
   const judge = () => {
     if (!floats()) return;
     const about = withSubject ? subject() : null;
-    let lands = about && !alreadyShown(about);
+    const clear = () =>
+      about instanceof Element
+        ? about.getBoundingClientRect().top - shownWindow({ item: about }).top
+        : Infinity;
+    // A question too long to show whole stands best with its head just clear of the box.
+    // Landing it again would put the head back under, and the scroll that made would have
+    // this judged again on every frame.
+    const placed = Math.abs(clear() - room()) < 1;
+    let lands = about && !placed && !alreadyShown(about);
     if (lands) landTarget(about, { block: "nearest", sideways: false });
     if (about instanceof Element)
       for (const carrier of carriersOf(about)) {
-        const clear =
-          about.getBoundingClientRect().top - shownWindow({ item: about }).top;
-        if (Math.abs(clear) >= room()) break;
-        moveScrollerBy(carrier, clear - room());
+        if (Math.abs(clear()) > room() - 1) break;
+        moveScrollerBy(carrier, clear() - room());
         lands = true;
       }
     if (lands) return;

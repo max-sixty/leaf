@@ -1903,6 +1903,15 @@ test(
           })
           .toBe(true);
         await rendered(page);
+        const scrolls = await page.evaluate(async () => {
+          let heard = 0;
+          const hear = () => heard++;
+          document.addEventListener("scroll", hear, true);
+          for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+          document.removeEventListener("scroll", hear, true);
+          return heard;
+        });
+        expect(scrolls, "once placed, the page is left alone").toBe(0);
         await expect(page.locator(".lf-writing-beacon")).toBeHidden({ timeout: 1000 });
       });
     }

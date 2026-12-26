@@ -88,7 +88,6 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
       const out: Array<string> = [];
       const say = (line: string) => Effect.sync(() => void out.push(line));
       return runLeafCommand(leafCommand, request.args, {
-        version: "e2e",
         writeStdout: say,
         writeStderr: say,
       }).pipe(

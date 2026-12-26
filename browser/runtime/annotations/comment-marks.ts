@@ -106,6 +106,7 @@ import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
 import { boxDraftAtom, CommentBox } from "./composing/box.js";
+import { inkStands } from "./composing/drawing-ink.js";
 import { standingReactions } from "./margin-reactions.js";
 import { Margin } from "./overlay.js";
 import { clicksPage } from "./composing/page-selection.js";
@@ -188,8 +189,9 @@ const markReadingAtom = Atom.make((get): MarkReading => {
     if (placement.status === "outdated" || thread.resolved) continue;
     if (targetElement(placement)) {
       remember(placement);
-      if (!thread.root.drawing) parts.set(thread.id, shownTargetParts(get, placement));
-    } else if (!thread.root.drawing && placement.kind === "passage")
+      if (!inkStands(get, thread))
+        parts.set(thread.id, shownTargetParts(get, placement));
+    } else if (!inkStands(get, thread) && placement.kind === "passage")
       passages.set(thread.id, {
         id: thread.id,
         ranges: placement.ranges ?? [],

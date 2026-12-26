@@ -5,7 +5,7 @@
  * kernel sources by `build/styles.mjs`).
  *
  * A theme builds on this one where the page lists it after this package, and stands
- * alone where the page lists it without (`src/leaf/pages/vendoring.py`). As the
+ * alone where the page lists it without (`server/pages/vendoring.ts`). As the
  * package's `theme.css`, its rules stand in `lf-theme`, below Layouts, Leaf's faces for
  * what it draws, and the page's `base` layer and those after it, so a page's framework
  * and its own sheet outrank them.

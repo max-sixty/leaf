@@ -151,7 +151,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
     await Effect.runPromise(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const text = yield* fs.readFileString(`${REPO_ROOT}/src/leaf/events.md`);
+        const text = yield* fs.readFileString(`${REPO_ROOT}/server/records/events.md`);
         const namedKinds = Array.from(
           text.matchAll(/<a id="kind-([a-z_]+)"><\/a>\*\*`([a-z_]+)`\*\*/g),
           (m) => [m[1]!, m[2]!] as const,

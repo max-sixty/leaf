@@ -3,7 +3,7 @@
  *
  * Prints each event after `after` as one JSON line, flushed immediately per
  * line, preserving unrecognized event kinds and extra fields. With `--follow`,
- * tails live appends from any process (Bun or Python) by merging
+ * tails live appends from any process by merging
  * `FileSystem.watch` with a 1-second tick through `Stream.mapAccumEffect`.
  * `SIGINT`, `SIGTERM`, and closed stdout (`EPIPE`) exit `0` cleanly; log
  * removal, replacement, or truncation exits `1` with

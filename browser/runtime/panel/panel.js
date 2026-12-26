@@ -179,8 +179,8 @@
  * selection, and Align current item at top stand under Navigate on desktop and touch
  * alike (base/page-controls.js, the `navigate` group). The row's end shows the presses standing
  * there: external actions as clickable controls (`data-lf-control`, trial), with key
- * caps where keys apply, and `Comment…`/`Reply…` with `c` while `c` enters the field
- * (`pressReading`). The menu's rows carry every other key and `?` opens the full
+ * caps where keys apply, `Comment…`/`Reply…` with `c` while `c` enters the field
+ * (`pressReading`), and under a finger `Comment…` alone after the status. The menu's rows carry every other key and `?` opens the full
  * reference, which the user chose over a hint or two in the line over the field, to
  * keep the panel quietest. A row shows its key only where it runs from where focus
  * stands, as the row's end does, so no row shows one while the user types in the
@@ -353,6 +353,7 @@ import {
   LandOnReply,
   NextUnread,
   OpenThreadRow,
+  OpenNotice,
   PressFieldEnd,
   PressLeaf,
   PressPanelKey,
@@ -869,7 +870,8 @@ function panelCore({
       },
       // Once a draw has written: where the draw took the user's node away, they land on
       // the node its key (`data-lf-key`) marks now, else on the view the same opening
-      // still shows, else, where they left a thread's reply for no view, on the Leaf icon
+      // still shows, else, where they left a thread's reply for no view or were on the
+      // peek's button, on the Leaf icon
       // (dom/focus-holds.js, `holdFocus`), unless a control a widget in a message
       // contributes dropped them and its contribution places them
       // (features/contribution-controls.js, `contributionTakesUserFrom`); then the box
@@ -881,7 +883,10 @@ function panelCore({
         const { fresh, leavesReply } = drawing;
         void keep?.(
           () => (panelNow().opening === drawnOpening ? shownView() : null),
-          () => (leavesReply ? drawnPanelLeaf() : null),
+          () =>
+            leavesReply || lastPlace().node?.matches(".lf-fp-peek-press")
+              ? drawnPanelLeaf()
+              : null,
         );
         if (fresh) drawnOpening = panelNow().opening;
         box.after(fresh);
@@ -942,6 +947,13 @@ function panelCore({
         SavePage.toLayer(() => Effect.sync(field.savePage)),
         AskAgent.toLayer(({ words }) => Effect.sync(() => field.askAgent(words))),
         PressFieldEnd.toLayer(() => Effect.sync(field.pressEnd)),
+        OpenNotice.toLayer(
+          Effect.gen(function* () {
+            const registry = yield* AtomRegistry.AtomRegistry;
+            return () =>
+              Effect.sync(() => void registry.get(noticeReadingAtom).opens?.());
+          }),
+        ),
       ),
       settleThreads: threads.settle,
       thread: thread.card,

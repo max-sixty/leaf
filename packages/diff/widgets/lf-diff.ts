@@ -2457,7 +2457,8 @@ const listed = (text: string) => (text ? text.split("\n") : []);
 // An expandable separator bar between or around hunks, drawn with Leaf's native inline
 // controls rather than Pierre's stripped icon divs.
 function separatorRow(h: H, row: SeparatorRow, path: string) {
-  const count = `${row.lines} unmodified line${row.lines === 1 ? "" : "s"}`;
+  // An excerpt of a patch leaves out hunks too, so nothing says these lines are unchanged.
+  const count = `${row.lines} more line${row.lines === 1 ? "" : "s"}`;
   const expand = (
     direction: ExpansionDirections,
     start: number,

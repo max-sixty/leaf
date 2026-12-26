@@ -28,7 +28,6 @@ import {
 } from "../platform/refusals";
 import { activateSource, prospectiveActivation } from "../records/activation";
 import { type EventRecord, type ServedAnchor, readEvents } from "../records/events";
-import { EventRefusedError } from "../records/findings";
 import { type DrawnVisual, writeRenderReading } from "../records/render-reading";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
@@ -134,11 +133,7 @@ const unplacedCount = (findings: ReadonlyArray<StructuredFinding>): number | nul
 const failureFindings = (
   err: unknown,
 ): ReadonlyArray<SourceFinding | StructuredFinding> =>
-  err instanceof RefusedError
-    ? (err.findings ?? [])
-    : err instanceof EventRefusedError
-      ? [err.finding]
-      : [];
+  err instanceof RefusedError ? (err.findings ?? []) : [];
 
 const failureText = (err: unknown): string =>
   err instanceof RefusedError

@@ -1,0 +1,63 @@
+name: phone-suite
+
+# What people do on Leaf pages with a phone (`tests/e2e/phones/jobs.spec.ts`), done each
+# night on a simulated iPhone and a simulated Android phone. It finds what faults have come
+# in, and no change waits for it. Tend looks into a night that fails, which blames Leaf, so
+# a night whose phone never started ends without failing, with a warning that says so.
+on:
+  schedule:
+    - cron: "43 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phone:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - phone: iPhone
+            machine: xcode-27
+          - phone: Android phone
+            machine: ubuntu-24.04
+    name: ${{ matrix.phone }}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - run: pnpm install --frozen-lockfile
+
+      - id: iphone
+        if: matrix.phone == 'iPhone'
+        continue-on-error: true
+        timeout-minutes: 60
+        uses: ./.github/actions/iphone
+      - id: android
+        if: matrix.phone == 'Android phone'
+        continue-on-error: true
+        timeout-minutes: 30
+        uses: ./.github/actions/android-phone
+      - name: Say that the phone never started
+        if: steps.iphone.outcome == 'failure' || steps.android.outcome == 'failure'
+        env:
+          PHONE: ${{ matrix.phone }}
+        run: echo "::warning::The $PHONE never started, so nothing was tried on it."
+
+      - name: Do the jobs
+        if: steps.iphone.outcome == 'success' || steps.android.outcome == 'success'
+        run: pnpm run test:e2e --project=phones --reporter=list,github
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.phone }}
+          path: .tmp/test-results/playwright
+          retention-days: 14
+          if-no-files-found: ignore

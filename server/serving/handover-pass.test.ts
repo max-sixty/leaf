@@ -5,6 +5,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
+  Clock,
   ConfigProvider,
   DateTime,
   Deferred,
@@ -21,9 +22,17 @@ import { Hooks } from "../agents/hooks";
 import { startEvent } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
-import { append, claimPage, comment, type Obj, withDir } from "../agents/test-helpers";
+import {
+  append,
+  claimPage,
+  comment,
+  eventually,
+  type Obj,
+  withDir,
+} from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { cmdWait, watchBetweenTurns } from "../agents/watch";
+import { runProcess } from "../commands/cli-test-helpers";
 import {
   cmdPageState,
   type WholePageState,
@@ -49,8 +58,9 @@ import { withPageTransaction } from "../records/transaction";
 import { makeFinding } from "../render/findings";
 import { formatRenderFinding } from "../render/format-finding";
 import { readData } from "../source/data";
-import { readPageCandidate } from "../source/layer";
+import { LAYER_FILE, readPageCandidate } from "../source/layer";
 import { latestRevision, loadRevision, RevisionCache } from "../source/revisions";
+import { launcher } from "../storage/files";
 import { readAndTell, type RenderPass, startHandoverPass, untold } from "./handover";
 import { startListingPublisher } from "./listing-publisher";
 import { makeLivePageSource } from "./page-source";
@@ -829,6 +839,79 @@ describe("serving/handover-pass contracts", () => {
           yield* cmdPageState(pvDraw, "flow", { drawVisuals: drawSeam });
           assert.strictEqual(drawCalls, 2);
         }).pipe(Effect.provide(layer));
+      }),
+  );
+
+  it.live(
+    "hands a failing version over on a real server and records a clean reading after `page check --render`",
+    () =>
+      withDir("leaf-hp-real-", (dir, fs, p) => {
+        const stateHome = p.join(dir, "state");
+        const env: Record<string, string | undefined> = {
+          XDG_STATE_HOME: stateHome,
+          XDG_CONFIG_HOME: p.join(dir, "config"),
+          CLAUDE_CODE_SESSION_ID: "s1",
+          CLAUDE_PID: String(process.pid),
+          LEAF_RENDER_PASS: undefined,
+          LEAF_RENDER_VIEWPORT: "fixed",
+        };
+        const live = LiveLayer.pipe(
+          Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
+          Layer.provideMerge(BunServices.layer),
+        );
+        const unmarkable =
+          "<!doctype html><html lang='en'><head><title>Unmarkable</title></head><body><main class='layout-column'>" +
+          "<h1 id='h'>Unmarkable</h1>" +
+          "<div id='veiled' style='display: contents'><p id='seen'>Words in a box of their own.</p></div>" +
+          "<div id='ghost' style='display: contents'>Words in no box at all.</div>" +
+          "</main></body></html>";
+        const clean =
+          "<!doctype html><html lang='en'><head><title>Clean</title></head><body><main class='layout-column'>" +
+          "<h1 id='h'>Clean</h1><p id='body'>Plain words that render cleanly.</p>" +
+          "</main></body></html>";
+
+        return Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const leafBin = yield* launcher();
+          const pg = yield* setupClaimed(p.join(dir, "pg"));
+          const runLeafCmd = (args: ReadonlyArray<string>) =>
+            runProcess(leafBin, args, { env });
+
+          yield* sessions.promptTurn("s1");
+          yield* fs.writeFileString(p.join(pg, "index.html"), unmarkable);
+          // Backdate source mtimes past QUIET_MS (10s) so handover fires as soon as the turn closes.
+          const pastSec = (yield* Clock.currentTimeMillis) / 1000 - 15;
+          yield* fs.utimes(p.join(pg, "index.html"), pastSec, pastSec);
+          yield* fs.utimes(p.join(pg, LAYER_FILE), pastSec, pastSec);
+
+          const started = yield* runLeafCmd(["server", "start", pg]);
+          assert.strictEqual(started.exitCode, 0, started.stdout + started.stderr);
+
+          yield* Effect.gen(function* () {
+            yield* sessions.closeTurn("s1");
+            const told = yield* eventually(
+              rendersOf(pg).pipe(Effect.map((rs) => rs[0])),
+            );
+            assert.strictEqual(told.attention, true);
+            assert.strictEqual(told.revision, latestRevision(yield* readEvents(pg)));
+            const failed = told.findings.filter(
+              (f) =>
+                f.severity === "error" &&
+                (f as Readonly<Obj>)["at"] === "<div id=ghost>",
+            );
+            assert.isAbove(failed.length, 0, JSON.stringify(told));
+
+            // The agent's own `page check --render` of its fix leaves the clean reading on disk.
+            yield* fs.writeFileString(p.join(pg, "index.html"), clean);
+            const checked = yield* runLeafCmd(["page", "check", pg, "--render"]);
+            assert.strictEqual(checked.exitCode, 0, checked.stdout + checked.stderr);
+            const reading = yield* readRenderReading(pg);
+            assert.isNotNull(reading);
+            assert.deepStrictEqual(reading!.findings, []);
+          }).pipe(
+            Effect.ensuring(runLeafCmd(["server", "stop", pg]).pipe(Effect.ignore)),
+          );
+        }).pipe(Effect.provide(live));
       }),
   );
 });

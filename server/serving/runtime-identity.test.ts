@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Deferred, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import { RevisionCache } from "../source/revisions";
 import { pluginRoot } from "../storage/files";
 import { ServingRuntime } from "./runtime";
 
@@ -86,5 +87,70 @@ describe("ServingRuntime.identity", () => {
     Effect.gen(function* () {
       expect(yield* identity(path)).toBe(yield* identity());
     }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.effect("carries no TypeScript source in ServingRuntime.source", () =>
+    ServingRuntime.use((runtime) =>
+      Effect.sync(() => {
+        expect([...runtime.source.keys()].filter((p) => p.endsWith(".ts"))).toEqual([]);
+      }),
+    ).pipe(Effect.provide(Layer.provideMerge(ServingRuntime.layer, BunServices.layer))),
+  );
+
+  it.effect("concurrent cold vocabulary lookups compose the page's layer once", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const page = yield* fs.makeTempDirectoryScoped();
+      const kit = pathService.join(page, "kit");
+      yield* fs.makeDirectory(kit);
+      const regPath = pathService.join(kit, "registry.json");
+      yield* fs.writeFileString(regPath, "{}");
+
+      let regReads = 0;
+      const entered = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const countingFs = FileSystem.make({
+        ...fs,
+        readFile: (path) =>
+          path === regPath
+            ? Effect.gen(function* () {
+                regReads += 1;
+                yield* Deferred.succeed(entered, undefined);
+                yield* Deferred.await(release);
+                return yield* fs.readFile(path);
+              })
+            : fs.readFile(path),
+      });
+
+      const artifact = {
+        digest: "sha256:0000000000000000",
+        html: new TextEncoder().encode("<p>Hi</p>"),
+        packages: ["./kit"],
+        hasLayerPackages: true,
+        manifestBytes: new Uint8Array(0),
+        resources: new Map(),
+      };
+      const results = yield* RevisionCache.use((cache) =>
+        Effect.gen(function* () {
+          const fiber = yield* Effect.forkChild(
+            Effect.all(
+              Array.from({ length: 8 }, () => cache.vocabulary(artifact, page)),
+              { concurrency: "unbounded" },
+            ),
+          );
+          yield* Deferred.await(entered);
+          yield* Deferred.succeed(release, undefined);
+          return yield* Fiber.join(fiber);
+        }),
+      ).pipe(
+        Effect.provide(RevisionCache.layer),
+        Effect.provideService(FileSystem.FileSystem, countingFs),
+      );
+
+      expect(regReads).toBe(1);
+      expect(results).toHaveLength(8);
+      for (const vocab of results) expect(vocab).toBe(results[0]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

@@ -1,4 +1,4 @@
-import { Effect, Path, Stream } from "effect";
+import { Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { STDIN_PIPED_ENV } from "../platform/util";
 
@@ -11,15 +11,40 @@ export const getMainTs = Path.Path.useSync((pathService) =>
 export const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
   stream.pipe(Stream.decodeText(), Stream.mkString);
 
+/** Write a map of relative paths under `root`, creating parent directories as needed. */
+export const writeFiles = Effect.fnUntraced(function* (
+  root: string,
+  files: Readonly<Record<string, string | Uint8Array>>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  for (const [rel, body] of Object.entries(files)) {
+    const dest = pathService.join(root, rel);
+    yield* fs.makeDirectory(pathService.dirname(dest), { recursive: true });
+    if (typeof body === "string") yield* fs.writeFileString(dest, body);
+    else yield* fs.writeFile(dest, body);
+  }
+});
+
+/** Format `dir` as an explicit relative package path from `base` (default `process.cwd()`). */
+export const relPkg = (
+  pathService: Path.Path,
+  dir: string,
+  base: string = process.cwd(),
+): string => {
+  const r = pathService.relative(base, dir);
+  return r.startsWith(".") ? r : `./${r}`;
+};
+
 /** Run a program to its end; given `env`, over this process's own environment. */
 export const runProcess = (
   command: string,
   args: ReadonlyArray<string>,
   options?: {
-    readonly cwd?: string;
+    readonly cwd?: string | undefined;
     readonly env?: Readonly<Record<string, string | undefined>> | undefined;
-    readonly extendEnv?: boolean;
-    readonly stdin?: string | Uint8Array;
+    readonly extendEnv?: boolean | undefined;
+    readonly stdin?: string | Uint8Array | undefined;
   },
 ) =>
   Effect.gen(function* () {
@@ -65,11 +90,22 @@ const runMain = (
 
 export const runMainCli = (
   args: ReadonlyArray<string>,
-  options?: { readonly env?: Record<string, string | undefined> },
-) => runMain(args, { env: options?.env });
+  options?: {
+    readonly cwd?: string | undefined;
+    readonly env?: Record<string, string | undefined>;
+  },
+) => runMain(args, { cwd: options?.cwd, env: options?.env });
 
 export const runMainCliWithStdin = (
   args: ReadonlyArray<string>,
   stdin: string | Uint8Array,
-  options?: { readonly env?: Record<string, string | undefined> },
-) => runMain(args, { env: { [STDIN_PIPED_ENV]: "1", ...options?.env }, stdin });
+  options?: {
+    readonly cwd?: string | undefined;
+    readonly env?: Record<string, string | undefined>;
+  },
+) =>
+  runMain(args, {
+    cwd: options?.cwd,
+    env: { [STDIN_PIPED_ENV]: "1", ...options?.env },
+    stdin,
+  });

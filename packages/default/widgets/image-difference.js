@@ -30,9 +30,21 @@ import { canvas2D } from "/runtime/lib/canvas.js";
 
 
 
+// An image with each pixel's four channels read as one number.
 
 
 
+
+// A square of an image that holds edges: their box in it, its number among the pair's
+// squares, whether it holds a line's pixels (`lined`) or any other edge's (`marked`), and
+// a square joined to it, itself where it leads the squares joined so far.
+
+
+
+
+
+
+// Joined squares, with the box round them. One with no mark, only lines, is a frame.
 
 
 
@@ -63,8 +75,8 @@ export function differingRegions(a            , b            )             {
   const width = Math.max(a.width, b.width);
   const height = Math.max(a.height, b.height);
   const columns = Math.ceil(width / CELL);
-  const one = words(a);
-  const other = words(b);
+  const one = raster(a);
+  const other = raster(b);
   // Per square of the pair, whether a pixel in it moved SLIGHT levels or more, and the
   // same over the coarser squares THROUGHOUT is read in.
   const struck = new Uint8Array(columns * Math.ceil(height / CELL));
@@ -75,10 +87,10 @@ export function differingRegions(a            , b            )             {
     const row = Math.floor(y / CELL) * columns;
     const coarseRow = Math.floor(y / COARSE) * coarseColumns;
     for (let x = 0; x < width; x += 1) {
-      const change = pixelChange(a, one, b, other, x, y);
+      const change = distance(at(one, x, y), at(other, x, y));
       if (!change) continue;
       changed += 1;
-      if (change === STRONG) {
+      if (change >= SLIGHT) {
         struck[row + Math.floor(x / CELL)] = 1;
         coarse[coarseRow + Math.floor(x / COARSE)] = 1;
       }
@@ -93,42 +105,28 @@ export function differingRegions(a            , b            )             {
   // can hold only the ground beside it, as where the other image's border crosses a rule:
   // that is the border's change, not the rule's. The ground is the colour around the
   // frame, just outside the edge pixels that bound it.
-  const readBlock = (
-    block       ,
-    image            ,
-    pixels          ,
-    otherImage            ,
-    otherPixels          ,
-  )            => {
-    const hit = [...block.cells].filter(([cell]) => struck[cell]).map(([, box]) => box);
-    if (!block.frame || !hit.length) return { ...block, changed: hit };
-    const ground = around(block, image, pixels);
+  const readBlock = (block       , image        , otherImage        )            => {
+    const hit = block.squares.filter((square) => struck[square.at]);
+    if (block.marked || !hit.length) return { ...block, changed: hit };
+    const ground = around(block, image);
     const changed = hit.filter((box) => {
       for (let y = box.y; y < box.y + box.height; y += 1)
         for (let x = box.x; x < box.x + box.width; x += 1) {
-          const p = pixels.getUint32((y * image.width + x) * 4, true);
-          if (ground !== undefined && distance(p, ground) <= STEP) continue;
-          if (x >= otherImage.width || y >= otherImage.height) return true;
-          const q = otherPixels.getUint32((y * otherImage.width + x) * 4, true);
-          if (distance(p, q) >= SLIGHT) return true;
+          const p = at(image, x, y);
+          if (distance(p, ground) > STEP && distance(p, at(otherImage, x, y)) >= SLIGHT)
+            return true;
         }
       return false;
     });
     return { ...block, changed };
   };
-  const before = blocksOf(a, one, columns).map((block) =>
-    readBlock(block, a, one, b, other),
-  );
-  const after = blocksOf(b, other, columns).map((block) =>
-    readBlock(block, b, other, a, one),
-  );
+  const before = blocksOf(one, columns).map((block) => readBlock(block, one, other));
+  const after = blocksOf(other, columns).map((block) => readBlock(block, other, one));
   const reading = (
     blocks             ,
-    image            ,
-    pixels          ,
+    image        ,
     others             ,
-    otherImage            ,
-    otherPixels          ,
+    otherImage        ,
   )                 =>
     blocks.map((block) => {
       if (!block.changed.length) return { block, state: "same" };
@@ -141,16 +139,13 @@ export function differingRegions(a            , b            )             {
         if (candidate.width !== block.width || candidate.height !== block.height)
           continue;
         const away = Math.abs(candidate.x - block.x) + Math.abs(candidate.y - block.y);
-        if (
-          away < nearest &&
-          alike(image, pixels, block, otherImage, otherPixels, candidate)
-        )
+        if (away < nearest && alike(image, block, otherImage, candidate))
           [found, nearest] = [candidate, away];
       }
       return { block, state: !found ? "changed" : nearest ? "moved" : "same" };
     });
-  const readBefore = reading(before, a, one, after, b, other);
-  const readAfter = reading(after, b, other, before, a, one);
+  const readBefore = reading(before, one, after, other);
+  const readAfter = reading(after, other, before, one);
   // A change where neither image draws an edge, such as rows of ground only the taller
   // image has, lies inside no block's box, so its squares are outlined too, in each
   // image that reaches them.
@@ -177,11 +172,11 @@ export function differingRegions(a            , b            )             {
   const unowned = merged(bare, (p, q) => near(p, q, 2 * CELL));
   const apart = APART * Math.max(width, Math.min(height, PHONE * width));
   const regions = [
-    ...outlines(readBefore, within(unowned, a), apart).map((mark)         => ({
+    ...outlines(readBefore, within(unowned, one), apart).map((mark)         => ({
       ...mark,
       side: "before",
     })),
-    ...outlines(readAfter, within(unowned, b), apart).map((mark)         => ({
+    ...outlines(readAfter, within(unowned, other), apart).map((mark)         => ({
       ...mark,
       side: "after",
     })),
@@ -189,7 +184,7 @@ export function differingRegions(a            , b            )             {
   return { width, height, changed, throughout: false, regions };
 }
 
-const within = (boxes             , image            ) =>
+const within = (boxes             , image        ) =>
   boxes.flatMap(({ x, y, ...box }) => {
     const width = Math.min(box.width, image.width - x);
     const height = Math.min(box.height, image.height - y);
@@ -199,7 +194,7 @@ const within = (boxes             , image            ) =>
 function outlines(states                , bare             , apart        )         {
   const marks = states.flatMap(({ block, state }) =>
     // A frame alone that moved, such as a rule, is not a place to look.
-    state === "same" || (state === "moved" && block.frame)
+    state === "same" || (state === "moved" && !block.marked)
       ? []
       : [{ ...box(block), kind: state, block }],
   );
@@ -240,274 +235,147 @@ function outlines(states                , bare             , apart        )     
   return [...changed, ...places("moved", changed)];
 }
 
-/* The blocks of one image: each with its box, its squares (numbered in the pair's
- * `columns`), each square's own box of edge pixels, and whether it is a frame. */
-function blocksOf(image            , pixels          , columns        )          {
-  const { width, height } = image;
+/* The blocks of one image, their squares numbered in the pair's `columns`. */
+function blocksOf({ width, height, words }        , columns        )          {
+  const size = width * height;
   // Whether each pixel is unlike the one below it, and the one to its right.
-  const belowDiffers = new Uint8Array(width * height);
-  const rightDiffers = new Uint8Array(width * height);
-  for (let i = 0; i < width * height; i += 1) {
-    const p = pixels.getUint32(i * 4, true);
-    if (
-      i + width < width * height &&
-      p !== pixels.getUint32((i + width) * 4, true) &&
-      distance(p, pixels.getUint32((i + width) * 4, true)) > STEP
-    )
-      belowDiffers[i] = 1;
-    if (
-      (i + 1) % width &&
-      p !== pixels.getUint32((i + 1) * 4, true) &&
-      distance(p, pixels.getUint32((i + 1) * 4, true)) > STEP
-    )
-      rightDiffers[i] = 1;
-  }
+  const belowDiffers = new Uint8Array(size);
+  const rightDiffers = new Uint8Array(size);
   // An edge across rows (the pixel below differs) and across columns, on both pixels.
-  const acrossRows = new Uint8Array(width * height);
-  const acrossColumns = new Uint8Array(width * height);
-  for (let i = 0; i < width * height; i += 1) {
-    if (belowDiffers[i]) acrossRows[i] = acrossRows[i + width] = 1;
-    if (rightDiffers[i]) acrossColumns[i] = acrossColumns[i + 1] = 1;
+  const acrossRows = new Uint8Array(size);
+  const acrossColumns = new Uint8Array(size);
+  for (let i = 0; i < size; i += 1) {
+    if (i + width < size && distance(words[i], words[i + width]) > STEP)
+      belowDiffers[i] = acrossRows[i] = acrossRows[i + width] = 1;
+    if ((i + 1) % width && distance(words[i], words[i + 1]) > STEP)
+      rightDiffers[i] = acrossColumns[i] = acrossColumns[i + 1] = 1;
   }
   // A line: LINE or more pixels along a row (or a column) on one edge, each like the
-  // last.
-  const line = new Uint8Array(width * height);
-  for (let y = 0; y < height; y += 1) {
-    const row = y * width;
-    let start = 0;
-    for (let x = 1; x <= width; x += 1) {
-      const i = row + x;
-      if (x < width && acrossRows[i] && acrossRows[i - 1] && !rightDiffers[i - 1])
-        continue;
-      if (x - start >= LINE && acrossRows[row + start])
-        line.fill(1, row + start, row + x);
-      start = x;
+  // last. `step` is the distance from one pixel of a row to the next, and `turn` from one
+  // row to the next.
+  const line = new Uint8Array(size);
+  const trace = (edge            , differs            , step        , turn        ) => {
+    const length = step === 1 ? width : height;
+    for (let first = 0; first < (size / length) * turn; first += turn) {
+      let start = first;
+      const end = first + length * step;
+      for (let i = first + step; i <= end; i += step) {
+        if (i < end && edge[i] && edge[i - step] && !differs[i - step]) continue;
+        if (i - start >= LINE * step && edge[start])
+          for (; start < i; start += step) line[start] = 1;
+        start = i;
+      }
     }
-  }
-  for (let x = 0; x < width; x += 1) {
-    let start = 0;
-    for (let y = 1; y <= height; y += 1) {
-      const i = y * width + x;
-      if (
-        y < height &&
-        acrossColumns[i] &&
-        acrossColumns[i - width] &&
-        !belowDiffers[i - width]
-      )
-        continue;
-      if (y - start >= LINE && acrossColumns[start * width + x])
-        for (let k = start; k < y; k += 1) line[k * width + x] = 1;
-      start = y;
-    }
-  }
+  };
+  trace(acrossRows, rightDiffers, 1, width);
+  trace(acrossColumns, belowDiffers, width, 1);
 
-  const rows = Math.ceil(height / CELL);
   const ownColumns = Math.ceil(width / CELL);
-  const count = ownColumns * rows;
-  const boxes = new DataView(new Uint8Array(count * 16).fill(255).buffer);
-  const marked = new Uint8Array(count);
-  const lined = new Uint8Array(count);
+  const squares                         = Array.from({
+    length: ownColumns * Math.ceil(height / CELL),
+  });
   for (let y = 0; y < height; y += 1)
     for (let x = 0; x < width; x += 1) {
       const i = y * width + x;
       if (!acrossRows[i] && !acrossColumns[i]) continue;
-      const cell = Math.floor(y / CELL) * ownColumns + Math.floor(x / CELL);
-      if (!line[i]) marked[cell] = 1;
-      else lined[cell] = 1;
-      const k = cell * 4;
-      if (boxes.getInt32(k * 4, true) < 0) {
-        boxes.setInt32(k * 4, x, true);
-        boxes.setInt32((k + 2) * 4, x, true);
-        boxes.setInt32((k + 1) * 4, y, true);
-        boxes.setInt32((k + 3) * 4, y, true);
-      } else {
-        boxes.setInt32(k * 4, Math.min(boxes.getInt32(k * 4, true), x), true);
-        boxes.setInt32(
-          (k + 1) * 4,
-          Math.min(boxes.getInt32((k + 1) * 4, true), y),
-          true,
-        );
-        boxes.setInt32(
-          (k + 2) * 4,
-          Math.max(boxes.getInt32((k + 2) * 4, true), x),
-          true,
-        );
-        boxes.setInt32(
-          (k + 3) * 4,
-          Math.max(boxes.getInt32((k + 3) * 4, true), y),
-          true,
-        );
+      const row = Math.floor(y / CELL);
+      const column = Math.floor(x / CELL);
+      const pixel = { x, y, width: 1, height: 1 };
+      let square = squares[row * ownColumns + column];
+      if (square) Object.assign(square, union(square, pixel));
+      else {
+        const drawn = {
+          ...pixel,
+          at: row * columns + column,
+          marked: false,
+          lined: false,
+        };
+        square = Object.assign(drawn, { leader: drawn           });
+        squares[row * ownColumns + column] = square;
       }
+      square[line[i] ? "lined" : "marked"] = true;
     }
-  const parent = new DataView(new ArrayBuffer(count * 4));
-  for (let cell = 0; cell < count; cell++) parent.setInt32(cell * 4, cell, true);
-  const root = (cell        ) => {
-    let owner = parent.getInt32(cell * 4, true);
-    while (owner !== cell) {
-      const ancestor = parent.getInt32(owner * 4, true);
-      parent.setInt32(cell * 4, ancestor, true);
-      cell = ancestor;
-      owner = parent.getInt32(cell * 4, true);
-    }
-    return cell;
+  const leader = (square        )         => {
+    while (square.leader !== square) square = square.leader = square.leader.leader;
+    return square;
   };
   const join = (one        , other        ) => {
-    const from = root(one),
-      to = root(other);
-    if (from !== to) parent.setInt32(to * 4, from, true);
+    leader(other).leader = leader(one);
   };
   // Squares that touch join.
-  for (let r = 0; r < rows; r += 1)
-    for (let c = 0; c < ownColumns; c += 1) {
-      const cell = r * ownColumns + c;
-      if (boxes.getInt32(cell * 4 * 4, true) < 0) continue;
-      for (const near of [
-        cell + 1,
-        cell + ownColumns - 1,
-        cell + ownColumns,
-        cell + ownColumns + 1,
-      ])
-        if (
-          near < count &&
-          Math.abs((near % ownColumns) - c) <= 1 &&
-          boxes.getInt32(near * 4 * 4, true) >= 0
-        )
-          join(cell, near);
+  squares.forEach((square, i) => {
+    if (!square) return;
+    const right = (i + 1) % ownColumns !== 0;
+    for (const near of [
+      right && squares[i + 1],
+      i % ownColumns !== 0 && squares[i + ownColumns - 1],
+      squares[i + ownColumns],
+      right && squares[i + ownColumns + 1],
+    ])
+      if (near) join(square, near);
+  });
+  const joined = () => {
+    const blocks = new Map               ();
+    for (const square of squares) {
+      if (!square) continue;
+      const { marked, lined } = square;
+      const block = blocks.get(leader(square));
+      if (!block)
+        blocks.set(leader(square), {
+          ...box(square),
+          marked,
+          lined,
+          squares: [square],
+        });
+      else {
+        Object.assign(block, union(block, square));
+        block.marked ||= marked;
+        block.lined ||= lined;
+        block.squares.push(square);
+      }
     }
+    return [...blocks.values()];
+  };
   // Only components without structural lines join across whitespace. A rounded
   // frame's corners are marks too; letting those make it a text candidate joins the
   // entire frame to neighbouring paragraphs and controls.
   // Marks join the marks beside them, in a row or a column, across a gap no wider
   // than SPACING times the shorter one's height: the space between words, or between the
   // lines of a paragraph, scales with the text, whatever the capture's pixel density.
-
-
-
-
-
-
-
-
-
-  const pieces = new Map               ();
-  for (let cell = 0; cell < count; cell += 1) {
-    const k = cell * 4;
-    if (boxes.getInt32(k * 4, true) < 0) continue;
-    const id = root(cell);
-    const piece = pieces.get(id);
-    if (!piece)
-      pieces.set(id, {
-        id,
-        left: boxes.getInt32(k * 4, true),
-        top: boxes.getInt32((k + 1) * 4, true),
-        right: boxes.getInt32((k + 2) * 4, true),
-        bottom: boxes.getInt32((k + 3) * 4, true),
-        marked: !!marked[cell],
-        lined: !!lined[cell],
-      });
-    else {
-      piece.left = Math.min(piece.left, boxes.getInt32(k * 4, true));
-      piece.top = Math.min(piece.top, boxes.getInt32((k + 1) * 4, true));
-      piece.right = Math.max(piece.right, boxes.getInt32((k + 2) * 4, true));
-      piece.bottom = Math.max(piece.bottom, boxes.getInt32((k + 3) * 4, true));
-      piece.marked ||= !!marked[cell];
-      piece.lined ||= !!lined[cell];
-    }
-  }
-  const ruled = (above       , below       ) => {
-    const left = Math.max(above.left, below.left);
-    const x = Math.floor((left + Math.min(above.right, below.right)) / 2);
-    for (let y = above.bottom + 1; y < below.top; y += 1)
+  const ruled = (above           , below           ) => {
+    const right = Math.min(above.x + above.width, below.x + below.width) - 1;
+    const x = Math.floor((Math.max(above.x, below.x) + right) / 2);
+    for (let y = above.y + above.height; y < below.y; y += 1)
       if (line[y * width + x]) return true;
     return false;
   };
-  const marks = [...pieces.values()]
-    .filter((piece) => piece.marked && !piece.lined)
-    .sort((p, q) => p.top - q.top);
-  for (const [i, p] of marks.entries()) {
-    const height = p.bottom - p.top + 1;
+  const marks = joined()
+    .filter((block) => block.marked && !block.lined)
+    .sort((p, q) => p.y - q.y);
+  for (const [i, p] of marks.entries())
     for (const q of marks.slice(i + 1)) {
-      if (q.top > p.bottom + SPACING * height) break;
-      const reach = SPACING * Math.min(height, q.bottom - q.top + 1);
-      const across = Math.max(q.left - p.right, p.left - q.right) - 1;
-      const down = Math.max(q.top - p.bottom, p.top - q.bottom) - 1;
+      const down = q.y - p.y - p.height;
+      if (down >= SPACING * p.height) break;
+      const reach = SPACING * Math.min(p.height, q.height);
+      const across = Math.max(q.x - p.x - p.width, p.x - q.x - q.width);
       // Beside one another, not one inside the other.
       if (
         (down < 0 && across >= 0 && across <= reach) ||
         (across < 0 && down >= 0 && down <= reach && !ruled(p, q))
       )
-        join(p.id, q.id);
+        join(p.squares[0]          , q.squares[0]          );
     }
-  }
-  const groups = new Map
-
-
-
-
-
-
-
-
-
-   ();
-  for (let cell = 0; cell < count; cell += 1) {
-    const k = cell * 4;
-    if (boxes.getInt32(k * 4, true) < 0) continue;
-    const id = root(cell);
-    let group = groups.get(id);
-    if (!group)
-      groups.set(
-        id,
-        (group = {
-          left: Infinity,
-          top: Infinity,
-          right: -1,
-          bottom: -1,
-          frame: true,
-          boxes: new Map(),
-        }),
-      );
-    group.left = Math.min(group.left, boxes.getInt32(k * 4, true));
-    group.top = Math.min(group.top, boxes.getInt32((k + 1) * 4, true));
-    group.right = Math.max(group.right, boxes.getInt32((k + 2) * 4, true));
-    group.bottom = Math.max(group.bottom, boxes.getInt32((k + 3) * 4, true));
-    if (marked[cell]) group.frame = false;
-    const pairCell = Math.floor(cell / ownColumns) * columns + (cell % ownColumns);
-    group.boxes.set(pairCell, {
-      x: boxes.getInt32(k * 4, true),
-      y: boxes.getInt32((k + 1) * 4, true),
-      width: boxes.getInt32((k + 2) * 4, true) - boxes.getInt32(k * 4, true) + 1,
-      height: boxes.getInt32((k + 3) * 4, true) - boxes.getInt32((k + 1) * 4, true) + 1,
-    });
-  }
-  return [...groups.values()].map((group) => ({
-    x: group.left,
-    y: group.top,
-    width: group.right - group.left + 1,
-    height: group.bottom - group.top + 1,
-    frame: group.frame,
-    cells: group.boxes,
-  }));
+  return joined();
 }
 
 // Whether `block` of `image` holds what `other` does at `candidate`, no pixel SLIGHT apart.
-function alike(
-  image            ,
-  pixels          ,
-  block           ,
-  otherImage            ,
-  otherPixels          ,
-  candidate           ,
-) {
-  for (let j = 0; j < block.height; j += 1) {
-    const p = (block.y + j) * image.width + block.x;
-    const q = (candidate.y + j) * otherImage.width + candidate.x;
+function alike(image        , block           , other        , candidate           ) {
+  for (let j = 0; j < block.height; j += 1)
     for (let i = 0; i < block.width; i += 1) {
-      const u = pixels.getUint32((p + i) * 4, true);
-      const v = otherPixels.getUint32((q + i) * 4, true);
-      if (u !== v && distance(u, v) >= SLIGHT) return false;
+      const p = at(image, block.x + i, block.y + j);
+      if (distance(p, at(other, candidate.x + i, candidate.y + j)) >= SLIGHT)
+        return false;
     }
-  }
   return true;
 }
 
@@ -559,17 +427,13 @@ function merged(
 
 // The commonest colour on the ring of pixels just outside `block`'s box: the ground the
 // block stands on.
-function around(
-  { x, y, width, height }           ,
-  image            ,
-  pixels          ,
-) {
+function around({ x, y, width, height }           , image        ) {
   const counts = new Map                ();
   let best                    ;
   let population = 0;
   const count = (column        , row        ) => {
-    if (column < 0 || row < 0 || column >= image.width || row >= image.height) return;
-    const p = pixels.getUint32((row * image.width + column) * 4, true);
+    const p = at(image, column, row);
+    if (p === undefined) return;
     const n = (counts.get(p) ?? 0) + 1;
     counts.set(p, n);
     if (n > population) {
@@ -588,50 +452,27 @@ function around(
   return best;
 }
 
-function words(image            ) {
-  return new DataView(
-    image.data.buffer,
-    image.data.byteOffset,
-    image.width * image.height * 4,
-  );
-}
+const raster = ({ width, height, data }            )         => ({
+  width,
+  height,
+  words: new Uint32Array(data.buffer, data.byteOffset, width * height),
+});
 
-// The farthest any channel of two RGBA words lies apart.
-function distance(p        , q        ) {
+// The pixel at `x`, `y`, or undefined outside the image.
+const at = ({ width, height, words }        , x        , y        ) =>
+  x >= 0 && y >= 0 && x < width && y < height ? words[y * width + x] : undefined;
+
+// The farthest any channel of two pixels lies apart: without limit where there is no
+// pixel to compare.
+function distance(p                    , q                    ) {
+  if (p === undefined || q === undefined) return Infinity;
+  if (p === q) return 0;
   return Math.max(
     Math.abs((p & 255) - (q & 255)),
     Math.abs(((p >>> 8) & 255) - ((q >>> 8) & 255)),
     Math.abs(((p >>> 16) & 255) - ((q >>> 16) & 255)),
     Math.abs((p >>> 24) - (q >>> 24)),
   );
-}
-
-const SLIGHT_CHANGE = 1;
-const STRONG = 2;
-
-/* How the pixel at `x`, `y` changed between `a` and `b`, read as `one` and `other`:
- * 0 not at all, SLIGHT_CHANGE by less than SLIGHT levels, or STRONG, which a pixel
- * only one image has also is. */
-function pixelChange(
-  a            ,
-  one          ,
-  b            ,
-  other          ,
-  x        ,
-  y        ,
-) {
-  const p =
-    x < a.width && y < a.height
-      ? one.getUint32((y * a.width + x) * 4, true)
-      : undefined;
-  const q =
-    x < b.width && y < b.height
-      ? other.getUint32((y * b.width + x) * 4, true)
-      : undefined;
-  if (p === q && p !== undefined) return 0;
-  return p === undefined || q === undefined || distance(p, q) >= SLIGHT
-    ? STRONG
-    : SLIGHT_CHANGE;
 }
 
 // How far a changed pixel moves, in levels of channel distance, to be opaque.
@@ -646,22 +487,17 @@ export function changedPixels(a            , b            ) {
   const width = Math.max(a.width, b.width);
   const height = Math.max(a.height, b.height);
   const data = new Uint8ClampedArray(width * height * 4);
-  const one = words(a);
-  const other = words(b);
-  for (let y = 0; y < height; y += 1) {
+  const one = raster(a);
+  const other = raster(b);
+  for (let y = 0; y < height; y += 1)
     for (let x = 0; x < width; x += 1) {
-      const alpha = (y * width + x) * 4 + 3;
-      const inA = x < a.width && y < a.height;
-      const inB = x < b.width && y < b.height;
-      if (inA !== inB) data[alpha] = 255;
-      else if (inA) {
-        const p = one.getUint32((y * a.width + x) * 4, true);
-        const q = other.getUint32((y * b.width + x) * 4, true);
-        if (p !== q && (p >>> 24 || q >>> 24))
-          data[alpha] = (255 * Math.min(distance(p, q), FAR)) / FAR;
-      }
+      const p = at(one, x, y);
+      const q = at(other, x, y);
+      // Nothing to show where neither image has a pixel, or both are clear there.
+      if (p === q || (p !== undefined && q !== undefined && !((p | q) >>> 24)))
+        continue;
+      data[(y * width + x) * 4 + 3] = (255 * Math.min(distance(p, q), FAR)) / FAR;
     }
-  }
   return { width, height, data };
 }
 

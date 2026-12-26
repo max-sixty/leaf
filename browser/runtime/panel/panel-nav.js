@@ -167,6 +167,8 @@ const viewOf =                               (
 )                         => VIEWS[route.view];
 export const viewTitle = (route            , get           = readAtom) =>
   viewOf(route).title(route, get);
+export const viewIsLaunched = (route                        ) =>
+  Boolean(route && viewOf(route).launcher);
 export const viewIsQuiet = (route            ) => Boolean(viewOf(route).quiet?.(route));
 // ---------- navigation ----------
 // Where the user stood in the list a view opened over (`listPlace`), which its way back

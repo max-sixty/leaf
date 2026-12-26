@@ -66,7 +66,7 @@ import {
   launchEnvironment,
   leaf,
   ownSessions,
-  requireCodex,
+  queueCodex,
   run,
   setData,
   succeeded,
@@ -361,11 +361,7 @@ const sendClaudeCode: Send = async (session, text, env) => {
 };
 
 const sendCodex: Send = async (session, text, env) => {
-  requireCodex();
-  succeeded(
-    "codex queue",
-    run([CODEX.binary, "queue", "--thread", session, `--message=${text}`], env),
-  );
+  queueCodex(session, text, env);
   return "Queued the message, which the chat takes once its current turn ends.";
 };
 

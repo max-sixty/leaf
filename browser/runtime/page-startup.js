@@ -27,6 +27,7 @@
    the stamp has released. A fault before the stamp is the startup's, which leaves the
    page its readable fallback; one after it is the landing's, reported as presentation's
    own. */
+import { CommentBox } from "./annotations/composing/box.js";
 import { raiseSelection } from "./annotations/composing/page-selection.js";
 import { enterDesignMode, designModeKept } from "./annotations/design-mode.js";
 import { PageModes } from "./dom/page-modes.js";
@@ -153,6 +154,7 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
       const { floatingPanel, questionArrival, writingResume, threadDestinations } =
         yield* Application;
       const margin = yield* Margin;
+      const comment = yield* CommentBox;
       const modes = yield* PageModes;
 
       // A page declared failed is its readable fallback from then on and never presents,
@@ -260,13 +262,13 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
         // Any sticky page header is measured before widget modules fetch, so workspace
         // views fill the exact remaining viewport height from first paint.
         readDocumentHeaders();
+        watchRootHeaders();
         // The page's scripts run over the page Leaf drew (records/leaf-root.js), and the
         // values a reload carried go onto the controls they drew.
         yield* Effect.promise(() => runHeadScripts(scripts));
         reapplyCarry?.();
         watchNativeContent();
         watchMediaImages();
-        watchRootHeaders();
         yield* Layer.build(onScreenKeyboardLayer);
         // The page as its scripts leave it, every widget they changed drawn.
         yield* Effect.promise(() => whenApplicationPresented());
@@ -294,7 +296,7 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
         yield* Effect.promise(() => whenApplicationPresented());
         refuseBareText();
         markPageUpgraded();
-        raiseSelection();
+        raiseSelection(comment);
         return { arrival, landFragment, landArrival, restoration, arriving };
       });
 

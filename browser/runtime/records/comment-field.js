@@ -770,8 +770,7 @@ const AttachEditor = Mount.makeStream(
               "pointerdown",
               (event) => {
                 if (current.closed) event.preventDefault();
-                else if (event.target === editor)
-                  sessions.engage(current.draft);
+                else if (event.target === editor) sessions.engage(current.draft);
               },
               options,
             );

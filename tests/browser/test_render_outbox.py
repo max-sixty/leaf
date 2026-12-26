@@ -15,6 +15,7 @@ from interact_support import (
     refused_on,
 )
 from leaf_support import DEFAULT_PACKAGE, read_events, set_data
+from page_probes import console_finding
 from playwright.sync_api import expect
 from render_cases_interaction import (
     HOLD_MOTION,
@@ -87,7 +88,6 @@ from render_harness import (
 
 from browser.margin import _comment_on
 from browser.threads import open_panel_thread
-from leaf.pages.render_check.scheme import console_finding
 from leaf.source.registry.contract import RANK
 from leaf_dev.browser import PANEL_THREAD, panel_view, threads_tab
 

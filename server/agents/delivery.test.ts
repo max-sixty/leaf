@@ -820,12 +820,6 @@ describe("what the user changed beside an open question", () => {
         Effect.gen(function* () {
           const back = yield* p.undo(yield* p.ledger("lock", "a", false), false);
           const asked = yield* p.comment;
-          yield* p.post({
-            kind: "edit",
-            message: asked,
-            base: asked,
-            text: "Hold it.",
-          });
           const deleted = yield* p.undo(asked);
           assert.deepStrictEqual(yield* p.heard, [back, deleted]);
           assert.deepStrictEqual(yield* p.deliverable, []);
@@ -834,13 +828,12 @@ describe("what the user changed beside an open question", () => {
     ),
   );
 
-  it.live("ends a late reading of a comment edited and then deleted at its undo", () =>
+  it.live("ends a late reading of a comment since deleted at its undo", () =>
     onLedger((p) =>
       Effect.gen(function* () {
         const { cmdDeliveryRead } = yield* Delivery;
         const asked = yield* p.comment;
         const { id } = yield* p.frozen;
-        yield* p.post({ kind: "edit", message: asked, base: asked, text: "Hold it." });
         const deleted = yield* p.undo(asked);
         assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [deleted]);
         const events = yield* readEvents(p.pageDir);

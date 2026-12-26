@@ -257,6 +257,7 @@ describe("agents/sessions", () => {
             agent: "Claude",
             cwd: dir,
           });
+          const beforeEnd = yield* sessions.readLifecycle("s1");
           yield* sessions.endSession("s1");
           const ended = yield* sessions.readLifecycle("s1");
           assert.isNotNull(ended);
@@ -273,10 +274,11 @@ describe("agents/sessions", () => {
           assert.isUndefined(afterEndState!.lastWake);
           assert.isUndefined(afterEndState!.pointed);
 
-          // takeUp revives the ended generation on CAS match AND retains queuedLines + changes.
-          const taken = yield* sessions.takeUp(ended!, {
+          // takeUp revives the generation even if it ended after the resume read it, AND
+          // retains queuedLines + changes.
+          const taken = yield* sessions.takeUp(beforeEnd!, {
             kind: "pid",
-            pid: process.pid,
+            pid: process.ppid,
           });
           assert.isNotNull(taken);
           assert.strictEqual(taken!.generation, ended!.generation);
@@ -287,7 +289,7 @@ describe("agents/sessions", () => {
           ]);
           assert.strictEqual((yield* sessions.readChanges("s1"))?.session, "s1");
 
-          // Re-running takeUp with stale ended stamp returns null.
+          // Another process has taken the session up since `ended` was read.
           assert.isNull(
             yield* sessions.takeUp(ended!, { kind: "pid", pid: process.pid }),
           );

@@ -44,12 +44,12 @@ In order.
 2. **Remaining `application.ts` factories.** Move any remaining synchronous controllers
    into `Layer.effect` only when their internals are rebuilt.
 3. **The served state's contract and its arrival.** Write the served state's shape as
-   Effect Schema in the server and generate the browser's types from it, so the
-   hand-written `server/serving/state.schema.json` goes once its remaining Python
-   readers (`src/leaf/` and `dev/leaf_dev/docs.py`) retire. Make `receiveState` and
-   `runSerialized` (`host/state-application.ts`) Effects that their callers yield, so
-   the Promise wrappers go (keeping that a newer reading can overtake one still being
-   applied, and that a failed application is reported once).
+   Effect Schema in the server and generate the browser's types from it.
+   `server/serving/state.schema.json` is generated too while `src/leaf/` and
+   `dev/leaf_dev/docs.py` read it, then goes. Make `receiveState` and `runSerialized`
+   (`host/state-application.ts`) Effects that their callers yield, so the Promise
+   wrappers go (keeping that a newer reading can overtake one still being applied, and
+   that a failed application is reported once).
 4. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 

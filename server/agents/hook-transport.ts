@@ -23,6 +23,8 @@ import { type SourceFinding, errorMessage } from "../platform/refusals";
 import {
   type CanonicalActivity,
   type ServedAnswer,
+  type WorkState,
+  blockingAnswers,
   dueOwnTasks as dueOwnTasksOf,
   turnAnswers,
 } from "../records/activity";
@@ -201,6 +203,21 @@ export class HookTransport extends Context.Service<
       const presence = yield* Presence;
       const delivery = yield* Delivery;
 
+      /**
+       * The answers that a turn of `harness` mustn't end without. A host that posts the final
+       * message answers a message that waits alone, but can't tell which of several it is for.
+       */
+      const owedAtStop = (harness: HarnessInstance, work: WorkState) => {
+        const owed = turnAnswers(work);
+        if (!harnesses.specFor(harness.name).postsFinalMessage) return owed;
+        const isReply = ({ answer }: ServedAnswer) => answer.kind === "reply";
+        const replies = blockingAnswers(work).filter(isReply);
+        return [
+          ...(replies.length > 1 ? replies : []),
+          ...owed.filter((item) => !isReply(item)),
+        ];
+      };
+
       const newInput: HookTransportService["newInput"] = Effect.fn(
         "HookTransport.newInput",
       )(function* (sessionId) {
@@ -299,7 +316,7 @@ export class HookTransport extends Context.Service<
               const listening = work.presence.listening;
               const watched = yield* harnesses.watcherLive(harness, listening);
               const redelivered = new Set(pending.map((e) => e.id));
-              const owed = turnAnswers(work).filter(
+              const owed = owedAtStop(harness, work).filter(
                 (item) => !redelivered.has(item.input),
               );
               const batch =
@@ -457,7 +474,9 @@ export class HookTransport extends Context.Service<
                       return;
                     }
                     const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-                    const stillOwed = new Set(turnAnswers(work).map((a) => a.input));
+                    const stillOwed = new Set(
+                      owedAtStop(plan.harness, work).map((a) => a.input),
+                    );
                     const stillDue = new Set(dueOwnTasksOf(work).map((t) => t.id));
                     const byId = new Map(txn.events.map((e) => [e.id, e]));
                     const eventsToRemind: Array<EventRecord> = [];

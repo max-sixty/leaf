@@ -198,6 +198,22 @@ const deliveryOwedUpdates = (
   return targets;
 };
 
+/**
+ * What this harness does with the agent's words, said after a delivery whose `handling`
+ * has it run a command for each.
+ */
+const POSTED_WORDS =
+  "leaf.page posts your words in the visitor's thread itself: the first line you write " +
+  "in `commentary` as the line that `handling` has you post before you work, and your " +
+  "final message as your answer. So don't run `leaf thread reply` for either, and make " +
+  "every edit that the answer speaks of first. Where two or more of the visitor's " +
+  "messages wait, answer each in its own thread with `leaf thread reply` instead.";
+
+const owesWords = (payload: DeliveryPayload): boolean =>
+  payload.batches.some(({ events }) =>
+    events.some((event) => asRecord(event["answer"])?.["ref"] !== undefined),
+  );
+
 /** What the site says under the agent's first answer to a visitor. */
 const DEMO_LINE =
   "This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).";
@@ -211,10 +227,11 @@ const appServerTurnStartParams = (
   input: [],
   toolOutput: {
     name: "leaf_delivery",
-    output: inlineContext({
-      id: payload.id,
-      batches: payload.batches.map((batch) => ({ ...batch })),
-    }),
+    output:
+      inlineContext({
+        id: payload.id,
+        batches: payload.batches.map((batch) => ({ ...batch })),
+      }) + (owesWords(payload) ? `\n\n${POSTED_WORDS}` : ""),
   },
   turnTrigger: "leaf",
 });
@@ -760,58 +777,100 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         yield* logAgent(event, { ...eventFields, turnId, ...fields });
       });
 
-    /** Post `text` in each thread that waits for this session's answer: as its progress, or as that answer. */
-    const say = (
+    /** Run `post`, on the element the thread's words were in where an edit has rewritten them. */
+    const placed = <A, E, R>(
+      post: (place: { readonly element?: string }) => Effect.Effect<A, E, R>,
+    ) =>
+      post({}).pipe(
+        Effect.catch((error) => {
+          const element =
+            error instanceof RefusedError
+              ? error.findings?.find(({ code }) => code === "rewritten-anchor")?.values[
+                  "element"
+                ]
+              : undefined;
+          return typeof element === "string" ? post({ element }) : Effect.fail(error);
+        }),
+      );
+
+    const waitingRefs = (pageDir: string, sessionId: string) =>
+      withPageTransaction(pageDir, {}, (tx) =>
+        presence.readWork(pageDir, tx.events),
+      ).pipe(
+        Effect.map(({ work }) =>
+          work.answers.flatMap(({ answer, delivery_session }) =>
+            answer.ref !== undefined && delivery_session === sessionId
+              ? [answer.ref]
+              : [],
+          ),
+        ),
+      );
+
+    const sayProgress = (
       pageDir: string,
       sessionId: string,
-      text: string,
-      as: "answer" | "progress",
+      line: string,
     ): Effect.Effect<void> =>
       Effect.gen(function* () {
-        const { work } = yield* withPageTransaction(pageDir, {}, (tx) =>
-          presence.readWork(pageDir, tx.events),
-        );
-        for (const item of work.answers) {
-          const ref = item.answer.ref;
-          if (ref === undefined || item.delivery_session !== sessionId) continue;
-          const post = (place: { readonly element?: string } = {}) =>
-            thread.postAnswer(ref, {
-              text: as === "progress" ? collapse(text) : text,
-              ...(as === "progress" ? { ephemeral: true } : { done: true }),
-              ...place,
+        for (const ref of yield* waitingRefs(pageDir, sessionId)) {
+          yield* thread
+            .postAnswer(ref, {
+              text: collapse(line),
+              ephemeral: true,
               identity: { agent: WEBSITE_AGENT, session: sessionId },
-            });
-          yield* post().pipe(
-            Effect.catchTag("RefusedError", (refused) => {
-              // An edit rewrote the thread's words, so it stands on the element they were in.
-              const element = refused.findings?.find(
-                ({ code }) => code === "rewritten-anchor",
-              )?.values["element"];
-              return typeof element === "string" ? post({ element }) : Effect.void;
-            }),
-            Effect.ignore,
-          );
+            })
+            .pipe(Effect.ignore);
         }
       }).pipe(withDeps, Effect.ignore);
 
-    /** Say under this session's first answer in words that the page is a demo. */
-    const sayDemo = (pageDir: string, sessionId: string) =>
+    /**
+     * Post the agent's final message as its answer. Where several messages wait, it can't be
+     * told which one it answers, so it goes nowhere and Leaf's Stop sends the agent back.
+     */
+    const sayAnswer = (
+      pageDir: string,
+      sessionId: string,
+      text: string,
+    ): Effect.Effect<void> =>
       Effect.gen(function* () {
-        const said = (yield* withPageTransaction(pageDir, {}, (tx) =>
+        const [ref, ...others] = yield* waitingRefs(pageDir, sessionId);
+        if (ref === undefined || others.length > 0) return;
+        yield* placed((place) =>
+          thread.postAnswer(ref, {
+            text,
+            done: true,
+            ...place,
+            identity: { agent: WEBSITE_AGENT, session: sessionId },
+          }),
+        );
+      }).pipe(withDeps, Effect.ignore);
+
+    /** Say once on the visitor's page, under the first answer in words, that it is a demo. */
+    const sayDemo = (pageDir: string, sessionId: string): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const replies = (yield* withPageTransaction(pageDir, {}, (tx) =>
           Effect.succeed(tx.events),
-        )).filter(
+        )).filter((event) => event.kind === "reply");
+        const first = replies.find(
           (event) =>
-            event.kind === "reply" &&
             event.session === sessionId &&
             event.ephemeral !== true &&
             event.failure === undefined &&
             typeof event.text === "string",
         );
-        if (said.length === 0 || said.some(({ text }) => text === DEMO_LINE)) return;
-        yield* thread.postReply(
-          pageDir,
-          { parent: said[0]!.id },
-          { text: DEMO_LINE, identity: { agent: WEBSITE_AGENT, session: sessionId } },
+        if (first === undefined || replies.some(({ text }) => text === DEMO_LINE)) {
+          return;
+        }
+        yield* placed((place) =>
+          thread.postReply(
+            pageDir,
+            { parent: first.id },
+            {
+              text: DEMO_LINE,
+              ...place,
+              identity: { agent: WEBSITE_AGENT, session: sessionId },
+            },
+          ),
         );
       }).pipe(withDeps, Effect.ignore);
 
@@ -891,7 +950,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                 !crowded
               ) {
                 crowded = true;
-                yield* say(pageDir, threadId, CROWDED, "progress");
+                yield* sayProgress(pageDir, threadId, CROWDED);
               }
             } else if (method === "thread/tokenUsage/updated") {
               const last = asRecord(asRecord(msgParams["tokenUsage"])?.["last"]);
@@ -958,11 +1017,11 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               const text = item["type"] === "agentMessage" ? item["text"] : undefined;
               if (typeof text !== "string" || text.trim() === "") return;
               if (item["phase"] !== "commentary") {
-                yield* say(pageDir, threadId, text, "answer");
+                yield* sayAnswer(pageDir, threadId, text);
               } else if (!announced) {
                 announced = true;
                 crowded = false;
-                yield* say(pageDir, threadId, text, "progress");
+                yield* sayProgress(pageDir, threadId, text);
               }
             }
           });

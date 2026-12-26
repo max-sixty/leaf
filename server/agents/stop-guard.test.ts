@@ -344,7 +344,7 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   yield* taskDone(pStart, pageTaskId);
   yield* cmdClose(pStart);
 
-  // 4. Thread widget move + user reply share one start & reply; hosted turn ends over own start.
+  // 4. Thread widget move + user reply share one start & reply; hosted turn ends over own start, except where two messages wait.
   const pShare = yield* initPage(path.join(dir, "share"), BASE_PAGE);
   yield* claimSession(pShare, { id: "s1", harness: "pi" });
   const threadAsked = yield* appendEvent(pShare, {
@@ -407,6 +407,23 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
     }
     assert.strictEqual(yield* hook("codex", "Stop", sidH), "");
   }
+
+  // The host posts the final message as the answer to one message, and can't to several.
+  const pTwo = yield* initPage(path.join(dir, "host-two"), BASE_PAGE);
+  yield* claimSession(pTwo, {
+    id: "s-host-two",
+    harness: "embedded",
+    appServerPid: process.pid,
+  });
+  for (const text of ["sketch?", "and in blue?"]) {
+    const c = yield* appendComment(pTwo, text);
+    yield* receiveLatest(pTwo, "s-host-two");
+    yield* startItem(pTwo, c.id, "sketching", "s-host-two", "Claude");
+  }
+  assert.include(
+    yield* hook("codex", "Stop", "s-host-two"),
+    "2 acknowledged user updates with no answer",
+  );
 });
 
 const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({

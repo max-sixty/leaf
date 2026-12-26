@@ -74,12 +74,13 @@ class SimulatedTestError extends Data.TaggedError("SimulatedTestError")<{
 
 describe("worker/server/agent", () => {
   it.each([
-    { ends: "with its Stop hook run", stopHook: true, byCommand: true },
-    { ends: "with no Stop hook", stopHook: false, byCommand: true },
-    { ends: "with its answer in its last message", stopHook: true, byCommand: false },
+    { ends: "with its Stop hook run", stopHook: true, byCommand: true, asked: 1 },
+    { ends: "with no Stop hook", stopHook: false, byCommand: true, asked: 1 },
+    { ends: "with its answer last", stopHook: true, byCommand: false, asked: 1 },
+    { ends: "on one message for two", stopHook: true, byCommand: false, asked: 2 },
   ])(
     "runs a full hosted turn that ends $ends over Unix WebSocket, records items/hooks/tokens, posts crowded + commentary progress, titles thread, and closes cleanly",
-    async ({ stopHook, byCommand }) => {
+    async ({ stopHook, byCommand, asked }) => {
       await Effect.runPromise(
         Effect.scoped(
           Effect.gen(function* () {
@@ -124,6 +125,8 @@ describe("worker/server/agent", () => {
                   },
                 },
               );
+              if (asked > 1)
+                yield* appendUserComment(pageDir, "And when does it ship?");
 
               const seenThreadStart: Array<Readonly<Record<string, unknown>>> = [];
               const seenTurnStart: Array<Readonly<Record<string, unknown>>> = [];
@@ -345,10 +348,13 @@ describe("worker/server/agent", () => {
               expect(
                 (seenTurnStart[0]!["toolOutput"] as Record<string, unknown>)["name"],
               ).toBe("leaf_delivery");
+              expect(
+                (seenTurnStart[0]!["toolOutput"] as Record<string, unknown>)["output"],
+              ).toContain("final message as your answer");
 
               // Emit CROWDED + commentary progress BEFORE the real answer arrives.
-              // Wait until `say` actually writes the commentary reply to
-              // `events.jsonl` (since `turn_item_completed` logs before `say`).
+              // Wait until `sayProgress` actually writes the commentary reply to
+              // `events.jsonl` (since `turn_item_completed` logs before `sayProgress`).
               sendProgress.resolve();
               yield* Effect.promise(() => commentaryObserved.promise);
               let commentaryRecorded = false;
@@ -416,13 +422,17 @@ describe("worker/server/agent", () => {
                     r.text === "Updating the plan heading." && r.ephemeral === true,
                 ),
               ).toBe(true);
-              expect(
-                replies.filter((r) => r.ephemeral !== true).map((r) => r.text),
-              ).toEqual([
-                byCommand ? "Clarified the plan." : "Done.",
-                "This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).",
-              ]);
-              expect(replies.some((r) => r.failure !== undefined)).toBe(false);
+              // Nothing says which of two messages the last one answers, so neither gets it.
+              const said = replies.filter((r) => r.ephemeral !== true);
+              if (asked > 1) {
+                expect(said.map((r) => r.failure !== undefined)).toEqual([true, true]);
+              } else {
+                expect(said.map((r) => r.text)).toEqual([
+                  byCommand ? "Clarified the plan." : "Done.",
+                  "This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).",
+                ]);
+                expect(replies.some((r) => r.failure !== undefined)).toBe(false);
+              }
               expect(events.some((e) => e.kind === "handover")).toBe(true);
               expect(
                 titleLog["written"],

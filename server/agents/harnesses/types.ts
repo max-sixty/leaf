@@ -44,6 +44,8 @@ export interface HarnessSpec {
   readonly updatesInPlace: boolean;
   readonly adapter: boolean;
   readonly stopContinues: boolean;
+  /** Whether the host posts a turn's final message as the answer where one message waits for it. */
+  readonly postsFinalMessage: boolean;
   readonly hookContextBytes: number | null;
   readonly inference: InferenceTransport | null;
   readonly sandboxBridge: boolean;

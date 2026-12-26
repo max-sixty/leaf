@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PhpCsFixer\Tests;
+
+use PhpCsFixer\Fixer\Operator\NoUselessConcatOperatorFixer;
+use PhpCsFixer\Tokenizer\Tokens;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+/** Whether what the rule writes still prints what the code printed. */
+final class DecideTest extends \PHPUnit\Framework\TestCase
+{
+    /** @dataProvider provideCases */
+    #[DataProvider('provideCases')]
+    public function testPrintsTheSame(string $expression): void
+    {
+        $fixed = self::fixed($expression);
+        self::assertSame(self::prints($expression), self::prints($fixed), "{$expression} became {$fixed}");
+    }
+
+    public static function provideCases(): iterable
+    {
+        // what the person told
+        yield 'octal, as told' => ['"\0" . "1"'];
+        yield 'octal, two digits' => ['"\12" . "3"'];
+        yield 'octal, after an escaped backslash' => ['"\\\\\12" . "3"'];
+        yield 'octal, before a variable' => ['"\0" . "1$b"'];
+        // the other escapes of digits
+        yield 'hexadecimal, one digit' => ['"\x4" . "F"'];
+        yield 'hexadecimal, no digit' => ['"\x" . "41"'];
+        yield 'Unicode' => ['"\u" . "{41}"'];
+        // what makes a variable
+        yield 'dollar and a name' => ['"$" . "b"'];
+        yield 'dollar and a brace' => ['"$" . "{b}"'];
+        yield 'brace and a variable' => ['"{" . "$b}"'];
+        // what a variable goes on to
+        yield 'property and more of its name' => ['"$a->b" . "c$b"'];
+        yield 'property and a digit' => ['"$a->b" . "1$b"'];
+        yield 'property after a nullsafe operator' => ['"$a?->b" . "c$b"'];
+        yield 'object operator and a name' => ['"$a->" . "b$b"'];
+        yield 'object operator in two parts' => ['"$a-" . ">b$b"'];
+        yield 'nullsafe operator in two parts' => ['"$a?" . "->b$b"'];
+        // these were right before
+        yield 'plain' => ['"a" . "b"'];
+        yield 'single quotes' => ["'\\0' . '1'"];
+        yield 'octal, three digits' => ['"\101" . "1"'];
+        yield 'octal and a letter' => ['"\0" . "a"'];
+        yield 'escaped dollar' => ['"\$" . "b"'];
+        yield 'variable and a word' => ['"$b" . " c"'];
+    }
+
+    public function testStillJoinsWhatItCan(): void
+    {
+        foreach (['"a" . "b"' => '"ab"', "'a' . 'b'" => "'ab'", '"$b " . "c"' => '"$b c"', '"a\n" . "1"' => '"a\n1"'] as $from => $to) {
+            self::assertSame($to, self::fixed($from));
+        }
+    }
+
+    private static function fixed(string $expression): string
+    {
+        $tokens = Tokens::fromCode("<?php echo {$expression};");
+        (new NoUselessConcatOperatorFixer())->fix(new \SplFileInfo(__FILE__), $tokens);
+
+        return substr($tokens->generateCode(), \strlen('<?php echo '), -1);
+    }
+
+    private static function prints(string $expression): string
+    {
+        $a = new class {
+            public function __get(string $name): string
+            {
+                return "<{$name}>";
+            }
+
+            public function __toString(): string
+            {
+                return 'A';
+            }
+        };
+        $b = 'B';
+        $bc = 'BC';
+
+        try {
+            return @eval("return {$expression};");
+        } catch (\Throwable $error) {
+            return $error::class.': '.$error->getMessage();
+        }
+    }
+}

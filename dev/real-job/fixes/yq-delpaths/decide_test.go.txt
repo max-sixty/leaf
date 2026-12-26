@@ -14,6 +14,8 @@ func TestDecide(t *testing.T) {
 		{"one element by both its indexes", `[a, b, c, d]`, "", `delpaths([[-2], [2]])`, []string{"D0, P[], (!!seq)::[a, b, d]\n"}},
 		{"array then something in it", `[[a, b], c, d]`, "", `delpaths([[0], [0, 1]])`, []string{"D0, P[], (!!seq)::[c, d]\n"}},
 		{"something in an array then it", `[[a, b], c, d]`, "", `delpaths([[0, 1], [0]])`, []string{"D0, P[], (!!seq)::[c, d]\n"}},
+		{"array then a name in it", `{a: [1], b: 1}`, "", `delpaths([["a"], ["a", "x"]])`, []string{"D0, P[], (!!map)::{b: 1}\n"}},
+		{"empty array then its last", `{a: [], b: 1}`, "", `delpaths([["a"], ["a", -1]])`, []string{"D0, P[], (!!map)::{b: 1}\n"}},
 		{"nested arrays and maps", `{x: [[a, b, c], d, e], y: f, z: g}`, "", `delpaths([["y"], ["x", 0, 0], ["x", 1], ["x", 0, 2]])`, []string{"D0, P[], (!!map)::{x: [[b], e], z: g}\n"}},
 		{"two documents", `[a, b, c, d]`, `[e, f, g, h]`, `delpaths([[1], [2]])`, []string{"D0, P[], (!!seq)::[a, d]\n", "D0, P[], (!!seq)::[e, h]\n"}},
 		{"missing key among them", `{a: [b, c, d]}`, "", `delpaths([["x"], ["a", 0], ["a", 1]])`, []string{"D0, P[], (!!map)::{a: [d]}\n"}},

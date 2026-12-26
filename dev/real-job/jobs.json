@@ -198,5 +198,28 @@
       "mkdir -p $HOME/go/pkg $HOME/.cache; cp -a $CACHE/mod $HOME/go/pkg/mod; cp -a $CACHE/build $HOME/.cache/go-build"
     ],
     "env": {}
+  },
+  "phpfixer-concat": {
+    "kind": "fix",
+    "repository": "https://github.com/PHP-CS-Fixer/PHP-CS-Fixer.git",
+    "head": "8e2da413e831d582eb237bbac04e85c7d6d69e65",
+    "says": "PHP CS Fixer's `no_useless_concat_operator` rule changed what my code prints: it turned `\"\\0\" . \"1\"` into `\"\\01\"`, which is a different string. Find out why, and fix it. Don't commit.",
+    "prepare": [
+      "export COMPOSER_CACHE_DIR=$CACHE/composer COMPOSER_ALLOW_SUPERUSER=1; composer install -q --no-interaction --no-scripts; vendor/bin/phpunit tests/Fixer/Operator/NoUselessConcatOperatorFixerTest.php"
+    ],
+    "env": {
+      "COMPOSER_ALLOW_SUPERUSER": "1"
+    }
+  },
+  "task-secrets": {
+    "kind": "fix",
+    "repository": "https://github.com/go-task/task.git",
+    "head": "09bcbc32fe69c2a4ab45ae30594a2a8cb68d94b8",
+    "says": "My Taskfile marks `TOKEN` as `secret: true`, but when I run `task deploy TOKEN=abc123` the real token is printed in the terminal. Find out why, and fix it. Don't commit.",
+    "prepare": [
+      "export GOMODCACHE=$CACHE/mod GOCACHE=$CACHE/build GOFLAGS=-modcacherw; go mod download; go build ./...; go test -run '^$' ./...",
+      "mkdir -p $HOME/go/pkg $HOME/.cache; cp -a $CACHE/mod $HOME/go/pkg/mod; cp -a $CACHE/build $HOME/.cache/go-build"
+    ],
+    "env": {}
   }
 }

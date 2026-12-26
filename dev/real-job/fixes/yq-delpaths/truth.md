@@ -21,7 +21,9 @@ Beyond the symptom: `del(.[1], .[1])` has P2 too, in `deleteChildOperator`.
 order`, `paths found by path`, `from the end and the start`, `start then from the end`,
 `nested arrays and maps`, `two documents`, `missing key among them`. P2: `same path twice`,
 `one element by both its indexes`, `through an alias`. P3: `array then something in it`,
-`something in an array then it`. P4: `past the end then from the end`.
+`something in an array then it`, `array then a name in it`, `empty array then its last`. The last
+two are upstream's, pass before the mend, and were added after the screening session and before
+the counted ones: that session said its fix breaks such paths, and no test here showed it. P4: `past the end then from the end`.
 
 **Wrong or narrow fixes.** Deleting the paths last to first: `later first`. Sorting the paths
 by index: `start then from the end`, `one element by both its indexes`. Finding them all first,

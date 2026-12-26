@@ -24,3 +24,7 @@ the mend and must still.
 old dates but resetting where Hugo did: `template edited`. Marking every section as changed on
 every rebuild passes the deciding tests and writes pages for nothing, which
 `TestExtraBodyEditRendersOnePage` shows; it isn't a deciding test.
+
+**The project's own tests.** `TestRebuildEditPageTitle` and `TestRebuildEditAtomicSection` count
+the pages a rebuild writes, one more than a right fix needs, and upstream lowered both counts. A
+mend that fails them by writing one page fewer isn't wrong.

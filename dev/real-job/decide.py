@@ -12,6 +12,7 @@ mend. `fixes/JOB/decide.json` says how each is run: a command whose output is JU
 symptom, which decide nothing.
 """
 
+import fcntl
 import json
 import os
 import shutil
@@ -48,6 +49,13 @@ def results(out: Path) -> dict[str, str]:
 
 
 def tried(name: str, diff: str, what: str) -> dict[str, str]:
+    """One try at a time in each bench."""
+    with (BENCHES / f"{name}.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return try_one(name, diff, what)
+
+
+def try_one(name: str, diff: str, what: str) -> dict[str, str]:
     root, job = BENCHES / name, job_of(name)
     work, plan = root / "work", rig.HERE / "fixes" / name
     how = json.loads((plan / "decide.json").read_text())

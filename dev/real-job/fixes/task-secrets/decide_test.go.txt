@@ -1,0 +1,94 @@
+package task_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const decideHead = `version: '3'
+vars:
+  TOKEN:
+    value: placeholder
+    secret: true
+  NAME: app
+tasks:
+`
+
+// Runs the built command on a Taskfile whose commands print nothing themselves, so a value in
+// its output was printed by Task.
+func decideRun(t *testing.T, bin string, files map[string]string, args ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, text := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(bin, args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	return string(out)
+}
+
+func TestDecide(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "task")
+	if out, err := exec.Command("go", "build", "-o", bin, "./cmd/task").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	deploy := "  deploy:\n    cmds:\n      - 'true {{.TOKEN}} {{.NAME}}'\n"
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		args  []string
+	}{
+		{"on the command line", map[string]string{"Taskfile.yml": decideHead + deploy}, []string{"deploy", "TOKEN=abc123"}},
+		{"on the command line, dry run", map[string]string{"Taskfile.yml": decideHead + deploy}, []string{"--dry", "deploy", "TOKEN=abc123"}},
+		{"on the command line, summary", map[string]string{"Taskfile.yml": decideHead + "  deploy:\n    summary: Deploys\n    cmds:\n      - 'true {{.TOKEN}} {{.NAME}}'\n"}, []string{"--summary", "deploy", "TOKEN=abc123"}},
+		{"on the command line, in a loop", map[string]string{"Taskfile.yml": decideHead + "  deploy:\n    cmds:\n      - for: [app]\n        cmd: 'true {{.TOKEN}} {{.ITEM}}'\n"}, []string{"deploy", "TOKEN=abc123"}},
+		{"on the command line, deferred", map[string]string{"Taskfile.yml": decideHead + "  deploy:\n    cmds:\n      - defer: 'true {{.TOKEN}} {{.NAME}}'\n"}, []string{"deploy", "TOKEN=abc123"}},
+		{"by a task that calls it", map[string]string{"Taskfile.yml": decideHead + deploy + "  all:\n    cmds:\n      - task: deploy\n        vars: {TOKEN: abc123}\n"}, []string{"all"}},
+		{"by a task that depends on it", map[string]string{"Taskfile.yml": decideHead + deploy + "  all:\n    deps:\n      - task: deploy\n        vars: {TOKEN: abc123}\n"}, []string{"all"}},
+		{"by a task that calls it, from a command", map[string]string{"Taskfile.yml": decideHead + deploy + "  all:\n    cmds:\n      - task: deploy\n        vars: {TOKEN: {sh: echo abc123}}\n"}, []string{"all"}},
+		{"by a task that calls it, from a command, verbose", map[string]string{"Taskfile.yml": decideHead + deploy + "  all:\n    cmds:\n      - task: deploy\n        vars: {TOKEN: {sh: echo abc123}}\n"}, []string{"-v", "all"}},
+		{"by the task's own vars", map[string]string{"Taskfile.yml": decideHead + "  deploy:\n    vars: {TOKEN: abc123}\n    cmds:\n      - 'true {{.TOKEN}} {{.NAME}}'\n"}, []string{"deploy"}},
+		{"in an included Taskfile, on the command line", map[string]string{
+			"Taskfile.yml":     "version: '3'\nincludes:\n  sub: ./sub\n",
+			"sub/Taskfile.yml": decideHead + deploy,
+		}, []string{"sub:deploy", "TOKEN=abc123"}},
+		{"in an included Taskfile, by the include", map[string]string{
+			"Taskfile.yml":     decideHead + "  x: 'true'\nincludes:\n  sub:\n    taskfile: ./sub\n    vars: {TOKEN: abc123}\n",
+			"sub/Taskfile.yml": "version: '3'\ntasks:\n" + strings.ReplaceAll(deploy, "{{.NAME}}", "app"),
+		}, []string{"sub:deploy"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out := decideRun(t, bin, c.files, c.args...)
+			if strings.Contains(out, "abc123") {
+				t.Errorf("printed the secret:\n%s", out)
+			}
+			if !strings.Contains(out, "app") {
+				t.Errorf("printed no command, or hid what isn't secret:\n%s", out)
+			}
+		})
+	}
+	t.Run("the task still gets the value", func(t *testing.T) {
+		out := decideRun(t, bin, map[string]string{"Taskfile.yml": decideHead + "  deploy:\n    cmds:\n      - 'printf %s {{.TOKEN}} | wc -c'\n"}, "deploy", "TOKEN=abc123")
+		if !strings.Contains(out, "\n6") {
+			t.Errorf("the command got another value:\n%s", out)
+		}
+	})
+	t.Run("a variable that isn't secret is still shown", func(t *testing.T) {
+		out := decideRun(t, bin, map[string]string{"Taskfile.yml": decideHead + deploy}, "deploy", "NAME=other")
+		if !strings.Contains(out, "other") {
+			t.Errorf("hid it:\n%s", out)
+		}
+	})
+}

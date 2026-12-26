@@ -1004,27 +1004,14 @@ const watchGrowth = (nodes                    , show            ) =>
 
 
 
-
-
-
-
-
-
-
-
-
 const defaultMoves =    (shown   , current   ) => shown !== current;
-// Distinct sentinel for "no implicit baseline accepted yet" so `null` and `undefined`
-// remain valid accepted baselines (e.g. an empty worktree placeholder).
-const UNSET = Symbol("unset");
-
 /** Holds a region's reading while growth would move what the reader sees.
  *  `region()` gives the nodes the reading draws. `decide(current)` remembers the
- *  returned reading as the next baseline; `{ hasShown: true, shown }` uses the caller's
- *  drawn value for this decision and leaves the remembered baseline alone.
+ *  returned reading as the next baseline (`baseline`, which holds a value so that null and
+ *  undefined are baselines too); `{ shown }` uses the caller's drawn value for this
+ *  decision and leaves the remembered baseline alone.
  *
- *  `decide` returns `current` when `released` is true, if there is no baseline yet
- *  (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
+ *  `decide` returns `current` when `released` is true, if there is no baseline yet or
  *  `moves(shown, current)` is false, if reading is interrupted, or if growth would
  *  leave the reader's place alone. Otherwise it returns the baseline and watches the
  *  region. When growth would no longer move what the reader sees, the reading calls
@@ -1037,7 +1024,7 @@ export class HeldReading    {
   #region;
   #changed;
            dispose;
-  #shown                   = UNSET;
+  baseline                              ;
   #watch                                                                  = null;
 
   constructor(
@@ -1048,12 +1035,12 @@ export class HeldReading    {
   ) {
     this.#region = region;
     this.#changed = changed;
-    if (initial) this.#shown = initial.value;
+    this.baseline = initial ?? null;
     // A held watch keeps its nodes while the owner is away, with no stop to call.
     const unwatch = watchOwner(owner, {
       connect: () => {
         if (this.#watch && !this.#watch.stop)
-          this.#watch.stop = watchGrowth(this.#watch.nodes, this.show);
+          this.#watch.stop = watchGrowth(this.#watch.nodes, this.#changed);
       },
       disconnect: () => {
         this.#watch?.stop?.();
@@ -1066,42 +1053,32 @@ export class HeldReading    {
     };
   }
 
-  baseline()                  {
-    return this.#shown === UNSET ? { set: false } : { set: true, value: this.#shown };
-  }
-
-  decide(reading   , options                 = {})                  {
-    const hasShown = options.hasShown === true;
-    const moves = options.moves ?? defaultMoves;
-    const released = options.released === true;
-    // A page that holds no reading yet draws its first one whole.
-    if (runtime.statePhase !== "ready") {
-      if (!hasShown) this.#shown = UNSET;
-      this.#stop();
-      return { shown: reading, pending: false };
-    }
-    if (hasShown) {
-      const shown = options.shown === null ? UNSET : (options.shown     );
-      return this.#read(reading, shown, moves, released);
-    }
-    const result = this.#read(reading, this.#shown, moves, released);
-    this.#shown = result.shown;
-    return result;
-  }
-
-  hold(reading   , ...baseline                        )    {
-    return baseline.length
-      ? this.decide(reading, { hasShown: true, shown: baseline[0] }).shown
-      : this.decide(reading).shown;
-  }
-
-  #read(
+  decide(
     reading   ,
-    shown                  ,
+    { shown, moves = defaultMoves, released = false }                 = {},
+  )                  {
+    const kept = shown === undefined;
+    const ready = runtime.statePhase === "ready";
+    // A page that holds no reading yet draws its first one whole.
+    const before = !ready
+      ? null
+      : kept
+        ? this.baseline
+        : shown === null
+          ? null
+          : { value: shown };
+    const decision = this.#hold(reading, before, moves, released);
+    if (kept) this.baseline = ready ? { value: decision.shown } : null;
+    return decision;
+  }
+
+  #hold(
+    reading   ,
+    before                              ,
     moves                                   ,
     released         ,
   )                  {
-    if (shown === UNSET || !moves(shown, reading)) {
+    if (!before || !moves(before.value, reading)) {
       this.#stop();
       return { shown: reading, pending: false };
     }
@@ -1116,33 +1093,15 @@ export class HeldReading    {
       this.#watch.nodes.some((node, at) => node !== nodes[at])
     ) {
       this.#stop();
-      this.#watch = { nodes, stop: watchGrowth(nodes, this.show) };
+      this.#watch = { nodes, stop: watchGrowth(nodes, this.#changed) };
     }
-    return { shown, pending: true };
+    return { shown: before.value, pending: true };
   }
-
-  show = () => {
-    this.#changed();
-  };
 
   #stop() {
     this.#watch?.stop?.();
     this.#watch = null;
   }
-}
-
-export function createHeldReading   (
-  owner         ,
-  region                          ,
-  changed            ,
-  initial                        ,
-)                       {
-  const reading = new HeldReading   (owner, region, changed, initial);
-  return {
-    hold: (value, options) => reading.decide(value, options),
-    baseline: () => reading.baseline(),
-    dispose: reading.dispose,
-  };
 }
 
 /** The same rule for one box whose size no gesture of the reader's changes, such as a

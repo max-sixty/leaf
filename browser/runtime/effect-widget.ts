@@ -38,7 +38,7 @@ import { describeFailure } from "./lib/exception.js";
 import { reportFailure } from "./lib/failure.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
-import { createHeldReading } from "./records/thread/held-news.js";
+import { HeldReading } from "./records/thread/held-news.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
@@ -660,7 +660,6 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
 > {
   type Args = UiCommand.ArgsOf<In>;
   const { current, shown: readShown, release: readRelease, regions, moves } = options;
-  const hasShown = readShown !== undefined;
   const rememberedBy = new WeakMap<Element, { readonly value: T }>();
   return Mount.makeStream(
     `HoldReading:${++nextHoldReading}`,
@@ -671,58 +670,40 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
           let latest = initial;
           let lastRelease = readRelease?.(initial);
           const owner = drawerOf(node) ?? node;
-          let hasLast = false;
-          let lastShown: T | undefined;
-          let lastCurrent: T | undefined;
-          let lastPending = false;
-          const handle = yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              createHeldReading<T>(
-                owner,
-                () => (regions ? regions(node, latest) : [node]),
-                () => {
-                  evaluate(latest, true);
-                },
-                hasShown ? undefined : rememberedBy.get(owner),
-              ),
+          let last: (HeldReadingState<T> & { readonly current: T }) | null = null;
+          const held = yield* Effect.acquireRelease(
+            Effect.sync(
+              () =>
+                new HeldReading<T>(
+                  owner,
+                  () => (regions ? regions(node, latest) : [node]),
+                  () => evaluate(latest, true),
+                  rememberedBy.get(owner),
+                ),
             ),
-            (held) =>
-              Effect.sync(() => {
-                if (!hasShown) {
-                  const accepted = held.baseline();
-                  if (accepted.set) rememberedBy.set(owner, { value: accepted.value });
-                }
-                held.dispose();
-              }),
+            (held) => Effect.sync(() => held.dispose()),
           );
           function evaluate(next: Args, released: boolean) {
             latest = next;
             const value = current(next);
-            const decision = handle.hold(value, {
-              hasShown,
+            const { shown, pending } = held.decide(value, {
               released,
-              ...(hasShown && { shown: readShown(next) }),
+              ...(readShown && { shown: readShown(next) }),
               ...(moves && {
                 moves: (shownValue, currentValue) =>
                   moves(shownValue, currentValue, next),
               }),
             });
-            if (!hasShown) {
-              const accepted = handle.baseline();
-              if (accepted.set) rememberedBy.set(owner, { value: accepted.value });
-            }
+            if (!readShown && held.baseline) rememberedBy.set(owner, held.baseline);
             if (
-              hasLast &&
-              Object.is(decision.shown, lastShown) &&
-              Object.is(value, lastCurrent) &&
-              decision.pending === lastPending
+              last &&
+              Object.is(shown, last.shown) &&
+              Object.is(value, last.current) &&
+              pending === last.pending
             )
               return;
-            hasLast = true;
-            lastShown = decision.shown;
-            lastCurrent = value;
-            lastPending = decision.pending;
-            Queue.offerUnsafe(queue, decision);
+            last = { shown, pending, current: value };
+            Queue.offerUnsafe(queue, { shown, pending });
           }
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {

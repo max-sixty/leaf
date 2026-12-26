@@ -1181,8 +1181,8 @@ test("an implicit HeldReading treats null as a real accepted baseline", async ()
       shown: null,
       pending: true,
     });
-    // Explicit two-argument null baseline still admits immediately (e.g. lf-activity).
-    assert.deepEqual(held.decide({ branch: "main" }, { hasShown: true, shown: null }), {
+    // A null from the owner's own state still admits immediately (e.g. lf-activity).
+    assert.deepEqual(held.decide({ branch: "main" }, { shown: null }), {
       shown: { branch: "main" },
       pending: false,
     });

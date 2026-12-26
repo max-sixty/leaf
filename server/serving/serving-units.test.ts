@@ -46,6 +46,7 @@ import {
   pageListingPath,
   pagesReading,
   startListingPublisher,
+  unreadThreadHeaders,
 } from "./listing-publisher";
 import { type NewsFrame, makeLivePageSource } from "./page-source";
 import { ServingRuntime } from "./runtime";
@@ -435,6 +436,36 @@ describe("server/serving/handover", () => {
 });
 
 describe("server/serving/listing-publisher & lifetime", () => {
+  it("names a thread's newest unread message when its id is all digits", () => {
+    const message = (id: string, seq: number) => ({
+      kind: "comment" as const,
+      id,
+      seq,
+      ts: "2026-12-25T17:00:00+00:00",
+      author: "agent" as const,
+      attention: false,
+      revision: 1,
+      text: "Update",
+      content_version: id,
+    });
+    const headers = unreadThreadHeaders([
+      {
+        id: "05311e6e",
+        title: "Build status",
+        anchor: null,
+        msgs: [message("05311e6e", 2), message("26420026", 3)],
+        resolved: null,
+        gone_element: null,
+        outlet: null,
+        summaries: [],
+        unread: { "05311e6e": "05311e6e", "26420026": "26420026" },
+        leading: null,
+        drawn_on: null,
+      },
+    ]);
+    expect(headers.map((thread) => thread.last_unread)).toEqual(["26420026"]);
+  });
+
   it("publishes page listings, verifies server.lock for neighbors, cleans dead listings, and detects service stop/replace", async () => {
     const layer = NoopWakeLayer.pipe(Layer.provideMerge(BaseDeps));
 

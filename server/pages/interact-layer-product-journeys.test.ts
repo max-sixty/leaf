@@ -22,13 +22,9 @@ import {
 } from "../source/layer";
 import { composeLayerFiles } from "../source/layer-sheets";
 import { KERNEL_PROTOCOL } from "../source/registry";
-import {
-  listRevisions,
-  readRevisionArtifact,
-  versionRevisions,
-} from "../source/revisions";
+import { listRevisions, loadRevision, versionRevisions } from "../source/revisions";
 import { canonicalPath, walkDirectoryFiles } from "../storage/files";
-import { StaticExportBrowser, cmdExport } from "./exporting";
+import { cmdExport } from "./exporting";
 import { cmdPackageInit, cmdPackageInstall } from "./packages";
 import { renewLayer } from "./renewal";
 import { cmdInit } from "./vendoring";
@@ -52,7 +48,7 @@ const layerFiles = (p: string) =>
   });
 const revLayerFiles = (p: string, rev: number) =>
   Effect.gen(function* () {
-    const a = yield* readRevisionArtifact(p, rev, yield* readEvents(p));
+    const a = (yield* loadRevision(p, rev, yield* readEvents(p))).artifact;
     return yield* composeLayerFiles(
       yield* readLayerPackages({ packages: a.packages }, p),
     );
@@ -565,13 +561,13 @@ describe("Plugin payload, layer, and package journeys", () => {
         });
         const cSel = J.relSel(process.cwd(), custom);
         const canon = yield* initPlain("page-copy", [cSel]);
-        const art1 = yield* readRevisionArtifact(canon, 1, yield* readEvents(canon));
+        const art1 = (yield* loadRevision(canon, 1, yield* readEvents(canon))).artifact;
         const e1 = yield* rt.executing(art1, canon);
         yield* J.writeFiles(custom, {
           "widgets/helper.js": "export const value = 2;\n",
         });
         yield* cmdInit(canon, { selected: [cSel] });
-        const art2 = yield* readRevisionArtifact(canon, 1, yield* readEvents(canon));
+        const art2 = (yield* loadRevision(canon, 1, yield* readEvents(canon))).artifact;
         const e2 = yield* rt.executing(art2, canon);
         expect(e2.identity).not.toBe(e1.identity);
         expect(e2.layerIdentity).not.toBe(e1.layerIdentity);
@@ -583,7 +579,7 @@ describe("Plugin payload, layer, and package journeys", () => {
         yield* J.writeFiles(iPkg, { "instructions/author.md": "Initial.\n" });
         const iSel = J.relSel(process.cwd(), iPkg);
         const ci = yield* initPlain("page-instr", [iSel]);
-        const iArt = yield* readRevisionArtifact(ci, 1, yield* readEvents(ci));
+        const iArt = (yield* loadRevision(ci, 1, yield* readEvents(ci))).artifact;
         const ie1 = yield* rt.executing(iArt, ci);
         yield* J.writeFiles(iPkg, { "instructions/author.md": "Revised.\n" });
         yield* cmdInit(ci, { selected: [iSel] });
@@ -615,7 +611,7 @@ describe("Plugin payload, layer, and package journeys", () => {
           yield* cmdStamp(p, "Review");
           const exp = yield* cmdExport(p, `${c.dir}/export.html`, {
             runtime: true,
-          }).pipe(Effect.provide(StaticExportBrowser.liveLayer));
+          });
           expect(exp.bytes).toBeGreaterThan(1000);
         }),
       );

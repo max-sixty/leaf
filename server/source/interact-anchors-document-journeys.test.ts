@@ -179,9 +179,9 @@ describe("Anchor & thread-projection journeys", () => {
         expect(res.status).toBe(0);
         expect(reloc.length).toBeGreaterThan(0);
         yield* c.stamp("Changed parts");
-        expect(buildThreads(yield* c.events(), new Map()).get(root.id)?.anchor).toEqual(
-          { element: "flow" },
-        );
+        expect(
+          buildThreads(yield* c.events(), { within: new Map() }).get(root.id)?.anchor,
+        ).toEqual({ element: "flow" });
       }),
     ));
 
@@ -344,14 +344,14 @@ describe("Anchor & thread-projection journeys", () => {
           toEventRecord(e, i + 1),
         );
         expect(new Set(copied.flatMap((e) => Object.keys(e.moved ?? {})))).toEqual(sel);
-        const childT = buildThreads(copied, enclosingIds(doc));
+        const childT = buildThreads(copied, { within: enclosingIds(doc) });
         for (const id of sel)
           expect(childT.get(id)?.anchor).toEqual({ element: "labels" });
-        expect(buildThreads(evs, new Map()).get(react.id)?.anchor).toEqual({
+        expect(buildThreads(evs, { within: new Map() }).get(react.id)?.anchor).toEqual({
           element: "labels",
         });
         yield* c.replyOk(roots["Alpha"]!.id, "Now here.", "--element", "labels");
-        const after = buildThreads(yield* c.events(), new Map());
+        const after = buildThreads(yield* c.events(), { within: new Map() });
         expect(after.get(roots["Alpha"]!.id)?.anchor).toEqual({ element: "labels" });
       }),
     ));
@@ -367,7 +367,7 @@ describe("Anchor & thread-projection journeys", () => {
         yield* okCheck(c, orig.replace("Alpha", "Beta"));
         yield* c.stamp("Revised");
         expect(
-          buildThreads(yield* c.events(), new Map()).get(root.id)?.anchor,
+          buildThreads(yield* c.events(), { within: new Map() }).get(root.id)?.anchor,
         ).toBeNull();
         const mv = yield* c.replyJson(root.id, "Updated.", "--quote", "Beta");
         expect(mv.anchor.quote).toBe("Beta");

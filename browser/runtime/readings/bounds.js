@@ -28,6 +28,9 @@
    asks for no scroll, but the browser's scroll anchoring would hold the line at its top
    and carry the reader back a line each time. So the box takes no anchoring while the
    reader stands at its end (`anchor`). Away from it, anchoring is what keeps their line.
+   A scroll sets the box's anchoring in the frame pass that follows it rather than in
+   the scroll event's dispatch, where Gecko reads a style write as a scroll-linked
+   positioning effect and warns of it.
 
    The box that scrolls is the bounded element, unless a descendant wears
    `data-lf-bound-box` — a captured document scrolls its listing under a caption that
@@ -54,7 +57,7 @@
    attribute changes, so that change also asks again. A log that grew while hidden then
    opens on its newest entry. */
 import { skipped } from "../lib/shadow-tree.js";
-import { sizeObserver } from "../lib/frame-pass.js";
+import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { inlineStyle, keeps } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { followEnd, scrollToEnd } from "../dom/scrolling.js";
@@ -100,10 +103,19 @@ export function holdBound(
     if (held.box)
       inlineStyle(held.box).overflowAnchor = held.follow?.standsAtEnd() ? "none" : "";
   };
+  let anchoring                = null;
+  const anchorAfterScroll = () => {
+    anchoring ??= nextRender(() => {
+      anchoring = null;
+      anchor();
+    });
+  };
   const stopFollowing = () => {
     held.follow?.stop();
     held.follow = null;
-    held.box?.removeEventListener("scroll", anchor);
+    held.box?.removeEventListener("scroll", anchorAfterScroll);
+    cancelRender(anchoring);
+    anchoring = null;
     anchor();
   };
   const letGo = () => {
@@ -146,7 +158,7 @@ export function holdBound(
     if (!box.checkVisibility()) return;
     scrollToEnd(box);
     held.follow = followEnd(box);
-    box.addEventListener("scroll", anchor, { passive: true });
+    box.addEventListener("scroll", anchorAfterScroll, { passive: true });
     anchor();
   };
   const resize = sizeObserver(() => sync(true));

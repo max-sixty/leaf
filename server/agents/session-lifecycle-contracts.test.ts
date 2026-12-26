@@ -20,9 +20,10 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { cmdClaim } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
-import { Leases } from "../platform/leases";
+import { Leases, ServerChangingError } from "../platform/leases";
 import { withActivatedPage } from "../records/activation";
 import { acknowledged, readEvents } from "../records/events";
+import { appendComment as addComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
 import { payloadProvenance } from "../source/layer";
@@ -30,7 +31,6 @@ import { canonicalPath, pluginRoot, recordName } from "../storage/files";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
-  appendComment as addComment,
   claimActive,
   claimOf,
   claudeEnv,
@@ -38,9 +38,6 @@ import {
   deliverEvent,
   endInst,
   expectRefused,
-  fakeProcLayer,
-  fakeServing,
-  hook,
   inClaude,
   inEnv,
   liveTest,
@@ -50,11 +47,17 @@ import {
   receiveEvent,
   runWith,
   workOf,
-  writeJson,
   writeOldProtocol,
   writeRollout,
 } from "./claims-wait-test-helpers";
-import { createPage } from "./hooks-test-helpers";
+import {
+  createPage,
+  fakeProcLayer,
+  fakeServing,
+  harnessOverrides,
+  hookLines as hook,
+  writeJsonFile as writeJson,
+} from "./test-helpers";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { Reconnect } from "./reconnect";
 import {
@@ -600,8 +603,12 @@ describe("agents/session-lifecycle contracts", () => {
         },
         {
           extra: { CLAUDE_JOB_DIR: moveJob },
-          onNudge: (sid) => void nudges.push(sid),
-          liveTurn: () => idleTurn,
+          wrapHarnesses: (real) =>
+            Harnesses.of({
+              ...real,
+              nudge: (h) => Effect.sync(() => (nudges.push(h.session), true)),
+              liveTurn: () => Effect.succeed(idleTurn),
+            }),
         },
       );
       assert.deepStrictEqual(nudges, ["s-moved"]);
@@ -609,7 +616,16 @@ describe("agents/session-lifecycle contracts", () => {
       const untakableOut = yield* runWith(
         claudeEnv(forkSt, "s-untakable", { CLAUDE_JOB_DIR: untakableJob }),
         hook("claude-code", "SessionStart", "s-untakable", { source: "fork" }),
-        { failServingLock: true },
+        {
+          wrapLeases: (real) =>
+            Leases.of({
+              ...real,
+              acquireServing: (pageDir) =>
+                Effect.fail(
+                  new ServerChangingError({ pageDir, reason: "server changing" }),
+                ),
+            }),
+        },
       );
       assert.include(
         JSON.parse(untakableOut[0]!).hookSpecificOutput.additionalContext,
@@ -685,8 +701,10 @@ describe("agents/session-lifecycle contracts", () => {
             },
             {
               extra: { LEAF_DELIVERS: String(process.pid) },
-              onNudge: (_sid, line) => void nudges.push(line),
-              liveTurn: () => currentTurn,
+              wrapHarnesses: harnessOverrides({
+                nudge: (line) => Effect.sync(() => (nudges.push(line()), true)),
+                liveTurn: () => Effect.sync(() => currentTurn),
+              }),
             },
           );
         }
@@ -762,8 +780,10 @@ describe("agents/session-lifecycle contracts", () => {
                 CLAUDE_CONFIG_DIR: claudeCfg,
                 LEAF_DELIVERS: String(process.pid),
               },
-              onNudge: (_sid, line) => void nudges.push(line),
-              liveTurn: () => currentTurn,
+              wrapHarnesses: harnessOverrides({
+                nudge: (line) => Effect.sync(() => (nudges.push(line()), true)),
+                liveTurn: () => Effect.sync(() => currentTurn),
+              }),
             },
           );
         }
@@ -785,7 +805,7 @@ describe("agents/session-lifecycle contracts", () => {
         function* () {
           const ps = yield* PageServices;
           yield* cmdClaim(postPage);
-          yield* fakeServing(postPage, 41000);
+          yield* fakeServing(postPage, { serverId: "fixture-server", port: 41000 });
           yield* endInst("s1");
           assert.isDefined(yield* ps.runningServer(postPage));
           assert.isFalse(yield* claimActive(postPage));
@@ -850,7 +870,11 @@ describe("agents/session-lifecycle contracts", () => {
                   : name === "a checkout"
                     ? { path: checkoutDir, commit: "0a0a0a0a0a0a", dirty: false }
                     : { path: oldInstalledDir, commit: "0a0a0a0a0a0a", dirty: false };
-            yield* fakeServing(page, 41000, { runtime });
+            yield* fakeServing(page, {
+              serverId: "fixture-server",
+              port: 41000,
+              runtime,
+            });
             yield* s.recordHookSeen("s1", oldInstalledDir);
             if (name.endsWith("on a preview")) {
               yield* PREVIEW.write(p.join(page, PREVIEW_FILE), {
@@ -902,7 +926,7 @@ describe("agents/session-lifecycle contracts", () => {
         st,
         undefined,
         function* () {
-          yield* fakeServing(succPage, 41000);
+          yield* fakeServing(succPage, { serverId: "fixture-server", port: 41000 });
           yield* publishPidClaim(succPage, "predecessor", dir);
           yield* publishPidClaim(succPage, "successor", dir);
           yield* endInst("predecessor");
@@ -1032,13 +1056,18 @@ describe("agents/session-lifecycle contracts", () => {
           assert.deepStrictEqual(current, newerPrompt[0]);
         },
         {
-          onHeld: (sid, s) =>
-            s.promptTurn(sid).pipe(
-              Effect.tap((rec) =>
-                Effect.sync(() => rec !== null && newerPrompt.push(rec)),
-              ),
-              Effect.asVoid,
-            ),
+          wrapClaims: (real, sessions) =>
+            Claims.of({
+              ...real,
+              held: (sid) =>
+                sessions.promptTurn(sid).pipe(
+                  Effect.tap((rec) =>
+                    Effect.sync(() => rec !== null && newerPrompt.push(rec)),
+                  ),
+                  Effect.ignore,
+                  Effect.andThen(real.held(sid)),
+                ),
+            }),
         },
       );
     },

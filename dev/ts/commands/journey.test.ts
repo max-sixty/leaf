@@ -7,7 +7,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Clock, Effect } from "effect";
+import { Clock, ConfigProvider, Effect } from "effect";
 import type * as Playwright from "playwright";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { privateAppServer } from "../../../server/agents/app-server.ts";
@@ -61,6 +61,7 @@ import {
   checkTurnAnswered,
   cleanEnv,
   clockS,
+  copyPageLogs,
   deploymentAnswer,
   inputRows,
   leftRunningPidsFromPs,
@@ -83,7 +84,12 @@ import {
   turnFailed,
   User,
 } from "./_journey/shared.ts";
-import { awaitReplyShown, makeBrowserEnd, withUserAt } from "./_journey/website.ts";
+import {
+  awaitReplyShown,
+  codexHome,
+  makeBrowserEnd,
+  withUserAt,
+} from "./_journey/website.ts";
 
 const LAUNCHER = path.join(REPO_ROOT, "dev/leaf-dev");
 const tempDirs: Array<string> = [];
@@ -2237,5 +2243,66 @@ describe("live HTTP release journey against local server", () => {
     } finally {
       serverProc.kill("SIGTERM");
     }
+  });
+});
+
+describe("codexHome and copyPageLogs cleanups", () => {
+  it("codexHome succeeds when host Codex auth.json is absent and symlinks it when present", async () => {
+    const tmp = makeTempDir("leaf-codex-home-");
+    const emptyHost = path.join(tmp, "no-codex");
+    const destNoAuth = path.join(tmp, "dest-no-auth");
+    await runEffect(
+      codexHome(destNoAuth, 'model = "test"\n').pipe(
+        Effect.provide(
+          ConfigProvider.layer(ConfigProvider.fromEnvRecord({ CODEX_HOME: emptyHost })),
+        ),
+      ),
+    );
+    expect(fs.readFileSync(path.join(destNoAuth, "config.toml"), "utf8")).toBe(
+      'model = "test"\n',
+    );
+    expect(fs.existsSync(path.join(destNoAuth, "auth.json"))).toBe(false);
+
+    const hostWithAuth = path.join(tmp, "with-codex");
+    fs.mkdirSync(hostWithAuth, { recursive: true });
+    fs.writeFileSync(path.join(hostWithAuth, "auth.json"), '{"token":"ok"}');
+    const destWithAuth = path.join(tmp, "dest-with-auth");
+    await runEffect(
+      codexHome(destWithAuth, "").pipe(
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnvRecord({ CODEX_HOME: hostWithAuth }),
+          ),
+        ),
+      ),
+    );
+    expect(fs.lstatSync(path.join(destWithAuth, "auth.json")).isSymbolicLink()).toBe(
+      true,
+    );
+    expect(fs.readFileSync(path.join(destWithAuth, "auth.json"), "utf8")).toBe(
+      '{"token":"ok"}',
+    );
+  });
+
+  it("copyPageLogs copies present logs and archives while skipping absent entries cleanly", async () => {
+    const tmp = makeTempDir("leaf-copy-logs-");
+    const pageDir = path.join(tmp, "page");
+    const evidence = path.join(tmp, "evidence");
+    fs.mkdirSync(path.join(pageDir, "observations"), { recursive: true });
+    fs.mkdirSync(evidence, { recursive: true });
+    fs.writeFileSync(path.join(pageDir, "events.jsonl"), '{"kind":"comment"}\n');
+    fs.writeFileSync(
+      path.join(pageDir, "observations", "old.jsonl"),
+      '{"type":"tick"}\n',
+    );
+    // observations.jsonl intentionally absent
+    await runEffect(copyPageLogs(pageDir, evidence));
+    expect(fs.readFileSync(path.join(evidence, "events.jsonl"), "utf8")).toBe(
+      '{"kind":"comment"}\n',
+    );
+    expect(fs.existsSync(path.join(evidence, "observations.jsonl"))).toBe(false);
+    expect(
+      fs.readFileSync(path.join(evidence, "observations", "old.jsonl"), "utf8"),
+    ).toBe('{"type":"tick"}\n');
   });
 });

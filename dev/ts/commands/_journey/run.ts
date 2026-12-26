@@ -85,7 +85,11 @@ const defaultTargetSession = Effect.fn("journey.targetSession")(function* (
 
   if (target === "website-adapter" || target === "website-worker") {
     const [origin, built] =
-      target === "website-adapter" ? yield* localAdapter() : yield* localWorker();
+      target === "website-adapter"
+        ? yield* localAdapter()
+        : yield* localWorker().pipe(
+            Effect.map((worker) => [worker.origin, worker.release] as const),
+          );
     const [session, version] = yield* websiteSession(
       browser!,
       target === "website-adapter" ? built : (release ?? built),

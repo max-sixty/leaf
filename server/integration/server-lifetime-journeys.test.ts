@@ -19,7 +19,6 @@ import { Claims } from "../agents/claims";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import {
-  append,
   claimPage,
   eventually,
   freeLoopbackPort,
@@ -36,6 +35,7 @@ import { Leases, SERVER_LOCK, ServerChangingError } from "../platform/leases";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
+import { appendEvent } from "../records/test-helpers";
 import { PageServices } from "../serving/service-record";
 import { readLayerRecord } from "../source/layer";
 import { latestRevision } from "../source/revisions";
@@ -1084,7 +1084,7 @@ await watchExited;
               assert.deepStrictEqual(yield* claims.read(page), claimBefore);
 
               // Comment after re-vendor wakes the still-watching `leaf wait`.
-              yield* append(page, {
+              yield* appendEvent(page, {
                 kind: "comment",
                 author: "user",
                 revision: latestRevision(yield* readEvents(page))!,

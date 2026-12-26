@@ -12,11 +12,6 @@ const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 const EMPTY_REGISTRY = new Uint8Array(0);
 
-const loadRuntime = (rootDir: string) =>
-  ServingRuntime.use((runtime) => Effect.succeed(runtime)).pipe(
-    Effect.provide(ServingRuntime.layerFor(rootDir)),
-  );
-
 const bundleKernel = Effect.fnUntraced(function* (
   repoRoot: string,
   assetsDir: string,
@@ -72,7 +67,7 @@ describe("server/serving/distribution", () => {
         );
         expect(defaultLayerFiles.has("/leaf.js")).toBe(false);
 
-        const runtime = yield* loadRuntime(temp);
+        const runtime = yield* ServingRuntime.make(temp);
         const files = runtime.resources(new Map(), EMPTY_REGISTRY, new Map());
         const kernelLeafText = yield* fs.readFileString(
           pathService.join(kernel, "leaf.js"),
@@ -105,7 +100,7 @@ describe("server/serving/distribution", () => {
 
         // Unread JSON leaves kernel current; editing kernel-registry.json invalidates it.
         yield* writeTreeFile(pathService.join(assets, "vendor", "unread.json"), "{}\n");
-        const afterUnread = (yield* loadRuntime(temp)).resources(
+        const afterUnread = (yield* ServingRuntime.make(temp)).resources(
           new Map(),
           EMPTY_REGISTRY,
           new Map(),
@@ -126,7 +121,7 @@ describe("server/serving/distribution", () => {
         const sourceLeafText = yield* fs.readFileString(
           pathService.join(assets, "leaf.js"),
         );
-        const regFiles = (yield* loadRuntime(temp)).resources(
+        const regFiles = (yield* ServingRuntime.make(temp)).resources(
           new Map(),
           EMPTY_REGISTRY,
           new Map(),
@@ -142,7 +137,7 @@ describe("server/serving/distribution", () => {
         const editedContext = `${yield* fs.readFileString(contextPath)}\n`;
         yield* fs.writeFileString(contextPath, editedContext);
 
-        const stale = yield* loadRuntime(temp);
+        const stale = yield* ServingRuntime.make(temp);
         const staleFiles = stale.resources(new Map(), EMPTY_REGISTRY, new Map());
         expect(textDecoder.decode(staleFiles.get("/leaf.js")!.data)).toBe(
           sourceLeafText,
@@ -162,7 +157,7 @@ describe("server/serving/distribution", () => {
           `${yield* fs.readFileString(importedPath)}.lf-edited { color: red; }\n`,
         );
         const chromeCss = textDecoder.decode(
-          (yield* loadRuntime(temp))
+          (yield* ServingRuntime.make(temp))
             .resources(new Map(), EMPTY_REGISTRY, new Map())
             .get("/runtime/chrome.css")!.data,
         );
@@ -207,12 +202,12 @@ describe("server/serving/distribution", () => {
           );
         }
 
-        const before = (yield* loadRuntime(temp)).identity;
+        const before = (yield* ServingRuntime.make(temp)).identity;
         yield* writeTreeFile(
           pathService.join(assets, sheet),
           ".after { color: red; }\n",
         );
-        expect((yield* loadRuntime(temp)).identity).not.toBe(before);
+        expect((yield* ServingRuntime.make(temp)).identity).not.toBe(before);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     );
   }
@@ -256,10 +251,10 @@ describe("server/serving/distribution", () => {
         yield* writeTreeFile(helper, "export const value = 1;\n");
         yield* writeTreeFile(asset, "{}\n");
 
-        const before = (yield* loadRuntime(temp)).identity;
+        const before = (yield* ServingRuntime.make(temp)).identity;
 
         yield* writeTreeFile(probePath, "export const probe = 2;\n");
-        expect((yield* loadRuntime(temp)).identity).toBe(before);
+        expect((yield* ServingRuntime.make(temp)).identity).toBe(before);
 
         yield* writeTreeFile(
           pathService.join(pkg, "scripts", "tool.py"),
@@ -277,10 +272,10 @@ describe("server/serving/distribution", () => {
           pathService.join(pkg, "instructions", "author.md"),
           "Authoring guidance.\n",
         );
-        expect((yield* loadRuntime(temp)).identity).toBe(before);
+        expect((yield* ServingRuntime.make(temp)).identity).toBe(before);
 
         yield* writeTreeFile(sheet, "lf-sample { color: red; }\n");
-        let restyled = (yield* loadRuntime(temp)).identity;
+        let restyled = (yield* ServingRuntime.make(temp)).identity;
         expect(restyled).not.toBe(before);
 
         for (const contribution of [widget, registry, helper, asset]) {
@@ -288,7 +283,7 @@ describe("server/serving/distribution", () => {
             contribution,
             `${yield* fs.readFileString(contribution)}\n`,
           );
-          const changed = (yield* loadRuntime(temp)).identity;
+          const changed = (yield* ServingRuntime.make(temp)).identity;
           expect(changed, contribution).not.toBe(restyled);
           restyled = changed;
         }
@@ -304,7 +299,7 @@ describe("server/serving/distribution", () => {
           pathService.join(localPkg, "instructions", "author.md"),
           "Before.\n",
         );
-        const runtime = yield* loadRuntime(temp);
+        const runtime = yield* ServingRuntime.make(temp);
         const layerBefore = (yield* runtime.layerMetadata(pageDir, [
           "./package-copies/local",
         ])).identity;

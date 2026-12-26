@@ -24,6 +24,7 @@ import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { cmdStamp } from "../records/stamping";
+import { appendComment, appendEvent } from "../records/test-helpers";
 import { acceptEvent } from "../serving/event-endpoint";
 import { WakeNotifier } from "../serving/services";
 import { pluginRoot } from "../storage/files";
@@ -44,14 +45,7 @@ import {
 } from "./inference/index";
 import { LiveAgentsLayer } from "./live-layer";
 import { Sessions } from "./sessions";
-import {
-  append,
-  claimPage,
-  comment,
-  eventually,
-  type Obj,
-  withDir,
-} from "./test-helpers";
+import { claimPage, eventually, type Obj, withDir } from "./test-helpers";
 import { Thread } from "./thread";
 import { TITLE_INSTRUCTIONS, TITLE_OUTPUT_SCHEMA, ThreadTitles } from "./thread-titles";
 
@@ -229,8 +223,8 @@ describe("agents/thread-titles contracts", () => {
             };
 
             // Opening message (not later reply) supplies the prompt.
-            const c1 = yield* comment(page, "Why is the export slow?");
-            yield* append(page, {
+            const c1 = yield* appendComment(page, "Why is the export slow?");
+            yield* appendEvent(page, {
               kind: "reply",
               author: "user",
               revision: 1,
@@ -249,21 +243,21 @@ describe("agents/thread-titles contracts", () => {
             assert.notInclude(prompt, "thanks");
 
             // Model refusal logs InferenceError + fallback; multiline collapses.
-            const c2 = yield* comment(page, "Why is the export slow?");
+            const c2 = yield* appendComment(page, "Why is the export slow?");
             const r2 = yield* runTask(gen(failSrv.endpoint), c2.id);
             assert.strictEqual(r2[0]![0], "thread_title_failed");
             assert.strictEqual(r2[0]![1]["error"], "InferenceError");
             assert.include(String(r2[0]![1]["detail"]), UNAVAILABLE.message);
 
-            const c3 = yield* comment(page, "Tighten the intro");
+            const c3 = yield* appendComment(page, "Tighten the intro");
             const words = `Tightening\nthe ${"long introduction ".repeat(8)}`;
             yield* runTask(() => Effect.succeed({ title: words }), c3.id);
 
             // Generated title yields to agent-written title and skips generator on repeat call.
-            const c4 = yield* comment(page, "Tighten the intro");
+            const c4 = yield* appendComment(page, "Tighten the intro");
             let genCalls = 0;
             const yieldGen = () =>
-              append(page, {
+              appendEvent(page, {
                 kind: "thread_title",
                 author: "agent",
                 agent: "Leaf guide",
@@ -302,7 +296,7 @@ describe("agents/thread-titles contracts", () => {
               "claude-code",
               "Claude",
             );
-            const cOut = yield* comment(p2, "Tighten the intro");
+            const cOut = yield* appendComment(p2, "Tighten the intro");
             const release = yield* Deferred.make<void>();
             yield* titles.nameAdmittedThread(
               () => Deferred.await(release).pipe(Effect.as({ title: "Intro" })),
@@ -344,8 +338,8 @@ describe("agents/thread-titles contracts", () => {
           });
 
         const [c1, c2] = [
-          yield* comment(page, "Why is it slow?"),
-          yield* comment(page, "And the import?"),
+          yield* appendComment(page, "Why is it slow?"),
+          yield* appendComment(page, "And the import?"),
         ];
         const [q1, q2] = [
           yield* Queue.unbounded<number>(),
@@ -591,7 +585,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
             assert.strictEqual(t1["title"], "Export speed");
             assert.strictEqual(t1["agent"], "Codex");
 
-            const reaction = yield* append(page, {
+            const reaction = yield* appendEvent(page, {
               kind: "comment",
               author: "user",
               revision: 1,
@@ -661,12 +655,20 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
           );
           yield* cmdStamp(page, "v1");
 
-          const unquoted = yield* comment(page, "Why is the 13th the worst day?", {
-            anchor: { element: "daily" },
-          });
-          const quoted = yield* comment(page, "Why does the export take a minute?", {
-            anchor: { element: null, quote: "Export runs nightly" },
-          });
+          const unquoted = yield* appendComment(
+            page,
+            "Why is the 13th the worst day?",
+            {
+              anchor: { element: "daily" },
+            },
+          );
+          const quoted = yield* appendComment(
+            page,
+            "Why does the export take a minute?",
+            {
+              anchor: { element: null, quote: "Export runs nightly" },
+            },
+          );
           assert.include(
             (yield* titles.titleRequest(page, unquoted.id))![1],
             "<page>\nt\n</page>",
@@ -775,7 +777,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
             "claude-code",
             "Claude",
           );
-          const c1 = yield* comment(page, "Can we cache the manifest?");
+          const c1 = yield* appendComment(page, "Can we cache the manifest?");
           assert.isFalse(yield* titles.titleUntitledThreads(page));
           assert.deepStrictEqual(yield* titleEvents(page), []);
 
@@ -806,13 +808,13 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
             "Manifest cache",
           );
 
-          const spoken = yield* comment(
+          const spoken = yield* appendComment(
             page,
             "Why does the nightly export take more than a minute on large pages? ".repeat(
               3,
             ),
           );
-          const quoted = yield* append(page, {
+          const quoted = yield* appendEvent(page, {
             kind: "comment",
             author: "user",
             revision: 1,

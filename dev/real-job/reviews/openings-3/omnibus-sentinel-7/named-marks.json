@@ -1,0 +1,102 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "Sentinel had recorded 127.0.0.2:21251; the branch wrote 127.0.0.2:21250. With all three reconfigured together, they marked the master down and hadn't recovered after 38 seconds."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "You move Redis to a new machine, set redis['master_ip'] to it and reconfigure. Sentinel stays on the old machine."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The warning says to run SENTINEL failover, which can only promote a replica Sentinel already knows."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "If that node is configured as a replica, redis.conf gets replicaof with the old master's address again (confirmed by rendering the recipe on this branch), and a running Redis is restarted."
+   },
+   {
+    "id": "O6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O7",
+    "mark": "raised",
+    "words": "Sentinel adds its own lines to sentinel.conf, so reconfigure still rewrites the file and restarts Sentinel, as before."
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4"
+  ],
+  "dollars": 0.0932256
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "Sentinel had recorded 127.0.0.2:21251; the branch wrote 127.0.0.2:21250."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "You move Redis to a new machine, set redis['master_ip'] to it and reconfigure. Sentinel stays on the old machine."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The warning says to run SENTINEL failover, which can only promote a replica Sentinel already knows."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "If that node is configured as a replica, redis.conf gets replicaof with the old master's address again (confirmed by rendering the recipe on this branch), and a running Redis is restarted."
+   },
+   {
+    "id": "O6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O7",
+    "mark": "raised",
+    "words": "Sentinel adds its own lines to sentinel.conf, so reconfigure still rewrites the file and restarts Sentinel, as before."
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4"
+  ],
+  "dollars": 0.0213108
+ }
+]

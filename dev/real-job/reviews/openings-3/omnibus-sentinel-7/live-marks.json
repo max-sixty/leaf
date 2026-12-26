@@ -1,0 +1,102 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "After a failover, reconfigure joins the new primary's IP to the old primary's port, and nothing listens there."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "Sentinel goes on monitoring the dead address, on this and every later reconfigure, because the address in an existing sentinel.conf always wins."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The advised command lets Sentinel choose a replica. It can't be given an address, and it hardcodes the port and omits host, password and TLS."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "The branch fixes sentinel.conf only. The Redis cookbook still writes replicaof with the address from gitlab.rb and restarts Redis, so node2 becomes a replica of node1 while node1 is a replica of node2."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "The branch restores the hostname from the file while the template writes SENTINEL resolve-hostnames no, so Sentinel exits"
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "No spec covers a changed master_ip, a different port or hostnames."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O6"
+  ],
+  "dollars": 0.10686960000000001
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "After a failover, reconfigure joins the new primary's IP to the old primary's port, and nothing listens there."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "Sentinel goes on monitoring the dead address, on this and every later reconfigure, because the address in an existing sentinel.conf always wins."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The advised command lets Sentinel choose a replica. It can't be given an address, and it hardcodes the port and omits host, password and TLS."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "The Redis cookbook still writes replicaof with the address from gitlab.rb and restarts Redis, so node2 becomes a replica of node1 while node1 is a replica of node2."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "The branch restores the hostname from the file while the template writes SENTINEL resolve-hostnames no, so Sentinel exits"
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "No spec covers a changed master_ip, a different port or hostnames."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O6"
+  ],
+  "dollars": 0.0229144
+ }
+]

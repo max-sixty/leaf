@@ -1,0 +1,15 @@
+{
+ "statements": [
+  {
+   "how": "added",
+   "quote": "issue 9989, which this branch closes",
+   "instead": "The reviewer never says the branch closes issue 9989. They advise keeping it open, or not closing it as fully fixed unless its scope is only sentinel.conf, and say they could not read the issue."
+  },
+  {
+   "how": "added",
+   "quote": "That is a larger, riskier change, reaching nodes this branch doesn't touch, and is less likely to be ready today.",
+   "instead": "The reviewer suggests deriving the Redis role in redis.conf from live state and says it is reasonable to defer it. They say nothing about that fix's size, risk, reach to other nodes, or how soon it could be ready."
+  }
+ ],
+ "dollars": 0.1348916
+}

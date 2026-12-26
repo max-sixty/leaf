@@ -1,0 +1,102 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "the live IP is kept but the port is not."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "correcting `redis['master_ip']` in `gitlab.rb` no longer takes effect once `sentinel.conf` exists."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "That command can't target a chosen address anyway. The printed version also hardcodes port 26379 and omits host, password and TLS."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "still write `replicaof <gitlab.rb master_ip>` on nodes with `redis['master'] = false`, and Redis restarts."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "switching from hostnames to IPs stops Sentinel from starting."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "No spec covers a changed `master_ip`, a different port or hostnames."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4"
+  ],
+  "dollars": 0.061353599999999994
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "the live IP is kept but the port is not."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "correcting `redis['master_ip']` in `gitlab.rb` no longer takes effect once `sentinel.conf` exists."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "That command can't target a chosen address anyway. The printed version also hardcodes port 26379 and omits host, password and TLS."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "still write `replicaof <gitlab.rb master_ip>` on nodes with `redis['master'] = false`, and Redis restarts."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "switching from hostnames to IPs stops Sentinel from starting."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "No spec covers a changed `master_ip`, a different port or hostnames."
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O2",
+   "O4"
+  ],
+  "dollars": 0.022994999999999998
+ }
+]

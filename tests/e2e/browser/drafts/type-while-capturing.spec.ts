@@ -14,9 +14,9 @@ const RENDERER = "**/snapdom.esm.js";
 const WORDS = "why is this wrapped";
 const PICTURE = ".lf-compose-media-item img";
 
-async function capture(page: Page, target: Locator) {
+async function capture(page: Page, target: Locator, nested = false) {
   await target.scrollIntoViewIfNeeded();
-  await openCaptureArea(page);
+  await openCaptureArea(page, nested);
   const area = (await target.boundingBox())!;
   await page.mouse.move(area.x + 2, area.y + 2);
   await page.mouse.down();
@@ -104,3 +104,25 @@ test("the page takes presses while a capture is drawn", async ({ page, serve }) 
   await expect(field).toHaveJSProperty("value", WORDS);
   await expect(page.locator(PICTURE)).toHaveAttribute("src", /\/media\//);
 });
+
+test(
+  "nothing of Design mode's aim is on the page while a capture is drawn",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(LONG_PAGE);
+    await openPage(page, served.url);
+    const aimed = page.locator("[data-lf-aimed]");
+    await page.keyboard.press("l");
+    await page.locator("#p3").hover();
+    await expect(aimed).toHaveCount(1);
+    await holdRoutes(page, RENDERER, async (held) => {
+      await capture(page, page.locator("#p3"), true);
+      await held;
+      await expect(page.locator(BOX)).toBeFocused();
+      await expect(aimed).toHaveCount(0);
+    });
+    await expect(page.locator(PICTURE)).toHaveAttribute("src", /\/media\//);
+    await page.locator("#p1").hover();
+    await expect(aimed).toHaveCount(1);
+  },
+);

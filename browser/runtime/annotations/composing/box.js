@@ -184,12 +184,14 @@ export const boxDraftAtom = Atom.make((get) => {
   return on && draftOn(on, activeDraft(get, on.draft));
 }).pipe(Atom.withEquality(alike));
 /** The draft the page itself shows, by its target's mark or in a widget's outlet, read
- *  through `get`: the open box's, or null while the user picks an area to capture and in
- *  the box that capture opens, since its picture would show it (capture-area.js). */
+ *  through `get`: the open box's, or null in the box a capture opened, whose picture would
+ *  show it (capture-area.js). */
 export const boxDraftOnPage = (get          ) =>
-  get(box.atom).on?.captured || pageModeStands(get, "capture-area")
-    ? null
-    : get(boxDraftAtom);
+  get(box.atom).on?.captured ? null : get(boxDraftAtom);
+const captures = Atom.make(0).pipe(Atom.keepAlive);
+/** Whether a capture's picture of the page is being drawn, read through `get`. Until it is,
+ *  the aim marks nothing (aim.js) and a new version waits (engagement.js). */
+export const capturing = (get          ) => get(captures) > 0;
 /** The open box's draft, its words included. */
 const draftNow = (get          ) => {
   const { on } = get(box.atom);
@@ -672,7 +674,14 @@ const make = Effect.gen(function* () {
       errors.raiseError("Images can’t go in replacement text", { subject: ctx });
       return Promise.resolve(false);
     }
-    return sessions.upload(ctx, making);
+    return sessions.upload(
+      ctx,
+      Effect.acquireUseRelease(
+        Effect.sync(() => registry.update(captures, (count) => count + 1)),
+        () => making,
+        () => Effect.sync(() => registry.update(captures, (count) => count - 1)),
+      ),
+    );
   };
   /** Every explicit target gesture ends here: the box opens on the target's own draft with
    *  the user in its field. Any visible part of the subject is enough, since the box owns

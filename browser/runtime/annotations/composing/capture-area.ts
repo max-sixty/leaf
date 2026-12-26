@@ -129,8 +129,12 @@ export const captureAreaCommands = Layer.mergeAll(
           void comment.openWithMedia(
             target?.anchor ?? null,
             Effect.tryPromise({
-              // The box shows and takes the user before the drawing's long task.
-              try: () => afterOwedFrame().then(() => pageImage(clip)),
+              try: async () => {
+                notifications.announce("Capturing…");
+                // The box shows and takes the user before the drawing's long task.
+                await afterOwedFrame();
+                return pageImage(clip);
+              },
               catch: (failure) => `Not captured — ${describeFailure(failure)}`,
             }).pipe(
               Effect.map(({ blob, warnings }) => {
@@ -141,7 +145,6 @@ export const captureAreaCommands = Layer.mergeAll(
             ),
           );
           modes.leave("capture-area");
-          notifications.announce("Capturing…");
         });
     }),
   ),

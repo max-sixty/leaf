@@ -167,6 +167,10 @@ const same = (what: string, was: unknown, is: unknown): string[] =>
     ? []
     : [`${what} was ${JSON.stringify(was)} and is ${JSON.stringify(is)}`];
 
+const files = (...names: string[]) => ({
+  files: names.map((name) => ({ path: `docs/${name}.md` })),
+});
+
 const searchBox = (page: Page, name: string | RegExp) =>
   page
     .getByRole("searchbox", { name })
@@ -226,13 +230,9 @@ export const HANDS: readonly Place[] = [
       '<lf-file-tree id="files" source="files" label="Files"></lf-file-tree>',
       [['label="Files"', 'label="The files"']],
     ),
-    subject: { source: "files" },
+    subject: { source: "files", next: files("alpha", "beta", "delta", "guide") },
     async seed(served) {
-      await served.setData("files", {
-        files: ["alpha", "beta", "gamma", "guide"].map((name) => ({
-          path: `docs/${name}.md`,
-        })),
-      });
+      await served.setData("files", files("alpha", "beta", "gamma", "guide"));
       return {};
     },
     async enter({ page }) {
@@ -271,7 +271,7 @@ export const HANDS: readonly Place[] = [
       await searchBox(page, "Search menu").click();
       for (let n = 0; n < 2; n++) await page.keyboard.press("ArrowDown");
       aims.set(rig, await standing(page));
-      expect(aimed(rig)).toBe("command:version.open");
+      expect(aimed(rig)).toBe("versions");
     },
     async then(rig) {
       const { page } = rig;

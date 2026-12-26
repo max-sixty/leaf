@@ -2,8 +2,9 @@
  * End-to-end HTTP, live-shell, metadata, release-asset, sample, agent-endpoint,
  * and fault-logging tests for `worker/server/{manifest,live-shell,http}.ts`.
  */
-import { BunServices } from "@effect/platform-bun";
-import { Effect, Exit, FileSystem, Path, Ref, Scope } from "effect";
+import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
+import { Effect, Exit, FileSystem, Layer, Path, Ref, Scope } from "effect";
+import { HttpEffect } from "effect/http";
 import { describe, expect, it } from "vitest";
 import { activateSource } from "../../server/records/activation";
 import { readEvents } from "../../server/records/events";
@@ -25,7 +26,7 @@ import {
   WebsiteCodexHarness,
   writeFailureAnswer,
 } from "./agent";
-import { startWebsiteServer } from "./http";
+import { makeWebsiteHttpApp, startWebsiteServer } from "./http";
 import { initialState, writeLiveShell } from "./live-shell";
 import {
   AGENT_FAIL_PATH,
@@ -275,20 +276,22 @@ describe("worker/server/routes + live-shell + manifest", () => {
             const releasePrefix = `${manifest.pages["/examples/decision"]!.assets}/revisions/${rev1Name}`;
 
             const attached: Array<string> = [];
-            const server = yield* startWebsiteServer({
-              siteRoot: site,
-              host: "127.0.0.1",
-              port: 0,
-            }).pipe(
+            const built = yield* makeWebsiteHttpApp({ siteRoot: site }).pipe(
               Effect.provideService(WebsiteCodexHarness, makeStubHarness({ attached })),
             );
+            const platformCtx = yield* Layer.build(BunHttpPlatform.layer);
+            const handle = HttpEffect.toWebHandler(
+              Effect.provideContext(built.app, platformCtx),
+            );
+            const ask = (path: string, init?: RequestInit) =>
+              Effect.promise(() =>
+                handle(new Request(`http://127.0.0.1${path}`, init)),
+              );
 
             // H3 + H2: prewarm populates ServingRuntime's shared execCache BEFORE first GET.
-            const prewarm = yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/decision${AGENT_PREWARM_PATH}`, {
-                method: "POST",
-              }),
-            );
+            const prewarm = yield* ask(`/examples/decision${AGENT_PREWARM_PATH}`, {
+              method: "POST",
+            });
             expect(prewarm.status).toBe(204);
             const logsAfterPrewarm = yield* Ref.get(logsRef);
             expect(
@@ -320,24 +323,30 @@ describe("worker/server/routes + live-shell + manifest", () => {
               .pipe(Effect.ensuring(fs.chmod(eventsPath, 0o644).pipe(Effect.ignore)));
             expect(memExec).toBe(execAfterPrewarm);
 
-            // Health check and 404 both carry Leaf-Session and Leaf-Release (Fault #7).
-            const health = yield* Effect.promise(() =>
-              fetch(`${server.origin}/health`),
-            );
+            // Health check, 404, and 501 all carry Leaf-Session and Leaf-Release (Fault #7).
+            const health = yield* ask("/health");
             expect(health.status).toBe(200);
             expect(health.headers.get("Leaf-Session")).toBe("active");
             expect(health.headers.get("Leaf-Release")).toBe("0".repeat(64));
             expect(yield* Effect.promise(() => health.text())).toBe("ok\n");
 
-            const missing = yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/missing/`),
-            );
+            const missing = yield* ask("/examples/missing/");
             expect(missing.status).toBe(404);
             expect(missing.headers.get("Leaf-Session")).toBe("active");
             expect(missing.headers.get("Leaf-Release")).toBe("0".repeat(64));
 
+            const unsupported = yield* ask("/examples/decision/api/state", {
+              method: "PUT",
+            });
+            expect(unsupported.status).toBe(501);
+            expect(unsupported.headers.get("Leaf-Session")).toBe("active");
+            expect(unsupported.headers.get("Leaf-Release")).toBe("0".repeat(64));
+            expect(yield* Effect.promise(() => unsupported.json())).toEqual({
+              error: "unsupported method PUT",
+            });
+
             // Product route at /
-            const prodDoc = yield* Effect.promise(() => fetch(`${server.origin}/`));
+            const prodDoc = yield* ask("/");
             expect(prodDoc.status).toBe(200);
             expect(prodDoc.headers.get("Leaf-Session")).toBe("active");
             expect(prodDoc.headers.get("Leaf-Release")).toBe("0".repeat(64));
@@ -350,43 +359,33 @@ describe("worker/server/routes + live-shell + manifest", () => {
             expect(prodText).toContain(`property="og:url" content="${SITE_ORIGIN}/"`);
 
             // HEAD omits Leaf-Body-SHA256
-            const headRes = yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/decision/`, { method: "HEAD" }),
-            );
+            const headRes = yield* ask("/examples/decision/", { method: "HEAD" });
             expect(headRes.status).toBe(200);
             expect(headRes.headers.get("Leaf-Body-SHA256")).toBeNull();
 
             // Revision 1 and document-only revision 2 reuse published release root.
-            const rev1Res = yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/decision/revisions/${rev1Name}.html`),
-            );
+            const rev1Res = yield* ask(`/examples/decision/revisions/${rev1Name}.html`);
             const rev1Html = yield* Effect.promise(() => rev1Res.text());
             expect(rev1Html).toContain(`data-lf-entry="${releasePrefix}/leaf.js"`);
 
-            const rev2Res = yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/decision/revisions/${rev2Name}.html`),
-            );
+            const rev2Res = yield* ask(`/examples/decision/revisions/${rev2Name}.html`);
             const rev2Html = yield* Effect.promise(() => rev2Res.text());
             expect(rev2Html).toContain(`data-lf-entry="${releasePrefix}/leaf.js"`);
 
             // Revision 3 (effect-ui) and revision 4 (extra.js) serve from container.
-            const rev3Html = yield* Effect.promise(() =>
-              fetch(
-                `${server.origin}/examples/decision/revisions/${rev3Name}.html`,
-              ).then((r) => r.text()),
-            );
+            const rev3Html = yield* ask(
+              `/examples/decision/revisions/${rev3Name}.html`,
+            ).pipe(Effect.flatMap((r) => Effect.promise(() => r.text())));
             expect(rev3Html).not.toContain(releasePrefix);
 
-            const rev4Html = yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/decision/`).then((r) => r.text()),
+            const rev4Html = yield* ask("/examples/decision/").pipe(
+              Effect.flatMap((r) => Effect.promise(() => r.text())),
             );
             expect(rev4Html).toContain(`data-lf-entry="/examples/decision/revisions/`);
 
             // Release-addressed assets serve immutable + CORS + SHA-256 + Leaf-Session/Release.
             for (const logical of ["/leaf.js", "/runtime/widget-api.js"]) {
-              const assetRes = yield* Effect.promise(() =>
-                fetch(`${server.origin}${releasePrefix}${logical}`),
-              );
+              const assetRes = yield* ask(`${releasePrefix}${logical}`);
               expect(assetRes.status).toBe(200);
               expect(assetRes.headers.get("Leaf-Session")).toBe("active");
               expect(assetRes.headers.get("Leaf-Release")).toBe("0".repeat(64));
@@ -402,9 +401,9 @@ describe("worker/server/routes + live-shell + manifest", () => {
             }
 
             // A sample's page may read them from its opaque origin.
-            const preflight = yield* Effect.promise(() =>
-              fetch(`${server.origin}${releasePrefix}/leaf.js`, { method: "OPTIONS" }),
-            );
+            const preflight = yield* ask(`${releasePrefix}/leaf.js`, {
+              method: "OPTIONS",
+            });
             expect(preflight.ok).toBe(true);
             expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe("*");
             expect(preflight.headers.get("Access-Control-Allow-Headers")).toBe("*");
@@ -416,9 +415,7 @@ describe("worker/server/routes + live-shell + manifest", () => {
               `${manifest.pages["/examples/decision"]!.assets}/revisions/${rev2Name}/leaf.js`,
               `${manifest.pages["/examples/decision"]!.assets}/revisions/${rev4Name}/leaf.js`,
             ]) {
-              const bad = yield* Effect.promise(() =>
-                fetch(`${server.origin}${badPath}`),
-              );
+              const bad = yield* ask(badPath);
               expect(bad.status).toBe(404);
             }
 
@@ -429,16 +426,14 @@ describe("worker/server/routes + live-shell + manifest", () => {
               text: "Posted from an earlier release tab.",
               attempt: "earlier-release-01",
             };
-            const firstPost = yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/decision/api/event`, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  "Leaf-Release": "f".repeat(64),
-                },
-                body: JSON.stringify(comment),
-              }),
-            );
+            const firstPost = yield* ask("/examples/decision/api/event", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Leaf-Release": "f".repeat(64),
+              },
+              body: JSON.stringify(comment),
+            });
             expect(firstPost.status).toBe(200);
             expect(firstPost.headers.get("Leaf-Release")).toBe("0".repeat(64));
             const firstJson = (yield* Effect.promise(() => firstPost.json())) as {
@@ -447,16 +442,14 @@ describe("worker/server/routes + live-shell + manifest", () => {
             };
             expect(firstJson.ok).toBe(true);
 
-            const secondPost = yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/decision/api/event`, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  "Leaf-Release": "f".repeat(64),
-                },
-                body: JSON.stringify(comment),
-              }),
-            );
+            const secondPost = yield* ask("/examples/decision/api/event", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Leaf-Release": "f".repeat(64),
+              },
+              body: JSON.stringify(comment),
+            });
             expect(secondPost.status).toBe(200);
             const eventsAfter = yield* readEvents(exampleDir);
             expect(
@@ -464,13 +457,11 @@ describe("worker/server/routes + live-shell + manifest", () => {
             ).toHaveLength(1);
 
             // Agent start and fail routes.
-            const started = yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/decision${AGENT_START_PATH}`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ event: firstJson.event.id }),
-              }),
-            );
+            const started = yield* ask(`/examples/decision${AGENT_START_PATH}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ event: firstJson.event.id }),
+            });
             expect(started.status).toBe(200);
             expect(yield* Effect.promise(() => started.json())).toEqual({
               status: "started",
@@ -478,16 +469,14 @@ describe("worker/server/routes + live-shell + manifest", () => {
             });
             expect(attached).toHaveLength(1);
 
-            const failedBad = yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/decision${AGENT_FAIL_PATH}`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  event: firstJson.event.id,
-                  failure: "turn_failed",
-                }),
+            const failedBad = yield* ask(`/examples/decision${AGENT_FAIL_PATH}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                event: firstJson.event.id,
+                failure: "turn_failed",
               }),
-            );
+            });
             expect(failedBad.status).toBe(200);
           }).pipe(Effect.provide(layer));
         }),

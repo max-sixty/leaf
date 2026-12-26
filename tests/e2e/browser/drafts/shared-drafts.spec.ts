@@ -1477,8 +1477,7 @@ for (const subject of ["letter", "comment"] as const) {
     const said = appendComment(served, "Fit the north bracket.", { id: "said" });
     const laptop = await openPage(await browser.newPage(), served.url);
     const phone = await openPage(await browser.newPage(), served.url);
-    const context =
-      subject === "letter" ? "widget:edit:draft-ops" : `rewrite:${said}`;
+    const context = subject === "letter" ? "widget:edit:draft-ops" : `rewrite:${said}`;
     const box = async (page: Page) => {
       const place =
         subject === "letter"

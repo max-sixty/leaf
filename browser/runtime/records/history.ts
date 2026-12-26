@@ -369,6 +369,14 @@ const focusShows = () => {
   if (document.hasFocus()) showed = visibleFocus() !== null;
   return showed;
 };
+// A press on a tab focuses it before its view opens, while the user still stands on the
+// one that shows.
+const shownTab = (at: Element | null) =>
+  (at?.matches('[role="tab"][aria-selected="false"]') &&
+    at
+      .closest('[role="tablist"]')
+      ?.querySelector('[role="tab"][aria-selected="true"]')) ||
+  at;
 // While a restoration still owes the user its record, that record is where they are
 // (`beginRestoration`).
 function readRecord(
@@ -379,7 +387,7 @@ function readRecord(
   const open = threadParts?.open() ?? null;
   const drawing = open && threadParts?.focusTarget(open.id, "thread");
   const reading = drawing && readingIn(drawing);
-  const at = deepFocus();
+  const at = shownTab(deepFocus());
   // Focus in a draft's own box names the draft, whose owner draws the box again only
   // as its route reopens it; its words stay in the drafts store.
   const focus = draftFocus(at) ?? focusKey(at);

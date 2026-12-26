@@ -44,6 +44,9 @@ a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.t
 - `browser/`: a browser, its pages and gestures; under 8 s, every four hours on `main`.
 - `journeys/`: tests over budget, or needing the external network and marked
   `network`; daily and on dispatch.
+- `tests/e2e/phones/`: what people do with a phone, on a simulated iPhone and Android
+  phone; nightly (`phone-suite`), and no change waits for it. A fault goes here only where
+  it needs the phone's own keyboard, bars or finger.
 
 Put a new test in the directory of the boundary it crosses, choosing between `model/`
 and `process/` by its subject. Put new browser and journey tests in

@@ -2219,7 +2219,7 @@ test("closed margin card with draft reply stays closed on agent reply", async ({
 });
 
 test(
-  "a tap on a long section's pin moves the page only from under the thread",
+  "a tap on a long section's pin opens its thread clear of the pin",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const source = leafPage(
@@ -2257,25 +2257,25 @@ test(
       return (await page.evaluate(() => scrollY)) - before;
     };
 
-    for (const top of [150, 300]) {
+    for (const top of [150, 300, 700]) {
       await test.step(`top=${top}`, async () => {
         expect(await tapAt(top)).toBe(0);
+        const pin = (await marker.boundingBox())!;
+        const panel = (await page.locator(".lf-fp-card").boundingBox())!;
+        expect(pin.y).toBeGreaterThanOrEqual(0);
+        expect(pin.y + pin.height).toBeLessThanOrEqual(844);
+        expect(
+          pin.y + pin.height <= panel.y || panel.y + panel.height <= pin.y,
+        ).toBe(true);
         await page.keyboard.press("Escape");
         await expect(thread).toBeHidden();
         await panelSettled(page, false);
       });
     }
-    await test.step("covered", async () => {
-      expect(await tapAt(700)).toBeGreaterThan(0);
-      const pin = (await marker.boundingBox())!;
-      const panel = (await page.locator(".lf-fp-card").boundingBox())!;
-      expect(pin.y).toBeGreaterThanOrEqual(0);
-      expect(pin.y + pin.height).toBeLessThanOrEqual(panel.y);
-    });
   },
 );
 
-test("a tap brings a wide table clear of its thread", async ({ browser, serve }) => {
+test("a tap opens a wide table's thread clear of it", async ({ browser, serve }) => {
   const served = await serve(
     leafPage(
       "Wide table",
@@ -2306,7 +2306,7 @@ test("a tap brings a wide table clear of its thread", async ({ browser, serve })
   await scrollSettled(page);
   const table = (await page.locator("#table").boundingBox())!;
   const panel = (await page.locator(".lf-fp-card").boundingBox())!;
-  expect(table.y + table.height).toBeLessThanOrEqual(panel.y);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(table.y);
 });
 
 test("a keyboard over the page leaves a long thread by its words", async ({

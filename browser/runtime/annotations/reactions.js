@@ -390,7 +390,7 @@ export async function reactHere(
           kind: "comment",
           revision,
           emoji,
-          anchor: structuredClone(anchor),
+          anchor: structuredClone(comment.shown(anchor)),
           ...(pageModeStands(readAtom, "design") && { about: "design"          }),
         },
         anchorWord(anchor),

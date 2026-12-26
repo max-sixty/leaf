@@ -116,7 +116,9 @@
       "MISE_TRUSTED_CONFIG_PATHS": "/",
       "MISE_OFFLINE": "1",
       "MISE_EXEC_AUTO_INSTALL": "false",
-      "MISE_NOT_FOUND_AUTO_INSTALL": "false"
+      "MISE_NOT_FOUND_AUTO_INSTALL": "false",
+      "RUSTUP_HOME": "/srv/tools/rustup",
+      "CARGO_HOME": "/srv/tools/cargo"
     }
   }
 }

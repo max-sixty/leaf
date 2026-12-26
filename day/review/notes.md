@@ -98,3 +98,7 @@ and recorded Ask for changes (2 of 2). A paragraph added above moves nothing und
 Didn't happen in the day itself: neither Claude swapped options. Chromium, dark, 1440x900, pages of their own.
 Picture: day/review/swapped-under-the-hand.jpg, before and after; the mouse didn't move.
 
+## report: a day of reviewing a change and a plan (00:12 UTC)
+
+The report is day/review/report.md. Five faults, all of them older than last night's Leaf; none new.
+

@@ -381,7 +381,10 @@ class Person:
 
     def give_back(self, group, *words):
         held = self.typed.get(field(group), {}).get("text")
-        self.typed[field(group)] = {"attempt": None, "text": ahead(*words, held)}
+        # A pick that never landed had put the same words there already.
+        back = ahead(*words)
+        text = held if held and f"{held}\n\n".startswith(f"{back}\n\n") else ahead(*words, held)
+        self.typed[field(group)] = {"attempt": None, "text": text}
 
     def step_tab_words(self, p):
         """The person types an answer of their own, and sends it or leaves it."""

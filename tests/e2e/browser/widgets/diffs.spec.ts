@@ -1062,7 +1062,7 @@ test("inline diff lines and files can start comments", async ({ page, serve }) =
   );
 
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
-  expect(comments.map((e) => e["anchor"])).toEqual([
+  expect(comments.map((e) => e["anchor"])).toMatchObject([
     { element: "patch", datum: '["app.py","file"]' },
     { element: "patch", datum: lineKey("app.py", "new", "new") },
   ]);

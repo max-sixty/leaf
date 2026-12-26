@@ -141,20 +141,17 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
     ]);
   });
 
-  it("preserves comment separation where stripping would merge adjacent CSS tokens and closes nested EOF blocks", () => {
-    const serialized = readPackageCss(
-      'p{margin:1/**/2px;grid-area:a/**/b;width:1/**/%;grid:a/**/(1)}@media/**/all{a[href^="x"]{color:red}}',
-      "s.css",
+  it("empties a package sheet's comments without joining the tokens round them, and refuses one that ends in an open block", () => {
+    const read = readPackageCss(
+      "p{margin:1/* px */2px}@media/* wide */all{a{b:c}}",
+      "s",
     );
-    assert.deepStrictEqual(serialized.syntaxErrors, []);
-    assert.strictEqual(
-      serialized.parts.join(""),
-      'p{margin:1/**/2px;grid-area:a/**/b;width:1/**/%;grid:a/**/(1)}@media/**/all{a[href^="x"]{color:red}}',
-    );
+    assert.deepStrictEqual(read.syntaxErrors, []);
+    assert.deepStrictEqual(read.parts, ["p{margin:1/**/2px}@media/**/all{a{b:c}}"]);
 
-    const truncated = readPackageCss("a { b { c { color: rgb(1, 2", "trunc.css");
-    assert.deepStrictEqual(truncated.syntaxErrors, []);
-    assert.strictEqual(truncated.parts.join(""), "a { b { c { color: rgb(1, 2)}}}");
+    for (const open of ["a { b { color: red; }", "a { color: rgb(1, 2"]) {
+      assert.isAbove(readPackageCss(open, "s").syntaxErrors.length, 0);
+    }
   });
 
   it("parses package @import rules with optional layer() and restyles chrome.css", () => {

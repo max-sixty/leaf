@@ -279,8 +279,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-dot {
     background: currentColor;
   }
-  /* The icon in the panel is a symbol whose action's symbol is the mark (symbols.js,
-     `leaf`), its tone the press's (`data-lf-tone`). */
+  /* In the panel, the icon draws the mark as its symbol (symbols.js, `leaf`), in the
+     tone its press carries (`data-lf-tone`). */
   :is(.lf-dot, svg[data-lf-symbol="leaf"]) {
     -webkit-mask: url("/icon.svg") center / contain no-repeat;
     mask: url("/icon.svg") center / contain no-repeat;

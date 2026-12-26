@@ -82,3 +82,12 @@ _Found by_ reading `crates/nats-client/src/client.rs`; not run against a cluster
 ## Real faults a review found that this list missed
 
 (Added after the runs, and marked as such.)
+
+**N1. Installs that share a NATS account now share one archive bucket.** Low to medium. The
+branch's last commit, `ebddb0e7`, dropped the graph database from the bucket's name
+(`orbit_ontology_archives` for everyone), so two environments on one account can conflict with
+each other over the same schema version (O4). _Found by_ plain Claude Code, in its first review.
+
+O1's chart can be had after all: the change's own `e2e/config/versions.yaml` pins it, and
+GitLab's public registry serves it. Plain Claude Code fetched it when asked a question, and
+found the read-only root and no `/tmp` mount for the dispatcher.

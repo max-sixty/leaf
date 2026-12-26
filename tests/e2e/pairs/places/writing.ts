@@ -79,6 +79,9 @@ function draft(
       await field.evaluate((node, to) => {
         (node as HTMLTextAreaElement).setSelectionRange(to, to);
       }, caret);
+      // The keys that bring the caret into view, as a click where it is would find it.
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowRight");
     },
     async leave({ page, served }) {
       await page.keyboard.press("Escape");
@@ -153,12 +156,15 @@ export const WRITING: readonly Place[] = [
     block: {
       id: "notes",
       html: '<lf-file-editor id="notes" source="notes"></lf-file-editor>',
-      reworded: '<lf-file-editor id="notes" source="notes"></lf-file-editor>',
+      reworded: '<lf-file-editor id="notes" source="notes list"></lf-file-editor>',
     },
     async seed(served, env) {
       const file = path.join(path.dirname(served.pageDir), "packing.txt");
       fs.writeFileSync(file, NOTES, "utf8");
       await runLeaf(["file", "bind", served.pageDir, "notes", file], env);
+      const list = path.join(path.dirname(served.pageDir), "list.txt");
+      fs.writeFileSync(list, "Bread\n", "utf8");
+      await runLeaf(["file", "bind", served.pageDir, "list", list], env);
       return { file };
     },
     async enter({ page }) {

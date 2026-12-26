@@ -85,6 +85,11 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
     /^(long )?letter/.test(place) &&
     arrival === "sends the same draft there" &&
     verdict === "lost",
+  "a comment box on words closes under the caret when its draft is sent on another device":
+    ({ place, arrival, verdict }) =>
+      /^comment on (words|a text document)$/.test(place) &&
+      arrival === "sends the same draft there" &&
+      verdict === "lost",
   "both devices' texts kept in one draft, by design": ({ joined }) => joined,
 };
 const UNTRACED = "not traced";

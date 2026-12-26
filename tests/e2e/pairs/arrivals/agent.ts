@@ -188,7 +188,7 @@ export const AGENT: readonly Arrival[] = [
     async land(rig) {
       await own(rig, (block) => [{ ...block, html: block.reworded }]);
       await own(rig, (block) => [
-        { ...block, html: block.html.replace("</", " And back by Monday.</") },
+        { ...block, html: block.html.replace(/(?<!>)<\//, " And back by Monday.</") },
       ]);
     },
   },

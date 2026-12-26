@@ -183,7 +183,9 @@ export const DEVICE_ANSWERS: readonly Arrival[] = [
   {
     ...undoing,
     name: "answers, then undo here out of the box",
-    fits: ({ types, type, settles }) => types !== false && !type && !settles,
+    // It comes back to the box at its end, which in a file isn't where they were.
+    fits: ({ types, type, settles }, { file }) =>
+      types !== false && !type && !settles && !file,
     async next(rig) {
       const { page, place } = rig;
       const box = (await page.evaluateHandle(HELD)) as ElementHandle<HTMLElement>;

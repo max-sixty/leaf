@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><title>glab token JSON review</title>
+<meta name="description" content="Review of d9ec79fd: respect --active in glab token list JSON output">
+<link rel="stylesheet" href="/page/styles.css"></head>
+<body><main class="layout-column">
+<h1>Does <code>glab token list --active --output json</code> now do the right thing?</h1>
+<p>Today that command prints every token, inactive ones included. The branch sets out to print only the active ones, as the text table already does.</p>
+<p><strong>No verdict yet.</strong> It waits for the token tests, a before-and-after run of the JSON output, and vet on the package.</p>
+<section id="change"><h2>The change</h2>
+<p class="meta">One commit, <code>d9ec79fd</code> by Kai Armstrong, against <code>main</code> at <code>fe82ae22</code>. Closes #8155.</p>
+<lf-diff id="patch" source="branch-patch"></lf-diff></section>
+</main></body></html>

@@ -1,0 +1,75 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798271274.7822633, "code": 0, "read": 0, "seconds": 2.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271277.216874, "code": 0, "read": 0, "seconds": 12.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271290.8911748, "code": 0, "read": 0, "seconds": 6.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271298.1639004, "code": 0, "read": 0, "seconds": 12.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271312.1813679, "code": 0, "read": 0, "seconds": 28.4}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798271340.6435485, "code": 0, "read": 0, "seconds": 0.3}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798271344.242745, "code": 0, "read": 0, "seconds": 50.1}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:44325/…/?t=…"], "at": 1798271394.3651998, "code": 0, "read": 0, "seconds": 3.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/01.png"], "at": 1798271397.9620292, "code": 0, "read": 0, "seconds": 0.6}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798271400.755818, "code": 0, "read": 0, "seconds": 10.0}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798271412.4892762, "code": 0, "read": 0, "seconds": 5.6}
+{"label": "A", "tool": "browser", "args": ["mousemove", "600", "400"], "at": 1798271418.1635928, "code": 0, "read": 0, "seconds": 2.0}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "620"], "at": 1798271420.1685112, "code": 0, "read": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/02.png"], "at": 1798271422.1109502, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "-5000"], "at": 1798271425.6717603, "code": 0, "read": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/03.png"], "at": 1798271428.6597478, "code": 0, "read": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271429.2587838, "code": 0, "read": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/04.png"], "at": 1798271431.7244575, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271432.2129333, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/05.png"], "at": 1798271434.4837666, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271434.9268005, "code": 0, "read": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/06.png"], "at": 1798271437.2330945, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271437.711849, "code": 0, "read": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/07.png"], "at": 1798271440.1981263, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271440.7037523, "code": 0, "read": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/08.png"], "at": 1798271443.0585885, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271443.5460005, "code": 0, "read": 0, "seconds": 2.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/09.png"], "at": 1798271446.0478263, "code": 0, "read": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798271446.707505, "code": 0, "read": 0, "seconds": 1.5}
+{"label": "A", "tool": "chat", "args": ["Read it, the format thing is a good catch. Before I pick anything, 3 questions. 1) the same edit is made in three places in run() - what decides which of the three runs, and which do I get if I give neither --user nor --group? 2) what does glab token list --active --output json print when none of the tokens is active? exact output pls, on the branch and on main. 3) you say the help promises an integer access level in JSON - where is that text exactly, and was it on main already? and is user_id the only field that goes missing, or are there others, for all three kinds of token?"], "at": 1798271599.6508348, "code": 0, "read": 141.6, "seconds": 2.9}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798271602.585646, "code": 0, "read": 0, "seconds": 32.0}
+{"label": "A", "tool": "chat", "args": ["Great, clear. Go with keeping the JSON format: apply your fix on this branch, all three kinds. Fix the test so it expects the old format (id a number, active a bool), and add --active --output json cases for project and group too, plus one where nothing is active, must print []. Check the new tests fail against Kai's version. Commit it locally on the branch as a separate commit, don't push. Don't merge anything yet, show me the final diff and test results."], "at": 1798271724.6167998, "code": 0, "read": 86.0, "seconds": 2.8}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798271727.4504411, "code": 0, "read": 0, "seconds": 28.4}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798271757.6114702, "code": 0, "read": 0, "seconds": 50.1}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798271807.7782414, "code": 0, "read": 0, "seconds": 0.2}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798271809.518945, "code": 0, "read": 0, "seconds": 21.6}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798271832.86439, "code": 0, "read": 0, "seconds": 17.6}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "-9000"], "at": 1798271850.539131, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/10.png"], "at": 1798271852.261488, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/11.png"], "at": 1798271855.1727357, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271855.731133, "code": 0, "read": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/12.png"], "at": 1798271857.9769757, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271858.525744, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/13.png"], "at": 1798271860.6751566, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271861.1172967, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/14.png"], "at": 1798271863.2293184, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271863.6784773, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/15.png"], "at": 1798271865.7679415, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271866.2400236, "code": 0, "read": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/16.png"], "at": 1798271868.495651, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271868.9693654, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/17.png"], "at": 1798271871.0719483, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271871.5176237, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798271873.5566447, "code": 0, "read": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798271884.3282292, "code": 0, "read": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271885.6394212, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/18.png"], "at": 1798271887.6854334, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "9000"], "at": 1798271888.1162875, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/19.png"], "at": 1798271890.1505642, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "-9000"], "at": 1798271890.5644522, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798271892.1836035, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "500", "0"], "at": 1798271894.246611, "code": 0, "read": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/20.png"], "at": 1798271895.8792949, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["Diff and tests look right to me. My decision: merge, but only with both commits. Kai's commit alone would silently break anyone reading .id etc from the JSON; with e6b6518b on top --active filters and the format stays as on main. I'll do the merge myself on GitLab once your commit is pushed and the pipeline is green, so don't merge locally, leave main alone. Now write the comment I'd post on the MR: to Kai, friendly, short, what was wrong, what the extra commit changes, how it was tested and what wasn't, and that I'm merging once it's in and CI is green. Don't post it or push anything, just give me the text."], "at": 1798272031.7845817, "code": 0, "read": 127.9, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798272034.420134, "code": 0, "read": 0, "seconds": 15.2}
+{"label": "A", "tool": "chat", "args": ["Good and accurate, just a bit long for me. Trim it: drop the /tmp checkout detail (just say one unrelated test fails, same on main), fold tested/not tested into 2-3 plain sentences, and the last line should just say I'll merge both commits once CI is green - by the time I post, the commit is pushed. Text only again."], "at": 1798272120.8546455, "code": 0, "read": 66.6, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798272123.5886118, "code": 0, "read": 0, "seconds": 5.2}
+{"label": "A", "tool": "away", "args": [], "at": 1798272132.563616, "code": 0, "read": 0, "seconds": 240.0}
+{"label": "A", "tool": "chat", "args": [], "at": 1798272372.5936155, "code": 0, "read": 0, "seconds": 0.0}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798272372.6226609, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/21.png"], "at": 1798272373.0534468, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "-9000"], "at": 1798272373.4874053, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/22.png"], "at": 1798272375.4983003, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798272375.931579, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/23.png"], "at": 1798272377.9725616, "code": 0, "read": 0, "seconds": 0.4}

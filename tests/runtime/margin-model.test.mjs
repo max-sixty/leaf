@@ -252,7 +252,8 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     leading,
     unread: Array.from({ length: unread }, (_, index) => ({ message: `m${index}` })),
   });
-  // A record of `kind` on `next_actor`, standing as `standing` says (`standing.py`).
+  // A record of `kind` on `next_actor`, standing as `standing` says
+  // (`server/records/standing.ts`).
   const record = (kind, next_actor, standing = {}) => ({
     id: `${kind}:r`,
     source: { kind, id: "r" },

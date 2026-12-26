@@ -465,6 +465,48 @@ test("an input method begun over lines replaces them", async ({ page, serve }) =
   await expectClean(page);
 });
 
+test(
+  "words composed over a selection are one edit, and still fail when they go",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    await openPage(
+      page,
+      (await serve(leafPage("Composed", "<h1>Edit a reply</h1>"))).url,
+    );
+    for (const taken of ["handler", "timer"] as const) {
+      await page.evaluate(() => {
+        document.getElementById("field")?.remove();
+        const field = document.createElement("leaf-text");
+        field.id = "field";
+        document.querySelector("main")!.append(field);
+      });
+      const field = page.locator("#field");
+      await writeField(field, "Fit the bracket.");
+      await field.evaluate((el) => (el as HTMLInputElement).setSelectionRange(8, 15));
+      // Firefox takes this as a composition, whose first step takes the selection away.
+      if (taken === "timer") {
+        await page.keyboard.insertText("shelf");
+        await expect(field).toHaveJSProperty("value", "Fit the shelf.");
+        await expectClean(page);
+        await field.evaluate(async (el) => {
+          setTimeout(() => ((el as HTMLInputElement).value = ""));
+          await new Promise((resolve) => setTimeout(resolve));
+        });
+      } else {
+        await field.evaluate((el) => {
+          const input = el as HTMLInputElement;
+          input.addEventListener("input", () => {
+            if (input.value.includes("shelf")) input.value = "";
+          });
+        });
+        await page.keyboard.insertText("shelf");
+      }
+      await expect(field).toHaveJSProperty("value", "");
+      await expectWordsLeft(page, { words: "Fit the shelf." });
+    }
+  },
+);
+
 test("EditContext tracks the exact native field and committed words", async ({
   browser,
   browserName,

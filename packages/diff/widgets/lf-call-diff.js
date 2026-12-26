@@ -517,4 +517,8 @@ export const CallDiff = Html.component({
   },
 });
 
-export default defineWidget("lf-call-diff", CallDiff, { kept: ["closed"] });
+export default defineWidget("lf-call-diff", CallDiff, {
+  kept: ["closed"],
+  // Every call of a capture is drawn, so one that isn't has gone from it.
+  standIn: (key, { value }               ) => (value?.value ? [] : [key]),
+});

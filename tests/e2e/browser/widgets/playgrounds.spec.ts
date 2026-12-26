@@ -4482,6 +4482,87 @@ test("an explorer's settings show on the user's other device", async ({
   await expect(first.getByLabel("Points")).toHaveValue("64");
 });
 
+for (const reloads of [false, true])
+  test(`a setting that reaches the server late leaves the words typed on another device (reloads=${reloads})`, async ({
+    browser,
+    page,
+    serve,
+  }) => {
+    const served = await openDoc(
+      serve,
+      page,
+      "Shed",
+      `<lf-playground id="shed" label="Which shed?"><form>
+<label><input type="checkbox" name="lit"> Lit</label>
+<label><input type="checkbox" name="wide"> Wide</label>
+<label>Note <input name="note"></label>
+<button>Build it</button></form></lf-playground>`,
+    );
+    const phone = await (await browser.newContext()).newPage();
+    await openPage(phone, served.baseUrl);
+    const note = page.getByLabel("Note");
+    await note.fill("Side");
+    await expect(phone.getByLabel("Note")).toHaveValue("Side");
+
+    await phone.route("**/api/event", refuse);
+    for (const name of ["Lit", "Wide"]) {
+      await phone.getByLabel(name).check();
+      await expect
+        .poll(async () => (await readTraffic(phone)).sends, {
+          message: `${name} was never sent`,
+        })
+        .toBeGreaterThan(0);
+    }
+    await sending(page, "the note", () => note.fill("Side door"));
+    if (reloads) await reloadReady(phone);
+    await phone.unroute("**/api/event", refuse);
+
+    const all = { lit: true, wide: true, note: "Side door" };
+    await expect.poll(() => lastValues(served)).toEqual([all]);
+    for (const device of [page, phone]) {
+      await expect(device.getByLabel("Note")).toHaveValue("Side door");
+      for (const name of ["Lit", "Wide"])
+        await expect(device.getByLabel(name)).toBeChecked();
+    }
+    if (!reloads) await consumeBrowserErrors(phone, httpErrorConsole(400));
+  });
+
+test("a setting that comes with a new version shows on the other device", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const version = (size: number) =>
+    leafPage(
+      "Look",
+      `<h1>Look</h1><lf-playground id="look" label="Which look?"><form>
+<label>Size <input type="number" name="size" value="${size}"></label>
+<label><input type="radio" name="width" value="desktop" checked> Desktop</label>
+<label><input type="radio" name="width" value="phone"> Phone</label>
+</form></lf-playground>`,
+    );
+  const served = await serve(version(12));
+  await openPage(page, served.baseUrl);
+  const other = await browser.newPage();
+  await openPage(other, served.baseUrl);
+  // The other device hears of the pick and the version at once, as its signal comes back.
+  await other.context().setOffline(true);
+  await page.getByRole("radio", { name: "Phone" }).check();
+  await served.publish(2, version(7), "start on another size");
+  await expect
+    .poll(() => tunedValues(served, "look"), { message: "the pick was never recorded" })
+    .toEqual([{ width: "phone" }]);
+  await other.context().setOffline(false);
+  await waitForRevision(other, 2);
+  await expect(other.getByLabel("Size")).toHaveValue("7");
+  await told(other);
+  await expect(other.getByRole("radio", { name: "Phone" })).toBeChecked();
+  await consumeBrowserErrors(other, {
+    chromiumOnly: true,
+    text: "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  });
+});
+
 test("undo takes back one change in an explorer", async ({ page, serve }) => {
   await openLive(serve, page, ringExplorers("one", "user:1", 128));
   const says = page.locator(".lf-live");
@@ -5023,6 +5104,36 @@ test("a preset gives back what it replaced, and is undone as soon as it is press
   await early.click();
   await expect(days).toHaveValue("5");
   await expect(early).toHaveAttribute("aria-pressed", "false");
+});
+
+test("a preset pressed again leaves what another one set", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Look",
+      `<h1>Look</h1><lf-playground id="look" label="Which look?"><form>
+<button id="flat" commandfor="look" command="--set" value="radius=0">Flat</button>
+<button id="all" commandfor="look" command="--set" value="design=">Show all</button>
+<label>Radius <input type="number" name="radius" value="12"></label>
+<label><input type="radio" name="design" value="a"> Design A</label>
+<label><input type="radio" name="design" value="b"> Design B</label>
+<button>Use it</button></form></lf-playground>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const radius = page.getByRole("spinbutton", { name: "Radius" });
+  const design = page.getByRole("radio", { name: "Design B" });
+  const all = page.getByRole("button", { name: "Show all" });
+  await design.click();
+  await page.getByRole("button", { name: "Flat" }).click();
+  await all.click();
+  await expect(design).not.toBeChecked();
+  await pastADoublePress(page);
+  await all.click();
+  await expect(design).toBeChecked();
+  await expect(radius).toHaveValue("0");
+  await page.getByRole("button", { name: "Flat" }).click();
+  await expect(radius).toHaveValue("12");
+  await expect(design).toBeChecked();
 });
 
 // An agent answers a press in the page, and on a phone everything else after the buttons is

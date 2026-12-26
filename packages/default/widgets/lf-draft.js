@@ -207,7 +207,8 @@ const DraftMessage = UiSchema.TaggedEnum({
     focused: Schema.Boolean,
     fold: Schema.NullOr(Schema.Number),
   },
-  // The draft store's edit went, as another tab's save or an undo takes it.
+  // The draft store's edit went, as another tab's save or an undo takes it, while the
+  // user wasn't in the editor.
   ClearedEdit: { focused: Schema.Boolean },
   // Another tab's words for the open editor.
   ChangedElsewhere: { text: Schema.String },
@@ -529,11 +530,12 @@ const HostDraft = Mount.makeStream(
                   // another tab's go into the editor, which the Model then follows.
                   if (text === input.value || withdrawn(text)) return;
                   if (text === null) {
-                    send(
-                      DraftMessage.ClearedEdit({
-                        focused: document.activeElement === input,
-                      }),
-                    );
+                    const focused = document.activeElement === input;
+                    if (!focused || !document.hasFocus())
+                      send(DraftMessage.ClearedEdit({ focused }));
+                    // The user may be typing here yet. Where these words were saved, not
+                    // discarded, their next ones are an edit of these.
+                    else if (args.saved !== over) over = input.value;
                     return;
                   }
                   input.value = text;
@@ -652,7 +654,8 @@ export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, ()
 
 // The unsent edit the draft store holds, with the words it began from (`over`), which an
 // undo names too. Words an undo took back aren't one until the user asks for them by
-// Resume writing (`takeUpEdit`): only then, or once typed, are they `typed`.
+// Resume writing (`takeUpEdit`): only then, or once typed or joined to words another
+// device typed, are they `typed`.
 const unsentEdit = (id        ) => {
   const kept = draft(id, "edit").read();
   const beside = kept?.payload                                               ;
@@ -787,10 +790,16 @@ function mergeBy(
     else if (!finer.length) return own;
     else if (same?.still && edit.still)
       same.put = [mergeBy(finer, base[from] , same.put[0] , put[0] )];
-    // Each part goes with the space beside it, and one both added stands once.
+    // Each part goes with the space beside it, and one both added stands once, as does
+    // one the user wrote on from after another device saved it.
     else if (same && from === to)
       same.put = same.put.concat(
-        put.filter((part, at) => !same.put.includes(part.trim() ? part : put[at ^ 1] )),
+        put.filter(
+          (part, at) =>
+            !same.put.some((own) =>
+              own.startsWith(part.trim() ? part : (put[at ^ 1] ?? "")),
+            ),
+        ),
       );
   }
   for (const { from, to, put } of edits.sort((a, b) => b.from - a.from || b.to - a.to))

@@ -22,7 +22,7 @@
    keeps asks only whether the user is typing words in its reply box (`keptLine`), not
    the engagement, which stands through a send until the server accepts it. Rejected:
    beginning on every `focusin`, which made an opening's caret a session nobody began
-   and kept a resolved thread's card standing over its empty box.
+   and kept a resolved thread's card standing over its empty box once the user had left.
    The send preserves the panel's narrowing and, whichever control sent it, leaves the
    box for the conversation's card, seat or view (`landSent`, landing.js, which
    says why the user chose that over keeping the caret in the box): `c` or Enter on
@@ -81,17 +81,17 @@ export const replyThreadKey = (node                ) => {
 };
 
 // Revision admission asks about every reply the user is writing, including one they
-// left by Tab, through `get`. Persisted words alone are no such reply.
+// left by Tab, through `get`. Persisted words alone are no such reply, nor is one whose
+// box was put away, which nothing on the page then shows as unfinished.
 export const replyDraftsHold = (
   get          ,
   intact                                         ,
 ) =>
-  [...get(engagedAtom)].some(
-    (context) =>
-      isReply(context) &&
-      activeDraft(get, context) !== null &&
-      !intact(sessions().field(context, get) ?? undefined),
-  );
+  [...get(engagedAtom)].some((context) => {
+    if (!isReply(context) || activeDraft(get, context) === null) return false;
+    const field = sessions().field(context, get);
+    return field !== null && !intact(field);
+  });
 
 // Writing a reply is the reply's engagement, not the saved draft and not focus.
 // Native Tab walks its controls and the surrounding page without ending it.
@@ -134,14 +134,6 @@ export const beginReplyAt = (node                ) => {
   if (context !== null) sessions().engage(context);
 };
 
-// null means this is not a reply composition. False is the useful third state: a row
-// opened by the runtime but never edited, whose empty focus is a landing rather than
-// a composition the next live revision must preserve.
-export const replyCompositionHasDraft = (get          , node                ) => {
-  const context = replyAt(node);
-  return context ? activeDraft(get, context) !== null : null;
-};
-
 // Writing belongs to the reply's engagement, including Send and native Tab browsing.
 // Persisted words alone never reopen an editor after resolution or reload.
 export const repliesTo = (editing                     , key        ) =>
@@ -150,7 +142,8 @@ export const replyIsEditing = (get          , key        ) =>
   repliesTo(get(engagedAtom), key);
 
 // Whether a thread stands on the page (margin entry, walk stop, current location): open,
-// being replied to, or holding an unsent reply or rewrite draft.
+// kept for its reply (focus.js, `standingRepliesAtom`), or holding an unsent reply or
+// rewrite draft.
 export const standsOnPage = (
   thread              ,
   replies                     ,

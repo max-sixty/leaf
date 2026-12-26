@@ -131,21 +131,13 @@ def install_antigravity_plugin(
     output: IO[str] | None = None,
 ) -> Path:
     """Install a complete Leaf payload into an isolated Antigravity home via
-    `agy plugin install` and pre-warm its launcher's uv environment so the first
-    hook call never races the 20 s hook timeout on cold dependency sync."""
-    with tempfile.TemporaryDirectory(prefix="leaf-agy-plugin-") as staging:
-        staged = Path(staging) / "leaf"
-        # `build_arm` pre-builds `.venv`, whose Python symlink points outside the
-        # arm directory; `agy plugin install` refuses external symlinks.
-        shutil.copytree(
-            payload, staged, symlinks=True, ignore=shutil.ignore_patterns(".venv")
-        )
-        _run_logged(
-            [str(agy), "plugin", "install", str(staged)],
-            cwd=cwd,
-            env=env,
-            output=output,
-        )
+    `agy plugin install` and verify its launcher."""
+    _run_logged(
+        [str(agy), "plugin", "install", str(payload)],
+        cwd=cwd,
+        env=env,
+        output=output,
+    )
     installed = Path(env["HOME"]) / ".gemini" / "config" / "plugins" / "leaf"
     _run_logged(
         [str(installed / "bin/leaf"), "--root"], cwd=cwd, env=env, output=output

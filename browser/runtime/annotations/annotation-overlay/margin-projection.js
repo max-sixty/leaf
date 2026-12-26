@@ -1346,7 +1346,8 @@ export function createMarginProjection({
   // holds a place for (`placeFor`) until the margin's pass moves that place on or closes
   // it (`decideCardTransition`), as when Resolve takes its thread from the inventory and
   // the card goes on to the next thread at its passage, and so keeps a resolved one it
-  // holds for a reply or draft (replies.js, `standsOnPage`), while its passage is drawn.
+  // holds for a reply, a draft or the user in it (replies.js, `standsOnPage`), while its
+  // passage is drawn.
   // It takes a thread up only beside a drawn passage, and only an open one, so writing
   // in a resolved thread where Leaf placed it in the floating panel keeps it there. The
   // reading of where the open thread is drawn reads it through `get`

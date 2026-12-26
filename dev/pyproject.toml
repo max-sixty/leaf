@@ -1,7 +1,6 @@
 # Leaf's developer tooling as one package. `uv run leaf-dev --help` lists its
 # commands; the suite and the eval harnesses in `evals/` import its modules. It is a
-# workspace member that only the root dev group depends on, so `bin/leaf`, which runs
-# `--no-dev`, never installs it or what it needs.
+# workspace member that the root dev group depends on.
 #
 # It runs `leaf` as a program, and which checkout's is the caller's choice.
 # `leaf-dev preview --runtime` runs the selected checkout's worker and `leaf` together.

@@ -13,11 +13,11 @@ import { closeDraft, standsOnDraft } from "../records/draft-editors.js";
 
 import { holdsDraft } from "../records/comment-field.js";
 import { draftAnchor, draftsAtom, PAGE_DRAFT } from "../records/drafts.js";
-import { engagedAtom } from "../records/editor-sessions.js";
 
 
 
 
+import { standingRepliesAtom } from "../records/thread/focus.js";
 import { threadName } from "../records/thread/messages.js";
 import { draftPlace, resolveThreadPlace } from "../records/thread/placement.js";
 import { standsOnPage } from "../records/thread/replies.js";
@@ -56,7 +56,7 @@ const draftStop = (key        , place                )             => ({
 const stopsAtom = Atom.make((get)                        => {
   const state = get(threadStateAtom);
   const listed = get(draftsAtom);
-  const replies = get(engagedAtom);
+  const replies = get(standingRepliesAtom);
   const drafted = draftedThreads(listed, state);
   const threads = state.collection.threads
     .filter((thread) => standsOnPage(thread, replies, drafted))

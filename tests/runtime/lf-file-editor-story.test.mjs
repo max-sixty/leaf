@@ -74,6 +74,43 @@ test("a lost receipt is settled by a read before sending later typing", () =>
     );
   }).pipe(Effect.scoped, Effect.runSync));
 
+for (const [name, end, left] of [
+  [
+    "a save that landed without its answer settles as the page hears of the file",
+    (story) => story.fail(SaveFile, new Error("The response was lost.")),
+    (text) => ({ ...base, revision: "written", text }),
+  ],
+  [
+    "a refused save is sent once more as the page hears of the file, then waits",
+    (story) => story.resolve(SaveFile, { refused: "The file is read-only." }),
+    () => base,
+  ],
+])
+  test(name, () =>
+    Effect.gen(function* () {
+      const props = {
+        bindings: [binding],
+        labels: { [binding]: base.label },
+        writable: true,
+      };
+      const story = yield* Story.make(FileEditor, props);
+      const text = "First draft\n";
+      story
+        .resolve(ReadFile, base)
+        .send(Msg.Typed({ binding, text }))
+        .send(Msg.Rested({ binding, generation: 1 }))
+        .keepPending(SaveFile)
+        .keepPending(WaitForFile)
+        .send(Msg.FileChanged({ binding }));
+      end(story).resolve(Announce, Component.noop);
+      story.expectHas(ReadFile.make({ binding })).resolve(ReadFile, left(text));
+      if (left(text) === base) end(story).resolve(Announce, Component.noop);
+      story.expectNone();
+      assert.equal(story.model.open.failure === null, left(text) !== base);
+      assert.equal(story.model.open.text, text);
+    }).pipe(Effect.scoped, Effect.runSync),
+  );
+
 test("an editor that may not write leaves the tab the drafts it kept", () =>
   Effect.gen(function* () {
     const draft = { base, text: "Unsaved words\n", sent: null };

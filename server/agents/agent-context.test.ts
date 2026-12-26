@@ -20,7 +20,7 @@ import { REGISTRATIONS } from "../platform/launcher-test-helpers";
 import type { ServedAnswer } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
 import { cmdStamp } from "../records/stamping";
-import type { OwnTaskRecord } from "../records/tasks-workflows";
+import type { OwnTaskRecord } from "../records/tasks";
 import {
   type PageTransactionHandle,
   withPageTransaction,
@@ -44,7 +44,7 @@ import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { ANSWER_INSTRUCTION } from "./harnesses/types";
 import { ATTENTION_OPENING, HookTransport, type PagePlan } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { claimPage, createPage, makeHooksLayer } from "./hooks-test-helpers";
+import { claimFromEnv, createPage, makeAgentTestLayer } from "./test-helpers";
 import { guidance } from "./instructions";
 import { eventClauses, newEventId } from "./page-ops";
 import { repairPrompt } from "./page-repair";
@@ -429,7 +429,7 @@ describe("agents/agent-context", () => {
             .replaceAll(configFile, "<config>")
             .replaceAll(root, "<plugin-root>");
 
-        const layer = makeHooksLayer({
+        const layer = makeAgentTestLayer({
           XDG_STATE_HOME: stateHome,
           XDG_CONFIG_HOME: configHome,
           CLAUDE_CODE_SESSION_ID: "s1",
@@ -448,7 +448,7 @@ describe("agents/agent-context", () => {
 
           // Claim page for s1 (with hooksRan recorded so wake says "arrives with this message").
           yield* cmdStamp(pageDir, "stamped");
-          yield* claimPage(pageDir);
+          yield* claimFromEnv(pageDir);
           yield* sessions.recordHookSeen("s1");
 
           // 1. Distinct delivery clauses + real envelopes.

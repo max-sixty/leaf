@@ -17,7 +17,7 @@ def test_a_page_s_reset_leaves_leaf_s_controls_their_faces(browser, serve):
     """A page that brings its own framework takes no theme, and its reset, in the `base`
     layer Tailwind keeps it in, clears the page's own elements and leaves what Leaf
     draws as it was: Leaf's faces for its controls and widgets rank above the page's
-    `base` (layer.py, `DOCUMENT_LAYER_ORDER`). Ranked below it, as a theme's rules
+    `base` (`DOCUMENT_LAYER_ORDER`). Ranked below it, as a theme's rules
     are, the reset would take the padding, border and ground from Leaf's buttons and
     fields and the frame from a titled option's card."""
     body = (

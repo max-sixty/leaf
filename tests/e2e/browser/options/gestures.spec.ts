@@ -595,6 +595,8 @@ test(
       await mark.tap();
       expect(await pickedOptions(page, group)).toBe("a");
       await page.clock.runFor(1200);
+      // The browser counts taps by its own clock, and one elsewhere starts its count again.
+      await page.locator(`#${group}-h`).tap();
       await mark.tap();
       expect(await pickedOptions(page, group)).toBe("");
     }

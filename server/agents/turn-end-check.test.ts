@@ -10,6 +10,7 @@ import { cmdClose } from "../pages/hosting";
 import { activateSource } from "../records/activation";
 import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
+import { appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { loadRevision } from "../source/revisions";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
@@ -24,7 +25,6 @@ import { Sessions } from "./sessions";
 import { Thread, threadQuestions } from "./thread";
 import {
   type AgentsEnvCtx,
-  appendEvent,
   initClaimedPage,
   pageState,
   say,

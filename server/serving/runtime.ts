@@ -409,15 +409,14 @@ class ExecCacheKey extends Data.Class<{
   readonly pkgStamp: string;
 }> {}
 
+class PendingArtifact extends Context.Service<PendingArtifact, RevisionArtifact>()(
+  "leaf/server/serving/PendingArtifact",
+) {}
+
 export interface ServingRuntimeService {
   readonly identity: string;
   readonly source: ReadonlyMap<string, ServingResource>;
   readonly probes: ReadonlyMap<string, Uint8Array>;
-  readonly resources: (
-    layerFiles: ReadonlyMap<string, ServingResource>,
-    browserRegistryBytes: Uint8Array,
-    captured: ReadonlyMap<string, CapturedResource>,
-  ) => ReadonlyMap<string, ServingResource>;
   readonly executing: (
     artifact: RevisionArtifact,
     pageDir: string,
@@ -510,29 +509,18 @@ export class ServingRuntime extends Context.Service<
   ServingRuntime,
   ServingRuntimeService
 >()("leaf/server/serving/ServingRuntime") {
-  /**
-   * Build a runtime layer reading `browser/`, `dist/kernel/`, `packages/`, and
-   * `server/render/render-probes/` from `explicitRootDir` (defaulting to
-   * `pluginRoot()`). Does not override `publicModules` or selected layers
-   * resolved from `pluginRoot()`.
-   */
-  static layerFor(
-    explicitRootDir?: string,
-  ): Layer.Layer<
-    ServingRuntime,
-    RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    return Layer.effect(ServingRuntime, ServingRuntime.make(explicitRootDir));
-  }
-
   static readonly layer: Layer.Layer<
     ServingRuntime,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
-  > = ServingRuntime.layerFor();
+  > = Layer.effect(ServingRuntime, ServingRuntime.make());
 
-  private static make(explicitRootDir?: string) {
+  /**
+   * Read `browser/`, `dist/kernel/`, `packages/`, and `server/render/render-probes/`
+   * from `explicitRootDir` (`pluginRoot()` by default). `resources` is for the
+   * distribution checks and no part of the service.
+   */
+  static make(explicitRootDir?: string) {
     return Effect.gen(function* () {
       const {
         rootDir,
@@ -737,20 +725,13 @@ export class ServingRuntime extends Context.Service<
 
       // Bounded execution cache shared across every page source, snapshot
       // capture, live shell, and prewarm on this serving runtime.
-      const pendingArtifacts = new Map<string, RevisionArtifact>();
       const execCache = yield* Cache.make({
         capacity: 64,
-        lookup: (key: ExecCacheKey) => {
-          const artifact = pendingArtifacts.get(key.digest);
-          if (artifact === undefined) {
-            return Effect.fail(
-              new RefusedError({
-                reason: `missing artifact for cache key ${key.digest}`,
-              }),
-            );
-          }
-          return computeExecuting(artifact, key.canonicalDir, key.pkgStamp);
-        },
+        requireServicesAt: "lookup",
+        lookup: (key: ExecCacheKey) =>
+          Effect.flatMap(PendingArtifact, (artifact) =>
+            computeExecuting(artifact, key.canonicalDir, key.pkgStamp),
+          ),
       });
 
       const executing = Effect.fn("ServingRuntime.executing")(function* (
@@ -769,18 +750,11 @@ export class ServingRuntime extends Context.Service<
           digest: artifact.digest,
           pkgStamp,
         });
-        pendingArtifacts.set(artifact.digest, artifact);
         return yield* cacheGetOrLast(
           execCache,
           key,
           (a, b) => a.canonicalDir === b.canonicalDir && a.digest === b.digest,
-        ).pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              if (pendingArtifacts.size > 128) pendingArtifacts.clear();
-            }),
-          ),
-        );
+        ).pipe(Effect.provideService(PendingArtifact, artifact));
       });
 
       const executingByIdentity: ServingRuntimeService["executingByIdentity"] = (
@@ -814,7 +788,7 @@ export class ServingRuntime extends Context.Service<
         );
       });
 
-      return ServingRuntime.of({
+      return {
         identity: runtimeIdentity,
         source,
         probes,
@@ -822,7 +796,7 @@ export class ServingRuntime extends Context.Service<
         executing,
         executingByIdentity,
         layerMetadata,
-      });
+      };
     });
   }
 }

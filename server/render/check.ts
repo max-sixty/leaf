@@ -9,7 +9,6 @@ import { FileLock } from "../platform/file-lock";
 import { SERVER_LOCK } from "../platform/leases";
 import { errorMessage } from "../platform/refusals";
 import { pageOrigin } from "../serving/service-record";
-import { isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { makeFinding, type RenderFinding } from "./findings";
 import { PlaywrightOpError, SERVED_TIMEOUT_MS, type Viewport } from "./probes";
@@ -178,10 +177,9 @@ export const liveOtherPageOrigins = Effect.fn("render.liveOtherPageOrigins")(
     const fileLock = yield* FileLock;
     const home = yield* StateHome;
 
-    const names = yield* fs.readDirectory(home.pageListingsDir).pipe(
-      Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)),
-      Effect.orElseSucceed(() => [] as Array<string>),
-    );
+    const names = yield* fs
+      .readDirectory(home.pageListingsDir)
+      .pipe(Effect.orElseSucceed(() => [] as Array<string>));
 
     const origins = new Set<string>();
     for (const name of names) {

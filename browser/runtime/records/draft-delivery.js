@@ -121,12 +121,12 @@ const standGesture = (ctx        , current             , apart         ) => {
 // A refused generation's words back in the draft they were sent from, unless the store
 // settled them meanwhile, as another tab's send of them or a Cancel there does
 // (records/drafts.js, `adopt`). A draft still on that generation shows them again. Where
-// the user has written on since, in the box the send emptied or by sending again from
-// it, the words come back ahead of what the draft holds, as one new generation, the way
-// an undo gives words back (`giveBackWords`), so none are lost. Where the later words
-// were written over them, as a rewrite written over one still sending is, those words
-// already carry what the user meant, and these stay away. Returns the draft they came
-// back to.
+// the draft holds words written apart from them since, in the box the send emptied, by
+// sending again from it or on a device that never had them, they come back ahead of what
+// it holds, as one new generation, the way an undo gives words back (`giveBackWords`), so
+// none are lost. Where the later words were written over them, as a rewrite written over
+// one still sending is, those words already carry what the user meant, and these stay
+// away. Returns the draft they came back to.
 function giveBackRefused(attempt        ) {
   const sent = takeSending(attempt);
   if (!sent) return null;
@@ -270,13 +270,13 @@ export function sendMessage(
 // discarding it. They come first, then the words of the box `under` them, the reply box
 // of a thread that went with them, then any words the draft holds now, which the user
 // wrote after them. A draft holding something of its own keeps its own `payload`, such
-// as the passage and mode of a comment begun since, taking only a drawing it lacks; one
-// holding nothing takes the words'. A new generation, so the log's record of the send
-// settles nothing here (server/serving/drafts.ts). They are the user's newest unsent
-// words, so Resume writing goes to their end, wherever the box stands. A comment's
-// words, alone in their box, come back `selected`: that box is down until the user next
-// comments there, when they may type without a look at it, and new words then replace
-// the old ones.
+// as the passage and mode of a comment begun since, taking only what it lacks, such as a
+// drawing (`joinedDraftPayload`); one holding nothing takes the words'. A new
+// generation, so the log's record of the send settles nothing here
+// (server/serving/drafts.ts). They are the user's newest unsent words, so Resume writing
+// goes to their end, wherever the box stands. A comment's words, alone in their box, come
+// back `selected`: that box is down until the user next comments there, when they may
+// type without a look at it, and new words then replace the old ones.
 export function giveBackWords(
   ctx        ,
   text        ,

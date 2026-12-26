@@ -115,8 +115,7 @@ one where none does.
   `stored_draft`, `bin/leaf page events`); read the page through its public entries
   (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
   a library module by its served path, never a private source path. Read `events.jsonl`
-  and CLI commands in Python tests through `tests/leaf_support.py` rather than importing
-  `src/leaf/` internals.
+  and CLI commands in Python tests through `tests/leaf_support.py`.
 - What stays still for the user as something changes is a case of the matrix in
   `journeys/test_page_holds_still.py`: a place the user can be, a change that can
   arrive, or a move the maintainer chose. A separate test covers only what those cases
@@ -164,8 +163,8 @@ pressing it.
 The `browser` fixture fails a test on any problem a page it made has left at the end;
 don't add a second collector or filter it. Consume an expected problem where it
 happens, with `consume_browser_errors`, or `reported_browser_errors` when it arrives in
-parts, naming it by its fields (`leaf/base/findings.py`) or a console fragment
-(`is_problem`); close a page with a recurring fault first.
+parts, naming it by its fields or a console fragment (`is_problem`); close a page with a
+recurring fault first.
 
 Four watches hold every test to rules in `browser/AGENTS.md`, and each header says what
 its watch reports and how to fix it. Fix what they report rather than consuming it;

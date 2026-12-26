@@ -450,6 +450,7 @@ const reading = (
             fields,
             seen: ++count,
             by,
+            over: args.mine,
             only,
             needs: Boolean(sent && elementsOf(sent).some((each) => each.required)),
             buttons: ownIn                   (host, `[${STANDING}]`).map((each) => ({
@@ -1179,11 +1180,12 @@ const Buttons = Schema.Array(
 export const PlaygroundMessage = UiSchema.TaggedEnum({
   /** The form as it stands, and whether what has moved in it is the user's, `only` one
    *  field of it while the page's scripts still load, or what a script worked out from
-   *  what is theirs. */
+   *  what is theirs, which was then `over`. */
   Read: {
     fields: Schema.Array(Field),
     seen: Schema.Number,
     by: Schema.Literals(["user", "script", "page"]),
+    over: Values,
     only: Schema.NullOr(Schema.String),
     needs: Schema.Boolean,
     buttons: Buttons,
@@ -1228,8 +1230,10 @@ const Model = Schema.Struct({
   needs: Schema.Boolean,
   buttons: Buttons,
   acted: Schema.Boolean,
-  /** What the log held of them, and whether it has yet to be given `mine`. */
+  /** What the log held of them, but for the ones this tab gave it last that it has yet to
+   *  answer (`sent`), and whether it has yet to be given `mine`. */
   logged: Values,
+  sent: Schema.NullOr(Values),
   unsent: Schema.Boolean,
   /** What a reset, or the presets tried since, replaced in the fields of `form` they set,
    *  and what they left there. */
@@ -1280,16 +1284,29 @@ const PressForm = Command.make(
 const valuesOf = (fields                  )         =>
   Object.fromEntries(fields.map(({ name, value }) => [name, value]));
 
-const hold = (props       , values                    ) =>
+/** Keep settings the log has yet to have, with what it held as they were set. */
+const hold = (props       , held                                            ) =>
   props.exhibit || !props.id
     ? []
-    : [Kept.set({ id: props.id, name: "unsent", scope: props.scope }, values)];
+    : [
+        Kept.set(
+          { id: props.id, name: "unsent", scope: props.scope },
+          held && pick(held, ["mine", "logged"]),
+        ),
+      ];
+
+const heldIn = ({ kept }       ) => {
+  const held = kept?.unsent;
+  return isRecord(held) && isRecord(held.mine) && isRecord(held.logged)
+    ? { mine: held.mine, logged: held.logged }
+    : null;
+};
 
 /** The model with `mine` as the user's own, to be recorded once they pause. */
 const set = (props       , model       , mine        ) =>
   [
     { ...model, mine, unsent: true, acted: true },
-    [Pause.make(), ...hold(props, mine)],
+    [Pause.make(), ...hold(props, { mine, logged: model.logged })],
   ]         ;
 
 /** Whether a field's value is the user's: one the page doesn't start it on, or one they
@@ -1312,6 +1329,13 @@ const over = (props       , { mine, fields }       , settings        )         =
 /** What an undo calls the playground. */
 const named = ({ attrs }       ) => (attrs?.label ? `“${attrs.label}”` : "your choice");
 
+/** The log's settings as they stand now, with what this tab changed from the ones it had
+ *  read (`logged`) over them. */
+const rebased = (logged        , mine        , now        )         => ({
+  ...only(now, (name) => name in mine || !(name in logged)),
+  ...only(mine, (name, value) => !same(value, logged[name])),
+});
+
 const record = (props       , mine        ) => [
   Command.interrupt(Pause),
   RecordAction.make({
@@ -1331,9 +1355,9 @@ const press = (props       , model       , mine        ) => {
   const [next, waits] = set(props, model, mine);
   if (!props.state?.tune?.available) return [next, waits]         ;
   return [
-    { ...next, unsent: false },
+    { ...next, unsent: false, sent: mine },
     [
-      ...hold(props, mine),
+      ...hold(props, next),
       ...(model.unsent ? record(props, model.mine) : []),
       ...record(props, mine),
     ],
@@ -1473,17 +1497,18 @@ export const Playground = Html.component({
   },
 }).make({
   init: ({ props }) => {
-    const unsent = props.kept?.unsent;
+    const held = heldIn(props);
     return {
       fields: [],
       seen: 0,
       sampleFocused: false,
       needs: false,
       buttons: [],
-      mine: isRecord(unsent) ? unsent : tunedIn(props.state),
+      mine: held?.mine ?? tunedIn(props.state),
       acted: false,
-      logged: tunedIn(props.state),
-      unsent: isRecord(unsent),
+      logged: held?.logged ?? tunedIn(props.state),
+      sent: null,
+      unsent: Boolean(held),
       replaced: null,
       pressed: { chosen: false, at: -DOUBLE_MS },
       aimed: null,
@@ -1494,7 +1519,7 @@ export const Playground = Html.component({
     };
   },
   update: {
-    Read: ($, { fields, seen, by, only: one, needs, buttons }) => {
+    Read: ($, { fields, seen, by, over: then, only: one, needs, buttons }) => {
       const model = { ...$.model, fields, seen, needs, buttons };
       if (by === "page") return model;
       const before = valuesOf($.model.fields);
@@ -1509,7 +1534,12 @@ export const Playground = Html.component({
               ...model.mine,
               ...valuesOf(
                 fields.filter(({ name, value }) =>
-                  by === "user" ? name === one : name in model.mine && words(value),
+                  by === "user"
+                    ? name === one
+                    : // One the log has changed since the form was read isn't a script's.
+                      name in model.mine &&
+                      same(then[name], model.mine[name]) &&
+                      words(value),
                 ),
               ),
             };
@@ -1523,40 +1553,50 @@ export const Playground = Html.component({
       if (!model.unsent || !props.state?.tune?.available) return $;
       if (same(model.mine, tunedIn(props.state)))
         return $.evolve({ unsent: false }).run(...hold(props, undefined));
-      return $.evolve({ unsent: false }).run(...record(props, model.mine));
+      return $.evolve({ unsent: false, sent: model.mine }).run(
+        ...record(props, model.mine),
+      );
     },
     // The log moved: another tab, an undo, or the page can record at last.
     ReadLog: ($) => {
-      const { mine, logged, unsent } = $.model;
+      const { mine, logged, sent, unsent } = $.model;
       const next = tunedIn($.props.state);
+      // The page shows what this tab gave the log at once.
+      if (sent && same(sent, next))
+        return $.evolve({ ...(!unsent && { mine: next }), acted: false });
       if (!unsent) {
         // An undo leaves nothing for a reload to send again.
-        const kept = $.props.kept?.unsent;
-        const over = isRecord(kept) && !same(kept, next);
-        return $.evolve({ mine: next, logged: next, acted: false }).run(
-          ...(over ? hold($.props, undefined) : []),
-        );
+        const held = heldIn($.props);
+        const over = held && !same(held.mine, next);
+        return $.evolve({
+          mine: next,
+          ...(!sent && { logged: next }),
+          acted: false,
+        }).run(...(over ? hold($.props, undefined) : []));
       }
       // What this tab has set or put back since stands over what another one recorded.
-      const merged = {
-        ...only(next, (name) => name in mine || !(name in logged)),
-        ...only(mine, (name, value) => !same(value, logged[name])),
-      };
+      const merged = rebased(logged, mine, next);
       return $.evolve({ mine: merged, logged: next, acted: false }).run(Pause.make());
     },
     // Kept until the server has it. Refused, it is theirs still, with what they have set
-    // since over it, though the log has gone back to what it held before.
+    // since over it, and goes again where another device's settings had come first.
     Recorded: ($, { values, admitted }) => {
-      const { mine, logged, unsent } = $.model;
+      const { mine, logged, sent, unsent } = $.model;
+      // A later one holds the whole form too.
+      if (!sent || !same(values, sent)) return $;
+      const now = tunedIn($.props.state);
+      const settled = $.evolve({ sent: null, logged: now });
       if (admitted)
-        return same(values, mine) && !unsent ? $.run(...hold($.props, undefined)) : $;
-      const still = {
-        ...values,
-        ...only(mine, (name, value) => !same(value, logged[name])),
-      };
-      return $.evolve({ mine: still, unsent: true, acted: false }).run(
-        ...hold($.props, still),
-      );
+        return same(values, mine) && !unsent
+          ? settled.run(...hold($.props, undefined))
+          : settled;
+      const still = rebased(logged, unsent ? mine : values, now);
+      return settled
+        .evolve({ mine: still, unsent: true, acted: false })
+        .run(
+          ...hold($.props, { mine: still, logged: now }),
+          ...(same(now, logged) ? [] : [Pause.make()]),
+        );
     },
     PressedPreset: ($, { query, time }) => {
       const { props, model } = $;
@@ -1566,11 +1606,23 @@ export const Playground = Html.component({
       // The presets tried one after another replace the same thing: what stood before them.
       const last = justReplaced(model);
       const earlier = last?.preset != null ? last : null;
-      // Pressed again, it gives that back. The second press of a double one doesn't.
+      // Pressed again, it gives that back in the fields it sets. The second press of a
+      // double one doesn't.
       if (same(mine, model.mine)) {
         if (!earlier || time - earlier.preset  < DOUBLE_MS) return $;
-        const [next, commands] = press(props, model, putBack(model.mine, earlier));
-        return $.set({ ...next, replaced: null }).run(...commands);
+        const part = (names                   ) => ({
+          ...earlier,
+          names,
+          had: pick(earlier.had, names),
+          left: pick(earlier.left, names),
+        });
+        const given = part(earlier.names.filter((name) => name in settings));
+        const rest = part(earlier.names.filter((name) => !(name in settings)));
+        if (!given.names.length) return $;
+        const [next, commands] = press(props, model, putBack(model.mine, given));
+        return $.set({ ...next, replaced: rest.names.length ? rest : null }).run(
+          ...commands,
+        );
       }
       const names = [...new Set([...(earlier?.names ?? []), ...Object.keys(settings)])];
       const had = {
@@ -1647,7 +1699,7 @@ export const Playground = Html.component({
         model.buttons[submits.indexOf(button)] ?? {};
       const says = { ...(name && { [name]: said }), ...spoken };
       return $.evolve({
-        unsent: false,
+        ...(model.unsent && { unsent: false, sent: model.mine }),
         replaced: null,
         pressed: { chosen, at: time },
       }).run(

@@ -6,7 +6,7 @@
  * pointer never acts on part of one: its pointer events, the mouse events its release
  * brings, and the second press of a double click, which does nothing but let what the
  * first began finish. So does a later press on something of Leaf's that the first drew or
- * uncovered, whoever took the first. The claim ends with its press, and a press the
+ * uncovered, or on a toggle of Leaf's, whoever took the first. The claim ends with its press, and a press the
  * browser takes away, as when the window loses focus, ends the stroke or the area drawn
  * with it. Mouse events with no press before them are asked about as that press would have
  * been. A keyboard's activation of a control is no part of a press and always passes:
@@ -75,6 +75,9 @@ const pointerMode = Atom.make((get)                     =>
 
 // A later press of a double or triple click that does nothing.
 const SPENT        = { drags: true, hear: () => {}, cancel: () => {} };
+// How soon after a tap, and how near it in CSS pixels, another makes the two a double one.
+const DOUBLE_TAP_MS = 500;
+const DOUBLE_TAP_SLOP = 24;
 
 const POINTER_EVENTS = [
   "pointerdown",
@@ -88,12 +91,20 @@ const take = (event       ) => {
   event.preventDefault();
   event.stopImmediatePropagation();
 };
-// What a press falls on. All of the page is one place, since a press may move a page on to
-// its next slide or redraw what it fell on, and the next is meant for what stands there.
+// What a press falls on: a control Leaf drew, in its chrome or in a widget, or the rest of
+// either. The page's own content is one place, since a press may move a page on to its next
+// slide or redraw what it fell on, and the next is meant for what stands there.
 const placeOf = (event       ) => {
   const at = eventSource(event);
-  return inChrome(at) ? (closestAcross(at, PRESSES) ?? "chrome") : "page";
+  const press = closestAcross(at, PRESSES);
+  if (inChrome(at)) return press ?? "chrome";
+  return press?.hasAttribute("data-lf-offer") ? press : "page";
 };
+// The second press of a double one would undo the first. A menu's button may be pressed
+// too, as a filter's is while it hides rows, and what its press turns on is the menu.
+const toggles = (on                  ) =>
+  on instanceof Element &&
+  on.matches("[aria-pressed]:not([popovertarget]), [aria-checked]");
 // A control its first press drew afresh is the same one by its key (records/carry.js), so
 // a second press on Next steps again. One that runs a command, as Resolve does, would
 // act on the thread that came into its place.
@@ -152,6 +163,18 @@ export const pointerClaimLayer = Layer.effect(
     let lastClaimed = false;
     // What the first press of a double or triple click fell on.
     let first                          = null;
+    let finger = false;
+    let tapped                    = null;
+    // Whether a press is a later one of a double click. A finger's is told by the click
+    // before it, not by its count: Safari leaves out the first tap's click when the
+    // second comes fast, or sends it after the second's.
+    const later = (event            ) =>
+      finger
+        ? tapped !== null &&
+          event.timeStamp - tapped.timeStamp < DOUBLE_TAP_MS &&
+          Math.hypot(event.clientX - tapped.clientX, event.clientY - tapped.clientY) <
+            DOUBLE_TAP_SLOP
+        : event.detail > 1 && first !== null;
     const finish = () => {
       if (current) lastClaimed = current.claim !== null;
       current = null;
@@ -170,6 +193,7 @@ export const pointerClaimLayer = Layer.effect(
     const pointer = (event              ) => {
       const standing = mode();
       if (event.type === "pointerdown") {
+        finger = event.pointerType === "touch";
         if (!event.isPrimary) {
           // A second finger makes the touch a pan or a zoom, which doesn't always cancel
           // the first one's pointer.
@@ -213,8 +237,8 @@ export const pointerClaimLayer = Layer.effect(
       let claim = press?.claim ?? null;
       if (!claim && pressing()?.clickClaimed) return;
       const on = placeOf(event);
-      if (event.type === "mousedown" && (event.detail <= 1 || first === null))
-        first = on;
+      const again = later(event);
+      if (event.type === "mousedown" && !again) first = on;
       // Design mode leaves a press on words to the browser, and Safari gives a link the
       // click of a tap on the words beside it.
       if (!claim && !standing && event.type === "click" && designStands())
@@ -222,8 +246,8 @@ export const pointerClaimLayer = Layer.effect(
       if (
         press &&
         !claim &&
-        event.detail > 1 &&
-        (lastClaimed || !samePlace(first, on)) &&
+        again &&
+        (lastClaimed || !samePlace(first, on) || toggles(on)) &&
         (begins || event.type === "mousedown")
       ) {
         claim = press.claim = SPENT;
@@ -233,6 +257,7 @@ export const pointerClaimLayer = Layer.effect(
         const at = registry.get(box.atom);
         if (at.on && at.arriving) comment.enter();
       }
+      if (event.type === "click") tapped = event;
       if (press && (event.type === "click" || event.type === "auxclick"))
         press.done = true;
       const modes = standing === "capture-area" || (standing && event.type === "click");

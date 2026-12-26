@@ -33,6 +33,8 @@ import {
 import {
   appendAgentReply,
   appendComment,
+  marginCard,
+  openMarginCard,
   PANEL_REPLY,
   panelThread,
 } from "../threads/support.ts";
@@ -631,6 +633,34 @@ test(
   },
 );
 
+test(
+  "a comment edited on another device stands over an undo made offline",
+  EVERY_ENGINE,
+  async ({ page, serve }) => {
+    const served = await serve(PAGE);
+    await openPage(page, served.baseUrl);
+    await sending(page, "the comment", () => sendComment(page, "Make it five."));
+    const { id } = (await served.readEvents()).find(({ kind }) => kind === "comment")!;
+    const held = await holdSends(page);
+    await undo(page);
+    await expect.poll(() => draftTexts(page)).toEqual(["Make it five."]);
+    await served.postEvent({
+      kind: "edit",
+      message: id,
+      base: id,
+      text: "Make it six.",
+    });
+    await held.release();
+    await roundTrip(page);
+    await told(page);
+    expect(await taken(served)).toEqual([]);
+    expect(await draftTexts(page)).toEqual([]);
+    const thread = await openPanelThread(page, String(id));
+    await expect(thread.locator(".lf-msg-text")).toHaveText("Make it six.");
+    await consumeBrowserErrors(page, httpErrorConsole(400));
+  },
+);
+
 for (const logged of [false, true])
   test(
     `a reload keeps the words of a reply being taken back (${logged ? "logged" : "unsent"})`,
@@ -808,3 +838,37 @@ test(
     await expect(reply).toHaveJSProperty("value", "Make it five.");
   },
 );
+
+// How a reply comes back unsent while the user is out of its box, in its card or past it.
+for (const left of ["taken back", "refused"] as const)
+  test(
+    `a new version shows once the card of a reply ${left} has closed, and its words are kept`,
+    EVERY_ENGINE,
+    async ({ page, serve }) => {
+      const served = await serve(PAGE);
+      const root = appendComment(served, ASKED, { anchor: { element: "keep" } });
+      await openPage(page, served.baseUrl);
+      const card = await openMarginCard(page, root, "keep");
+      const reply = textField(card, { name: "Reply", exact: true });
+      const held = await holdSends(page);
+      await writeField(reply, "Make it five.");
+      await press(page, "Enter");
+      await expect(card.locator(".lf-msg")).toHaveCount(2);
+      if (left === "taken back") {
+        await undo(page);
+        await expect(reply).toHaveJSProperty("value", "Make it five.");
+      }
+      await press(page, "Escape");
+      await expect(card).toBeHidden();
+      if (left === "refused") await refuseWith(await held.next());
+      await held.release();
+      const revision = await reviseSource(served, PAGE.replace("Hold it", "Wait"));
+      await waitForRevision(page, revision);
+      await expect(page.locator("#pick-b")).toContainText("Wait");
+      await openMarginCard(page, root, "keep");
+      await expect(
+        textField(marginCard(page, root), { name: "Reply", exact: true }),
+      ).toHaveJSProperty("value", "Make it five.");
+      expect(await draftTexts(page)).toEqual(["Make it five."]);
+    },
+  );

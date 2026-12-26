@@ -19,7 +19,7 @@ import { inDirectory } from "../serving/serving-test-helpers";
 import { launcher, pluginRoot, SERVER_LOCK } from "../storage/files";
 import { inlineDelivery, jsonBlock } from "./delivery";
 import { Harnesses } from "./harnesses/index";
-import { claimPage, createPage, makeHooksLayer } from "./hooks-test-helpers";
+import { claimFromEnv, createPage, makeAgentTestLayer } from "./test-helpers";
 import { TITLE_INSTRUCTIONS, TITLE_OUTPUT_SCHEMA } from "./thread-titles";
 
 type Words = Readonly<Record<string, any>>;
@@ -111,7 +111,7 @@ describe("agents/pi (extension, WatchOwner, ranking, titling)", () => {
           const pageDir = yield* createPage(dir);
           const pi = yield* drivenPi("pi-s1", "print", state);
           const comment = yield* Effect.gen(function* () {
-            yield* claimPage(pageDir);
+            yield* claimFromEnv(pageDir);
             // The extension carries input only for a page that is being served.
             const serverId = "pi-test-srv";
             yield* (yield* PageServices).writeService(pageDir, {
@@ -137,7 +137,7 @@ describe("agents/pi (extension, WatchOwner, ranking, titling)", () => {
               }),
             );
             return record;
-          }).pipe(Effect.provide(makeHooksLayer(pi.env)));
+          }).pipe(Effect.provide(makeAgentTestLayer(pi.env)));
 
           const continued = yield* pi.emit("agent_before_settle");
           assert.strictEqual(continued.continue, true);
@@ -168,7 +168,7 @@ describe("agents/pi (extension, WatchOwner, ranking, titling)", () => {
           CLAUDE_PID: String(claude),
         };
         const found = yield* Harnesses.use((harnesses) => harnesses.fromEnv).pipe(
-          Effect.provide(makeHooksLayer(env)),
+          Effect.provide(makeAgentTestLayer(env)),
         );
         assert.deepInclude(found, { name, session });
       }

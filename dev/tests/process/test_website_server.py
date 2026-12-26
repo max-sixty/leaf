@@ -562,7 +562,6 @@ def test_the_local_adapter_owns_its_process_and_disposable_codex_home(
         "install = site.parent.with_name(site.parent.name + '-install')\n"
         "(install / '.agents/plugins').mkdir(parents=True)\n"
         "(install / '.agents/plugins/marketplace.json').write_text('{\"name\": \"leaf\"}')\n"
-        "(install / '.venv').mkdir()\n"
         "print('built the site')\n"
     )
     codex = tmp_path / "codex"
@@ -580,7 +579,6 @@ def test_the_local_adapter_owns_its_process_and_disposable_codex_home(
         "    plugin = Path(args[3])\n"
         "    assert plugin.parent == home.parent\n"
         "    assert json.loads((plugin / '.agents/plugins/marketplace.json').read_text())['name'] == 'leaf'\n"
-        "    assert not (plugin / '.venv').exists()\n"
         "    assert not record.exists()\n"
         "    response = {}\n"
         "else:\n"

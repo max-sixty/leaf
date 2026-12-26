@@ -591,8 +591,8 @@ def isolated_session(tmp_path_factory, monkeypatch):
     for name in (*IDENTITY_VARIABLES, *SANDBOX_VARIABLES):
         monkeypatch.delenv(name, raising=False)
     # Claude Code's session registry, where a live turn is read
-    # (`harnesses/claude_code.py`, `claude_code_session_records`): empty, so no session of the developer's
-    # answers for a test's.
+    # (`server/agents/harnesses/claude-code.ts`): empty, so no session of the
+    # developer's answers for a test's.
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / "claude"))
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", f"pytest-{os.getpid()}")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))

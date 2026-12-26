@@ -26,19 +26,14 @@ import { cmdStop } from "../pages/hosting";
 import { ResultWriter } from "../platform/command-result";
 import { SCRUBBED_ENV, runScrubbed } from "../platform/launcher-test-helpers";
 import { type EventRecord, readEvents } from "../records/events";
+import { appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { LiveServingLayer } from "../serving-layer";
-import {
-  PageServices,
-  SERVICE,
-  SERVICE_FILE,
-  type ServiceRecord,
-  pageUrl,
-} from "../serving/service-record";
+import { PageServices, pageUrl } from "../serving/service-record";
 import { KERNEL_PROTOCOL, launcher, pluginRoot } from "../storage/files";
 import { Delivery, inlineDelivery } from "./delivery";
-import { fakeServing, hook } from "./lifecycle-test-helpers";
-import { appendEvent, initTestPage } from "./thread-fork-test-helpers";
+import { fakeServing, hook } from "./test-helpers";
+import { initTestPage } from "./thread-fork-test-helpers";
 import { cmdWait } from "./watch";
 
 export type EnvRecord = Readonly<Record<string, string | undefined>>;
@@ -275,13 +270,6 @@ export const waitEmitted = (pageDir?: string) =>
     })),
   );
 
-export const freeLoopbackPort: Effect.Effect<number> = Effect.sync(() => {
-  const srv = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const port = srv.port;
-  srv.stop(true);
-  return port;
-});
-
 export const runningServerUrl = Effect.fnUntraced(function* (pageDir: string) {
   const svcs = yield* PageServices;
   const r = yield* svcs.runningServer(pageDir);
@@ -303,22 +291,6 @@ export const serverPidsFor = (pageDir: string) =>
         .filter((line) => line.includes("_serve") && line.includes(pageDir))
         .map((line) => Number.parseInt(line, 10)),
     ),
-  );
-
-export const writeServiceRecord = (
-  pageDir: string,
-  service: Partial<ServiceRecord> & { readonly port: number },
-) =>
-  Path.Path.use((p) =>
-    SERVICE.write(p.join(pageDir, SERVICE_FILE), {
-      host: "127.0.0.1",
-      bind: "127.0.0.1",
-      enabled: true,
-      lifetime: "session",
-      runtime: {},
-      serverId: "",
-      ...service,
-    }),
   );
 
 export const stopOnScopeExit = (pageDir: string) =>
@@ -362,7 +334,7 @@ export const receiveThrough = Effect.fnUntraced(function* (
 export const setupSettlingPage = Effect.fnUntraced(function* (pageDir: string) {
   const page = yield* createJourneyPage(pageDir, SETTLING_PAGE_HTML);
   const decision = yield* appendEvent(page, SETTLING_DECISION);
-  yield* fakeServing(page, "fixture-server-1", 1);
+  yield* fakeServing(page, { serverId: "fixture-server-1", port: 1 });
   return { page, decision };
 });
 

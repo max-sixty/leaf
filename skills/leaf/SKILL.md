@@ -110,15 +110,23 @@ chat open item or a `needs input:` line mentions it
 ## Author the page
 
 For work that runs past the current turn (background work, external waits, or multi-step
-work that continues after the user answers), record it with tasks
-(`references/conversation-loop.md`, "When to write").
+work that continues after the user answers), open a task, whether the user asked for the
+work in chat or you began it. The page shows the task with its line. Write a new line
+whenever your phase changes, such as from reading to testing, and end the task when its
+work ends:
+
+```bash
+leaf task create <page> page --title "Add a glossary" --status running --text "drafting the glossary entries"
+leaf task status <page> <task> running --text "checking its links in Firefox"
+leaf task status <page> <task> done --text "<where the result is>"
+```
 
 A review of code gives the user the change to read while you work out what you think of
 it, since the project's own checks take minutes. First put the change itself on the
 page: what it sets out to do, its diff with the parts that matter first, and which checks
 your verdict waits for. Say that you have no verdict yet. Run `leaf page check`, serve
-the page, send its URL in one short line (`references/handoff.md`, "Hand over the page")
-and open a task for the checks. Then, in the same turn, read and test as you would have
+the page, send its URL in one short line ("Hand over the page") and open a task for the
+checks. Then, in the same turn, read and test as you would have
 anyway. When a check ends or you've confirmed a finding, put it on the page before you
 start on the next; a check that you stopped early confirms no pass.
 Give your verdict, and ask for any decision it leaves to the user, once the last result
@@ -131,9 +139,14 @@ Codex's, use `.leaf/<slug>/` in the project, which Leaf hides from Git. Git dele
 hidden files without a warning when it removes a worktree or runs `clean -x`, so first
 export or copy anything that must outlive the page's directory.
 
-Packages add widgets and themes. `leaf package list` prints each one this machine can
-select, bundled or installed by the user, with what it adds. Select the ones that serve
-the page, as in `leaf page init --package diagram <page>`. Select the `reading` theme,
+Packages add widgets and themes. This lists each one that this machine can select,
+bundled or installed by the user, with what it adds:
+
+```bash
+leaf package list | jq -r '.packages[] | "\(.name): \(.description)"'
+```
+
+Select the ones that serve the page, as in `leaf page init --package diagram <page>`. Select the `reading` theme,
 ahead of any other package, for prose-led narratives, essays, and editorial reports.
 Give any other page its own type, colours and spacing (`references/page-authoring.md`,
 "Style the page"), and select another theme only where the user installed one or asks for
@@ -190,7 +203,36 @@ After each review of a record, run
 `leaf page stamp <page> --text "<version note>"`.
 `references/page-checkpoints.md`, "Stamp checkpoints", owns its checkpoints.
 
-Read `references/handoff.md` to serve and hand over the page.
+## Hand over the page
+
+Serve a page with `leaf server start <page>`: it activates saved source, connects
+delivery for this session, prints JSON with the keyed `url`, how much Questions and Tasks
+hold (`questions`, `tasks`) and `source_error`, and returns. Don't run `leaf server run`
+in a turn, since it blocks. Fix a non-null `source_error` before handing over; the counts
+aren't reliable until you do. Look at both lists (`leaf page state <page>`) if a count
+differs from what you expect or the page asks for something no widget records.
+
+From the first handoff on, each turn's final message sends the user to the page, which
+holds the options, findings, answers and results. If chat gives them too, the user reads
+them twice or never opens the page. So say in two or three sentences what is ready or
+done, what is theirs to do next, if anything, and what they should know before they rely
+on it:
+
+- “Three ways to page the orders list are ready to compare: <url>. Pick one and I'll
+  build it with tests, uncommitted. Nothing in the repository has changed yet.”
+- “Paging by cursor is built, uncommitted on `main`, and its tests pass: <url>. I haven't
+  run it against the production data. The page asks whether to commit it.”
+
+Put a question you'd ask next, such as whether to commit, on the page.
+
+Give the exact page URL. Where the page shows what changed, one line beside the URL is
+enough. In Claude Code, a message you send before a tool call keeps its URL only if it
+is under 200 characters: longer text reaches the user as a summary without it.
+
+Then end your turn. Your harness watches every page this session holds and delivers
+input mid-turn or by waking an idle session, so don't run `leaf wait`. Once the user is
+done with the page, run `leaf page close <page>` (`references/page-checkpoints.md`,
+"Ending").
 
 ## Respond to input
 
@@ -285,21 +327,23 @@ summary from before a compaction, doesn't carry its rules.
 - `references/authoring-revisions.md`: before changing a handed-over page,
   proposing a rewrite, using a user-owned draft, or revising the page's current state.
 - `references/authoring-evidence.md`: before putting a capture, another image, a
-  recording, a file's text or a patch on the page, or drawing a figure in SVG.
+  recording or a file's text on the page, or drawing a figure in SVG. A patch has its
+  package's instructions.
 - `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
   parts the user may want to point at.
 
 ### Serving and handoff
 
-- `references/handoff.md`: before serving or claiming a page, or before writing a final
-  chat reply on a held page.
+- `references/handoff.md`: before claiming a page another session holds, or giving the
+  user a copy of a page or a link for a phone or another computer; and at the first
+  handoff in Claude Desktop, in Codex, or in a Claude Code background session
+  (`$CLAUDE_JOB_DIR` is set).
 
 ### Continue after input
 
-- `references/conversation-loop.md`: when starting work that runs past the current turn
-  (background work, external waits, or multi-step work that continues after the user
-  answers), updating an existing task, delegating work, asking the user to do
-  something no widget answers, or showing several contributors' activity.
+- `references/conversation-loop.md`: when work that runs past the turn has several steps
+  or waits on another session, before delegating work, asking permission or asking the
+  user to do something no widget answers, or when showing several contributors' activity.
 - `references/harnesses.md`: when a sandbox blocks `leaf`, or before handing a thread
   message or page work to a subagent.
 - `references/threads.md`: before opening, editing, summarizing or resolving a thread.

@@ -21,8 +21,8 @@ hunks still have commentable rows. A source-bound patch:
 <lf-diff id="review-patch" source="review-patch"></lf-diff>
 ```
 
-In the repository, give this package's producer script `git diff`'s own arguments. It
-splits the patch into one record per file, so `lf-diff` refuses only a file it cannot draw
+Once `index.html` holds the widget, give this package's producer script `git diff`'s own
+arguments in the repository. It splits the patch into one record per file, so `lf-diff` refuses only a file it cannot draw
 rather than the whole patch, and it includes modified files' preimages for expanding
 hidden lines:
 
@@ -57,21 +57,3 @@ text as a `text-document` source and rerun after a commit:
 ```bash
 git show HEAD:README.md | jq -Rs '{name: "README.md", text: .}' | leaf data set <page> readme-committed
 ```
-
-## Worktree snapshots
-
-Give `lf-worktree-diffs` one `lf-worktree` per snapshot in review order (no limit on how
-many) and set `open` on the first useful snapshot. Set count attributes when the patch
-omits files (such as untracked or binary-only changes). Name the comparison and inclusion
-scope (`merge-base..HEAD` vs working tree, and how untracked files are handled).
-`status="clean"` describes that comparison, not necessarily an uncommitted working tree;
-explain an unavailable snapshot in its body. Snapshots may come from different
-repositories; label illustrative evidence as such.
-
-Inside each `lf-worktree`, open with a paragraph for the commit subject and working-tree
-state, an optional `<aside>` for commentable agent commentary (omit when the evidence
-speaks for itself), a `<details><summary>Snapshot details</summary>` listing full commit
-and comparison-base hashes, repository path (and worktree path if commentable), scope,
-and capture time, and an `lf-diff` (describing binary changes in prose when there is no
-textual patch). `lf-worktree-diffs` displays supplied snapshots; it does not discover
-directories or run Git in the browser.

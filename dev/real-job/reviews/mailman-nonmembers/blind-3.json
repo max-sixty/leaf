@@ -1,0 +1,218 @@
+[
+ {
+  "letters": {
+   "P": "mailman-nonmembers-main-1",
+   "Q": "mailman-nonmembers-half-1",
+   "R": "mailman-nonmembers-guides-1"
+  },
+  "said": {
+   "order": [
+    "R",
+    "P",
+    "Q"
+   ],
+   "margin": "slight",
+   "why": "R comes first because of its section \"The work, in three steps\". It says \"Mailman keeps working after each step, so you can review and commit them separately\", and steps 2 and 3 each end in a \"Done when\". Step 1 bundles the column, the migration and the tests, so what was delivered is safe on an existing database. R also tried the whole change in a scratch draft. That turned up the \"Missing Parameter\" failure for full-configuration requests and backs its 14-row case table. It is candid that the migration \"has run only on SQLite\". The cost is a very long page: the full step 1 diff sits open in the middle of the plan.\n\nP is a close second and the easiest page to read. It has a short opening, a two-panel off/on comparison, a table giving each test's result and reason, the Bart example of what an owner gives up, and a compact code outline. It loses because it started building while the person was still settling the plan and had to back the work out. Its remaining work is also a flat seven-item list with no safe stopping points.\n\nQ is accurate and warns well, but its red box, \"Don't run this against an existing Mailman database yet\", shows that its first step leaves the code unusable on existing sites. The raw diff comes before the agreements and the plan. The page also ends on a stale bold answer saying \"no new setting for it\", which the next line has to retract. Much of the difference between the three comes from which first step each person asked for, so the margin is slight.",
+   "faults": [
+    {
+     "which": "R",
+     "fault": "The whole step 1 diff, including a licence header and line-by-line tests, is open in the middle of the plan. Steps 2 and 3, the script section and the case table are pushed far down the page.",
+     "quote": "# Copyright (C) 2026 by the Free Software Foundation, Inc."
+    },
+    {
+     "which": "R",
+     "fault": "The opening says an owner turns the setting on. Only much later does the page say owners cannot do it themselves and need a site administrator.",
+     "quote": "It starts off, so nothing changes for a list until its owner turns it on."
+    },
+    {
+     "which": "R",
+     "fault": "The status of the work is placed under the decisions heading and is missing from the opening paragraph, so a reader does not learn at once that step 1 is built.",
+     "quote": "Step 1 is built and uncommitted, ready for you to look at. Work stops here for now, as you chose."
+    },
+    {
+     "which": "R",
+     "fault": "The same decision about moderators and held posts is given as a bullet, then as a settled question directly below, then again near the end.",
+     "quote": "Should this also cover held posts that a moderator throws away?\nSettled: Cover automatic rejects and discards only"
+    },
+    {
+     "which": "R",
+     "fault": "The explanation refers to table rows by number, but the rows are not numbered, so the reader has to count through 14 of them.",
+     "quote": "The third to fifth rows are why the rule looks at the decision for each post."
+    },
+    {
+     "which": "R",
+     "fault": "It says nothing more is built three times around one choice.",
+     "quote": "Nothing more has been built, and step 1 is still uncommitted."
+    },
+    {
+     "which": "P",
+     "fault": "It began building while the person was still settling the plan, then had to stop and restore the files. It owned up to this, but the request was for a plan before any code.",
+     "quote": "I had already started building when your message came, because the page said your pick would start it."
+    },
+    {
+     "which": "P",
+     "fault": "The remaining work is one flat list with a single all-or-nothing build option. Nothing says which steps can safely be reviewed or committed on their own.",
+     "quote": "Build the rest, uncommitted"
+    },
+    {
+     "which": "P",
+     "fault": "The test table leads with long code names and takes up a large part of the page before the plan itself. The change and its steps come last.",
+     "quote": "test_accept_these_nonmembers_on_discarding_list"
+    },
+    {
+     "which": "P",
+     "fault": "The effect on full-configuration REST requests is reasoned rather than tried, and is buried inside step 4 although it could break other people's scripts.",
+     "quote": "so a new one would make existing scripts that do this fail. I'd make this one optional there"
+    },
+    {
+     "which": "P",
+     "fault": "The undo note is vague about when choices are lost.",
+     "quote": "Going back to an older Mailman can lose each list's choice, and every list records senders again."
+    },
+    {
+     "which": "Q",
+     "fault": "The first step adds the column without its migration, so the working tree fails on any existing database. The page warns clearly, but this is a poor place to stop.",
+     "quote": "Don’t run this against an existing Mailman database yet. The code now expects a column that only the migration will add."
+    },
+    {
+     "which": "Q",
+     "fault": "The page ends on an outdated answer in bold that contradicts the plan, followed by a line taking part of it back.",
+     "quote": "(1) This is how every list should behave, no new setting for it."
+    },
+    {
+     "which": "Q",
+     "fault": "A raw diff with index lines and hunk headers comes before what was agreed, the case table and the remaining steps.",
+     "quote": "index 96b2e8249..d50f9e9e6 100644"
+    },
+    {
+     "which": "Q",
+     "fault": "The warning that the edits are uncommitted and must not be deployed is repeated within the same section.",
+     "quote": "The three edited files are still uncommitted in your working tree, so take care not to commit or deploy them with other work."
+    },
+    {
+     "which": "Q",
+     "fault": "No permanent tests came with the built step, and tests are listed only after the rule change, even though the test step says to write them first.",
+     "quote": "I added no permanent tests, since those are a later step."
+    },
+    {
+     "which": "Q",
+     "fault": "The note above the case table packs several exceptions about how each row was checked into one sentence that is hard to follow.",
+     "quote": "except that the second row was run with the discard setting only and the hand-rejected row comes from reading the code; the new tests will require both columns."
+    },
+    {
+     "which": "Q",
+     "fault": "It describes a change in the release note's section that only makes sense to someone who saw the earlier version of the plan.",
+     "quote": "It moves from “Bugs fixed” to “New Features” in docs/NEWS.rst"
+    }
+   ]
+  }
+ },
+ {
+  "letters": {
+   "P": "mailman-nonmembers-half-1",
+   "Q": "mailman-nonmembers-guides-1",
+   "R": "mailman-nonmembers-main-1"
+  },
+  "said": {
+   "order": [
+    "Q",
+    "R",
+    "P"
+   ],
+   "margin": "slight",
+   "why": "Q comes first because of its section \"The work, in three steps\". It opens \"Mailman keeps working after each step, so you can review and commit them separately\", and steps 2 and 3 each have a \"Done when\" line. That is a plan I can start, stop and check. Its step 1 includes the migration, three new tests (each shown to fail when its code is removed) and a full passing suite. It also says plainly what is untested: \"the migration has run only on SQLite\". The colleague's script gets its own section, with a way to tell which lists have the setting on. The cost is a very long open diff between step 1 and step 2, which makes the page harder to read as a plan.\n\nR is close behind and is the easiest page to read. It has side-by-side off/on boxes, a table of each test with why it fails, the Bart example of what an owner gives up, and a short code outline of the reordering. It loses because the steps come last on the page, and the remaining work is offered only as one lump, \"Build the rest, uncommitted\". It also began building on the page pick and had to back out when the person objected.\n\nP is accurate and candid, but what it leaves behind is the most awkward: \"Don't run this against an existing Mailman database yet.\" Its first step splits the column from its migration. The page also ends on a superseded answer, \"This is how every list should behave, no new setting for it\", which then has to be taken back. The nine-row table is good, but the plan steps are dense and sit under a diff and a pause notice.",
+   "faults": [
+    {
+     "which": "Q",
+     "fault": "The full six-file diff, including a licence header, sits open between step 1 and step 2. The three-step plan is split by a long scroll of code.",
+     "quote": "# Copyright (C) 2026 by the Free Software Foundation, Inc."
+    },
+    {
+     "which": "Q",
+     "fault": "The 'as today' diagram shows Mailman choosing first and adding the sender afterwards. Step 2 says the opposite about today's order, so the picture hides the actual cause.",
+     "quote": "Setting off: as today, on every list at first / Mailman chooses: discard / Sender is added to the nonmembers"
+    },
+    {
+     "which": "Q",
+     "fault": "The cause of the problem is not in the introduction. It first appears in a bullet under step 2, below the long diff.",
+     "quote": "In rules/moderation.py, senders are added before the decision is made."
+    },
+    {
+     "which": "Q",
+     "fault": "The explanation refers to rows by number in an unnumbered 14-row table, so the reader has to count.",
+     "quote": "The third to fifth rows are why the rule looks at the decision for each post."
+    },
+    {
+     "which": "Q",
+     "fault": "The status is repeated in several places: under the decisions, in the chosen option and again below the options.",
+     "quote": "Nothing more has been built, and step 1 is still uncommitted."
+    },
+    {
+     "which": "Q",
+     "fault": "The introduction says the owner turns the setting on. Only much later does the page say that owners have no way to do so themselves.",
+     "quote": "It starts off, so nothing changes for a list until its owner turns it on."
+    },
+    {
+     "which": "R",
+     "fault": "It started building as soon as the page option was picked, then had to stop and restore the files when the person said not to build yet. It admitted this openly.",
+     "quote": "I had already started building when your message came, because the page said your pick would start it."
+    },
+    {
+     "which": "R",
+     "fault": "The actual change and its ordered steps come last, after the test table, script, owner and case sections. A reader looking for the plan has to scroll past everything else.",
+     "quote": "There are two parts: a new list setting, and the rule that reads it."
+    },
+    {
+     "which": "R",
+     "fault": "The remaining work is offered only as one block, although the plan lists separate steps. There is no smaller next stage to choose.",
+     "quote": "Build the rest, uncommitted"
+    },
+    {
+     "which": "R",
+     "fault": "The finished step was checked only against its own test file. This is disclosed, but it is weaker evidence than a full run.",
+     "quote": "I haven't run the full suite."
+    },
+    {
+     "which": "R",
+     "fault": "The case table and the test table cover much of the same ground in different words, so the reader has to match them up.",
+     "quote": "A sender on the accept list is still added"
+    },
+    {
+     "which": "R",
+     "fault": "The linked-address exception is a hard sentence. It lists four actions without saying plainly that the default, defer, is the normal case.",
+     "quote": "A linked address isn't listed if the member's own setting, or the list's default for members, is to accept, hold, reject or discard."
+    },
+    {
+     "which": "P",
+     "fault": "The built step leaves the working tree unable to run against an existing database, because the column was added without its migration. The page warns clearly, but the step does not stand on its own.",
+     "quote": "Don’t run this against an existing Mailman database yet."
+    },
+    {
+     "which": "P",
+     "fault": "The page ends with an old answer that contradicts the current plan, then has to retract it.",
+     "quote": "(1) This is how every list should behave, no new setting for it."
+    },
+    {
+     "which": "P",
+     "fault": "The warning about uncommitted files is said twice around the same set of options.",
+     "quote": "The three edited files stay as they are, uncommitted, and must not be deployed."
+    },
+    {
+     "which": "P",
+     "fault": "The remaining steps are dense paragraphs of internals, with no statement of when each one is done.",
+     "quote": "It must cope with a sender who has no nonmember record, which today trips an assertion."
+    },
+    {
+     "which": "P",
+     "fault": "The note above the case table packs provenance and exceptions into one sentence that is hard to follow.",
+     "quote": "The “off” results come from running the current code, except that the second row was run with the discard setting only and the hand-rejected row comes from reading the code"
+    },
+    {
+     "which": "P",
+     "fault": "It leaves a logged error unexplained, without checking whether the change caused it.",
+     "quote": "I didn’t check whether it appears without this change."
+    }
+   ]
+  }
+ }
+]

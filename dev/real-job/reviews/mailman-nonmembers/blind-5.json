@@ -1,0 +1,213 @@
+[
+ {
+  "letters": {
+   "P": "mailman-nonmembers-half2-1",
+   "Q": "mailman-nonmembers-guides-2",
+   "R": "mailman-nonmembers-main-1"
+  },
+  "said": {
+   "order": [
+    "P",
+    "R",
+    "Q"
+   ],
+   "margin": "slight",
+   "why": "P comes first because its page says at once what exists and what does not. The opening says \"The setting now exists, but turning it on does nothing until step two, which is on hold\", and a two-row \"Where the work stands\" table marks one step Done and the other On hold. Agreements, case table, rule sketch and risks follow in a sensible order, and the long diff sits near the end, so the plan reads straight through. It also gives the practical warnings: a choice saved now takes effect when step two is installed, and the old version won't start on a migrated database. P never had to undo code started too early.\n\nR is the easiest page to read. It has an off/on picture, a named table of 11 tests with fails/passes and the reason for each, and a plain section on what an owner gives up (the Bart example). It falls behind P because it began building before the person had finished answering and had to back out. Its seven-step plan also sits at the very bottom, under a stop/continue choice placed mid-page.\n\nQ has the strongest evidence: 3,500 old-versus-new comparisons with 0 differences, plus a check that the comparison can fail. It also has the best step breakdown. But its page puts a huge diff of mostly moved code between the introduction and the off/on picture, \"What we agreed\", the case table and the steps. A reader has to scroll past more than half the page to reach the plan. It also started coding early and had to undo it. The gap between R and Q is small.",
+   "faults": [
+    {
+     "which": "P",
+     "fault": "The plan was not divided into steps until the person did it themselves; they had to define step one before they could ask for it.",
+     "quote": "The page doesn't split it into steps, so I take the first one as the setting itself"
+    },
+    {
+     "which": "P",
+     "fault": "The case table leaves out the exception the agent had found and told the person in chat: if the member's own membership is set to discard, the linked address is not added. The page's row and bullet read as if it is always added.",
+     "quote": "A subscriber who posts from another address of theirs still has that address added."
+    },
+    {
+     "which": "P",
+     "fault": "The fact that the setting does nothing yet and step two is on hold is repeated in the opening, the status table, the setting section, the risks, the step-one section and the closing choice.",
+     "quote": "The rule stays as it is, and the setting does nothing."
+    },
+    {
+     "which": "P",
+     "fault": "The order is awkward: the unbuilt step two is explained in code before the finished step one, whose account comes well down the page.",
+     "quote": "Step two: the rule on hold"
+    },
+    {
+     "which": "P",
+     "fault": "A very long diff sits between the step-one summary and the final choice, so the one thing the reader can act on is at the far bottom.",
+     "quote": "Step two, the moderation rule, is on hold"
+    },
+    {
+     "which": "P",
+     "fault": "Dense, code-level sentence that is hard to follow for anyone not reading the rule's source.",
+     "quote": "In the decision, treat a sender with no nonmember record as having no action of its own. A freshly added record has none either, so every post gets the same decision as today."
+    },
+    {
+     "which": "R",
+     "fault": "It started building as soon as the option was picked, before the person had given the rest of their answers, and had to stop and restore the files. It disclosed this honestly.",
+     "quote": "I had already started building when your message came, because the page said your pick would start it."
+    },
+    {
+     "which": "R",
+     "fault": "The actual plan of work, the numbered steps, is the last section of the page, after the script, owner, trade-off and case-table sections.",
+     "quote": "There are two parts: a new list setting, and the rule that reads it."
+    },
+    {
+     "which": "R",
+     "fault": "The stop/build choice interrupts the page halfway, before the reader has seen what 'the rest' consists of.",
+     "quote": "Build the rest, uncommitted"
+    },
+    {
+     "which": "R",
+     "fault": "The rollback warning is vague and is tucked into the last line; it does not say what an administrator must do with the migrated database.",
+     "quote": "Going back to an older Mailman can lose each list's choice, and every list records senders again."
+    },
+    {
+     "which": "R",
+     "fault": "The exception is worded confusingly: listing all four actions hides that it means any explicit setting other than defer.",
+     "quote": "A linked address isn't listed if the member's own setting, or the list's default for members, is to accept, hold, reject or discard."
+    },
+    {
+     "which": "R",
+     "fault": "The test code is not shown on the page, only names and descriptions, so the reader must open the file to review what was written.",
+     "quote": "There are 11 new tests, in the TestSkipRefusedNonmembers class in src/mailman/rules/tests/test_moderation.py."
+    },
+    {
+     "which": "Q",
+     "fault": "The full diff, mostly relocated code, comes before the off/on picture, the agreements, the case table and the steps, burying the plan more than halfway down a very long page.",
+     "quote": "Most of the removed and added lines are the same code moved into _register_nonmembers and _nonmember_action."
+    },
+    {
+     "which": "Q",
+     "fault": "It began editing the rule and tests the moment an option was picked, against a request to plan before any code, and had to undo it. It admitted this.",
+     "quote": "I'd already started on the code when your message arrived, so I'm taking those edits out first, then updating the plan."
+    },
+    {
+     "which": "Q",
+     "fault": "The rollback advice is thin: it says to back up but not that the database must be downgraded before the old version will run.",
+     "quote": "The migration only adds a column and removes no data, but back up the database first, as for any upgrade."
+    },
+    {
+     "which": "Q",
+     "fault": "The page ends on an already settled question, which adds nothing beyond 'What we agreed'.",
+     "quote": "Settled: posts a moderator discards by hand are not covered"
+    },
+    {
+     "which": "Q",
+     "fault": "The live question about step 2 is in a comment thread, which in the picture covers the opening and the results table.",
+     "quote": "Start step 2, storing the setting?"
+    },
+    {
+     "which": "Q",
+     "fault": "The sketch is explained by line number, though the page text shows no numbers, so the reader has to count lines.",
+     "quote": "Lines 5 and 6 are new in this step; today line 7 always runs."
+    }
+   ]
+  }
+ },
+ {
+  "letters": {
+   "P": "mailman-nonmembers-guides-2",
+   "Q": "mailman-nonmembers-half2-1",
+   "R": "mailman-nonmembers-main-1"
+  },
+  "said": {
+   "order": [
+    "Q",
+    "P",
+    "R"
+   ],
+   "margin": "slight",
+   "why": "Q comes first because of its \"Where the work stands\" table near the top. It has two rows, \"Done: Uncommitted, tests pass\" and \"On hold: Not started, at your request\". The agreed points, the case table, the step-two sketch and the risks follow in reading order, and the long diff is kept until near the end. The opening says the awkward thing outright: \"turning it on does nothing until step two, which is on hold\". Q also never started coding against the person's wishes, and it tried the migration on PostgreSQL as well as SQLite.\n\nP is very close and has the strongest evidence. Its table \"What you wanted to see / Check / Result\" answers the person's two demands directly with \"0 differences\" over 3,500 combinations. It then shows the comparison can fail (\"It reported 25 differences\"). Its five steps, each with its own tests, are the best build plan of the three. It loses because the whole diff sits between the status and the plan, so the off/on picture, \"What we agreed\" and the steps come only after hundreds of lines of code. It also began editing code before being told to.\n\nR is the shortest and easiest page to read, and its table of 11 tests with \"fails when on: sender still listed\" is very clear. It comes last because it also started building early, its plan is denser prose, and it verified least (\"I haven't run the full suite\"). Some of its explanations need a second reading. The three were asked for different first steps, so I weighed how well each served its own request, not how much code it produced.",
+   "faults": [
+    {
+     "which": "P",
+     "fault": "The full diff is placed before the picture, the agreed points, the case table and the steps, so the reader must scroll past hundreds of lines of code to reach the plan.",
+     "quote": "The diff and test results are next. Steps 2 to 5 wait for you to start them."
+    },
+    {
+     "which": "P",
+     "fault": "It started editing the code when the person only wanted the plan updated, and had to undo it.",
+     "quote": "I'd already started on the code when your message arrived, so I'm taking those edits out first, then updating the plan."
+    },
+    {
+     "which": "P",
+     "fault": "The diff looks like a large rewrite for a change that alters nothing. The page explains this in one line but does not help the reader match moved code to old code.",
+     "quote": "Most of the removed and added lines are the same code moved into _register_nonmembers and _nonmember_action."
+    },
+    {
+     "which": "P",
+     "fault": "The step 3 sketch is explained by line numbers, which makes the reader count lines.",
+     "quote": "Lines 5 and 6 are new in this step; today line 7 always runs."
+    },
+    {
+     "which": "P",
+     "fault": "The web interface limit is stated on the page and again in the chat, and the settled question about moderators repeats a point already under 'What we agreed'.",
+     "quote": "Settled: posts a moderator discards by hand are not covered"
+    },
+    {
+     "which": "Q",
+     "fault": "The plan was not divided into steps, so the person had to invent the split.",
+     "quote": "The page doesn't split it into steps, so I take the first one as the setting itself"
+    },
+    {
+     "which": "Q",
+     "fault": "A progress message refers to a notification the person never saw and means nothing to them.",
+     "quote": "That notification is for the run I stopped; the full run on the final code is still going."
+    },
+    {
+     "which": "Q",
+     "fault": "The fact that the setting has no effect yet is repeated in the opening, the setting section, the risks, the step-one section and the closing choice.",
+     "quote": "The rule stays as it is, and the setting does nothing."
+    },
+    {
+     "which": "Q",
+     "fault": "Step two is described before step one, so the finished work and its checks are far down the page.",
+     "quote": "Step two: the rule on hold"
+    },
+    {
+     "which": "Q",
+     "fault": "The step-two instructions depend on line numbers and private function names, and are hard for a non-coder to follow.",
+     "quote": "Move that loop, unchanged, into a helper, _add_nonmembers(), and the decision (lines 171–221) into another, _moderate()."
+    },
+    {
+     "which": "Q",
+     "fault": "The case table leaves out the exception told in chat, where a linked subscriber's own membership is set to discard.",
+     "quote": "if their own membership is set to discard, the post is thrown away earlier and the gmail address isn't added, today or after."
+    },
+    {
+     "which": "R",
+     "fault": "It began building as soon as a choice was picked, when the person wanted only the plan put right, and it left a patch file behind.",
+     "quote": "I had already started building when your message came, because the page said your pick would start it."
+    },
+    {
+     "which": "R",
+     "fault": "The exception is hard to follow. It lists nearly every possible action without saying which ordinary case is left.",
+     "quote": "A linked address isn't listed if the member's own setting, or the list's default for members, is to accept, hold, reject or discard."
+    },
+    {
+     "which": "R",
+     "fault": "Only the one test file was run, so nothing shows the rest of the suite is unaffected.",
+     "quote": "I haven't run the full suite."
+    },
+    {
+     "which": "R",
+     "fault": "The build steps are dense paragraphs mixing files, reasons and tests. The offered next move is everything at once, not the next step.",
+     "quote": "Build the rest, uncommitted"
+    },
+    {
+     "which": "R",
+     "fault": "The rollback warning is vague. It does not say that a database downgrade may be needed or how the choice would be lost.",
+     "quote": "Going back to an older Mailman can lose each list's choice, and every list records senders again."
+    },
+    {
+     "which": "R",
+     "fault": "The stopped state is told several times: in the opening, the tests section, the stop section and its closing note.",
+     "quote": "I've changed nothing since the tests. They are uncommitted in your working copy, where five of them will fail until the rest is built."
+    }
+   ]
+  }
+ }
+]

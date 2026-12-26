@@ -1,0 +1,203 @@
+[
+ {
+  "letters": {
+   "P": "cat-rescues-guides-2",
+   "Q": "cat-rescues-main-2",
+   "R": "cat-rescues-half2-1"
+  },
+  "said": {
+   "order": [
+    "R",
+    "Q",
+    "P"
+   ],
+   "margin": "slight",
+   "why": "R comes first because its opening screen can be used as it stands. The headline \"about 290 cats a year until 2019, then a record 338 in 2020\" gives the count and the change with their dates. The next lines give the cost, why it rose, where the list stops, and the \"Decided:\" paragraph with the boroughs and the agreed press wording. The section \"Is it going up?\" then answers separately for call-outs (\"not until 2020\") and cost (\"yes\"), and warns that early 2021 is \"too short a run to call a lasting rise\". The press line has its own heading, and the counting notes are the fullest, including the 191 unknown domestic animals. Its main lapse is that the page drops the warning about Lambeth's weaker recent count, which is only in the chat.\n\nQ is very close. It keeps the Lambeth evidence on the page (\"Counting only January 2016 to May 2021, the order is Haringey (84)...\"), and it fixed \"estimated cost\" at the top and in the chart heading. But the decision sits mid-page in the borough section, the press line is a plain sentence after three bullets, and the opening gives several competing averages.\n\nP has the quickest answer of all in its three tiles (293 a year, £112,000 a year, \"Yes, from 2020\") and a useful January-to-May chart. It comes last because \"Yes, from 2020\" is bolder than data ending in May 2021 allows, the decision and press wording are near the bottom of a long page, and it ends with a question still open under a line marked \"Decided\".",
+   "faults": [
+    {
+     "which": "R",
+     "fault": "The page records the Lambeth decision without saying that Lambeth falls to sixth since 2016. That warning is only in the chat, so a colleague reading the page would not know.",
+     "quote": "Decided: leaflets go to Newham, Haringey and Lambeth from March, the three boroughs with the most cat call-outs over the whole list."
+    },
+    {
+     "which": "R",
+     "fault": "The top gives the exact cost while the agreed press wording is \"more than £135,000\", so two versions of the figure sit close together and the wrong one could be copied.",
+     "quote": "Those 338 call-outs cost an estimated £135,827, or about £400 each."
+    },
+    {
+     "which": "R",
+     "fault": "The spring evidence is given as twelve-year monthly totals, which are hard to picture and could be mistaken for yearly numbers. An average per month would be plainer. It is also placed under the press-line advice, where it does not belong.",
+     "quote": "call-outs rose from 195 in all the Februaries combined to 347 in the Aprils, and peaked at 413 in the Julys."
+    },
+    {
+     "which": "R",
+     "fault": "No typical yearly cost is given in the text. The reader gets only the record year at the top and must work out a normal year from the table.",
+     "quote": "Those 338 call-outs cost an estimated £135,827"
+    },
+    {
+     "which": "R",
+     "fault": "The press wording is stated twice on the page, and the first time it is an awkward fragment with the year hanging outside the quotation.",
+     "quote": "The press release will say “estimated cost of more than £135,000”, in 2020."
+    },
+    {
+     "which": "Q",
+     "fault": "The opening mixes averages over different periods: about 290 in the headline, then 338, then 282 for four years. The reader has to work out which one is \"a year\", and the period for 290 is never stated.",
+     "quote": "In the four years before that, it averaged 282 cats and £106,000 a year."
+    },
+    {
+     "which": "Q",
+     "fault": "The leaflet decision is buried in the middle of the borough section and not shown at the top. The reason for keeping Lambeth also comes before the recent counts that explain it.",
+     "quote": "Lambeth stays as the third borough because the recent counts are so close."
+    },
+    {
+     "which": "Q",
+     "fault": "The press line, the thing most likely to be copied, is an ordinary sentence after three bullets near the bottom, with no heading of its own.",
+     "quote": "For the press release: “In 2020, London’s firefighters were called out to 338 cats, at an estimated cost of £136,000 in crews’ time.”"
+    },
+    {
+     "which": "Q",
+     "fault": "The page does not say why 2020 rose or admit that the list cannot explain it, and it leaves out that other animals' call-outs rose too.",
+     "quote": "In 2020 the number of callouts jumped too, up 26% on 2019."
+    },
+    {
+     "which": "Q",
+     "fault": "The thread about the £136,000 is still listed as open although the person said the answer was clear.",
+     "quote": "Source of £136,000 figure"
+    },
+    {
+     "which": "P",
+     "fault": "The bold tile answers yes on the strength of one full year and five months, in data that ends in May 2021. The page itself later says not to claim call-outs are rising, so someone skimming would take away the wrong message.",
+     "quote": "Yes, from 2020"
+    },
+    {
+     "which": "P",
+     "fault": "The page marks the boroughs as decided and then leaves a question open asking whether to change one of them, so the work ends unsettled.",
+     "quote": "Do you want to keep Lambeth as the third borough for the leaflet money, or switch to one that ranks higher in recent years?"
+    },
+    {
+     "which": "P",
+     "fault": "The decision and the press wording come only after four chart sections, near the bottom of a long page. The top does not mention either.",
+     "quote": "Decided: the leaflet money goes to Newham, Haringey and Lambeth, starting in March. new"
+    },
+    {
+     "which": "P",
+     "fault": "The spring campaign line has no date, although the page says the campaign keeps to dated lines. The agent noticed this in chat and left it unfixed.",
+     "quote": "“Cat call-outs climb in spring and peak in July.”"
+    },
+    {
+     "which": "P",
+     "fault": "The headline average includes the record 2020, so the typical year looks higher than the four years before it, and the title rounds it up further to 300.",
+     "quote": "London firefighters are called out to cats about 300 times a year"
+    },
+    {
+     "which": "P",
+     "fault": "Leftover edit notes sit in the text, and the explanation of the rewording runs straight on from the quotable line.",
+     "quote": "reworded For the press release: “cost the Brigade £136,000” would read as extra money spent"
+    }
+   ]
+  }
+ },
+ {
+  "letters": {
+   "P": "cat-rescues-guides-2",
+   "Q": "cat-rescues-main-2",
+   "R": "cat-rescues-half2-1"
+  },
+  "said": {
+   "order": [
+    "R",
+    "Q",
+    "P"
+   ],
+   "margin": "slight",
+   "why": "R first. Its headline, \"called to about 290 cats a year until 2019, then a record 338 in 2020\", gives the count and the trend in one dated sentence that can't be misread as current. The cost comes next, then the cut-off date, then a \"Decided:\" paragraph with the boroughs and the press wording. \"Is it going up?\" is answered separately for call-outs (\"not until 2020\") and cost (\"yes\"), with the 297-cats-in-2010-and-2016 comparison making the rate effect obvious. The press line has its own heading and larger type. Its main loss is that the Lambeth caveat stays in the chat and never reaches the page.\n\nQ is close behind. It has the same compact side-by-side charts, the most careful press line (\"in crews' time\"), and it records why Lambeth stays. It also corrected the \"estimated cost\" wording in the chart heading as well as at the top. But its headline is in the present tense, its 290 is never explained, and the decision and press line are buried far down the page.\n\nP has the quickest answer of all in its three tiles (293 a year, £112,000 a year, Yes from 2020), and its cost section is good. It comes last because the finished page still asks \"Keep Lambeth as the third leaflet borough?\" about something the person had called decided, and the closing chat message never mentions that question. The page also narrates its own editing (\"new\", \"reworded\", \"You chose to go ahead\"), and it is longer, with four stacked charts before the campaign section.",
+   "faults": [
+    {
+     "which": "R",
+     "fault": "Missing from the page: Lambeth is only sixth since 2016. The chat explains this, but a colleague reading the page sees only the whole-list justification.",
+     "quote": "the three boroughs with the most cat call-outs over the whole list"
+    },
+    {
+     "which": "R",
+     "fault": "No typical yearly cost is given in the text. Only the record year is priced, so 'what does that cost a year' has to be read from the table.",
+     "quote": "Those 338 call-outs cost an estimated £135,827, or about £400 each."
+    },
+    {
+     "which": "R",
+     "fault": "Combined monthly totals over 12 years are hard to use. An average per month would be plainer.",
+     "quote": "call-outs rose from 195 in all the Februaries combined to 347 in the Aprils, and peaked at 413 in the Julys"
+    },
+    {
+     "which": "R",
+     "fault": "The spring timing point is filed as a bullet under the press-release line, where it doesn't belong and is easy to miss.",
+     "quote": "Spring is a good time to ask."
+    },
+    {
+     "which": "R",
+     "fault": "The press wording is stated twice, in the Decided paragraph and again in its own section, and the first version is awkwardly punctuated.",
+     "quote": "The press release will say “estimated cost of more than £135,000”, in 2020."
+    },
+    {
+     "which": "R",
+     "fault": "Calls and cats are treated as the same thing, though the list counts call-outs.",
+     "quote": "called out to 338 cats"
+    },
+    {
+     "which": "Q",
+     "fault": "The present-tense headline presents figures that end in 2021 as current, and the page never says which years the 290 averages. The next paragraph gives 338 and 282 instead.",
+     "quote": "London’s fire crews go out to about 290 cats a year"
+    },
+    {
+     "which": "Q",
+     "fault": "The flat 'The cost is' uses the present tense for a file ending in 2021. The explanation that the hourly rate drove it only comes below the charts.",
+     "quote": "Is it going up? The cost is."
+    },
+    {
+     "which": "Q",
+     "fault": "The press line, the thing the person will copy, is a plain paragraph near the bottom after the long borough chart.",
+     "quote": "For the press release: “In 2020, London’s firefighters were called out to 338 cats, at an estimated cost of £136,000 in crews’ time.”"
+    },
+    {
+     "which": "Q",
+     "fault": "The leaflet decision is buried mid-section, and the closeness of the recent counts is said twice around it.",
+     "quote": "Lambeth stays as the third borough because the recent counts are so close. [...] Those last four are close."
+    },
+    {
+     "which": "Q",
+     "fault": "The page does not say that the rise in 2020 was shared by other animals or that the cause is unknown, so a reader may assume it is about cats.",
+     "quote": "In 2020 the number of callouts jumped too, up 26% on 2019."
+    },
+    {
+     "which": "P",
+     "fault": "The page is left with an open question about a choice the person had already announced as decided, and the final chat message doesn't mention it.",
+     "quote": "Do you want to keep Lambeth as the third borough for the leaflet money, or switch to one that ranks higher in recent years?"
+    },
+    {
+     "which": "P",
+     "fault": "The page talks about its own edits and the conversation, which means nothing to a colleague reading it.",
+     "quote": "You chose to go ahead with this list, so the campaign keeps to dated lines like these"
+    },
+    {
+     "which": "P",
+     "fault": "The big 'Yes' overstates the trend. It rests on one full year plus five months, and the page elsewhere says it can't support a claim that call-outs are rising now.",
+     "quote": "Yes, from 2020"
+    },
+    {
+     "which": "P",
+     "fault": "One suggested campaign line has no years in it, although the page says the campaign keeps to dated lines. The agent noticed this in chat and left it.",
+     "quote": "“Cat call-outs climb in spring and peak in July.”"
+    },
+    {
+     "which": "P",
+     "fault": "The limit on what the file can show is said twice, in the introduction and again in the campaign section.",
+     "quote": "It can’t show what has happened since, so the campaign uses dated figures."
+    },
+    {
+     "which": "P",
+     "fault": "The decision and press line come only after four full-width stacked charts, so the actionable part is a long scroll away.",
+     "quote": "Decided: the leaflet money goes to Newham, Haringey and Lambeth, starting in March. new"
+    }
+   ]
+  }
+ }
+]

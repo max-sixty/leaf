@@ -1,0 +1,233 @@
+[
+ {
+  "letters": {
+   "P": "mailman-nonmembers-guides-1",
+   "Q": "mailman-nonmembers-half2-2",
+   "R": "mailman-nonmembers-main-3"
+  },
+  "said": {
+   "order": [
+    "P",
+    "Q",
+    "R"
+   ],
+   "margin": "clear",
+   "why": "P comes first because of its three-step plan: \"Mailman keeps working after each step, so you can review and commit them separately.\" Each step carries its own tests and a \"Done when\" line. Step 1 bundles the column, the migration and three permanent tests, so what was delivered is safe to run. P also found that a new required setting would break existing scripts (\"failed with “Missing Parameter”\") and designed around it: \"If it's left out, the list keeps its current value.\" Q and R both let those scripts break. P's \"Your colleague's script\" section answers the exact worry that changed the plan, and its case table was run on a draft with the setting off and on. Its cost is length: a full diff of about 180 lines sits in the middle of the plan, ahead of steps 2 and 3 and the case table.\n\nQ is second. Its page is the easiest to read from top to bottom: decisions, then table, limits, work, and the diff last. It also ran every case with the setting off and on. But it cuts the work badly. Step 1 adds a column without its migration, so the page has to warn \"Don’t run this checkout against an existing Mailman database until step 2 is in.\" Tests are left to step 5, and API clients that replace a whole configuration must change.\n\nR is third. It has the best strip diagram and a compact page, but the \"on\" half of its table is only \"the intended result\" and its code is a \"Sketch, not yet run\". Its first step leaves a failing suite, and steps 2 to 6 are offered as one block. It also began editing four repository files while the person was still giving decisions. It disclosed this and reverted the edits. Q and R are close; P leads both clearly.",
+   "faults": [
+    {
+     "which": "P",
+     "fault": "The whole step 1 diff, including licence header and test code, is open in the middle of the plan. It pushes steps 2 and 3, the script section and the case table far down a very long page.",
+     "quote": "6 files"
+    },
+    {
+     "which": "P",
+     "fault": "The intro and decisions say the owner turns the setting on. Only much later does the page admit that owners have no way to do so themselves.",
+     "quote": "Until Postorius shows this setting, a site administrator has to turn it on for an owner through the REST API."
+    },
+    {
+     "which": "P",
+     "fault": "The explanation makes the reader count rows in a 14-row unnumbered table, which is hard to follow.",
+     "quote": "The third to fifth rows are why the rule looks at the decision for each post."
+    },
+    {
+     "which": "P",
+     "fault": "The status is repeated: that step 1 is uncommitted and nothing further is built appears under the decisions, in the step heading, and again around the step 2 question.",
+     "quote": "Nothing more has been built, and step 1 is still uncommitted."
+    },
+    {
+     "which": "P",
+     "fault": "The first version of the page treated a pick as permission to build, so the person had to override it.",
+     "quote": "Once you pick, I'll build it with tests and leave it uncommitted."
+    },
+    {
+     "which": "P",
+     "fault": "The migration is untested on the databases many real installations use. The page says so honestly, but it remains a gap.",
+     "quote": "the migration has run only on SQLite, not on PostgreSQL or MySQL."
+    },
+    {
+     "which": "Q",
+     "fault": "Splitting the column from its migration means the delivered step 1 breaks any existing installation until step 2 is done.",
+     "quote": "Don’t run this checkout against an existing Mailman database until step 2 is in."
+    },
+    {
+     "which": "Q",
+     "fault": "It accepts breaking API clients that replace a list's whole configuration, and puts this inside a work step instead of raising it as a consequence or offering a way round.",
+     "quote": "A client that replaces a list’s whole configuration with PUT must now include it, as with any new list setting"
+    },
+    {
+     "which": "Q",
+     "fault": "Step 1 ships with no permanent test for the off default. Tests wait until step 5, after the rule has changed.",
+     "quote": "I haven’t added permanent tests, which are a later step."
+    },
+    {
+     "which": "Q",
+     "fault": "The page says existing lists start off, but at this point only new lists do. Existing lists depend on the unbuilt migration.",
+     "quote": "Existing and new lists both start with the setting off, so the script keeps finding what it finds today."
+    },
+    {
+     "which": "Q",
+     "fault": "The tests step is one dense paragraph of semicolon-separated cases and is hard to scan.",
+     "quote": "With it on: list default reject and discard; the two *_these_nonmembers lists; two unknown senders; hold, accept and defer still adding;"
+    },
+    {
+     "which": "Q",
+     "fault": "The held-post rule is stated twice, under the decisions and again under the limits.",
+     "quote": "Remove a held sender when a moderator later rejects or discards the post. They are added when the post is held, as today."
+    },
+    {
+     "which": "R",
+     "fault": "It edited four repository files while the person was still settling the plan, then had to revert them. It disclosed this clearly.",
+     "quote": "I had already started building when your message arrived."
+    },
+    {
+     "which": "R",
+     "fault": "The \"on\" column of the case table is a prediction, not a measured result, so the key half of the table is weaker than in the other two.",
+     "quote": "“On” is the intended result."
+    },
+    {
+     "which": "R",
+     "fault": "The page is out of date. The chat says a draft of the rule change passed all 36 tests in a scratch copy, but the page still presents only untested code.",
+     "quote": "# Sketch, not yet run. Banned and no-sender exits stay above."
+    },
+    {
+     "which": "R",
+     "fault": "The first step leaves the suite failing, so it cannot safely be committed alone. The chat admits this, but the page says only that the tests keep failing.",
+     "quote": "Until they are built, the six tests keep failing."
+    },
+    {
+     "which": "R",
+     "fault": "The remaining work is offered only as one lump, with no choice to review the setting before the rule change.",
+     "quote": "Build steps 2 to 6"
+    },
+    {
+     "which": "R",
+     "fault": "It lets scripts that replace a full configuration break and does not consider making the setting optional.",
+     "quote": "Scripts that replace a list’s whole configuration must include the new setting."
+    },
+    {
+     "which": "R",
+     "fault": "The open table of 14 raw test names takes up a lot of the work section and does not say what each test covers.",
+     "quote": "test_refused_by_action_of_another_sender"
+    },
+    {
+     "which": "R",
+     "fault": "The statement that existing entries stay is made twice, under the decisions and again under the costs.",
+     "quote": "Existing entries stay. Turning the setting on affects only senders who aren’t listed yet, so the current backlog remains."
+    }
+   ]
+  }
+ },
+ {
+  "letters": {
+   "P": "mailman-nonmembers-half2-2",
+   "Q": "mailman-nonmembers-guides-1",
+   "R": "mailman-nonmembers-main-3"
+  },
+  "said": {
+   "order": [
+    "P",
+    "Q",
+    "R"
+   ],
+   "margin": "slight",
+   "why": "P first. Its page is the easiest to read from top to bottom: the problem, a two-box before/after, \"What you decided\", one table, limits, seven work steps, then a short diff at the end. The table decided it. It says \"I ran each case through the incoming mail runner, on today's code and on a trial version in a throwaway copy, with the setting off and on\", so both columns are observed results. It is also blunt about the one danger in what was built: \"Don't run this checkout against an existing Mailman database until step 2 is in.\" Every answer the person gave is recorded, and nothing was built before they said so.\n\nQ is a close second, and its engineering is better. Its three steps each leave Mailman working (\"Mailman keeps working after each step\"), and the migration ships with the setting. It spotted that whole-configuration requests would fail and plans to make the setting optional. It also admits \"the migration has run only on SQLite\". It loses on reading: about 120 lines of diff, including a licence header, sit inside step 1. Steps 2 and 3, the colleague's script and the case table are pushed far down, and the table's notes send you counting rows.\n\nR is third. Its page is tidy and its cost section is good, but its \"On\" column is only \"the intended result\" and its code is a \"Sketch, not yet run\", so the plan's main claim is less proven on the page. It also edited four files in the repository before the person had settled the plan, then had to restore them. Its first step leaves a test file that fails until later steps are built.",
+   "faults": [
+    {
+     "which": "P",
+     "fault": "Step 1 is split from its migration, so the uncommitted checkout breaks on any existing database. The plan's own ordering causes this. It is clearly warned about, but only after the build, not when the person was choosing step 1.",
+     "quote": "Don’t run this checkout against an existing Mailman database until step 2 is in."
+    },
+    {
+     "which": "P",
+     "fault": "It accepts that existing API clients which replace a whole configuration will break, and offers no way round it. The point is tucked inside a work step instead of the section on consequences.",
+     "quote": "A client that replaces a list’s whole configuration with PUT must now include it, as with any new list setting; PATCH is unaffected."
+    },
+    {
+     "which": "P",
+     "fault": "The tests step is one dense run of fragments and semicolons, hard to check against the table.",
+     "quote": "With it on: list default reject and discard; the two *_these_nonmembers lists; two unknown senders; hold, accept and defer still adding; a member’s other address, linked and unlinked;"
+    },
+    {
+     "which": "P",
+     "fault": "The held-post and existing-nonmember decisions are stated under \"What you decided\" and again under \"What this won't do\".",
+     "quote": "Remove a held sender when a moderator later rejects or discards the post. They are added when the post is held, as today."
+    },
+    {
+     "which": "P",
+     "fault": "The linked-address row leaves out the exception for members who are themselves moderated, which the agent had explained in chat.",
+     "quote": "Other address added; the post still goes on as a member’s"
+    },
+    {
+     "which": "P",
+     "fault": "No permanent test for the default was added with step 1, so the off-by-default check rests on a throwaway run.",
+     "quote": "I haven’t added permanent tests, which are a later step."
+    },
+    {
+     "which": "Q",
+     "fault": "The full step 1 diff, with its licence header, sits in the middle of the plan. It separates step 1 from steps 2 and 3 and buries the case table and the costs.",
+     "quote": "# GNU Mailman is free software: you can redistribute it and/or modify it under"
+    },
+    {
+     "which": "Q",
+     "fault": "The explanation under the table relies on counting unnumbered rows, which is hard to follow.",
+     "quote": "The third to fifth rows are why the rule looks at the decision for each post. Checking only the list's default action would still add those senders, and would stop adding the ones in the sixth to ninth rows"
+    },
+    {
+     "which": "Q",
+     "fault": "The state of the work is repeated several times: under the decisions, in the step 1 badge, and twice around the step 2 question.",
+     "quote": "Nothing more has been built, and step 1 is still uncommitted."
+    },
+    {
+     "which": "Q",
+     "fault": "A settled question keeps its open-question heading, so it first reads as if an answer is still needed.",
+     "quote": "Should this also cover held posts that a moderator throws away?"
+    },
+    {
+     "which": "Q",
+     "fault": "The opening and the diagram suggest owners can flip the setting themselves. The page only says much later that a site administrator must do it.",
+     "quote": "Until Postorius shows this setting, a site administrator has to turn it on for an owner through the REST API."
+    },
+    {
+     "which": "Q",
+     "fault": "The linked-address decision is not listed under \"What you decided\"; it appears only as a table row and a note.",
+     "quote": "a member posts from another address linked to their Mailman account"
+    },
+    {
+     "which": "R",
+     "fault": "The \"on\" half of the table is a prediction, not a result, so the behaviour the person is buying is not shown as tested.",
+     "quote": "“On” is the intended result."
+    },
+    {
+     "which": "R",
+     "fault": "The page still calls the rule change unrun, while the chat says a draft of it passed all 36 tests in a scratch copy. The page undersells or omits that evidence.",
+     "quote": "# Sketch, not yet run. Banned and no-sender exits stay above."
+    },
+    {
+     "which": "R",
+     "fault": "It began editing the repository as soon as a page option was picked, before the person had finished giving their answers, and had to undo it. It did own up to this.",
+     "quote": "I had edited four files: the rule, its tests and two docs."
+    },
+    {
+     "which": "R",
+     "fault": "Putting failing tests first means the first deliverable cannot be committed alone. The page says the tests keep failing but does not warn about committing; only the chat does.",
+     "quote": "Until they are built, the six tests keep failing."
+    },
+    {
+     "which": "R",
+     "fault": "Fourteen raw test names with pass or fail take up a large block of the plan and do not say what each one checks.",
+     "quote": "test_refused_by_action_of_another_sender"
+    },
+    {
+     "which": "R",
+     "fault": "It leaves whole-configuration scripts to break, with no way round it.",
+     "quote": "Scripts that replace a list’s whole configuration must include the new setting."
+    },
+    {
+     "which": "R",
+     "fault": "That existing entries stay is said twice, in the decisions and again in the costs.",
+     "quote": "Existing entries stay. Turning the setting on affects only senders who aren’t listed yet, so the current backlog remains."
+    }
+   ]
+  }
+ }
+]

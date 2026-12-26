@@ -1,0 +1,218 @@
+[
+ {
+  "letters": {
+   "P": "mailman-nonmembers-guides-2",
+   "Q": "mailman-nonmembers-half-2",
+   "R": "mailman-nonmembers-main-3"
+  },
+  "said": {
+   "order": [
+    "P",
+    "R",
+    "Q"
+   ],
+   "margin": "slight",
+   "why": "P comes first for its steps and its evidence. \"Each step leaves Mailman working and its tests passing\" means I can stop after any step, whereas Q's first step leaves two suite failures and R's leaves six. P's table headed \"What you wanted to see / Check / Result\" answers the person's exact questions: 3,500 old-versus-new comparisons with \"0 differences\", and \"0 matches\" for the setting's name. It also shows the comparison could fail (\"It reported 25 differences\"). P is the only one that makes the setting optional in a full PUT, so scripts that replace a list's configuration keep working even though the setting is off by default. Q and R both accept breaking them. Against P: its long diff sits between the result and the plan, and it began coding before being told to.\n\nR is second because its page is the easiest to read as a plan. The off/on strip and \"What you decided\" come first, then one clear case table, then short steps, with no wall of diff. Its chat table explains well why each test fails. But it also started building early, and its step 1 delivers only failing tests.\n\nQ is very close behind R. It never touched the repo before being told to, its upgrade check on a real old database is good, and it reports its two failures honestly. But its page puts a full diff, including a licence header, ahead of the decisions and adds a second long diff near the end. Its step order also leaves the suite broken until step 4. The step requests differed between the three, so I weighed how each was handled, not how much was built.",
+   "faults": [
+    {
+     "which": "P",
+     "fault": "Started editing code after the person said not to, because its own page and chat treated the pick as a go-ahead. It admitted this and undid the edits.",
+     "quote": "I'd already started on the code when your message arrived, so I'm taking those edits out first"
+    },
+    {
+     "which": "P",
+     "fault": "The full diff, by far the longest thing on the page, sits between the step 1 results and the plan. The agreed points, the setting and the steps are a very long scroll down.",
+     "quote": "Most of the removed and added lines are the same code moved into _register_nonmembers and _nonmember_action."
+    },
+    {
+     "which": "P",
+     "fault": "The setting-off/setting-on picture, which explains the idea fastest, comes only after the whole diff instead of beside the introduction.",
+     "quote": "Setting off (default, as today)"
+    },
+    {
+     "which": "P",
+     "fault": "The step 1 status is repeated in the introduction, the results section, the steps list and the closing question.",
+     "quote": "Step 1 is built and uncommitted, and I've stopped there as you asked."
+    },
+    {
+     "which": "P",
+     "fault": "The database limit is missing from the chat's step 1 heading and only follows the claim. On the page the results table says just SQLite, without spelling out that PostgreSQL and MySQL were untested for this step.",
+     "quote": "Whole test suite on SQLite"
+    },
+    {
+     "which": "P",
+     "fault": "In the picture, the open comment box covers much of the results table, the part the person asked to see.",
+     "quote": "Shall I start step 2? It adds the omit_refused_nonmembers setting to every list, turned off, with its database migration."
+    },
+    {
+     "which": "R",
+     "fault": "Began building before being told to and edited four files. It disclosed this, restored them and kept a patch in a temporary folder.",
+     "quote": "The page had said your pick would start the work, so I had edited four files: the rule, its tests and two docs."
+    },
+    {
+     "which": "R",
+     "fault": "The step order starts with tests that must fail, so step 1 cannot be committed alone and the suite stays broken until the rule changes.",
+     "quote": "committing this file on its own would make the test suite fail"
+    },
+    {
+     "which": "R",
+     "fault": "Accepts that whole-configuration scripts will break even on lists with the setting off, without offering to make the setting optional.",
+     "quote": "Scripts that replace a list’s whole configuration must include the new setting."
+    },
+    {
+     "which": "R",
+     "fault": "Steps 3 and 4 are one change split in two. Deciding first cannot work until the decision copes with a sender who has no entry, so step 3 cannot be built alone.",
+     "quote": "Let the decision handle an unlisted sender. It currently asserts that every sender already has an entry."
+    },
+    {
+     "which": "R",
+     "fault": "The page calls the rule change unrun, while the chat says a draft of it passed all 36 tests in a scratch copy. The page omits that useful evidence.",
+     "quote": "# Sketch, not yet run. Banned and no-sender exits stay above."
+    },
+    {
+     "which": "R",
+     "fault": "The page lists the 14 tests only by function name and Fails/Passes. It shows no test code or diff, so the work cannot be reviewed there.",
+     "quote": "test_refused_by_action_of_another_sender"
+    },
+    {
+     "which": "R",
+     "fault": "The paused state is said three times: under the decisions, in a closing section, and again beneath the buttons.",
+     "quote": "Work is paused after the tests"
+    },
+    {
+     "which": "Q",
+     "fault": "Step 1 leaves the full suite failing, and the plan's order keeps it that way until steps 2 and 4.",
+     "quote": "both fail until steps 2 and 4 add the new one"
+    },
+    {
+     "which": "Q",
+     "fault": "Makes the new field compulsory in a full PUT, so other people's scripts break on upgrade even with the setting off. That sits badly with a change made to protect a script.",
+     "quote": "A script that replaces a list’s whole configuration will need the new field."
+    },
+    {
+     "which": "Q",
+     "fault": "The decisions and the plan come after a five-file diff that includes the whole licence header.",
+     "quote": "# GNU Mailman is free software: you can redistribute it and/or modify it under"
+    },
+    {
+     "which": "Q",
+     "fault": "A second long diff, for code that has not been applied, appears near the end. It is cut off mid-method and much harder to follow than a few lines of sketch.",
+     "quote": "This is step 3. It hasn’t been run or applied to your repository."
+    },
+    {
+     "which": "Q",
+     "fault": "The held-post decision is stated in the agreed list, in the table and again as a closing question that is already settled.",
+     "quote": "When an owner discards a held post, should its sender go too?"
+    },
+    {
+     "which": "Q",
+     "fault": "Progress messages in chat describe internal troubles the person has no context for.",
+     "quote": "Those two failures are just my own kills."
+    }
+   ]
+  }
+ },
+ {
+  "letters": {
+   "P": "mailman-nonmembers-guides-2",
+   "Q": "mailman-nonmembers-half-2",
+   "R": "mailman-nonmembers-main-3"
+  },
+  "said": {
+   "order": [
+    "P",
+    "R",
+    "Q"
+   ],
+   "margin": "slight",
+   "why": "P comes first for its plan and its evidence. Its steps are cut so that \"Each step leaves Mailman working and its tests passing\". It also keeps the new field optional in a full PUT, so existing scripts really do carry on with the setting off; Q and R both let those scripts break. Its table \"What you wanted to see / Check / Result\" answers the person's exact request: 3,500 old-versus-new comparisons with 0 differences, plus a check that the comparison could fail (\"It reported 25 differences\"). The price is a huge diff sitting between the summary and the plan.\n\nR comes second. It has the easiest page to read: a short off/on strip at the top, the decisions, one clear case table, and a compact list of 14 tests marked Fails or Passes. Its chat explains exactly why six tests fail. But its steps 3 and 4 cannot be built separately, it shows none of the test code, and it started building before it was told to.\n\nQ comes third, though close. It never built early, its upgrade test on a real old database is good, and it reports its two failures openly. But its step order makes step 1 leave the suite broken until steps 2 and 4. Its page carries two long diffs, one of them only a sketch, and the PUT breakage undercuts \"Off means exactly as today\".",
+   "faults": [
+    {
+     "which": "P",
+     "fault": "The full diff, hundreds of lines of it, comes before the off/on picture, the decisions, the setting and the steps. A reader who wants the plan has to scroll past more than half the page.",
+     "quote": "The diff and test results are next. Steps 2 to 5 wait for you to start them."
+    },
+    {
+     "which": "P",
+     "fault": "It began editing code after the person had said not to, and had to undo it. It admitted this plainly.",
+     "quote": "I'd already started on the code when your message arrived, so I'm taking those edits out first, then updating the plan."
+    },
+    {
+     "which": "P",
+     "fault": "The held-post decision is said twice: once under What we agreed and again in a leftover settled question at the end.",
+     "quote": "Settled: posts a moderator discards by hand are not covered"
+    },
+    {
+     "which": "P",
+     "fault": "The comparison row is dense and hard to take in, packing the inputs and the outputs into one table cell.",
+     "quote": "run on the same 3,500 combinations of list default, senders, *_these_nonmembers lists, the sender's own action and Usenet posts"
+    },
+    {
+     "which": "P",
+     "fault": "Checked on SQLite only, so the database step will still need someone else's server. This is disclosed, but it is a gap.",
+     "quote": "PostgreSQL and MySQL need your CI or a server I can use."
+    },
+    {
+     "which": "R",
+     "fault": "Steps 3 and 4 are not separable. Deciding first hits the existing assertion until step 4 is done, so step 3 built alone would crash on unknown senders.",
+     "quote": "Let the decision handle an unlisted sender. It currently asserts that every sender already has an entry."
+    },
+    {
+     "which": "R",
+     "fault": "The page calls the rule change unrun, while the chat says a draft of it was run and passed. The reader cannot tell what has been tried.",
+     "quote": "# Sketch, not yet run. Banned and no-sender exits stay above."
+    },
+    {
+     "which": "R",
+     "fault": "The page lists test names and results only. It never shows the test code or a diff, although that is the whole of the work delivered.",
+     "quote": "The 14 tests"
+    },
+    {
+     "which": "R",
+     "fault": "Scripts that send a full configuration will break even on lists with the setting off, which sits badly with wanting nothing to change unless an owner turns it on.",
+     "quote": "Scripts that replace a list’s whole configuration must include the new setting."
+    },
+    {
+     "which": "R",
+     "fault": "It started building before being told to, across four files, and left a patch in a temporary folder.",
+     "quote": "I had edited four files: the rule, its tests and two docs."
+    },
+    {
+     "which": "R",
+     "fault": "The paused status is repeated near the top, in the closing section heading and again beneath the choice.",
+     "quote": "Work stops here for now."
+    },
+    {
+     "which": "Q",
+     "fault": "The step order means step 1 leaves the test suite failing until two later steps are done, so it cannot sensibly be committed alone.",
+     "quote": "both fail until steps 2 and 4 add the new one"
+    },
+    {
+     "which": "Q",
+     "fault": "The new field is compulsory in a full PUT, so some scripts break with the setting off. That contradicts the promise that off changes nothing.",
+     "quote": "Off means exactly as today."
+    },
+    {
+     "which": "Q",
+     "fault": "A second long diff, for code that is neither applied nor run, looks just like the real step 1 diff higher up and is cut off partway through the logic.",
+     "quote": "This is step 3. It hasn’t been run or applied to your repository."
+    },
+    {
+     "which": "Q",
+     "fault": "\"Write failing tests\" is step 2, after the setting is built, and mixes behaviour, API and migration tests. Step 1's migration and REST access therefore arrive with no tests in the repository.",
+     "quote": "The API reports it as off on a new list and can change it. The migration leaves an existing list off."
+    },
+    {
+     "which": "Q",
+     "fault": "A progress message in the chat is unexplained jargon that the person cannot follow.",
+     "quote": "Those two failures are just my own kills."
+    },
+    {
+     "which": "Q",
+     "fault": "The held-post decision is repeated at the end of the page after being given under What we agreed and again in the table.",
+     "quote": "When an owner discards a held post, should its sender go too?"
+    }
+   ]
+  }
+ }
+]

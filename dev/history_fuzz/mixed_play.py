@@ -560,7 +560,7 @@ class Play(Troubles):
             self.pump(1000)
 
     def step_dropped(self, p):
-        """No signal; the person goes on; the browser drops the tab, or they close it; and the
+        """No signal; the person goes on; the browser drops the tab, or they end it; and the
         page is opened again once the signal is back."""
         d = self.someone(p)
         thing = self.something(p, lambda t: any(k[1](self, t) for k in (*acts.WRITES.values(), *acts.PRESSES.values())))
@@ -585,7 +585,7 @@ class Play(Troubles):
         self.expect.pop(("used", None), None)
         self.say(d.name, "has", end)
         self.count_as(end)
-        d.drop(same)
+        d.drop(same, p.chance(50))
 
     def step_refused(self, p):
         """A save that fails, and then the same thing gone on with once saves work."""

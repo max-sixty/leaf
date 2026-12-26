@@ -147,12 +147,13 @@ class Device:
         if not self.offline:
             self.goto()
 
-    def drop(self, same):
+    def drop(self, same, silent):
         """The browser drops the tab without a word to the page, and loads it again in the
         same tab, whose own storage it kept, once the signal is back. Or the person closes the
-        tab, and opens the page again from its link."""
-        if same:
+        tab, or ends the browser, which is `silent`, and opens the page again from its link."""
+        if same or silent:
             self.js("() => { window.mxDropped = true; }")
+        if same:
             self.page.goto("about:blank")
         else:
             self.page.close()

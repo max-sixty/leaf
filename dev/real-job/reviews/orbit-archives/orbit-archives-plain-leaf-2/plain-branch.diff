@@ -1,0 +1,523 @@
+$ git log
+e90f3ab4 Sam Okafor fix(schema): read ontology archives in memory
+The dispatcher container runs with a read-only root filesystem and no
+/tmp mount, so unpacking the archive to a temp directory made it exit at
+startup. Read the archive in memory instead, sharing the path checks and
+limits with the on-disk extractor.
+
+Co-Authored-By: Claude Opus 5.6 <…@…>
+
+
+ crates/ontology/src/archive.rs             |  63 ++++++--
+ crates/utils/src/archive.rs                | 246 +++++++++++++++++++++++++----
+ docs/design-documents/schema_management.md |   1 +
+ 3 files changed, 267 insertions(+), 43 deletions(-)
+ebddb0e7 Jean-Gabriel Doyon refactor(schema): simplify ontology archive catalog naming
+
+
+ crates/indexer/src/lib.rs                          |  3 +-
+ .../tests/indexer/schema/ontology_archives.rs      | 41 +++++-----------------
+ crates/orbit-migrations/src/catalog.rs             | 17 ++++-----
+ docs/design-documents/schema_management.md         |  2 +-
+ 4 files changed, 18 insertions(+), 45 deletions(-)
+d1eeacd5 Jean-Gabriel Doyon fix(schema): validate archive freshness and allow bump retries
+
+
+ crates/ontology/src/archive.rs                | 39 ++++++++++++++++++++++++---
+ crates/ontology/src/migrations/fingerprint.rs | 16 +++++------
+ crates/ontology/src/migrations/mod.rs         |  1 -
+ crates/orbit-server/build.rs                  |  6 ++---
+ crates/xtask/src/migration_ledger.rs          | 32 ++++++++++++++++------
+ docs/design-documents/schema_management.md    |  2 +-
+ 6 files changed, 69 insertions(+), 27 deletions(-)
+6e66dc73 Jean-Gabriel Doyon refactor(schema): reuse the ontology validated during publication
+
+
+ crates/indexer/src/lib.rs                              |  5 ++---
+ .../tests/indexer/schema/ontology_archives.rs          | 18 ++++++++++++++----
+ crates/orbit-migrations/src/catalog.rs                 |  9 +++++----
+ docs/design-documents/schema_management.md             |  2 +-
+ 4 files changed, 22 insertions(+), 12 deletions(-)
+4c6ec695 Jean-Gabriel Doyon refactor(schema): focus archive tests and reuse KV defaults
+
+
+ .../tests/indexer/schema/ontology_archives.rs      | 228 +++++++++++++--------
+ crates/nats-client/src/client.rs                   |   6 +-
+ crates/nats-client/src/kv_types.rs                 |   4 +-
+ crates/ontology/src/archive.rs                     | 110 ++++++++++
+ crates/ontology/tests/archive.rs                   |  99 ---------
+ crates/orbit-migrations/src/catalog.rs             |   7 +-
+ 6 files changed, 253 insertions(+), 201 deletions(-)
+5bfe679e Jean-Gabriel Doyon refactor(schema): simplify ontology archive handling
+
+
+ crates/indexer/src/config.rs                       |  2 +-
+ crates/indexer/src/lib.rs                          | 30 ++++++++++------------
+ .../tests/indexer/schema/ontology_archives.rs      | 25 +++++++++++-------
+ crates/orbit-server/src/main.rs                    |  2 +-
+ crates/xtask/src/migration_ledger.rs               | 29 +++------------------
+ docs/design-documents/schema_management.md         |  4 +--
+ 6 files changed, 38 insertions(+), 54 deletions(-)
+578424d5 Jean-Gabriel Doyon feat(schema): retain and publish ontology archives
+
+
+ AGENTS.md                                          |   1 +
+ CLAUDE.md                                          |   1 +
+ Cargo.lock                                         |   5 +
+ config/ontology-archives/v96.tar.gz                | Bin 0 -> 38174 bytes
+ crates/indexer/AGENTS.md                           |   5 +-
+ crates/indexer/src/config.rs                       |   3 +
+ crates/indexer/src/lib.rs                          |  14 +-
+ crates/indexer/src/orchestrator/scheduled/mod.rs   |   7 +-
+ .../tests/indexer/schema/migration_backfill.rs     |   8 +-
+ .../integration-tests/tests/indexer/schema/mod.rs  |   1 +
+ .../tests/indexer/schema/ontology_archives.rs      | 147 +++++++++++++++
+ crates/nats-client/src/client.rs                   |   6 +-
+ crates/nats-client/src/kv_types.rs                 |   4 +-
+ crates/ontology/Cargo.toml                         |   5 +-
+ crates/ontology/src/archive.rs                     | 201 +++++++++++++++++++++
+ crates/ontology/src/lib.rs                         |   1 +
+ crates/ontology/src/migrations/fingerprint.rs      |  16 +-
+ crates/ontology/src/migrations/mod.rs              |   1 +
+ crates/ontology/tests/archive.rs                   |  99 ++++++++++
+ crates/orbit-migrations/Cargo.toml                 |   2 +
+ crates/orbit-migrations/src/catalog.rs             |  90 +++++++++
+ crates/orbit-migrations/src/lib.rs                 |   1 +
+ crates/orbit-server/build.rs                       |  28 +++
+ crates/orbit-server/src/main.rs                    |   7 +-
+ crates/xtask/src/migration_ledger.rs               |  48 +++++
+ docs/design-documents/README.md                    |   2 +-
+ docs/design-documents/indexing/sdlc_indexing.md    |   2 +
+ docs/design-documents/schema_management.md         |   9 +
+ 28 files changed, 692 insertions(+), 22 deletions(-)
+0936a87f semantic-release-bot chore(release): 0.118.2
+## [0.118.2](https://gitlab.com/gitlab-org/orbit/knowledge-graph/compare/v0.118.1...v0.118.2) (2026-09-08)
+
+### Fixes
+
+* **cli:** default the Snowplow collector to events.gitlab.net ([e1fd586](https://gitlab.com/gitlab-org/orbit/knowledge-graph/commit/e1fd586df7b5fcaba75f4160b1c5919a47bb418b)) by Ashwin Bilgi
+* **ontology:** deduplicate the merge request diff lookup by version ([3dd2ebc](https://gitlab.com/gitlab-org/orbit/knowledge-graph/commit/3dd2ebc9fa277e2da746b8fc58187eff74053bfe)) by Bohdan Parkhomchuk
+* **skills:** align Orbit examples with the CLI ([7f637f4](https://gitlab.com/gitlab-org/orbit/knowledge-graph/commit/7f637f481607129c1e1a4c1fb7cc3a7ec60ae2dc)) by Dmitry Gruzd
+
+### Performance
+
+* **indexer:** release arrow batches once encoded into the insert body ([602702f](https://gitlab.com/gitlab-org/orbit/knowledge-graph/commit/602702f3cbc7282cc6f1a5e2faa386692a05a2ab)) by Bohdan Parkhomchuk
+
+### Other
+
+* **orbit:** sync Local and Remote overviews ([47cdd18](https://gitlab.com/gitlab-org/orbit/knowledge-graph/commit/47cdd182daf65fb9e5c3c384c99a80ba5f94db2e)) by Dmitry Gruzd
+
+
+ CHANGELOG.md | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+$ git status
+
+
+$ git diff
+diff --git a/crates/ontology/src/archive.rs b/crates/ontology/src/archive.rs
+index 75a6bace..a330149b 100644
+--- a/crates/ontology/src/archive.rs
++++ b/crates/ontology/src/archive.rs
+@@ -3,8 +3,8 @@ use std::io::Write;
+ use std::path::{Path, PathBuf};
+ 
+ use flate2::{Compression, GzBuilder};
+-use orbit_utils::archive::extract_tar_gz;
+-use orbit_utils::fs_stream::{CapExceeded, Counter, Decision, FileInventoryEntry, FileStreamHooks};
++use orbit_utils::archive::read_tar_gz;
++use orbit_utils::fs_stream::{CapExceeded, Counter, FileInventoryEntry, FileStreamHooks};
+ use serde::{Deserialize, Serialize};
+ 
+ use crate::loading::{ReadOntologyFile, load_with};
+@@ -86,19 +86,19 @@ impl OntologyArchive {
+     }
+ 
+     pub fn from_bytes(schema_version: u32, bytes: &[u8]) -> Result<Self, ArchiveError> {
+-        let extraction_directory = tempfile::tempdir()?;
+         let mut limits = ArchiveLimits {
+             source_bytes: Counter::new("ontology source bytes", MAX_SOURCE_BYTES),
+             file_count: Counter::new("ontology files", MAX_FILES),
+         };
+ 
+-        let inventory = extract_tar_gz(bytes, extraction_directory.path(), &mut limits)?;
+-
++        // The dispatcher container has a read-only root and no /tmp, so archives
++        // must never be unpacked to disk.
+         let mut sources = BTreeMap::new();
+-        for file in inventory {
+-            let source_path = extraction_directory.path().join(&file.path);
+-            let content = std::fs::read_to_string(source_path)?;
+-            sources.insert(file.path, content);
++        for (path, content) in read_tar_gz(bytes, &mut limits)? {
++            let content = String::from_utf8(content).map_err(|error| {
++                ArchiveError::Invalid(format!("{path} is not valid UTF-8: {error}"))
++            })?;
++            sources.insert(path, content);
+         }
+ 
+         let manifest_json = sources
+@@ -181,10 +181,6 @@ impl FileStreamHooks for ArchiveLimits {
+         self.file_count.add(1)?;
+         self.source_bytes.add(file.size)
+     }
+-
+-    fn on_non_regular(&mut self, _file: &FileInventoryEntry) -> Decision {
+-        Decision::Drop
+-    }
+ }
+ 
+ fn append_file<W: Write>(
+@@ -314,6 +310,39 @@ mod tests {
+         assert!(error.to_string().contains("path traversal"), "{error}");
+     }
+ 
++    #[test]
++    fn source_files_must_be_utf8() {
++        let bytes = archive_with_file("ontology/schema.yaml", b"\xff\xfe");
++
++        let error = OntologyArchive::from_bytes(SCHEMA_VERSION, &bytes).unwrap_err();
++
++        assert!(error.to_string().contains("not valid UTF-8"), "{error}");
++    }
++
++    #[test]
++    fn archives_load_without_a_writable_temp_directory() {
++        const CHILD_MARKER: &str = "ORBIT_TEST_WITHOUT_TEMP_DIR";
++        const TEST_NAME: &str = "archive::tests::archives_load_without_a_writable_temp_directory";
++
++        if std::env::var_os(CHILD_MARKER).is_some() {
++            assert!(tempfile::tempdir().is_err());
++            embedded_archive().load_ontology().unwrap();
++            return;
++        }
++
++        // The temp directory is process-wide, so it is only overridden in a child process.
++        let output = std::process::Command::new(std::env::current_exe().unwrap())
++            .args(["--exact", TEST_NAME])
++            .env(CHILD_MARKER, "1")
++            .env("TMPDIR", "/nonexistent")
++            .output()
++            .unwrap();
++        let stdout = String::from_utf8_lossy(&output.stdout);
++
++        assert!(output.status.success(), "{stdout}");
++        assert!(stdout.contains("1 passed"), "{stdout}");
++    }
++
+     fn embedded_archive() -> OntologyArchive {
+         OntologyArchive::from_sources(SCHEMA_VERSION, &embedded_sources()).unwrap()
+     }
+@@ -329,6 +358,14 @@ mod tests {
+         OntologyArchive::from_sources(SCHEMA_VERSION, &sources).unwrap()
+     }
+ 
++    fn archive_with_file(path: &str, content: &[u8]) -> Vec<u8> {
++        let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
++        let mut header = tar::Header::new_gnu();
++        header.set_size(content.len() as u64);
++        builder.append_data(&mut header, path, content).unwrap();
++        builder.into_inner().unwrap().finish().unwrap()
++    }
++
+     fn archive_with_header_only(path: &str, declared_size: u64) -> Vec<u8> {
+         let mut header = tar::Header::new_gnu();
+         header.as_mut_bytes()[..path.len()].copy_from_slice(path.as_bytes());
+diff --git a/crates/utils/src/archive.rs b/crates/utils/src/archive.rs
+index e4026f75..b6933fb2 100644
+--- a/crates/utils/src/archive.rs
++++ b/crates/utils/src/archive.rs
+@@ -2,6 +2,7 @@
+ //! path, hand the entry to the hooks, and write the bytes of the files they
+ //! load ([`Decision::Parse`] or [`Decision::Load`]). No filtering of its own.
+ 
++use std::collections::BTreeMap;
+ use std::ffi::OsString;
+ use std::io::{Read, Write};
+ use std::path::{Path, PathBuf};
+@@ -43,17 +44,8 @@ pub fn extract_tar_gz<R: Read, H: FileStreamHooks>(
+         .map_err(|e| StreamError::Io(std::io::Error::other(e)))?;
+ 
+     for entry in entries {
+-        let mut entry = match entry {
+-            Ok(e) => {
+-                any_entry_seen = true;
+-                e
+-            }
+-            Err(e) if !any_entry_seen && e.kind() == std::io::ErrorKind::UnexpectedEof => {
+-                warn!(error = %e, "archive stream truncated before first entry; treating as empty");
+-                return Err(StreamError::Empty);
+-            }
+-            Err(e) => return Err(StreamError::Io(e)),
+-        };
++        let mut entry = classify_entry_error(entry, any_entry_seen)?;
++        any_entry_seen = true;
+ 
+         let entry_type = entry.header().entry_type();
+         // PAX metadata entries are not real files; XGlobalHeader would otherwise
+@@ -63,27 +55,9 @@ pub fn extract_tar_gz<R: Read, H: FileStreamHooks>(
+         }
+ 
+         let entry_path = entry.path().map_err(std::io::Error::other)?;
+-        let entry_path_str = entry_path.to_string_lossy();
+-        if entry_path_str == "/" || entry_path_str == "." || entry_path_str.is_empty() {
++        let Some(relative_path) = resolve_entry_path(&entry_path, &mut archive_root)? else {
+             continue;
+-        }
+-        let relative_path = entry_path.strip_prefix("/").unwrap_or(&entry_path);
+-        let relative_path = match strip_archive_root(relative_path, &mut archive_root) {
+-            Ok(path) => path,
+-            Err(e) => {
+-                warn!(entry = %entry_path_str, error = %e, "skipping archive entry outside the archive root");
+-                continue;
+-            }
+         };
+-        if relative_path.as_os_str().is_empty() {
+-            continue;
+-        }
+-        if !crate::fs::is_safe_relative_path(&relative_path) {
+-            return Err(StreamError::Io(std::io::Error::other(format!(
+-                "path traversal detected: {}",
+-                relative_path.display()
+-            ))));
+-        }
+         let dest = target_canonical.join(&relative_path);
+ 
+         if entry_type == tar::EntryType::Symlink || entry_type == tar::EntryType::Link {
+@@ -178,6 +152,110 @@ pub fn extract_tar_gz<R: Read, H: FileStreamHooks>(
+     Ok(crate::fs_stream::canonicalize_inventory(inventory))
+ }
+ 
++/// Read a gzipped tar into memory, keyed by path under the archive root. Applies
++/// the same path checks and `hooks` as [`extract_tar_gz`] but never touches the
++/// filesystem, so it works where nothing is writable. Only loaded regular files
++/// are returned; `hooks` must cap the total size, since it is all held at once.
++pub fn read_tar_gz<R: Read, H: FileStreamHooks>(
++    reader: R,
++    hooks: &mut H,
++) -> Result<BTreeMap<String, Vec<u8>>, StreamError> {
++    let mut archive = tar::Archive::new(GzDecoder::new(reader));
++    let mut archive_root: Option<OsString> = None;
++    let mut files = BTreeMap::new();
++    let mut any_entry_seen = false;
++
++    for entry in archive.entries()? {
++        let mut entry = classify_entry_error(entry, any_entry_seen)?;
++        any_entry_seen = true;
++
++        // PAX metadata must not be mistaken for the archive root.
++        let entry_type = entry.header().entry_type();
++        if entry_type == tar::EntryType::XGlobalHeader || entry_type == tar::EntryType::XHeader {
++            continue;
++        }
++
++        let entry_path = entry.path()?;
++        let Some(relative_path) = resolve_entry_path(&entry_path, &mut archive_root)? else {
++            continue;
++        };
++        if entry_type != tar::EntryType::Regular {
++            continue;
++        }
++
++        let mut meta = FileInventoryEntry {
++            path: utf8_entry_path(&relative_path)?,
++            size: entry.size(),
++            decision: Decision::Parse,
++        };
++        let mut content = Vec::new();
++        meta.decision = step(hooks, &meta, &mut content, |buf| {
++            entry.read_to_end(buf).map(|_| ())
++        })?;
++        if matches!(meta.decision, Decision::Parse | Decision::Load) {
++            files.insert(meta.path, content);
++        }
++    }
++
++    Ok(files)
++}
++
++fn classify_entry_error<T>(
++    entry: std::io::Result<T>,
++    any_entry_seen: bool,
++) -> Result<T, StreamError> {
++    entry.map_err(|e| {
++        if !any_entry_seen && e.kind() == std::io::ErrorKind::UnexpectedEof {
++            warn!(error = %e, "archive stream truncated before first entry; treating as empty");
++            StreamError::Empty
++        } else {
++            StreamError::Io(e)
++        }
++    })
++}
++
++/// Path of an entry under the archive root. `None` skips the entry (the root
++/// itself, or anything outside it); a path that climbs out is fatal.
++fn resolve_entry_path(
++    entry_path: &Path,
++    archive_root: &mut Option<OsString>,
++) -> Result<Option<PathBuf>, StreamError> {
++    let entry_path_str = entry_path.to_string_lossy();
++    if entry_path_str == "/" || entry_path_str == "." || entry_path_str.is_empty() {
++        return Ok(None);
++    }
++    let relative_path = entry_path.strip_prefix("/").unwrap_or(entry_path);
++    let relative_path = match strip_archive_root(relative_path, archive_root) {
++        Ok(path) => path,
++        Err(e) => {
++            warn!(entry = %entry_path_str, error = %e, "skipping archive entry outside the archive root");
++            return Ok(None);
++        }
++    };
++    if relative_path.as_os_str().is_empty() {
++        return Ok(None);
++    }
++    if !crate::fs::is_safe_relative_path(&relative_path) {
++        return Err(StreamError::Io(std::io::Error::other(format!(
++            "path traversal detected: {}",
++            relative_path.display()
++        ))));
++    }
++    Ok(Some(relative_path))
++}
++
++/// `/`-joined form of a safe relative path. Rejects non-UTF-8 names: a lossy key
++/// could collide with, or stand in for, a different file.
++fn utf8_entry_path(path: &Path) -> Result<String, StreamError> {
++    let components: Option<Vec<&str>> = path.iter().map(|part| part.to_str()).collect();
++    components.map(|parts| parts.join("/")).ok_or_else(|| {
++        StreamError::Io(std::io::Error::new(
++            std::io::ErrorKind::InvalidData,
++            format!("archive entry path is not UTF-8: {}", path.display()),
++        ))
++    })
++}
++
+ /// Strip the Gitaly archive root (`<slug>-<ref>/`). The first entry records the
+ /// root; later entries must share it. Returns an empty path for the root entry.
+ fn strip_archive_root(
+@@ -531,4 +609,112 @@ mod tests {
+         assert_eq!(inv[0].decision, Decision::ListOnly);
+         assert!(!dir.path().join("big.txt").exists());
+     }
++
++    struct MaxTotalBytes(crate::fs_stream::Counter);
++    impl FileStreamHooks for MaxTotalBytes {
++        fn admit(&mut self, f: &FileInventoryEntry) -> Result<(), crate::fs_stream::CapExceeded> {
++            self.0.add(f.size)
++        }
++    }
++
++    fn gzip(tar_bytes: &[u8]) -> Vec<u8> {
++        let mut enc = GzEncoder::new(Vec::new(), Compression::fast());
++        enc.write_all(tar_bytes).unwrap();
++        enc.finish().unwrap()
++    }
++
++    fn archive_with_raw_path(path: &[u8], content: &[u8]) -> Vec<u8> {
++        let mut h = tar::Header::new_gnu();
++        h.as_mut_bytes()[..path.len()].copy_from_slice(path);
++        h.set_size(content.len() as u64);
++        h.set_cksum();
++        let mut tb = tar::Builder::new(Vec::new());
++        tb.append(&h, content).unwrap();
++        gzip(&tb.into_inner().unwrap())
++    }
++
++    #[test]
++    fn in_memory_read_matches_extraction_to_disk() {
++        let long_dir = "d".repeat(120);
++        let data = build_archive(&[
++            Entry::File("root/schema.yaml", b"a: 1"),
++            Entry::File("root/nodes//ci/./job.yaml", b"b: 2"),
++            Entry::File(&format!("root/{long_dir}/deep.yaml"), b"c: 3"),
++            Entry::File("other-root/ignored.yaml", b"outside"),
++            Entry::Symlink("root/link.yaml", "schema.yaml"),
++            Entry::File("root/schema.yaml", b"a: 2"),
++        ]);
++        let dir = tempfile::tempdir().unwrap();
++        struct DropLinks;
++        impl FileStreamHooks for DropLinks {
++            fn on_non_regular(&mut self, _f: &FileInventoryEntry) -> Decision {
++                Decision::Drop
++            }
++        }
++        let on_disk: BTreeMap<String, Vec<u8>> =
++            extract_tar_gz(&data[..], dir.path(), &mut DropLinks)
++                .unwrap()
++                .into_iter()
++                .map(|f| {
++                    let content = std::fs::read(dir.path().join(&f.path)).unwrap();
++                    (f.path, content)
++                })
++                .collect();
++
++        let in_memory = read_tar_gz(&data[..], &mut ParseAll).unwrap();
++
++        assert_eq!(in_memory, on_disk);
++        assert_eq!(in_memory.len(), 3);
++        assert_eq!(in_memory["schema.yaml"], b"a: 2");
++    }
++
++    #[test]
++    fn in_memory_read_rejects_path_traversal() {
++        let data = archive_with_raw_path(b"root/../../escape.txt", b"malicious");
++        let err = read_tar_gz(&data[..], &mut ParseAll).unwrap_err();
++        assert!(err.to_string().contains("path traversal"), "got: {err}");
++    }
++
++    #[test]
++    fn in_memory_read_rejects_non_utf8_paths() {
++        let data = archive_with_raw_path(b"root/\xff.yaml", b"a: 1");
++        let err = read_tar_gz(&data[..], &mut ParseAll).unwrap_err();
++        assert!(err.to_string().contains("not UTF-8"), "got: {err}");
++    }
++
++    #[test]
++    fn in_memory_read_caps_the_total_across_files() {
++        let data = build_archive(&[
++            Entry::File("root/a.yaml", &[b'a'; 60]),
++            Entry::File("root/b.yaml", &[b'b'; 60]),
++        ]);
++        let mut limit = MaxTotalBytes(crate::fs_stream::Counter::new("bytes", 100));
++        assert!(matches!(
++            read_tar_gz(&data[..], &mut limit),
++            Err(StreamError::Cap(_))
++        ));
++    }
++
++    #[test]
++    fn in_memory_read_classifies_empty_and_truncated_bodies() {
++        assert!(matches!(
++            read_tar_gz(&[][..], &mut ParseAll),
++            Err(StreamError::Empty)
++        ));
++        let full = build_archive(&[Entry::File("root/a.yaml", b"a: 1")]);
++        assert!(matches!(
++            read_tar_gz(&full[..full.len() / 2], &mut ParseAll),
++            Err(StreamError::Empty)
++        ));
++    }
++
++    #[test]
++    fn in_memory_read_only_returns_loaded_files() {
++        let data = build_archive(&[
++            Entry::File("root/main.rs", b"fn main() {}"),
++            Entry::File("root/logo.png", b"PNG"),
++        ]);
++        let files = read_tar_gz(&data[..], &mut TestFilter).unwrap();
++        assert_eq!(files.keys().collect::<Vec<_>>(), ["main.rs"]);
++    }
+ }
+diff --git a/docs/design-documents/schema_management.md b/docs/design-documents/schema_management.md
+index 08cda8de..7877215a 100644
+--- a/docs/design-documents/schema_management.md
++++ b/docs/design-documents/schema_management.md
+@@ -126,6 +126,7 @@ convention). The prefix is applied at the call site when constructing ClickHouse
+ - `mise schema:bump` creates `config/ontology-archives/v<N>.tar.gz`; amendments refresh it. Builds and CI require exact source contents.
+ - `mise schema:snapshot` seeds the current archive without replacing an existing one.
+ - Publication validates and stores archives by schema version in the durable `orbit_ontology_archives` NATS KV bucket. The dispatcher reuses that ontology for migration.
++- Archives are read in memory. The dispatcher needs no writable filesystem or `/tmp` mount.
+ - Identical retries succeed; different bytes for a published version fail. Published archives stay immutable.
+ - Restore historical archives from their exact release, never from current sources.
+ - Serving, readiness, and promotion are unchanged. Older archives are not required at startup.
+

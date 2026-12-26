@@ -1,0 +1,250 @@
+Fixed: ontology edits that need no bump now build and deploy
+
+Add a comment to calls.yaml, change partition_count or edit a refreshable view's SQL, and the check and server build pass with the schema still at 96. The dispatcher starts and applies the new view SQL. A real versioned change under v96 is still refused. The fix is committed on this branch as c6f33555, not pushed.
+
+You decided to merge on two conditions:
+
+The Docker integration tests pass in the pipeline with c6f33555 pushed.
+Someone confirms the dispatcher pod has a writable /tmp in the real chart, or the archive is read in memory instead. The dispatcher unpacks the archive there before it does anything else, so on a read-only root with no /tmp mount it would exit at every start.
+What the real server did
+
+I ran gkg-server in dispatcher mode against NATS 2.11.4 and ClickHouse 26.2.9, deploying each build over the same data.
+
+Build, all under v96	Startup
+Fix, original ontology (first deploy)	Ready in 2 s; archive stored
+Fix, with all three kinds of edit	Ready in 2 s; the new view SQL is live in ClickHouse
+Fix, comment edit, v96.tar.gz deleted and recreated	Ready in 2 s; the published archive is kept
+Before the fix, same deleted and recreated archive	Exits with code 1: “ontology archive v96 conflicts with the published archive”
+Fix, versioned change forced through under v96	Exits with code 1, same conflict
+
+To build that last one I had to regenerate the fingerprint and put the version back by hand. Before that, the check, schema:snapshot and the server build each refused the change. The CI check against main refuses it even after the tampering.
+
+The approach, and why
+
+The repository already had a definition of “needs a bump”: the source fingerprint. The archive used a stricter one of its own, exact bytes. Now the check, the build, schema:snapshot and publication all use the fingerprint.
+
+The archive stays as first published. An edit that needs no bump doesn't touch it, so its comments, partition_count and view SQL can be older than the current files. The design doc now says so.
+The dispatcher runs on the ontology built into it, as on main. Had it kept using the archive, your view SQL edit would have built and then deployed the old SQL.
+schema:snapshot repairs a missing, unreadable or mismatched archive, so the error now names a command that works.
+
+I decided against bumping the version for every edit, which would run a migration for a comment, and against storing several archives per version, which would leave it unclear which one describes v96.
+
+10 files
+crates/indexer/src/
+lib.rs
++12 −11
+crates/integration-tests/tests/indexer/schema/
+ontology_archives.rs
++65 −14
+crates/ontology/src/
+archive.rs
++141 −21
+crates/ontology/src/migrations/
+fingerprint.rs
++15 −6
+crates/ontology/src/migrations/
+mod.rs
++1 −0
+crates/orbit-migrations/src/
+catalog.rs
++7 −6
+1
+1
+use std::sync::Arc;
+2
+2
+3
+3
+use bytes::Bytes;
+4
+4
+use nats_client::{KvBucketConfig, KvPutOptions, KvPutResult, NatsClient};
+5
+use ontology::Ontology;
+6
+5
+use ontology::archive::{ArchiveError, OntologyArchive};
+7
+6
+8
+7
+const ONTOLOGY_ARCHIVES_BUCKET: &str = "orbit_ontology_archives";
+31 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+40
+39
+        Ok(Self { client })
+41
+40
+    }
+42
+41
+43
+    pub async fn publish(&self, archive: &OntologyArchive) -> Result<Ontology, CatalogError> {
+44
+        let ontology = archive.load_ontology()?;
+42
+    /// Stores `archive`, or keeps the published one when both describe the same schema version.
+43
+    /// Edits that need no schema bump make their bytes differ, and must not stop the dispatcher.
+44
+    pub async fn publish(&self, archive: &OntologyArchive) -> Result<(), CatalogError> {
+45
+        archive.load_ontology()?;
+45
+46
+        let limit = self.client.nats_client().max_payload();
+46
+47
+        if archive.bytes().len() > limit {
+47
+48
+            return Err(CatalogError::TooLarge {
+12 more lines
+Show all
+60
+61
+            )
+61
+62
+            .await?;
+62
+63
+        match result {
+63
+            KvPutResult::Success(_) => Ok(ontology),
+64
+            KvPutResult::Success(_) => Ok(()),
+64
+65
+            KvPutResult::AlreadyExists => {
+65
+66
+                let stored = self.load(version).await?;
+66
+                if stored.bytes() != archive.bytes() {
+67
+                if !stored.is_same_version_as(archive) {
+67
+68
+                    return Err(CatalogError::Conflict(version));
+68
+69
+                }
+69
+                Ok(ontology)
+70
+                Ok(())
+70
+71
+            }
+71
+72
+            KvPutResult::RevisionMismatch => Err(CatalogError::RevisionMismatch),
+72
+73
+        }
+11 more lines
+Show all
+crates/orbit-server/
+build.rs
++2 −2
+crates/orbit-server/src/
+main.rs
++1 −1
+crates/xtask/src/
+migration_ledger.rs
++10 −7
+docs/design-documents/
+schema_management.md
++5 −4
+Checks on the fix
+Check	Result
+Unit tests: ontology, orbit-migrations, xtask	Pass, with new tests for each kind of edit on both sides of the line
+Unit tests: indexer	434 pass, 3 fail. The same 3 fail on main when run the same way
+Archive integration tests, 2 of them new	All 8 pass against a local NATS, in a scratch copy with the Docker setup swapped out
+Other integration tests	Not run: no Docker here
+Clippy with warnings as errors, formatting, ledger check	Pass
+The whole branch
+
+Each schema bump saves the ontology files as config/ontology-archives/v<N>.tar.gz, and the dispatcher stores that archive in NATS before it migrates.
+
+25 files
+AGENTS.md
++1 −0
+CLAUDE.md
++1 −0
+Cargo.lock
++5 −0
+config/ontology-archives/v96.tar.gzadded · binary content
+crates/indexer/
+AGENTS.md
++4 −1
+crates/indexer/src/
+config.rs
++3 −0
+crates/indexer/src/
+lib.rs
++8 −3
+crates/indexer/src/orchestrator/scheduled/
+mod.rs
++5 −2
+crates/integration-tests/tests/indexer/schema/
+migration_backfill.rs
++4 −4
+crates/integration-tests/tests/indexer/schema/
+mod.rs
++1 −0
+crates/integration-tests/tests/indexer/schema/
+ontology_archives.rs
++244 −0 · added
+crates/ontology/
+Cargo.toml
++3 −2
+crates/ontology/src/
+archive.rs
++462 −0 · added
+crates/ontology/src/
+lib.rs
++1 −0
+crates/ontology/src/migrations/
+fingerprint.rs
++15 −6
+crates/ontology/src/migrations/
+mod.rs
++1 −0
+crates/orbit-migrations/
+Cargo.toml
++2 −0
+crates/orbit-migrations/src/
+catalog.rs
++84 −0 · added
+crates/orbit-migrations/src/
+lib.rs
++1 −0
+crates/orbit-server/
+build.rs
++28 −0
+crates/orbit-server/src/
+main.rs
++6 −1
+crates/xtask/src/
+migration_ledger.rs
++46 −0
+docs/design-documents/
+README.md
++1 −1
+docs/design-documents/indexing/
+sdlc_indexing.md
++2 −0
+docs/design-documents/
+schema_management.md
++10 −0
+Two steps for you, in this order, because the first merge…
+Claude awaits
+Next question
+q
+1
+1 comment

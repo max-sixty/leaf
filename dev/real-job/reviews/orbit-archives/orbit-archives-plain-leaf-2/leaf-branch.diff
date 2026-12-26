@@ -1,0 +1,789 @@
+$ git log
+c6f33555 Sam Okafor fix(schema): let edits that need no bump through archive checks
+The archive check compared exact source bytes, while schema:bump and
+schema:snapshot compare the versioned source fingerprint. A comment,
+partition_count or refreshable view edit therefore failed the build with
+no command to fix it, and recreating the archive by hand produced one
+that stopped the dispatcher with a conflict.
+
+Compare archives by the same fingerprint in the ledger check, the server
+build, schema:snapshot and publication. Published archives stay as they
+are, so the dispatcher runs on its embedded ontology again and deploys
+the edits. Versioned changes under a published version still conflict.
+
+Co-Authored-By: Claude Opus 5.6 <…@…>
+
+
+ crates/indexer/src/lib.rs                          |  23 +--
+ .../tests/indexer/schema/ontology_archives.rs      |  79 ++++++++--
+ crates/ontology/src/archive.rs                     | 162 ++++++++++++++++++---
+ crates/ontology/src/migrations/fingerprint.rs      |  21 ++-
+ crates/ontology/src/migrations/mod.rs              |   1 +
+ crates/orbit-migrations/src/catalog.rs             |  13 +-
+ crates/orbit-server/build.rs                       |   4 +-
+ crates/orbit-server/src/main.rs                    |   2 +-
+ crates/xtask/src/migration_ledger.rs               |  17 ++-
+ docs/design-documents/schema_management.md         |   9 +-
+ 10 files changed, 259 insertions(+), 72 deletions(-)
+ebddb0e7 Jean-Gabriel Doyon refactor(schema): simplify ontology archive catalog naming
+
+
+ crates/indexer/src/lib.rs                          |  3 +-
+ .../tests/indexer/schema/ontology_archives.rs      | 41 +++++-----------------
+ crates/orbit-migrations/src/catalog.rs             | 17 ++++-----
+ docs/design-documents/schema_management.md         |  2 +-
+ 4 files changed, 18 insertions(+), 45 deletions(-)
+d1eeacd5 Jean-Gabriel Doyon fix(schema): validate archive freshness and allow bump retries
+
+
+ crates/ontology/src/archive.rs                | 39 ++++++++++++++++++++++++---
+ crates/ontology/src/migrations/fingerprint.rs | 16 +++++------
+ crates/ontology/src/migrations/mod.rs         |  1 -
+ crates/orbit-server/build.rs                  |  6 ++---
+ crates/xtask/src/migration_ledger.rs          | 32 ++++++++++++++++------
+ docs/design-documents/schema_management.md    |  2 +-
+ 6 files changed, 69 insertions(+), 27 deletions(-)
+6e66dc73 Jean-Gabriel Doyon refactor(schema): reuse the ontology validated during publication
+
+
+ crates/indexer/src/lib.rs                              |  5 ++---
+ .../tests/indexer/schema/ontology_archives.rs          | 18 ++++++++++++++----
+ crates/orbit-migrations/src/catalog.rs                 |  9 +++++----
+ docs/design-documents/schema_management.md             |  2 +-
+ 4 files changed, 22 insertions(+), 12 deletions(-)
+4c6ec695 Jean-Gabriel Doyon refactor(schema): focus archive tests and reuse KV defaults
+
+
+ .../tests/indexer/schema/ontology_archives.rs      | 228 +++++++++++++--------
+ crates/nats-client/src/client.rs                   |   6 +-
+ crates/nats-client/src/kv_types.rs                 |   4 +-
+ crates/ontology/src/archive.rs                     | 110 ++++++++++
+ crates/ontology/tests/archive.rs                   |  99 ---------
+ crates/orbit-migrations/src/catalog.rs             |   7 +-
+ 6 files changed, 253 insertions(+), 201 deletions(-)
+5bfe679e Jean-Gabriel Doyon refactor(schema): simplify ontology archive handling
+
+
+ crates/indexer/src/config.rs                       |  2 +-
+ crates/indexer/src/lib.rs                          | 30 ++++++++++------------
+ .../tests/indexer/schema/ontology_archives.rs      | 25 +++++++++++-------
+ crates/orbit-server/src/main.rs                    |  2 +-
+ crates/xtask/src/migration_ledger.rs               | 29 +++------------------
+ docs/design-documents/schema_management.md         |  4 +--
+ 6 files changed, 38 insertions(+), 54 deletions(-)
+578424d5 Jean-Gabriel Doyon feat(schema): retain and publish ontology archives
+
+
+ AGENTS.md                                          |   1 +
+ CLAUDE.md                                          |   1 +
+ Cargo.lock                                         |   5 +
+ config/ontology-archives/v96.tar.gz                | Bin 0 -> 38174 bytes
+ crates/indexer/AGENTS.md                           |   5 +-
+ crates/indexer/src/config.rs                       |   3 +
+ crates/indexer/src/lib.rs                          |  14 +-
+ crates/indexer/src/orchestrator/scheduled/mod.rs   |   7 +-
+ .../tests/indexer/schema/migration_backfill.rs     |   8 +-
+ .../integration-tests/tests/indexer/schema/mod.rs  |   1 +
+ .../tests/indexer/schema/ontology_archives.rs      | 147 +++++++++++++++
+ crates/nats-client/src/client.rs                   |   6 +-
+ crates/nats-client/src/kv_types.rs                 |   4 +-
+ crates/ontology/Cargo.toml                         |   5 +-
+ crates/ontology/src/archive.rs                     | 201 +++++++++++++++++++++
+ crates/ontology/src/lib.rs                         |   1 +
+ crates/ontology/src/migrations/fingerprint.rs      |  16 +-
+ crates/ontology/src/migrations/mod.rs              |   1 +
+ crates/ontology/tests/archive.rs                   |  99 ++++++++++
+ crates/orbit-migrations/Cargo.toml                 |   2 +
+ crates/orbit-migrations/src/catalog.rs             |  90 +++++++++
+ crates/orbit-migrations/src/lib.rs                 |   1 +
+ crates/orbit-server/build.rs                       |  28 +++
+ crates/orbit-server/src/main.rs                    |   7 +-
+ crates/xtask/src/migration_ledger.rs               |  48 +++++
+ docs/design-documents/README.md                    |   2 +-
+ docs/design-documents/indexing/sdlc_indexing.md    |   2 +
+ docs/design-documents/schema_management.md         |   9 +
+ 28 files changed, 692 insertions(+), 22 deletions(-)
+0936a87f semantic-release-bot chore(release): 0.118.2
+## [0.118.2](https://gitlab.com/gitlab-org/orbit/knowledge-graph/compare/v0.118.1...v0.118.2) (2026-09-08)
+
+### Fixes
+
+* **cli:** default the Snowplow collector to events.gitlab.net ([e1fd586](https://gitlab.com/gitlab-org/orbit/knowledge-graph/commit/e1fd586df7b5fcaba75f4160b1c5919a47bb418b)) by Ashwin Bilgi
+* **ontology:** deduplicate the merge request diff lookup by version ([3dd2ebc](https://gitlab.com/gitlab-org/orbit/knowledge-graph/commit/3dd2ebc9fa277e2da746b8fc58187eff74053bfe)) by Bohdan Parkhomchuk
+* **skills:** align Orbit examples with the CLI ([7f637f4](https://gitlab.com/gitlab-org/orbit/knowledge-graph/commit/7f637f481607129c1e1a4c1fb7cc3a7ec60ae2dc)) by Dmitry Gruzd
+
+### Performance
+
+* **indexer:** release arrow batches once encoded into the insert body ([602702f](https://gitlab.com/gitlab-org/orbit/knowledge-graph/commit/602702f3cbc7282cc6f1a5e2faa386692a05a2ab)) by Bohdan Parkhomchuk
+
+### Other
+
+* **orbit:** sync Local and Remote overviews ([47cdd18](https://gitlab.com/gitlab-org/orbit/knowledge-graph/commit/47cdd182daf65fb9e5c3c384c99a80ba5f94db2e)) by Dmitry Gruzd
+
+
+ CHANGELOG.md | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+$ git status
+
+
+$ git diff
+diff --git a/crates/indexer/src/lib.rs b/crates/indexer/src/lib.rs
+index 59356ec9..b2f7a99e 100644
+--- a/crates/indexer/src/lib.rs
++++ b/crates/indexer/src/lib.rs
+@@ -244,13 +244,14 @@ pub async fn run(
+ 
+ pub async fn run_dispatcher(
+     config: &DispatcherConfig,
++    ontology: &ontology::Ontology,
+     archive: &ontology::archive::OntologyArchive,
+     shutdown: CancellationToken,
+ ) -> Result<(), DispatcherError> {
+     let services = orchestrator::scheduled::connect(&config.nats).await?;
+ 
+     let catalog = OntologyCatalog::open(services.nats_client.clone()).await?;
+-    let ontology = catalog.publish(archive).await?;
++    catalog.publish(archive).await?;
+ 
+     if let Err(error) = nats::versioning::gc_idle_release_streams(
+         &services.nats_connection,
+@@ -293,7 +294,7 @@ pub async fn run_dispatcher(
+         &graph,
+         &dictionary_credentials,
+         &lock_service,
+-        &ontology,
++        ontology,
+         &migration_metrics,
+         &campaign,
+     )
+@@ -303,7 +304,7 @@ pub async fn run_dispatcher(
+     match schema::version::read_active_version(&graph).await {
+         Ok(Some(active_version)) if active_version == *schema::version::SCHEMA_VERSION => {
+             {
+-                let graph_schema = orbit_migrations::schema::GraphSchema::from_ontology(&ontology);
++                let graph_schema = orbit_migrations::schema::GraphSchema::from_ontology(ontology);
+                 if let Err(error) =
+                     orbit_migrations::execute::create_unversioned_definitions(&graph, &graph_schema)
+                         .await
+@@ -313,7 +314,7 @@ pub async fn run_dispatcher(
+             }
+             if let Err(error) = orbit_migrations::execute::replace_refreshable_views(
+                 &graph,
+-                &ontology,
++                ontology,
+                 active_version,
+             )
+             .await
+@@ -333,7 +334,7 @@ pub async fn run_dispatcher(
+         Arc::new(ClickHouseNamespaceDeletionStore::new(
+             deletion_datalake,
+             Arc::clone(&deletion_graph),
+-            &ontology,
++            ontology,
+         ));
+     let checkpoint_store = Arc::new(checkpoint::ClickHouseCheckpointStore::new(deletion_graph));
+ 
+@@ -362,21 +363,21 @@ pub async fn run_dispatcher(
+             metrics.clone(),
+             config.schedule.tasks.namespace.clone(),
+             campaign.clone(),
+-            &ontology,
++            ontology,
+         )),
+         Box::new(CodeBackfillSweep::new(
+             backfill.clone(),
+             CodeStaleSweep::new(
+                 config.graph.build_client(),
+-                &modules::code::config::CodeTableNames::from_ontology(&ontology)
+-                    .expect("code tables must resolve from the archived ontology"),
++                &modules::code::config::CodeTableNames::from_ontology(ontology)
++                    .expect("code tables must resolve from the embedded ontology"),
+                 checkpoint_store.clone(),
+             ),
+             config.schedule.tasks.code_backfill.clone(),
+         )),
+         Box::new(TableCleanup::new(
+             graph,
+-            &ontology,
++            ontology,
+             metrics.clone(),
+             config.schedule.tasks.table_cleanup.clone(),
+         )),
+@@ -389,7 +390,7 @@ pub async fn run_dispatcher(
+         )),
+         Box::new(StaleEdgeReconciliation::new(
+             config.graph.build_client(),
+-            &ontology,
++            ontology,
+             Arc::new(checkpoint::ClickHouseCheckpointStore::new(Arc::new(
+                 config.graph.build_client(),
+             ))),
+@@ -400,7 +401,7 @@ pub async fn run_dispatcher(
+             config.graph.build_client(),
+             config.datalake.build_client(),
+             lock_service.clone(),
+-            Arc::new(ontology),
++            Arc::new(ontology.clone()),
+             config.schema.clone(),
+             config.schedule.tasks.migration_completion.clone(),
+             metrics.clone(),
+diff --git a/crates/integration-tests/tests/indexer/schema/ontology_archives.rs b/crates/integration-tests/tests/indexer/schema/ontology_archives.rs
+index 0fe28cd2..d96f2bbc 100644
+--- a/crates/integration-tests/tests/indexer/schema/ontology_archives.rs
++++ b/crates/integration-tests/tests/indexer/schema/ontology_archives.rs
+@@ -3,6 +3,7 @@ use std::time::Duration;
+ 
+ use indexer::config::{DispatcherConfig, DispatcherError};
+ use nats_client::NatsClient;
++use ontology::Ontology;
+ use ontology::archive::OntologyArchive;
+ use ontology::migrations::embedded_sources;
+ use orbit_migrations::catalog::{CatalogError, OntologyCatalog};
+@@ -29,16 +30,15 @@ async fn published_archives_survive_a_nats_restart() {
+ }
+ 
+ #[tokio::test]
+-async fn concurrent_identical_publications_return_the_archived_ontology() {
++async fn concurrent_identical_publications_both_succeed() {
+     let context = TestContext::new().await;
+     let catalog = context.catalog().await;
+-    let archive = archive_with_distinct_ontology(1);
+-    let expected = archive.load_ontology().unwrap();
++    let archive = embedded_archive(1);
+ 
+     let (first, retry) = tokio::join!(catalog.publish(&archive), catalog.publish(&archive));
+ 
+-    assert_eq!(first.unwrap(), expected);
+-    assert_eq!(retry.unwrap(), expected);
++    first.unwrap();
++    retry.unwrap();
+     assert_eq!(catalog.load(1).await.unwrap().bytes(), archive.bytes());
+ }
+ 
+@@ -47,7 +47,7 @@ async fn published_versions_cannot_be_overwritten() {
+     let context = TestContext::new().await;
+     let catalog = context.catalog().await;
+     let archive = embedded_archive(1);
+-    let conflicting = archive_with_extra_newline(1);
++    let conflicting = archive_with_versioned_change(1);
+     catalog.publish(&archive).await.unwrap();
+ 
+     assert!(matches!(
+@@ -57,12 +57,27 @@ async fn published_versions_cannot_be_overwritten() {
+     assert_eq!(catalog.load(1).await.unwrap().bytes(), archive.bytes());
+ }
+ 
++#[tokio::test]
++async fn edits_that_need_no_bump_keep_the_published_archive() {
++    let context = TestContext::new().await;
++    let catalog = context.catalog().await;
++    let archive = embedded_archive(1);
++    catalog.publish(&archive).await.unwrap();
++
++    catalog
++        .publish(&archive_with_version_neutral_edits(1))
++        .await
++        .unwrap();
++
++    assert_eq!(catalog.load(1).await.unwrap().bytes(), archive.bytes());
++}
++
+ #[tokio::test]
+ async fn new_versions_do_not_replace_previous_archives() {
+     let context = TestContext::new().await;
+     let catalog = context.catalog().await;
+     let archive = embedded_archive(1);
+-    let next_version = archive_with_extra_newline(2);
++    let next_version = archive_with_versioned_change(2);
+     catalog.publish(&archive).await.unwrap();
+ 
+     catalog.publish(&next_version).await.unwrap();
+@@ -76,11 +91,10 @@ async fn dispatcher_rejects_conflicting_archives_before_migration() {
+     let context = TestContext::new().await;
+     let catalog = context.catalog().await;
+     let archive = embedded_archive(*SCHEMA_VERSION);
+-    let conflicting = archive_with_extra_newline(*SCHEMA_VERSION);
++    let conflicting = archive_with_versioned_change(*SCHEMA_VERSION);
+     catalog.publish(&archive).await.unwrap();
+ 
+-    let result =
+-        indexer::run_dispatcher(&context.config, &conflicting, CancellationToken::new()).await;
++    let result = run_dispatcher(&context.config, &conflicting).await;
+ 
+     assert!(matches!(
+         result,
+@@ -92,6 +106,28 @@ async fn dispatcher_rejects_conflicting_archives_before_migration() {
+     );
+ }
+ 
++#[tokio::test]
++async fn dispatcher_starts_past_publication_after_edits_that_need_no_bump() {
++    let context = TestContext::new().await;
++    let catalog = context.catalog().await;
++    catalog
++        .publish(&embedded_archive(*SCHEMA_VERSION))
++        .await
++        .unwrap();
++
++    let result = run_dispatcher(
++        &context.config,
++        &archive_with_version_neutral_edits(*SCHEMA_VERSION),
++    )
++    .await;
++
++    // No ClickHouse runs here, so migration, the step after publication, is what fails.
++    assert!(
++        matches!(result, Err(DispatcherError::Migration(_))),
++        "{result:?}"
++    );
++}
++
+ #[tokio::test]
+ async fn dispatcher_rejects_invalid_archives_before_migration() {
+     let context = TestContext::new().await;
+@@ -100,7 +136,7 @@ async fn dispatcher_rejects_invalid_archives_before_migration() {
+     let invalid = archive_with_invalid_schema(*SCHEMA_VERSION);
+     catalog.publish(&archive).await.unwrap();
+ 
+-    let result = indexer::run_dispatcher(&context.config, &invalid, CancellationToken::new()).await;
++    let result = run_dispatcher(&context.config, &invalid).await;
+ 
+     assert!(matches!(
+         result,
+@@ -112,6 +148,14 @@ async fn dispatcher_rejects_invalid_archives_before_migration() {
+     );
+ }
+ 
++async fn run_dispatcher(
++    config: &DispatcherConfig,
++    archive: &OntologyArchive,
++) -> Result<(), DispatcherError> {
++    let ontology = Ontology::load_embedded().unwrap();
++    indexer::run_dispatcher(config, &ontology, archive, CancellationToken::new()).await
++}
++
+ struct TestContext {
+     server: ContainerAsync<Nats>,
+     config: DispatcherConfig,
+@@ -171,9 +215,16 @@ fn embedded_archive(version: u32) -> OntologyArchive {
+     OntologyArchive::from_sources(version, &embedded_sources()).unwrap()
+ }
+ 
+-fn archive_with_extra_newline(version: u32) -> OntologyArchive {
++fn archive_with_version_neutral_edits(version: u32) -> OntologyArchive {
+     let mut sources = embedded_sources();
+-    sources.get_mut("schema.yaml").unwrap().push('\n');
++    sources
++        .get_mut("schema.yaml")
++        .unwrap()
++        .push_str("# a clarifying comment\n");
++    sources
++        .get_mut("sql/namespace_storage_snapshot.sql.j2")
++        .unwrap()
++        .push('\n');
+     OntologyArchive::from_sources(version, &sources).unwrap()
+ }
+ 
+@@ -183,7 +234,7 @@ fn archive_with_invalid_schema(version: u32) -> OntologyArchive {
+     OntologyArchive::from_sources(version, &sources).unwrap()
+ }
+ 
+-fn archive_with_distinct_ontology(version: u32) -> OntologyArchive {
++fn archive_with_versioned_change(version: u32) -> OntologyArchive {
+     let mut sources = embedded_sources();
+     let schema = sources.get_mut("schema.yaml").unwrap();
+     let mut document: serde_json::Value = orbit_utils::yaml::from_str(schema).unwrap();
+diff --git a/crates/ontology/src/archive.rs b/crates/ontology/src/archive.rs
+index 75a6bace..bc9f9b9e 100644
+--- a/crates/ontology/src/archive.rs
++++ b/crates/ontology/src/archive.rs
+@@ -8,6 +8,7 @@ use orbit_utils::fs_stream::{CapExceeded, Counter, Decision, FileInventoryEntry,
+ use serde::{Deserialize, Serialize};
+ 
+ use crate::loading::{ReadOntologyFile, load_with};
++use crate::migrations::versioned_fingerprints_of;
+ use crate::{Ontology, OntologyError};
+ 
+ const ARCHIVE_DIRECTORY: &str = "ontology-archives";
+@@ -136,8 +137,31 @@ impl OntologyArchive {
+         &self.bytes
+     }
+ 
+-    pub fn matches_sources(&self, sources: &BTreeMap<String, String>) -> bool {
+-        &self.sources == sources
++    /// Whether `sources` could ship under this archive's schema version. Edits that need no bump
++    /// match, because a published archive can't be replaced to follow them.
++    pub fn is_same_version_as_sources(&self, sources: &BTreeMap<String, String>) -> bool {
++        versioned_fingerprints_of(&self.sources) == versioned_fingerprints_of(sources)
++    }
++
++    pub fn is_same_version_as(&self, other: &Self) -> bool {
++        self.schema_version == other.schema_version
++            && self.is_same_version_as_sources(&other.sources)
++    }
++
++    /// Writes an archive for `sources` unless `path` already holds one for the same version.
++    pub fn seed(
++        path: &Path,
++        schema_version: u32,
++        sources: &BTreeMap<String, String>,
++    ) -> Result<(), ArchiveError> {
++        let is_current = std::fs::read(path)
++            .ok()
++            .and_then(|bytes| Self::from_bytes(schema_version, &bytes).ok())
++            .is_some_and(|archive| archive.is_same_version_as_sources(sources));
++        if is_current {
++            return Ok(());
++        }
++        Self::from_sources(schema_version, sources)?.write_atomic(path)
+     }
+ 
+     pub fn load_ontology(&self) -> Result<Ontology, ArchiveError> {
+@@ -202,6 +226,7 @@ fn append_file<W: Write>(
+ 
+ #[cfg(test)]
+ mod tests {
++    use std::collections::BTreeMap;
+     use std::io::Write;
+ 
+     use flate2::{Compression, write::GzEncoder};
+@@ -230,7 +255,7 @@ mod tests {
+ 
+         assert_eq!(restored.bytes(), archive.bytes());
+         assert_eq!(restored.schema_version(), SCHEMA_VERSION);
+-        assert!(restored.matches_sources(&embedded_sources()));
++        assert_eq!(restored.sources, embedded_sources());
+         assert_eq!(
+             restored.load_ontology().unwrap(),
+             Ontology::load_embedded().unwrap()
+@@ -238,34 +263,67 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn changed_source_contents_require_a_new_archive() {
+-        let sources = embedded_sources();
+-        let archive = embedded_archive();
+-
+-        for source_path in sources.keys() {
+-            let mut changed_sources = sources.clone();
+-            changed_sources.get_mut(source_path).unwrap().push('\n');
++    fn edits_that_need_no_bump_keep_the_archive_current() {
++        for (edit, sources) in version_neutral_edits() {
++            assert!(
++                embedded_archive().is_same_version_as_sources(&sources),
++                "{edit}"
++            );
++        }
++    }
+ 
+-            assert!(!archive.matches_sources(&changed_sources), "{source_path}");
++    #[test]
++    fn versioned_edits_make_the_archive_stale() {
++        for (edit, sources) in versioned_edits() {
++            assert!(
++                !embedded_archive().is_same_version_as_sources(&sources),
++                "{edit}"
++            );
+         }
+     }
+ 
+     #[test]
+-    fn added_source_files_require_a_new_archive() {
+-        let archive = embedded_archive();
+-        let mut sources = embedded_sources();
+-        sources.insert("sql/new_query.sql.j2".into(), "SELECT 1".into());
++    fn identical_sources_under_another_version_are_not_the_same_version() {
++        let next = OntologyArchive::from_sources(SCHEMA_VERSION + 1, &embedded_sources()).unwrap();
+ 
+-        assert!(!archive.matches_sources(&sources));
++        assert!(!embedded_archive().is_same_version_as(&next));
+     }
+ 
+     #[test]
+-    fn removed_source_files_require_a_new_archive() {
+-        let archive = embedded_archive();
+-        let mut sources = embedded_sources();
+-        sources.remove("sql/namespace_storage_snapshot.sql.j2");
++    fn seeding_leaves_a_current_archive_untouched() {
++        let directory = tempfile::tempdir().unwrap();
++        let path = OntologyArchive::path(directory.path(), SCHEMA_VERSION);
++        embedded_archive().write_atomic(&path).unwrap();
++
++        for (edit, sources) in version_neutral_edits() {
++            OntologyArchive::seed(&path, SCHEMA_VERSION, &sources).unwrap();
++            assert_eq!(
++                std::fs::read(&path).unwrap(),
++                embedded_archive().bytes(),
++                "{edit}"
++            );
++        }
++    }
++
++    #[test]
++    fn seeding_replaces_missing_unreadable_and_stale_archives() {
++        let directory = tempfile::tempdir().unwrap();
++        let path = OntologyArchive::path(directory.path(), SCHEMA_VERSION);
++        let seed_and_read = || {
++            OntologyArchive::seed(&path, SCHEMA_VERSION, &embedded_sources()).unwrap();
++            std::fs::read(&path).unwrap()
++        };
++        assert_eq!(seed_and_read(), embedded_archive().bytes());
+ 
+-        assert!(!archive.matches_sources(&sources));
++        std::fs::write(&path, "not an archive").unwrap();
++        assert_eq!(seed_and_read(), embedded_archive().bytes());
++
++        let (_, stale_sources) = versioned_edits().remove(0);
++        OntologyArchive::from_sources(SCHEMA_VERSION, &stale_sources)
++            .unwrap()
++            .write_atomic(&path)
++            .unwrap();
++        assert_eq!(seed_and_read(), embedded_archive().bytes());
+     }
+ 
+     #[test]
+@@ -318,6 +376,68 @@ mod tests {
+         OntologyArchive::from_sources(SCHEMA_VERSION, &embedded_sources()).unwrap()
+     }
+ 
++    fn edited(path: &str, from: &str, to: &str) -> BTreeMap<String, String> {
++        let mut sources = embedded_sources();
++        let source = sources.get_mut(path).unwrap();
++        assert!(source.contains(from), "{path} no longer contains {from}");
++        *source = source.replacen(from, to, 1);
++        sources
++    }
++
++    fn version_neutral_edits() -> Vec<(&'static str, BTreeMap<String, String>)> {
++        const VIEW_SQL: &str = "sql/namespace_storage_snapshot.sql.j2";
++        let mut commented = embedded_sources();
++        for (path, source) in &mut commented {
++            if path.ends_with(".yaml") {
++                source.push_str("# a clarifying comment\n");
++            }
++        }
++        let mut added_view_sql = embedded_sources();
++        added_view_sql.insert("sql/new_view.sql.j2".into(), "SELECT 1".into());
++
++        vec![
++            ("comment", commented),
++            (
++                "partition_count",
++                edited(
++                    "nodes/ci/job.yaml",
++                    "partition_count: 5",
++                    "partition_count: 6",
++                ),
++            ),
++            ("view SQL", edited(VIEW_SQL, "SELECT", "SELECT DISTINCT")),
++            (
++                "view refresh",
++                edited("schema.yaml", "EVERY 1 DAY OFFSET 2 HOUR", "EVERY 2 DAY"),
++            ),
++            ("added view SQL", added_view_sql),
++        ]
++    }
++
++    fn versioned_edits() -> Vec<(&'static str, BTreeMap<String, String>)> {
++        let mut added = embedded_sources();
++        added.insert("nodes/ci/new.yaml".into(), "name: New\n".into());
++        let mut removed = embedded_sources();
++        removed.remove("nodes/ci/job.yaml").unwrap();
++
++        vec![
++            (
++                "edge table",
++                edited("edges/calls.yaml", "table: gl_code_edge", "table: gl_edge"),
++            ),
++            (
++                "extract SQL",
++                edited(
++                    "derived/core/system_note.sql.j2",
++                    "SELECT",
++                    "SELECT DISTINCT",
++                ),
++            ),
++            ("added node", added),
++            ("removed node", removed),
++        ]
++    }
++
+     fn archive_missing_a_node() -> OntologyArchive {
+         let mut sources = embedded_sources();
+         let missing_node = sources
+diff --git a/crates/ontology/src/migrations/fingerprint.rs b/crates/ontology/src/migrations/fingerprint.rs
+index bdf2827e..e72ccc5d 100644
+--- a/crates/ontology/src/migrations/fingerprint.rs
++++ b/crates/ontology/src/migrations/fingerprint.rs
+@@ -62,18 +62,27 @@ impl Fingerprints {
+ 
+ #[must_use]
+ pub fn source_fingerprints() -> BTreeMap<String, String> {
+-    crate::loading::embedded_files()
+-        .into_iter()
++    versioned_fingerprints_of(&embedded_sources())
++}
++
++/// Leaves out everything that may change without a schema bump, so two source sets with equal
++/// fingerprints describe the same schema version.
++#[must_use]
++pub(crate) fn versioned_fingerprints_of(
++    sources: &BTreeMap<String, String>,
++) -> BTreeMap<String, String> {
++    sources
++        .iter()
+         .filter(|(path, _)| !path.starts_with("sql/"))
+         .map(|(path, content)| {
+             let hash = if path == ONTOLOGY_SCHEMA_FILE {
+-                stable_versioned_schema_hash(&content)
++                stable_versioned_schema_hash(content)
+             } else if path.ends_with(".yaml") || path.ends_with(".yml") {
+-                stable_yaml_hash(&content)
++                stable_yaml_hash(content)
+             } else {
+-                sha256_hex(&content)
++                sha256_hex(content)
+             };
+-            (path, hash)
++            (path.clone(), hash)
+         })
+         .collect()
+ }
+diff --git a/crates/ontology/src/migrations/mod.rs b/crates/ontology/src/migrations/mod.rs
+index 066280b5..e8aa7a79 100644
+--- a/crates/ontology/src/migrations/mod.rs
++++ b/crates/ontology/src/migrations/mod.rs
+@@ -7,6 +7,7 @@ mod ledger;
+ mod scope;
+ mod verify;
+ 
++pub(crate) use fingerprint::versioned_fingerprints_of;
+ pub use fingerprint::{
+     FINGERPRINT_FILE, Fingerprints, embedded_sources, sha256_hex, source_fingerprints,
+ };
+diff --git a/crates/orbit-migrations/src/catalog.rs b/crates/orbit-migrations/src/catalog.rs
+index 2fdda393..f669bf94 100644
+--- a/crates/orbit-migrations/src/catalog.rs
++++ b/crates/orbit-migrations/src/catalog.rs
+@@ -2,7 +2,6 @@ use std::sync::Arc;
+ 
+ use bytes::Bytes;
+ use nats_client::{KvBucketConfig, KvPutOptions, KvPutResult, NatsClient};
+-use ontology::Ontology;
+ use ontology::archive::{ArchiveError, OntologyArchive};
+ 
+ const ONTOLOGY_ARCHIVES_BUCKET: &str = "orbit_ontology_archives";
+@@ -40,8 +39,10 @@ impl OntologyCatalog {
+         Ok(Self { client })
+     }
+ 
+-    pub async fn publish(&self, archive: &OntologyArchive) -> Result<Ontology, CatalogError> {
+-        let ontology = archive.load_ontology()?;
++    /// Stores `archive`, or keeps the published one when both describe the same schema version.
++    /// Edits that need no schema bump make their bytes differ, and must not stop the dispatcher.
++    pub async fn publish(&self, archive: &OntologyArchive) -> Result<(), CatalogError> {
++        archive.load_ontology()?;
+         let limit = self.client.nats_client().max_payload();
+         if archive.bytes().len() > limit {
+             return Err(CatalogError::TooLarge {
+@@ -60,13 +61,13 @@ impl OntologyCatalog {
+             )
+             .await?;
+         match result {
+-            KvPutResult::Success(_) => Ok(ontology),
++            KvPutResult::Success(_) => Ok(()),
+             KvPutResult::AlreadyExists => {
+                 let stored = self.load(version).await?;
+-                if stored.bytes() != archive.bytes() {
++                if !stored.is_same_version_as(archive) {
+                     return Err(CatalogError::Conflict(version));
+                 }
+-                Ok(ontology)
++                Ok(())
+             }
+             KvPutResult::RevisionMismatch => Err(CatalogError::RevisionMismatch),
+         }
+diff --git a/crates/orbit-server/build.rs b/crates/orbit-server/build.rs
+index 6bbbed38..01831564 100644
+--- a/crates/orbit-server/build.rs
++++ b/crates/orbit-server/build.rs
+@@ -27,8 +27,8 @@ fn validate_ontology_archive() {
+         .unwrap_or_else(|error| panic!("{error}"));
+     let current_sources = ontology::migrations::embedded_sources();
+     assert!(
+-        archive.matches_sources(&current_sources),
+-        "ontology archive is stale; run `mise schema:bump`"
++        archive.is_same_version_as_sources(&current_sources),
++        "ontology archive does not match schema version {version}; run `mise schema:snapshot`"
+     );
+     println!(
+         "cargo:rustc-env=ONTOLOGY_ARCHIVE_PATH={}",
+diff --git a/crates/orbit-server/src/main.rs b/crates/orbit-server/src/main.rs
+index a6642048..50bec421 100644
+--- a/crates/orbit-server/src/main.rs
++++ b/crates/orbit-server/src/main.rs
+@@ -97,7 +97,7 @@ async fn main() -> anyhow::Result<()> {
+                 schema: config.schema.clone(),
+                 health_bind_address: config.dispatcher_health_bind_address,
+             };
+-            indexer::run_dispatcher(&dispatcher_config, &archive, shutdown)
++            indexer::run_dispatcher(&dispatcher_config, &ontology, &archive, shutdown)
+                 .await
+                 .map_err(Into::into)
+         }
+diff --git a/crates/xtask/src/migration_ledger.rs b/crates/xtask/src/migration_ledger.rs
+index 0697897c..2fb9f984 100644
+--- a/crates/xtask/src/migration_ledger.rs
++++ b/crates/xtask/src/migration_ledger.rs
+@@ -185,8 +185,11 @@ pub fn check(base: Option<String>) -> Result<()> {
+     let archive = OntologyArchive::from_bytes(schema_version, &archive_bytes)?;
+     let current_sources = migrations::embedded_sources();
+ 
+-    if !archive.matches_sources(&current_sources) {
+-        bail!("ontology archive is stale. {REMEDIATION}");
++    if !archive.is_same_version_as_sources(&current_sources) {
++        bail!(
++            "ontology archive does not match schema version {schema_version}. \
++             Run `mise schema:snapshot` to replace it."
++        );
+     }
+ 
+     if let Some(base) = base {
+@@ -421,11 +424,11 @@ pub fn snapshot() -> Result<()> {
+         );
+     }
+     let version = orbit_versions::VERSIONS.schema;
+-    let archive_path = OntologyArchive::path(&config_dir(), version);
+-    if !archive_path.exists() {
+-        OntologyArchive::from_sources(version, &migrations::embedded_sources())?
+-            .write_atomic(&archive_path)?;
+-    }
++    OntologyArchive::seed(
++        &OntologyArchive::path(&config_dir(), version),
++        version,
++        &migrations::embedded_sources(),
++    )?;
+     fs::write(fingerprint_path(), current.render()).context("writing fingerprint snapshot")?;
+     println!(
+         "regenerated fingerprint snapshot at {}",
+diff --git a/docs/design-documents/schema_management.md b/docs/design-documents/schema_management.md
+index 08cda8de..3a4cb444 100644
+--- a/docs/design-documents/schema_management.md
++++ b/docs/design-documents/schema_management.md
+@@ -123,10 +123,11 @@ convention). The prefix is applied at the call site when constructing ClickHouse
+ 
+ ### Ontology archives
+ 
+-- `mise schema:bump` creates `config/ontology-archives/v<N>.tar.gz`; amendments refresh it. Builds and CI require exact source contents.
+-- `mise schema:snapshot` seeds the current archive without replacing an existing one.
+-- Publication validates and stores archives by schema version in the durable `orbit_ontology_archives` NATS KV bucket. The dispatcher reuses that ontology for migration.
+-- Identical retries succeed; different bytes for a published version fail. Published archives stay immutable.
++- `mise schema:bump` creates `config/ontology-archives/v<N>.tar.gz`; amendments refresh it.
++- An archive records the versioned ontology, compared by source fingerprint. Edits that need no bump (comments, formatting, `partition_count`, refreshable view SQL) leave the archive as it is, so those parts of it may be older than the current sources. Builds and CI fail on any other difference.
++- `mise schema:snapshot` creates the current archive when it is missing, unreadable, or describes another version of the ontology. It leaves a matching archive alone.
++- Publication validates and stores archives by schema version in the durable `orbit_ontology_archives` NATS KV bucket. The dispatcher itself runs on its embedded ontology, so edits that need no bump take effect on deploy.
++- Publishing a version again keeps the stored archive if the versioned ontology is the same, and fails if it differs. Published archives stay immutable.
+ - Restore historical archives from their exact release, never from current sources.
+ - Serving, readiness, and promotion are unchanged. Older archives are not required at startup.
+

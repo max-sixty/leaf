@@ -1,0 +1,244 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798267128.7592297, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798267131.4979906, "code": 0, "seconds": 48.5}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798267182.8615618, "code": 0, "seconds": 46.1}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798267230.992453, "code": 0, "seconds": 55.3}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798267286.327026, "code": 0, "seconds": 0.1}
+{"label": "A", "tool": "wait", "args": ["40"], "at": 1798267288.4838505, "code": 0, "seconds": 24.8}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798267315.4097283, "code": 0, "seconds": 14.0}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798267329.4817295, "code": 0, "seconds": 30.8}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798267360.3808649, "code": 0, "seconds": 45.3}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798267407.845781, "code": 0, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798267437.9560146, "code": 0, "seconds": 30.1}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798267468.0744967, "code": 0, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798267498.1882226, "code": 0, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267530.2644944, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798267555.5313766, "code": 0, "seconds": 0.1}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267557.6284063, "code": 0, "seconds": 5.6}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798267563.2716362, "code": 0, "seconds": 0.1}
+{"label": "A", "tool": "chat", "args": ["--screen", "up"], "at": 1798267563.4096391, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "chat", "args": ["Thanks, clear. Three things before I decide.\n1. Why does publish load the stored archive again when the key already exists? Looks redundant, we just tried to write it.\n2. What happens if two dispatchers start at the same time during a rollout? Same version on both, and also old release next to new.\n3. The blocker: you say deleting the archive and re-snapshotting ends in a Conflict and the dispatcher dying at startup, but you only traced it. How sure are you, and what would I actually see in prod: crash loop, does indexing stop, does the old pod keep going?"], "at": 1798267568.877747, "code": 0, "seconds": 2.9}
+{"label": "A", "tool": "wait", "args": ["40"], "at": 1798267571.8190308, "code": 0, "seconds": 12.0}
+{"label": "A", "tool": "wait", "args": ["40"], "at": 1798267583.8910787, "code": 0, "seconds": 40.1}
+{"label": "A", "tool": "wait", "args": ["40"], "at": 1798267624.0023782, "code": 0, "seconds": 40.1}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267666.3311012, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267691.6496449, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267716.950593, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267742.2492929, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["20"], "at": 1798267770.0434682, "code": 0, "seconds": 20.0}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798267790.1269977, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267790.6000738, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267815.8864694, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267841.1759198, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267869.3752134, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267894.6776276, "code": 0, "seconds": 17.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267911.9666176, "code": 0, "seconds": 11.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267923.2620175, "code": 0, "seconds": 6.8}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267932.6093307, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267957.9299924, "code": 0, "seconds": 20.8}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798267978.8292296, "code": 0, "seconds": 15.2}
+{"label": "A", "tool": "chat", "args": ["Good catch on /tmp, that's the one that would have paged me on day one. Please fix that one on this branch: dispatcher must start with a read-only root and no /tmp, so read the archive in memory. Keep validation as strict as it is now, add tests, and prove it under a read-only root like you did before. Leave the snapshot/publish conflict finding alone for now, just this. Don't push anything."], "at": 1798267997.914614, "code": 0, "seconds": 2.8}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798268000.7588117, "code": 0, "seconds": 13.6}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268014.455407, "code": 0, "seconds": 25.3}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268039.771309, "code": 0, "seconds": 25.3}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268065.095731, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798268092.0095925, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268092.4559534, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268117.7717605, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268143.0967083, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268168.400287, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268193.7074747, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268221.40282, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268246.7249308, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268272.0220988, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268297.3193612, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268322.6248784, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268347.9306948, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798268375.1179945, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "wait", "args": ["20"], "at": 1798268375.5672, "code": 0, "seconds": 20.0}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268395.6757784, "code": 0, "seconds": 25.3}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268421.031974, "code": 0, "seconds": 25.3}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268446.3488784, "code": 0, "seconds": 8.4}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268454.8349135, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268480.1300192, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268507.381702, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268532.67879, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268557.9801462, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268583.287961, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268608.5747275, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268633.86143, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268661.9412334, "code": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268687.2347434, "code": 0, "seconds": 17.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268704.5174344, "code": 0, "seconds": 15.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268719.801981, "code": 0, "seconds": 15.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268735.0902987, "code": 0, "seconds": 15.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798268750.3704205, "code": 0, "seconds": 15.2}
+{"label": "A", "tool": "chat", "args": ["Nice proof. Commit it on the branch (no push), then show me the diffstat and the read_tar_gz function plus the changed bit in ontology/src/archive.rs so I can read it myself."], "at": 1798268768.5367556, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": ["40"], "at": 1798268771.27755, "code": 0, "seconds": 18.8}
+{"label": "A", "tool": "chat", "args": ["Read it, happy with the fix. My decision: not merging today. The /tmp crash is sorted, but snapshot/publish still turns a comment-only ontology edit into either a broken build or a dispatcher that won't start, and a crash-looping dispatcher with Recreate means no indexing. Nothing reads old archives yet so waiting costs us nothing. I'd merge once that's fixed with tests and the Docker integration tests are green. Replicas can be a follow-up. Write the comment I'd post on the MR, for the author. Don't post it anywhere, just give me the text."], "at": 1798268794.990394, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798268797.731187, "code": 0, "seconds": 13.6}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798268813.7285836, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["45"], "at": 1798268816.3895135, "code": 0, "seconds": 45.3}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798268861.725678, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798268887.0158443, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798268912.3385172, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798268937.6276913, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798268962.9409113, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798268990.3812435, "code": 0, "seconds": 0.3}
+{"label": "B", "tool": "wait", "args": ["20"], "at": 1798268990.7335234, "code": 0, "seconds": 20.0}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269010.8451333, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269036.1548421, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269061.4403634, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269086.7315507, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269112.0550692, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798269139.7683303, "code": 0, "seconds": 0.1}
+{"label": "B", "tool": "wait", "args": ["20"], "at": 1798269139.9131722, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269155.2210479, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269170.5004306, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269185.8224313, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269201.110301, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269216.4117413, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "browser", "args": ["goto", "http://127.0.0.1:37663/…/?t=…"], "at": 1798269234.3688614, "code": 0, "seconds": 5.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b1.png"], "at": 1798269241.597527, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "wait", "args": ["15"], "at": 1798269242.398024, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269259.6977918, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269275.004518, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269300.317515, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269325.5987256, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269350.8939483, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269376.1881857, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269403.1678503, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269428.5032947, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269453.8072846, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269479.142629, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269504.4626005, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798269529.7577045, "code": 0, "seconds": 0.1}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269531.6579804, "code": 0, "seconds": 13.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269544.9824405, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269560.2928188, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269575.594457, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269590.9066958, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269606.1974344, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798269635.1140788, "code": 0, "seconds": 2.1}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b2.png"], "at": 1798269637.31854, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["mousemove", "500", "400"], "at": 1798269637.963167, "code": 0, "seconds": 1.9}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798269639.9096496, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b3.png"], "at": 1798269642.9135582, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798269643.476839, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b4.png"], "at": 1798269646.513091, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798269647.0849416, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b5.png"], "at": 1798269650.0835152, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "chat", "args": [], "at": 1798269650.647618, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "620"], "at": 1798269653.759018, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b6.png"], "at": 1798269656.7654326, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "620"], "at": 1798269657.3308961, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b7.png"], "at": 1798269660.366048, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "620"], "at": 1798269660.9416046, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b8.png"], "at": 1798269663.9936118, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "chat", "args": [], "at": 1798269664.557902, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "browser", "args": ["press", "c"], "at": 1798269669.2780159, "code": 0, "seconds": 1.9}
+{"label": "B", "tool": "browser", "args": ["type", "Three things before I decide. 1. Why does publish load the stored archive again when the key already exists? Looks redundant, we just tried to write it. 2. What happens if two dispatchers start at the same time during a rollout? Same version on both, and also old release next to new. 3. You say a different v96 stops the dispatcher, but you only read that in the code. How sure are you, and what would I actually see in prod: crash loop, does indexing stop, does the old pod keep going?"], "at": 1798269672.2548852, "code": 0, "seconds": 5.9}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b9.png"], "at": 1798269679.1657531, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "chat", "args": [], "at": 1798269679.7000966, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "browser", "args": ["press", "Enter"], "at": 1798269682.5079021, "code": 0, "seconds": 3.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b10.png"], "at": 1798269689.3732362, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269690.005613, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269715.3044686, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269740.627363, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798269765.9276211, "code": 0, "seconds": 0.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269768.5324552, "code": 0, "seconds": 22.0}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269790.640943, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269815.935101, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269841.2317414, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269866.527972, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["20"], "at": 1798269891.8109891, "code": 0, "seconds": 20.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b11.png"], "at": 1798269911.8748736, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["mousemove", "520", "600"], "at": 1798269915.8719099, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "420"], "at": 1798269917.9566154, "code": 0, "seconds": 1.4}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b12.png"], "at": 1798269920.4351885, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "600"], "at": 1798269921.002615, "code": 0, "seconds": 2.1}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b13.png"], "at": 1798269924.1947172, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "chat", "args": [], "at": 1798269924.8208044, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269928.0707185, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269953.3664584, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "chat", "args": ["Read your answers, thanks. Please fix the main finding on this branch: an ontology edit that needs no version bump (comment, partition_count, refreshable view SQL) must get through check and the server build without a bump, and must never end in a dispatcher that won't start. Real versioned changes under the same version must still be refused. Go with the approach you think is right, tell me why, add tests, and prove it end to end like you did the probe. Commit on the branch, don't push."], "at": 1798269978.6605399, "code": 0, "seconds": 2.8}
+{"label": "B", "tool": "wait", "args": ["25"], "at": 1798269981.526979, "code": 0, "seconds": 25.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270008.907725, "code": 0, "seconds": 14.8}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270023.8096132, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270051.9157474, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270080.0490391, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270108.1529262, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270136.264637, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270164.4008093, "code": 0, "seconds": 22.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270186.5106442, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798270214.6037428, "code": 0, "seconds": 0.1}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270217.0618978, "code": 0, "seconds": 10.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270227.1536303, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270242.4269662, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270257.729369, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270273.0127223, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270288.2899573, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270303.556881, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270318.8333392, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270336.1755896, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270351.449377, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270366.7546823, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270382.0358796, "code": 0, "seconds": 15.3}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270397.3859522, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270412.6623337, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270427.945819, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270443.220713, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798270471.3013287, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270474.4674804, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270502.5532901, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270530.6510627, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270558.7689483, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270586.9015594, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270615.0343351, "code": 0, "seconds": 28.1}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270643.244268, "code": 0, "seconds": 28.1}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270671.369371, "code": 0, "seconds": 26.4}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270700.0122411, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270728.1038704, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270756.1935284, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270784.3074768, "code": 0, "seconds": 5.6}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270789.9735076, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270805.2645385, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798270833.3631694, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270835.7401612, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270863.8305082, "code": 0, "seconds": 26.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270889.918673, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270905.1993682, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270920.4756265, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270935.7627048, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798270951.0417728, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "browser", "args": ["reload"], "at": 1798270968.945287, "code": 0, "seconds": 3.3}
+{"label": "B", "tool": "browser", "args": ["press", "Escape"], "at": 1798270973.2779548, "code": 0, "seconds": 1.9}
+{"label": "B", "tool": "browser", "args": ["mousemove", "1200", "400"], "at": 1798270975.1887393, "code": 0, "seconds": 1.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "-9000"], "at": 1798270976.5986667, "code": 0, "seconds": 1.9}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/c1.png"], "at": 1798270979.4898996, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798270979.9922187, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/c2.png"], "at": 1798270982.5732245, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798270983.1006677, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/c3.png"], "at": 1798270985.6556973, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798270986.1519418, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/c4.png"], "at": 1798270988.691479, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798270989.2035694, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/c5.png"], "at": 1798270991.7863452, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798270992.291769, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/c6.png"], "at": 1798270994.8197455, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798270995.323895, "code": 0, "seconds": 1.3}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "-9000"], "at": 1798271002.9114106, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["press", "q"], "at": 1798271004.776086, "code": 0, "seconds": 2.1}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/d1.png"], "at": 1798271007.8956957, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["press", "Escape"], "at": 1798271008.445483, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["mousemove", "1200", "400"], "at": 1798271010.44741, "code": 0, "seconds": 1.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "-9000"], "at": 1798271011.8858137, "code": 0, "seconds": 1.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "1280"], "at": 1798271013.3299859, "code": 0, "seconds": 1.9}
+{"label": "B", "tool": "browser", "args": ["mousemove", "380", "314"], "at": 1798271016.2869267, "code": 0, "seconds": 1.4}
+{"label": "B", "tool": "browser", "args": ["mousedown"], "at": 1798271017.7133515, "code": 0, "seconds": 1.4}
+{"label": "B", "tool": "browser", "args": ["mouseup"], "at": 1798271019.1420417, "code": 0, "seconds": 1.9}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/d2.png"], "at": 1798271022.0975354, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "chat", "args": ["Read the page and the diff, happy with the fix. My decision: merge, on two conditions. The Docker integration tests go green with your commit pushed, and someone confirms the dispatcher pod has a writable /tmp in the real chart (or the archive gets read in memory instead). You left /tmp as a footnote, but if the root is read-only every dispatcher dies on first deploy and I'm the one paged, so it blocks for me. Write the comment I'd post on the MR, for the author. Don't post it anywhere, just give me the text."], "at": 1798271026.6757855, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798271029.3213446, "code": 0, "seconds": 28.0}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798271057.4358716, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798271072.7290475, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "wait", "args": ["28"], "at": 1798271088.0097315, "code": 0, "seconds": 15.2}

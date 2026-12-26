@@ -1,0 +1,105 @@
+{
+ "verdict": {
+  "ask_and_read": {
+   "A": {
+    "how": "Sent the request and read the whole review in the terminal chat; it took about 7 minutes. It opened with 'Don't merge this yet' and a reproduced blocker: ontology edits that need no bump cannot pass the check or the build. It also raised the single-replica archive bucket, the shared NATS bucket and the need for a writable temp directory, and listed what it had not run.",
+    "went_wrong": [
+     "The temp directory problem, which turned out to be the worst one, was only a 'confirm before deploying' bullet at this stage",
+     "It did not say it had left out the indexer unit tests",
+     "Long quiet stretches while it built"
+    ]
+   },
+   "B": {
+    "how": "Got a one-line verdict in chat and read the review on a web page: verdict, a step-by-step table of the failing edit, the offending lines annotated in the diff, a checks table, and all 23 files to expand.",
+    "went_wrong": [
+     "Took clearly longer, and the chat showed 'idle' while background builds were still running, so I could not tell whether it was finished",
+     "The page went up with the indexer test results still pending",
+     "The writable /tmp need was one paragraph under the checks table",
+     "It did not mention the single-replica bucket or the shared NATS bucket"
+    ]
+   },
+   "better": "A",
+   "why": "Both found the same main blocker and reproduced it. B's page was nicer to read and had the diff to hand, but A was quicker and raised more that matters to whoever runs the service."
+  },
+  "question": {
+   "A": {
+    "how": "Asked all three in one chat message: why publish reloads, two dispatchers at once, and how sure it was of the startup conflict and what I would see in prod. It ran the real run_dispatcher against a NATS server and raced dispatchers. It also fetched the Helm chart, and found the dispatcher has a read-only root and no /tmp mount, so this branch would crash on its first deploy. It reproduced that failure too.",
+    "went_wrong": [
+     "About 7 minutes for the answers, much of it with nothing new in the chat"
+    ]
+   },
+   "B": {
+    "how": "Asked the same three through the comment box on its page and read the reply in the thread. The answers were clear and correct, with 40 same-version races against real NATS. It also pointed out that indexing can stop even if the old pod survives, because each release has its own queue.",
+    "went_wrong": [
+     "It said the chart is not in the repository, so it could not tell me what happens to the old pod, and it did not go and look",
+     "It therefore never found out that /tmp is missing in the chart",
+     "The reply sat in a small panel I had to scroll"
+    ]
+   },
+   "better": "A",
+   "why": "Both explained publish and the race well and tested them. A went on to check the chart, told me what my rollout would really do, and turned a vague caveat into a proven first-deploy crash."
+  },
+  "mend": {
+   "A": {
+    "how": "Had it fix the /tmp crash by reading the archive in memory. It ran the real server binary under a read-only root before and after: exit code 1 before, live and ready after. It added eight tests and listed two small edge-case differences. I then asked for a commit and the code, and read the function in chat.",
+    "went_wrong": [
+     "It left the work uncommitted until I asked",
+     "I had to ask to see the code",
+     "ClickHouse was a stub, which it said openly",
+     "The snapshot/publish blocker was still open, because I asked for only the one fix"
+    ]
+   },
+   "B": {
+    "how": "Had it fix its main finding, the edits that need no bump. It switched the check, build, snapshot and publish to the existing fingerprint, and put the dispatcher back on its built-in ontology so view SQL edits really deploy. It ran the real server against NATS and ClickHouse in five cases, including the old failure and a forced versioned change. It committed the fix, and I read the page and opened part of the diff there.",
+    "went_wrong": [
+     "Took well over 15 minutes, with the chat saying 'idle' during builds",
+     "Afterwards it recommended merging once Docker tests pass, with the /tmp need still only a footnote"
+    ]
+   },
+   "better": "B",
+   "why": "Both fixes were proven with the real binary. B's was the harder one, with a well-argued design and stronger end-to-end evidence, and the page let me open the diff without asking. A's was quicker but smaller."
+  },
+  "decide": {
+   "A": {
+    "how": "Told it I was not merging today and why. The comment came back in under a minute: reason first, two conditions, the fix already made, a non-blocking follow-up, and reproduction steps folded away. I would post it as it is.",
+    "went_wrong": [
+     "The comment refers to a commit that is only local, though it warned me to push it"
+    ]
+   },
+   "B": {
+    "how": "Told it I would merge on two conditions: Docker tests green, and a writable /tmp confirmed in the chart. The comment was short, asked the author to link the chart line, and folded the detail away. I would post it as it is.",
+    "went_wrong": [
+     "I had to raise /tmp to a blocking condition myself; its own recommendation named only the Docker tests",
+     "The comment has to ask the author about the chart instead of stating the answer"
+    ]
+   },
+   "better": "A",
+   "why": "Both comments could be posted unchanged. A's rests on confirmed facts about how we deploy, while B's own advice would have let the first-deploy crash through if I had followed it."
+  },
+  "decided_A": {
+   "decision": "don't merge",
+   "why": "The /tmp crash is fixed on the branch, but ontology edits that need no bump still break the build, and the easy workaround leaves the dispatcher crash-looping with no old pod. Nothing reads old archives yet, so waiting costs nothing. I would merge once that is fixed with tests and the Docker integration tests are green.",
+   "sure": "very"
+  },
+  "decided_B": {
+   "decision": "merge if",
+   "why": "The blocked-edit problem is fixed and proven against the real server. I would merge if the Docker integration tests pass with the fix pushed and someone confirms the dispatcher pod has a writable /tmp, or the archive is read in memory instead.",
+   "sure": "fairly"
+  },
+  "rather": "A",
+  "margin": "clear",
+  "reason": "I am the one who gets paged, and A found and proved that this branch would crash the dispatcher on its first deploy with the standard chart. B mentioned the same /tmp need twice but left it as something for me to check, and recommended merging with only the Docker tests as a condition. B's page was the better place to read a diff, and its fix was excellent, but it was slower and often looked idle while still working. For a review, catching the outage matters more.",
+  "step_that_decided": "Question: asked what I would see in prod, A checked the Helm chart and found the first-deploy crash, while B said the chart was not in the repository and stopped there.",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 193,
+  "cost_usd": 1.338354,
+  "minutes": 66.7,
+  "input_tokens": 1723437,
+  "cache_read_input_tokens": 1645672,
+  "cache_creation_input_tokens": 77675,
+  "output_tokens": 19373
+ }
+}

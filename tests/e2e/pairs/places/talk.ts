@@ -53,16 +53,36 @@ const packing: Pick<Place, "block" | "packages" | "seed"> = {
   },
 };
 
-/** A thread on the paragraph, in which the agent has asked them something. */
-async function thread(served: ServedPage): Promise<Subject> {
-  const root = appendComment(served, "How long is it?", {
-    anchor: {
-      element: "plan",
-      quote: "the tents go in first",
-      prefix: "with the van, and ",
-      suffix: ". The stove",
-    },
-  });
+/** What a thread is about: words of the paragraph, or a question. */
+interface About {
+  readonly name: string;
+  readonly block: Block;
+  readonly subject?: Subject;
+  readonly anchor: Readonly<Record<string, string>>;
+}
+const WORDS: About = {
+  name: "",
+  block: paragraph,
+  anchor: {
+    element: "plan",
+    quote: "the tents go in first",
+    prefix: "with the van, and ",
+    suffix: ". The stove",
+  },
+};
+const asked: Pick<Place, "block" | "subject"> & { readonly subject: Subject } = {
+  block: question,
+  subject: { question: { group: "which-ask", widget: "which", option: "sat" } },
+};
+const QUESTION: About = {
+  name: ", about a question",
+  ...asked,
+  anchor: { element: "which" },
+};
+
+/** A thread in which the agent has asked them something. */
+async function thread(served: ServedPage, { anchor }: About): Promise<Subject> {
+  const root = appendComment(served, "How long is it?", { anchor });
   const said = appendAgentReply(served, root, "Two days. Is that enough?", {
     responds: root,
   }).id;
@@ -70,8 +90,8 @@ async function thread(served: ServedPage): Promise<Subject> {
 }
 
 /** The same thread several turns on. `message` is the last of theirs. */
-async function longThread(served: ServedPage): Promise<Subject> {
-  const { thread: root } = await thread(served);
+async function longThread(served: ServedPage, about: About): Promise<Subject> {
+  const { thread: root } = await thread(served, about);
   let message = "";
   let said = "";
   for (const [asked, answered] of [
@@ -100,39 +120,35 @@ async function replyInPanel({ page, subject }: Rig): Promise<void> {
 
 const uploads = new WeakMap<Page, Awaited<ReturnType<typeof holdMatching>>>();
 
-export const TALK: readonly Place[] = [
+const threads = (about: About): Place[] => [
   {
-    name: "comment on words",
-    block: paragraph,
-    enter: ({ page }) => compose(page, "#plan"),
-  },
-  {
-    name: "comment on the page",
-    block: paragraph,
-    subject: { draft: "general" },
-    enter: async ({ page }) => void (await pageComment(page)),
-  },
-  {
-    name: "reply in the panel",
-    block: paragraph,
-    seed: thread,
+    name: `reply in the panel${about.name}`,
+    block: about.block,
+    ...(about.subject && { subject: about.subject }),
+    seed: (served) => thread(served, about),
     enter: replyInPanel,
   },
   {
-    name: "reply in a card",
-    block: paragraph,
-    seed: thread,
+    name: `reply in a card${about.name}`,
+    block: about.block,
+    ...(about.subject && { subject: about.subject }),
+    seed: (served) => thread(served, about),
     async enter({ page, subject }) {
-      const card = await openMarginCard(page, subject.thread!, "plan");
+      const card = await openMarginCard(
+        page,
+        subject.thread!,
+        about.anchor["element"]!,
+      );
       const reply = card.locator(".lf-thread-reply leaf-text");
       await reply.click();
       await expect(reply).toBeFocused();
     },
   },
   {
-    name: "another reply in a long thread",
-    block: paragraph,
-    seed: longThread,
+    name: `another reply in a long thread${about.name}`,
+    block: about.block,
+    ...(about.subject && { subject: about.subject }),
+    seed: (served) => longThread(served, about),
     async enter(rig) {
       const { page, served, subject } = rig;
       await replyInPanel(rig);
@@ -146,10 +162,11 @@ export const TALK: readonly Place[] = [
     },
   },
   {
-    name: "editing a comment",
-    block: paragraph,
+    name: `editing a comment${about.name}`,
+    block: about.block,
+    ...(about.subject && { subject: about.subject }),
     async seed(served) {
-      const { draft: _, ...subject } = await thread(served);
+      const { draft: _, ...subject } = await thread(served, about);
       return subject;
     },
     async enter(rig) {
@@ -158,14 +175,41 @@ export const TALK: readonly Place[] = [
     },
   },
   {
-    name: "editing a reply, another begun",
-    block: paragraph,
-    seed: longThread,
+    name: `editing a reply, another begun${about.name}`,
+    block: about.block,
+    ...(about.subject && { subject: about.subject }),
+    seed: (served) => longThread(served, about),
     async enter(rig) {
       await replyInPanel(rig);
       await writeField(rig.page.locator(PANEL_REPLY), "Or the trailer");
       await edit(rig);
     },
+  },
+  {
+    name: `reply by an input method${about.name}`,
+    block: about.block,
+    ...(about.subject && { subject: about.subject }),
+    only: "chromium",
+    seed: (served) => thread(served, about),
+    async enter(rig) {
+      await method(rig);
+      await replyInPanel(rig);
+    },
+    type: byMethod,
+  },
+];
+
+export const TALK: readonly Place[] = [
+  {
+    name: "comment on words",
+    block: paragraph,
+    enter: ({ page }) => compose(page, "#plan"),
+  },
+  {
+    name: "comment on the page",
+    block: paragraph,
+    subject: { draft: "general" },
+    enter: async ({ page }) => void (await pageComment(page)),
   },
   {
     name: "comment on a widget",
@@ -189,14 +233,12 @@ export const TALK: readonly Place[] = [
   },
   {
     name: "comment on an option",
-    block: question,
-    subject: { question: { group: "which-ask", widget: "which", option: "sat" } },
+    ...asked,
     enter: ({ page }) => chooseCommentTarget(page, "#sat"),
   },
   {
     name: "comment in Design mode",
-    block: question,
-    subject: { question: { group: "which-ask", widget: "which", option: "sat" } },
+    ...asked,
     async enter({ page }) {
       await enterDesignMode(page);
       await page.locator("#sat").click();
@@ -234,15 +276,6 @@ export const TALK: readonly Place[] = [
     },
     type: byMethod,
   },
-  {
-    name: "reply by an input method",
-    block: paragraph,
-    only: "chromium",
-    seed: thread,
-    async enter(rig) {
-      await method(rig);
-      await replyInPanel(rig);
-    },
-    type: byMethod,
-  },
+  ...threads(WORDS),
+  ...threads(QUESTION),
 ];

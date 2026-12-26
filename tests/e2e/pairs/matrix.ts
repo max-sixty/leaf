@@ -185,7 +185,7 @@ export interface Outcome {
   readonly doubled: readonly string[];
   /** Pixels that their box moved on the screen. */
   readonly moved: number | null;
-  /** Pixels that the line above the block moved, where they hold no box in the page.
+  /** Pixels that the line beside the block moved, where they hold no box in the page.
    *  Leaf may scroll that line to keep a box where it is. */
   readonly line: number | null;
   /** The revision the page showed after the arrival, of the newest the server had. */
@@ -201,8 +201,8 @@ const filler = (id: string, words: string): Block => {
   return { id, html, reworded: html };
 };
 
-/** The line above the block, which is what the person was reading. */
-const READING = "above-9";
+/** The lines beside the block. The first in the window is what the person was reading. */
+const BESIDE = ["above-9", "below-0"];
 
 export const blocksOf = (place: Place, brought: readonly Block[] = []): Block[] => [
   { id: "title", html: '<h1 id="title">The week</h1>', reworded: "" },
@@ -279,6 +279,16 @@ const SETTINGS = `((block) => {
 
 const settingsOf = (page: Page, block: string): Promise<Setting[]> =>
   page.evaluate(`${SETTINGS}(${JSON.stringify(block)})`);
+
+const readingOf = (page: Page): Promise<string> =>
+  page.evaluate(
+    (ids) =>
+      ids.find((id) => {
+        const { top, bottom } = document.getElementById(id)!.getBoundingClientRect();
+        return bottom > 0 && top < innerHeight;
+      }) ?? ids[0]!,
+    BESIDE,
+  );
 
 const topOf = (page: Page, id: string): Promise<number | null> =>
   page.evaluate((at) => {
@@ -390,7 +400,8 @@ export async function play(
     place.type?.(rig, text, standing) ?? page.keyboard.type(text, { delay: 25 });
   if (typing && words === "begun") await type(BEFORE, true);
   await page.waitForTimeout(typing && words === "empty" ? HANDS : REST);
-  const stood = await topOf(page, READING);
+  const reading = await readingOf(page);
+  const stood = await topOf(page, reading);
   const box = typing ? await boxOf(page, true) : null;
   const had = (await page.evaluate(FIELDS)) as Field[];
   const set = await settingsOf(page, place.block.id);
@@ -404,7 +415,7 @@ export async function play(
     );
   }
   await page.waitForTimeout(REST);
-  const stands = await topOf(page, READING);
+  const stands = await topOf(page, reading);
   const boxStands = box && (await boxOf(page, false));
   const shows = await shownOf(page, served);
   let left = await settingsOf(page, place.block.id);

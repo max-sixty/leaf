@@ -60,13 +60,14 @@
  * control stays clickable without a key cap while focus sits between actions, and stays
  * hidden across window blur while the caret sits in a box. Self-entry strings
  * (`Comment… [c]`, `Reply… [c]`, `[⌘↩]`) and duplicate mode exits (`Close [esc]` beside
- * `✕`, marked `hint: true`) stay quiet placeholder/key hints shown only when keys are
- * advertised, since clicking the field or `✕` already performs them.
+ * `✕`, marked `hint: true`) are quiet placeholder/key hints, since clicking the field or
+ * `✕` already performs them. An exit and every key show only when keys are advertised.
  *
  * Under a finger an open thread's field says at rest the words it says once tapped
  * (`turn`): Reply…, or Reply to reopen… on a resolved thread, as a card's reply box
  * does. The user chose this over a field that showed a finger only a rule above blank
- * space until tapped. The page's field says Comment on before selected words the same way. They chose a notice's press, so a Resolve that moves the panel on
+ * space until tapped. The page's field says Comment on before selected words the same way,
+ * and Comment… after the status, which alone doesn't show that the field takes words. They chose a notice's press, so a Resolve that moves the panel on
  * says which thread it resolved and offers its next step there, over Undo and ⌘Z after a
  * Resolve. They chose Next question at rest, while `q` would take them anywhere, over
  * Comment and c, since from reading or backing out `q` is the press they most often make
@@ -328,8 +329,11 @@ function endOf(
   const own = reading.press?.(f);
   if (own) return stands(own);
   const kind = typeof reading.end === "function" ? reading.end(f) : reading.end;
+  // Under a finger only the status is followed by what a press on the field does: the
+  // other readings say it in their own words, or pass in a moment and need the room.
+  const says = (word        ) => (f.keys || reading.says === "status" ? word : "");
   if (kind === "none") return null;
-  if (kind === "comment") return COMMENT_HINT;
+  if (kind === "comment") return says(COMMENT_HINT);
   if (kind === "moment" && !f.thread) {
     const walk = stands(f.walkPress());
     if (walk) return walk;
@@ -338,9 +342,9 @@ function endOf(
   if (kind === "key") return "";
   if (f.thread) {
     const reopen = f.threadPress?.();
-    return reopen ? stands(reopen) : wordsText(f.destination());
+    return reopen ? stands(reopen) : says(wordsText(f.destination()));
   }
-  return stands(f.pagePress()) ?? (wordsText(words) ? COMMENT_HINT : "");
+  return stands(f.pagePress()) ?? (wordsText(words) ? says(COMMENT_HINT) : "");
 }
 
 /** A press that stands at the field's end (the header): one a key of its would make from

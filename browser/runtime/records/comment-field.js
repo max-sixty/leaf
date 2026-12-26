@@ -1352,19 +1352,21 @@ const CommentFieldNoDeps = Html.component({
     const startPips = resting && props.pips ? props.pips : null;
     const carriesPips = props.pips !== undefined && !holds;
     const word = status || props.hint;
-    const entering = suffix && typeof offered === "string" ? offered : "";
+    // Where keys are shown, the word goes with the key as `c` goes to another box.
+    const entering =
+      typeof offered === "string" && (suffix || !advertises) ? offered : "";
     const keyed = [[word, entering].filter(Boolean).join(" · "), suffix]
       .filter(Boolean)
       .join(" ");
     const placeholder =
-      (suffix || rest) && !status
+      (suffix || rest || entering) && !status
         ? [keyed, pressText].filter(Boolean).join(" · ")
         : word;
     const parts = status ? null : (props.hintParts ?? null);
     const lead = status ? "" : (props.hintLead ?? "");
     const hint            = {
       rich: Boolean(
-        ((suffix || rest || startPips) && !status) || parts !== null || lead,
+        ((suffix || rest || entering || startPips) && !status) || parts !== null || lead,
       ),
       reflow: !carriesPips,
       lead,

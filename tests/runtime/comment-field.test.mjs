@@ -669,6 +669,20 @@ test("external field-end presses draw as their owner offers them and hide key ca
   window.dispatchEvent(new window.Event("blur"));
   await drawn();
   assert.equal(press(), null);
+
+  // What entering the box does, as a finger's field says Comment… after the status:
+  // where no keys are shown it stands alone, and where they are, only with its key,
+  // which here goes to another box.
+  const word = () =>
+    field.editor().querySelector(".lf-compose-placeholder-enters")?.textContent ?? "";
+  field.setProps({ enters: "Comment…" });
+  await drawn();
+  assert.equal(word(), "Comment…");
+  assert.equal(field.editor().getAttribute("placeholder"), "Status · Comment…");
+  windowFocused = true;
+  window.dispatchEvent(new window.Event("focus"));
+  await drawn();
+  assert.equal(word(), "");
 });
 
 test("a press of Send made while a picture uploads sends the draft once, the picture with it, as the picture lands, unless the draft changes, the box is put away or the upload fails", async (t) => {

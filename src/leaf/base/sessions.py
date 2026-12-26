@@ -37,7 +37,7 @@ from __future__ import annotations
 import fcntl
 import os
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -68,8 +68,100 @@ SESSION_SUFFIX = "lifecycle"
 # Its hook and runtime observations (`SESSION_RUNTIME`).
 RUNTIME_SUFFIX = "runtime"
 
+# Each kind of owner in the server's record, beside this record's key and the field that
+# holds its value.
+_OWNERS = {
+    "pid": ("pid", "pid"),
+    "antigravity": ("antigravity", "pid"),
+    "app-server": ("app_server", "pid"),
+    "job": ("job", "dir"),
+    "app": ("app", "recordPath"),
+}
+
+
+class _SessionRecord(Record):
+    """The server's `SESSION_LIFECYCLE` (`server/agents/schemas.ts`), under the names
+    the Python that is left reads it by."""
+
+    def read(self, path: Path) -> dict | None:
+        stored = super().read(path)
+        if stored is None:
+            return None
+        owner, turn = stored["owner"], stored["turn"]
+        if owner["kind"] in _OWNERS:
+            key, field = _OWNERS[owner["kind"]]
+            kept = {key: owner[field]}
+        else:
+            kept = {"chat": True} if owner["kind"] == "codex-chat" else {}
+        return {
+            "id": stored["id"],
+            "generation": stored["generation"],
+            "revision": stored["revision"],
+            "began": stored["beganAt"],
+            "ended": stored["endedAt"],
+            "provider": stored["providerNamedTurns"],
+            "turn": turn.get("id"),
+            "turn_opened": turn.get("openedAt"),
+            "turn_closed": turn.get("closedAt"),
+            "owner": kept,
+        } | (
+            {"transcript_path": stored["transcriptPath"]}
+            if "transcriptPath" in stored
+            else {}
+        )
+
+    def stored(self, value: Mapping) -> dict:
+        turn: dict = {"kind": "unstarted"}
+        if value["turn_closed"] is not None:
+            turn = {
+                "kind": "closed",
+                "id": value["turn"],
+                "openedAt": value["turn_opened"],
+                "closedAt": value["turn_closed"],
+            }
+        elif value["turn"] and value["turn_opened"] is not None:
+            turn = {
+                "kind": "open",
+                "id": value["turn"],
+                "openedAt": value["turn_opened"],
+            }
+        owner = {"kind": "codex-chat" if "chat" in value["owner"] else "unowned"}
+        for kind, (key, field) in _OWNERS.items():
+            if key in value["owner"]:
+                owner = {"kind": kind, field: value["owner"][key]}
+        return super().stored(
+            {
+                "id": value["id"],
+                "generation": value["generation"],
+                "revision": value["revision"],
+                "beganAt": value["began"],
+                "endedAt": value["ended"],
+                "providerNamedTurns": value["provider"],
+                "owner": owner,
+                "turn": turn,
+            }
+            | (
+                {"transcriptPath": value["transcript_path"]}
+                if "transcript_path" in value
+                else {}
+            )
+        )
+
+
+def _kinds(**kinds: dict) -> dict:
+    """An object whose `kind` is one of these names, with that kind's own fields."""
+    return {
+        "anyOf": [
+            object_schema({"kind": {"const": kind.replace("_", "-")}, **fields})
+            | {"additionalProperties": False}
+            for kind, fields in kinds.items()
+        ]
+    }
+
+
 _TIME_OR_NONE = {"anyOf": [{"type": "null"}, TIME]}
-SESSION = Record(
+_PID = {"pid": {"type": "integer"}}
+SESSION = _SessionRecord(
     "session",
     described(
         "One harness session's lifecycle, in the state home's "
@@ -83,21 +175,24 @@ SESSION = Record(
                     "lifetime.",
                     STRING,
                 ),
-                "ended": described(
+                "endedAt": described(
                     "When the session ended, or null while it lives.", _TIME_OR_NONE
                 ),
                 "turn": described(
-                    "The id of the session's latest turn, or null before its first "
-                    "and after a resume (`take_up_session`).",
-                    {"type": ["string", "null"]},
+                    "The session's latest turn: `unstarted` before its first and after "
+                    "a resume (`take_up_session`), `open` since it opened or was last "
+                    "renewed, or `closed`.",
+                    _kinds(
+                        unstarted={},
+                        open={"id": STRING, "openedAt": TIME},
+                        closed={
+                            "id": {"type": ["string", "null"]},
+                            "openedAt": _TIME_OR_NONE,
+                            "closedAt": TIME,
+                        },
+                    ),
                 ),
-                "turn_opened": described(
-                    "When the latest turn opened or was last renewed.", _TIME_OR_NONE
-                ),
-                "turn_closed": described(
-                    "When the turn closed, or null while it is open.", _TIME_OR_NONE
-                ),
-                "began": described(
+                "beganAt": described(
                     "When this generation began or was last taken up again "
                     "(`take_up_session`). A start the session wrote holds only from "
                     "then on (`activity.start_holds`), so what it had started before "
@@ -108,7 +203,7 @@ SESSION = Record(
                     "Incremented by every write (`write_session`).",
                     {"type": "integer", "minimum": 1},
                 ),
-                "provider": described(
+                "providerNamedTurns": described(
                     "Whether the harness, rather than Leaf, names the turn.",
                     {"type": "boolean"},
                 ),
@@ -117,30 +212,22 @@ SESSION = Record(
                     "`harness.owner_lives` reads it: nothing yet, the process, a "
                     "background job's record, the Claude desktop app's record of the "
                     "session, a desktop Codex chat's native source "
-                    "(`transcript_path`), an Antigravity language server or CLI "
+                    "(`transcriptPath`), an Antigravity language server or CLI "
                     "process whose conversation has not been archived or deleted, or "
                     "the App Server process an embedded session's thread runs in.",
-                    {
-                        "anyOf": [
-                            {"type": "object", "additionalProperties": False},
-                            *(
-                                object_schema({key: value})
-                                | {"additionalProperties": False}
-                                for key, value in (
-                                    ("pid", {"type": "integer"}),
-                                    ("antigravity", {"type": "integer"}),
-                                    ("app_server", {"type": "integer"}),
-                                    ("job", STRING),
-                                    ("app", STRING),
-                                    ("chat", {"const": True}),
-                                )
-                            ),
-                        ]
-                    },
+                    _kinds(
+                        unowned={},
+                        pid=_PID,
+                        antigravity=_PID,
+                        app_server=_PID,
+                        job={"dir": STRING},
+                        app={"recordPath": STRING},
+                        codex_chat={},
+                    ),
                 ),
             },
             {
-                "transcript_path": described(
+                "transcriptPath": described(
                     "The native chat a desktop Codex session's owner stands on "
                     "(`codex.chat_exists`).",
                     STRING,
@@ -148,7 +235,7 @@ SESSION = Record(
             },
         ),
     ),
-    since=69,
+    since=70,
 )
 
 

@@ -8,6 +8,7 @@ import type * as WidgetsLifecycleAndControls from "../../../in_page/widgets_life
 import { openDevtools, panelField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { CHIP_PAGE } from "../../harness/pages.ts";
 import { ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
@@ -26,15 +27,6 @@ test.use({ watchShifts: false });
 const BREAKABLE_VIEW = widgetFixture("breakable-view.js");
 const lifecycleInPage = inPage<typeof WidgetsLifecycleAndControls>(
   "tests/in_page/widgets_lifecycle_and_controls.js",
-);
-
-const CHIP_PAGE = leafPage(
-  "chips",
-  `<h1 id="h">Short facts</h1>
-<p id="intro">The store is <span class="lf-tag">experimental</span> for now.</p>
-<lf-group id="picks-decision" label="Should we keep the store?"><h2 id="picks-decision-h">Should we keep the store?</h2>
-<lf-options id="picks"><lf-option id="p-keep" label="Keep the store"><small class="lf-tag">reversible</small> <strong>Keep the store</strong></lf-option></lf-options></lf-group>
-<dl class="lf-facts"><dt>Owner</dt><dd id="owner-fact"><span class="lf-tag">finch</span></dd></dl>`,
 );
 
 const viewDeclaration = (description: string, properties: Record<string, unknown>) => ({

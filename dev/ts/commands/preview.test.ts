@@ -41,9 +41,8 @@ import { mediaName } from "../../../server/serving/media.ts";
 import { PageServices } from "../../../server/serving/service-record.ts";
 import { readData } from "../../../server/source/data.ts";
 import { readPageCandidate } from "../../../server/source/layer.ts";
-import { REPO_ROOT } from "../lib/repo.ts";
+import { ASSETS_LOCK } from "../lib/leaf-assets.ts";
 import {
-  ASSETS_LOCK,
   type LeafRunner,
   preparePage,
   readFixture,
@@ -51,7 +50,8 @@ import {
   refreshMedia,
   safeRealPath,
   sourcePackages,
-} from "./_preview/fixtures.ts";
+} from "../lib/page-fixtures.ts";
+import { REPO_ROOT } from "../lib/repo.ts";
 import {
   discardPreview,
   exportPreview,
@@ -66,6 +66,12 @@ import {
   servePreview,
   sourceRoots,
 } from "./_preview/service.ts";
+import {
+  diffSnapshots,
+  reconcileSnapshot,
+  snapshotWatched,
+  type Watched,
+} from "./_preview/watch.ts";
 
 const LAUNCHER = path.join(REPO_ROOT, "dev", "leaf-dev");
 const LEAF_BIN = path.join(REPO_ROOT, "bin", "leaf");
@@ -148,6 +154,21 @@ describe("preview CLI validation", () => {
       expect(res.status).not.toBe(0);
       expect(`${res.stdout}${res.stderr}`).toContain(expected);
     }
+
+    // `--source=~/...` (where the shell leaves `~` unexpanded after `=`) expands against HOME.
+    const tildeRes = spawnSync(
+      LAUNCHER,
+      ["preview", "--source=~/missing-tilde-page.html"],
+      {
+        cwd: REPO_ROOT,
+        env: { ...process.env, HOME: tmp },
+        encoding: "utf8",
+      },
+    );
+    expect(tildeRes.status).not.toBe(0);
+    expect(`${tildeRes.stdout}${tildeRes.stderr}`).toContain(
+      `no authored source at ${path.join(tmp, "missing-tilde-page.html")}`,
+    );
   });
 });
 
@@ -182,8 +203,7 @@ describe("preview fixtures, media, data, and export", () => {
 
   it("imports referenced media across all 5 ref kinds, versions, and live edits", async () => {
     const tmp = makeTemp();
-    const cache = path.join(tmp, "cache");
-    const assets = path.join(cache, "rev-1");
+    const assets = path.join(tmp, "assets");
     const imgs = {
       image: pngBytes("image-src"),
       css: pngBytes("style-tag"),
@@ -233,14 +253,16 @@ describe("preview fixtures, media, data, and export", () => {
       ),
     );
 
-    const env = { LEAF_ASSETS_CACHE: cache };
     const pageDir = path.join(tmp, "page");
     await runLive(
       Effect.gen(function* () {
-        const fixture = yield* readFixture(source, { runtime: REPO_ROOT });
-        yield* preparePage(pageDir, fixture, leafRunner);
+        const fixture = yield* readFixture(source, {
+          runtime: REPO_ROOT,
+          assets,
+          runLeaf: leafRunner,
+        });
+        yield* preparePage(pageDir, fixture, leafRunner, { assets });
       }),
-      env,
     );
 
     for (const key of ["image", "css", "inline", "sheet", "sample", "prior"] as const) {
@@ -249,7 +271,7 @@ describe("preview fixtures, media, data, and export", () => {
     expect(existsSync(path.join(pageDir, "media", names.later))).toBe(false);
 
     write(source, doc(`<main><img src="/media/${names.later}" alt="later"></main>`));
-    await runLive(refreshMedia(source, pageDir, leafRunner), env);
+    await runLive(refreshMedia(source, pageDir, leafRunner, { assets }));
     expect(existsSync(path.join(pageDir, "media", names.later))).toBe(true);
   });
 
@@ -290,12 +312,16 @@ describe("preview fixtures, media, data, and export", () => {
     );
 
     const pageDir = path.join(tmp, "page");
-    const fixture1 = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture1 = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(preparePage(pageDir, fixture1, leafRunner));
 
     await runLive(leafRunner(["data", "set", pageDir, "flag"], JSON.stringify(99)));
     write(capturedFile, "second capture\n");
-    const fixture2 = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture2 = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(refreshData(fixture2, pageDir, leafRunner, { literals: false }));
 
     const storedAfterCapture = await runLive(
@@ -315,7 +341,9 @@ describe("preview fixtures, media, data, and export", () => {
       }),
     );
     await runLive(leafRunner(["data", "set", pageDir, "flag"], JSON.stringify(1)));
-    const fixture3 = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture3 = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(refreshData(fixture3, pageDir, leafRunner, { literals: true }));
 
     const storedAfterBool = await runLive(
@@ -339,7 +367,9 @@ describe("preview fixtures, media, data, and export", () => {
       `${JSON.stringify({ kind: "comment", author: "user", id: "c1", revision: 1, text: "Friday?", anchor: { element: "p1" } })}\n`,
     );
     const pageDir = path.join(tmp, "page");
-    const fixture = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(preparePage(pageDir, fixture, leafRunner));
 
     const [comment, ack] = (await runLive(readEvents(pageDir))).slice(-2);
@@ -397,7 +427,10 @@ describe("PreviewService and --user lifecycle", () => {
     const pageDir = path.join(tmp, "page");
     await runLive(
       Effect.gen(function* () {
-        const fixture = yield* readFixture(source, { runtime: REPO_ROOT });
+        const fixture = yield* readFixture(source, {
+          runtime: REPO_ROOT,
+          runLeaf: leafRunner,
+        });
         yield* preparePage(pageDir, fixture, leafRunner);
       }),
       env,
@@ -571,7 +604,9 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     write(path.join(tmp, "layer.json"), "[]\n");
     const pageDir = path.join(tmp, "page");
 
-    const fixture = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(preparePage(pageDir, fixture, leafRunner));
     await runLive(
       withPageTransaction(pageDir, {}, (tx) =>
@@ -635,5 +670,41 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     } finally {
       await runLive(svc.stop());
     }
+  });
+
+  it("reconcileSnapshot keeps in-flight creations and deletions inside watched trees while seeding newly added roots", () => {
+    const tmp = makeTemp();
+    const mediaDir = path.join(tmp, "media");
+    const first = write(path.join(mediaDir, "first.png"), "v1");
+    const addedCapture = write(path.join(tmp, "extra.txt"), "capture-v1");
+    const oldRoot = write(path.join(tmp, "old-pkg", "a.css"), "a {}");
+
+    const previous: Watched = {
+      paths: new Set([first, oldRoot]),
+      trees: new Set([mediaDir, path.dirname(oldRoot)]),
+    };
+    const snapshot = snapshotWatched(previous);
+
+    // Simulate edits that arrive while refreshPreview is still running:
+    // `first` is removed and `second` is created inside the already-watched `media/` tree.
+    rmSync(first);
+    const second = write(path.join(mediaDir, "second.png"), "v2");
+
+    const rebuilt: Watched = {
+      paths: new Set([second, addedCapture]),
+      trees: new Set([mediaDir]),
+    };
+    reconcileSnapshot(snapshot, previous, rebuilt);
+
+    // Newly added capture outside previously watched roots is seeded so it does not re-trigger.
+    expect(snapshot.has(addedCapture)).toBe(true);
+    // Removed root is dropped from the snapshot.
+    expect(snapshot.has(oldRoot)).toBe(false);
+    // In-flight creation and deletion inside the already-watched `media/` tree remain visible on the next diff.
+    const next = snapshotWatched(rebuilt);
+    const reported = diffSnapshots(snapshot, next);
+    expect(reported.has(first)).toBe(true);
+    expect(reported.has(second)).toBe(true);
+    expect(reported.has(addedCapture)).toBe(false);
   });
 });

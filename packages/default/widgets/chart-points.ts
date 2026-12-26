@@ -746,7 +746,8 @@ export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] 
           : label && seriesColumns.has(label)
             ? ""
             : label,
-        value,
+        // A time as the axis tells it, in UTC with no zone, rather than as ISO writes it.
+        String(value ?? "").replace(/(\d\d-\d\d)T([\d:.]+)Z/g, "$1 $2"),
       ]
         .map((part) => String(part ?? ""))
         .filter(Boolean)

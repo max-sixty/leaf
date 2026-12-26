@@ -549,8 +549,8 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   const delivery = yield* Delivery;
   const wake = yield* Wake;
 
-  const interrupted = payload["hook_event_name"] === "Interrupt";
-  const atPrompt = payload["hook_event_name"] === "UserPromptSubmit";
+  const interrupted = payload.hook_event_name === "Interrupt";
+  const atPrompt = payload.hook_event_name === "UserPromptSubmit";
   const nowMs = yield* Clock.currentTimeMillis;
   const beganEpochSeconds = Math.floor(nowMs) / 1000;
   const settledMs = nowMs + HOOK_TIMEOUT_SECONDS * 1000;

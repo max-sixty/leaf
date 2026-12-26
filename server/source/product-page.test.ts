@@ -16,7 +16,6 @@ import { cmdInit } from "../pages/vendoring";
 import { readEvents } from "../records/events";
 import { cmdStamp } from "../records/stamping";
 import { withPageTransaction } from "../records/transaction";
-import { canonicalJsonString } from "../storage/records";
 import { checkSchema } from "./schema";
 
 const baseLayer = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
@@ -69,13 +68,23 @@ const linksIn = (html: string) =>
     (el) => [el.getAttribute("href")!, el.textContent ?? ""] as const,
   );
 
+/** One line of JSON with a space after each comma and colon. */
+const spacedJson = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(spacedJson).join(", ")}]`;
+  if (!Predicate.isObject(value)) return JSON.stringify(value);
+  const members = Object.entries(value).map(
+    ([k, v]) => `${JSON.stringify(k)}: ${spacedJson(v)}`,
+  );
+  return `{${members.join(", ")}}`;
+};
+
 /** Format event records as `docs/internals.html`'s `#captured-log` prints them. */
 const shownLog = (records: ReadonlyArray<Record<string, unknown>>): string => {
   const width = 96;
   const isPlainObj = (v: unknown): v is Record<string, unknown> =>
     Predicate.isObject(v) && !Array.isArray(v);
   const field = (key: string, value: unknown, indent = 0): string => {
-    const line = `${JSON.stringify(key)}: ${canonicalJsonString(value)}`;
+    const line = `${JSON.stringify(key)}: ${spacedJson(value)}`;
     if (!isPlainObj(value) || line.length + indent <= width) return line;
     const members = Object.entries(value).map(([k, v]) => field(k, v, indent + 2));
     return `${JSON.stringify(key)}: {${members.join(`,\n${" ".repeat(indent + 3)}`)}}`;

@@ -604,7 +604,9 @@ def test_the_edge_shell_is_the_document_and_runtime_the_leaf_server_serves(
     server compose the same transforms, and a route either of them composes
     differently is one where a user's page and a crawler's page part company. The state
     answer each document carries is left out: the server gives its session's, and the
-    edge finishes the published one for each visitor.
+    edge finishes the published one for each visitor. The edge shell also appends a
+    `<noscript data-lf-runtime>` fallback after `</template>` for no-JS readers and
+    crawlers; stripping that tail must leave the exact document the server serves.
     """
     assets = asset_site(site)
     manifest = json.loads((assets / SITE_MANIFEST).read_text())
@@ -636,9 +638,16 @@ def test_the_edge_shell_is_the_document_and_runtime_the_leaf_server_serves(
             served = re.sub(
                 r'data-lf-server="[^"]+"', 'data-lf-server="published"', served.decode()
             )
+            materialized_text, stripped = re.subn(
+                r"(?<=</template>)<noscript data-lf-runtime>.*</noscript>\Z",
+                "",
+                materialized.decode(),
+                flags=re.S,
+            )
+            assert stripped == 1, f"{route}: missing <noscript> fallback"
             materialized, served = (
                 carrying(document, lambda _: "")
-                for document in (materialized.decode(), served)
+                for document in (materialized_text, served)
             )
         assert materialized == served, route
 

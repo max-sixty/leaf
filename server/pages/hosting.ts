@@ -83,7 +83,7 @@ import {
   pluginRoot,
 } from "../storage/files";
 import type { LockedRecordError, RecordCorruptError } from "../storage/records";
-import { StateHome } from "../storage/state-home";
+import { StateHome, stateHomeRoot } from "../storage/state-home";
 
 const SpawnAnswerSchema = Schema.Struct({
   url: Schema.NonEmptyString,
@@ -684,7 +684,6 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
 
     const listening = yield* Scope.fork(scope);
     const handle = yield* startPageServer({
-      mode: "live",
       pageDir: canonicalDir,
       host: serviceOptions.host,
       bindHost: serviceOptions.bind,
@@ -812,7 +811,7 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   const answer = yield* startDetached({
     command: spec.command,
     args: spec.args,
-    cwd: canonicalDir,
+    cwd: yield* stateHomeRoot(),
     env: SCRUBBED_IDENTITY_OVERLAY,
     what: `the server for ${canonicalDir}`,
     lock: servingLock,
@@ -1221,7 +1220,6 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
     }
     const canonicalDir = yield* canonicalPath(pageDir);
     const handle = yield* startPageServer({
-      mode: "live",
       pageDir: canonicalDir,
       host: "127.0.0.1",
       bindHost: "127.0.0.1",

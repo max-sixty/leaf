@@ -769,7 +769,7 @@ describe("Event admission contracts", () => {
               "worker-1",
             ]);
 
-            const server = yield* startPageServer({ mode: "live", pageDir: canonDir });
+            const server = yield* startPageServer({ pageDir: canonDir });
             const cookie = `${server.cookieName}=${server.token}`;
             const post = (body: Record<string, unknown>) =>
               Effect.promise(async () => {

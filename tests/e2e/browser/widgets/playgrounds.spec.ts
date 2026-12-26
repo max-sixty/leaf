@@ -1876,6 +1876,47 @@ test("words typed while a page script loads are the user's", async ({
   expect(await lastValues(served)).toEqual([{}]);
 });
 
+for (const reloads of ["after", "before"] as const) {
+  test(`a setting undone before the server has it stays undone, reloading ${reloads} the answer`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await openDoc(
+      serve,
+      page,
+      "Van",
+      `<lf-playground id="van" label="Which van?"><form id="van-form">
+<button type="button" id="side" commandfor="van" command="--set" value="note=Side%20door">Side door</button>
+<label>Note <input name="note" value="Front"></label>
+<button>Book it</button></form></lf-playground>`,
+    );
+    const note = page.getByLabel("Note");
+    const kinds = async () => (await served.readEvents()).map((each) => each.kind);
+    const pressAndUndo = async () => {
+      await btn(page, "Side door").click();
+      await expect(note).toHaveValue("Side door");
+      await keyboardInPage.waitFor("undoOffered", page, [true]);
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(note).toHaveValue("Front");
+    };
+    if (reloads === "after") {
+      await holdRoutes(page, "**/api/event", pressAndUndo);
+      await expect.poll(async () => (await kinds()).at(-1)).toBe("undo");
+    } else {
+      await page.route("**/api/event", refuse);
+      await pressAndUndo();
+    }
+    const before = await kinds();
+    await page.unroute("**/api/event", refuse);
+    await reloadReady(page);
+    await expect(note).toHaveValue("Front");
+    // Whatever the page still held as the user's would be recorded once they pause.
+    await note.fill("Back gate");
+    await expect.poll(() => lastValues(served)).toEqual([{ note: "Back gate" }]);
+    expect(await kinds()).toEqual([...before, "action"]);
+  });
+}
+
 for (const fails of ["hangs", "throws", "is missing"] as const) {
   test(`a page script that fails leaves the form working (${fails})`, async ({
     page,

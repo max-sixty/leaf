@@ -48,7 +48,6 @@ from leaf_support import (
     DEFAULT_PACKAGE,
     DRAFTS_FILE,
     EVENTS_FILE,
-    LAYER_FILE,
     PREVIEW_FILE,
     READER_FILE,
     SERVICE_FILE,
@@ -102,7 +101,6 @@ from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
 from leaf.records.markup_checks import instances as instances_model
 from leaf.serving import page_listing_publisher as publisher_model
-from leaf.serving.http_assets import assets_path
 from leaf.serving.served_state import page as served_page
 from leaf.serving.served_state.context import read_page
 from leaf.source import data as data_model
@@ -113,8 +111,7 @@ from leaf.source import structure as structure_model
 from leaf.source.package import Package, read_package
 from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.validation import incoming_registry
-from leaf.source.revision_artifact import active_enclosing, read_artifact
-from leaf.source.runtime_selection import execution_identity
+from leaf.source.revision_artifact import active_enclosing
 from leaf.source.vocabulary import load_registry, read_page_registry
 
 ROOT = Path(__file__).parent.parent
@@ -259,12 +256,6 @@ def append_carried_log_record(page_dir, event):
         record.setdefault("facts", {"says": {}, "names": {}})
     record = over_current_words(read_events(page_dir), record)
     return append_event(page_dir, record)
-
-
-def revision_root(page_dir: Path, revision: int) -> str:
-    """Where a page's server answers revision `revision`'s resources
-    (`http_assets.assets_path`)."""
-    return assets_path(execution_identity(read_artifact(page_dir, revision)))
 
 
 def write_revision(page_dir: Path, revision: int, data: bytes) -> Path:
@@ -591,38 +582,6 @@ def install_payload(destination):
         else:
             shutil.copy2(path, target)
     return destination
-
-
-@contextmanager
-def playing_starter():
-    """Play a detached start's starter: yields where its answer is read, and the two
-    descriptors `--starter` takes (`detached.start_detached`), the lock being one nothing
-    else waits for."""
-    reader, writer = os.pipe()
-    with (
-        open(reader, "rb") as answer,
-        open(writer, "wb") as told,
-        tempfile.TemporaryFile() as lock,
-    ):
-        yield answer, (told.fileno(), lock.fileno())
-
-
-def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
-    """Write the page's layer record at another page protocol's format, and return
-    that protocol.
-
-    The state a breaking Leaf update leaves a page in: an earlier `page init`
-    wrote an older format this Leaf no longer speaks, or with `newer`, a later
-    Leaf wrote a higher one.
-    """
-    from leaf.source.registry.storage import LAYER, layer_record
-
-    path = page_dir / LAYER_FILE
-    record = layer_record(page_dir)
-    assert record is not None
-    foreign = LAYER.since + (1 if newer else -1)
-    write_json(path, {"format": f"leaf-layer/{foreign}", **record})
-    return foreign
 
 
 def declare_on_page(page_dir: Path, mutate) -> None:
@@ -1059,18 +1018,6 @@ def claim_page(page):
         transaction.take_claim(session_harness())
 """
 
-# `leaf server start` without the adapter it would start.
-SERVE_WITHOUT_ADAPTER = """\
-import contextlib
-from leaf.base.harness import session_harness
-from leaf.base.service import prepare_claim
-from leaf.pages import hosting
-hosting.preparing_delivery = lambda _harness: contextlib.nullcontext()
-def serve_page(page):
-    claim = prepare_claim(session_harness(), page)
-    return hosting.start_page(page, alongside=True, claim=claim)
-"""
-
 
 def served_thread(browser: dict) -> dict:
     """The threads as the one view `browser` serves reads them."""
@@ -1147,16 +1094,6 @@ def stored_file(path):
     return path if record is None else record.file(path)
 
 
-def acknowledged_through(page_dir):
-    """The page's acknowledgement cursor (`transaction.acknowledged`), read off its log."""
-    return transaction_model.acknowledged(read_events(page_dir))
-
-
-def read_record(path):
-    """A page's record as Leaf reads it, or None where Leaf reads none."""
-    return _page_record(path).read(path)
-
-
 def write_record(path, value):
     """Write a page's record as its writer in Leaf would, through the `state.Record`
     its file name declares. A service names no runtime and an incarnation no server
@@ -1201,47 +1138,6 @@ def record_claim(page, /, harness="claude-code", **fields):
     record["acquisition"] = fields.get("acquisition", secrets.token_hex(16))
     service_model.publish_claim(page, record)
     return service_model.page_claim(page)
-
-
-def bind_task_lifetime_to_worker(page):
-    """Keep a synthetic task running after its one-command harness exits.
-
-    The worker stands for the real harness process that survives tool calls. This
-    changes only that existing task's lifetime provenance, under its session
-    lock: its generation, turn, provider observation, and page acquisition stay
-    intact. Recording another claim would create a replacement generation and
-    briefly leave the already-running adapter with no pages to own.
-    """
-    claim = service_model.page_claim(page)
-    assert claim is not None
-    with flocked(sessions_model.session_lock_path(claim["id"])):
-        record = sessions_model.session_record(claim["id"])
-        assert record is not None
-        assert record["generation"] == claim["generation"]
-        assert record["ended"] is None
-        sessions_model.write_session({**record, "owner": {"pid": os.getpid()}})
-
-
-def release_codex_command(page, host, finished):
-    """Complete a held command before its synthetic Codex harness can exit.
-
-    The command must finish its claim transaction while its ancestor is alive.
-    The canonical lifetime handoff then keeps that same task running for later
-    delivery, before the fixture releases the one-command harness.
-    """
-    wait_for(
-        finished.exists,
-        bool,
-        failure="the held Codex command did not finish",
-    )
-    bind_task_lifetime_to_worker(page)
-    release_held(host)
-
-
-def release_held(host):
-    """Let an `under_codex` harness held with `finished` exit, by giving its
-    shell the line it waits for. The pipe stays open for `communicate`."""
-    os.write(host.stdin.fileno(), b"\n")
 
 
 def markup_findings(html, registry):
@@ -1386,23 +1282,6 @@ def owed(state):
         }
         for entry in state["activity"]["answers"]
     ]
-
-
-def activity_reading(page_dir, now: str | None = None) -> dict:
-    """The page's activity as the server folds it (`activity.canonical_activity`), each
-    answer owed (`answers`) whole: the workflow of its update with the task's id
-    and the answer, where the served state lists the task ids alone and `page state`
-    prints each id beside its answer."""
-    events = read_events(page_dir)
-    return read_page(page_dir, events, now=now).work.activity
-
-
-def owed_answers(page_dir):
-    """The answers the page's agent owes (`activity.answers`), as the hooks and
-    `leaf page close` read them: each the workflow of the input its task names, with
-    the task's id as `task` and the owed `answer`."""
-
-    return read_work(page_dir, read_events(page_dir)).answers
 
 
 # A question and the accept that answers it, written as a stored log holds them:
@@ -2032,14 +1911,6 @@ def write_handover(page_dir):
         return hand_over(page)
 
 
-def drop_claim(page_dir):
-    """Drop `page_dir`'s claim directly, past `leaf page close`'s refusal over
-    unanswered moves, for a test whose subject is what an unclaimed page does."""
-    from leaf.base.claims import claim_path, remove_claim
-
-    remove_claim(claim_path(page_dir))
-
-
 def handed_over(page_dir):
     """The agent's newest handover as the page's log holds it (`activity.handover`)."""
     from leaf.records.activity import handover
@@ -2125,17 +1996,6 @@ def end_work_on(page_dir, subject):
         if task["source"]["subject"] == named:
             ended = leaf("task", "status", page_dir, task["id"], "done")
             assert ended.exit_code == 0, ended.output
-
-
-def newest_move(page_dir, widget):
-    """The id of the user's newest move on `widget`, the item a start on it names."""
-    return next(
-        event["id"]
-        for event in reversed(read_events(page_dir))
-        if event["kind"] == "action"
-        and event["author"] == "user"
-        and event["widget"] == widget
-    )
 
 
 def _start(page_dir, item, line):
@@ -2319,119 +2179,6 @@ print("queued")
         "PATH": f"{executable.parent}{os.pathsep}{os.environ['PATH']}",
         "PREVIEW_QUEUE_RECORD": str(queued),
     }
-
-
-@pytest.fixture
-def under_codex(spawn, codex_program):
-    """A command run the way Codex runs one: a session process that stays for the
-    thread, and between it and the command a shell of the moment — which is what
-    a pipeline leaves there, and what Leaf must not mistake for the session.
-
-    `; exit` is what puts that shell there: a lone command is exec'd in place by
-    the shell wrapping it, which is why some command shapes would record the right
-    pid by accident. It also keeps the command's own status, where a `| cat`
-    would report the pipeline's last exit.
-    PYTHONHOME because a copied interpreter has no prefix beside it to find its
-    own standard library in. It is the copy's alone: the runner drops it before
-    the shell, so the command gets the environment the test gave it, and a
-    Python below it on another base, such as a prepared installation's, still
-    finds its own."""
-    runner = (
-        "import os, subprocess, sys; "
-        "os.environ.pop('PYTHONHOME'); "
-        "sys.exit(subprocess.run(['/bin/sh', '-c', sys.argv[-1]]).returncode)"
-    )
-
-    def start(
-        command, env, *, app_server=False, finished=None, **kwargs
-    ) -> subprocess.Popen:
-        # `app-server` is the whole difference between the app's shared harness and
-        # one session's own process — same program, same ancestry, one word in
-        # the argv — so it is the one factor this varies. The runner reads the
-        # last word either way, which is what keeps that the only difference.
-        hosting = ["app-server"] if app_server else []
-        shell_command = f"{command}; exit"
-        if finished is not None:
-            # Create `finished` once the command has, and keep the fake harness
-            # alive until a line or the end of its stdin. A test can then hand
-            # its lifetime to the worker before release (`release_held`); unlike
-            # a real task, this harness would otherwise die with its command. The
-            # worker holds the pipe's other end, so the harness also ends when the
-            # worker does, however it ends.
-            shell_command = (
-                f"{command}; result=$?; "
-                f"touch {shlex.quote(str(finished))}; "
-                "read -r released; "
-                "exit $result"
-            )
-            kwargs["stdin"] = subprocess.PIPE
-        return spawn(
-            [str(codex_program), "-c", runner, *hosting, shell_command],
-            env={**env, "PYTHONHOME": sys.base_prefix},
-            **kwargs,
-        )
-
-    return start
-
-
-@pytest.fixture
-def codex_claimed_page(tmp_path, under_codex, codex_env):
-    """A Codex-owned server before delivery starts, for adapter lifecycle tests.
-
-    Public handoff connects delivery too. These tests choose their own transport
-    or exercise a direct wait, so setup takes the lower-level claim and serve.
-    """
-    page = tmp_path / "codex-page"
-    env = codex_env | {"CODEX_THREAD_ID": "codex-thread"}
-
-    # Uncaptured, so `check=True` reports something: a CalledProcessError over
-    # captured streams names the command and the exit status and takes leaf's
-    # own message down with it, and nothing here reads either stream. Left to
-    # pytest, the message is in the failure it belongs to.
-    subprocess.run([*LEAF_COMMAND, "page", "init", page], env=env, check=True)
-    (page / "index.html").write_text(PAGE, encoding="utf-8")
-    # Under the fake codex so the service child's claim walk finds it. The chain
-    # from that claim up to the codex program is therefore intact.
-    # Captured because the URL is read back; the status is asserted here with
-    # both streams in the message, rather than left to a CalledProcessError
-    # that would take leaf's own account down with it.
-    program = (
-        SERVE_WITHOUT_ADAPTER
-        + """
-import json, sys
-from pathlib import Path
-print(json.dumps({"url": serve_page(Path(sys.argv[1]))}))
-"""
-    )
-    finished = tmp_path / "page-host-finished"
-    started = under_codex(
-        shlex.join([sys.executable, "-c", program, str(page)]),
-        env,
-        finished=finished,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    release_codex_command(page, started, finished)
-    out, err = started.communicate(timeout=STATED_TIMEOUT)
-    assert started.returncode == 0, f"{out}{err}"
-    assert json.loads(out)["url"].startswith("http://127.0.0.1:")
-    wait_for(
-        lambda: read_events(page),
-        bool,
-        failure="the server never recorded the page's first revision",
-    )
-    return page
-
-
-def server_processes(page_dir) -> list[psutil.Process]:
-    """The processes `hosting` started to serve the page, whether or not they serve yet.
-    None is a child of the process that started it (`detached.start_detached`)."""
-    return [
-        process
-        for process in psutil.process_iter(["cmdline"])
-        if {"_serve", str(page_dir.resolve())} <= set(process.info["cmdline"] or ())
-    ]
 
 
 def start_server_command(page_dir, *flags, session_id="starter"):
@@ -3140,3 +2887,18 @@ def adapter_lease(session_id):
     lease = leases_model.take_adapter_lease(session_id, _this_leaf())
     assert lease
     return lease
+
+
+# A Chrome user agent, as `navigator.userAgent` reports it.
+CHROME = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+    " (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
+)
+
+
+def reader_snapshot(width=900, height=700, color_scheme="light", user_agent=CHROME):
+    return {
+        "viewport": {"width": width, "height": height},
+        "color_scheme": color_scheme,
+        "user_agent": user_agent,
+    }

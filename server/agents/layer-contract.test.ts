@@ -581,7 +581,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
               WALKTHROUGH_PAGE,
             );
             expect((yield* activateSource(canonPage)).error).toBeNull();
-            const server = yield* startPageServer({ mode: "live", pageDir: canonPage });
+            const server = yield* startPageServer({ pageDir: canonPage });
             const res = yield* Effect.promise(() =>
               fetch(`${server.origin}${server.pageRoot}/api/event`, {
                 method: "POST",

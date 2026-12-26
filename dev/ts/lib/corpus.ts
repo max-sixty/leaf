@@ -93,11 +93,7 @@ const toPosix = (p: string): string => p.split(path.sep).join("/");
 /** Whether a page needs a document of its own (not composable into a corpus tab). */
 const wholeDocument = (
   source: string,
-): Effect.Effect<
-  boolean,
-  CliError.UserError,
-  FileSystem.FileSystem | Path.Path
-> =>
+): Effect.Effect<boolean, CliError.UserError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     const packages = yield* sourcePackages(source);
     if (packages.length === 1 && packages[0] === "ui") return true;
@@ -223,7 +219,9 @@ export const buildCorpusData = (
       sources[name] = value;
     }
   }
-  return Object.keys(captures).length > 0 ? { $captures: captures, ...sources } : sources;
+  return Object.keys(captures).length > 0
+    ? { $captures: captures, ...sources }
+    : sources;
 };
 
 const mainBody = (source: string, parsed: SourceDocument): string => {
@@ -242,7 +240,9 @@ const mainBody = (source: string, parsed: SourceDocument): string => {
 export const scopedStyle = (markup: string, stem: string): string => {
   const match = STYLE_RE.exec(markup.trim());
   if (match === null) {
-    throw userError(`unreadable authored style: ${JSON.stringify(markup.slice(0, 80))}`);
+    throw userError(
+      `unreadable authored style: ${JSON.stringify(markup.slice(0, 80))}`,
+    );
   }
   const opening = match[1]!;
   let css = match[2]!;
@@ -334,7 +334,7 @@ export const buildCorpusPage = (
       for (const [key, value] of Object.entries(dataSection)) {
         if (key === "contracts" && Predicate.isObject(value)) {
           Object.assign(
-            ((mergedData["contracts"] ??= {}) as Record<string, unknown>),
+            (mergedData["contracts"] ??= {}) as Record<string, unknown>,
             value,
           );
         } else if (value !== null && value !== undefined) {
@@ -535,7 +535,8 @@ export const generateCorpus = Effect.fn("corpus.generate")(function* (
     .withLock(path.join(root, ".tmp", "corpus.lock"), () =>
       Effect.scoped(
         Effect.gen(function* () {
-          const writes: Array<{ readonly path: string; readonly data: Uint8Array }> = [];
+          const writes: Array<{ readonly path: string; readonly data: Uint8Array }> =
+            [];
           for (const [filePath, bytes] of files) {
             if (
               isFile(filePath) &&

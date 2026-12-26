@@ -124,8 +124,7 @@ describe("product document composition (docs.ts)", () => {
 
     const changed = path.join(tmp, "review-a-plan.html");
     const [, oldDesc] = await runEffect(documentMetadata(changed));
-    const description =
-      'Review a plan & choose <the next step> with "clear evidence".';
+    const description = 'Review a plan & choose <the next step> with "clear evidence".';
     const escapeAttr = (s: string) =>
       s
         .replaceAll("&", "&amp;")
@@ -167,8 +166,7 @@ describe("product document composition (docs.ts)", () => {
     const updatedLink = findOne(
       composedTree,
       (el) =>
-        el.tagName === "a" &&
-        elementAttrs(el)["href"] === "/examples/review-a-plan/",
+        el.tagName === "a" && elementAttrs(el)["href"] === "/examples/review-a-plan/",
     );
     const updatedCaption = findOne(updatedLink!, (el) =>
       hasClass(elementAttrs(el), "example-description"),
@@ -280,8 +278,7 @@ describe("product document composition (docs.ts)", () => {
       walkHtmlElements(tree)
         .filter(
           (el) =>
-            el.tagName === "section" &&
-            hasClass(elementAttrs(el), "schema-entry"),
+            el.tagName === "section" && hasClass(elementAttrs(el), "schema-entry"),
         )
         .map((el) => elementAttrs(el)["id"]!),
     );
@@ -331,9 +328,7 @@ describe("product document composition (docs.ts)", () => {
     expect(
       internalsInputs.some((p) => p.endsWith("server/agents/turn-end-check.md")),
     ).toBe(true);
-    expect(internalsInputs.some((p) => p.endsWith("browser/registry.json"))).toBe(
-      true,
-    );
+    expect(internalsInputs.some((p) => p.endsWith("browser/registry.json"))).toBe(true);
   });
 });
 
@@ -346,9 +341,9 @@ describe("corpus composition (corpus.ts)", () => {
     const pageFilesMap = buildCorpusPage(inputs);
     expect(pageFilesMap.has("registry.json")).toBe(true);
     const data = buildCorpusData(inputs, path.join(REPO_ROOT, "examples"));
-    expect(Object.keys(data["$captures"] as Record<string, unknown>).length).toBeGreaterThan(
-      0,
-    );
+    expect(
+      Object.keys(data["$captures"] as Record<string, unknown>).length,
+    ).toBeGreaterThan(0);
     const [bindings, boundFiles] = buildCorpusFiles(inputs);
     expect(Object.keys(bindings).length).toBeGreaterThan(0);
     for (const relPath of Object.values(bindings)) {
@@ -382,8 +377,14 @@ describe("corpus composition (corpus.ts)", () => {
     const tmp = makeTempDir();
     const a = path.join(tmp, "a.html");
     const b = path.join(tmp, "b.html");
-    fs.writeFileSync(a, '<!doctype html><title>A</title><main><p id="dup">A</p></main>');
-    fs.writeFileSync(b, '<!doctype html><title>B</title><main><p id="dup">B</p></main>');
+    fs.writeFileSync(
+      a,
+      '<!doctype html><title>A</title><main><p id="dup">A</p></main>',
+    );
+    fs.writeFileSync(
+      b,
+      '<!doctype html><title>B</title><main><p id="dup">B</p></main>',
+    );
     expect(() => buildCorpus([a, b])).toThrow("id 'dup' is in both a.html and b.html");
   });
 });

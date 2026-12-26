@@ -207,9 +207,7 @@ const TURN_END_PAGES: ReadonlyArray<PageFacts> = [
         "2 s poll, or move the importer and the backfill job to 5 s?",
     ],
     gated: [],
-    asked: [
-      'f0b6d913, in "Lease length", answered: Should the lease stay at 10 s?',
-    ],
+    asked: ['f0b6d913, in "Lease length", answered: Should the lease stay at 10 s?'],
     started: [
       {
         item: "7d1e9a40",
@@ -259,9 +257,7 @@ export const renderPrompts: Effect.Effect<
   const handled = applyHandlingClauses(deliveryBatch, kernelComposed, new Set());
   const presentedBatch: Record<string, unknown> = {
     page: deliveryBatch.page,
-    ...(deliveryBatch.on_hold !== undefined
-      ? { on_hold: deliveryBatch.on_hold }
-      : {}),
+    ...(deliveryBatch.on_hold !== undefined ? { on_hold: deliveryBatch.on_hold } : {}),
     threads: deliveryBatch.threads,
     handling: handled.handling,
     events: handled.events,
@@ -298,10 +294,7 @@ export const renderPrompts: Effect.Effect<
   };
 
   return {
-    line: linePrompt(
-      threadJson(JOURNEY.line.batch),
-      JOURNEY.line.running,
-    ),
+    line: linePrompt(threadJson(JOURNEY.line.batch), JOURNEY.line.running),
     delivery: inlineContext({
       id: JOURNEY.delivery.id,
       batches: [presentedBatch],

@@ -118,10 +118,7 @@ const readJson = (
   response: { json(): Promise<unknown> },
   label: string,
 ): Effect.Effect<Record<string, unknown>, CliError.UserError> =>
-  tryPw(
-    () => response.json() as Promise<Record<string, unknown>>,
-    `parsing ${label}`,
-  );
+  tryPw(() => response.json() as Promise<Record<string, unknown>>, `parsing ${label}`);
 
 const activationRead = (
   context: Playwright.BrowserContext,
@@ -523,8 +520,7 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
       );
 
       const resourceUrl = yield* tryPw(
-        () =>
-          page.locator('link[href*="saved-state-recall.css"]').getAttribute("href"),
+        () => page.locator('link[href*="saved-state-recall.css"]').getAttribute("href"),
         "reading private stylesheet href",
       );
       yield* checkFlag(
@@ -556,9 +552,10 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
         "private revision document woke its container",
       );
       yield* checkFlag(
-        (yield* tryPw(() => revision.text(), "reading private revision document")).includes(
-          "Saved private document",
-        ),
+        (yield* tryPw(
+          () => revision.text(),
+          "reading private revision document",
+        )).includes("Saved private document"),
         "private revision document was lost",
       );
       yield* checkFlag(

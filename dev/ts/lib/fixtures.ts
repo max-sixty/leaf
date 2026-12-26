@@ -47,11 +47,7 @@ import {
 } from "../../../server/source/revisions.ts";
 import { MEDIA_DIR, MEDIA_TYPES } from "../../../server/source/urls.ts";
 import { asUserError, tryUser, userError } from "./cli.ts";
-import {
-  composeProductDoc,
-  PRODUCT_DOCS,
-  WORKED_EXAMPLES,
-} from "./docs.ts";
+import { composeProductDoc, PRODUCT_DOCS, WORKED_EXAMPLES } from "./docs.ts";
 import { assetsCheckout, pinnedAssets, pinnedCopy } from "./leaf-assets.ts";
 import { REPO_ROOT } from "./repo.ts";
 
@@ -180,7 +176,8 @@ export const seedLog = (source: string): string => withSuffix(source, ".jsonl");
 export const dataFile = (source: string): string => withSuffix(source, ".data.json");
 export const pageFiles = (source: string): string => withSuffix(source, ".page");
 export const boundFiles = (source: string): string => withSuffix(source, ".files");
-export const bindingsFile = (source: string): string => withSuffix(source, ".files.json");
+export const bindingsFile = (source: string): string =>
+  withSuffix(source, ".files.json");
 
 const resolveAssetCopy = (
   targetPath: string,

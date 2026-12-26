@@ -55,11 +55,7 @@ export const PRODUCT_DOCS = "docs";
 export const WORKED_EXAMPLES = "examples";
 
 const ASSETS_DIR = path.join(REPO_ROOT, "browser");
-const KERNEL_REGISTRY_PATH = path.join(
-  ASSETS_DIR,
-  "runtime",
-  "kernel-registry.json",
-);
+const KERNEL_REGISTRY_PATH = path.join(ASSETS_DIR, "runtime", "kernel-registry.json");
 export const SERVED_SCHEMA_PATH = path.join(
   REPO_ROOT,
   "server",
@@ -96,22 +92,20 @@ const SITE_NAV: ReadonlyArray<readonly [href: string, label: string]> = [
 const COLLAPSED_DETAIL_WORDS = 30;
 
 /** The reference's sections, each by the key it opens on, in `$keys` order. */
-const KEY_SECTIONS: Readonly<Record<string, readonly [title: string, intro: string]>> = {
-  attributes: ["Element", "The element's attributes and what it holds."],
-  verbs: ["State", "What the user can do with the element, and what it asks them."],
-  owners: ["Structure", "Where the element may stand, and what it names."],
-  verbatim: [
-    "Words",
-    "How the element's words and parts take comments, and whether it stands in a " +
-      "line of text.",
-  ],
-  views: [
-    "Paint",
-    "How much room the element takes, and which of its views shows.",
-  ],
-  inputs: ["Data", "The values the element reads and publishes."],
-  example: ["Authoring", "What an agent reads before it writes the element."],
-};
+const KEY_SECTIONS: Readonly<Record<string, readonly [title: string, intro: string]>> =
+  {
+    attributes: ["Element", "The element's attributes and what it holds."],
+    verbs: ["State", "What the user can do with the element, and what it asks them."],
+    owners: ["Structure", "Where the element may stand, and what it names."],
+    verbatim: [
+      "Words",
+      "How the element's words and parts take comments, and whether it stands in a " +
+        "line of text.",
+    ],
+    views: ["Paint", "How much room the element takes, and which of its views shows."],
+    inputs: ["Data", "The values the element reads and publishes."],
+    example: ["Authoring", "What an agent reads before it writes the element."],
+  };
 
 type JsonObject = Record<string, unknown>;
 
@@ -134,7 +128,9 @@ export const walkHtmlElements = (
     if (!isHtmlElement(node)) continue;
     found.push(node);
     const children =
-      enterTemplates && isHtmlTemplate(node) ? node.content.childNodes : node.childNodes;
+      enterTemplates && isHtmlTemplate(node)
+        ? node.content.childNodes
+        : node.childNodes;
     for (let i = children.length - 1; i >= 0; i--) {
       stack.push(children[i]!);
     }
@@ -167,9 +163,7 @@ export const catalogPreview = (assets: string, name: string): string =>
 const EXAMPLE_HREF_RE = /^\/examples\/([^/]+)\/$/;
 
 /** The example a link opens, or `null` for any other destination. */
-export const exampleName = (
-  attrs: Readonly<Record<string, string>>,
-): string | null => {
+export const exampleName = (attrs: Readonly<Record<string, string>>): string | null => {
   const match = EXAMPLE_HREF_RE.exec(attrs["href"] ?? "");
   return match?.[1] ?? null;
 };
@@ -228,7 +222,8 @@ const markupRecord = (verbState: JsonObject): string => {
   const shape = verbState["record"] as JsonObject | null | undefined;
   if (!shape) return "none";
   const kind = shape["kind"];
-  if (kind === "position") return `position in an <code>${String(shape["within"])}</code>`;
+  if (kind === "position")
+    return `position in an <code>${String(shape["within"])}</code>`;
   if (kind === "body") return "body";
   const written = verbState["writer"] === "agent" ? ", written by the agent" : "";
   return `<code>${String(shape["attr"])}</code> attribute${written}`;
@@ -422,7 +417,10 @@ const kindLabel = (schema: JsonObject, kind: string): string => {
 };
 
 const typeLabel = (schema: unknown): string => {
-  if (schema === true || (Predicate.isObject(schema) && Object.keys(schema).length === 0)) {
+  if (
+    schema === true ||
+    (Predicate.isObject(schema) && Object.keys(schema).length === 0)
+  ) {
     return "any";
   }
   if (schema === false) return "nothing";
@@ -495,12 +493,7 @@ const requirement = (clause: unknown): string => {
 
 type FieldRow =
   | readonly [note: string]
-  | readonly [
-      fieldPath: string,
-      type: string,
-      required: boolean,
-      description: string,
-    ];
+  | readonly [fieldPath: string, type: string, required: boolean, description: string];
 
 const fieldRows = (
   schema: unknown,
@@ -519,7 +512,8 @@ const fieldRows = (
       if (skip.has(name)) continue;
       const at = fieldPath ? `${fieldPath}.${name}` : name;
       const description =
-        Predicate.isObject(field) && typeof (field as JsonObject)["description"] === "string"
+        Predicate.isObject(field) &&
+        typeof (field as JsonObject)["description"] === "string"
           ? String((field as JsonObject)["description"])
           : "";
       rows.push([at, typeLabel(field), required.has(name), description]);
@@ -656,9 +650,8 @@ const schemaEntry = (
       "<th>Required</th><th>Description</th></tr></thead>" +
       `<tbody>${rows.map(tableRow).join("")}</tbody></table>`;
     if (collapsed) {
-      const count = new Set(
-        rows.filter((row) => row.length > 1).map((row) => row[0]),
-      ).size;
+      const count = new Set(rows.filter((row) => row.length > 1).map((row) => row[0]))
+        .size;
       const summary =
         count === 0 ? "Rules" : `${count} ${count === 1 ? "field" : "fields"}`;
       parts.push(
@@ -892,7 +885,9 @@ export const composeProductDoc = Effect.fn("docs.compose")(function* (
   ): void => {
     const loc = element.sourceCodeLocation;
     if (!loc?.startTag || !loc.endTag) {
-      throw userError(`${path.basename(source)}: <${element.tagName}> lacks source span`);
+      throw userError(
+        `${path.basename(source)}: <${element.tagName}> lacks source span`,
+      );
     }
     const start = loc.startTag.endOffset;
     const end = loc.endTag.startOffset;
@@ -946,9 +941,7 @@ export const composeProductDoc = Effect.fn("docs.compose")(function* (
           previews = yield* pinnedAssets(checkout);
         }
         const at = imgLoc!.startTag!.startOffset + "<img".length;
-        const address = yield* tryUser(() =>
-          mediaUrl(catalogPreview(previews!, name)),
-        );
+        const address = yield* tryUser(() => mediaUrl(catalogPreview(previews!, name)));
         edits.push([at, at, ` src="${address}"`]);
       }
       if (hasClass(attrs, "example-link")) {

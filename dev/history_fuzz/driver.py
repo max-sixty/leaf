@@ -1005,8 +1005,15 @@ class History(Races, Hands):
         if landed is None:
             # Refused from a tab on an older version, where a version since rewrote
             # or reordered what the act rests on.
-            # A pick outlasts a rewrite of the list, and Done rests on all in it.
+            # Done rests on all in the list.
+            # A pick outlasts a rewrite of the list, and not of all it holds (#11775).
             rests = set() if verb == "choose" else {widget}
+            if verb == "choose" and detail["value"] and not detail.get("words"):
+                gone = set()
+                for m in range(n + 1, len(self.live) + 1):
+                    gone |= restated_by(self.live, m)
+                if {*detail["value"]} <= gone:
+                    rests = {*detail["value"]}
             if verb == "answer":
                 rests |= {*self.live[-1].options[widget]}
             if verb == "move":
@@ -1347,7 +1354,7 @@ class History(Races, Hands):
         """The agent waits, takes what the user did, and may answer it."""
         if self.hooked:
             return self.step_turn(p)
-        heard = [e for e in self.events if e.get("attention")]
+        heard = self.stirring()
         cursor = self.cursor()
         due = [e["id"] for e in heard if e["seq"] > cursor]
         left = []
@@ -1389,6 +1396,18 @@ class History(Races, Hands):
         if p.chance(60):
             self.step_answer(p)
 
+    def stirring(self):
+        """What the user did that is for the agent, less what they have since taken back,
+        whose undo is for the agent in its place (`unacknowledged` in `events.ts`)."""
+        mine = [e for e in self.events if e.get("attention")]
+        undone = {e["undoes"] for e in mine if e["kind"] == "undo"}
+        return [
+            e
+            for e in mine
+            if e["id"] not in undone
+            and not (e["kind"] == "edit" and e["message"] in undone)
+        ]
+
     def owed(self, page):
         """The newest update each thread owes an answer to."""
         return [
@@ -1401,9 +1420,10 @@ class History(Races, Hands):
         """What the log now says the agent has, it was handed, and handed once, or told
         is `replaced`."""
         cursor = self.cursor()
+        unread = {e["id"] for e in self.stirring()}
         for e in self.events:
             if e.get("attention") and before < e["seq"] <= cursor:
-                if e["id"] in replaced:
+                if e["id"] in replaced or e["id"] not in {*unread, *carried}:
                     continue
                 hold(e["id"] in carried, "what-is-acked-was-handed-over", [e, carried])
                 self.tell(e)
@@ -1612,9 +1632,7 @@ class History(Races, Hands):
         self.ensure()
         for event in ("UserPromptSubmit", "Stop")[: 1 + p.chance(50)]:
             before = self.cursor()
-            due = [
-                e["id"] for e in self.events if e.get("attention") and e["seq"] > before
-            ]
+            due = [e["id"] for e in self.stirring() if e["seq"] > before]
             payload = {
                 "hook_event_name": event,
                 "session_id": self.w.session,
@@ -1697,11 +1715,7 @@ class History(Races, Hands):
             self.take_context(context)
 
         def untold():
-            return [
-                e["id"]
-                for e in self.events
-                if e.get("attention") and not self.delivered[e["id"]]
-            ]
+            return [e["id"] for e in self.stirring() if not self.delivered[e["id"]]]
 
         due = untold()
         stopped = p.chance(20)

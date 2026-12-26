@@ -304,7 +304,7 @@ class Races:
         n = len(self.live)
         for _ in range(p.below(3)):
             self.step_comment(p)
-        due = [e["id"] for e in self.events if e.get("attention") and not self.delivered[e["id"]]]
+        due = [e["id"] for e in self.stirring() if not self.delivered[e["id"]]]
         prompt = f"prompt-{len(self.events)}-{self.w.ran}"
         transcript = self.w.root / "transcript.jsonl"
         event = p.of(["UserPromptSubmit", "UserPromptSubmit", "PostToolBatch", "Stop"])

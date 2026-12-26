@@ -318,7 +318,12 @@ class Standing:
         for i in restated:
             self.floors[i] = n
         for key, held in self.at.items():
-            self.at[key] = [a for a in (self.read(a) for a in held) if a]
+            stands = []
+            for a in held:
+                a = self.read(a)
+                # One that stops applying takes those it replaced with it.
+                stands = [*stands, a] if a else []
+            self.at[key] = stands
         asking = dict(source.options)
         if source.suggestion:
             asking[source.suggestion["id"]] = []
@@ -330,7 +335,10 @@ class Standing:
     def read(self, action):
         gone = {i for i, n in self.floors.items() if n > action["revision"]}
         if action["verb"] == "choose":
-            return {**action, "value": [v for v in action["value"] if v not in gone]}
+            kept = [v for v in action["value"] if v not in gone]
+            if action["value"] and not kept and not action["words"]:
+                return None  # Emptied by the revision, not by the user (#11775).
+            return {**action, "value": kept}
         rests = {action["widget"], action["unit"]}
         if action["verb"] == "answer":
             # Done sends what stands across the list.

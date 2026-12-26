@@ -72,6 +72,8 @@ class Claude:
         self.undone = {}
         self.socket = None
         self.server_kills = 0
+        self.nothing = []
+        self.opening, self.raced = False, set()
 
     def say(self, *what):
         self.log.append(f"{time.monotonic() - self.began:7.2f} " + " ".join(str(x) for x in what))
@@ -231,6 +233,10 @@ class Claude:
         self.wakes.append({"source": source, "at": time.monotonic(), "text": text, "names": names,
                            "heard": {i for i in names if self.heard[i]}, "busy": self.busy})
         self.queue.append((source, text, time.monotonic()))
+        if self.opening:
+            # Fault: the watch of the last turn's end doesn't know that a prompt has come.
+            self.really["known: woken as a prompt opened its turn"] += 1
+            self.raced.add(text)
         self.really[f"woken by the {source}"] += 1
 
     def follow(self):
@@ -331,13 +337,19 @@ class Claude:
         self.say("TURN", prompt, source)
         self.start_watch("UserPromptSubmit", prompt)
         cancel = interrupted and p.chance(30)
+        self.opening = True
         self.module("UserPromptSubmit", prompt, enters=not cancel, kill=kill, prompt=text)
+        self.opening = False
         self.follow()
         if source != "user" and "hands it to you" in text and sum(self.heard.values()) == heard:
             self.really["a wake pointed to leaf wait"] += 1
         if source == "nudge" and "hands you" in text:
             # The hooks don't deliver, so the message names the command that does.
             self.waits()
+        nothing = source != "user" and not cancel and not interrupted and not self.paused
+        if nothing and sum(self.heard.values()) == heard and "your turn left" not in text and text not in self.raced:
+            self.nothing.append([source, text[:400]])
+            self.say("  NOTHING HERE for this wake")
         if source != "user" and not cancel and not self.paused:
             left = before - {i for i in self.heard if self.heard[i]}
             hold(not left, "a-woken-session-finds-what-woke-it", [source, text[:900], sorted(left)])
@@ -613,6 +625,7 @@ class Claude:
 
     def judge(self):
         log = {e["id"]: e for e in self.events()}
+        hold(not self.nothing, "a-woken-session-finds-what-woke-it", self.nothing)
         lost = [self.sent[i] for i in self.sent if self.wants(i) and not self.heard[i]]
         hold(not lost, "never-reached-the-agent", lost)
         twice = [[self.sent[i]["text"], n] for i, n in self.heard.items()
@@ -622,7 +635,12 @@ class Claude:
             undo = [e["id"] for e in log.values() if e.get("undoes") == i]
             hold(all(self.heard[u] <= 1 for u in undo) or i in self.unsure, "an-undo-is-said-once", undo)
         for i, sent in self.sent.items():
-            named = [w for w in self.wakes if i in w["names"] and "your turn left" not in w["text"]]
+            named, told = [], set()
+            for w in self.wakes:
+                # A wake for a newer comment quotes an older one the agent has yet to answer.
+                if "your turn left" not in w["text"] and w["text"] not in self.raced and i in w["names"] and {*w["names"]} <= told | {i}:
+                    named.append(w)
+                told |= {*w["names"]}
             hold(len(named) <= 1 or i in self.unsure, "woken-twice-for-one-comment",
                  [sent, [[w["source"], round(w["at"] - self.began, 2), w["text"][:300]] for w in named]])
             left = [w for w in self.wakes if i in w["names"] and "your turn left" in w["text"]]

@@ -78,7 +78,7 @@ import {
   pageOrigin,
   pageUrl,
 } from "../serving/service-record";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { WakeNotifier } from "../serving/services";
 import { isRunningLeaf, payloadProvenance, userInstructions } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import {
@@ -696,7 +696,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     | RevisionCache
     | Presence
     | WakeNotifier
-    | HandoverRunner
+    | ChildProcessSpawner.ChildProcessSpawner
     | Inference
     | PageServices
     | Claims

@@ -18,13 +18,11 @@ import {
   cmdPicture,
 } from "../pages/picture";
 import { pageFilesDir } from "../render/screens";
-import { ExitStatusError, RefusedError } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { activateSource, authoredFiles, authoredRoots } from "../records/activation";
 import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
-import { readRenderReading } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
-import { HandoverRunner } from "../serving/services";
 import { listRevisions } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import {
@@ -33,7 +31,7 @@ import {
   runMainCli,
   runMainCliWithStdin,
 } from "./cli-test-helpers";
-import { cmdRead } from "./page-actions";
+import { cmdRead } from "../pages/page-check";
 
 const WORKER_REGISTRY = {
   "lf-worker-task": {
@@ -905,7 +903,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
   );
 
   it.live(
-    "executes unlisted page _read via CLI and in-process HandoverRunner with idempotency and timeout",
+    "executes unlisted page _read, which tells the agent once of a reading that overran",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -937,74 +935,29 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         );
         assert.strictEqual(uninit.exitCode, 1);
 
-        // 3. In-process `cmdRead` with a custom `HandoverRunner` appends `render` event,
-        //    writes `render-reading@57`, and skips re-running on the same digest.
-        let runnerCalls = 0;
-        const envLayer = ConfigProvider.layer(
-          ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome }),
-        );
-        const runnerLayer = Layer.succeed(HandoverRunner, {
-          runRenderPass: () =>
-            Effect.sync(() => {
-              runnerCalls += 1;
-              return {
-                outcome: "read" as const,
-                dataVersion: "0000000000000000",
-                findings: [
-                  {
-                    code: "past-column",
-                    severity: "error",
-                    at: "<p id=p1>",
-                    values: { by: 24 },
-                    text: "at 360px wide, <p id=p1> is set 24px past the column",
-                  },
-                ],
-                visuals: {},
-                findingCodes: ["past-column"],
-              };
-            }),
-        });
-        const customLayer = Layer.merge(LiveServingLayer, runnerLayer).pipe(
-          Layer.provideMerge(envLayer),
-        );
-
-        yield* cmdRead(pageDir).pipe(Effect.provide(customLayer));
-        assert.strictEqual(runnerCalls, 1);
-        const renderEvents = (yield* readEvents(pageDir)).filter(
-          (e) => e.kind === "render",
-        );
-        assert.strictEqual(renderEvents.length, 1);
-        assert.strictEqual(renderEvents[0]!.attention, true);
-        const reading = yield* readRenderReading(pageDir).pipe(
-          Effect.provide(envLayer),
-        );
-        assert.isNotNull(reading);
-        assert.strictEqual(reading!.findings.length, 1);
-
-        // Second `cmdRead` sees revision already read and skips runner.
-        yield* cmdRead(pageDir).pipe(Effect.provide(customLayer));
-        assert.strictEqual(runnerCalls, 1);
-
-        // 4. Timeout returns ExitStatusError(142).
+        // 3. A reading that overruns its deadline tells the agent so, and isn't retried.
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
           '<!doctype html><html><head><title>Read 2</title></head><body><main><p id="p1">Updated</p></main></body></html>',
         );
-        const hangingRunner = Layer.succeed(HandoverRunner, {
-          runRenderPass: () => Effect.never,
-        });
-        const hangLayer = Layer.merge(LiveServingLayer, hangingRunner).pipe(
-          Layer.provideMerge(envLayer),
-        );
-        const timedOut = yield* Effect.flip(
-          cmdRead(pageDir, { deadline: Duration.millis(25) }).pipe(
-            Effect.provide(hangLayer),
+        const read = cmdRead(pageDir, Duration.zero).pipe(
+          Effect.provide(
+            LiveServingLayer.pipe(
+              Layer.provideMerge(
+                ConfigProvider.layer(
+                  ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome }),
+                ),
+              ),
+            ),
           ),
         );
-        assert.isTrue(timedOut instanceof ExitStatusError);
-        if (timedOut instanceof ExitStatusError) {
-          assert.strictEqual(timedOut.exitCode, 142);
-        }
+        yield* read;
+        yield* read;
+        const told = (yield* readEvents(pageDir)).filter((e) => e.kind === "render");
+        assert.deepStrictEqual(
+          told.map((e) => e.findings.map((finding) => finding["code"])),
+          [["reading-overran"]],
+        );
       }).pipe(Effect.provide(BunServices.layer)),
   );
 

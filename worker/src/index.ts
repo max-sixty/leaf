@@ -1053,9 +1053,7 @@ self.addEventListener("activate", (event) =>
 const X_BUTTONS =
   "<style data-lf-runtime>:root:root { --lf-inset-bottom: 48px; }</style>";
 const headFor = (request: Request) =>
-  request.headers.get("User-Agent")?.includes("Twitter for iPhone")
-    ? X_BUTTONS
-    : "";
+  request.headers.get("User-Agent")?.includes("Twitter for iPhone") ? X_BUTTONS : "";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

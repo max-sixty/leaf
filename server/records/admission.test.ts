@@ -1797,9 +1797,10 @@ describe("an undo of an action the agent wasn't told of", () => {
     });
     const stale = admit(view, log, edit("East.", west));
     expectRefused(stale, "stale-edit");
-    expect(Result.isFailure(stale) && personWords(toStructuredFinding(stale.failure.findings![0]!))).toBe(
-      "The message changed while I edited it; edit it again",
-    );
+    expect(
+      Result.isFailure(stale) &&
+        personWords(toStructuredFinding(stale.failure.findings![0]!)),
+    ).toBe("The message changed while I edited it; edit it again");
 
     // Answered or not, a rewrite taken back leaves nothing owed, and the agent hears.
     const answer = (turn: EventRecord, text: string) =>

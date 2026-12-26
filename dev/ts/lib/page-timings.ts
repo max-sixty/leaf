@@ -3,14 +3,14 @@
  * Leaf's canonical server readers (`dev/leaf_dev/page_timings.py`).
  */
 import { Effect, type FileSystem, type Path, Predicate } from "effect";
-import { claudeCodeTranscriptPath } from "../../../../server/agents/harnesses/claude-code.ts";
-import { type EventRecord, getOrInsert } from "../../../../server/records/events.ts";
+import { claudeCodeTranscriptPath } from "../../../server/agents/harnesses/claude-code.ts";
+import { type EventRecord, getOrInsert } from "../../../server/records/events.ts";
 import {
   type ObservationInstant,
   type ObservationRecord,
   readObservations,
-} from "../../../../server/records/observations.ts";
-import { startedItem } from "../../../../server/records/tasks-workflows.ts";
+} from "../../../server/records/observations.ts";
+import { startedItem } from "../../../server/records/tasks-workflows.ts";
 import {
   buildThreads,
   isAnswer,
@@ -18,10 +18,10 @@ import {
   threadNames,
   threadStructure,
   updatesToAnswer,
-} from "../../../../server/records/threads.ts";
-import { kindsDeclaring } from "../../../../server/source/registry.ts";
-import { revisionEvents } from "../../../../server/source/revisions.ts";
-import { canonicalPath } from "../../../../server/storage/files.ts";
+} from "../../../server/records/threads.ts";
+import { kindsDeclaring } from "../../../server/source/registry.ts";
+import { revisionEvents } from "../../../server/source/revisions.ts";
+import { canonicalPath } from "../../../server/storage/files.ts";
 import {
   claudeCodeRecords,
   instantUs,

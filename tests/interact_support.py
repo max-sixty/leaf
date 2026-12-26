@@ -786,12 +786,6 @@ def check_findings(d) -> tuple[int, list[Finding]]:
     return report["status"], [Finding.loads(found) for found in report["findings"]]
 
 
-def package_findings(package) -> tuple[int, list[Finding]]:
-    """`package check` via `bin/leaf`: its exit status and what it found, as records."""
-    report = json.loads(run_leaf("package", "check", package, check=False).stdout)
-    return report["status"], [Finding.loads(found) for found in report["findings"]]
-
-
 def found(findings, code: str, at: str | None = None, **values) -> list[Finding]:
     """The findings of `code`, about the element `at` names where given, whose values
     include each of `values`."""
@@ -2459,56 +2453,6 @@ print(json.dumps({"url": serve_page(Path(sys.argv[1]))}))
         failure="the server never recorded the page's first revision",
     )
     return page
-
-
-@pytest.fixture
-def session_process(spawn):
-    """A process for a session to be, so a test can end that session on purpose
-    without ending its own.
-
-    It reads a pipe this worker holds, and so ends when the worker does however
-    the worker ends: the write end closing is EOF, and a killed run would
-    otherwise leave both this and the server watching it running. The test releases
-    it by closing the pipe. A process that waits for a file the test has yet to
-    write, or polls in a loop, outlives a worker that dies or burns CPU while it
-    waits. To check a new held process, make the test fail right after starting it,
-    then confirm with `pgrep -fl <tmp_path>` that nothing it started still runs."""
-    return lambda: spawn(
-        [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
-    )
-
-
-@pytest.fixture
-def managed_server(spawn):
-    """A server whose lifetime is a session the test can end on purpose. Claude
-    Code's door, because that harness states its session's pid outright and the
-    test wants a process of its own in that role; which harness claimed the page is
-    nothing to the watcher that reads the claim."""
-
-    def start(page_dir, session_id, session_pid):
-        record_claim(page_dir, id=session_id, pid=session_pid)
-        process = spawn(
-            [
-                *LEAF_COMMAND,
-                "server",
-                "run",
-                str(page_dir),
-            ],
-            env=os.environ
-            | {
-                "CLAUDE_CODE_SESSION_ID": session_id,
-                "CLAUDE_PID": str(session_pid),
-            },
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        started = json.loads(process.stdout.readline())
-        assert started["url"].startswith("http://127.0.0.1:")
-        assert started["lifetime"] == "session"
-        return process
-
-    return start
 
 
 def server_processes(page_dir) -> list[psutil.Process]:

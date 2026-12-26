@@ -55,8 +55,17 @@ import {
   type RegistryObject,
 } from "../source/registry";
 import { parseSourceDocument, type SourceDocument } from "../source/html";
-import { readLayerPackages, readLayerRecord, readPageCandidate } from "../source/layer";
-import { checkPackageLayer, readPackageBytes } from "../source/layer-sheets";
+import {
+  orLayerUnavailable,
+  readLayerPackages,
+  readLayerRecord,
+  readPageCandidate,
+} from "../source/layer";
+import {
+  checkLayer,
+  checkPackageLayer,
+  readPackageBytes,
+} from "../source/layer-sheets";
 import { captureCandidateArtifact, latestRevision } from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
 import { canonicalPath, expandHome, statIfExists } from "../storage/files";
@@ -382,6 +391,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
   }
   if (layerRec.success !== null) {
     const pkgCheck = yield* readLayerPackages(layerRec.success, canonicalDir).pipe(
+      Effect.flatMap((packages) => checkLayer(packages, []).pipe(orLayerUnavailable)),
       Effect.result,
     );
     if (pkgCheck._tag === "Failure") {

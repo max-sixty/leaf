@@ -326,6 +326,26 @@ describe("preview fixtures, media, data, and export", () => {
     );
     expect(storedAfterBool.sources["flag"]?.value).toBe(true);
   });
+
+  it("takes a source's seeded log in, and marks it as read by the agent", async () => {
+    const tmp = makeTemp();
+    const source = write(
+      path.join(tmp, "note.html"),
+      doc('<main><p id="p1">Due Monday.</p></main>'),
+    );
+    write(path.join(tmp, "layer.json"), '["default"]\n');
+    write(
+      path.join(tmp, "note.jsonl"),
+      `${JSON.stringify({ kind: "comment", author: "user", id: "c1", revision: 1, text: "Friday?", anchor: { element: "p1" } })}\n`,
+    );
+    const pageDir = path.join(tmp, "page");
+    const fixture = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    await runLive(preparePage(pageDir, fixture, leafRunner));
+
+    const [comment, ack] = (await runLive(readEvents(pageDir))).slice(-2);
+    expect(comment).toMatchObject({ kind: "comment", id: "c1" });
+    expect(ack).toMatchObject({ kind: "ack", through: comment!.seq });
+  });
 });
 
 describe("PreviewService and --user lifecycle", () => {

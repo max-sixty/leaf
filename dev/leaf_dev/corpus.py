@@ -18,9 +18,6 @@ import re
 import tempfile
 from pathlib import Path
 
-from leaf.log.thread_context import sample_events, thread_ids
-from leaf.source.registry.layer import merge_layer_declarations
-from leaf.source.structure import SourceDocument, rel_tokens
 from leaf_dev import ROOT
 from leaf_dev.example_data import (
     CORPUS,
@@ -36,6 +33,7 @@ from leaf_dev.example_data import (
     seed_log,
     source_directories,
 )
+from leaf_dev.html_source import SourceDocument, rel_tokens
 from leaf_dev.page_fixtures import (
     leaf_in_process,
     prepare_page,
@@ -48,7 +46,32 @@ from leaf_dev.page_io import (
     kernel_event_ownership,
     read_events,
     replace_bytes,
+    run_server_bridge,
+    thread_names,
 )
+
+_LAYER_OWNED_EVENTS = ("handling", "answering")
+_KERNEL_FACTS = frozenset({"$passages", "$names", "$marks", "$authored"})
+
+
+def _merge_layer_declarations(merged: dict, declarations: dict) -> None:
+    """Fold one package's top-level `$` registry declarations into `merged`."""
+    for name, entry in declarations.items():
+        earlier = merged.get(name)
+        if not (name.startswith("$") and earlier is not None):
+            merged[name] = entry
+            continue
+        if name in _KERNEL_FACTS:
+            continue
+        if name == "$events":
+            entry = {key: entry[key] for key in entry.keys() & _LAYER_OWNED_EVENTS}
+        combined = {**earlier, **entry}
+        for key, value in entry.items():
+            if isinstance(value, dict) and isinstance(earlier.get(key), dict):
+                combined[key] = {
+                    k: v for k, v in {**earlier[key], **value}.items() if v is not None
+                }
+        merged[name] = {k: v for k, v in combined.items() if v is not None}
 
 
 def whole_document(source: Path) -> bool:
@@ -273,7 +296,7 @@ def build_page(inputs: list[Path]) -> dict[str, bytes]:
         shared = {
             key: entry for key, entry in registry.items() if not is_element_name(key)
         }
-        merge_layer_declarations(declarations, shared)
+        _merge_layer_declarations(declarations, shared)
         for tag, entry in owned.items():
             if tag in declarations:
                 raise ValueError(f"corpus examples both declare {tag!r}")
@@ -349,12 +372,21 @@ def build_events(inputs: list[Path]) -> str:
         # is the example's own shipped log, so a thread absent from it will be absent
         # from every page built from this source. `sample_events` seeds what a log
         # holds, because a served page may legitimately hold none of it yet.
-        if unknown := selected - thread_ids(events):
+        if unknown := selected - set(thread_names(events).values()):
             raise ValueError(
                 f"{source.name} declares sample threads its log does not "
                 f"hold: {', '.join(sorted(unknown))}"
             )
-        for record in sample_events(document, events, selected):
+        selected_events = run_server_bridge(
+            ROOT,
+            "sample-events",
+            input_data={
+                "html": document.html,
+                "events": events,
+                "selected": sorted(selected),
+            },
+        )
+        for record in selected_events:
             event = {key: value for key, value in record.items() if key not in derived}
             if event["id"] in combined and combined[event["id"]] != event:
                 raise ValueError(

@@ -4,7 +4,6 @@ import json
 
 import pytest
 
-from leaf.source.structure import SourceDocument
 from leaf_dev import corpus
 from leaf_dev.example_data import (
     CORPUS,
@@ -15,6 +14,7 @@ from leaf_dev.example_data import (
     published_sources,
     seed_log,
 )
+from leaf_dev.html_source import SourceDocument
 
 
 def test_corpus_is_generated_from_the_examples():

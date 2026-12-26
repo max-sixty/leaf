@@ -19,8 +19,6 @@ import click
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from leaf.source.data import PUBLICATION, source_file
-from leaf.source.render_probes import OUTSTANDING, rendered, wait_until_ready
 from leaf_dev.arms import environment, run_leaf
 from leaf_dev.browser import (
     PANEL_THREAD,
@@ -30,6 +28,8 @@ from leaf_dev.browser import (
 )
 from leaf_dev.commands._bench.pages import WORD, document_text
 from leaf_dev.in_page import layout_passes, raised_errors
+from leaf_dev.page_io import data_publication_path
+from leaf_dev.render_probes import OUTSTANDING, rendered, wait_until_ready
 from leaf_dev.serving import ServedPage
 
 # How long any one wait may take: a superlinear path can hold the main thread for
@@ -1127,7 +1127,7 @@ def agent_data(tab: Tab) -> float:
     source = tab.target["source"]
     return tab.bench.written(
         "data", "set", tab.bench.directory, source, "--file", tab.target["value"],
-        file=PUBLICATION.file(source_file(tab.bench.served.directory, source)),
+        file=data_publication_path(tab.bench.served.directory, source),
     )  # fmt: skip
 
 

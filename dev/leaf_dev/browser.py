@@ -28,7 +28,9 @@ from playwright.sync_api import (
 )
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from leaf.source.render_probes import (
+from leaf_dev import ROOT
+from leaf_dev.in_page import clock
+from leaf_dev.render_probes import (
     one_frame,
     open_render_context,
     open_render_page,
@@ -36,8 +38,6 @@ from leaf.source.render_probes import (
     wait_for_probe,
     wait_until_ready,
 )
-from leaf_dev import ROOT
-from leaf_dev.in_page import clock
 
 
 @dataclass(frozen=True)

@@ -15,9 +15,9 @@ from weakref import WeakKeyDictionary
 
 import tinycss2
 
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools, screenshot
 from leaf_dev.in_page import focus_rings
+from leaf_dev.render_probes import rendered
 
 # Which focus ring a box wears is which rule drew it, and the browser says so: the
 # DevTools protocol's matched styles for a node already resolve nesting, `@scope`,

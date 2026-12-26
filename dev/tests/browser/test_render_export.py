@@ -16,8 +16,8 @@ from render_harness import (
     sending,
 )
 
-from leaf.base import server as server_model
-from leaf.source.render_probes import HANDOVER_DEADLINE_MS
+from leaf_dev.page_io import running_server
+from leaf_dev.render_probes import HANDOVER_DEADLINE_MS
 
 from ..journeys.test_render_export import (  # noqa: F401
     preview_slot_fixture,
@@ -224,7 +224,7 @@ def test_a_service_that_goes_away_mid_start_says_only_that_and_comes_back(
         assert [error for error in errors if is_problem(error, vanished)], errors
         # The page's own recovery is bounded; the re-vendor ahead of it is not.
         wait_for(
-            lambda: server_model.running_server(directory),
+            lambda: running_server(directory),
             bool,
             failure="the preview did not bring its service back",
             timeout=COMPOSITE_TIMEOUT,

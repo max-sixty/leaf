@@ -23,7 +23,7 @@ import click
 from selenium import webdriver
 from selenium.common.exceptions import JavascriptException
 
-from leaf.source.render_probes import (
+from leaf_dev.render_probes import (
     HANDOVER_DEADLINE_MS,
     STANDING_MOVED,
     UNREADY,

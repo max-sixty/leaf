@@ -34,11 +34,11 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, NamedTuple, Protocol
+from typing import IO, Any, NamedTuple, Protocol
 from urllib.parse import urlencode, urljoin
 
 import psutil
@@ -52,17 +52,17 @@ from playwright.sync_api import (
 )
 from playwright.sync_api import Error as PlaywrightError
 
-from leaf.base.findings import Finding
-from leaf.pages.render_check.scheme import collect_page_errors
-from leaf.source.render_probes import (
+from leaf_dev import ROOT
+from leaf_dev.arms import copy_working, environment, run_directory
+from leaf_dev.browser import stand_for_person
+from leaf_dev.page_io import flocked
+from leaf_dev.render_probes import (
     PageNotReady,
+    collect_page_errors,
     open_render_context,
     open_render_page,
     wait_until_ready,
 )
-from leaf_dev import ROOT
-from leaf_dev.arms import copy_working, environment, run_directory
-from leaf_dev.browser import stand_for_person
 from leaf_dev.sandbox import codex_home, codex_program, install_codex_plugin
 from leaf_dev.startup import observe_startup as record_startup
 
@@ -235,7 +235,7 @@ class AgentSession(NamedTuple):
 
     context: BrowserContext
     page: Page
-    failures: list[Finding]
+    failures: list[Any]
     url: str
     state_url: str
     state: dict
@@ -247,7 +247,7 @@ def check[T](condition: T | None, message: str) -> T:
     return condition
 
 
-def said(failures: list[Finding]) -> str:
+def said(failures: Sequence[object]) -> str:
     """Browser errors in their words, for a failure message."""
     return "; ".join(map(str, failures)) or "none"
 
@@ -364,17 +364,17 @@ def sent_gesture(
         page.remove_listener("requestfailed", settle)
 
 
-def observe_startup(page: Page) -> list[Finding]:
+def observe_startup(page: Page) -> list[Any]:
     """Every verifier page records milestones and the errors that stop reaching them."""
     record_startup(page)
     page.add_init_script(path=SCRIPT)
-    failures: list[Finding] = []
+    failures: list[Any] = []
     collect_page_errors(page, failures)
     return failures
 
 
 def await_presentation(
-    page, url: str, failures: list[Finding], timeout: int | None = None
+    page, url: str, failures: Sequence[object], timeout: int | None = None
 ) -> None:
     """Wait until the page has presented the state it read (`wait_until_ready`
     through `presented`); a page that never does names the readiness stage it
@@ -389,7 +389,7 @@ def await_presentation(
 
 def load_presented(
     page: Page, url: str, unloaded: str | None = None
-) -> tuple[list[Finding], Response]:
+) -> tuple[list[Any], Response]:
     """Open `url` in `page` as every pass opens a page: watching its startup and the
     errors that stop it (`observe_startup`), requiring the document to load, else
     failing with `unloaded`, and its state to present (`await_presentation`).
@@ -921,8 +921,6 @@ def local_worker() -> Generator[LocalWorker]:
                 ],
                 context,
             )
-            from leaf.base.state import flocked
-
             with flocked(site_lock(SITE)):
                 shutil.copytree(SITE, context / ".tmp" / "site")
                 shutil.copytree(

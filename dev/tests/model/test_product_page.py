@@ -6,10 +6,10 @@ from typing import cast
 
 import pytest
 
-from leaf.source.structure import SourceDocument
 from leaf_dev import docs, prompts
 from leaf_dev.commands.site._demo import DemoWaiter
 from leaf_dev.example_data import catalog_sources, document_metadata, named_source
+from leaf_dev.html_source import SourceDocument
 
 
 def test_catalog_cards_name_the_packages_their_example_uses(tmp_path, monkeypatch):

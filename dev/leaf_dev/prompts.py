@@ -2,48 +2,36 @@
 (`docs/internals.html`) to show beside the prose that describes each (`docs.compose`,
 `lf-text-document[data-prompt]`).
 
-Each entry of `PROMPTS` calls the function that writes its prompt, so the page shows
-Leaf's text, and the references it quotes, as the code has them now. This module
-supplies only the values a prompt is written around. The messages of a fork journey
-(`line`, `delivery`), which that page's "Anatomy of a fork journey" shows
-beside the timings and Claude Code's text of one recorded run, are written around that
-run's own values (`JOURNEY`). The rest come from one
-illustrative scenario: a page, a thread on it, the user's newest message there and a
-page's facts. A delivery's handling clauses are derived from its batch (`delivery`).
-
-Leaf's other model requests carry text a page supplies, such as a widget's
-instructions (`llm.py`), which the page leaves out.
+Each entry of `PROMPTS` calls the Bun `server/agents/*` function that writes its
+prompt (via `dev/ts/server-bridge.ts`), so the page shows Leaf's text, and the
+references it quotes, as the code has them now. This module supplies only the values
+a prompt is written around.
 """
 
+import functools
 import json
 from pathlib import Path
 
-from leaf.agents import (
-    forks,
-    instructions,
-    page_repair,
-    summary_fork,
-    thread_titles,
-    turn_end_check,
-)
-from leaf.agents.delivery import (
-    handled,
-    inline_context,
-)
-from leaf.agents.inference.base import answering
-from leaf_dev.page_io import kernel_registry
+from leaf_dev import ROOT
+from leaf_dev.page_io import run_server_bridge
 
 # The values Leaf wrote each of its messages around in the 10:55 PT run of the
 # claude-code agent journey on 20 November 2026 (`leaf-dev journey run claude-code`),
 # under Claude Code 2.1.329: the batch the line fork read and what the session was
 # running (`line`), and the id and batch of the delivery that gave the session
 # the message, with the line already among its thread's messages (`delivery`). Each
-# batch is the page's events as `delivery.batch_data` captured them, with no
-# handling, which `delivery` derives.
+# batch is the page's events as `delivery.batchData` captured them, with no
+# handling, which `server-bridge.ts` derives.
 JOURNEY = json.loads(Path(__file__).with_name("fork-journey.json").read_text())
 
 PAGE = "/home/you/.local/state/leaf/pages/importer-review"
 THREAD = "9d3c8e8c"
+
+# The opening tags Leaf's fork prompts wrap their instructions in.
+OPENINGS = {
+    "turn-end": "<leaf-fork-check>",
+    "line": "<leaf-line-fork>",
+}
 
 
 def message(seq: int, identity: str, author: str, text: str, **more) -> dict:
@@ -59,9 +47,6 @@ def message(seq: int, identity: str, author: str, text: str, **more) -> dict:
     }
 
 
-# A thread, in log order: the user's question, the agent's answer, the user's
-# follow-up and the progress message a line fork wrote for it, the agent's answer to it,
-# and the user's next message, with its own progress message.
 SAID = [
     message(1, THREAD, "user", "Why does the importer poll every 2 seconds?"),
     message(
@@ -87,7 +72,6 @@ SAID = [
         7, "70c4b9e3", "agent", "checking how a late renewal is handled", ephemeral=True
     ),
 ]
-# A longer run of the same discussion, for the fork that summarizes a long thread.
 LONG = [
     *SAID,
     message(
@@ -105,7 +89,7 @@ LONG = [
 
 def batch(earlier: list[dict], newest: dict) -> dict:
     """The page batch Leaf captures for the user's `newest` message in the thread,
-    whose other messages are `earlier` (`delivery.batch_data`, `whole`)."""
+    whose other messages are `earlier`."""
     return {
         "page": PAGE,
         "threads": [
@@ -142,74 +126,8 @@ def batch(earlier: list[dict], newest: dict) -> dict:
     }
 
 
-def delivery(identity: str, captured: dict) -> dict:
-    """The delivery `identity` of the batch `captured`, with the handling the kernel
-    registry gives its events, which are messages rather than commands."""
-    batch = handled(captured, kernel_registry(), commands=set())
-    return {"id": identity, "batches": [batch]}
-
-
-def journey_delivery() -> dict:
-    """The delivery that gave the recorded journey's session its message
-    (`JOURNEY`)."""
-    step = JOURNEY["delivery"]
-    return delivery(step["id"], step["batch"])
-
-
-# The batch the summary fork reads.
 FOLDED = batch(LONG[:-1], LONG[-1])
 
-
-def line() -> str:
-    return forks.line_prompt(
-        forks.thread_json(JOURNEY["line"]["batch"]), JOURNEY["line"]["running"]
-    )
-
-
-def delivery_context() -> str:
-    return inline_context(journey_delivery())
-
-
-def summary() -> str:
-    # The range Leaf suggests (`thread_context.summary_hint`): all but the newest
-    # exchange.
-    hint = {"from": THREAD, "through": LONG[-3]["id"]}
-    return summary_fork.prompt(forks.thread_json(FOLDED), hint)
-
-
-def turn_end() -> str:
-    return turn_end_check.fork_prompt(
-        [
-            {
-                "title": "Importer poll interval",
-                "path": PAGE,
-                "questions": [
-                    'a reply to the agent\'s message in "Poll interval": Keep the '
-                    "2 s poll, or move the importer and the backfill job to 5 s?"
-                ],
-                "asked": [
-                    'f0b6d913, in "Lease length", answered: Should the lease stay '
-                    "at 10 s?"
-                ],
-                "started": [
-                    {
-                        "item": "7d1e9a40",
-                        "about": "the agent's task \"Measure the importer's load\"",
-                        "line": "Running the load test at a 5 s poll",
-                    }
-                ],
-                "text": "Importer poll interval\n"
-                "The importer polls every 2 s, matching the lease's renewal.\n"
-                "Load at 2 s: 340 requests a minute.\n"
-                "Next: measure the load at 5 s.",
-            }
-        ]
-    )
-
-
-# An ask the turn-end fork gives on the same page, from which the writer writes its
-# thread: the agent proposed a sentence for the page in chat and left the choice to
-# the user there.
 ASK = {
     "title": "Say what happens to a late renewal",
     "passage": "The importer polls every 2 s, matching the lease's renewal.",
@@ -222,69 +140,88 @@ ASK = {
     'refused."',
 }
 
-
-def turn_end_writer() -> dict:
-    """The completion that writes `ASK`'s thread (`turn_end_check.writer`)."""
-    return turn_end_check.writer({"asks": [ASK], "findings": []}, None, {})["request"]
-
-
-def turn_end_writer_system() -> str:
-    return turn_end_writer()["system"]
-
-
-def turn_end_writer_request() -> str:
-    return turn_end_writer()["prompt"]
-
-
-def repair() -> str:
-    # A finding of the turn-end check on the same page, with the words of the
-    # conversation it rests on.
-    return page_repair.prompt(
-        Path(PAGE),
-        [
+_TURN_END_PAGES = [
+    {
+        "title": "Importer poll interval",
+        "path": PAGE,
+        "questions": [
+            'a reply to the agent\'s message in "Poll interval": Keep the '
+            "2 s poll, or move the importer and the backfill job to 5 s?"
+        ],
+        "gated": [],
+        "asked": [
+            'f0b6d913, in "Lease length", answered: Should the lease stay at 10 s?'
+        ],
+        "started": [
             {
-                "summary": 'The page says "Next: measure the load at 5 s.", which the '
-                "agent has since done.",
-                "quote": "At 5 s the load is 136 requests a minute.",
+                "item": "7d1e9a40",
+                "about": "the agent's task \"Measure the importer's load\"",
+                "line": "Running the load test at a 5 s poll",
             }
         ],
-    )
+        "owed": [],
+        "text": "Importer poll interval\n"
+        "The importer polls every 2 s, matching the lease's renewal.\n"
+        "Load at 2 s: 340 requests a minute.\n"
+        "Next: measure the load at 5 s.",
+    }
+]
+
+_REPAIR_FINDINGS = [
+    {
+        "summary": 'The page says "Next: measure the load at 5 s.", which the '
+        "agent has since done.",
+        "quote": "At 5 s the load is 136 requests a minute.",
+    }
+]
 
 
-def title_system() -> str:
-    return answering(thread_titles.INSTRUCTIONS, thread_titles.OUTPUT_SCHEMA)
-
-
-def title_request() -> str:
-    return thread_titles.title_text(
-        "The importer polls every 2 s, matching the lease's renewal.", SAID[0]["text"]
+@functools.cache
+def _rendered() -> dict[str, str]:
+    """Render every prompt once via `server-bridge.ts` against `server/agents/`."""
+    return run_server_bridge(
+        ROOT,
+        "prompts",
+        input_data={
+            "journey": JOURNEY,
+            "folded": FOLDED,
+            "summaryHint": {"from": THREAD, "through": LONG[-3]["id"]},
+            "turnEndPages": _TURN_END_PAGES,
+            "ask": ASK,
+            "repairPage": PAGE,
+            "repairFindings": _REPAIR_FINDINGS,
+            "titlePassage": (
+                "The importer polls every 2 s, matching the lease's renewal."
+            ),
+            "titleOpening": SAID[0]["text"],
+        },
     )
 
 
 def references() -> list[Path]:
     """The shipped references the prompts quote, which a preview follows."""
-    quoted = (
-        *turn_end_check.GUIDANCE,
-        *turn_end_check.WRITING,
-        summary_fork.RANGE,
-        summary_fork.GUIDANCE,
-    )
-    names = sorted({name for name, _ in quoted})
+    refs = ROOT / "skills" / "leaf" / "references"
     return [
-        turn_end_check.REFERENCE,
-        *(instructions.REFERENCES / name for name in names),
+        ROOT / "server" / "agents" / "turn-end-check.md",
+        refs / "authoring-questions.md",
+        refs / "conversation-loop.md",
+        refs / "page-authoring.md",
+        refs / "threads.md",
     ]
 
 
 # Each prompt by the name its slot on the page gives (`data-prompt`).
 PROMPTS = {
-    "line": line,
-    "delivery": delivery_context,
-    "summary": summary,
-    "turn-end": turn_end,
-    "turn-end-writer-system": turn_end_writer_system,
-    "turn-end-writer-request": turn_end_writer_request,
-    "repair": repair,
-    "title-system": title_system,
-    "title-request": title_request,
+    name: (lambda key=name: _rendered()[key])
+    for name in (
+        "line",
+        "delivery",
+        "summary",
+        "turn-end",
+        "turn-end-writer-system",
+        "turn-end-writer-request",
+        "repair",
+        "title-system",
+        "title-request",
+    )
 }

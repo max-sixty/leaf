@@ -16,10 +16,12 @@ Complete native events live beside stderr with a `.agy.jsonl` suffix.
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
 import os
 import select
+import sqlite3
 import subprocess
 import threading
 import time
@@ -30,13 +32,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Self
 
-from leaf.base.harnesses.antigravity import (
-    read_antigravity_summary,
-    summary_busy,
-)
-from leaf.base.sessions import SESSION, SESSION_SUFFIX, turn_open
 from leaf_dev.arms import MODELS, environment, scrub_api_keys
-from leaf_dev.page_io import ANTIGRAVITY, session_key
+from leaf_dev.page_io import (
+    ANTIGRAVITY,
+    observation_time,
+    session_record,
+    session_turn_id,
+    turn_open,
+)
 from leaf_dev.sandbox import (
     antigravity_program,
     authoring_sandbox_instructions,
@@ -49,6 +52,70 @@ from leaf_dev.sandbox import (
     terminate_process_group,
 )
 from leaf_dev.traces import now
+
+
+def _summary_instant(value: object) -> str | None:
+    if not isinstance(value, str) or not value:
+        return None
+    normalized = (
+        value.replace(" ", "T", 1) if " " in value and "T" not in value else value
+    )
+    try:
+        parsed = observation_time(normalized)
+    except ValueError:
+        return None
+    return None if parsed.year <= 1 else normalized
+
+
+def _read_antigravity_summary(session_id: str, app_data: str) -> dict | None:
+    db_path = Path(app_data) / "conversation_summaries.db"
+    if not db_path.is_file():
+        return None
+    try:
+        uri = f"{db_path.resolve().as_uri()}?mode=ro"
+        with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=0.5)) as conn:
+            row = conn.execute(
+                "SELECT status, not_fully_idle, last_modified_time, title, "
+                "CASE WHEN not_fully_idle != 0 THEN EXISTS("
+                "SELECT 1 FROM conversation_summaries "
+                "WHERE parent_conversation_id = ? AND not_fully_idle != 0"
+                ") ELSE 0 END "
+                "FROM conversation_summaries WHERE conversation_id = ?",
+                (session_id, session_id),
+            ).fetchone()
+    except (sqlite3.Error, OSError):
+        return None
+    if row is None:
+        return None
+    raw_status, raw_not_idle, raw_updated, raw_title, raw_active_child = row
+    not_fully_idle = (
+        bool(raw_not_idle)
+        if isinstance(raw_not_idle, int | bool)
+        else str(raw_not_idle).strip().lower() in ("1", "true")
+    )
+    title = (
+        raw_title.strip() if isinstance(raw_title, str) and raw_title.strip() else None
+    )
+    return {
+        "status": raw_status if isinstance(raw_status, str) else "",
+        "not_fully_idle": not_fully_idle,
+        "has_active_child": bool(raw_active_child),
+        "updated": _summary_instant(raw_updated),
+        "title": title,
+    }
+
+
+def _summary_busy(summary: dict | None) -> bool | None:
+    if not summary:
+        return None
+    status = summary["status"]
+    if status == "CASCADE_RUN_STATUS_CANCELING":
+        return False
+    if status in ("CASCADE_RUN_STATUS_RUNNING", "CASCADE_RUN_STATUS_BUSY"):
+        return True
+    if status == "CASCADE_RUN_STATUS_IDLE":
+        return bool(summary["not_fully_idle"] and summary["has_active_child"])
+    return None
 
 
 def _tool_block(tool_id: str, name: str, params: dict) -> dict:
@@ -525,18 +592,15 @@ class AntigravityChild:
         state_root = self.child_env.get("XDG_STATE_HOME")
         if not state_root or not self.session:
             return False, None
-        record = SESSION.read(
-            Path(state_root)
-            / "leaf"
-            / "sessions"
-            / f"{session_key(self.session)}.{SESSION_SUFFIX}"
-        )
-        return bool(turn_open(record)), (record.get("turn") if record else None)
+        record = session_record(self.session, state_home=Path(state_root) / "leaf")
+        return bool(turn_open(record)), session_turn_id(record)
 
     def _summary_running(self) -> bool | None:
         if not self.session:
             return None
-        return summary_busy(read_antigravity_summary(self.session, str(self.app_data)))
+        return _summary_busy(
+            _read_antigravity_summary(self.session, str(self.app_data))
+        )
 
     def _flush_reply(self) -> None:
         text = "".join(self.turn_chunks)

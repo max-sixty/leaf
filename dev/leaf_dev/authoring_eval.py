@@ -25,15 +25,19 @@ The shared authoring prompt lives in `evals/workflows/authoring_eval.yaml`.
 import hashlib
 import json
 import shutil
-import subprocess
 import time
 from pathlib import Path
 
-from leaf_dev.arms import arm_python, environment, instruction_context, run_leaf
+from leaf_dev.arms import environment, instruction_context, run_leaf
 from leaf_dev.browser import shell_executable
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, stage_task_files
 from leaf_dev.eval_pages import Run, capture_phase, is_leaf
-from leaf_dev.page_io import BROWSER_EXECUTABLE_VAR, RENDER_VIEWPORT_VAR, media_name
+from leaf_dev.page_io import (
+    BROWSER_EXECUTABLE_VAR,
+    RENDER_VIEWPORT_VAR,
+    media_name,
+    run_server_bridge,
+)
 from leaf_dev.sandbox import child_home, child_state, sandboxed_browser, scratch
 from leaf_dev.sessions import run_agent
 from leaf_dev.traces import (
@@ -133,23 +137,12 @@ def check_log(trace: list[dict]) -> list[dict]:
 
 def bound_sources(payload: Path, page: Path, state: Path) -> dict:
     """Read the page with the runtime that wrote it and the state that holds its packages."""
-    code = (
-        "import json, sys\n"
-        "from pathlib import Path\n"
-        "from leaf.source.data import read_data\n"
-        "from leaf.source.vocabulary import load_registry\n"
-        "page = Path(sys.argv[1])\n"
-        'print(json.dumps(read_data(page, load_registry(page))["sources"]))\n'
-    )
-    result = subprocess.run(
-        [*arm_python(payload), "-c", code, str(page)],
+    return run_server_bridge(
+        payload,
+        "read-data",
+        str(page),
         env=environment(XDG_STATE_HOME=str(state)),
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode:
-        raise RuntimeError(f"reading {page}'s bound data failed:\n{result.stderr}")
-    return json.loads(result.stdout)
+    )["sources"]
 
 
 def execute(

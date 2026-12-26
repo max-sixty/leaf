@@ -5,11 +5,11 @@ result atomically so the parent can observe completion before releasing the harn
 """
 
 import json
+import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
-
-from leaf.base.state import write_json
 
 commands = json.loads(sys.argv[1])
 results = []
@@ -17,4 +17,13 @@ for command in commands:
     result = subprocess.run(command, capture_output=True, text=True, check=False)
     results.append([result.returncode, result.stdout, result.stderr])
 
-write_json(Path(sys.argv[2]), results)
+target = Path(sys.argv[2])
+target.parent.mkdir(parents=True, exist_ok=True)
+fd, staged = tempfile.mkstemp(prefix=".leaf-", suffix=".tmp", dir=target.parent)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        json.dump(results, stream)
+    os.replace(staged, target)
+except BaseException:
+    Path(staged).unlink(missing_ok=True)
+    raise

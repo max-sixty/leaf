@@ -5,9 +5,12 @@ Nothing here ships to a harness's environment: the package is a workspace member
 the root dev group installs (`dev/pyproject.toml`).
 """
 
+import json
 import os
 import subprocess
 import sys
+from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 # The checkout this package was installed from.
@@ -73,16 +76,31 @@ def state_home() -> Path:
     return Path(state) / "leaf-dev"
 
 
-def declared_records() -> dict:
-    """Every `state.Record` by its kind, read once each module of `leaf` that could
-    declare one is imported. The Data structures page (`docs.py`) reads them here."""
-    import importlib
-    import pkgutil
+@dataclass(frozen=True, slots=True)
+class DeclaredRecord:
+    """One numbered record declared in `server/`, read from `build/browser/server-schemas.mjs`."""
 
-    import leaf
-    from leaf.base.state import RECORDS
+    since: int
+    schema: dict
 
-    for module in pkgutil.walk_packages(leaf.__path__, f"{leaf.__name__}."):
-        if not module.name.endswith(".__main__"):
-            importlib.import_module(module.name)
-    return dict(sorted(RECORDS.items()))
+
+@cache
+def declared_records() -> dict[str, DeclaredRecord]:
+    """Every numbered record by its kind, read from `build/browser/server-schemas.mjs`.
+    The Data structures page (`docs.py`) reads them here."""
+    from leaf_dev.page_io import bun_command
+
+    result = subprocess.run(
+        [*bun_command(ROOT), str(ROOT / "build" / "browser" / "server-schemas.mjs")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        raise RuntimeError(f"build/browser/server-schemas.mjs failed: {detail}")
+    records = json.loads(result.stdout)["records"]
+    return {
+        kind: DeclaredRecord(since=int(entry["since"]), schema=entry["schema"])
+        for kind, entry in sorted(records.items())
+    }

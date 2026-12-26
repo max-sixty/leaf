@@ -16,11 +16,14 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
+import subprocess
 import tempfile
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import click
 
@@ -38,8 +41,17 @@ LAYER_FILE = "layer.json"
 PACKAGES_DIR = "package-copies"
 OBSERVATIONS_FILE = "observations.jsonl"
 OBSERVATIONS_ARCHIVE_DIR = "observations"
+DATA_DIR = "data"
 MEDIA_DIR = "media"
 MEDIA_DIGEST = 16
+WAITER_LOCK = "wait.lock"
+SERVER_LOCK = "server.lock"
+DATA_SOURCE_SINCE = 16
+READER_SINCE = 1
+SERVICE_SINCE = 15
+CLAIM_SINCE = 68
+SESSION_SINCE = 70
+COMPLETION_SINCE = 43
 MEDIA_TYPES: dict[str, str] = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -550,3 +562,250 @@ def require_media_type(path: Path) -> None:
         raise click.ClickException(
             f"{path}: not a media type leaf serves — {', '.join(sorted(MEDIA_TYPES))}"
         )
+
+
+def kernel_protocol() -> int:
+    """The current `$events.protocol` integer from `kernel-registry.json`."""
+    return int(kernel_registry()["$events"]["protocol"])
+
+
+def page_key(page_dir: Path) -> str:
+    """Stable filesystem-safe prefix for state-home files naming `page_dir`."""
+    return hashlib.sha256(str(page_dir.resolve()).encode()).hexdigest()[:32]
+
+
+def data_publication_path(page_dir: Path, source: str) -> Path:
+    """On-disk shaped path of `source`'s published data record."""
+    return page_dir / DATA_DIR / f"{source}@{DATA_SOURCE_SINCE}.json"
+
+
+def _read_shaped_json(path: Path, kind: str, since: int) -> dict | None:
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, OSError, ValueError):
+        return None
+    if not isinstance(parsed, dict) or parsed.get("format") != f"leaf-{kind}/{since}":
+        return None
+    return parsed
+
+
+def read_reader(page_dir: Path) -> dict | None:
+    """The last human browser that showed `page_dir`, or None if none has."""
+    return _read_shaped_json(
+        page_dir / f"reader@{READER_SINCE}.json", "reader", READER_SINCE
+    )
+
+
+def session_record(session_id: str, *, state_home: Path | None = None) -> dict | None:
+    """Read `session_id`'s `@70` lifecycle record from `state_home`, or None."""
+    home = state_home or leaf_state_home()
+    return _read_shaped_json(
+        home / "sessions" / f"{session_key(session_id)}@{SESSION_SINCE}.lifecycle",
+        "session",
+        SESSION_SINCE,
+    )
+
+
+def session_turn_id(record: Mapping[str, object] | None) -> str | None:
+    """The current turn id on a `@70` lifecycle record or flattened claim/state dict."""
+    if not record:
+        return None
+    turn = record.get("turn")
+    if isinstance(turn, Mapping):
+        if turn.get("kind") in ("open", "closed") and isinstance(turn.get("id"), str):
+            return turn["id"]
+        return None
+    return turn if isinstance(turn, str) else None
+
+
+def turn_open(record: Mapping[str, object] | None) -> bool:
+    """Whether `record` (`@70` lifecycle or flattened claim/state) holds an open turn."""
+    if not record:
+        return False
+    turn = record.get("turn")
+    if isinstance(turn, Mapping):
+        return turn.get("kind") == "open"
+    return turn is not None and record.get("turn_closed") is None
+
+
+def turn_closed(record: Mapping[str, object] | None) -> bool:
+    """Whether `record` (`@70` lifecycle or flattened claim/state) holds a closed turn."""
+    if not record:
+        return False
+    turn = record.get("turn")
+    if isinstance(turn, Mapping):
+        return turn.get("kind") == "closed"
+    return record.get("turn_closed") is not None
+
+
+def page_claim(page_dir: Path, *, state_home: Path | None = None) -> dict | None:
+    """Read `page_dir`'s claim (`@68`) joined with its claimant's session (`@70`),
+    exposing flattened `turn`, `turn_opened`, and `turn_closed` fields."""
+    home = state_home or leaf_state_home()
+    claim = _read_shaped_json(
+        home / "claims" / f"{page_key(page_dir)}@{CLAIM_SINCE}.json",
+        "claim",
+        CLAIM_SINCE,
+    )
+    if claim is None:
+        return None
+    result = dict(claim)
+    session = session_record(claim["id"], state_home=home)
+    turn_id: str | None = None
+    turn_opened: str | None = None
+    turn_closed_at: str | None = None
+    if session is not None and isinstance(turn := session.get("turn"), dict):
+        if turn.get("kind") == "open":
+            turn_id = turn.get("id")
+            turn_opened = turn.get("openedAt")
+        elif turn.get("kind") == "closed":
+            turn_id = turn.get("id")
+            turn_opened = turn.get("openedAt")
+            turn_closed_at = turn.get("closedAt")
+    result["turn"] = turn_id
+    result["turn_opened"] = turn_opened
+    result["turn_closed"] = turn_closed_at
+    return result
+
+
+@contextlib.contextmanager
+def take_session_lane(session_id: str, *, state_home: Path | None = None):
+    """Hold an exclusive `flock(2)` lease on `session_id`'s `fork-lane` lease file."""
+    home = state_home or leaf_state_home()
+    sessions_dir = home / "sessions"
+    sessions_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = sessions_dir / f"{session_key(session_id)}.fork-lane"
+    with open(path, "a+b") as lease:
+        fcntl.flock(lease.fileno(), fcntl.LOCK_EX)
+        lease.seek(0)
+        lease.truncate()
+        lease.write(str(kernel_protocol()).encode("utf-8"))
+        lease.flush()
+        try:
+            yield path
+        finally:
+            fcntl.flock(lease.fileno(), fcntl.LOCK_UN)
+
+
+def _lock_is_held(path: Path) -> bool:
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except FileNotFoundError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    else:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
+
+
+def running_server(page_dir: Path) -> dict | None:
+    """Return `page_dir`'s active service record while its incarnation holds `server.lock`."""
+    lock_path = page_dir / SERVER_LOCK
+    if not _lock_is_held(lock_path):
+        return None
+    service = _read_shaped_json(
+        page_dir / f"service@{SERVICE_SINCE}.json", "service", SERVICE_SINCE
+    )
+    if not service or not service.get("enabled") or not service.get("server_id"):
+        return None
+    try:
+        held = lock_path.read_bytes()
+    except FileNotFoundError:
+        return None
+    if held != str(service["server_id"]).encode("utf-8"):
+        return None
+    return service
+
+
+def write_json(path: Path, value: object) -> None:
+    """Write `value` as formatted UTF-8 JSON to `path` atomically."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    replace_bytes([(path, (json.dumps(value, indent=2) + "\n").encode("utf-8"))])
+
+
+def successful_replies(events: list[dict], responds: str) -> list[dict]:
+    """Agent answers to `responds` in log order, with `edit` rewrites folded into
+    `text` and quiet `no_reply` settlements kept."""
+    withdrawn = {event["undoes"] for event in events if event["kind"] == "undo"}
+    folded: dict[str, dict] = {}
+    replies: list[dict] = []
+    for event in events:
+        if event["id"] in withdrawn:
+            continue
+        if is_answer(event) and event.get("responds") == responds:
+            copy = dict(event)
+            folded[copy["id"]] = copy
+            replies.append(copy)
+        elif event["kind"] == "edit" and event["message"] in folded:
+            folded[event["message"]]["text"] = event["text"]
+    return replies
+
+
+def opened_input_ids(events: list[dict], **into: str | None) -> set[str]:
+    """The events recorded as entering a harness's context (`phase="opened"`)."""
+    return {
+        input_id
+        for pickup in select_pickups(events, phase="opened")
+        if into.items() <= pickup.items()
+        for input_id in pickup["events"]
+    }
+
+
+def requires_agent_attention(event: dict) -> bool:
+    """Whether admission marked `event` as owing the agent attention."""
+    return event.get("attention") is True
+
+
+def bun_executable() -> str:
+    """Resolve `bun` on `PATH` or `~/.bun/bin/bun`."""
+    if found := shutil.which("bun"):
+        return found
+    candidate = Path.home() / ".bun" / "bin" / "bun"
+    if candidate.is_file():
+        return str(candidate)
+    raise RuntimeError("bun executable not found on PATH or at ~/.bun/bin/bun")
+
+
+def bun_command(arm: Path = PLUGIN_ROOT) -> list[str]:
+    """Bun command prefix using `arm`'s vendored `server/vendor/tsconfig.json`."""
+    return [
+        bun_executable(),
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        f"--tsconfig-override={arm / 'server' / 'vendor' / 'tsconfig.json'}",
+    ]
+
+
+def run_server_bridge(
+    arm: Path,
+    action: str,
+    *args: str,
+    input_data: object | None = None,
+    env: Mapping[str, str] | None = None,
+) -> Any:
+    """Invoke `dev/ts/server-bridge.ts` against `arm`'s Bun `server/` modules."""
+    command = [
+        *bun_command(arm),
+        str(PLUGIN_ROOT / "dev" / "ts" / "server-bridge.ts"),
+        action,
+        str(arm),
+        *args,
+    ]
+    result = subprocess.run(
+        command,
+        input=json.dumps(input_data) if input_data is not None else None,
+        capture_output=True,
+        text=True,
+        env=dict(env) if env is not None else None,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        raise RuntimeError(f"server-bridge {action} failed: {detail}")
+    return json.loads(result.stdout)

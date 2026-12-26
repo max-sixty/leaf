@@ -35,10 +35,9 @@ import json
 import re
 from pathlib import Path
 
-from leaf.source.registry.contract import complete_declarations
-from leaf.source.structure import SourceDocument, splice
 from leaf_dev import ROOT, declared_records, prompts
 from leaf_dev.example_data import PRODUCT_DOCS, WORKED_EXAMPLES, document_metadata
+from leaf_dev.html_source import SourceDocument, splice
 from leaf_dev.leaf_assets import assets_checkout, pinned_assets
 from leaf_dev.page_io import (
     ASSETS,
@@ -114,9 +113,10 @@ def markup_record(verb_state: dict) -> str:
     shape = verb_state.get("record")
     if shape is None:
         return "none"
-    if shape["kind"] == "position":
+    kind = shape.get("kind", "value")
+    if kind == "position":
         return f"position in an <code>{shape['within']}</code>"
-    if shape["kind"] == "body":
+    if kind == "body":
         return "body"
     written = ", written by the agent" if verb_state.get("writer") == "agent" else ""
     return f"<code>{shape['attr']}</code> attribute{written}"
@@ -132,12 +132,18 @@ def verb_rows() -> list[str]:
     that names no `unit` shows the one its record decides."""
     rows = []
     for path in registries():
-        declared = complete_declarations(json.loads(path.read_text(encoding="utf-8")))
+        declared = json.loads(path.read_text(encoding="utf-8"))
         for tag, element in declared.items():
             if not is_element_name(tag):
                 continue
             for verb, verb_state in element.get("verbs", {}).items():
-                unit = verb_state["unit"]
+                record = verb_state.get("record")
+                unit = verb_state.get(
+                    "unit",
+                    "unit"
+                    if isinstance(record, dict) and record.get("kind") == "position"
+                    else "widget",
+                )
                 cells = (
                     f"<code>{tag}</code>",
                     f"<code>{verb}</code>",

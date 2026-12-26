@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DateTime, Effect, FileSystem } from "effect";
+import { DateTime, Effect, FileSystem, Schema } from "effect";
 import { CliError } from "effect/cli";
+import { DeliveryReadResultSchema } from "../../../server/commands/delivery.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
 
 /** Build a `CliError.UserError` with a user-facing message and optional cause. */
@@ -19,6 +20,39 @@ export const tryAsync = <A>(
   fn: () => Promise<A>,
 ): Effect.Effect<A, CliError.UserError> =>
   Effect.tryPromise({ try: fn, catch: asUserError });
+
+/** Decode a JSON string against an Effect Schema into `CliError.UserError`. */
+export const decodeJson = <S extends Schema.Top & { readonly DecodingServices: never }>(
+  schema: S,
+  text: string,
+  label?: string,
+): Effect.Effect<S["Type"], CliError.UserError> =>
+  Schema.decodeEffect(Schema.fromJsonString(schema))(text).pipe(
+    Effect.mapError((err) =>
+      userError(label ? `${label}: ${errorMessage(err)}` : errorMessage(err), err),
+    ),
+  );
+
+const DeliveryOutputSchema = Schema.Struct({
+  ...DeliveryReadResultSchema.fields,
+  batches: Schema.Array(
+    Schema.Struct({
+      events: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          text: Schema.optionalKey(Schema.String),
+          answer: Schema.optionalKey(Schema.Struct({ ref: Schema.String })),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const decodeDeliveryJson = (
+  text: string,
+  label = "delivery JSON",
+): Effect.Effect<typeof DeliveryOutputSchema.Type, CliError.UserError> =>
+  decodeJson(DeliveryOutputSchema, text, label);
 
 /** Allocate one evidence directory named `run-YYYYMMDD-HHMMSS-…` under `parent`. */
 export const evidenceDirectory = Effect.fn("dev.evidenceDirectory")(function* (

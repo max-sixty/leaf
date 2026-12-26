@@ -67,10 +67,11 @@ import {
 } from "./browser.ts";
 import { asUserError, tryAsync, tryUser, userError } from "./cli.ts";
 import { type IosSafariSession, type IosTab, launchIosSafari } from "./ios-safari.ts";
-import { PageClient, type PageStateSnapshot } from "./page-client.ts";
+import { makePageClient, type PageStateSnapshot } from "./page-client.ts";
 import {
   type LeafRunner,
   preparePage,
+  readEventLines,
   readFixture,
   refreshComposition,
   safeRealPath,
@@ -176,15 +177,6 @@ export interface ServedPage {
   >;
 }
 
-const readLogLines = (logPath: string) =>
-  tryUser(() =>
-    fs
-      .readFileSync(logPath, "utf8")
-      .split("\n")
-      .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line) as Record<string, unknown>),
-  );
-
 const ARM_RECORDS_HELPER = path.join(import.meta.dirname, "arm-records.ts");
 
 const runArmHelper = <T>(
@@ -259,7 +251,7 @@ export const admitLogEvents = (
   logPath: string,
 ): Effect.Effect<void, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {
-    const lines = yield* readLogLines(logPath);
+    const lines = yield* tryUser(() => readEventLines(logPath));
     if (lines.length === 0) return;
     yield* runArmRecords(armDir, pageDir, { events: lines, logPath });
   });
@@ -305,7 +297,7 @@ const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
     run: safeRealPath(stateDir),
     authored_source: safeRealPath(source),
   };
-  const logLines = logPath ? yield* readLogLines(logPath) : [];
+  const logLines = logPath ? yield* tryUser(() => readEventLines(logPath)) : [];
   yield* runArmRecords(armDir, pageDir, {
     observations: [runContext],
     events: logLines,
@@ -313,7 +305,7 @@ const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
   });
 
   const address = yield* spawnTempServer(armDir, stateDir, pageDir);
-  const rawClient = new PageClient(address);
+  const rawClient = makePageClient(address);
 
   return {
     directory: pageDir,
@@ -321,7 +313,7 @@ const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
     arm: armDir,
     state: stateDir,
     client: {
-      state: () => run(rawClient.state()),
+      state: () => run(rawClient.state),
       post: (event) => run(rawClient.post(event)),
     },
     leaf: (args, options) =>

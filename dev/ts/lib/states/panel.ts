@@ -5,7 +5,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import type * as Playwright from "playwright-core";
+import { EventRecord } from "../../../../server/records/events.ts";
 import { asBrowserFn, PANEL, panelView } from "../browser.ts";
+import { decodeDeliveryJson, decodeJson } from "../cli.ts";
 import type { DriveContext } from "../visits.ts";
 import {
   answerTheTurn,
@@ -373,7 +375,7 @@ export async function tasksPlan(
   ): Promise<string> => {
     const made = await ctx.leaf([cmd, "create", served.directory, ...args]);
     const last = made.trim().split("\n").at(-1) ?? "";
-    return (JSON.parse(last) as { readonly id: string }).id;
+    return (await ctx.run(decodeJson(EventRecord, last, `${cmd} create`))).id;
   };
   const goal = await opened("task", "page", "--title", "Ship the resend");
   const under = ["--parent", goal];
@@ -504,14 +506,7 @@ export async function agentEmojiAnswer(
     waited.split("\n").find((line) => line.startsWith("{")),
     "wait returned no JSON line",
   );
-  const delivery = JSON.parse(jsonLine) as {
-    readonly batches: ReadonlyArray<{
-      readonly events: ReadonlyArray<{
-        readonly id: string;
-        readonly answer?: { readonly ref: string };
-      }>;
-    }>;
-  };
+  const delivery = await ctx.run(decodeDeliveryJson(jsonLine));
   const reference = assertPresent(
     delivery.batches.flatMap((b) => b.events).find((ev) => ev.id === thanks["id"])
       ?.answer?.ref,
@@ -839,7 +834,7 @@ export async function tasksRunning(
       title,
     ]);
     const last = made.trim().split("\n").at(-1) ?? "";
-    return (JSON.parse(last) as { readonly id: string }).id;
+    return (await ctx.run(decodeJson(EventRecord, last, "task create"))).id;
   };
   const client = await watched(ctx);
   const fixing = await task("Fix the repeated option cards");
@@ -919,7 +914,9 @@ export async function threadTaskOnIt(
     "Forcing 500 stalls on the patched build",
   ]);
   const taskId = (
-    JSON.parse(replied.trim().split("\n").at(-1) ?? "") as { readonly id: string }
+    await ctx.run(
+      decodeJson(EventRecord, replied.trim().split("\n").at(-1) ?? "", "thread reply"),
+    )
   ).id;
   await asAgent(ctx, "task", "status", [
     taskId,

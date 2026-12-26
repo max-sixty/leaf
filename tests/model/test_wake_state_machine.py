@@ -484,7 +484,7 @@ def test_page_listing_publisher_backoff_retries_without_live_turn_and_never_spin
     nudge_results: list[bool] = [False, True]
     calls = []
 
-    def fake_nudge(self, line, **_kw):
+    def fake_nudge(self, line, **kw):
         calls.append(now[0])
         return nudge_results.pop(0)
 

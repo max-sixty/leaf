@@ -28,6 +28,7 @@ export type HostOperation =
       readonly pageDir: string;
       readonly env: HostSessionEnv;
       readonly token?: string | undefined;
+      readonly port?: number | undefined;
       readonly publication?: Readonly<{ readonly agent: string }> | undefined;
     }
   | { readonly op: "events"; readonly pageDir: string; readonly env: HostSessionEnv }
@@ -50,6 +51,12 @@ export type HostOperation =
       readonly op: "freezeEvent";
       readonly pageDir: string;
       readonly eventId: string;
+      readonly env: HostSessionEnv;
+    }
+  | {
+      readonly op: "pickUp";
+      readonly pageDir: string;
+      readonly eventIds: readonly string[];
       readonly env: HostSessionEnv;
     }
   | {

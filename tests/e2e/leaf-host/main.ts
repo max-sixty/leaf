@@ -1,8 +1,8 @@
 /**
  * One Bun process per Playwright or Python test worker that serves its tests' pages,
- * runs the page and data commands the harness needs, and drives the server-only thread,
- * delivery, and Codex-claim calls that have no CLI flag, through the modules `bin/leaf`
- * runs. A `leaf` process compiles Leaf's source and reads all it ships again each time
+ * runs the page, data and thread commands the harness needs, and drives the server-only
+ * thread, delivery, and Codex-claim calls that have no CLI flag, through the modules
+ * `bin/leaf` runs. A `leaf` process compiles Leaf's source and reads all it ships again each time
  * it starts, which took longer than most tests' own steps.
  *
  * Tests share only what no test can change: the loaded copy of Leaf and the serving
@@ -37,6 +37,7 @@ import { Sessions } from "../../../server/agents/sessions.ts";
 import { Thread } from "../../../server/agents/thread.ts";
 import { dataCommand } from "../../../server/commands/data.ts";
 import { pageCommand } from "../../../server/commands/page-events.ts";
+import { threadCommand } from "../../../server/commands/thread.ts";
 import { LiveLayer } from "../../../server/live-layer.ts";
 import { startTemporaryPageServer } from "../../../server/pages/hosting.ts";
 import { renewForCommand } from "../../../server/pages/renewal.ts";
@@ -53,7 +54,7 @@ import { LoadedCopyLayer } from "../../../server/storage/loaded-copy.ts";
 import { StateHome } from "../../../server/storage/state-home.ts";
 
 const leafCommand = Command.make("leaf").pipe(
-  Command.withSubcommands([pageCommand, dataCommand]),
+  Command.withSubcommands([pageCommand, dataCommand, threadCommand]),
 );
 
 const PageLayer = WakeNotifier.liveLayer.pipe(Layer.provideMerge(LiveLayer));
@@ -131,6 +132,7 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
         Effect.andThen(
           startTemporaryPageServer(request.pageDir, {
             token: request.token,
+            port: request.port,
             publication: request.publication,
           }),
         ),
@@ -190,6 +192,18 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
           ),
         ),
       ).pipe(Effect.map((batch) => JSON.stringify(batch)));
+    case "pickUp":
+      return withLive(
+        request.env,
+        Delivery.use((delivery) =>
+          withPageTransaction(request.pageDir, {}, (txn) =>
+            delivery.recordPickup(
+              txn,
+              request.eventIds.map((id) => txn.events.find((e) => e.id === id)!),
+            ),
+          ),
+        ),
+      ).pipe(Effect.as(""));
     case "claimCodex": {
       const scope = servers.get(request.url)!;
       const acquire = Effect.gen(function* () {

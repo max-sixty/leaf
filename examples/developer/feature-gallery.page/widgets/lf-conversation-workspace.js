@@ -1,5 +1,5 @@
 /* The workspace chooses layout and local selection. Leaf owns its conversations,
- * reply drafts, On list membership, and held news. `PrimaryReader` registers this
+ * reply drafts, work list membership, and held news. `PrimaryReader` registers this
  * widget as the page's primary conversation reader, emitting `Open` requests and held
  * `Threads` readings; each keyed place draws a `ThreadPart`, which Leaf draws the part
  * in (`runtime/threads.js`).
@@ -37,6 +37,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
+import { counted } from "/runtime/lib/words.js";
 
 const Mode = Schema.Literals(["Conversation", "Shelf", "Feed"]);
 const Thread = Schema.Struct({
@@ -44,15 +45,15 @@ const Thread = Schema.Struct({
   turns: Schema.Array(Schema.String),
 });
 const Part = Schema.NullOr(Schema.Literals(["thread", "message", "reply"]));
-const ListName = Schema.Literals(["on-user", "on-agent", "done"]);
+const ListName = Schema.Literals(["questions", "tasks", "done"]);
 const Row = Schema.Struct({
   key: Schema.String,
   label: Schema.String,
 });
 const Slots = Schema.Struct({
   threads: Schema.Array(Schema.String),
-  "on-user": Schema.Array(Schema.String),
-  "on-agent": Schema.Array(Schema.String),
+  questions: Schema.Array(Schema.String),
+  tasks: Schema.Array(Schema.String),
   done: Schema.Array(Schema.String),
 });
 const sameSlots = Schema.toEquivalence(Slots);
@@ -172,8 +173,8 @@ const WorkspaceModel = Schema.Struct({
 /** @param {typeof WorkspaceProps.Type} props */
 const slotsOf = (props) => ({
   threads: props.threads.map(({ key }) => key),
-  "on-user": props.lists["on-user"].map(({ key }) => key),
-  "on-agent": props.lists["on-agent"].map(({ key }) => key),
+  questions: props.lists["questions"].map(({ key }) => key),
+  tasks: props.lists["tasks"].map(({ key }) => key),
   done: props.lists.done.map(({ key }) => key),
 });
 
@@ -246,8 +247,8 @@ export const ConversationWorkspace = Html.component({
     };
     const threads = orderedRows(slotOrder.threads, h.props.threads);
     const lists = {
-      "on-user": orderedRows(slotOrder["on-user"], h.props.lists["on-user"]),
-      "on-agent": orderedRows(slotOrder["on-agent"], h.props.lists["on-agent"]),
+      questions: orderedRows(slotOrder["questions"], h.props.lists["questions"]),
+      tasks: orderedRows(slotOrder["tasks"], h.props.lists["tasks"]),
       done: orderedRows(slotOrder.done, h.props.lists.done),
     };
     const outlets = readerOutlets(model.mode, model.shown, model.selected);
@@ -398,7 +399,7 @@ export const ConversationWorkspace = Html.component({
   },
 });
 
-const LIST_LABELS = { "on-user": "On Me", "on-agent": "On Claude", done: "Done" };
+const LIST_LABELS = { questions: "Questions", tasks: "Tasks", done: "Done" };
 
 /** @param {typeof import("/runtime/widget-api.js").readAtom} get */
 function indexReading(get) {
@@ -410,7 +411,7 @@ function indexReading(get) {
     .map((item) => answerWords(get, item))
     .filter(Boolean);
   const counts = [
-    `${user.length} waiting on me`,
+    counted(user.length, "question"),
     ...(answered.length ? [`${answered.length} answered`] : []),
     ...labels,
   ].join(" · ");
@@ -421,8 +422,8 @@ function indexReading(get) {
   return {
     threads: threads.map((thread) => ({ key: thread.key, label: nameOf(get, thread) })),
     lists: {
-      "on-user": listRows(all.filter((item) => item.next_actor === "user")),
-      "on-agent": listRows(all.filter((item) => item.next_actor === "agent")),
+      questions: listRows(all.filter((item) => item.next_actor === "user")),
+      tasks: listRows(all.filter((item) => item.next_actor === "agent")),
       done: listRows(all.filter((item) => item.state === "ended")),
     },
     counts,

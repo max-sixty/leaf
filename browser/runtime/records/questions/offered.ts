@@ -1,5 +1,5 @@
 /* A question's answers as the widget asking it offers them, for a surface that answers it
-   away from the widget, as On Me does (`choicesOf`), and a press of one from there.
+   away from the widget, as Questions does (`choicesOf`), and a press of one from there.
 
    A widget's answers are the rows of its keys it marks `decision` (effect-widget.ts,
    `withKeys`), which it knows from the same Model that draws their controls. Each drawing
@@ -185,7 +185,7 @@ export const OfferAnswers = Component.define({
 });
 
 /** The answers a question's question offers, for a surface that answers it away from
- *  where it stands, as the floating panel's On view does: each answer a drawing of the
+ *  where it stands, as the floating panel's tabbed view does: each answer a drawing of the
  *  asking widget offers that can be given now, with its words, whether the page advises
  *  it, whether the user has given it, whether it commits the answer, and where its press
  *  goes (`pressAnswer`). Null while no drawing offers them, as in a thread turn not yet

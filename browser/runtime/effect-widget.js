@@ -31,14 +31,14 @@ import {
   WidgetPresentation,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
-import { contents, registered, strictRef } from "./lib/effect-helpers.js";
+import { contents, strictRef } from "./lib/effect-helpers.js";
 
 
+import { describeFailure } from "./lib/exception.js";
 import { reportFailure } from "./lib/failure.js";
 import { inlineText,             } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
-import { stateAppliedAtom } from "./readings/presentation.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
@@ -78,7 +78,7 @@ export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
 
-export { PageSearch } from "./annotations/composing/select-mode.js";
+export { PageSearch } from "./annotations/composing/page-search.js";
 
 export { Clock } from "./state/clock.js";
 export { Kept } from "./state/tab-store.js";
@@ -325,7 +325,7 @@ const fieldMarks = (scope        , bindings                   ) => {
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
  *  a question (`awaits`, as `h.props.id` names it) offers its answers, the rows marked
- *  `decision`, to a surface that answers it away from the widget, as On Me does
+ *  `decision`, to a surface that answers it away from the widget, as Questions does
  *  (records/questions/offered.ts), and their `contextKeys` report while the user is in
  *  the question's own scope, whose name Leaf puts on the widget's host and on each place
  *  that stands for the question (state/work/source.ts, `questionScope`). */
@@ -724,12 +724,6 @@ export function HoldReading                                         (
             lastPending = decision.pending;
             Queue.offerUnsafe(queue, decision);
           }
-          // Read again as the page applies its first answer, so the reading of that
-          // answer's data becomes the baseline even where the source held still.
-          const atoms = yield* AtomRegistry.AtomRegistry;
-          yield* registered(() =>
-            atoms.subscribe(stateAppliedAtom, () => evaluate(latest, false)),
-          );
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
               const nextRelease = readRelease?.(next);
@@ -766,6 +760,33 @@ export function HoldReading                                         (
 
 
 
+// The options in which a widget's module names things for Leaf. One that throws says
+// nothing, so the mistake costs the name and not the comment box, thread or list that
+// asked for it, and the agent is told once the drawing that asks is done.
+const saying = (tag        , options               )                => {
+  const guarded                          = { ...options };
+  for (const name of [
+    "word",
+    "says",
+    "datumLabel",
+    "standIn",
+    "answerWords",
+  ]         ) {
+    const says = options[name]                                                  ;
+    if (!says) continue;
+    guarded[name] = (...given           ) => {
+      try {
+        return says(...given);
+      } catch (error) {
+        const failed = `leaf: <${tag}>'s ${name} failed: ${describeFailure(error)}`;
+        queueMicrotask(() => reportError(new Error(failed, { cause: error })));
+        return name === "answerWords" ? "" : undefined;
+      }
+    };
+  }
+  return guarded;
+};
+
 /** Define a Leaf widget component for `tag`: registers `options` (`answerWords`,
  *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`, `standIn`;
  *  state/widget-output.js,
@@ -774,7 +795,7 @@ export function HoldReading                                         (
 export function defineWidget
 
  (tag        , component   , options                = {})    {
-  registerWidgetMeta(tag, options);
+  registerWidgetMeta(tag, saying(tag, options));
   if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {
     const error = new Error(
       `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,

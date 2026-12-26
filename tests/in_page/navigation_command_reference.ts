@@ -1,4 +1,4 @@
-/* The keys tests/browser/navigation/test_command_reference.py gives elements of its own
+/* The keys tests/e2e/browser/navigation/command-reference.spec.ts gives elements of its own
    (keyboard.ts, `giveKeys`), for the reference to list and run, and what their commands
    have run. */
 import { giveKeys } from "./keyboard.js";
@@ -90,8 +90,12 @@ export function giveInnerControl(inner: HTMLElement): void {
 }
 
 /** Give `element` the command `test.act` by F7, as `Run <where> act`, from a scope
- *  titled for the box or the control. */
-export function giveAct(element: HTMLElement, where: "outer" | "inner"): void {
+ *  titled for the box or the control, or with `null` take its keys back. */
+export function giveAct(element: HTMLElement, where: "outer" | "inner" | null): void {
+  if (where === null) {
+    giveKeys(element, null);
+    return;
+  }
   giveKeys(element, {
     title: where === "outer" ? "In the box" : "On the control",
     rows: [

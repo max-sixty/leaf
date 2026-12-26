@@ -9,7 +9,7 @@
    document is (`pageFetch`). A local server's port passes to another page's server once
    it stops, while a tab of the first page stays open, and only the name tells that
    server to refuse the tab rather than take its words or answer with its own
-   (http.py, `_answer`). So lint refuses a plain `fetch` in the runtime
+   (server/serving/page-server.ts). So lint refuses a plain `fetch` in the runtime
    (`browserGlobals`, eslint.config.mjs). */
 import {
   Effect,
@@ -41,19 +41,14 @@ export const pageFetch = (
  *  fetch wrappers inspect paths as with native `fetch`) without trace-header injection. */
 export const leafHttpLayer = Layer.mergeAll(
   FetchHttpClient.layer,
-  Layer.succeed(FetchHttpClient.Fetch, (input, init) =>
-    pageFetch(input instanceof URL ? input.href : input, init),
-  ),
+  Layer.succeed(FetchHttpClient.Fetch, ((input, init) =>
+    pageFetch(input instanceof URL ? input.href : input, init))                ),
   Layer.succeed(HttpClient.TracerPropagationEnabled, false),
 );
 
-function buildHttpRequest(
-  url        ,
-  init              = {},
-)
-
-
-  {
+/** The request sent, and its answer's head: the request lives as long as the scope
+ *  (`HttpClient.withScope`). */
+const send = Effect.fnUntraced(function* (url        , init             ) {
   const method = (init.method ?? "GET").toUpperCase();
   const requestHeaders = Headers.fromInput(init.headers                 );
   const contentType =
@@ -74,8 +69,13 @@ function buildHttpRequest(
     signal: _signal,
     ...fetchInit
   } = init;
-  return { request, fetchInit };
-}
+  return yield* HttpClient.withScope(yield* HttpClient.HttpClient)
+    .execute(request)
+    .pipe(
+      Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
+      Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+    );
+});
 
 const toWebResponse = (response                                       )           =>
   Option.getOrThrowWith(
@@ -117,20 +117,13 @@ export function executeHttp                (
   init             ,
   read                                             ,
 )                                                   {
-  const { request, fetchInit } = buildHttpRequest(url, init);
   return raceSignal(
     init.signal ?? undefined,
     Effect.scoped(
-      Effect.gen(function* () {
-        const client = HttpClient.withScope(yield* HttpClient.HttpClient);
-        const response = yield* client
-          .execute(request)
-          .pipe(
-            Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
-            Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-          );
-        return yield* read(toWebResponse(response));
-      }).pipe(Effect.mapError(unwrapClientError)),
+      send(url, init).pipe(
+        Effect.flatMap((response) => read(toWebResponse(response))),
+        Effect.mapError(unwrapClientError),
+      ),
     ),
   );
 }
@@ -148,18 +141,11 @@ export function streamHttp   (
   init             ,
   admit                                                ,
 )                                                            {
-  const { request, fetchInit } = buildHttpRequest(url, { ...init, cache: "no-store" });
   // `Stream.unwrap` runs the request in the stream's scope, which `HttpClient.withScope`
   // ties the request's lifetime to.
   return Stream.unwrap(
     Effect.gen(function* () {
-      const client = HttpClient.withScope(yield* HttpClient.HttpClient);
-      const response = yield* client
-        .execute(request)
-        .pipe(
-          Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
-          Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-        );
+      const response = yield* send(url, { ...init, cache: "no-store" });
       yield* admit(toWebResponse(response));
       return response.stream;
     }),

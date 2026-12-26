@@ -1,4 +1,4 @@
-/* Compiled from projection_reading_position.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/projection/test_reading_position.py does inside the page. */
+/* Compiled from projection_reading_position.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/projection/reading-position.spec.ts does inside the page. */
 import {
 
   capturePlace,

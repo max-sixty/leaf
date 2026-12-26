@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_navigation import (
     UNDO_PAGE,
@@ -18,17 +19,16 @@ from render_harness import (
     open_page,
     panel_control,
     panel_field,
+    panel_menu,
     panel_settled,
-    panel_view,
     preview_parts,
+    rendered,
     resized,
     selection_field,
     sending,
     write,
 )
 
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -37,7 +37,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     """Undo, Draw mode, Design mode and search have no key under a finger, so the Leaf
     menu holds each, read off the command's own row. Inside a mode, the panel's row is
-    the mode's: its way out is the ✕ before the Leaf icon, with
+    the mode's: its way out is the ✕ before the icon, with
     the mode's name beside it, while the field quotes words a finger selects, in a mode
     too; a tap on those comments on them. Search owns the field, so its way out is that
     ✕ too. Design mode leaves Leaf's own chrome working, its way out included."""
@@ -47,7 +47,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     page = open_page(browser, serve(UNDO_PAGE), context=context)
     host = page.locator(PANEL)
     row = page.locator(".lf-fp-row")
-    leaf = page.locator(".lf-fp-leaf")
+    icon = page.locator(".lf-fp-icon")
 
     def leave(name):
         return row.locator(f'.lf-fp-exit[aria-label="{name}"]')
@@ -62,15 +62,13 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
         panel_control(page, "command:history.undo").tap()
     expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-b")
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "undo"
-    # The undo reopens the question, since the markup's pick answers nothing, and the
-    # Leaf icon opens On Me while it waits. Answering it again leaves the Leaf icon its
-    # menu.
+    assert read_events(serve.page_dir)[-1]["kind"] == "undo"
+    # The undo reopens the question, since the markup's pick answers nothing.
     with sending(page, "the second pick"):
         page.locator("#opt-a").tap()
 
     # A mode offers no step of its own: a stroke's undo is on its drawing's anchored comment box, so
-    # each mode's way out is the ✕ before the Leaf icon, its name beside it.
+    # each mode's way out is the ✕ before the icon, its name beside it.
     for entry, stands, name in (
         ("command:draw.mode.enter", "html[data-lf-draw-mode]", "Draw"),
         ("command:design.mode.enter", DESIGN_LEGEND, "Design"),
@@ -80,37 +78,33 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
         way_out = leave(f"Exit {name} mode")
         expect(way_out).to_be_visible()
         expect(row.locator(".lf-fp-mode")).to_have_text(name)
-        expect(leaf).to_be_visible()
+        expect(icon).to_be_visible()
         way_out.tap()
         expect(page.locator(stands)).to_have_count(0)
         expect(way_out).to_have_count(0)
-        expect(leaf).to_be_visible()
+        expect(icon).to_be_visible()
     expect(page.locator(".lf-response-control")).to_be_hidden()
+
+    expect(
+        panel_menu(page, touch=True).locator('[data-lf-row="command:history.undo"]')
+    ).to_be_visible()
+    icon.tap()
+    expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
 
     panel_control(page, "command:design.mode.enter", at="annotate").tap()
     # A touchscreen hears what the mode does and no key; the ✕ beside its name leaves it.
-    expect(page.locator(".lf-live")).to_have_text(
-        "Design mode: a click comments on what it lands on — a widget, a control, a picture."
-    )
+    expect(page.locator(".lf-live")).to_have_text("Design mode.")
     exit_design = leave("Exit Design mode")
 
     # The mode is about what the agent made, so Leaf's own chrome stays a finger's: the
-    # Leaf menu opens to a tap, and the thread a design comment's send opens in the
-    # panel closes to one.
-    leaf = page.locator(".lf-fp-leaf")
-    leaf.tap()
-    expect(
-        page.locator(panel_view("menu")).locator('[data-lf-row="command:history.undo"]')
-    ).to_be_visible()
-    leaf.tap()
-    expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
+    # thread a design comment's send opens in the panel closes to a tap.
     page.locator("#h").tap()
     field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     write(field, "The heading sits too close to the top.")
     with sending(page, "the design comment"):
         page.locator(".lf-anchored-comment-box .lf-compose-submit").tap()
-    assert events_model.read_events(serve.page_dir)[-1]["about"] == "design"
+    assert read_events(serve.page_dir)[-1]["about"] == "design"
     thread = page.locator(PANEL_THREAD)
     expect(thread).to_be_visible()
     page.locator(".lf-fp-close").tap()
@@ -181,22 +175,23 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     page.evaluate("getSelection().removeAllRanges()")
     expect(comment).to_be_hidden()
 
-    # Searching inside Design mode nests over it: search's ✕ replaces Design's ✕, and
-    # closing search brings Design's ✕ back. Searching from Draw mode replaces Draw mode.
+    # Searching inside Design mode by its key nests over it: search's ✕ replaces
+    # Design's ✕, and closing search brings Design's ✕ back. Searching from Draw mode
+    # replaces Draw mode.
     panel_control(page, "command:design.mode.enter", at="annotate").tap()
     exit_design = leave("Exit Design mode")
     expect(exit_design).to_be_visible()
-    panel_control(page, "command:page.search.open", at="navigate").tap()
+    page.keyboard.press("/")
     expect(next_match).to_be_visible()
     expect(exit_design).to_have_count(0)
-    expect(leaf).to_be_visible()
+    expect(icon).to_be_visible()
     leave("Close search").tap()
     exit_design.tap()
     expect_design_mode(page, on=False)
 
     panel_control(page, "command:draw.mode.enter", at="annotate").tap()
     expect(leave("Exit Draw mode")).to_be_visible()
-    panel_control(page, "command:page.search.open", at="navigate").tap()
+    page.keyboard.press("/")
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     leave("Close search").tap()
     expect(leave("Exit Draw mode")).to_have_count(0)
@@ -241,7 +236,7 @@ def test_the_panel_field_offers_selected_words_to_a_press_alone(browser, serve):
         "placeholder", "“The first passage holds its words.” · Comment… c"
     )
     expect(offered).to_have_attribute("aria-label", "Comment on the selection")
-    page.locator(".lf-fp-leaf").focus()
+    page.locator(".lf-fp-icon").focus()
     page.keyboard.press("Shift+Tab")
     expect(field).to_be_focused()
     page.keyboard.type("A page note")
@@ -249,7 +244,7 @@ def test_the_panel_field_offers_selected_words_to_a_press_alone(browser, serve):
     expect(field).to_have_attribute("aria-label", "Comment on the page")
     expect(anchored_comment_box).to_be_hidden()
 
-    page.locator(".lf-fp-leaf").focus()
+    page.locator(".lf-fp-icon").focus()
     select("#first")
     context = page.locator(".lf-fp-mode")
     expect(context).to_have_text("Selection")

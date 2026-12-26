@@ -29,7 +29,7 @@ import type { SourceElement } from "../../state/page-source.js";
 
 import type { Question, Task, WidgetWord } from "../../state/semantic-application.js";
 
-/* What On Me's By kind groups call a question on the user's list: a widget's own
+/* What Questions' By kind groups call a question on the user's list: a widget's own
    word (readings/addressable-names.js, `kindWord`), so lf-options reads Options and a
    suggestion its kind of change. */
 export function questionWord(item: Question) {
@@ -75,9 +75,9 @@ function widgetStatic<N extends "answerWords" | "answered">(
 // acts hold a state at the verb `awaits.value` names (`holdsState`). A class's
 // `answered` that throws is the widget's failure, reported as one, and the gesture goes
 // saying the question is open rather than waiting on a widget that can't say, so a
-// failing widget leaves its question on On Me rather than closing it; a class that says
-// never has the default rule speak for it. A widget that asks always says, and one that
-// asks nothing says nothing, without `next` folding the root for it.
+// failing widget leaves its question in Questions rather than closing it; a class that
+// says never has the default rule speak for it. A widget that asks always says, and one
+// that asks nothing says nothing, without `next` folding the root for it.
 export const widgetAnswered: WidgetWord = (widget, tag, next) => {
   const verb = tag ? registry[tag]?.awaits?.value : undefined;
   if (!tag || !verb) return undefined;

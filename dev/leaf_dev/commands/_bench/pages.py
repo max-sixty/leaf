@@ -129,7 +129,7 @@ def history_sections(_n: int) -> str:
 
 
 def decks(n: int) -> str:
-    """Each deck has two questions, so the On Me walk reveals its second card."""
+    """Each deck has two questions, so the question walk reveals its second card."""
     return page(
         "Decks",
         "".join(
@@ -195,17 +195,15 @@ def playground_sections(n: int) -> str:
             f'<section id="s{g}"><h2>Card {g}</h2>'
             f'<lf-group id="q{g}" label="Which card {g}?">'
             f'<lf-playground id="p{g}" controls="top"><form>'
-            f'<lf-playground-preset id="preset-{g}" label="Round">'
-            '<lf-playground-setting for="radius" value="20"></lf-playground-setting>'
-            "</lf-playground-preset>"
+            f'<button id="preset-{g}" commandfor="p{g}" command="--set" value="radius=20">Round</button>'
             f'<label id="radius-{g}">Radius <input type="range" name="radius" min="0"'
             ' max="24" value="10" /></label>'
             f'<label id="title-{g}">Title <input name="title" value="Field note" /></label>'
             "<button>Use these settings</button></form>"
             f'<article id="card-{g}"><p>A card with <output for="radius"></output>px'
             " corners.</p></article>"
-            "<lf-playground-output>Build the card with"
-            ' <output for="radius"></output>px corners.</lf-playground-output>'
+            "<output name='summary'>Build the card with"
+            ' <output for="radius"></output>px corners.</output>'
             "</lf-playground></lf-group></section>"
             for g in range(1, n + 1)
         ),
@@ -633,7 +631,14 @@ def crowd_comment(t: int) -> dict:
 
 
 # The lines `one_file_patch` leaves as they were, each a datum both sides share.
-CONTEXT_LINES = [line for line in range(1, 17) if (line - 1) % 4 != 3]
+CONTEXT_LINES = [line for line in range(16) if line % 4 != 3]
+
+
+def line_datum(line: int) -> str:
+    """The key of the unchanged line `step_{line}` of a patch, which its words name."""
+    return json.dumps(
+        ["steps.py", "new", f"step_{line} = {line}"], separators=(",", ":")
+    )
 
 
 def long_line_comment(t: int) -> dict:
@@ -646,9 +651,7 @@ def long_line_comment(t: int) -> dict:
         "text": f"A question {t} about this line?",
         "anchor": {
             "element": "lines",
-            "datum": json.dumps(
-                ["steps.py", "both", t + 1, t + 1], separators=(",", ":")
-            ),
+            "datum": line_datum(t),
         },
     }
 
@@ -665,9 +668,7 @@ def line_comment(t: int) -> dict:
         "text": f"A question {t} about this line?",
         "anchor": {
             "element": f"seat-{t % SEATS + 1}",
-            "datum": json.dumps(
-                ["steps.py", "both", line, line], separators=(",", ":")
-            ),
+            "datum": line_datum(line),
         },
     }
 
@@ -940,7 +941,7 @@ COLLECTIONS: dict[str, Collection] = {
         lambda n: page(
             "Screenshot comparisons",
             "".join(
-                f'<lf-shot id="shot-{index}" alt="Run list before and after"'
+                f'<lf-shot id="shot-{index}" view="slider" alt="Run list before and after"'
                 ' before="/media/051bee487bfb5d13.png"'
                 ' after="/media/a99a1b63048502d0.png"></lf-shot>'
                 for index in range(n)

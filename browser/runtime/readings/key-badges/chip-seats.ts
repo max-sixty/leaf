@@ -3,9 +3,7 @@
    it), so the browser carries the chip with every scroll that moves its target, and no
    scroll writes it. A placement pass seats chips where the room around their targets
    puts them at rest; a scroll leaves each chip riding where it was seated, hidden once
-   its target is out of sight, and the pass seats them again once the scroll settles. A
-   chip the window's edge or the chrome holds in, or one naming a control on the fixed
-   chrome, stands where the window holds it, so a scroll leaves it in place.
+   its target is out of sight, and the pass seats them again once the scroll settles.
 
    A chip stacks under the chrome it keeps clear of, so one riding a scroll
    slides beneath them as the page does, unless its target stacks at or above that
@@ -32,13 +30,13 @@ import type { Box } from "../../base/box.js";
 let chipLevel = 0;
 /** The plane a chip naming `target` stacks in: over every surface where its target
  *  stands in one, else under the chrome with the page. */
-const chipPlane = (target: Element | null) => {
+const chipPlane = (target: Element) => {
   chipLevel ||=
     CHROME_LEVEL +
     Number.parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue("--lf-z-page-hints"),
     );
-  return !target || stackLevel(target) >= chipLevel ? "chrome" : "page";
+  return stackLevel(target) >= chipLevel ? "chrome" : "page";
 };
 
 /** The box the chip in `seat` takes with the seat standing at `at`, read off where both
@@ -57,28 +55,25 @@ export function chipBox(seat: Element, at: { left: number; top: number }) {
 }
 
 /** The seat of `key` as its layer's placement stands it (`paintHomes`' `place`): its
- *  chip at `box`, measured as `start` with the seat at `at`, beside `target`, or where
- *  the window holds it where it is `held`, and hidden where it is `withheld` for want of
- *  room. */
+ *  chip at `box`, measured as `start` with the seat at `at`, beside `target`, and hidden
+ *  where it is `withheld` for want of room. */
 export const chipItem = ({
   key,
   target,
   at,
   start,
   box,
-  held,
   withheld,
 }: {
   key: string;
-  target: Element | null;
+  target: Element;
   at: { left: number; top: number };
   start: Box;
   box: Box;
-  held: boolean;
   withheld: boolean;
 }) => ({
   node: key,
-  target: held ? null : target,
+  target,
   plane: chipPlane(target),
   cut: false,
   rect: { left: at.left + box.left - start.left, top: at.top + box.top - start.top },

@@ -1,40 +1,48 @@
 """The website route adapter preserves Leaf's canonical served-page contract."""
 
+import contextlib
+import json
 import os
+import re
+import shutil
 from datetime import datetime, timedelta
+from urllib.parse import urljoin
 
 import pytest
 from browser.threads import open_panel_thread
-from interact_support import declare_work
-from playwright.sync_api import expect
-from process.website_server import (
-    _no_harness_outlives_its_test_fixture,  # noqa: F401 (fixtures)
-    hosted_follower,
+from interact_support import append_carried_log_record
+from leaf_support import (
+    activate_source,
+    claim_page,
+    page_state,
+    read_events,
+    resolve_thread,
+    revision_name,
+    run_leaf,
 )
+from playwright.sync_api import expect
 from render_harness import (
     LONG_PAGE,
+    TOKEN,
     expect_preview_words,
+    leaf_page,
     open_page,
     page_comment,
     panel_field,
     panel_settled,
+    rendered,
     told,
     write,
 )
 
-from leaf.agents.delivery import answer_addresses
-from leaf.agents.presence import read_work
-from leaf.agents.thread import cmd_resolve, post_answer
-from leaf.log.event_log import read_events
-from leaf.source.render_probes import rendered
-from leaf_dev import website
+from journeys.website_server._support import get, write_manifest
+from leaf_dev import ROOT, website
 from leaf_dev.browser import PANEL_THREAD
-from leaf_website import server as website_server
 
 
 @pytest.mark.parametrize("read_elsewhere", [False, True], ids=["here", "elsewhere"])
 def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
-    browser, serve, read_elsewhere
+    browser, serve, monkeypatch, read_elsewhere
 ):
     """A resolve during a turn cannot hide the agent's answer from Open Threads.
 
@@ -54,13 +62,9 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     box.press("ControlOrMeta+Enter")
     told(page)
     [comment] = [event for event in read_events(page_dir) if event["kind"] == "comment"]
-    prepared = website_server.prepare_codex_delivery(
-        page_dir,
-        website_server.website_harness("hosted-thread", os.getpid()),
-    )
-    [address] = answer_addresses(prepared.payload)
-    harness = website_server.WebsiteCodexHarness("codex")
-    turn = hosted_follower(harness, page_dir, prepared)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "hosted-thread")
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    claim_page(page_dir)
     # The send opens the new thread's view in the panel and leaves the user on it.
     thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{comment["id"]}"]')
     expect(thread).to_be_focused()
@@ -68,8 +72,20 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     # take from under them.
     reply = panel_field(page)
     write(reply, "While you look")
-    turn.begin()
-    post_answer(address["ref"], "Looking at the page.", ephemeral=True)
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "pickup",
+            "author": "page",
+            "events": [comment["id"]],
+            "phase": "opened",
+            "session": "hosted-thread",
+            "turn": "app-server-turn",
+        },
+    )
+    [owed] = page_state(page_dir)["activity"]["answers"]
+    ref = owed["answer"]["ref"]
+    run_leaf("thread", "reply", ref, "--ephemeral", "--text", "Looking at the page.")
     # Present the accepted turn before resolving it: coalescing these server writes
     # would never exercise a workflow receipt disappearing beside the news control.
     told(page)
@@ -99,8 +115,15 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     # A line from before the hosted session took the page changes On it to the longer
     # Stopped while its answer still waits. The words spend their own retained box.
     renewed = datetime.now().astimezone() - timedelta(hours=1)
-    declare_work(
-        page_dir, "Looking at the page.", item=comment["id"], ts=renewed.isoformat()
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "start",
+            "author": "agent",
+            "item": comment["id"],
+            "text": "Looking at the page.",
+            "ts": renewed.isoformat(),
+        },
     )
     told(page)
     rendered(page)
@@ -112,7 +135,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         receipt_words(),
     )
     assert metadata.bounding_box() == head
-    cmd_resolve(page_dir, comment["id"])
+    resolve_thread(page_dir, comment["id"])
     told(page)
     rendered(page)
     # The agent's resolution is news, so the thread the user is writing in stays open
@@ -135,18 +158,15 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         expect(other_thread).to_be_visible()
 
     committed = page.evaluate("Date.now()")
-    post_answer(address["ref"], "deployment verified")
-    turn.commit({"id": "app-server-turn", "status": "completed", "items": []})
-
+    run_leaf("thread", "reply", ref, "--done", "--text", "deployment verified")
     told(page)
     rendered(page)
     if read_elsewhere:
         # The user's new thread stands in the view, so the answer shows nowhere yet.
         expect(other_thread).to_be_visible()
         expect(thread).to_have_count(0)
-        assert set(read_work(page_dir, read_events(page_dir)).answer_by_input) == {
-            other["id"]
-        }
+        [owed] = page_state(page_dir)["activity"]["answers"]
+        assert owed["answer"]["responds"] == other["id"], owed
         [elsewhere] = [
             event
             for event in read_events(page_dir)
@@ -198,7 +218,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         )
         assert shown["message"] is not None
         assert committed <= shown["at"] <= shown["message"]
-        assert read_work(page_dir, read_events(page_dir)).answer_by_input == {}
+        assert page_state(page_dir)["activity"]["answers"] == []
     [answer] = [
         event
         for event in read_events(page_dir)
@@ -206,3 +226,57 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     ]
     assert (answer["parent"], answer["responds"]) == (comment["id"], comment["id"])
     assert answer["text"] == "deployment verified"
+
+
+def test_a_hosted_page_shows_a_file_its_agent_changed(
+    page_dir, tmp_path, browser, _bun_leaf_host
+):
+    """A published page loads its files from its release, and a revision the hosted agent
+    makes loads them from the page. A preview takes the new file across the two."""
+    (page_dir / "page").mkdir()
+    (page_dir / "page/rows.html").write_text("<!doctype html><p>loose</p>")
+    (page_dir / "page/tiles.html").write_text("<!doctype html><input>")
+    frames = "".join(
+        f'<iframe id="{name}" src="/page/{name}.html"></iframe>'
+        for name in ("rows", "tiles")
+    )
+    (page_dir / "index.html").write_text(leaf_page("Designs", frames))
+    site = tmp_path / "site"
+    published = site / "examples" / "designs"
+    published.parent.mkdir(parents=True)
+    shutil.copytree(page_dir, published)
+    assert activate_source(published).revision == 1
+    write_manifest(site, {"/examples/designs": ("examples/designs", "example")})
+    with contextlib.closing(_bun_leaf_host.serve(published)) as server:
+        state = json.loads(get(urljoin(server.url, f"api/state?t={TOKEN}"))[0])
+    path = site / website.SITE_MANIFEST
+    manifest = json.loads(path.read_text())
+    manifest["pages"]["/examples/designs"].update(
+        revisions=[revision_name(published, 1)],
+        layer=state["layer"]["identity"],
+    )
+    path.write_text(json.dumps(manifest))
+    log = tmp_path / "website.log"
+    with (
+        website.logged(log) as output,
+        website.serving(
+            [*website.serve_site(ROOT), "--port", "0", "--site-root", str(site)],
+            output,
+            lambda: website.ready_origin(log, "container_http_ready", "/health"),
+            30,
+            cwd=ROOT,
+        ) as origin,
+        browser.new_context() as context,
+    ):
+        root = f"{origin}/examples/designs/"
+        page = open_page(browser, root, context=context)
+        expect(page.locator("#rows")).to_have_attribute(
+            "src", re.compile("_leaf-release")
+        )
+        typed = page.frame_locator("#tiles").locator("input")
+        typed.fill("typed")
+        for words in ("tight", "tighter"):
+            (published / "page/rows.html").write_text(f"<!doctype html><p>{words}</p>")
+            assert context.request.get(f"{root}api/state").ok
+            expect(page.frame_locator("#rows").locator("p")).to_have_text(words)
+        expect(typed).to_have_value("typed")

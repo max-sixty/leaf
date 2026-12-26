@@ -1,15 +1,15 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
    panel/panel-view.ts) draws of the panel's state, how it renders every view inline
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
-   `onListView`) and `newsNoticeView`, how it keeps its field's box across its views and
-   draws search, and what each interaction emits back to `panel.js`. */
+   `workListView`) and `newsNoticeView`, how it keeps its field's box across its views
+   and draws search, and what each interaction emits back to `panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 // The services the field's box reads (records/comment-field.js).
 import "./boot.mjs";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Atom, UiAtom, Component, Effect, Layer, PubSub } from "/vendor/effect-ui.js";
+import { Atom, UiAtom, Component, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { getService } from "/runtime/base/document-context.js";
@@ -17,7 +17,7 @@ import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { viewStanding } from "/runtime/panel/panel-nodes.js";
 import {
-  ActiveLeaf,
+  ActiveIcon,
   FloatingPanelView,
   shownAnew,
   PageMatchSteps,
@@ -31,26 +31,26 @@ import {
 import {
   PressPicker,
   SearchSteps,
-} from "/runtime/annotations/composing/select-mode.js";
+} from "/runtime/annotations/composing/page-search.js";
+import { HoldCardSeats } from "/runtime/panel/work-list-view.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import {
   LATEST_VERSION_COMMAND,
   VERSIONS_COMPARE_COMMAND,
 } from "/runtime/panel/panel-routes.js";
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
-import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/box.js";
-import { PanelSeat } from "/runtime/panel/leaf-icon.js";
+import { PanelSeat } from "/runtime/panel/icon.js";
 import { settled } from "./keyboard-host.mjs";
 import {
   findCommands,
   menuControl,
   menuOf,
   menuRule,
-  onListItem,
+  workListItem,
   openThread,
   versionsReading,
 } from "./panel-fixtures.mjs";
@@ -58,15 +58,9 @@ import { settleHtmlCommands, settlePresses } from "./story-commands.mjs";
 
 // The panel's view as its host draws it.
 const share = (atom) => UiAtom.share(atom, { name: "FloatingPanel.props" });
-// The channels the application provides the panel's view (panel-events.js,
-// `viewChannel`): its acts, which tests tell nothing, and the page search's asks
-// (`askPageSearch`).
-const asks = Effect.runSync(PubSub.unbounded());
-const askPageSearch = () => PubSub.publishUnsafe(asks, undefined);
-const channels = Layer.mergeAll(
-  viewChannel(PanelActs),
-  Layer.succeed(PageSearchAsks, asks),
-);
+// The channel the application provides the panel's view (panel-events.js, `viewChannel`),
+// which tests tell nothing.
+const channels = viewChannel(PanelActs);
 const PanelViewHere = (atom) =>
   Component.provide(FloatingPanelView(share(atom), shownAnew(atom)), channels);
 
@@ -79,6 +73,7 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   asks: false,
   corner: false,
   unfocused: false,
+  yields: false,
   head: null,
   thread: null,
   joinedNotice: null,
@@ -93,7 +88,7 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   mode: null,
   modePreview: null,
   exit: null,
-  leaf: { name: "Menu · Idle", tone: "", expanded: false },
+  icon: { name: "Threads · Idle", tone: "", expanded: false },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
   keys: [],
@@ -157,7 +152,7 @@ const scene = (props, steps) =>
       }),
     );
     s.expectMount(PanelSearchField({ listSearching, activeKey }));
-    s.expectMount(ActiveLeaf({ seated: false }));
+    s.expectMount(ActiveIcon({ seated: false }));
     // The row of filters scrolls sideways, marked as a scroll surface.
     if (props.controls)
       s.expect(Locator.className("lf-fp-filters")).toHaveAttribute(
@@ -208,11 +203,11 @@ test("initial drawing renders the panel host, empty editor seat, and dock row", 
     assert.equal(panel.attrs["data-lf-rest"], "row");
     s.expect(Locator.attr("class", "lf-fp-editors")).toExist();
     s.expect(Locator.attr("class", "lf-fp-response")).toExist();
-    const leaf = s.get(HtmlLocator.role("button", { name: "Menu · Idle" }));
+    const leaf = s.get(HtmlLocator.role("button", { name: "Threads · Idle" }));
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
-test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, corner, and unfocused", () =>
+test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, corner, unfocused, and yields", () =>
   scene(
     baseProps({
       rest: "mark",
@@ -221,9 +216,10 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       asks: true,
       corner: true,
       unfocused: true,
+      yields: true,
       expanded: true,
       searchMode: "threads",
-      leaf: { name: "Unfold the panel", tone: "working", expanded: null },
+      icon: { name: "Threads", tone: "working", expanded: false },
     }),
     (s) => {
       const panel = s.get(Locator.tag("leaf-floating-panel"));
@@ -236,6 +232,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       assert.equal(panel.attrs["data-lf-asks"], "");
       assert.equal(panel.attrs["data-lf-corner"], "");
       assert.equal(panel.attrs["data-lf-unfocused"], "");
+      assert.equal(panel.attrs["data-lf-yields"], "");
     },
   ));
 
@@ -364,13 +361,14 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       head: { backLabel: null, title: "Thread", quiet: false },
       thread: openThread("t-1", {
         heading: { pending: false, name: "Thread title", titled: true },
+        place: { index: 0, count: 2 },
         onPage: { inMessage: false },
       }),
       stage: {
         openingKey: "3",
-        route: "on-list",
+        route: "work-list",
         body: {
-          kind: "on-list",
+          kind: "work-list",
           props: {
             kind: "list",
             empty: null,
@@ -384,7 +382,6 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
                 items: [
                   {
                     key: "goal:0",
-                    item: false,
                     title: "Ship",
                     done: 0,
                     total: 1,
@@ -420,7 +417,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       controls: {
         tabs: [
           { id: "menu", label: "Menu", current: false, count: null, command: null },
-          { id: "user", label: "On Me", current: true, count: 2, command: null },
+          { id: "user", label: "Questions", current: true, count: 2, command: null },
           {
             id: "threads",
             label: "Threads",
@@ -431,7 +428,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
         ],
         aux: {
           kind: "chooser",
-          label: "Group On Me",
+          label: "Group questions",
           current: "place",
           currentName: "By place",
           options: [
@@ -443,8 +440,9 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ opening: "3", route: "on-list" }));
-      s.click(HtmlLocator.role("button", { name: "On Me" }));
+      s.expectMount(PresentView({ opening: "3", route: "work-list" }));
+      s.expectMount(HoldCardSeats({ open: [] }));
+      s.click(HtmlLocator.role("button", { name: "Question" }));
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.turnTab", { tab: "user", enters: false }],
       ]);
@@ -457,21 +455,28 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       ]);
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.expand", {}]]);
-      s.click(HtmlLocator.role("button", { name: "Menu · Idle" }));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.leaf", {}]]);
-      s.click(HtmlLocator.role("button", { name: "Fold to the Leaf icon" }));
+      s.click(HtmlLocator.role("button", { name: "Threads · Idle" }));
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.icon", {}]]);
+      s.click(HtmlLocator.role("button", { name: "Fold to the icon" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.minimize", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads 3" }));
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.turnTab", { tab: "threads", enters: false }],
       ]);
+      s.expect(Locator.attr("class", "lf-margin-preview-position")).toHaveText("1/2");
+      s.expect(HtmlLocator.role("button", { name: "Previous thread" })).toHaveAttribute(
+        "disabled",
+        "",
+      );
+      s.click(HtmlLocator.role("button", { name: "Next thread" }));
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.stepThread", { delta: 1 }]]);
       s.click(HtmlLocator.role("button", { name: "Show on page" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.showOnPage", {}]]);
       s.click(HtmlLocator.role("button", { name: "Expand" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.expand", {}]]);
       s.type(Locator.attr("class", "lf-fp-search lf-search-input"), "beta");
       assert.deepEqual(settlePresses(s), [["FloatingPanel.query", { value: "beta" }]]);
-      s.change(HtmlLocator.role("combobox", { name: "Group On Me" }), "kind");
+      s.change(HtmlLocator.role("combobox", { name: "Group questions" }), "kind");
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.arrange", { value: "kind" }],
       ]);
@@ -500,12 +505,12 @@ test("expanded thread head and row expand controls both use the collapse icon", 
     assert.equal(headBtn?.getAttribute("aria-label"), "Collapse");
     assert.equal(headBtn?.getAttribute("aria-pressed"), "true");
     assert.equal(
-      headBtn?.querySelector("svg")?.getAttribute("data-lf-icon"),
+      headBtn?.querySelector("svg")?.getAttribute("data-lf-symbol"),
       "collapse",
     );
     assert.equal(rowBtn?.getAttribute("aria-label"), "Less room to write");
     assert.equal(
-      rowBtn?.querySelector("svg")?.getAttribute("data-lf-icon"),
+      rowBtn?.querySelector("svg")?.getAttribute("data-lf-symbol"),
       "collapse",
     );
   } finally {
@@ -643,7 +648,6 @@ test("renders Menu and Threads views inline and emits their events directly", as
                 age: null,
               },
             ],
-            openCount: 1,
             resolved: [],
             hasResolved: true,
             resolvedCount: 1,
@@ -658,7 +662,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
     (s) => {
       s.expectMount(PresentView({ opening: "6", route: "threads" }));
       s.click(Locator.attr("data-lf-key", "t-1"));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.thread", { key: "t-1" }]]);
+      assert.deepEqual(settlePresses(s), [
+        ["FloatingPanel.thread", { key: "t-1", reply: false }],
+      ]);
       s.click(Locator.attr("data-lf-band", ""));
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.foldGroup", { key: "resolved" }],
@@ -714,9 +720,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
       baseProps({
         stage: {
           openingKey: "5",
-          route: "on-list",
+          route: "work-list",
           body: {
-            kind: "on-list",
+            kind: "work-list",
             props: {
               kind: "summary",
               summary: {
@@ -778,12 +784,12 @@ test("leaf cleared confirmation reuses the count badge for a check mark", () => 
       },
     }),
     (s) => {
-      const leaf = s.get(HtmlLocator.role("button", { name: "Menu · Idle" }));
+      const leaf = s.get(HtmlLocator.role("button", { name: "Threads · Idle" }));
       const badge = s.get(Locator.attr("class", "lf-fp-badge lf-badge-count"));
       assert.equal(leaf.attrs["data-lf-cleared"], "");
       assert.equal(badge.attrs["data-lf-shown"], "");
       assert.equal(
-        s.get(Locator.attr("data-lf-icon", "check")).attrs["data-lf-icon"],
+        s.get(Locator.attr("data-lf-symbol", "check")).attrs["data-lf-symbol"],
         "check",
       );
     },
@@ -864,7 +870,6 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
             age: null,
           },
         ],
-        openCount: 1,
         resolved: [
           {
             key: "t-done",
@@ -904,11 +909,11 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
   });
 
   // Queue: card/line prefixes + folded/unfolded Done band; summary, errors, and thread have no stops.
-  const onListStage = (doneOpen) => ({
+  const workListStage = (doneOpen) => ({
     openingKey: "q-1",
-    route: "on-list",
+    route: "work-list",
     body: {
-      kind: "on-list",
+      kind: "work-list",
       props: {
         kind: "list",
         groups: [
@@ -919,8 +924,8 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
             open: true,
             count: 2,
             items: [
-              onListItem("q-1", { list: "user", card: true, opened: true }),
-              onListItem("q-2", { list: "agent", card: false, opened: false }),
+              workListItem("q-1", { list: "user", card: true, opened: true }),
+              workListItem("q-2", { list: "agent", card: false, opened: false }),
             ],
           },
           {
@@ -929,22 +934,22 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
             folds: true,
             open: doneOpen,
             count: 1,
-            items: [onListItem("q-3", { list: "done", card: false, opened: false })],
+            items: [workListItem("q-3", { list: "done", card: false, opened: false })],
           },
         ],
         empty: null,
       },
     },
   });
-  story(baseProps({ stage: onListStage(false) }), () => {
-    assert.deepEqual(panelWalkModel(onListStage(false)).stops, [
+  story(baseProps({ stage: workListStage(false) }), () => {
+    assert.deepEqual(panelWalkModel(workListStage(false)).stops, [
       "card:q-1",
       "line:q-2",
       "group:done",
     ]);
   });
-  story(baseProps({ stage: onListStage(true) }), () => {
-    assert.deepEqual(panelWalkModel(onListStage(true)).stops, [
+  story(baseProps({ stage: workListStage(true) }), () => {
+    assert.deepEqual(panelWalkModel(workListStage(true)).stops, [
       "card:q-1",
       "line:q-2",
       "group:done",
@@ -954,9 +959,9 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
   for (const emptyStage of [
     {
       openingKey: "qs-1",
-      route: "on-list",
+      route: "work-list",
       body: {
-        kind: "on-list",
+        kind: "work-list",
         props: {
           kind: "summary",
           summary: {
@@ -1078,10 +1083,10 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
       controls: {
         tabs: [
           { id: "menu", label: "Menu", count: null, current: false, command: null },
-          { id: "user", label: "On Me", count: null, current: true, command: null },
+          { id: "user", label: "Questions", count: null, current: true, command: null },
           {
             id: "agent",
-            label: "On Agent",
+            label: "Tasks",
             count: null,
             current: false,
             command: null,
@@ -1135,7 +1140,6 @@ const threadsStage = (openingKey, names, searched = false) => ({
         status: null,
         age: null,
       })),
-      openCount: names.length,
       resolved: [],
       hasResolved: false,
       resolvedCount: 0,
@@ -1424,7 +1428,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
               age: null,
             },
           ],
-          openCount: 1,
           resolved: [],
           hasResolved: true,
           resolvedCount: 1,
@@ -1437,9 +1440,9 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     },
     {
       openingKey: "c-queue",
-      route: "on-list",
+      route: "work-list",
       body: {
-        kind: "on-list",
+        kind: "work-list",
         props: {
           kind: "list",
           groups: [
@@ -1450,8 +1453,8 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
               open: true,
               count: 2,
               items: [
-                onListItem("q-1", { list: "user", card: true, opened: true }),
-                onListItem("q-2", { list: "agent", card: false, opened: false }),
+                workListItem("q-1", { list: "user", card: true, opened: true }),
+                workListItem("q-2", { list: "agent", card: false, opened: false }),
               ],
             },
             {
@@ -1460,7 +1463,9 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
               folds: true,
               open: true,
               count: 1,
-              items: [onListItem("q-3", { list: "done", card: false, opened: false })],
+              items: [
+                workListItem("q-3", { list: "done", card: false, opened: false }),
+              ],
             },
           ],
           empty: null,
@@ -1546,36 +1551,25 @@ test("the open view stands at the height the box holds, and at what it fits once
   }
 });
 
-// The page's search asked for reaches the views hearing as it is asked, once: the view
-// it reaches takes its field afresh, its words cleared, and lands the user in it, and a
-// view drawn again after it, as one drawn again before the first heard it, lands no
-// one (select-mode.js, `PageSearchAsks`).
-test("the page's search asked for takes the field afresh and lands once, and a view drawn again lands no one", async () => {
+test("the page's search takes the field afresh and lands once, and a view drawn again lands no one", async () => {
   const host = document.createElement("div");
   document.body.append(host);
-  const props = createStateAtom(
-    baseProps({ searchMode: "page", mode: { kind: "search", scope: "page" } }),
-  );
+  const searching = (/** @type {"menu" | "page"} */ scope, query = "") =>
+    baseProps({ searchMode: scope, query, mode: { kind: "search", scope } });
+  const props = createStateAtom(searching("menu", "alpha"));
   const view = PanelViewHere(props.atom);
   let root = mountChrome(view, host, Atom.make({}));
   try {
     await settled();
     const search = () =>
       /** @type {HTMLInputElement | null} */ (host.querySelector("input.lf-fp-search"));
-    const field = search();
-    assert.ok(field);
-    field.value = "alpha";
-    askPageSearch();
+    assert.equal(search()?.value, "alpha");
+    assert.notEqual(document.activeElement, search());
+    props.set(searching("page"));
     await settled();
     assert.equal(document.activeElement, search());
     assert.equal(search()?.value, "");
     search()?.blur();
-    root.close();
-    root = mountChrome(view, host, Atom.make({}));
-    await settled();
-    assert.notEqual(document.activeElement, search());
-    // Asked as one view goes and another draws, it reaches neither.
-    askPageSearch();
     root.close();
     root = mountChrome(view, host, Atom.make({}));
     await settled();

@@ -37,6 +37,7 @@ import {
 
 
 } from "/vendor/effect-ui.js";
+import { composingKey } from "../lib/keys.js";
 
 
 
@@ -75,7 +76,7 @@ export const pressOf = (event               )        => ({
   ctrl: event.ctrlKey,
   alt: event.altKey,
   meta: event.metaKey,
-  composing: event.isComposing,
+  composing: composingKey(event),
   repeat: event.repeat,
   editable: false,
   selectionStart: null,

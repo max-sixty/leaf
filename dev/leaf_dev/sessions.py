@@ -18,13 +18,10 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Self
 
-from leaf.base.harnesses.antigravity import AntigravityHarness
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-from leaf.base.harnesses.codex import CodexHarness
-from leaf.log.event_log import initialized
 from leaf_dev.arms import MODELS
 from leaf_dev.eval_antigravity import AntigravityChild, run_antigravity_turn
 from leaf_dev.eval_codex import CodexChild
+from leaf_dev.page_io import ANTIGRAVITY, CLAUDE_CODE, CODEX, initialized
 from leaf_dev.sandbox import (
     authoring_sandbox,
     authoring_sandbox_instructions,
@@ -66,7 +63,7 @@ def claude_child(
     (cwd / "tmp").mkdir(exist_ok=True)
     home = claude_home(child_home(cwd))
     command = [
-        "claude", "-p", *args, "--model", model or MODELS[ClaudeCodeHarness.name],
+        "claude", "-p", *args, "--model", model or MODELS[CLAUDE_CODE],
         "--strict-mcp-config", "--permission-mode", "bypassPermissions",
         "--output-format", "stream-json",
         "--verbose", *(arg for d in dirs for arg in ("--add-dir", str(d))),
@@ -95,7 +92,7 @@ def run_agent(
     err: Path,
     dirs: Iterable[Path] = (),
     env: dict | None = None,
-    harness: str = ClaudeCodeHarness.name,
+    harness: str = CLAUDE_CODE,
     model: str | None = None,
     limit: float = TURN_LIMIT,
 ) -> list[dict]:
@@ -110,7 +107,7 @@ def run_agent(
     and Antigravity children, and `linux_sandbox` isolates Claude Code's where
     Bubblewrap is installed.
     """
-    if harness == CodexHarness.name:
+    if harness == CODEX:
         with (
             CodexChild(
                 cwd,
@@ -129,7 +126,7 @@ def run_agent(
                 stream.write(json.dumps(record) + "\n")
                 if record.get("type") == "result":
                     break
-    elif harness == ClaudeCodeHarness.name:
+    elif harness == CLAUDE_CODE:
         dirs = list(dirs)
         child = claude_child(
             cwd,
@@ -153,7 +150,7 @@ def run_agent(
                 )
             except subprocess.TimeoutExpired:
                 out.with_suffix(".timed-out").touch()
-    elif harness == AntigravityHarness.name:
+    elif harness == ANTIGRAVITY:
         run_antigravity_turn(
             cwd,
             args[0],
@@ -274,13 +271,13 @@ class ClaudeSession:
             self.raw.close()
 
 
-def LiveChild(*args, harness: str = ClaudeCodeHarness.name, **kwargs):
+def LiveChild(*args, harness: str = CLAUDE_CODE, **kwargs):
     """Open the harness's native live session for automatic Leaf delivery."""
-    if harness == CodexHarness.name:
+    if harness == CODEX:
         return CodexChild(*args, **kwargs)
-    if harness == ClaudeCodeHarness.name:
+    if harness == CLAUDE_CODE:
         return ClaudeSession(*args, **kwargs)
-    if harness == AntigravityHarness.name:
+    if harness == ANTIGRAVITY:
         return AntigravityChild(*args, **kwargs)
     raise ValueError(f"unknown eval harness: {harness}")
 
@@ -374,7 +371,7 @@ class LiveSession:
             if item.get("type") == "result":
                 self.answered, self.running = self.answered + 1, False
             elif item.get("type") == "turn_started" or (
-                item.get("harness") not in (CodexHarness.name, AntigravityHarness.name)
+                item.get("harness") not in (CODEX, ANTIGRAVITY)
                 and item.get("type") in ("assistant", "user")
             ):
                 self.running = True

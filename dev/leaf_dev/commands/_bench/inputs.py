@@ -19,8 +19,6 @@ import click
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from leaf.source.data import PUBLICATION, source_file
-from leaf.source.render_probes import OUTSTANDING, rendered, wait_until_ready
 from leaf_dev.arms import environment, run_leaf
 from leaf_dev.browser import (
     PANEL_THREAD,
@@ -30,6 +28,8 @@ from leaf_dev.browser import (
 )
 from leaf_dev.commands._bench.pages import WORD, document_text
 from leaf_dev.in_page import layout_passes, raised_errors
+from leaf_dev.page_io import data_publication_path
+from leaf_dev.render_probes import OUTSTANDING, rendered, wait_until_ready
 from leaf_dev.serving import ServedPage
 
 # How long any one wait may take: a superlinear path can hold the main thread for
@@ -62,8 +62,6 @@ BENCH_DIAL = "#bench-dial"
 FILM_PLAY = "lf-sort-film .sort-play, lf-merge-film .film-play"
 # A row of the margin, which a page whose Page Map lists anything holds.
 MARGIN_ROW = "[data-lf-margin-for]"
-# The margin entry of section 1, where `crowd` puts every thread and `passages` one.
-ENTRY = '[data-lf-margin-for="s1"] > .lf-margin-marker'
 
 # Leave nothing focused, put the scroller under the window's centre halfway down, less
 # half of `band`: the page, then any scroller inside it there, as a text document's
@@ -121,10 +119,10 @@ TAB_CENTRES = """() => {
     return [box.x + box.width / 2, box.y + box.height / 2];
   });
 }"""
-# The Leaf icon, the menu's tab at the On view's foot, which the Leaf icon may have
-# opened on another, its Annotations, and Capture area's row there.
+# The icon, the menu's tab at the foot of the tabbed view it opens, its Annotations,
+# and Capture area's row there.
 MENU_ROWS = (
-    ".lf-fp-leaf",
+    ".lf-fp-icon",
     ".lf-fp-controls .lf-fp-filters > button:first-child",
     '.lf-fp-item[data-lf-row="group:annotate"]',
     '.lf-fp-item[data-lf-row="command:capture.area.open"]',
@@ -212,21 +210,8 @@ class BenchPage:
         ).stdout
 
     def delivery(self) -> dict:
-        """What `leaf wait` hands the agent, unacknowledged. A delivery too long for
-        one output comes in parts, whose texts join into the whole, read part by part
-        as its `next` commands say; a page seeded with many events delivers them all
-        with its first question."""
-        part = json.loads(self.leaf("wait", self.directory))
-        if "part" not in part:
-            return part
-        texts = [part["text"]]
-        while part["next"]:
-            number = str(part["part"] + 1)
-            part = json.loads(
-                self.leaf("delivery", "read", part["id"], "--part", number)
-            )
-            texts.append(part["text"])
-        return json.loads("".join(texts))
+        """What `leaf wait` hands the agent, unacknowledged."""
+        return json.loads(self.leaf("wait", self.directory))
 
     def written(self, *args: str, file: Path | None = None) -> float:
         """Run the arm's `leaf` with `args` and return when it first changed `file`,
@@ -420,11 +405,11 @@ def aim_at_shot(tab: Tab) -> Goals:
 
 
 def enter_field(tab: Tab) -> Goals:
-    """Open the panel by the Leaf icon, where the page hides it behind its
-    `<lf-leaf-icon>` seat, and click the field there."""
+    """Open the panel by the icon, where the page hides it behind its
+    `<lf-icon>` seat, and click the field there."""
     field = tab.page.locator(".lf-fp-field").first
     if not field.is_visible():
-        tab.page.locator(".lf-fp-leaf").first.click()
+        tab.page.locator(".lf-fp-icon").first.click()
     field.click()
     tab.quiet(600)
     return {}
@@ -486,10 +471,10 @@ def tab_step(tab: Tab) -> None:
 
 
 def walk_step(tab: Tab) -> None:
-    """Step the On Me walk to the next question waiting on the user, or back, from
+    """Step the question walk to the next question waiting on the user, or back, from
     where `halfway` left the reader, so every size walks the same few questions."""
     way = WAYS[tab.sample % len(WAYS)]
-    tab.page.keyboard.press("m" if way > 0 else "Shift+m")
+    tab.page.keyboard.press("q" if way > 0 else "Shift+q")
 
 
 def halfway(tab: Tab) -> Goals:
@@ -757,14 +742,13 @@ def leave_anchored_comment_box(tab: Tab) -> None:
 
 def open_annotations(tab: Tab) -> Goals:
     """Rest the pointer halfway down the page (`halfway`), then open the Leaf menu at
-    Annotations, so the next press chooses Capture area. Where the page hides the panel
-    behind the Leaf icon, the first press only unfolds it, so the Leaf icon is pressed
-    twice. The page finds each row (`CENTRE`), as it finds everything on
-    `side_documents`' pages."""
+    Annotations, so the next press chooses Capture area. A panel folded to the
+    icon is unfolded first, so both checkouts of a comparison take the same presses. The
+    page finds each row (`CENTRE`), as it finds everything on `side_documents`' pages."""
     halfway(tab)
     *doors, row = MENU_ROWS
     if not tab.page.locator(".lf-fp-field").first.is_visible():
-        doors = [doors[0], *doors]
+        tab.page.keyboard.press(".")
     for door in doors:
         tab.page.mouse.click(*until(tab.page, CENTRE, f"{door} never showed", door))
     tab.target["row"] = until(tab.page, CENTRE, "Capture area never showed", row)
@@ -1006,7 +990,7 @@ def name_seated_reply(tab: Tab) -> Goals:
     its card on the patch's line draws at once, as the user stands in its reply box: a
     thread the user is not in holds news behind its notice (held-news.js)."""
     reply = tab.page.locator(
-        '#seat-1 .lf-page-thread[data-lf-thread="c0"] .lf-thread-reply leaf-text'
+        '#seat-1 .lf-diff-rows [data-lf-thread="c0"] .lf-thread-reply leaf-text'
     )
     if not reply.evaluate("box => box.matches(':focus-within')"):
         reply.click()
@@ -1143,7 +1127,7 @@ def agent_data(tab: Tab) -> float:
     source = tab.target["source"]
     return tab.bench.written(
         "data", "set", tab.bench.directory, source, "--file", tab.target["value"],
-        file=PUBLICATION.file(source_file(tab.bench.served.directory, source)),
+        file=data_publication_path(tab.bench.served.directory, source),
     )  # fmt: skip
 
 
@@ -1198,16 +1182,6 @@ def put_away_map(tab: Tab) -> None:
         tab.page.keyboard.press("Escape")
 
 
-def aim_at_about(tab: Tab) -> Goals:
-    """Put away the About this page an earlier sample opened, open the Leaf menu and
-    rest the pointer on its About row, so the reading times the press: what About
-    reads of the tab, and the source the page's server reads, drawn."""
-    put_away_about(tab)
-    open_menu(tab.page)
-    aim_at_press(tab, '.lf-fp-item[data-lf-row="inspection"]')
-    return {"painted": ("shows", [".lf-inspection-dialog", "Source captured"])}
-
-
 REFERENCE_OPEN = "() => !!document.querySelector('.lf-command-reference[open]')"
 
 
@@ -1217,7 +1191,7 @@ def aim_at_reference(tab: Tab) -> Goals:
     put_away_reference(tab)
     tab.page.evaluate("() => document.activeElement?.blur()")
     tab.quiet(400)
-    return {"painted": ("shows", [".lf-command-reference-meta", "commands"])}
+    return {"painted": ("shows", [".lf-command-reference", "Threads"])}
 
 
 def open_reference(tab: Tab) -> None:
@@ -1242,13 +1216,6 @@ def enter_reference(tab: Tab) -> Goals:
 
 def put_away_reference(tab: Tab) -> None:
     if tab.page.evaluate(REFERENCE_OPEN):
-        tab.page.keyboard.press("Escape")
-
-
-def put_away_about(tab: Tab) -> None:
-    if tab.page.evaluate(
-        "() => !!document.querySelector('.lf-inspection-dialog[open]')"
-    ):
         tab.page.keyboard.press("Escape")
 
 
@@ -1494,9 +1461,6 @@ INPUTS: dict[str, Input] = {
     ),
     "reference-key": Input(
         type_letter, 16, enter_reference, leave=put_away_reference, after=60
-    ),
-    "about": Input(
-        press, 4, aim_at_about, leave=put_away_about, paints=True, after=400, whole=True
     ),
     "errors": Input(
         press, 4, aim_at_errors, leave=dismiss_errors, paints=True, after=400

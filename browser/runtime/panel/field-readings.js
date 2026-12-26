@@ -8,7 +8,7 @@
  * owner says it stands, which each reading's comment names. Where the user stands by a
  * choice that lasts until they undo it, an older revision, a comparison or hidden
  * annotations, leads the status instead (`lead`). Walk pips sit before these
- * words and leave the status readable (records/walk-position.ts). A mode such as Draw
+ * words and leave the status readable (records/walk-pips.ts). A mode such as Draw
  * mode is named in the row's mode chip beside its ✕ (panel.js, `modeName`),
  * not in these words.
  *
@@ -28,25 +28,24 @@
  * that one: a notice's, such as a Resolve's Next thread and t, or Show changes and g V v
  * with news of changes (transport/notifications.js, `press`), or an error's, such as Resume
  * writing and g i after a refused send (transport/errors.js). A notice's press holds the
- * end even while it can't run, as a Resolve's Undo before the log has the Resolve, or
+ * end even while it can't run, as a Resolve's Undo once a newer gesture stands, or
  * its Next thread once it has moved the user on to the last open thread: the end then
  * offers nothing, since another press there would read as the notice's.
  * Otherwise it offers, by the reading's `end`:
  * - "key": the key that enters the field, alone after the words, as after an error;
  * - "comment": Comment… and that key, as the field says at rest;
  * - "moment": on the page field, a live page walk's forward press (`walkPress`, such as
- *   Next match and n, Next thread and t, Next change and h, or Next On Me and m) stands
+ *   Next match and n, Next thread and t, Next change and h, or Next question and q) stands
  *   while the walk applies in this mode and has more than one stop. The user chose the forward key alone—relying on Shift reversing every
  *   walk—and keeping it while the walk stays live, over two clickable presses, paired
  *   keys, or clearing after four seconds. Failing a live walk, in a mode its Close;
- *   else the page's own press, Open latest on an older revision, or Next On Me while its
- *   walk would take the user anywhere (to a stop where they are on none, or to another,
- *   since on a walk's only stop its press leaves them where they are;
- *   field.ts, `pagePress`); else Comment… and its key. The user chose On Me
- *   alone at rest over Next thread, which an active `t` walk and a Resolve's notice still
- *   offer. In a thread, in a mode its Close; else the thread's own press (Reopen and R on
- *   a resolved thread), else Reply… and its key, after whose turn it is or a notice's
- *   words;
+ *   else the page's own press, Open latest on an older revision, or Next question while
+ *   its walk would take the user anywhere (to a stop where they are on none, or to
+ *   another, since on a walk's only stop its press leaves them where they are; field.ts,
+ *   `pagePress`); else Comment… and its key. The user chose Questions alone at rest over
+ *   Next thread, which an active `t` walk and a Resolve's notice still offer. In a
+ *   thread, in a mode its Close; else the thread's own press (Reopen and R on a resolved
+ *   thread), else Reply… and its key, after whose turn it is or a notice's words;
  * - "none": nothing.
  *
  * External actions (`BoxPress` without `hint: true`) render as framed pointer controls
@@ -62,17 +61,20 @@
  * hidden across window blur while the caret sits in a box. Self-entry strings
  * (`Comment… [c]`, `Reply… [c]`, `[⌘↩]`) and duplicate mode exits (`Close [esc]` beside
  * `✕`, marked `hint: true`) stay quiet placeholder/key hints shown only when keys are
- * advertised, since clicking the field or `✕` already performs them.
+ * advertised, since clicking the field or `✕` already performs them. Under a finger the
+ * status is still followed by `Comment…`, without its key.
  *
  * Under a finger an open thread's field says at rest the words it says once tapped
  * (`turn`): Reply…, or Reply to reopen… on a resolved thread, as a card's reply box
  * does. The user chose this over a field that showed a finger only a rule above blank
- * space until tapped. The page's field says Comment on before selected words the same way. They chose a notice's press, so a Resolve that moves the panel on
+ * space until tapped. The page's field says Comment on before selected words the same way.
+ * After the status it says Comment… at its end, since the status alone doesn't show that
+ * the field takes words. They chose a notice's press, so a Resolve that moves the panel on
  * says which thread it resolved and offers its next step there, over Undo and ⌘Z after a
- * Resolve. They chose Next On Me at rest, while `m` would take them anywhere, over
- * Comment and c, since from reading or backing out `m` is the press they most often make
+ * Resolve. They chose Next question at rest, while `q` would take them anywhere, over
+ * Comment and c, since from reading or backing out `q` is the press they most often make
  * next; `c` still enters the field, and Comment and c stand again once nothing waits.
- * Rejected: Next On Me only after an answer, until the user's next input, which left
+ * Rejected: Next question only after an answer, until the user's next input, which left
  * Comment and c at rest the rest of the time and waited on the server's reading of each
  * gesture to offer it.
  *
@@ -87,6 +89,7 @@
  * whatever the field says, and the live region still hears what passes. A newer page that
  * waits for the user is said outside the field meanwhile (field.ts, `covered`). */
 import {
+  inlineWords,
   leafSays,
   saidBy,
   wordsText,
@@ -95,6 +98,7 @@ import {
 
 
 } from "../base/voice.js";
+import { joinInline } from "../lib/inline.js";
 import { noticeWords } from "../transport/notifications.js";
 /** A press a field offers at its end (records/comment-field.js, `enters`):
  *  its word, the keys that make it now, what it does (`run`), or that it is the open
@@ -177,11 +181,13 @@ const FIELD_READINGS                          = Object.freeze([
   // (transport/notifications.js, `showNotice`), is newer, so while it stands with the caret
   // elsewhere the error waits in the menu's Errors, as one the field has passed does,
   // and the field says it again once the notice has gone or the caret comes back, since
-  // the field says nothing that passes under the caret.
+  // the field says nothing that passes under the caret. It waits for selected words too,
+  // which a finger can comment on only through the field.
   {
     says: "error",
     claims: (f) =>
-      f.error && !(f.notice?.owned && !f.notice.news && !f.writing)
+      f.error &&
+      (f.writing || (f.selected === null && !(f.notice?.owned && !f.notice.news)))
         ? leafSays(f.error.message)
         : null,
     press: (f) => f.error?.press ?? null,
@@ -197,23 +203,28 @@ const FIELD_READINGS                          = Object.freeze([
   },
   // Words selected on the page, while they stand, inside a mode too, after the Go-to
   // word while its sequence waits. A press on the field comments on them
-  // (field.ts, `selectedWords`), the one route a finger has to them; the user
-  // chose that over a worded step standing in the marks' place, which took a mode's
-  // steps away while it stood, accepting that a press on the field addresses selected
-  // words whenever they stand. Its end says Comment… and c, as at rest, which the user
-  // chose over c alone after the quote. Where the page shows no keys, as to a finger,
-  // that end is blank, so the words say Comment themselves. Under a draft the mode chip
-  // names them.
+  // (annotations/composing/page-selection.ts, `selectedWords`), the one route a finger
+  // has to them; the user chose that over a worded step standing in the marks' place,
+  // which took a mode's steps away while it stood, accepting that a press on the field
+  // addresses selected words whenever they stand. Its end says Comment… and c, as at
+  // rest, which the user chose over c alone after the quote. Where the page shows no
+  // keys, as to a finger, that end is blank, so the words say Comment themselves. Under
+  // a draft the mode chip names them.
   {
     says: "selection",
     field: "page",
     claims: (f) =>
       f.selected === null
         ? null
-        : leafSays(
-            [f.goTo, f.keys ? `“${f.selected}”` : `Comment on “${f.selected}”`]
-              .filter(Boolean)
-              .join(" · "),
+        : inlineWords(
+            joinInline(
+              [
+                f.goTo && `${f.goTo} · `,
+                !f.keys && "Comment on ",
+                [{ tag: "bdi", children: [`“${f.selected}”`] }],
+              ],
+              "",
+            ),
           ),
     lead: "standing",
     end: "comment",
@@ -233,7 +244,7 @@ const FIELD_READINGS                          = Object.freeze([
     press: (f) => f.notice?.press ?? null,
     end: (f) => (f.notice?.owned ? "none" : "moment"),
   },
-  // An open thread's reply box shows whose turn it is beside the Leaf icon
+  // An open thread's reply box shows whose turn it is beside the icon
   // (field.ts, `replyTurn`). Its end says Reply with the key that
   // enters it, as the page's field says Comment (`end`), so the word goes with its key
   // where `c` writes elsewhere, as when a walk goes on to a stop on the page and the
@@ -321,7 +332,7 @@ function endOf(
   if (own) return stands(own);
   const kind = typeof reading.end === "function" ? reading.end(f) : reading.end;
   if (kind === "none") return null;
-  if (kind === "comment") return COMMENT_HINT;
+  if (kind === "comment") return f.keys ? COMMENT_HINT : "";
   if (kind === "moment" && !f.thread) {
     const walk = stands(f.walkPress());
     if (walk) return walk;
@@ -330,9 +341,12 @@ function endOf(
   if (kind === "key") return "";
   if (f.thread) {
     const reopen = f.threadPress?.();
-    return reopen ? stands(reopen) : wordsText(f.destination());
+    if (reopen) return stands(reopen);
+    return f.keys ? wordsText(f.destination()) : "";
   }
-  return stands(f.pagePress()) ?? (wordsText(words) ? COMMENT_HINT : "");
+  // A notice passes in a moment, and under a finger keeps the whole line.
+  const says = wordsText(words) && (f.keys || reading.says === "status");
+  return stands(f.pagePress()) ?? (says ? COMMENT_HINT : "");
 }
 
 /** A press that stands at the field's end (the header): one a key of its would make from

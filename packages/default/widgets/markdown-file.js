@@ -3,10 +3,10 @@
    dresses in place. The module stands among the widgets that read a file, which import
    it at `/widgets/markdown-file.js`. */
 import { makeMarkdown,                    } from "/runtime/lib/markdown.js";
-import { DOMPurify } from "/vendor/purify.esm.js";
+import { DOMPurify } from "/vendor/html-purify.esm.js";
 
 
-const parser = makeMarkdown(false, true);
+const parser = makeMarkdown({ file: true, html: true });
 
 const holdsHtml = (token       )          =>
   token.type === "html_block" ||
@@ -19,14 +19,15 @@ const holdsHtml = (token       )          =>
 // widgets, whose controls would act for the page. A `data-` attribute goes
 // too, since Leaf's own marks are spelled so, and a file's would speak for Leaf. Only a
 // file's preview reads a file so. A draft's body shows a tag as the words that spell
-// it, since the server draws a body too (`leaf.source.passages.markdown_markup`) and
-// has no sanitizer. The host's `links` apply after the sanitizer, to each link and
-// picture of the file's HTML as of its Markdown, so what they add is the host's. The
-// rest of a file's HTML draws in the page's own tree, so a hostile file can still
-// restyle or cover the page, with a `<style>` or a fixed box, point a `<label for>` at
-// a page control, or take the tab elsewhere with a form, as a link can. Only a
-// document of its own would stop that, and comments couldn't reach inside one; a list
-// of tags to forbid would stop some of it and leave the rest, as GitHub's did.
+// it, since the server draws a body too (`renderMarkdownBody` in
+// server/source/passages.ts) and has no sanitizer. The host's `links` apply after the
+// sanitizer, to each link and picture of the file's HTML as of its Markdown, so what
+// they add is the host's. The rest of a file's HTML draws in the page's own tree, so a
+// hostile file can still restyle or cover the page, with a `<style>` or a fixed box,
+// point a `<label for>` at a page control, or take the tab elsewhere with a form, as a
+// link can. Only a document of its own would stop that, and comments couldn't reach
+// inside one; a list of tags to forbid would stop some of it and leave the rest, as
+// GitHub's did.
 export function markdownFileFragment(
   text        ,
   links               ,

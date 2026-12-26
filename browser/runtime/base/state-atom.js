@@ -13,8 +13,15 @@
    copies its state too: the copy is a second node that `set` never writes, so derive a
    reading with `Atom.make` instead. Custom `equals` predicates must be reflexive
    (`equals(x, x) === true`), matching `Atom.make`'s `Object.is` check. */
-import { Atom,                   } from "/vendor/effect-ui.js";
-import { documentRuntime } from "./effect-runtime.js";
+import {
+  Atom,
+  AtomRegistry,
+  Effect,
+  Option,
+  Scheduler,
+  Stream,
+} from "/vendor/effect-ui.js";
+import { documentRuntime, syncScheduler } from "./effect-runtime.js";
 
 /** Reader accepted by Effect-native derived helpers, satisfied by both `Atom.make`'s
  *  `get` context and `readAtom` for one-shot reads. */
@@ -22,6 +29,20 @@ import { documentRuntime } from "./effect-runtime.js";
 
 /** Read `atom` once from `documentRuntime.registry` without subscribing. */
 export const readAtom           = (atom) => documentRuntime.registry.get(atom);
+
+/** Gives the first reading of `read` that isn't null, read now and again as
+ *  what it reads changes, as a wait for the box to stand a node, or the card a thread, does. */
+export const firstReading =    (read                             )                   =>
+  Atom.toStream(Atom.make(read)).pipe(
+    Stream.filter((next) => next !== null),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+    Effect.provideService(Scheduler.Scheduler, syncScheduler),
+    Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
+  );
+/** `firstReading` as a promise, for a caller outside an Effect. */
+export const until =    (read                             )             =>
+  firstReading(read).pipe(Effect.runPromise);
 
 
 

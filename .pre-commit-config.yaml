@@ -11,7 +11,7 @@ repos:
     hooks:
       - id: trailing-whitespace
         # Generated output and source patches keep their bytes.
-        exclude: &verbatim ^((browser/vendor|packages/.*/vendor)/|examples/pr-walkthrough\.patch$)|\.patch$
+        exclude: &verbatim ^((browser/vendor|packages/.*/vendor|server/vendor)/|examples/pr-walkthrough\.patch$)|\.patch$
       - id: end-of-file-fixer
         exclude: *verbatim
       - id: check-yaml
@@ -22,18 +22,13 @@ repos:
       - id: mixed-line-ending
         exclude: *verbatim
       - id: check-added-large-files
-        exclude: ^((browser/vendor|packages/.*/vendor)/|examples/pr-walkthrough\.patch$)
+        exclude: ^((browser/vendor|packages/.*/vendor|server/vendor)/|examples/pr-walkthrough\.patch$)
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.3
     hooks:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
-  - repo: https://github.com/jendrikseipp/vulture
-    rev: v2.16
-    hooks:
-      - id: vulture
-        stages: [manual]
   # The JavaScript each TypeScript module compiles to (build/typescript.mjs), and the
   # Python a test calls an in-page module through, written before dependency-cruiser
   # reads the runtime graph and ty reads the callers.
@@ -69,31 +64,24 @@ repos:
         stages: [manual]
         types: [file]
         types_or: [javascript, ts, css]
-        args: [--max-warnings=0, --no-warn-ignored]
+        args: [--config=.config/eslint.config.mjs, --max-warnings=0, --no-warn-ignored]
   - repo: local
     hooks:
       - id: leaf-lint
         stages: [manual]
         name: leaf canonical CSS/JS linter
         language: system
-        entry: uv run leaf-dev lint
+        entry: dev/leaf-dev lint
         files: '\.(js|mjs|ts|css|html)$'
-      - id: record-types
-        stages: [manual]
-        name: generated Python record types
-        language: system
-        entry: uv run leaf-dev generate record-types --check
-        pass_filenames: false
-        files: '^(src/leaf/|dev/leaf_dev/commands/generate/record_types\.py$|pyproject\.toml$|uv\.lock$)'
       # The Effect UI transition retires the imperative bridges and anti-idioms defined
-      # in effect_census.py; changes may retire them but never add more.
+      # in dev/ts/commands/effect-census.ts, so no change may raise their total.
       - id: effect-census
         stages: [manual]
         name: Effect UI bridge and anti-idiom ratchet
         language: system
-        entry: uv run leaf-dev effect-census --check
+        entry: dev/leaf-dev effect-census --check
         pass_filenames: false
-        files: '^(browser/.*\.ts|packages/[^/]+/widgets/.*\.ts|dev/leaf_dev/commands/effect_census\.(py|mjs))$'
+        files: '^(browser/.*\.ts|packages/[^/]+/widgets/.*\.ts|dev/ts/commands/effect-census\.ts)$'
       # Claude Code re-attaches only a skill's first 20,000 characters after a
       # compaction, so past that a session loses the skill's tail without knowing.
       # These are the skills long sessions load.
@@ -113,15 +101,6 @@ repos:
         entry: uv run ty check
         pass_filenames: false
         files: '(\.(py|pyi)$|(^|/)pyproject\.toml$|^uv\.lock$)'
-      # Whole-graph check, in the package order `.config/importlinter.ini` keeps; files only
-      # wakes it.
-      - id: import-linter
-        stages: [manual]
-        name: import-linter
-        language: system
-        entry: uv run lint-imports .config/importlinter.ini
-        pass_filenames: false
-        files: '^(src/leaf/.*\.py|\.config/importlinter\.ini|pyproject\.toml|uv\.lock)$'
       # Whole-graph check; files only wakes it. Install independently of pnpm setup.
       - id: dependency-cruiser
         stages: [manual]
@@ -132,8 +111,8 @@ repos:
           depcruise --config .config/dependency-cruiser.mjs --output-type err browser/runtime
         pass_filenames: false
         files: ^(browser/(leaf\.(js|ts)|runtime/.*\.(js|ts))|\.config/dependency-cruiser\.mjs)$
-      # JavaScript's vulture: the modules, exports and types nothing reads, and
-      # import cycles (`.config/knip.js`). Whole-tree; files only wakes it.
+      # The modules, exports and types nothing reads, and import cycles
+      # (`.config/knip.js`). Whole-tree; files only wakes it.
       - id: knip
         stages: [manual]
         name: knip
@@ -146,6 +125,7 @@ repos:
     rev: v1.48.0
     hooks:
       - id: typos
+        args: [--force-exclude]
   # Pin upstream's native parallel-step support until it is released. This also
   # checks wait targets:
   # https://github.com/rhysd/actionlint/pull/695

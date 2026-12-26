@@ -1,14 +1,18 @@
 """Durable user acknowledgement through the rendered Thread surfaces."""
 
+import json
 import time
 
 import pytest
 from in_page import focus, widget_preparation
 from interact_support import served_thread
+from leaf_support import read_events, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_cases_widgets import LONG_LINE_DIFF_PAGE, MULTI_HUNK_PATCH
 from render_harness import (
+    PROBE_POLL_MS,
+    SERVED_TIMEOUT_MS,
     _traffic,
     expect_preview_words,
     leaf_page,
@@ -16,6 +20,7 @@ from render_harness import (
     open_threads,
     panel_settled,
     panel_view,
+    rendered,
     round_trip,
     select,
     sending,
@@ -23,29 +28,19 @@ from render_harness import (
     write,
 )
 
-from leaf.agents import thread as thread_model
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import (
-    PROBE_POLL_MS,
-    SERVED_TIMEOUT_MS,
-    rendered,
-)
 from leaf_dev.browser import PANEL_THREAD
 
 
 def _read_events(page_dir):
-    return [
-        event for event in events_model.read_events(page_dir) if event["kind"] == "read"
-    ]
+    return [event for event in read_events(page_dir) if event["kind"] == "read"]
 
 
 # The panel's control at rest, which a test focuses to stand the user in the panel.
 def _leaf(page):
-    return page.locator(".lf-fp-leaf")
+    return page.locator(".lf-fp-icon")
 
 
-# The page's one standing sign of unread messages: a dot on the Leaf icon, whose name
+# The page's one standing sign of unread messages: a dot on the icon, whose name
 # counts the threads holding news, whatever view is open or however the panel stands.
 def _expect_news(page, news=True):
     dot = page.locator(".lf-fp-news-dot")
@@ -65,20 +60,9 @@ def _first_unread(page):
     page.keyboard.press("u")
 
 
-# What the panel's chrome says now: the Leaf icon's peek.
-def _said(page):
-    return " ".join(page.locator(".lf-fp-peek").all_text_contents())
-
-
-def _thread_row(page, thread):
-    return page.locator(
-        f'{panel_view("threads")} .lf-fp-thread[data-lf-key="{thread}"]'
-    )
-
-
 def _select_new_route(page):
     """Drag across "new route" on the diff's routes.py line 201, as a user selects it."""
-    row = page.locator('lf-diff [data-lf-datum=\'["app/routes.py","new",201]\']')
+    row = page.locator("lf-diff [data-lf-datum-label='app/routes.py · new line 201']")
     row.scroll_into_view_if_needed()
     points = row.evaluate("""element => {
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -246,7 +230,7 @@ def test_clipped_sample_cannot_acknowledge_child_viewport(browser, serve):
         '<h1>Practice page</h1><div id="read-clip">{sample}</div>',
         "#read-clip { height: 100px; overflow: auto; }",
     )
-    # Firefox scrolls the box to the focused Leaf icon, so the box is put back at its
+    # Firefox scrolls the box to the focused icon, so the box is put back at its
     # top.
     _leaf(child).focus()
     page.locator("#read-clip").evaluate("clip => clip.scrollTo(0, 0)")
@@ -271,7 +255,7 @@ def test_offscreen_sample_cannot_acknowledge_child_viewport(browser, serve):
         '<h1>Practice page</h1><div id="read-gap"></div>{sample}',
         "#read-gap { height: 2000px; }",
     )
-    # Below the first screen it shows nothing: the user focuses its Leaf icon and
+    # Below the first screen it shows nothing: the user focuses its icon and
     # scrolls the containing page back to the top first.
     _leaf(child).focus()
     page.evaluate("scrollTo(0, 0)")
@@ -313,51 +297,27 @@ def _box_height(locator):
     return locator.evaluate("node => node.getBoundingClientRect().height")
 
 
-# A task whose seat stands past a screen of prose, with more prose after it for a
-# thread's growth to move.
-def _seat_filler(name):
-    return "".join(
-        f"<p id='{name}-{n}'>Filler paragraph {n}, long enough to take a line.</p>"
-        for n in range(30)
-    )
-
-
-TASK_SEAT_PAGE = leaf_page(
-    "seat",
-    f"<h1 id='h'>Three jobs</h1>{_seat_filler('lead')}<lf-test-plan id='hub' "
-    "label='Before the frost'><lf-test-task id='jobs' status='active' talk>"
-    f"<strong>Which jobs are worth starting?</strong></lf-test-task></lf-test-plan>"
-    f"{_seat_filler('tail')}",
-)
-
-
-# Every element box in a card, keyed by the element itself, so a later reading
-# compares exactly the nodes that survived.
-_CARD_BOXES = """card => {
-  const boxes = new Map();
-  for (const element of [card, ...card.querySelectorAll("*")]) {
-    const box = element.getBoundingClientRect();
-    boxes.set(element, [box.x, box.y, box.width, box.height].map(Math.round));
-  }
-  return boxes;
-}"""
-
-
 @pytest.mark.parametrize("origin", ["page", "reference"])
-def test_keyboard_first_unread_exposes_authored_reply(browser, serve, origin):
+def test_keyboard_first_unread_exposes_authored_reply(
+    browser, serve, origin, _bun_leaf_host
+):
     url = serve(PANEL_PAGE)
     panel_comment(serve.page_dir, "The earlier user thread.")
-    root = thread_model.cmd_comment(
-        serve.page_dir,
-        None,
-        None,
-        None,
-        "Choose the next step.\n\n"
-        '<lf-group id="read-decision" label="Which way?">\n<h3 id="read-decision-h">Which way?</h3>'
-        '<lf-options id="read-choice">'
-        '<lf-option id="read-yes">Yes</lf-option>'
-        '<lf-option id="read-no">No</lf-option>'
-        "</lf-options></lf-group>",
+    root = json.loads(
+        _bun_leaf_host.run(
+            "thread",
+            "create",
+            serve.page_dir,
+            "--title",
+            "The next step",
+            "--text",
+            "Choose the next step.\n\n"
+            '<lf-group id="read-decision" label="Which way?">\n<h3 id="read-decision-h">Which way?</h3>'
+            '<lf-options id="read-choice">'
+            '<lf-option id="read-yes">Yes</lf-option>'
+            '<lf-option id="read-no">No</lf-option>'
+            "</lf-options></lf-group>",
+        )
     )["id"]
     page = open_page(browser, url)
     if origin == "reference":
@@ -384,19 +344,19 @@ def test_keyboard_first_unread_exposes_authored_reply(browser, serve, origin):
 
 @pytest.mark.parametrize("opening", ["notice", "return"])
 def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
-    browser, serve, opening
+    browser, serve, opening, _bun_leaf_host
 ):
-    """A reply landing in the diff thread the user had just written draws at once, as
-    in a chat: the user stands on the thread their send left them on, and its reply box
-    stays where it stood while the reply takes room above it. Once they leave the
-    thread for the file's header before it, the next reply would grow the thread at its
-    foot, on screen, and move everything after the diff down the page. It waits behind
-    a notice in the thread's control row, which appears without changing the thread's
-    height, and stays unread while none of it has shown. A press on the notice
+    """A reply landing in the diff thread the user had just written draws at once: the
+    user stands on the thread their send left them on, and their question stays where it
+    stood while the reply joins below it. Once they leave the thread for the file's
+    header before it, the next reply would grow the thread at its foot, on screen, and
+    move everything after the diff down the page. It waits behind a notice in the
+    thread's control row, which appears without changing the thread's height, and stays
+    unread while none of it has shown. A press on the notice
     ("notice") or walking back with t ("return") shows it, and the reply's body is read
     once shown."""
     url = serve(LONG_LINE_DIFF_PAGE)
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
+    set_data(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
     page = open_page(browser, url)
     page.wait_for_function(
         "document.querySelector('lf-diff[data-lf-rendered]') !== null"
@@ -410,7 +370,7 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
         page.keyboard.press("ControlOrMeta+Enter")
     root = next(
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     )
     thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
@@ -419,14 +379,15 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
     )
     expect(thread).to_be_visible()
     rendered(page)
-    stood = box.bounding_box()["y"]
-    thread_model.post_reply(
+    question = thread.locator(".lf-msg").first
+    stood = question.bounding_box()["y"]
+    _bun_leaf_host.post_reply(
         serve.page_dir, {"responds": root}, "The route-line answer is ready."
     )
     told(page)
     expect(thread.locator(".lf-msg")).to_have_count(2)
     rendered(page)
-    assert box.bounding_box()["y"] == pytest.approx(stood, abs=1)
+    assert question.bounding_box()["y"] == pytest.approx(stood, abs=1)
 
     box.click()
     page.keyboard.press("Escape")
@@ -439,7 +400,7 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
         }"""
     ), "Shift+Tab stayed in the thread, so the return proves nothing"
     height = _box_height(thread)
-    reply = thread_model.post_reply(
+    reply = _bun_leaf_host.post_reply(
         serve.page_dir, {"parent": root}, "And the old route can go."
     )
     told(page)
@@ -471,7 +432,7 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
 
 @pytest.mark.parametrize("under_panel", [True, False])
 def test_a_page_seat_the_open_panel_stands_over_is_not_read(
-    browser, serve, under_panel
+    browser, serve, under_panel, _bun_leaf_host
 ):
     """Exposure counts a message read once all of it has been shown. The open panel's
     view stands over the window's foot, so an answer in a page-side seat that reaches
@@ -481,7 +442,7 @@ def test_a_page_seat_the_open_panel_stands_over_is_not_read(
     Threads lists rows rather than messages, so the page seat is the only copy in view.
     The answer arrives below the window's foot, where it is drawn at once."""
     url = serve(LONG_LINE_DIFF_PAGE)
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
+    set_data(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
     page = open_page(browser, url)
     page.wait_for_function(
         "document.querySelector('lf-diff[data-lf-rendered]') !== null"
@@ -495,7 +456,7 @@ def test_a_page_seat_the_open_panel_stands_over_is_not_read(
         page.keyboard.press("ControlOrMeta+Enter")
     root = next(
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     )
     # The user lets go of the thread the send left them on and scrolls back up, so the
@@ -507,7 +468,7 @@ def test_a_page_seat_the_open_panel_stands_over_is_not_read(
         page.locator("lf-diff .lf-page-thread").element_handle(),
     )
     open_threads(page)
-    reply = thread_model.post_reply(
+    reply = _bun_leaf_host.post_reply(
         serve.page_dir,
         {"responds": root},
         "The route-line answer is ready.",

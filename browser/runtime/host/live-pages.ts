@@ -4,13 +4,13 @@
    state, and nothing this page reads waits for it or agrees with it. While a reactive
    reader holds `watched`, the page's news stream asks for the list too
    (host/state-feed.js), and its server sends the list as it stands and again whenever
-   another page's server writes its listing or a page leaves (news.py). So another
-   page's change reaches this list without this page reading its own state again. The
-   stream is the page's own, so the list follows it: a hidden tab, a sample, a page
-   whose session isn't active and an export follow none, and the list stands while the
-   stream reconnects. Without a reactive reader the stream stops asking and the list is
-   dropped. Until the list has been heard, a reader gets `null` rather than an empty
-   list, so it can say the pages are loading rather than that none are live.
+   another page's server writes its listing or a page leaves (server/serving/sse.ts). So
+   another page's change reaches this list without this page reading its own state
+   again. The stream is the page's own, so the list follows it: a hidden tab, a sample,
+   a page whose session isn't active and an export follow none, and the list stands
+   while the stream reconnects. Without a reactive reader the stream stops asking and
+   the list is dropped. Until the list has been heard, a reader gets `null` rather than
+   an empty list, so it can say the pages are loading rather than that none are live.
 
    An alternative is for a framed page to send its new counts to the page framing it,
    over the same frame bridge that returns focus to the framing page when the user
@@ -24,8 +24,9 @@ import { Atom, type AtomRegistry } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import type { ServedLivePage, ServedPagesEvent } from "../../types/contract.js";
 
-// The list held, in title order (presence.py), with the reading that names it, so a
-// stream that connects again and sends the list unchanged publishes nothing.
+// The list held, in title order (server/agents/presence.ts), with the reading that
+// names it, so a stream that connects again and sends the list unchanged publishes
+// nothing.
 type Held = Readonly<{ reading: string; pages: readonly ServedLivePage[] | null }>;
 const UNREAD: Held = Object.freeze({ reading: "", pages: null });
 const held = createStateAtom<Held>(UNREAD, {

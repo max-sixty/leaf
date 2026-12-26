@@ -15,6 +15,9 @@ import { pathToFileURL } from "node:url";
 import { capture, publish } from "./dependency-bundles.mjs";
 
 const path = "browser/vendor/test.js";
+const serverVendor = "server/vendor/effect.js";
+const serverLicenses = "server/vendor/effect.LICENSES.txt";
+const serverTsconfig = "server/vendor/tsconfig.json";
 const sheet = "browser/styles/vendor/page-controls.css";
 const head = "original-head";
 const repo = "owner/leaf";
@@ -27,6 +30,9 @@ const artifact = {
   head,
   files: [
     { path, content: "new bundle" },
+    { path: serverVendor, content: "new server bundle" },
+    { path: serverLicenses, content: "new server licenses" },
+    { path: serverTsconfig, content: '{"compilerOptions":{"paths":{}}}\n' },
     { path: sheet, content: "new sheet" },
   ],
 };
@@ -57,8 +63,10 @@ test("capture includes changed, new and deleted generated files, but rejects sou
     git("init", "-q");
     mkdirSync("browser/vendor", { recursive: true });
     mkdirSync("browser/styles/vendor", { recursive: true });
+    mkdirSync("server/vendor", { recursive: true });
     writeFileSync(path, "old");
     writeFileSync(sheet, "old sheet");
+    writeFileSync(serverVendor, "old server");
     writeFileSync("package.json", "{}");
     git("add", ".");
     git(
@@ -72,11 +80,17 @@ test("capture includes changed, new and deleted generated files, but rejects sou
     );
     rmSync(path);
     writeFileSync(sheet, "new sheet");
+    writeFileSync(serverVendor, "new server");
+    writeFileSync(serverLicenses, "licenses");
+    writeFileSync(serverTsconfig, "{}\n");
     writeFileSync("browser/vendor/chunk.js", "chunk");
     assert.deepEqual(capture().files, [
       { path: sheet, content: "new sheet" },
       { path, content: null },
+      { path: serverVendor, content: "new server" },
       { path: "browser/vendor/chunk.js", content: "chunk" },
+      { path: serverLicenses, content: "licenses" },
+      { path: serverTsconfig, content: "{}\n" },
     ]);
     symlinkSync("missing.js", path);
     assert.throws(capture, /not a regular file/);
@@ -134,6 +148,19 @@ test("publisher changes only bundles on the exact Dependabot branch and preserve
   assert.equal(await publish(api, repo, run, artifact), "generated-commit");
   assert.deepEqual(calls.find((c) => c.route.endsWith("/trees")).data.tree, [
     { path, mode: "100644", type: "blob", content: "new bundle" },
+    { path: serverVendor, mode: "100644", type: "blob", content: "new server bundle" },
+    {
+      path: serverLicenses,
+      mode: "100644",
+      type: "blob",
+      content: "new server licenses",
+    },
+    {
+      path: serverTsconfig,
+      mode: "100644",
+      type: "blob",
+      content: '{"compilerOptions":{"paths":{}}}\n',
+    },
     { path: sheet, mode: "100644", type: "blob", content: "new sheet" },
   ]);
   assert.deepEqual(
@@ -151,6 +178,11 @@ test("publisher refuses untrusted paths, foreign builds and non-dependency sourc
     ".github/workflows/ci.yaml",
     "browser/vendor/../runtime/evil.js",
     "browser/vendor/.hidden.js",
+    "server/vendor/../main.ts",
+    "server/vendor/.hidden.js",
+    "server/vendor/other.json",
+    "server/vendor/sub/tsconfig.json",
+    "server/tsconfig.json",
     "browser/base.css",
     "browser/styles/theme.css",
     "packages/default/defaults.css",

@@ -2,7 +2,7 @@
    the whole answer, and keeps every part the changes leave alone as the very object
    the held reading had.
 
-   The server writes each case (`served_records.py`, `tail_cases`): the reading the tab
+   The server writes each case (`tests/served-records.ts`): the reading the tab
    held, the answer to a request naming it, and the whole answer at the same position,
    so the completion is held to what the server would have sent rather than to a
    fixture's idea of it. */
@@ -63,7 +63,13 @@ for (const { name, held, tail, whole } of servedTails())
       "the request names the reading the tab holds",
     );
     const done = completeState(tail, holding);
-    assert.deepEqual(done, whole);
+    // Each answer names its own reading, so the two agree on all but that name.
+    const { basis } = done.browser;
+    assert.notEqual(basis.key, held.browser.basis.key, "the reading has a new name");
+    assert.deepEqual(done, {
+      ...whole,
+      browser: { ...whole.browser, basis: { ...whole.browser.basis, key: basis.key } },
+    });
     // The log keeps its own mechanism.
     const { events: _events, ...rest } = done;
     assertKept(held, rest, "the answer");

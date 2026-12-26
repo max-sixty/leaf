@@ -1,12 +1,9 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.controls import LIVE_SAMPLES_PAGE
-from browser.controls.test_live_samples import REPLY_SAMPLE, RING_INK
 from browser.threads import open_panel_thread
-from click.testing import CliRunner
 from in_page import controls_live_samples
-from interact_support import response_reference
+from leaf_support import read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment
 from render_harness import (
@@ -15,15 +12,35 @@ from render_harness import (
     put_preview_away,
     rendered,
     resized,
+    response_reference,
     sending,
     take_browser_errors,
 )
 
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
+from journeys.controls import LIVE_SAMPLES_PAGE
 from leaf_dev.rings import current_location_ring
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+RING_INK = """() => {
+  const probe = document.body.appendChild(document.createElement("i"));
+  probe.style.color = "var(--lf-ok)";
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  return color;
+}"""
+
+REPLY_SAMPLE = """<lf-sample id="reply-practice" label="Practice in a reply">
+  <template id="reply-practice-source" data-sample>
+    <h1 id="reply-child-heading">Practice from a reply</h1>
+    <lf-group id="reply-child-ask" label="Which approach?"><h2 id="reply-child-ask-h">Which approach?</h2>
+      <lf-options id="reply-child-options">
+        <lf-option id="reply-child-a">First approach</lf-option>
+        <lf-option id="reply-child-b">Second approach</lf-option>
+      </lf-options>
+    </lf-group>
+  </template>
+</lf-sample>"""
 
 
 def test_the_frame_shows_while_keys_go_to_the_sample(browser, serve):
@@ -172,18 +189,14 @@ def test_an_agent_reply_runs_its_live_sample_in_the_thread(browser, serve):
     thread: its template is the message's, and its gestures reach only its own log."""
     url = serve(leaf_page("Reply host", '<h1 id="host">Session store</h1>'))
     question = panel_comment(serve.page_dir, "What would the alternative look like?")
-    replied = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(serve.page_dir, question),
-            "--text",
-            "Try it here:" + "\n\n" + (REPLY_SAMPLE),
-        ],
+    run_leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(serve.page_dir, question),
+        "--text",
+        "Try it here:" + "\n\n" + (REPLY_SAMPLE),
     )
-    assert replied.exit_code == 0, replied.output
     page = open_page(browser, url)
     sample = open_panel_thread(page, question).locator("#reply-practice")
     expect(sample.frame_locator("iframe").locator("body")).to_have_attribute(
@@ -198,8 +211,6 @@ def test_an_agent_reply_runs_its_live_sample_in_the_thread(browser, serve):
         "aria-checked", "true"
     )
     assert not [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "action"
+        event for event in read_events(serve.page_dir) if event["kind"] == "action"
     ]
     assert take_browser_errors(page) == []

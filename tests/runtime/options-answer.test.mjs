@@ -1,9 +1,11 @@
-/* What a choice's answer reads as in On Me (`lf-options.answerWords`), from the group's
-   authored markup, as a thread message keeps it while no drawing shows it, and the state
-   Leaf hands the formatter, which names the options the user added. */
+/* What a choice's answer reads as in Questions (`lf-options.answerWords`), from the
+   group's authored markup, as a thread message keeps it while no drawing shows it, and
+   the state Leaf hands the formatter, which holds what the user answered in their own
+   words. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { inlineText } from "/runtime/lib/inline.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { widgetMetaAtom } from "/runtime/state/widget-output.js";
 
@@ -26,37 +28,26 @@ test("a choice names the picks its markup and its state hold, and none it can't 
     "Ship Friday, Wait a week",
   );
   assert.equal(answerWords([], group, {}, readAtom), "No options selected");
-  const typed = (text, id = "ship-monday") => ({
-    add: {
-      units: {
-        [id]: {
-          action: "add",
-          value: "add",
-          detail: { option: id, text },
-        },
-      },
-    },
-  });
-  const added = typed("Ship Monday");
+  const typed = (...words) => ({ choose: { detail: { words } } });
   assert.equal(
-    answerWords(["ship-monday", "ship-friday"], group, added, readAtom),
-    "Ship Friday, Ship Monday",
+    inlineText(
+      answerWords(
+        ["ship-friday"],
+        group,
+        typed("Ship Monday", "or **never**"),
+        readAtom,
+      ),
+    ),
+    "Ship Friday, Ship Monday, or never",
   );
-  // When the author supplies the added row, the answer reads its current words.
-  assert.equal(
-    answerWords(["ship-friday"], group, typed("Old words", "ship-friday"), readAtom),
-    "Ship Friday",
-  );
-  // A pick neither names: no name rather than "No options selected" or a wrong one.
+  assert.equal(answerWords([], group, typed("Ship Monday"), readAtom), "Ship Monday");
+  // A pick the markup no longer holds: no name rather than "No options selected" or a
+  // wrong one.
   assert.equal(answerWords(["ship-monday"], group, {}, readAtom), "");
   assert.equal(
-    answerWords(["ship-friday", "ship-tuesday"], group, added, readAtom),
+    answerWords(["ship-friday", "ship-tuesday"], group, typed("Or Monday"), readAtom),
     "",
   );
-  // An added option is named by the words its row shows, block syntax included.
-  assert.equal(answerWords(["ship-monday"], group, typed("---"), readAtom), "---");
-  assert.equal(
-    answerWords(["ship-monday"], group, typed("# Ship"), readAtom),
-    "# Ship",
-  );
+  // The user's words read as their row shows them, block syntax included.
+  assert.equal(answerWords([], group, typed("---"), readAtom), "---");
 });

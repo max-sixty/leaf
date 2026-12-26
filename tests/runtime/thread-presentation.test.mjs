@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Effect } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import {
   boxesOnScreen,
@@ -28,6 +29,7 @@ import {
   placedThread,
   savedDraftPlace,
 } from "/runtime/records/thread/anchor-placement.js";
+import "./first-answer.mjs";
 
 applicationState.identify(1);
 pageScriptsRan.set(true);
@@ -60,7 +62,12 @@ const surfaceView = {
 // The page's thread presenter with every capability standing still.
 // A presenter whose readers take the primary's place in the page's thread opening.
 function threadPresenter() {
-  return { presenter: createThreadPresentation({ surfaceView, attachPrimary }) };
+  return {
+    presenter: createThreadPresentation({
+      composition: surfaceView.composition,
+      attachPrimary,
+    }),
+  };
 }
 
 // A page widget `id` whose view draws an outlet for the threads about it
@@ -73,7 +80,6 @@ const seatOn = async (id) => {
 // A seat reads the replies being written itself (inline.js), so a thread resolved while
 // its reply is written stays open there, and folds as the reply is put away.
 test("a thread resolved while its reply is written in a seat stays open, and folds as the reply is put away", async (t) => {
-  applicationState.setPhase("ready");
   const page = await seatOn("session-seat");
   const root = said("ss1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [root])]);
@@ -105,7 +111,6 @@ test("a thread resolved while its reply is written in a seat stays open, and fol
 // places it, in the task that saved it, as one from another tab does. Each placement
 // stands each anchor anew, so a placement standing as it was is one nothing placed again.
 test("a reply's saved words place nothing again, a comment draft's are placed, and its drawing places nothing", async (t) => {
-  applicationState.setPhase("ready");
   const page = await seatOn("saved-words-seat");
   const root = said("sv1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [root])]);
@@ -150,18 +155,10 @@ test("a reply's saved words place nothing again, a comment draft's are placed, a
 // A route to a message a seat holds back waits for the seat to draw it.
 test("a route to a held message lands once the seat draws it", async (t) => {
   boxesOnScreen(t);
-  applicationState.setPhase("ready");
   const page = await seatOn("route-seat");
   const first = said("rt1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [first])]);
-  const destinations = threadRouter(
-    { placedAt: () => null },
-    {
-      scrollToThread: async () => true,
-      revealThread: async () => true,
-      arrive: async () => true,
-    },
-  );
+  const destinations = threadRouter({ placedAt: () => null }, {});
   t.after(() => destinations.end());
   t.after(() => page.end());
   await turns();
@@ -187,23 +184,21 @@ test("a navigation step to an undrawn thread target defers preview.open until sc
   const destinations = threadRouter(
     { placedAt: () => ({ place: host }) },
     {
-      scrollToThread: async (_id, options) => {
-        order.push("scrollToThread:before-open");
-        host.style.display = "";
-        const opened = options?.open?.();
-        assert.ok(opened);
-        order.push("scrollToThread:after-open");
-        return true;
-      },
-      revealThread: async () => true,
-      arrive: async () => true,
+      scrollToThread: (_id, { present }) =>
+        Effect.gen(function* () {
+          order.push("scrollToThread:before-open");
+          host.style.display = "";
+          assert.ok(yield* present);
+          order.push("scrollToThread:after-open");
+          return true;
+        }),
     },
   );
   t.after(() => destinations.end());
   destinations.supplyCard({
     open: () => {
       order.push("open");
-      return { presented: Promise.resolve(true) };
+      return { presented: Effect.succeed(true) };
     },
     focusTarget: () => host,
   });
@@ -259,20 +254,19 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
   const destinations = threadRouter(
     { placedAt: () => ({ place: host }) },
     {
-      scrollToThread: async () => {
-        travelled += 1;
-        // Simulate a later gesture superseding the walk before `open` runs.
-        live = false;
-        return false;
-      },
-      revealThread: async () => true,
-      arrive: async () => true,
+      scrollToThread: () =>
+        Effect.sync(() => {
+          travelled += 1;
+          // Simulate a later gesture superseding the walk before `open` runs.
+          live = false;
+          return false;
+        }),
     },
   );
   t.after(() => destinations.end());
   destinations.attachPrimary(primary);
   destinations.supplyCard({
-    open: () => ({ presented: Promise.resolve(true) }),
+    open: () => ({ presented: Effect.succeed(true) }),
     focusTarget: () => host,
   });
   const landed = await destinations.openPageThread("s1", {

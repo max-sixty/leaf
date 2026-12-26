@@ -20,38 +20,32 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 import click
-from click.testing import CliRunner
 
-from leaf.base.schema import (
+from leaf_dev import ROOT, docs
+from leaf_dev.example_data import (
+    DEVELOPER_GALLERIES,
+    PRODUCT_DOCS,
+    bound_files,
+    data_operations,
+    example_versions,
+    file_bindings,
+    page_file_trees,
+    seed_log,
+)
+from leaf_dev.leaf_assets import assets_checkout, pinned_assets, pinned_copy
+from leaf_dev.page_io import (
+    EVENTS_FILE,
     HTML_NAME,
     MEDIA_DIR,
     MEDIA_TYPES,
     OBSERVATIONS_ARCHIVE_DIR,
     OBSERVATIONS_FILE,
+    append_observations,
+    launcher,
+    layer_packages,
+    media_name,
+    run_server_bridge,
 )
-from leaf.base.state import EVENTS_FILE
-from leaf.commands.cli import cli
-from leaf.log.event_log import read_events
-from leaf.log.observation_log import append_observations
-from leaf.serving.media import media_name
-from leaf.source.registry.storage import layer_packages
-from leaf.source.revision_artifact import (
-    Resource,
-    capture_artifact,
-    capture_local_resource,
-)
-from leaf.source.structure import SourceDocument
-from leaf_dev import ROOT, docs
-from leaf_dev.example_data import (
-    DEVELOPER_GALLERIES,
-    PRODUCT_DOCS,
-    data_operations,
-    example_versions,
-    file_bindings,
-    file_companions,
-    seed_log,
-)
-from leaf_dev.leaf_assets import assets_checkout, pinned_assets, pinned_copy
 
 DEFAULT_PACKAGES = ROOT / "examples" / "layer.json"
 # Where a page directory built from an example holds the files its editors edit.
@@ -61,7 +55,6 @@ PAGE_FILES_DIR = "files"
 @dataclass(frozen=True, slots=True)
 class PageFixture:
     source: Path
-    page_files: Path | None
     # The `.files/` companion and the binding naming each file in it.
     bound_files: Path | None
     bindings: dict[str, str]
@@ -72,12 +65,6 @@ class PageFixture:
     seed: Path | None
     runtime: Path
     env: dict[str, str] | None
-
-
-@dataclass(frozen=True, slots=True)
-class PreparedPage:
-    data_sources: int
-    versions: int
 
 
 def record_run_context(
@@ -248,10 +235,9 @@ def read_fixture(
     arm's launcher from this checkout's root.
     """
     seed = seed_log(source)
-    files, bound, _ = file_companions(source)
+    bound = bound_files(source)
     return PageFixture(
         source=source,
-        page_files=files if files.is_dir() else None,
         bound_files=bound if bound.is_dir() else None,
         bindings=file_bindings(source),
         packages=tuple(source_packages(source, base)),
@@ -279,14 +265,19 @@ class LeafRunner(Protocol):
     def __call__(self, *args: str, input_text: str | None = None) -> object: ...
 
 
-def leaf_in_process(*args: str, input_text: str | None = None) -> None:
-    """The `LeafRunner` that runs a command in this process, with its environment
-    and working directory, failing with the command's output."""
-    result = CliRunner().invoke(cli, list(args), input=input_text)
-    if result.exit_code:
-        raise click.ClickException(
-            f"leaf {' '.join(args)}: {result.output}"
-        ) from result.exception
+def leaf_subprocess(*args: str, input_text: str | None = None) -> None:
+    """The `LeafRunner` that runs this checkout's `bin/leaf` launcher with the
+    current environment and working directory, failing with its output."""
+    result = subprocess.run(
+        [str(launcher()), *args],
+        input=input_text,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        detail = (result.stderr or result.stdout).strip()
+        raise click.ClickException(f"leaf {' '.join(args)}: {detail}")
 
 
 def import_referenced_media(
@@ -295,15 +286,18 @@ def import_referenced_media(
     run_leaf: LeafRunner,
     *,
     source: Path,
+    runtime: Path = ROOT,
     assets: Path | None = None,
+    env: dict[str, str] | None = None,
 ) -> None:
     """Materialize authored media addresses from the source checkout's asset tree.
 
-    Revision capture discovers the inputs, including CSS and live samples; asset
-    filenames do not select page content. Local
-    media already copied into the page wins. A build may supply unpublished assets
-    explicitly, so draft markup is validated against its own bytes rather than the
-    ordinary pin. Unresolved references keep capture's ordinary refusal.
+    Revision capture (`captureCandidateArtifact`) reports every missing `/media/`
+    reference across HTML, CSS, live samples, `page/` files, and `page/` `$modules`; asset
+    filenames do not select page content. Local media already copied into the page
+    wins. A build may supply unpublished assets explicitly, so draft markup is
+    validated against its own bytes rather than the ordinary pin. Unresolved
+    references keep capture's ordinary refusal.
     """
     checkout = assets_checkout(source)
     if assets is None and checkout is None:
@@ -323,31 +317,13 @@ def import_referenced_media(
             if candidate.is_file() and candidate.suffix.lower() in MEDIA_TYPES
         }
 
-    def read_resource(path: str) -> Resource:
-        if (
-            path.startswith(f"/{MEDIA_DIR}/")
-            and not (page / path.removeprefix("/")).is_file()
-            and (candidate := selected_media().get(path.removeprefix(f"/{MEDIA_DIR}/")))
+    for name in run_server_bridge(
+        runtime, "media-refs", str(page), input_data=documents, env=env
+    ):
+        if not (page / MEDIA_DIR / name).is_file() and (
+            candidate := selected_media().get(name)
         ):
             run_leaf("page", "media", str(page), str(candidate))
-        return capture_local_resource(page, path)
-
-    from leaf.source.layer import selected_vocabulary
-
-    # The arm preparing the page may speak another protocol, which this Leaf would
-    # refuse to serve; finding the media its documents name needs only a vocabulary,
-    # composed from the page's selection, which this Leaf reads at any protocol. Its
-    # `$layer` names the selection, whose files a document may name. A base arm from
-    # before pages composed their layer at read time vendored it.
-    if (packages := layer_packages(page)) is not None:
-        layer = {"packages": packages}
-        registry = {**selected_vocabulary(layer, page).registry, "$layer": layer}
-    else:
-        registry = json.loads((page / "registry.json").read_text(encoding="utf-8"))
-    for document in documents:
-        capture_artifact(
-            page, SourceDocument(document), registry, read_resource=read_resource
-        )
 
 
 def _seed_data(fixture: PageFixture, page: Path, run_leaf: LeafRunner) -> None:
@@ -359,41 +335,6 @@ def _seed_data(fixture: PageFixture, page: Path, run_leaf: LeafRunner) -> None:
             operation["source"],
             input_text=json.dumps(operation["value"]),
         )
-
-
-def refresh_captures(fixture: PageFixture, page: Path, run_leaf: LeafRunner) -> None:
-    """Publish changed authored captures without replaying the page's seed data.
-
-    `$captures` names the fixture files that remain authoritative. Literal
-    companion values are initial state, so a resumed or live preview preserves
-    what the page now holds there. Unchanged captures retain their run receipts;
-    sources no longer captured remain available to historical revisions.
-    """
-    from leaf.records.page_data import working_data_bindings
-    from leaf.source.data import read_data
-    from leaf.source.vocabulary import load_registry
-
-    registry = load_registry(page)
-    current = read_data(page, registry)["sources"]
-    bindings, _ = working_data_bindings(page, registry, read_events(page))
-    for operation in fixture.data:
-        if operation["kind"] != "capture":
-            continue
-        held = current.get(operation["source"])
-        if (
-            held is None
-            or "value" not in held
-            or json.dumps(held["value"], sort_keys=True)
-            != json.dumps(operation["value"], sort_keys=True)
-            or held["contract"] != bindings.get(operation["source"])
-        ):
-            run_leaf(
-                "data",
-                "set",
-                str(page),
-                operation["source"],
-                input_text=json.dumps(operation["value"]),
-            )
 
 
 def copy_page_logs(page: Path, evidence: Path) -> None:
@@ -422,44 +363,6 @@ def read_event_lines(path: Path) -> list[dict]:
     ]
 
 
-# Run by the page's own runtime, so its admission admits each event and writes the
-# ack: another Leaf refuses a page at a different protocol, and would
-# write the events in its own shape rather than the page's. Each event goes through
-# the door every writer uses, so the log holds what a real page's would: admission
-# refuses an event no writer could send and writes the fields it derives, such as an
-# action's meaning. With `stamped`, an event waits for the stamp of the revision it
-# names, as its writer did; otherwise the door refuses one naming a revision the page
-# lacks. With `acknowledge`, an ack acknowledges every event in the log. It prints
-# how many events it admitted.
-ADMIT = """
-import json
-import sys
-from pathlib import Path
-from leaf.agents.delivery import record_ack
-from leaf.records.event_contracts import append_admitted
-from leaf.log.event_log import EventRefused
-from leaf.base.files import list_revisions
-from leaf.records.transaction import PageTransaction
-
-page = Path(sys.argv[1])
-stamped, acknowledge = (flag == "1" for flag in sys.argv[2:])
-newest = list_revisions(page)[-1]
-admitted = 0
-with PageTransaction(page) as transaction:
-    for event in json.load(sys.stdin):
-        if stamped and event.get("revision", newest) > newest:
-            break
-        try:
-            append_admitted(transaction, event)
-        except EventRefused as error:
-            sys.exit(f"event {event.get('id')!r} refused: {error}")
-        admitted += 1
-    if acknowledge and transaction.events:
-        record_ack(transaction, transaction.events[-1]["seq"])
-print(admitted)
-"""
-
-
 def admit_events(
     runtime: Path,
     page: Path,
@@ -470,25 +373,24 @@ def admit_events(
     stamped: bool = False,
     acknowledge: bool = False,
 ) -> int:
-    """Append the leading `events` to `page` through `runtime`'s own door
-    (`ADMIT`) and return how many it admitted: all of them unless `stamped` holds
-    back those naming a revision not yet stamped. A refusal fails with the
-    admission's message, naming `log`, the file the events came from."""
-    result = subprocess.run(
-        [
-            *("uv", "run", "-q", "--no-dev", "--project", str(runtime)),
-            *("python", "-I", "-c", ADMIT, str(page)),
-            *("1" if flag else "0" for flag in (stamped, acknowledge)),
-        ],
-        input=json.dumps(events),
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
-    )
-    if result.returncode:
-        raise click.ClickException(f"admitting {log}: {result.stderr.strip()}")
-    return int(result.stdout)
+    """Append the leading `events` to `page` through `runtime`'s own Bun server door
+    and return how many it admitted: all of them unless `stamped` holds back those
+    naming a revision not yet stamped. A refusal fails with the admission's message,
+    naming `log`, the file the events came from."""
+    try:
+        return int(
+            run_server_bridge(
+                runtime,
+                "admit",
+                str(page),
+                "1" if stamped else "0",
+                "1" if acknowledge else "0",
+                input_data=events,
+                env=env,
+            )
+        )
+    except RuntimeError as error:
+        raise click.ClickException(f"admitting {log}: {error}") from error
 
 
 def prepare_page(
@@ -501,12 +403,13 @@ def prepare_page(
     current_note: str = "Draft as authored",
     earlier_note: str = "Earlier draft",
     each_version: Callable[[Path], None] | None = None,
+    dressed: Callable[[str], str] | None = None,
     assets: Path | None = None,
-) -> PreparedPage:
+) -> None:
     """Build one page directory from an authored fixture.
 
-    `leaf-dev preview`, `leaf-dev site build`, and the render harness's `serve` all build through
-    here. The saved source is written before the data operations, because
+    `leaf-dev preview` and the render harness's `serve` build through here (`leaf-dev
+    site build` uses `dev/ts/commands/_site/build.ts`). The saved source is written before the data operations, because
     `leaf data set` validates a source against the page's markup and the active
     revision is the one that has to bind it. Versions are then stamped oldest first,
     and each seed event is admitted once the revision it names is stamped, so a
@@ -521,18 +424,20 @@ def prepare_page(
 
     `each_version` is called with each version's source once it is stamped and the
     seed events it holds are in the log, so it reads the page as a builder leaves it
-    at that version.
+    at that version. `dressed` gives each version's markup what its host adds to it.
     """
     selection = package_selection_args(fixture.packages)
     if initialize:
         run_leaf("page", "init", *selection, str(page))
-    if fixture.page_files is not None:
-        shutil.copytree(fixture.page_files, page / "page", dirs_exist_ok=True)
+    for tree in page_file_trees(fixture.source, assets):
+        shutil.copytree(tree, page / "page", dirs_exist_ok=True)
     if fixture.bound_files is not None:
         shutil.copytree(fixture.bound_files, page / PAGE_FILES_DIR, dirs_exist_ok=True)
     for binding, path in fixture.bindings.items():
         run_leaf("file", "bind", str(page), binding, str(page / PAGE_FILES_DIR / path))
     markup = {version: authored_markup(version, assets) for version in fixture.versions}
+    if dressed is not None:
+        markup = {version: dressed(written) for version, written in markup.items()}
     (page / "index.html").write_text(markup[fixture.source], encoding="utf-8")
     if fixture.media.is_dir():
         shutil.copytree(fixture.media, page / "media", dirs_exist_ok=True)
@@ -541,7 +446,9 @@ def prepare_page(
         list(markup.values()),
         run_leaf,
         source=fixture.source,
+        runtime=fixture.runtime,
         assets=assets,
+        env=fixture.env,
     )
     _seed_data(fixture, page, run_leaf)
     seed = seed_log and fixture.seed is not None
@@ -565,7 +472,3 @@ def prepare_page(
             del pending[:admitted]
         if each_version is not None:
             each_version(version)
-    return PreparedPage(
-        data_sources=len({operation["source"] for operation in fixture.data}),
-        versions=len(fixture.versions),
-    )

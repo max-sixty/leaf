@@ -5,18 +5,19 @@ from html import escape
 
 import pytest
 from in_page import diff_holds
+from leaf_support import clear_data, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     leaf_page,
     open_page,
+    rendered,
     scroll_settled,
     told,
+    wait_until_ready,
     write,
 )
 
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.example_data import patch_manifest
 
 
@@ -46,7 +47,7 @@ def test_diff_thread_controls_leave_line_numbers_readable(browser, serve, touch)
             f'<lf-diff id="native"><pre>{escape(patch)}</pre></lf-diff>',
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "patch-data", patch)
+    set_data(serve.page_dir, "patch-data", patch)
     context = browser.new_context(
         viewport={"width": 390 if touch else 1280, "height": 844},
         has_touch=touch,
@@ -101,9 +102,9 @@ def test_diff_thread_controls_leave_line_numbers_readable(browser, serve, touch)
         buttons.first.hover()
         assert geometry()[0] == after[0]
     assert buttons.first.get_attribute("title") is None
-    expect(buttons.first.locator('[data-lf-icon="comment"]')).to_have_count(0)
+    expect(buttons.first.locator('[data-lf-symbol="comment"]')).to_have_count(0)
     expect(
-        diff.locator('.lf-diff-file-comment [data-lf-icon="comment"]')
+        diff.locator('.lf-diff-file-comment [data-lf-symbol="comment"]')
     ).to_have_count(1)
 
     buttons.nth(2).click()
@@ -114,7 +115,7 @@ def test_diff_thread_controls_leave_line_numbers_readable(browser, serve, touch)
 
     def conversation_fits():
         viewport = reader.bounding_box()
-        box = diff.locator(".lf-diff-thread-outlet").bounding_box()
+        box = diff.locator("[data-lf-thread-surface]").bounding_box()
         assert viewport["x"] <= box["x"], (viewport, box)
         assert box["x"] + box["width"] <= viewport["x"] + viewport["width"] + 1, (
             viewport,
@@ -174,7 +175,7 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
             </style>""",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "patch-data", patch)
+    set_data(serve.page_dir, "patch-data", patch)
     context = browser.new_context(
         viewport={"width": 1280, "height": 900},
         has_touch=touch,
@@ -280,7 +281,10 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
     sent_insets = page.locator(".lf-margin-preview .lf-msg-text").first.evaluate(
         """node => {
           const style = getComputedStyle(node);
-          return {block: style.paddingTop, end: style.paddingInlineEnd};
+          const room =
+            node.parentElement.getBoundingClientRect().right -
+            node.getBoundingClientRect().right;
+          return {block: style.paddingTop, end: `${Math.round(room)}px`};
         }"""
     )
     assert sent_insets == {"block": "12px", "end": text_end}
@@ -587,7 +591,7 @@ def test_file_tree_lands_at_the_file_start_after_reading_down(browser, serve, sc
             layout="workspace" if pane else "column",
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "change",
         patch_manifest(
@@ -687,6 +691,8 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
             f"@@ -1 +1 @@\n-old\n+{value}\n"
         )
 
+    # Enough files after the two the test reads that the navigator scrolls.
+    others = "".join(patch(f"vendor/{n:02}.py", "same") for n in range(20))
     url = serve(
         leaf_page(
             "Browse patch files",
@@ -695,12 +701,13 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
             f'<lf-diff id="patch" source="change" view="{view}" collapsed></lf-diff>',
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "change",
         patch_manifest(
             patch("src/importer.py", "keep_names = True")
             + patch("tests/importer.py", "assert keep_names")
+            + others
         ),
     )
     page = open_page(browser, url)
@@ -731,7 +738,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     search.fill("")
     search.press("Tab")
     expect(row).to_be_focused()
-    folder = tree.get_by_role("treeitem", name=re.compile(r"^src,"))
+    folder = tree.get_by_role("treeitem", name="src", exact=True)
     page.keyboard.press("ArrowLeft")
     expect(folder).to_be_focused()
     page.keyboard.press("ArrowLeft")
@@ -747,23 +754,23 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     page.keyboard.press("ArrowDown")
     expect(row).to_be_focused()
     page.keyboard.press("ArrowDown")
-    expect(tree.get_by_role("treeitem", name=re.compile(r"^tests,"))).to_be_focused()
+    expect(tree.get_by_role("treeitem", name="tests", exact=True)).to_be_focused()
     page.keyboard.press("ArrowDown")
-    other = tree.get_by_role("treeitem", name=re.compile(r"importer\.py")).last
+    other = tree.get_by_role("treeitem", name=re.compile(r"importer\.py")).nth(1)
     expect(other).to_be_focused()
     page.keyboard.press("Enter")
-    expect(folds.last).to_have_attribute("open", "")
-    expect(folds.last.locator("pre")).to_contain_text("assert keep_names")
+    expect(folds.nth(1)).to_have_attribute("open", "")
+    expect(folds.nth(1).locator("pre")).to_contain_text("assert keep_names")
     expect(other).to_be_focused()
     if view == "file":
         expect(folds.first).not_to_be_visible()
-        expect(folds.last).to_be_visible()
+        expect(folds.nth(1)).to_be_visible()
         expect(other).to_have_attribute("aria-selected", "true")
         # Enter in search selects the focused match and opens it while keeping
         # the field's text and focus; Escape closes search and leaves it shown.
         for path, visible in [
             ("src/importer.py", folds.first),
-            ("tests/importer.py", folds.last),
+            ("tests/importer.py", folds.nth(1)),
         ]:
             match = tree.locator(f'[data-item-path="{path}"]')
             search.fill(path)
@@ -777,33 +784,34 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
             expect(visible).to_be_visible()
             search.press("Tab")
             expect(match).to_be_focused()
-        folds.last.locator("summary").press("{")
+        folds.nth(1).locator("summary").press("{")
         expect(folds.first).to_be_visible()
-        expect(folds.last).not_to_be_visible()
+        expect(folds.nth(1)).not_to_be_visible()
         expect(row).to_have_attribute("aria-selected", "true")
         expect(other).to_have_attribute("aria-selected", "false")
         # Drawing new evidence does not take ownership of a selection made while that
         # drawing is in flight. Hold the drawing to make the ordering exact.
         diff_holds.hold_diffs(page)
-        page_data_model.cmd_data_set(
+        set_data(
             serve.page_dir,
             "change",
             patch_manifest(
                 patch("src/importer.py", "new_names = True")
                 + patch("tests/importer.py", "assert new_names")
+                + others
             ),
         )
         diff_holds.holds.wait(page, 1)
         folds.first.locator("summary").press("}")
         diff_holds.release_diffs(page)
-        expect(folds.last.locator("pre")).to_contain_text("assert new_names")
-        expect(folds.last).to_be_visible()
+        expect(folds.nth(1).locator("pre")).to_contain_text("assert new_names")
+        expect(folds.nth(1)).to_be_visible()
         expect(folds.first).not_to_be_visible()
         expect(other).to_have_attribute("aria-selected", "true")
         expect(row).to_have_attribute("aria-selected", "false")
     search.fill("")
     # A source update replaces the producer inventory, rather than leaving stale rows.
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "change",
         patch_manifest(patch("src/reader.py", "preserve_case = True")),
@@ -816,5 +824,5 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     next_row.click()
     expect(page.locator("#patch pre")).to_contain_text("preserve_case = True")
     # Clearing the input clears the derived inventory too.
-    page_data_model.cmd_data_clear(serve.page_dir, "change")
+    clear_data(serve.page_dir, "change")
     expect(tree.get_by_role("treeitem")).to_have_count(0)

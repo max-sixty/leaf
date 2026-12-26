@@ -122,8 +122,6 @@ function actionPhrase(action                   )
       };
     case "edit":
       return { what: "edited" };
-    case "add":
-      return { what: `added ${named(action.words)} to` };
     case "set": {
       const value = excerptWords(action.value, NAME);
       return value
@@ -536,7 +534,7 @@ export const Activity = Html.component({
           .class("lf-activity-empty")
           .attr("data-lf-gen", "1")
           .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
-          .children("Nothing shown yet."),
+          .children("Nothing yet."),
       ),
     );
   },

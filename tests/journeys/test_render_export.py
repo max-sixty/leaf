@@ -1,63 +1,62 @@
 """Preview and offline export tests."""
 
 import base64
-import gzip
 import json
+import os
+import re
 import urllib.error
 import urllib.request
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     PAGE,
     STATED_TIMEOUT,
     WIDGET_FIXTURES,
     append_carried_log_record,
-    append_command,
-    neighbour_page,
-    served_state_error,
-    stamp_version,
+)
+from leaf_support import (
+    claim_page,
+    export_page,
+    read_events,
+    run_leaf,
+    set_data,
+    state_home,
+    stop_page,
+    version_revisions,
 )
 from playwright.sync_api import expect
 from render_harness import (
+    TOKEN,
+    export_bundle,
     leaf_page,
     open_page,
+    post_event_to,
     sending,
+    wait_until_ready,
 )
 
-from leaf.base import server as server_model
-from leaf.base import state as cleanup_model
-from leaf.base.files import stamped_versions
-from leaf.commands import cli as cli_model
-from leaf.log.event_log import read_events
-from leaf.pages import exporting as exporting_model
-from leaf.records import page_data as page_data_model
-from leaf.serving import media as media_model
-from leaf.serving.served_state.service import LivePage, PageStateService
-from leaf.source.render_probes import wait_until_ready
-from leaf.source.structure import SourceDocument
 from leaf_dev.example_data import named_source, patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_export_omits_neighboring_pages_and_their_access_key(serve, tmp_path):
+def test_export_omits_neighboring_pages_and_their_access_key(serve, tmp_path, request):
     """Sharing an offline record grants no access to the machine's other pages."""
     serve(leaf_page("Exported record", "<h1>Exported record</h1>"), packages=())
-    neighbor = cleanup_model.state_home() / "pages" / "private-neighbor"
-    url = neighbour_page(neighbor, title="Private neighboring page")
-    assert any(row["url"] == url for row in LivePage(serve.page_dir).other_pages())
+    neighbor = state_home() / "pages" / "private-neighbor"
+    run_leaf("page", "init", neighbor)
+    title = "Private neighboring page"
+    (neighbor / "index.html").write_text(leaf_page(title, f"<h1>{title}</h1>"))
+    url = json.loads(run_leaf("server", "start", neighbor).stdout)["url"]
+    request.addfinalizer(lambda: stop_page(neighbor))
+    [key] = parse_qs(urlsplit(url).query)["t"]
 
     output = tmp_path / "offline.html"
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "export", str(serve.page_dir), "--out", str(output), "--runtime"],
-    )
-    assert result.exit_code == 0, result.output
+    run_leaf("page", "export", serve.page_dir, "--out", output, "--runtime")
     exported = output.read_text(encoding="utf-8")
-    assert server_model.host_key() not in exported
-    assert "Private neighboring page" not in exported
-    assert any(row["url"] == url for row in LivePage(serve.page_dir).other_pages())
+    assert key not in exported
+    assert title not in exported
 
 
 def _reachable(url: str) -> bool:
@@ -88,29 +87,6 @@ def requested_documents(page):
 
 
 # ---------- export: the page as one file ----------
-
-# A page-owned widget an offline export carries, which records on the host.
-OFFLINE_WIDGET = (WIDGET_FIXTURES / "offline-choice.js").read_text()
-
-OFFLINE_REGISTRY = {
-    "lf-offline-test": {
-        "description": "A page-owned offline export test widget.",
-        "attributes": {
-            "properties": {
-                "choice": {"type": "string"},
-            },
-            "required": ["id"],
-        },
-        "content": "empty",
-        "verbs": {
-            "choose": {
-                "unit": "widget",
-                "record": {"kind": "value", "attr": "choice"},
-            }
-        },
-        "example": '<lf-offline-test id="offline-example" choice="idle"></lf-offline-test>',
-    },
-}
 
 
 def test_authored_video_and_audio_play_seek_and_export_offline(
@@ -153,8 +129,8 @@ def test_authored_video_and_audio_play_seek_and_export_offline(
     )
     page = open_page(browser, url, context=context)
     exported = tmp_path / "recordings.html"
-    exporting_model.cmd_export(serve.page_dir, exported, None, runtime=True)
-    exported_source = exported.read_text()
+    export_page(serve.page_dir, exported)
+    exported_source = json.dumps(export_bundle(exported.read_text()))
     for filename in ("2930ad3df7819c50.mp4", "b5eb956d4548b3b0.mp3"):
         encoded = base64.b64encode(
             (serve.page_dir / "media" / filename).read_bytes()
@@ -245,19 +221,15 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     live.close()
 
     interactive_path = tmp_path / f"{stem}-interactive.html"
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "export",
-            str(serve.page_dir),
-            "--out",
-            str(interactive_path),
-            "--runtime",
-        ],
-        env={"LEAF_BROWSER_EXECUTABLE": str(tmp_path / "missing-browser")},
+    run_leaf(
+        "page",
+        "export",
+        serve.page_dir,
+        "--out",
+        interactive_path,
+        "--runtime",
+        env=os.environ | {"LEAF_BROWSER_EXECUTABLE": str(tmp_path / "missing-browser")},
     )
-    assert result.exit_code == 0, result.output
 
     offline = browser.new_page(viewport={"width": 900, "height": 700})
     external = []
@@ -275,21 +247,14 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     expect(offline.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(offline.locator(".lf-floating-panel")).to_be_hidden()
     expect(offline.locator("[data-lf-playground-submit]")).to_be_disabled()
-    said = offline.locator("lf-playground-output")
-    expect(said).to_have_attribute("data-lf-playground-lead", "✓ Sent to Claude")
+    expect(offline.locator("[data-lf-playground-submit]")).to_have_attribute(
+        "aria-pressed", "true"
+    )
     if stem == "notification-playground":
         pressure = offline.get_by_role("slider", name="Concurrent release events")
         pressure.press("Home")
         pressure.press("ArrowRight")
         expect(offline.locator(".notification-demo-card-banner")).to_have_count(2)
-        # The settings have moved on from the choice sent, which this copy can't send.
-        expect(offline.locator("[data-lf-playground-submit]")).to_have_css(
-            "opacity", "0.6"
-        )
-        expect(offline.locator(".lf-playground-note")).to_have_text(
-            "Can’t send: this is a copy, so answer by replying to the message "
-            "it came with"
-        )
     elif stem == "release-query":
         offline.get_by_role("button", name="Add filter").click()
         expect(offline.locator(".query-row")).to_have_count(3)
@@ -303,82 +268,38 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     assert external == []
 
 
-# What a page's own module does, attempted in turn.
-POLICY_ATTEMPTS = """\
-const image = (src) => new Promise((resolve) => {
-  const img = new Image();
-  img.onload = () => resolve("ran");
-  img.onerror = () => resolve("refused");
-  img.src = src;
-});
-const attempts = {
-  eval: () => eval("'ran'"),
-  "blob worker": () => new Promise((resolve) => {
-    const source = new Blob(["postMessage('ran')"], {type: "text/javascript"});
-    const worker = new Worker(URL.createObjectURL(source));
-    worker.onmessage = (event) => resolve(event.data);
-    worker.onerror = () => resolve("refused");
-  }),
-  "classic script": () => window.classicRan,
-  "remote image": () => image("https://outside.invalid/pixel.png"),
-  "remote fetch": async () => (await fetch("https://outside.invalid/data.json")).text(),
-};
-window.policyOutcomes = (async () => {
-  const outcomes = {};
-  for (const [name, attempt] of Object.entries(attempts)) {
-    try {
-      outcomes[name] = await attempt();
-    } catch (error) {
-      outcomes[name] = error.name;
-    }
-  }
-  return outcomes;
-})();
-"""
-# One transparent pixel, what another server answers with.
-PIXEL = bytes.fromhex(
-    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
-    "1f15c4890000000d49444154789c63000100000500010d0a2db40000000049454e44ae426082"
-)
-
-
-def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_path):
+def test_an_export_holds_the_saved_source_or_the_version_asked_for(page_dir, tmp_path):
     source = page_dir / "index.html"
     source.write_text(
         PAGE.replace("</main>", '<h1 id="export-heading">First</h1></main>')
     )
     output = tmp_path / "offline.html"
-    runner = CliRunner()
     args = ["page", "export", str(page_dir), "--out", str(output), "--runtime"]
-    result = runner.invoke(cli_model.cli, [*args, "--draft"])
-    assert result.exit_code == 0, result.output
-    first = json.loads(result.output)
+    result = run_leaf(*args)
+    first = json.loads(result.stdout)
     assert first["version"] is None
     assert first["revision"] == 1
     assert '<h1 id="export-heading">First</h1>' in output.read_text()
-    assert stamped_versions(page_dir, read_events(page_dir)) == []
+    assert version_revisions(read_events(page_dir)) == {}
 
-    stamp_version(page_dir)
+    run_leaf("page", "stamp", page_dir, "--text", "first")
     source.write_text(source.read_text().replace(">First</h1>", ">Second</h1>"))
-    result = runner.invoke(cli_model.cli, args)
-    assert result.exit_code == 0, result.output
-    stamped = json.loads(result.output)
+    result = run_leaf(*args, "--version", "1")
+    stamped = json.loads(result.stdout)
     assert stamped["version"] == 1
     assert stamped["revision"] == first["revision"]
     assert '<h1 id="export-heading">First</h1>' in output.read_text()
 
-    result = runner.invoke(cli_model.cli, [*args, "--draft"])
-    assert result.exit_code == 0, result.output
-    draft = json.loads(result.output)
+    result = run_leaf(*args)
+    draft = json.loads(result.stdout)
     assert draft["version"] is None
     assert draft["revision"] > first["revision"]
     assert '<h1 id="export-heading">Second</h1>' in output.read_text()
-    assert stamped_versions(page_dir, read_events(page_dir)) == [1]
+    assert version_revisions(read_events(page_dir)) == {1: 1}
 
 
-def test_an_export_holds_each_data_value_once_outside_its_documents(serve, tmp_path):
-    """The sources' values are one gzipped body, so no value rides the composed
-    document through its parsers or reaches the file twice."""
+def test_an_export_holds_each_data_value_once(serve, tmp_path):
+    """No source's value reaches the file twice, or stands in it unpacked."""
     serve(
         leaf_page(
             "Data once",
@@ -386,8 +307,8 @@ def test_an_export_holds_each_data_value_once_outside_its_documents(serve, tmp_p
             '</lf-text-document><lf-diff id="patch" source="review-patch"></lf-diff>',
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "notes", "NOTES_SENTINEL\n")
-    page_data_model.cmd_data_set(
+    set_data(serve.page_dir, "notes", "NOTES_SENTINEL\n")
+    set_data(
         serve.page_dir,
         "review-patch",
         patch_manifest(
@@ -396,21 +317,17 @@ def test_an_export_holds_each_data_value_once_outside_its_documents(serve, tmp_p
         ),
     )
     out = tmp_path / "data.html"
-    exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
+    export_page(serve.page_dir, out)
     exported = out.read_text(encoding="utf-8")
-    bundle = SourceDocument(exported).tree.select_one("script[data-lf-export]")
-    assert bundle is not None
-    [body] = [
-        gzip.decompress(base64.b64decode(resource["base64"])).decode()
-        for resource in json.loads(bundle.text)["resources"].values()
-        if resource["mime"] == "application/gzip"
-    ]
+    bundle = json.dumps(export_bundle(exported))
     for sentinel in ("NOTES_SENTINEL", "PATCH_SENTINEL_NEW"):
         # Counted, so a failure doesn't make pytest diff a file of megabytes.
-        assert (exported.count(sentinel), body.count(sentinel)) == (0, 1)
+        assert (exported.count(sentinel), bundle.count(sentinel)) == (0, 1)
 
 
-def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_path):
+def test_an_export_holds_the_page_and_nothing_of_the_conversation(
+    page_dir, tmp_path, _bun_leaf_host, request
+):
     """Whoever opens the file reads the page and the decisions on it, and no word of what
     the user and the agent said to each other, on screen or in its source.
 
@@ -431,7 +348,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         '<lf-text-document id="notes" source="page-notes" label="notes.md">'
         "</lf-text-document>"
     )
-    source = claimed / "index.html"
+    source = page_dir / "index.html"
     source.write_text(
         leaf_page(
             "Decisions",
@@ -439,14 +356,21 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             f"{page_notes}",
         )
     )
-    stamp_version(claimed, "FIRSTCHANGELOGWORD")
+    claim_page(page_dir)
+    run_leaf("page", "stamp", page_dir, "--text", "FIRSTCHANGELOGWORD")
+    server = _bun_leaf_host.serve(page_dir)
+    request.addfinalizer(server.close)
+    post = post_event_to(server.url, TOKEN)
 
     attachment = tmp_path / "evidence.svg"
     attachment.write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">'
         "<text>ATTACHMENTWORD</text></svg>"
     )
-    attached = media_model.cmd_media(claimed, [attachment])[0]["path"]
+    [captured] = json.loads(run_leaf("page", "media", page_dir, attachment).stdout)[
+        "files"
+    ]
+    attached = captured["path"]
     # Each single choice says its pick answers it.
     choice = {
         "kind": "action",
@@ -455,14 +379,9 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         "verb": "choose",
         "answered": True,
     }
-    chosen = append_command(
-        claimed, {**choice, "widget": "picks", "detail": {"value": ["second"]}}
-    )
-    withdrawal = append_command(
-        claimed, {**choice, "widget": "taken-back", "detail": {"value": ["drop"]}}
-    )
-    append_command(
-        claimed,
+    chosen = post({**choice, "widget": "picks", "detail": {"value": ["second"]}})
+    withdrawal = post({**choice, "widget": "taken-back", "detail": {"value": ["drop"]}})
+    post(
         {
             "kind": "undo",
             "author": "user",
@@ -470,8 +389,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "answered": False,
         },
     )
-    comment = append_command(
-        claimed,
+    comment = post(
         {
             "kind": "comment",
             "author": "user",
@@ -482,7 +400,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     )
     said = {"author": "agent", "revision": 1, "parent": comment["id"]}
     append_carried_log_record(
-        claimed,
+        page_dir,
         {
             "kind": "reply",
             **said,
@@ -493,13 +411,11 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "</lf-text-document>",
         },
     )
-    page_data_model.cmd_data_set(claimed, "thread-notes", "BOUNDINTHREADWORD\n")
-    page_data_model.cmd_data_set(claimed, "page-notes", "PAGEDATAWORD\n")
-    append_command(
-        claimed, {**choice, "widget": "reply-choice", "detail": {"value": ["PICKWORD"]}}
-    )
+    set_data(page_dir, "thread-notes", "BOUNDINTHREADWORD\n")
+    set_data(page_dir, "page-notes", "PAGEDATAWORD\n")
+    post({**choice, "widget": "reply-choice", "detail": {"value": ["PICKWORD"]}})
     append_carried_log_record(
-        claimed,
+        page_dir,
         {
             "kind": "thread_title",
             "author": "agent",
@@ -508,7 +424,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         },
     )
     own_task = append_carried_log_record(
-        claimed,
+        page_dir,
         {
             "kind": "task",
             "author": "agent",
@@ -517,7 +433,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         },
     )
     append_carried_log_record(
-        claimed,
+        page_dir,
         {
             "kind": "start",
             "author": "agent",
@@ -525,21 +441,10 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "text": "STATUSWORD",
         },
     )
-    append_carried_log_record(
-        claimed,
-        {
-            "kind": "plan",
-            "author": "agent",
-            "steps": [
-                {"depth": 0, "title": "PLANWORD"},
-                {"depth": 1, "item": own_task["id"]},
-            ],
-        },
-    )
     source.write_text(
         leaf_page("Decisions", f"<h1>Decisions</h1>{decisions}{page_notes}")
     )
-    stamp_version(claimed, "SECONDCHANGELOGWORD")
+    run_leaf("page", "stamp", page_dir, "--text", "SECONDCHANGELOGWORD")
 
     words = [
         "QUOTEDWORD",
@@ -552,39 +457,43 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         "TITLEWORD",
         "TODOWORD",
         "STATUSWORD",
-        "PLANWORD",
         "FIRSTCHANGELOGWORD",
         "SECONDCHANGELOGWORD",
         # Where the agent's session works.
         str(tmp_path),
         attached,
     ]
-    served = json.dumps(PageStateService(claimed).page_state(2))
+    address = urljoin(server.url, f"api/state?t={TOKEN}")
+    with urllib.request.urlopen(address) as answer:
+        served = answer.read().decode()
     assert [word for word in words if word not in served] == []
 
     out = tmp_path / "shared.html"
-    exporting_model.cmd_export(claimed, out, None, runtime=True)
+    export_page(page_dir, out)
     exported = out.read_text(encoding="utf-8")
-    bundle_script = SourceDocument(exported).tree.select_one("script[data-lf-export]")
-    assert bundle_script is not None
-    bundle = json.loads(bundle_script.text)
-    bodies = [exported.encode()]
-    for resource in bundle["resources"].values():
-        body = base64.b64decode(resource["base64"])
-        bodies.append(
-            gzip.decompress(body) if resource["mime"] == "application/gzip" else body
-        )
-    held = b"\n".join(bodies)
+    bundle = export_bundle(exported)
+    held = b"\n".join(
+        [
+            exported.encode(),
+            json.dumps(bundle, ensure_ascii=False).encode(),
+            *(
+                base64.b64decode(resource["base64"])
+                for resource in bundle["resources"].values()
+                if "base64" in resource
+            ),
+        ]
+    )
     # Listed, so a failure doesn't make pytest diff a file of megabytes.
     assert [word for word in [*words, "ATTACHMENTWORD"] if word.encode() in held] == []
     assert b"PAGEDATAWORD" in held
 
-    marker = SourceDocument(bundle["document"]).tree.select_one(
-        "script[data-lf-offline]"
+    marker = re.search(
+        r"<script\b[^>]*\bdata-lf-offline\b[^>]*>(.*?)</script>",
+        bundle["document"],
+        re.DOTALL,
     )
     assert marker is not None
-    state = json.loads(marker.text)["state"]
-    assert {served_state_error(event, "Event") for event in state["events"]} == {None}
+    state = json.loads(marker[1])["state"]
     projection = state["browser"]["views"]["2"]["document"]["projection"]
     assert projection["desired"] == [chosen["id"]]
     assert state["browser"]["views"]["2"]["thread"]["threads"] == []

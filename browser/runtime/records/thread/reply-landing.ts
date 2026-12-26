@@ -18,7 +18,8 @@
    A send moves the box it was sent from, once the user saw it, by no more than the turn
    it adds above it, and no lower than the line typing keeps it within, even once the
    user is outside the box; a box out of view lands the turn around it
-   (`readSendFoot`, `landSend`). A box growing under the user's keystrokes keeps its
+   (`readSendFoot`, `landSend`). The answer to that send comes into view too, while the
+   send is still the last thing the user did (`awaitAnswer`, `landAnswer`). A box growing under the user's keystrokes keeps its
    controls in the band and the words just above it beside it. Growth reveals the
    writing area alone; earlier turns the reader has passed stay out of view. Every box a thread or a
    seat holds answers both, whichever owner built it. The climbs cross shadow roots,
@@ -43,12 +44,20 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { standsAt } from "../../readings/user-place.js";
 import {
   alreadyShown,
+  fitsRun,
   fitsWhole,
   keepInBand,
   scrollIntoView,
 } from "../../readings/landing-scroll.js";
 import { moveScrollerBy, scrollToEnd } from "../../dom/scrolling.js";
-import { SAY_BOX, SAY_ROW, THREAD, THREAD_SAY_ROW, ownSayRow } from "./selectors.js";
+import {
+  SAY_BOX,
+  SAY_ROW,
+  THREAD,
+  THREAD_SAY_ROW,
+  ownSayRow,
+  wholeThread,
+} from "./selectors.js";
 import type { ThreadReading } from "../../base/held-place.js";
 import type { ThreadRecord } from "./thread-card.js";
 import { firstUnreadIn } from "../../state/thread/model.js";
@@ -192,9 +201,10 @@ export function showReturnTurn(transcript: Element, thread: ThreadRecord) {
 }
 
 function landThread(held: Element, control: Element, block: ScrollLogicalPosition) {
-  bringBackSurfaceOf(held);
   const transcript = separateTranscript(held);
-  if (transcript && control !== held && replyRowOf(held, control)) {
+  const ownReply = transcript && control !== held && replyRowOf(held, control);
+  if (!ownReply || !onScreen(control)) bringBackSurfaceOf(held);
+  if (ownReply) {
     scrollToEnd(transcript);
     return;
   }
@@ -228,6 +238,8 @@ export function keepThreadLanding(held: Element | null) {
   }
   landThread(held, landing.control, landing.block);
 }
+
+export const endThreadLanding = (held: Element) => landings.delete(held);
 
 export function scrollThreadIntoView(
   held: Element,
@@ -301,6 +313,26 @@ export function landSend(held: Element, stood: SendFoot | null) {
   if (edgeAt(reply, "bottom") < stood.foot) returnTo(reply, "bottom", stood.foot);
 }
 
+// The threads a send left the user on (landing.ts, `landSent`), each while that send is
+// the last thing they did.
+const awaiting: WeakMap<Element, ReturnType<typeof retainUserIntent>> = new WeakMap();
+/** The user stands on `held` as their send left them, so its answer comes into view. */
+export const awaitAnswer = (held: Element) => {
+  awaiting.set(held, retainUserIntent());
+};
+/** The thread `held`, in the page's flow or the panel's view, has drawn `answer`, the
+ *  first reply to the user's last message. In flow its growth takes the reply row down,
+ *  perhaps under the toolbar, so the page scrolls by the least that shows the row, or,
+ *  where the answer and the row are taller than their room, the answer from its beginning.
+ *  The panel's reply stands outside its view, which scrolls to the answer the same way. */
+export function landAnswer(held: Element, answer: Element | null) {
+  if (!answer || !awaiting.get(wholeThread(held))?.()) return;
+  const reply = replyRowOf(held, held);
+  scrollIntoView(reply && fitsRun(answer, reply) ? reply : answer, {
+    block: "nearest",
+  });
+}
+
 // A box growing or shrinking under the user's own keystrokes keeps two things: its
 // controls in the band, and the words just above it where they were beside it. A row in
 // flow grows downward, so the words above stay put and only its foot can leave the band,
@@ -359,6 +391,17 @@ function showRewrite(
     target.getBoundingClientRect().bottom + margin - foot.getBoundingClientRect().top;
   if (over > 0) moveScrollerBy(scrollerFor(foot), over);
 }
+// What the user is using in `box`, which scrolls a thread's messages: its message, where
+// that fits, as one being edited does with its Save, or the control alone, a field too
+// tall to show whole by its caret.
+export const inUse = (box: Element) => {
+  const control = box.querySelector(":focus");
+  const message = control?.closest(".lf-msg");
+  if (message && fitsWhole(message)) return message;
+  return control?.matches("leaf-text") && !fitsWhole(control)
+    ? (control as HTMLElementTagNameMap["leaf-text"]).caret
+    : control;
+};
 export const revealEditor = (message: Element, caretLine: Element) =>
   showRewrite(message, caretLine, (target) =>
     scrollIntoView(target, { block: "nearest" }),
@@ -401,11 +444,12 @@ export function readBoxPlace(input: Element) {
   if (box) rowHeights.set(input, box.getBoundingClientRect().height);
 }
 
-// A render that inserts above the control the user is on, such as an agent's turn
-// arriving in the thread they are writing in (held-news.js), keeps that control where it
-// stood, as every reading from outside the tab does (readings/user-place.js,
-// `holdUserPlace`). A user on the
-// thread itself, where a send leaves them, waits at its reply box, so the box is what
-// stays still while it is shown, as a chat's message box does, and what stands above it
-// moves up by the turn; a message they stand on stays and the box below it moves down.
-standsAt(THREAD, (thread) => thread.querySelector(SAY_BOX));
+// A user on a thread whose reply box holds something to send, as Escape leaves a draft
+// there, is still at that draft: the box and its Send stay as an answer joins, and what
+// stands above them moves up. Once it is sent, nothing above the answer moves (the user's
+// choice, held-news.js).
+standsAt(THREAD, (thread) => {
+  const box = thread.querySelector(SAY_BOX);
+  const send = box?.closest(".lf-compose-seat")?.querySelector(".lf-compose-submit");
+  return send && !send.hasAttribute("data-lf-empty") ? box : null;
+});

@@ -24,13 +24,15 @@ const Verdict = Html.component({
   init: () => ({}),
   update: {
     Chose: ($, { value, label }) =>
-      $.run(
-        RecordAction.make({
-          verb: "decide",
-          detail: { value },
-          says: `Chose “${label}”`,
-        }).pipe(Command.asNoop),
-      ),
+      $.props.state?.decide?.undoable && value === $.props.state.decide.value
+        ? $.model
+        : $.run(
+            RecordAction.make({
+              verb: "decide",
+              detail: { value },
+              says: `Chose “${label}”`,
+            }).pipe(Command.asNoop),
+          ),
   },
   view: (h) => {
     const decide = h.props.state?.decide;

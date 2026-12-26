@@ -2,7 +2,7 @@
 
 `uv run leaf-dev preview <example>` serves a live page that follows source and browser-runtime
 edits at one URL; `--source <file>` serves any HTML file. Its module header
-(`dev/leaf_dev/commands/preview.py`) covers slots, the edits that need a restart, and
+(`dev/ts/commands/preview.ts`) covers slots, the edits that need a restart, and
 `--devtools`. Run it as a long-running command (`run_in_background` in Claude Code). To
 restart a user preview, stop its page server and rerun the same command, which keeps its
 URL and comments. A plain preview starts fresh.
@@ -16,8 +16,8 @@ claim, which stops a session server.
 For finite checks, prefer `leaf-dev probe` or `stills`, which close their servers when
 they finish. Serve a scratch or repro page only with those or a plain `leaf-dev preview
 --source`, never `leaf server start` or `page claim`, which bind the
-page to the session (a subagent's parent), whose turn-end checks and On me list then
-fill with its asks. Serve the smallest fixture that keeps the journey and its
+page to the session (a subagent's parent), whose turn-end checks and Questions
+list then fill with its asks. Serve the smallest fixture that keeps the journey and its
 surroundings. Separate page directories keep reviewers' comments apart, and fresh
 browser contexts keep browser storage apart, without another browser or Python
 process. Close a browser session you opened when you finish with it; a custom runner
@@ -69,7 +69,7 @@ Omit `--tab` to include server requests and raw event records. The raw
 `<page>/observations.jsonl` (`tail -F` while reproducing a problem) is in arrival order
 and still holds retries; browser wall time stays in `observed_at` and order alone does
 not prove cause. User decisions live in `leaf page events <page>`;
-`src/leaf/log/interaction-batch.schema.json` lists the fields a browser row keeps, none
+`server/records/interaction-batch.schema.json` lists the fields a browser row keeps, none
 of them typed, pasted or selected text. For those too, put `full_trace = true` in the
-`config.toml` the page's server reads. `src/leaf/page-storage.md` names the file's other
+`config.toml` the page's server reads. `server/storage/page-storage.md` names the file's other
 owners.

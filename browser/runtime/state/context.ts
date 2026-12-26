@@ -2,14 +2,7 @@
    delivered it, the interactive export's payload, and read-only views of the semantic
    root. Accepted facts are never installed here independently of application
    publication. */
-import {
-  Context,
-  Effect,
-  HttpClient,
-  HttpClientResponse,
-  Layer,
-  Option,
-} from "/vendor/effect-ui.js";
+import { Context, Layer } from "/vendor/effect-ui.js";
 import { selectPart } from "./semantic-state.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import type { AuthoredAllocations } from "../../types/contract.js";
@@ -33,7 +26,7 @@ export type DocumentConfigShape = Readonly<{
   runtimeModule: (path: string) => string;
   runtimeResource: (path: string) => string;
   isOfflineMediaUrl: (url: string) => boolean;
-  offlineState: Effect.Effect<any, unknown, HttpClient.HttpClient>;
+  offlineState: any;
 }>;
 
 // Where a delivered document's captured layer is addressed. The entry names an
@@ -101,25 +94,6 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     const hash = url.indexOf("#");
     return offlineMediaUrls.has(hash === -1 ? url : url.slice(0, hash));
   };
-  // An interactive export's reading: the state it was exported with, each bound source
-  // taking its value from the gzipped data the export carries.
-  const offlineState = Effect.gen(function* () {
-    if (!offlineInteractive) return null;
-    const answer = Option.getOrThrow(
-      HttpClientResponse.toWeb(yield* HttpClient.get(offlinePayload.data)),
-    );
-    const values = yield* Effect.tryPromise(() =>
-      new Response(
-        (answer.body as ReadableStream<BufferSource>).pipeThrough(
-          new globalThis.DecompressionStream("gzip"),
-        ),
-      ).json(),
-    );
-    const state = structuredClone(offlinePayload.state);
-    for (const [source, value] of Object.entries(values))
-      state.data.sources[source].value = value;
-    return state;
-  });
   const runtimeModule = (path: string) =>
     offlineInteractive ? `leaf:${path.startsWith("/") ? path : `/${path}`}` : path;
   const runtimeResource = (path: string) => {
@@ -144,7 +118,7 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     runtimeModule,
     runtimeResource,
     isOfflineMediaUrl,
-    offlineState,
+    offlineState: offlinePayload?.state,
   });
 }
 
@@ -161,7 +135,6 @@ export class DocumentConfig extends Context.Service<
 // ---------- unported module exports (until remaining chrome owners move onto DocumentConfig) ----------
 export const LIVE_ROOT = initialConfig.liveRoot;
 export const PAGE_ROOT = initialConfig.pageRoot;
-export const DELIVERY = initialConfig.delivery;
 export const SHARE_ROOT = initialConfig.shareRoot;
 export const pageUrl = initialConfig.pageUrl;
 export const annotationMode = initialConfig.annotationMode;
@@ -195,9 +168,10 @@ const seenPart = selectPart((root) => root.authoritative?.seen ?? null);
 const lastVisitPart = selectPart((root) => root.authoritative?.last_visit ?? null);
 const viewPart = selectPart((root) => root.effective.view);
 const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
+const undonePart = selectPart((root) => root.effective.undone);
 const unresolvedPart = selectPart((root) => root.unresolved);
 const livePart = selectPart((root) => root.document.live);
-const phasePart = selectPart((root) => root.phase);
+const phasePart = selectPart((root) => root.effective.phase);
 const documentPart = selectPart((root) => root.document);
 const workflowsPart = selectPart((root) => root.effective.workflows);
 const dataPart = selectPart((root) => root.data);
@@ -220,6 +194,7 @@ export const runtimeAtoms = Object.freeze({
   lastVisit: lastVisitPart.atom,
   view: viewPart.atom,
   undo: undoPart.atom,
+  undone: undonePart.atom,
   unresolved: unresolvedPart.atom,
   phase: phasePart.atom,
   document: documentPart.atom,
@@ -258,14 +233,8 @@ export const runtime = {
   get showsActive() {
     return shownActive() !== null;
   },
-  get currentLabel() {
-    return readAtom(runtimeAtoms.currentLabel);
-  },
   get currentRevision() {
     return readAtom(runtimeAtoms.revision);
-  },
-  get currentStamp() {
-    return readAtom(runtimeAtoms.currentStamp);
   },
   get data() {
     return readAtom(runtimeAtoms.data);
@@ -289,20 +258,5 @@ export const runtime = {
   },
   get versions() {
     return readAtom(runtimeAtoms.versions);
-  },
-  // The newest revision any tab showed the page's user (host/since-seen.js), or null.
-  get seen() {
-    return readAtom(runtimeAtoms.seen);
-  },
-  get workflows() {
-    return readAtom(runtimeAtoms.workflows);
-  },
-  // The shown revision's server view, less its basis, as the publisher resolved it.
-  get view() {
-    return readAtom(runtimeAtoms.view);
-  },
-  // The gestures that can still be taken back, newest first; empty between revisions.
-  get undo() {
-    return readAtom(runtimeAtoms.undo);
   },
 };

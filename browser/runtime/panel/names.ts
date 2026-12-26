@@ -19,10 +19,10 @@
    widget hands that or its id, which the reader follows with the settlements that take
    words off the page and the widget modules' options, or from a drawn element as the
    page stands (readings/addressable-names.js); a question's also
-   follows the threads and questions its title reads (`onListTitleWith`). A thread's is
+   follows the threads and questions its title reads (`workListTitleWith`). A thread's is
    read off the record the caller hands it. */
 import { addressableLabelWith } from "../readings/addressable-names.js";
-import { onListTitleWith } from "./on-list-title.js";
+import { workListTitleWith } from "./work-list-title.js";
 import { threadName } from "../records/thread/messages.js";
 import { sourceNodeById } from "../state/widget-output.js";
 import { authoredTitleAtom, type SourceElement } from "../state/page-source.js";
@@ -59,7 +59,7 @@ export function nameOf(
   if ("tag" in thing && "attrs" in thing && !("nodeType" in thing))
     return addressableLabelWith(get, thing);
   if (!("nodeType" in thing))
-    return "msgs" in thing ? threadName(thing) : onListTitleWith(get, thing);
+    return "msgs" in thing ? threadName(thing) : workListTitleWith(get, thing);
   if (thing.nodeType !== Node.DOCUMENT_NODE)
     return addressableLabelWith(get, thing as Element);
   return thing === document

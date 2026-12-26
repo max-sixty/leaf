@@ -26,9 +26,10 @@
    the thread the primary draws, as Resume writing or a walk to a question in it does,
    leaves the reason the primary draws it. The views that draw a thread change the
    opening only by the user's acts on it: closing the card or the panel's view of the
-   thread closes it (`release`), Resolve's step to the next thread at a passage moves it
-   on (`advance`), and a card that accompanies the target the user arrives at opens it
-   as a card asked for (margin-projection.js, `accompany`).
+   thread closes it (`release`), and a card that accompanies the target the user
+   arrives at opens it as a card asked for (margin-projection.js, `accompany`). As the
+   margin lets go of the card's thread, the opening chooses whether it stays open,
+   closes, or steps on to the next thread at its place, as after Resolve (`leaveMargin`).
 
    Where the open thread is drawn is one reading of the opening and of what the page
    reports it can draw (`drawnAtom`), which every view of the thread draws from: the
@@ -44,9 +45,10 @@
    phone-width window, where no margin card stands (margin-projection.js, the user's
    choice). A thread about the whole page always opens in the panel. A thread Leaf
    placed goes back to the page once the page can draw it, as when a wider window holds
-   cards, shows the passage a narrow one hid, or the thread reopens, and a card that can
-   no longer stand its thread, as on a window narrowing past cards, leaves it to the
-   primary; neither moves the user (features/thread-routes.js, passive moves). The
+   cards, shows the passage a narrow one hid, or the thread reopens. Where the user is in
+   the primary then, it stays there until they ask for it on the page. A card that can no
+   longer stand its thread, as on a window narrowing past cards, leaves it to the
+   primary, and a user in it goes along (features/thread-routes.js, passive moves). The
    primary's `open(key, request)` draws the thread the reading puts in it.
 
    One thread stands open at a time, since one opening names it: a card shows only the
@@ -55,7 +57,9 @@
    user chose this. A navigation of the user's can hide the passage of the thread they
    are leaving, as `t` to a thread in another tab does. Until it ends, Leaf places no
    thread in the primary, and the one they are leaving stays where it was drawn
-   (`reportTravel`). The primary's view of a thread the reading moves to the page stands
+   (`reportTravel`). A navigation that lands on no thread, as a step of the page's search
+   does, then closes a card's thread whose passage it hid (`leaveCard`), rather than
+   leaving the primary to take it. The primary's view of a thread the reading moves to the page stands
    until the user has landed on the page's drawing of it (`handedOn`), so they
    are never left on nothing between the two, and the panel keeps the thread where the
    card cannot place; no route lands on that view meanwhile (`threadFocusTarget`). The
@@ -80,15 +84,18 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
-import { Atom, Layer, Option, Schema } from "/vendor/effect-ui.js";
+import { Atom, Layer, Option, Schema,             } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { focused, onCurrentLocation } from "../../dom/focus.js";
+import { currentLocationIn, focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
-import { threadNamed, threadStateAtom } from "./state.js";
+import { draftsAtom } from "../drafts.js";
+import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { threadsInPanel } from "./threads-in-panel.js";
 import { currentLocationThreadId, heldThread, threadIn } from "./focus.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 import { seatedThreadsAtom,                } from "./outlets.js";
+import { replyIsEditing } from "./replies.js";
+import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import { drawnThreadId } from "./selectors.js";
@@ -134,20 +141,24 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 
 
-/** Opens a thread card once travel has revealed its target, returning its presentation promise or falsy when declined. */
-
-
-
-
+/** A card opening for a thread, whose `presented` ends once the card stands for it, with
+ *  false where the thread left the card first; none where the card declined it. */
 
 /** What the margin supplies the opening for as long as it stands (`supplyCard`): its
  *  entries, as whether a card can stand for a thread as the margin last drew it, read
  *  through `get` (`stands`), and the thread an entry stands for (`standsFor`); their
  *  geometry, as where a route lands on a part of a thread in the card (`focusTarget`)
  *  and the card accompanying the page target the user is at (`accompanied`); the
- *  opener, the margin control standing for a thread (`control`); and the card's open,
- *  which places the card for a thread, recording the opening with the reader a route
- *  asked for (`open`). */
+ *  opener, the margin control standing for a thread (`control`), and the widget's
+ *  `<ThreadMark />` the card hangs from where one stands for its thread, read through
+ *  `get` (`openMark`); and the card's open, which places the card for a thread,
+ *  recording the opening with the reader a route asked for (`open`). */
+
+
+
+
+
+
 
 
 
@@ -239,9 +250,11 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
  *  aborts (`released`), which ends an open under way in it. */
 
 // The thread opening (the header): the open thread and the reader asked for, which a
-// route records as it commits to a reader (`record`) and the views that draw it change
-// as the user closes it or moves on from it (`release`, `advance`). One per document.
-const opening = createStateAtom              (null, { equals: sameFields });
+// route records as it commits to a reader (`record`), the views that draw it change as
+// the user closes it (`release`), and the margin (`leaveMargin`) or a navigation
+// (`leaveCard`) lets go of the card's thread. One per document.
+// Each request is a new value, even one like the last (`placingAtom`).
+const opening = createStateAtom              (null);
 // The readers that report what they can draw, each registered by its supplier for as
 // long as it stands: the page's primary reader (presentation.js, `attach`) and the
 // margin's card (margin-projection.js). Each change of either is a change of the
@@ -279,9 +292,15 @@ export const supplyCard = (supplied            ) => {
     if (marginCard.peek() === supplied) marginCard.set(null);
   };
 };
+/** The `<ThreadMark />` outlet the margin's card hangs from, which the mark reads as
+ *  expanded, read through `get` (`MarginCard`, `openMark`). */
+export const openMarkOutlet = (get          ) =>
+  get(marginCard.atom)?.openMark(get) ?? null;
 /** Travel reports the intent of a navigation as its route starts, and null as the latest
  *  one's ends. */
 export const reportTravel = (intent                   ) => travel.set(intent);
+/** Whether a navigation is under way, read through `get`. */
+export const travelling = (get          ) => get(travel.atom) !== null;
 /** The owner of the reader that is primary now, read through `get`. */
 export const primaryOwner = (get          ) => get(primary.atom)?.owner ?? null;
 /** Whether the primary takes the thread `key` names by its own choice, as the floating
@@ -291,30 +310,47 @@ export const primaryTakes = (get          , key        ) => {
   const presentation = get(primary.atom);
   return Boolean(presentation && (presentation.takes?.(get, key) ?? true));
 };
-// Where the open thread is drawn (the header), from the opening and what the page
-// reports it can draw: the primary, where the user asked for it there or it takes the
-// thread by its own choice; else the seat a widget draws it in; else the margin's
-// card, where one can stand for it; else the primary, as Leaf's placement (`placed`),
-// which ends once the page can draw the thread. Every view of a thread draws the
-// thread this names for it.
-const drawnAtom = Atom.make((get)                     => {
-  const asked = get(opening.atom);
+
+const placedIn = (
+  get          ,
+  asked              ,
+  last                ,
+)                     => {
   const thread = asked && threadNamed(asked.key, get(threadStateAtom));
   if (!asked || !thread) return null;
   const { key, id } = thread;
-  const hasPrimary = get(primary.atom) !== null;
+  const owner = primaryOwner(get);
   if (
-    hasPrimary &&
+    owner &&
     (asked.reader === "primary" || (asked.reader === null && primaryTakes(get, key)))
   )
     return { key, id, at: "primary", placed: false };
-  if (get(seatedThreadsAtom).has(id)) return { key, id, at: "seat", placed: false };
-  if (get(marginCard.atom)?.stands(get, key))
-    return { key, id, at: "card", placed: false };
-  const before = Option.getOrNull(get.self                    ());
-  if (before?.key === key && get(travel.atom)?.()) return { ...before, id };
-  return hasPrimary ? { key, id, at: "primary", placed: true } : null;
-}).pipe(Atom.withEquality(sameFields));
+  const at = get(seatedThreadsAtom).has(id)
+    ? "seat"
+    : get(marginCard.atom)?.stands(get, key)
+      ? "card"
+      : null;
+  if (at) {
+    // A user in the primary as the page comes to draw the thread keeps it there.
+    const stays =
+      owner &&
+      last?.asked === asked &&
+      last.drawn?.at === "primary" &&
+      (!last.drawn.placed || currentLocationIn(get, owner));
+    return { key, id, at: stays ? "primary" : at, placed: false };
+  }
+  if (last?.drawn?.key === key && get(travel.atom)?.()) return { ...last.drawn, id };
+  return owner ? { key, id, at: "primary", placed: true } : null;
+};
+// Where the open thread is drawn (the header), kept with the request it answers, since a
+// new request for the page takes the thread out of the primary the user is in.
+const placingAtom = Atom.make((get)          => {
+  const asked = get(opening.atom);
+  return { asked, drawn: placedIn(get, asked, Option.getOrNull(get.self         ())) };
+});
+const drawnAtom = Atom.make((get) => get(placingAtom).drawn).pipe(
+  Atom.withEquality(sameFields),
+);
 /** Where the open thread is drawn, read through `get`. */
 export const drawn = (get          ) => get(drawnAtom);
 /** The same as it stands, which a route reads at each of its steps. */
@@ -361,11 +397,45 @@ export const leave = (key        ) => {
   if (now?.key === key && now.at !== "primary") handOn();
   else release(key);
 };
-/** Resolve's step to the next thread at a passage moves the opening on to that thread
- *  with the reader the user asked for (annotations/annotation-overlay/margin-place.js). */
-export const advance = (from        , to        ) => {
+/** The margin no longer holds the thread `key` its card stood. One a widget seats, one
+ *  being written in, and an open one where the user was in its card (`inCard`), stay open
+ *  where the reading puts them. Any other open one closes, and a resolved or withdrawn
+ *  one steps on to `next`, the thread now at its place, as Resolve does, for the reader
+ *  the user asked for, or closes where there is none. One the agent resolved with the
+ *  user in its card is still the margin's (focus.js, `standingRepliesAtom`). From the
+ *  card, the user's own Resolve travels to a next thread on a part its widget has yet to
+ *  draw, as on another minute of a replay, so that it does. */
+export const leaveMargin = (
+  get          ,
+  key        ,
+  inCard         ,
+  next               ,
+)                                           => {
+  const threads = get(threadStateAtom);
+  const thread = threadNamed(key, threads);
+  const editing = replyIsEditing(get, key);
+  const open = thread && (!thread.resolved || editing);
+  if (thread && get(seatedThreadsAtom).has(thread.id)) return "stays";
+  if (open && (editing || inCard)) return "stays";
+  const to = open ? null : next;
   const asked = opening.peek();
-  if (asked?.key === from) opening.set({ key: to, reader: asked.reader });
+  if (asked?.key === key) opening.set(to ? { key: to, reader: asked.reader } : null);
+  if (!to) return "closes";
+  const then = threadNamed(to, threads);
+  return inCard &&
+    thread?.resolved?.author === "user" &&
+    awaitsDrawing(then?.anchor, then && placedThread(get, then.id))
+    ? "travels"
+    : "steps";
+};
+/** A navigation to a place that is no thread's has landed (features/anchor-travel.js,
+ *  `travelTo`): the card's thread whose passage it hid closes rather than moving to the
+ *  primary, unless the user is in it or it holds words they haven't sent. */
+export const leaveCard = (get          ) => {
+  const now = get(drawnAtom);
+  if (now?.at !== "card" || get(marginCard.atom)?.stands(get, now.key)) return;
+  const drafted = draftedThreads(get(draftsAtom), get(threadStateAtom));
+  if (!heldThread(get) && !drafted.has(now.id)) release(now.key);
 };
 /** What a change of the opening or of where it is drawn asks of the user's place in
  *  it, which anchor travel follows (features/thread-routes.js, passive moves): the
@@ -405,7 +475,7 @@ export function createThreadDestinations({
   // several are drawn there, the user is at none of them. Chrome standing at no place
   // is at none. Returning to the page can leave a margin card open with focus on the
   // body, and its visible conversation remains the current one in that state. A walk
-  // asks the same of the node its origin was read from (records/current-target.js).
+  // asks the same of the node its origin was read from (records/walks.js).
   const threadAt = (get          , active                ) => {
     const held = threadIn(active);
     if (held) return held;
@@ -475,7 +545,7 @@ export function createThreadDestinations({
   // hidden primary's retained rows must not mask the page's open card. An arrival on
   // the page (`page`) lands on the page's drawing, never on the primary's view: the
   // primary declined the thread or is about to put its view away, and its view can
-  // still draw the message, as On Me's card does, closing as the user arrives, which
+  // still draw the message, as Questions' card does, closing as the user arrives, which
   // would leave them on nothing.
   const threadFocusTarget = (
     id        ,

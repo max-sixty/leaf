@@ -43,14 +43,22 @@ they are in and the secondary controls named below.
   share a row or a field, a token sets the height of that row or field (`--lf-line` for
   one line), and each mode fits in it, whatever its font size.
 - **Incoming thread updates move visible content only in the thread the user is in.**
-  There a message draws at once, and the earlier messages move up by its height, so the
-  reply box stays where it was. Any other thread on screen stays as it is until the user
-  goes to it, and shows a notice of fixed size that news is waiting. As a thread grows,
-  secondary controls such as Resolve may move out from under a resting pointer, but the
-  words being written and their Send may not (`runtime/records/thread/held-news.js`).
-- **What the reader reads stays put through re-renders and revisions.** The browser's
-  scroll anchoring keeps it, so a draw keeps the nodes it doesn't change. Where
-  anchoring can't keep the place, `runtime/readings/user-place.js` does, and no other
+  There a message draws at once. What they read stays, and the reply box moves down by
+  the message's height. If they have done nothing since they sent, the page, or the
+  panel's view, then scrolls by the least that shows the answer and the reply box. While
+  they are in the reply box, or have left a draft in it, it stays instead, and the
+  earlier messages move up. Any other thread on screen stays as it is until the user goes
+  to it, and shows a notice of fixed size that news is waiting. As a thread grows,
+  secondary controls such as Resolve may move out from
+  under a resting pointer, but the words being written and their Send may not
+  (`runtime/records/thread/held-news.js`).
+- **What the reader reads stays put through re-renders and revisions.** A field they
+  type in or a control they are on stays put instead, and the words above it move. In a
+  comment box or a thread's card, what the comment or thread is about (words, a widget
+  or a shape) stays put too. The browser's scroll anchoring keeps the place through a
+  re-render, so a draw keeps the nodes it doesn't change. Where anchoring can't,
+  `runtime/readings/user-place.js` does through a re-render and
+  `runtime/readings/reading-place.js` through a revision or a change of layout. No other
   code scrolls to put the reader back, except to place a fold before it closes
   (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
@@ -58,11 +66,12 @@ they are in and the secondary controls named below.
   floating panel may cover text, and the user folds it where it does.
 - **A box floating over the page grows inside the window**, toward the side with room.
   Neither its growth nor a send scrolls the page. Opening a card may scroll the page, to
-  stand the card clear of its target.
+  stand the card clear of its target. On a phone, a thread opens at the end of the window
+  its subject isn't in, and reaches no further than the subject
+  (`runtime/panel/thread-place.ts`).
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
   stream, and where the user's task needs an area to stay in view while its contents
-  move. In both it declares `--lf-holds-height: 1`, which tells the widget quality check
-  that the fixed height is meant.
+  move. In both it declares `--lf-holds-height: 1`, which says the fixed height is meant.
 
 ### Typed words survive
 
@@ -95,6 +104,9 @@ they are in and the secondary controls named below.
 
 ### Controls are few and quiet
 
+- **The user knows Leaf.** Use the mark Leaf already has for a state, leave out words a
+  second use would make unnecessary, and put no explanation ahead of what it explains,
+  even where first-time readers do better with them.
 - **A control takes only its own room.** It joins a line already there or a corner the
   surface's content leaves free, and never gets a strip, a row or padding of its own.
   The one exception is news the user has to act on while the words they are writing cover
@@ -105,7 +117,7 @@ they are in and the secondary controls named below.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A symbol that is only related to the action, such as a speech
   bubble for answering a question, leaves the reader guessing, and a tooltip doesn't fix
-  that. `ACTIONS` (`runtime/lib/icon-paths.js`) gives each action its one symbol and
+  that. `ACTIONS` (`runtime/lib/symbols.js`) gives each action its one symbol and
   name. An action with two states is one control whose symbol changes with the state. A
   reaction shows its emoji alone, with no word or tooltip for its meaning: the
   maintainer chose to let the user and the agent work out what each one means.
@@ -114,11 +126,12 @@ they are in and the secondary controls named below.
 
 Pointing at a control, or reaching it with Tab, shows what pressing it does.
 `runtime/lib/tooltip.js` draws every tooltip, and its header says when one opens. None
-opens where focus reached the control by a walk (`m` and the other keys that step
+opens where focus reached the control by a walk (`q` and the other keys that step
 through the page), an arrow key or a closing dialog, since the user asked to be there
 rather than what the control does. Touch has no hover, so what a task needs is on the
 page and never in a tooltip alone.
 
+- **What does need explaining is said where the user points or presses.**
 - **Show only what the target omits.** A tooltip never repeats words already in view. A
   drawing gets its name from `aria-label`, since the browser shows a `title` as a
   tooltip.
@@ -141,7 +154,7 @@ page and never in a tooltip alone.
   or sample, where it can't read as part of what is shown.
 - A mark's colour says whose it is, the same on every surface: green is the user's, and
   finished work is muted (`styles/tokens.css`, "Leaf's own marks"). Where one mark
-  stands for several things and one of them waits on the user (On Me), such as a
+  stands for several things and one of them waits on the user (Questions), such as a
   question to answer, the mark shows that rather than unread replies.
 
 ### Motion is brief and keeps the user oriented
@@ -156,7 +169,8 @@ page and never in a tooltip alone.
   tweens the field, its box or a list it filters.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
-- An animation ends by itself. Only the sheen on work in progress runs on. Script plays
+- An animation ends by itself. Only a mark of work in progress runs on: the sheen, or
+  the turning ring in Fleet. Script plays
   motion through `motion` (`runtime/dom/motion.js`), which answers the reduced-motion
   setting.
 
@@ -279,9 +293,17 @@ them.
 effect as a value, so a Story or Scene sees it.
 
 - An act that runs and finishes is a Command: one of Leaf's services (`LeafServices`,
-  `runtime/host/leaf-services.ts`), `HtmlCommand` on the component's own nodes, or a
-  `Command.make` that calls Leaf's function for the act, such as `holdPlace`, directly.
-  A service that wraps such a function is a second name for it.
+  `runtime/host/leaf-services.ts`), `HtmlCommand` on the component's own nodes, or one
+  of the view's own.
+  - Where the act only touches the DOM, that is a `Command.make` whose body calls
+    Leaf's function directly, since a service that wraps the function is a second name
+    for it.
+  - Where it only sets an atom, it is the `set` that `UiAtom.share` gives.
+  - Where it reads or writes more of Leaf's state, it is a `Command.Service`, whose
+    `toLayer` yields the services it needs and `AtomRegistry.AtomRegistry`, since
+    `Command.make` can require only the framework's own. One such service takes all of
+    a view's acts that report nothing back, with the act in its args; an act that
+    answers with its own message gets its own.
 - Where a drawn node must be measured, registered or held, a `Mount` on that node does
   it. No module outside the view finds the view's nodes or writes to them.
 - A `Mount` keeps what it holds in its own scope, copies nothing from the Model and
@@ -304,7 +326,7 @@ result now and which owner is gone. Don't draw more surfaces from Effect UI whil
 old owners still decide what a press does. Add no mechanism the old surface lacked
 unless the commit says what it gives the user. Fix a fault in a surface that hasn't
 moved in its existing owner, or move the surface. `uv run leaf-dev effect-census
---check` refuses growth in the imperative forms it counts.
+--check` refuses a rise in the total of the imperative forms it counts.
 
 **Working around Effect.** Where Leaf relies on something Effect doesn't do, first
 change Leaf so that it no longer needs it, or ask the maintainer whether to drop the

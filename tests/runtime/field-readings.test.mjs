@@ -11,7 +11,7 @@ const press = (word) => ({ word, keys: ["k"], run: () => {} });
 const CLOSE = press("Close");
 const NEXT_CHANGE = press("Next change");
 const NEXT_MATCH = press("Next match");
-const NEXT_ON_ME = press("Next On Me");
+const NEXT_QUESTION = press("Next question");
 const NEXT_THREAD = press("Next thread");
 const REOPEN = press("Reopen");
 
@@ -47,13 +47,13 @@ const everything = {
 
 test("the status is the page field's own words, after where the user stands", () => {
   const reading = readField(
-    facts({ standing: () => [leafSays("v1 of 2")], pagePress: () => NEXT_ON_ME }),
+    facts({ standing: () => [leafSays("v1 of 2")], pagePress: () => NEXT_QUESTION }),
   );
   assert.equal(reading.says, "status");
   assert.equal(wordsText(reading.words), "v1 of 2 · Running the browser suite");
   assert.deepEqual(
     [wordsText(reading.lead), reading.end, reading.offers],
-    ["v1 of 2 · ", NEXT_ON_ME, false],
+    ["v1 of 2 · ", NEXT_QUESTION, false],
   );
   assert.equal(readField(facts()).end, "Comment…");
 });
@@ -61,7 +61,7 @@ test("the status is the page field's own words, after where the user stands", ()
 // A press none of whose keys would make it now leaves the end, unless it acts the same
 // from anywhere, as Open latest does while the caret is in a box.
 test("a press stands at the end where a key of its runs, or where it acts from anywhere", () => {
-  const keyless = { ...NEXT_ON_ME, keys: [] };
+  const keyless = { ...NEXT_QUESTION, keys: [] };
   assert.equal(readField(facts({ pagePress: () => keyless })).end, "Comment…");
   const latest = { word: "Open latest", keys: [], anywhere: true, run: () => {} };
   assert.equal(readField(facts({ pagePress: () => latest })).end, latest);
@@ -111,9 +111,10 @@ test("selected words name what a press on the field does, as at rest", () => {
     ["Thread · “the queue fills”", "Comment…", true],
   );
   // A finger is shown nothing at the end, so the words say it.
-  assert.equal(
-    said(facts({ selected: "the queue fills", keys: false })),
-    "Comment on “the queue fills”",
+  const touched = facts({ selected: "the queue fills", keys: false });
+  assert.deepEqual(
+    [said(touched), readField(touched).end],
+    ["Comment on “the queue fills”", ""],
   );
   assert.equal(
     readField(facts({ selected: "the queue fills", thread: true })).says,
@@ -162,14 +163,21 @@ test("to a finger a thread's field says at rest what it says once tapped", () =>
   };
   const rest = readField(facts(finger));
   assert.deepEqual(
-    [rest.says, wordsText(rest.words), rest.offers],
-    ["turn", "Reply to reopen…", true],
+    [rest.says, wordsText(rest.words), rest.end, rest.offers],
+    ["turn", "Reply to reopen…", "", true],
   );
   assert.equal(said(facts({ ...finger, writing: true })), "Reply to reopen…");
   // In a mode the box takes no reply, so it says nothing.
   assert.equal(said(facts({ ...finger, still: true })), "");
-  // The page's field says the status to a finger as to a keyboard.
-  assert.equal(said(facts({ keys: false })), "Running the browser suite");
+  // The page's field says the status to a finger as to a keyboard, and that it takes
+  // words. A passing notice keeps the room for its own.
+  const status = facts({ keys: false });
+  assert.deepEqual(
+    [said(status), readField(status).end],
+    ["Running the browser suite", "Comment…"],
+  );
+  const notice = { message: "Link copied", press: null, owned: false };
+  assert.equal(readField(facts({ keys: false, notice })).end, "");
 });
 
 test("a notice leads with nothing, a Go-to word with where the user stands", () => {
@@ -186,7 +194,7 @@ test("a notice leads with nothing, a Go-to word with where the user stands", () 
 });
 
 test("while a mode stands the field's end offers its Close, on the page and in a thread", () => {
-  const still = { still: true, close: () => CLOSE, pagePress: () => NEXT_ON_ME };
+  const still = { still: true, close: () => CLOSE, pagePress: () => NEXT_QUESTION };
   const page = readField(facts(still));
   assert.deepEqual(
     [wordsText(page.words), page.end],
@@ -244,6 +252,17 @@ test("a gesture's notice with a press says it over an error, and offers its pres
   assert.equal(said({ ...over, notice: news }), "v3 not loaded");
 });
 
+test("words selected on the page are offered over an error, which comes back after", () => {
+  const over = facts({
+    keys: false,
+    error: { message: "v3 not loaded" },
+    selected: "the queue fills",
+  });
+  assert.equal(said(over), "Comment on “the queue fills”");
+  assert.equal(said({ ...over, writing: true }), "v3 not loaded");
+  assert.equal(said({ ...over, selected: null }), "v3 not loaded");
+});
+
 test("a gesture's notice whose press can't run yet keeps the end and the error", () => {
   // A Resolve's Undo before the log has the Resolve: the end offers nothing, not the
   // page's own press, which would read as the notice's.
@@ -272,7 +291,7 @@ test("a gesture's notice whose press can't run yet keeps the end and the error",
 test("a live walk's press stands at the page field's end beside the status", () => {
   const walking = {
     walkPress: () => NEXT_MATCH,
-    pagePress: () => NEXT_ON_ME,
+    pagePress: () => NEXT_QUESTION,
     close: () => CLOSE,
   };
   const afterStep = readField(facts(walking));

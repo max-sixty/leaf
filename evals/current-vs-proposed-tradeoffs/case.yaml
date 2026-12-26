@@ -109,10 +109,10 @@ assert:
          drawn large enough to read the difference directly.
       2. For Decision 1, where the whole 3-column card row narrows from 1920 px to
          1120 px and changes height across the frame, the primary pair opens in a
-         whole-frame view (`view="pair"`) so both Current and Proposed read intact,
+         whole-frame view (no `view`) so both Current and Proposed read intact,
          rather than `view="slider"` slicing the shifted middle card in half mid-word.
          (For Decision 2, where outer panels stay aligned and cards stretch in place,
-         either `view="pair"` or `view="slider"` passes.)
+         either view passes.)
       3. Neither decision flattens the current capture, the recommended capture,
          the intermediate `cap-only` variant, or the `1280x720` diagnostic capture
          into an equal-weight 2x2 or multi-image grid/table as the primary view, and

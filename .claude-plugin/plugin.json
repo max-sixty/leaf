@@ -16,9 +16,9 @@
     "collaboration"
   ],
   "userConfig": {
-    "on_me_in_title": {
+    "questions_in_title": {
       "type": "boolean",
-      "title": "On Me count in the session's name",
+      "title": "Questions count in the session's name",
       "description": "Puts how many things wait on you on this session's Leaf pages ahead of the session's name, which claude agents lists, as in \"🍃2 Release\". Leaf renames the session through /rename as the count changes, without starting a turn; each rename shows as a /rename row in the session and tells the model you named it.",
       "default": false
     }

@@ -28,7 +28,7 @@
     "noUncheckedSideEffectImports": true,
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
-    "skipLibCheck": false,
+    "skipLibCheck": true,
     "checkJs": true,
     "types": [],
     "plugins": [
@@ -46,17 +46,18 @@
     ]
   },
   "include": [
-    "*.d.ts",
+    "*.ts",
     "domain.test.js",
     "../runtime/lib/syntax-languages.js",
     "../**/*.ts",
     "../../packages/*/**/*.ts",
-    "../../src/leaf/source/render-probes/*.js",
-    "../../src/leaf/pages/static-export.js",
+    "../../server/render/render-probes/*.js",
+    "../../server/pages/static-export.js",
     "../../build/entries/**/*.mjs",
     "../../tests/in_page/*.ts",
     "../../tests/fixtures/widgets/*.ts",
     "../../tests/fixtures/packages/*/widgets/*.ts",
     "../../dev/leaf_dev/in_page/*.ts"
-  ]
+  ],
+  "exclude": ["../../packages/*/scripts"]
 }

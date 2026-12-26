@@ -3,19 +3,12 @@
 import json
 import re
 from html import escape
+from pathlib import Path
 
 import pytest
-from browser.test_render_anchors import (
-    _SYNTAX_HIGHLIGHTS,
-    DIFF_EMPTY_CONTEXT_MARKUP,
-    DIFF_INERT_SOURCE,
-    DIFF_MIXED_RENAME_SOURCE,
-    DIFF_PATCH_CASES,
-    DRAWN_PARTS_PAGE,
-)
-from click.testing import CliRunner
-from in_page import focus, page_words, render_anchors
-from interact_support import append_carried_log_record, record_claim
+from in_page import focus, page_words, render_anchors, thread_reading
+from interact_support import append_carried_log_record
+from leaf_support import claim_page, read_events, run_leaf, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
     live_url,
@@ -23,7 +16,7 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import (
     _publish,
-    patch_value,
+    line_key,
 )
 from render_harness import (
     INLINE_PAGE,
@@ -42,41 +35,163 @@ from render_harness import (
     panel_field,
     panel_menu,
     panel_settled,
+    rendered,
     resized,
     scroll_settled,
+    selection_field,
     sending,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
 from journeys import detached_threads, listed_threads
-from leaf.agents import delivery as delivery_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.records import transaction as transaction_model
-from leaf.source import anchor_capture as anchor_capture_model
-from leaf.source import passages as passages_model
-from leaf.source import structure as structure_model
-from leaf.source.render_probes import rendered, wait_until_ready
-from leaf.source.vocabulary import read_page_registry
 from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 from leaf_dev.in_page import layout_passes, threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
-from browser.test_render_anchors import open_selected_comment
 from browser.threads import open_panel_thread
 
 from journeys import (
     first_thread_head,
 )
 
+# A diagram, which shows a thread on a box it didn't draw nowhere, beside a timeline,
+# which shows a thread on an event it didn't draw on the whole timeline.
+DRAWN_PARTS_PAGE = leaf_page(
+    "drawn parts",
+    """
+<h1 id="title">Deploy</h1>
+<lf-diagram id="flow"><pre>flowchart LR
+  build[Build] --&gt; test[Test] --&gt; ship[Ship]</pre></lf-diagram>
+<lf-timeline id="deploy-order" label="Deploy order">
+  <lf-lane label="Build">
+    <lf-event id="deploy-compile" at="0" end="4000" label="Compile"></lf-event>
+  </lf-lane>
+</lf-timeline>
+""",
+)
+
+# Syntax token ranges inside an element, in document order, with their theme variable
+# and computed highlight colour on each range's holding element.
+_SYNTAX_HIGHLIGHTS = """el => {
+  const found = [];
+  for (const [name, highlight] of CSS.highlights) {
+    if (!name.startsWith('lf-syntax-')) continue;
+    const style = `var(--lf-${name.slice('lf-syntax-'.length)})`;
+    for (const range of highlight) {
+      if (!el.contains(range.startContainer)) continue;
+      const holder = range.startContainer.parentElement;
+      found.push({
+        name,
+        style,
+        text: range.startContainer.data.slice(range.startOffset, range.endOffset),
+        color: getComputedStyle(holder, `::highlight(${name})`).color,
+        fontStyle: getComputedStyle(holder).fontStyle,
+        node: range.startContainer,
+        start: range.startOffset,
+      });
+    }
+  }
+  found.sort((a, b) =>
+    a.node === b.node
+      ? a.start - b.start
+      : a.node.compareDocumentPosition(b.node) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+  );
+  return found.map(({ name, style, text, color, fontStyle }) => ({
+    name, style, text, color, fontStyle,
+  }));
+}"""
+
+DIFF_PATCH_CASES = json.loads(
+    (Path(__file__).parents[1] / "diff_patch_cases.json").read_text()
+)["cases"]
+
+# Diffs the table's rows do not reach, drawn beside them on the table's page: source
+# markup Pierre must keep as data, path-only renames whose names are generated said
+# words (quoted and byte-order-marked paths among them), and the documented entity for
+# an empty final context line, which survives wrapper cleanup.
+DIFF_INERT_SOURCE = """diff --git a/example.html b/example.html
+--- a/example.html
++++ b/example.html
+@@ -1 +1 @@
+-old
++<img src=x onerror=globalThis.__lfDiffPwned=1>"""
+DIFF_MIXED_RENAME_SOURCE = '''diff --git a/app.js b/app.js
+--- a/app.js
++++ b/app.js
+@@ -1 +1 @@
+-const value = 1;
++const value = 2;
+diff --git a/old-name.js b/new-name.js
+similarity index 100%
+rename from old-name.js
+rename to new-name.js
+diff --git "a/old\\tname.js" "b/new\\tname.js"
+similarity index 100%
+rename from "old\\tname.js"
+rename to "new\\tname.js"
+diff --git "a/\\357\\273\\277old.js" "b/\\357\\273\\277new.js"
+similarity index 100%
+rename from "\\357\\273\\277old.js"
+rename to "\\357\\273\\277new.js"'''
+DIFF_EMPTY_CONTEXT_MARKUP = """diff --git a/example.txt b/example.txt
+--- a/example.txt
++++ b/example.txt
+@@ -1,2 +1,2 @@
+ visible
+&#32;
+"""
+
+
+def thread_head(page, thread_id):
+    """Open the thread in the panel, once the page reads it, and return the head of
+    its view without moving or revealing anything on the page."""
+    thread_reading.thread_row.wait(page, thread_id)
+    threads_in_panel.choose(page)
+    render_anchors.open_without_travel(page, thread_id)
+    view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{thread_id}"]')
+    expect(view).to_be_visible()
+    panel_settled(page, view="thread")
+    return view.locator(".lf-thread-quote-head")
+
+
+def stranded_quotes(page):
+    """The quote of each thread the page reads whose passage it finds nowhere."""
+    stranded = []
+    for thread_id in thread_reading.thread_ids(page):
+        quote = thread_head(page, thread_id)
+        if quote.count() and quote.get_attribute("data-lf-detached") is not None:
+            stranded.append(quote.inner_text())
+    page.locator(".lf-fp-close").click()
+    panel_settled(page, open=False)
+    return stranded
+
+
+def open_selected_comment(page):
+    """Press the panel's field, which offers the completed selection."""
+    field = selection_field(page)
+    expect(field).to_be_visible()
+    field.click()
+
+
+def selected_comment_marks_chosen_start(page, chosen):
+    """The explicit Comment gesture paints the range selected before focus moved."""
+    open_selected_comment(page)
+    rendered(page)
+    return chosen.evaluate(
+        """range => {
+          const painted = [...(CSS.highlights.get('lf-pending') ?? [])][0];
+          return painted?.compareBoundaryPoints(Range.START_TO_START, range) === 0;
+        }"""
+    )
+
 
 @pytest.mark.parametrize("source", PASSAGE_SOURCES, ids=lambda source: source.stem)
-def test_real_page_passages_can_be_quoted(browser, serve, source):
+def test_real_page_passages_can_be_quoted(browser, serve, source, _bun_leaf_host):
     """Passages in four unlike authored pages are quotable.
 
     A passage's shape is what has made selection and search come apart: its block,
@@ -109,18 +224,25 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
     result = render_anchors.drag_each_join(page)
     # Refusing a highlight needs evidence independent of browser resolution. A
     # regression that detaches prose the file's reading says once must fail this sweep.
-    passages = passages_model.page_passages(
-        structure_model.SourceDocument((serve.page_dir / "index.html").read_text()),
-        read_page_registry(serve.page_dir).registry,
-    )
+    page.close()
     for passage in result["nonexact"]:
         assert passage["quote"], passage
-        found = anchor_capture_model.copies(
-            passages, passage["quote"], passage["element"]
+        opened = json.loads(
+            _bun_leaf_host.run(
+                "thread",
+                "create",
+                serve.page_dir,
+                "--title",
+                "Quoted",
+                "--text",
+                "Quoted.",
+                f"--quote={passage['quote']}",
+                *([f"--element={passage['element']}"] if passage["element"] else []),
+            )
         )
-        assert len(found) != 1, (
-            f"{source.stem}: browser detached a passage the file says once: {passage}"
-        )
+        assert "unplaced-quote" in {
+            finding["code"] for finding in opened.get("findings", ())
+        }, f"{source.stem}: browser detached a passage the file says once: {passage}"
     assert result["attempted"] > 0, f"{source.stem}: the passage sweep found nothing"
     assert result["missed"] == [], (
         f"{len(result['missed'])} passages in {source.stem} quote text the page "
@@ -545,7 +667,7 @@ def test_the_menu_runs_in_descending_number_order_past_v9(browser, serve):
     expect(presses.first).to_have_attribute(
         "aria-label", re.compile(r"\bCompare with v9\b")
     )
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     compare_with(page)
     expect(page.locator(".lf-fp-row")).to_contain_text("since v9")
     # Nothing is newer than v10, so nothing offers one.
@@ -590,19 +712,21 @@ diff --git a/README.md b/README.md
 -Routes by legacy key.
 +Routes by token.
 """
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
+    set_data(serve.page_dir, "review-patch", patch)
     page = open_page(browser, url)
     page.wait_for_function(
         "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
 
-    old_key = '["app.py","old",2]'
-    new_key = '["app.py","new",2]'
+    old_key = line_key("app.py", "old", '    return f"legacy:{request.token.id}"')
+    new_key = line_key("app.py", "new", '    return f"tok:{request.token.id}"')
+    # A selector reads the backslashes JSON writes before the line's quotes as its own.
+    old_row, new_row = (key.replace("\\", "\\\\") for key in (old_key, new_key))
     deleted = page.locator(
-        f"lf-diff [data-line-type=\"change-deletion\"][data-lf-datum='{old_key}']"
+        f"lf-diff [data-line-type=\"change-deletion\"][data-lf-datum='{old_row}']"
     )
     added = page.locator(
-        f"lf-diff [data-line-type=\"change-addition\"][data-lf-datum='{new_key}']"
+        f"lf-diff [data-line-type=\"change-addition\"][data-lf-datum='{new_row}']"
     )
     expect(deleted).to_have_count(1)
     expect(added).to_have_count(1)
@@ -611,8 +735,6 @@ diff --git a/README.md b/README.md
     expect(added).to_have_attribute("data-lf-datum-label", "app.py · new line 2")
     expect(added).to_have_attribute("aria-description", "app.py · new line 2")
     expect(added).to_have_attribute("data-lf-source", "review-patch")
-    value = patch_value(serve.page_dir, "review-patch", new_key)
-    expect(added).to_have_attribute("data-lf-value", value)
 
     details = page.locator("lf-diff details").first
     summary = details.locator("summary")
@@ -621,7 +743,7 @@ diff --git a/README.md b/README.md
     details.evaluate(
         "element => { element.open = false; window.__lfDiffDetails = element; }"
     )
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
+    set_data(serve.page_dir, "review-patch", patch)
     told(page)
     assert details.evaluate("element => element === window.__lfDiffDetails")
     expect(details).not_to_have_attribute("open", "")
@@ -664,7 +786,7 @@ diff --git a/README.md b/README.md
     expect(line_comment).to_be_visible()
     line_comment.click()
     anchored_comment_box_outlet = page.locator(
-        f"lf-diff .lf-diff-thread-outlet[data-lf-thread-datum='{new_key}']"
+        f"lf-diff .lf-diff-thread-outlet[data-lf-thread-datum='{new_row}']"
     )
     expect(
         anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
@@ -724,7 +846,7 @@ diff --git a/README.md b/README.md
     alignment = inline.evaluate(
         """outlet => {
           const reader = outlet.closest('code[data-code]').getBoundingClientRect();
-          const box = outlet.getBoundingClientRect();
+          const box = outlet.firstElementChild.getBoundingClientRect();
           return {left: Math.abs(box.left - reader.left),
                   width: Math.abs(box.width - reader.width)};
         }"""
@@ -769,6 +891,10 @@ diff --git a/README.md b/README.md
     # panel's field shows that choice's notice (records/thread/focus.js, `openingPart`).
     expect(inline.locator(".lf-page-thread")).to_be_focused()
 
+    # The press that selects takes them off the thread, as a pointer's own does and the
+    # events below don't.
+    added.click(position={"x": 120, "y": 8})
+    expect(inline.locator(".lf-page-thread")).not_to_be_focused()
     selected = added.evaluate(
         """line => {
           const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
@@ -807,8 +933,8 @@ diff --git a/README.md b/README.md
         "crossesTokens": True,
         "endsAtTokenStart": True,
     }, selected
-    open_selected_comment(page)
     expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    page.locator(".lf-anchored-comment-box .lf-response-control").click()
     expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
         "“request.token.id”"
     )
@@ -817,25 +943,26 @@ diff --git a/README.md b/README.md
     with sending(page, "the comment on the selected expression"):
         page.keyboard.press("ControlOrMeta+Enter")
     comments = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     assert [comment["anchor"] for comment in comments] == [
         {
             "element": "patch",
             "datum": new_key,
             "source": "review-patch",
-            "value": value,
+            "shown": {
+                "label": "app.py · new line 2",
+                "says": 'return f"tok:{request.token.id}"',
+            },
         },
         {
             "element": "patch",
             "datum": new_key,
             "source": "review-patch",
-            "value": value,
             "quote": "request.token.id",
             "prefix": 'return f"tok:{',
             "suffix": '}"',
+            "shown": {"label": "app.py · new line 2"},
         },
     ]
     second = open_panel_thread(page, comments[1]["id"])
@@ -844,7 +971,7 @@ diff --git a/README.md b/README.md
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
 
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         """diff --git a/app.py b/app.py
@@ -858,7 +985,8 @@ diff --git a/README.md b/README.md
     )
     told(page)
     expect(inline).to_have_count(0)
-    expect(added).not_to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
+    replacement = page.locator("[data-lf-datum-label='app.py · new line 2']")
+    expect(replacement).not_to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     for comment in comments:
         view = open_panel_thread(page, comment["id"])
         expect(view.locator(".lf-anchor-status")).to_have_text("Earlier data")
@@ -868,7 +996,9 @@ diff --git a/README.md b/README.md
         )
 
 
-def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serve):
+def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(
+    browser, serve, _bun_leaf_host
+):
     """The diff owns only the row. Core's shared Thread view keeps replies,
     reactions, settlement, and resolved-thread rendering working inside it.
 
@@ -880,7 +1010,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
         "</lf-diff>",
     )
     url = serve(authored)
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         """diff --git a/app.py b/app.py
@@ -900,15 +1030,12 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
             "text": "Keep this check beside the changed line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     page = open_page(browser, url)
     resized(page, 1920, 900)
     thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root["id"]}"]')
@@ -928,8 +1055,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
     expect(panel_status).to_have_text(re.compile(r"^Queued for "))
     inline_status.evaluate("node => { node.dataset.identityProbe = 'inline'; }")
     panel_status.evaluate("node => { node.dataset.identityProbe = 'panel'; }")
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        delivery_model.record_pickup(transaction, [root])
+    _bun_leaf_host.pick_up(serve.page_dir, root["id"])
     told(page)
     expect(inline_status).to_have_text("Delivered")
     expect(panel_status).to_have_text("Delivered")
@@ -995,19 +1121,15 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
         },
     )
     told(page)
-    claimed = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "task",
-            "status",
-            str(serve.page_dir),
-            question["id"],
-            "running",
-            "--text",
-            "checking the inline placement",
-        ],
+    run_leaf(
+        "task",
+        "status",
+        serve.page_dir,
+        question["id"],
+        "running",
+        "--text",
+        "checking the inline placement",
     )
-    assert claimed.exit_code == 0, claimed.output
     told(page)
     followup = append_carried_log_record(
         serve.page_dir,
@@ -1042,7 +1164,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
     thread.locator(f'.lf-msg[data-lf-event="{reply["id"]}"] .lf-react-trigger').click()
     with sending(page, "the inline reaction"):
         strip.locator('.lf-react[data-lf-emoji="❌"]').click()
-    reacted = events_model.read_events(serve.page_dir)[-1]
+    reacted = read_events(serve.page_dir)[-1]
     assert (reacted["kind"], reacted["parent"], reacted["emoji"]) == (
         "reply",
         reply["id"],
@@ -1070,8 +1192,8 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
 def test_the_widget_reads_the_diff_patch_table(browser, serve):
     """`diff_patch_cases.json` states what lf-diff can present, which it alone
     judges. The widget draws each accepted patch, under the row's paths, as inline
-    text and as the manifest `patch_manifest.py` builds from it (whose paths
-    `test_interact_document.py` checks), and refuses each row with a `widget` message
+    text and as the manifest `patch_manifest.ts` builds from it (whose paths
+    `server/pages/diff-manifest.test.ts` checks), and refuses each row with a `widget` message
     without hiding evidence: inline, quoting the patch it could not draw, and in a
     stored manifest, in the file it cannot draw. Every refusal reaches the author.
     The same page draws the samples above, which the table's rows do not reach."""
@@ -1105,10 +1227,8 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     )
     url = serve(leaf_page("diff patch table", f'<h1 id="cases">Cases</h1>{markup}'))
     for case in [*accepted, *stored]:
-        page_data_model.cmd_data_set(
-            serve.page_dir, f"files-{case['id']}", patch_manifest(case["patch"])
-        )
-    page_data_model.cmd_data_set(serve.page_dir, "files-empty", {"files": []})
+        set_data(serve.page_dir, f"files-{case['id']}", patch_manifest(case["patch"]))
+    set_data(serve.page_dir, "files-empty", {"files": []})
     page = open_page(browser, url)
     rendered(page)
     expect(page.locator("#files-empty")).to_have_text("No changes.")
@@ -1171,7 +1291,10 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     }
 
     rename = "old-name.js → new-name.js"
-    rename_said = (rename in page_words.says(page), rename in page_words.named(page))
+    rename_said = (
+        rename in page_words.says(page.locator("body")),
+        rename in page_words.named(page.locator("body")),
+    )
     result = page.evaluate("""() => {
       const host = document.querySelector('#mixed-rename-diff');
       // The diff's drawing, apart from the patch its author wrote after it.
@@ -1237,10 +1360,6 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     }
 
 
-from browser.test_render_anchors import (
-    selected_comment_marks_chosen_start,
-    stranded_quotes,
-)
 from render_cases_navigation import (
     anchored_comment_box_quote,
     pending_text,
@@ -1310,7 +1429,7 @@ def test_a_drag_released_mid_word_hugs_words_and_sentences(browser, serve):
 
     def captured():
         expect(page.locator(".lf-response-control")).to_be_visible()
-        quoted = anchored_comment_box_quote(page)["text"]
+        quoted = anchored_comment_box_quote(page)
         return quoted[1:-1]
 
     select(
@@ -1532,7 +1651,7 @@ def test_a_change_opens_what_it_replaced_in_a_card_over_it(browser, serve):
     expect(
         page.locator('[data-lf-margin-for="ret-cost-keep"] [data-lf-kinds~="change"]')
     ).to_have_count(0)
-    expect_panel_says(page, "1 paragraph edited, 1 added since v1 · showing the change")
+    expect_panel_says(page, "Change shown")
 
     # One card at a time: a list item's change takes its place.
     step = page.locator(
@@ -1583,7 +1702,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
         versions.locator(".lf-fp-version[data-lf-current] .lf-fp-item")
     ).to_contain_text("v2")
     expect(versions.locator(".lf-fp-version")).to_have_count(2)
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
 
     compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(5)
@@ -1597,14 +1716,12 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
         "ret-steps-carve",
         "ret-title",
     ], marked
-    # A Change margin entry's press says what it reached, in the notice slot: its target is
-    # usually on screen already, so the scroll moves nothing and a press that only spoke
-    # to the live region was, to a sighted user, a press that did nothing. What the
-    # press also discloses is the next test's; this one holds it to naming its target.
+    # A Change margin entry's press says what it did, in the notice slot, and its card names
+    # the change (the next test's).
     page.locator(
-        '.lf-margin-entry:has(svg[data-lf-icon="change"]):visible'
+        '.lf-margin-entry:has(svg[data-lf-symbol="change"]):visible'
     ).first.click()
-    expect_panel_says(page, "2 blocks edited since v1")
+    expect_panel_says(page, "Change shown")
 
     # The threads the log opened, both still on their passages: one on a block the
     # revision rewrote, one on a block it never touched.
@@ -1638,7 +1755,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
             ".lf-fp-version[data-lf-current] .lf-fp-item"
         )
     ).to_contain_text("v1")
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     expect(page.locator("#ret-cost-keep")).to_have_count(0)
 
 
@@ -1669,10 +1786,10 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
     page = str(serve.page_dir)
 
     def leaf(*args: str) -> dict:
-        result = CliRunner().invoke(cli_model.cli, [*args])
-        assert result.exit_code == 0, result.output
-        return json.loads(result.output)
+        result = run_leaf(*args)
+        return json.loads(result.stdout)
 
+    leaf("page", "state", page, "flow")
     flow_thread = None
     for section, part in (("flow", "node:build"), ("deploy-order", "event:nope")):
         thread = leaf(
@@ -1690,23 +1807,21 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
         )
         if section == "flow":
             flow_thread = thread
-            refused = CliRunner().invoke(
-                cli_model.cli,
-                [
-                    "thread",
-                    "reply",
-                    page,
-                    thread["id"],
-                    "--element",
-                    "flow",
-                    "--part",
-                    "node:nope",
-                    "--text",
-                    "Moved it here.",
-                ],
+            refused = run_leaf(
+                "thread",
+                "reply",
+                page,
+                thread["id"],
+                "--element",
+                "flow",
+                "--part",
+                "node:nope",
+                "--text",
+                "Moved it here.",
+                check=False,
             )
-            assert refused.exit_code != 0
-            assert "#flow drew no part 'node:nope'" in refused.output
+            assert refused.returncode != 0
+            assert "#flow drew no part 'node:nope'" in (refused.stdout + refused.stderr)
 
     # Removing `build` from the diagram leaves `flow_thread` standing on an undrawn part.
     assert flow_thread is not None
@@ -1714,7 +1829,7 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
         DRAWN_PARTS_PAGE.replace("build[Build] --&gt; ", ""),
         encoding="utf-8",
     )
-    checked = CliRunner().invoke(cli_model.cli, ["page", "check", page, "--render"])
+    checked = run_leaf("page", "check", page, "--render", check=False)
     undrawn = [
         found["text"]
         for found in json.loads(checked.stdout)["findings"]

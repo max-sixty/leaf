@@ -3,11 +3,18 @@
 import pytest
 from in_page import widget_trips
 from interact_support import append_carried_log_record
+from leaf_support import set_data
 from playwright.sync_api import expect
-from render_harness import leaf_page, open_page, sending, tab_onto, told, write
-
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import wait_until_ready
+from render_cases_navigation import line_key
+from render_harness import (
+    leaf_page,
+    open_page,
+    sending,
+    tab_onto,
+    told,
+    wait_until_ready,
+    write,
+)
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -72,7 +79,7 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
             "</lf-diff>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    set_data(serve.page_dir, "review-patch", manifest)
     page = open_page(browser, url)
     diff = page.locator("#patch")
     app_file = diff.locator('.lf-diff-file[data-lf-path="app.py"]')
@@ -82,22 +89,22 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     expect(ws_file.locator(".lf-diff-expand")).to_have_count(0)
 
     # Authored note on line 64 auto-expanded the trailing gap and reads under line 64.
-    line_64 = app_file.locator('[data-lf-datum=\'["app.py","both",64,64]\']')
+    line_64 = app_file.locator(
+        "[data-lf-datum-label='app.py · old line 64 · new line 64']"
+    )
     expect(line_64).to_be_visible()
     placed_datum = page.locator("#tail-note").evaluate(
-        "note => note.parentElement?.previousElementSibling?.querySelector('[data-lf-datum]')?.dataset.lfDatum"
+        "note => note.parentElement?.previousElementSibling?.querySelector('[data-lf-datum]')?.dataset.lfDatumLabel"
     )
-    assert placed_datum == '["app.py","both",64,64]'
+    assert placed_datum == "app.py · old line 64 · new line 64"
 
     # Leading 5-line gap offers Show all alone; middle 41-line gap offers chunked actions.
     seps = app_file.locator("[data-separator]")
     expect(seps).to_have_count(2)
-    expect(seps.nth(0).locator(".lf-diff-separator-count")).to_have_text(
-        "5 unmodified lines"
-    )
+    expect(seps.nth(0).locator(".lf-diff-separator-count")).to_have_text("5 more lines")
     expect(seps.nth(0).locator(".lf-diff-expand")).to_have_text(["Show all"])
     expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text(
-        "41 unmodified lines"
+        "41 more lines"
     )
     expect(seps.nth(1).locator(".lf-diff-expand")).to_have_text(
         ["Show 20 ↓", "Show 20 ↑", "Show all"]
@@ -112,44 +119,44 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     tab_onto(expand_down)
     page.keyboard.press("Enter")
     expect(
-        app_file.locator('[data-lf-datum=\'["app.py","both",25,25]\']')
+        app_file.locator("[data-lf-datum-label='app.py · old line 25 · new line 25']")
     ).to_be_visible()
     expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text(
-        "21 unmodified lines"
+        "21 more lines"
     )
     expand_up = seps.nth(1).locator('[data-lf-expand="down"]')
     tab_onto(expand_up)
     page.keyboard.press("Enter")
-    expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text(
-        "1 unmodified line"
-    )
+    expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text("1 more line")
     expect(seps.nth(1).locator(".lf-diff-expand")).to_have_text(["Show all"])
     expect(seps.nth(1).locator('[data-lf-expand="both"]')).to_be_focused()
     page.keyboard.press("Enter")
     expect(seps).to_have_count(1)
     expect(
-        app_file.locator('[data-lf-datum=\'["app.py","both",33,33]\']')
+        app_file.locator("[data-lf-datum-label='app.py · old line 33 · new line 33']")
     ).to_be_visible()
     expect(
-        app_file.locator('[data-lf-datum=\'["app.py","both",33,33]\']')
+        app_file.locator("[data-lf-datum-label='app.py · old line 33 · new line 33']")
     ).to_be_focused()
 
     # `]` steps only across original hunk heads (6 and 54), not expanded lines.
     tab_onto(app_file.locator("summary"))
     page.keyboard.press("]")
     expect(
-        app_file.locator('[data-lf-datum=\'["app.py","both",6,6]\']')
+        app_file.locator("[data-lf-datum-label='app.py · old line 6 · new line 6']")
     ).to_be_focused()
     page.keyboard.press("]")
     expect(
-        app_file.locator('[data-lf-datum=\'["app.py","both",54,54]\']')
+        app_file.locator("[data-lf-datum-label='app.py · old line 54 · new line 54']")
     ).to_be_focused()
 
     # Comment on an expanded line and verify reload restores expansion + inline thread.
-    line_25 = app_file.locator('[data-lf-datum=\'["app.py","both",25,25]\']')
+    line_25 = app_file.locator(
+        "[data-lf-datum-label='app.py · old line 25 · new line 25']"
+    )
     line_25.hover()
     app_file.locator(
-        '.lf-diff-line-comment[data-lf-line=\'["app.py","both",25,25]\']'
+        "[aria-label='Comment on app.py · old and new line 25 25']"
     ).click()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     write(
@@ -159,28 +166,36 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     with sending(page, "expanded line comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect(
-        app_file.locator('[data-lf-thread-datum=\'["app.py","both",25,25]\']')
+        app_file.locator("[aria-label='Thread on app.py · old line 25 · new line 25']")
     ).to_contain_text("Note on expanded line 25")
 
     page.reload()
     wait_until_ready(page)
     expect(
-        page.locator('#patch [data-lf-datum=\'["app.py","both",25,25]\']')
+        page.locator(
+            "#patch [data-lf-datum-label='app.py · old line 25 · new line 25']"
+        )
     ).to_be_visible()
     expect(
-        page.locator('#patch [data-lf-thread-datum=\'["app.py","both",25,25]\']')
+        page.locator(
+            "#patch [aria-label='Thread on app.py · old line 25 · new line 25']"
+        )
     ).to_contain_text("Note on expanded line 25")
 
     # Fresh tab (no saved expansion): the thread on line 25 auto-expands its gap and
     # seats inline, while the unthreaded leading gap stays collapsed until a trip to it.
     fresh = open_page(browser, url)
     expect(
-        fresh.locator('#patch [data-lf-datum=\'["app.py","both",25,25]\']')
+        fresh.locator(
+            "#patch [data-lf-datum-label='app.py · old line 25 · new line 25']"
+        )
     ).to_be_visible()
-    seat = fresh.locator('#patch [data-lf-thread-datum=\'["app.py","both",25,25]\']')
+    seat = fresh.locator(
+        "#patch [aria-label='Thread on app.py · old line 25 · new line 25']"
+    )
     expect(seat).to_contain_text("Note on expanded line 25")
     expect(
-        fresh.locator('#patch [data-lf-datum=\'["app.py","both",2,2]\']')
+        fresh.locator("#patch [data-lf-datum-label='app.py · old line 2 · new line 2']")
     ).to_have_count(0)
     # Resolving that thread remotely while the user is typing in its reply box keeps the
     # auto-expanded line, its inline seat, and the focused reply editor intact.
@@ -195,13 +210,15 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     )
     told(fresh)
     expect(
-        fresh.locator('#patch [data-lf-datum=\'["app.py","both",25,25]\']')
+        fresh.locator(
+            "#patch [data-lf-datum-label='app.py · old line 25 · new line 25']"
+        )
     ).to_be_visible()
     expect(seat).to_be_visible()
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("value", "Still typing on line 25")
-    line = '["app.py","both",2,2]'
+    line = line_key("app.py", "new", "line_2 = 2")
     assert widget_trips.ask_drawing(fresh, "patch", line, [line])["drawn"] == [line]
     expect(
-        fresh.locator('#patch [data-lf-datum=\'["app.py","both",2,2]\']')
+        fresh.locator("#patch [data-lf-datum-label='app.py · old line 2 · new line 2']")
     ).to_be_visible()

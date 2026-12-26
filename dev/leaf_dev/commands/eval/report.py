@@ -14,7 +14,7 @@ and links, or a retained file. The report replaces each citation with elements L
 already ships, so the page holds no citation and no widget of its own, and a citation
 that names nothing the report can find stops it. Scores never infer a decision; only
 the review's question makes one. Comparisons default to complete pairs; only an
-`aligned` citation uses a before/after wipe.
+`aligned` citation shows both in one `lf-shot`.
 
 Saved Leaf phases export through the standard exporter on disposable copies, retaining
 the page's layer and state. Plain HTML keeps its authored files. PAGE/evidence is
@@ -37,36 +37,12 @@ import click
 import turbohtml
 from PIL import Image
 
-from leaf.base.schema import MEDIA_TYPES
-from leaf.source.registry.storage import layer_packages
 from leaf_dev import LEAF_COMMAND, gallery
-from leaf_dev.arms import arm_python
+from leaf_dev.arms import run_leaf
 from leaf_dev.eval_records import judgments, run_samples
+from leaf_dev.page_io import MEDIA_TYPES, layer_packages
 from leaf_dev.regrade import saved_comparison
 from leaf_dev.traces import observed_sum
-
-# Run against the retained payload's Python APIs as well as its browser layer.
-# Exporting an old capture with today's composer can silently change its runtime.
-EXPORT_PHASE = """
-from pathlib import Path
-import sys
-from leaf.records.authored_checks.source import check_source
-from leaf.log.event_log import read_events
-from leaf.pages.exporting import cmd_export
-from leaf.base.files import stamped_version
-from leaf.records.stamping import cmd_stamp
-from leaf.records.revision_activation import planned_activation
-page, target = map(Path, sys.argv[1:])
-events = read_events(page)
-checked = check_source(page, events)
-if checked.errors:
-    raise ValueError("; ".join(map(str, checked.errors)))
-version = stamped_version(events, planned_activation(page, checked).revision)
-if version is None:
-    version = cmd_stamp(page, "Capture saved evaluation phase for inspection.")["version"]
-cmd_export(page, target, version, runtime=True)
-"""
-
 
 # What a report needs without being asked: `lf-diff` for a cited patch, and `lf-diagram`
 # for the review's campaign. New reports default to the `ui` theme while existing pages
@@ -660,11 +636,8 @@ def linked_file(page: Path, path: Path, output_url: str | None, label: str) -> s
 def exported_output(
     page: Path, sample: dict, phase: str, output_url: str | None
 ) -> str:
-    """Export the exact saved phase using its layer, without changing the evidence.
-
-    Stamp a disposable copy so an unstamped draft exports instead of the preceding
-    stamped version. This uses Leaf's export; it adds no host transport capability.
-    """
+    """Export the exact saved phase through the payload's own `leaf`, since today's
+    would change its runtime, from a copy, so the evidence stays as it was saved."""
     source = Path(sample["diagnostics"]["phases"][phase]["page"])
     slot = f"{sample_anchor(sample)}-p{phase}"
     target = page / "evidence" / slot / "index.html"
@@ -678,25 +651,16 @@ def exported_output(
             with tempfile.TemporaryDirectory(prefix="leaf-eval-export-") as temporary:
                 copied = Path(temporary) / "page"
                 shutil.copytree(source, copied)
-                subprocess.run(
-                    [
-                        *arm_python(Path(sample["diagnostics"]["payload"])),
-                        "-c",
-                        EXPORT_PHASE,
-                        str(copied),
-                        str(target.resolve()),
-                    ],
+                run_leaf(
+                    Path(sample["diagnostics"]["payload"]),
+                    Path(temporary) / "state",
+                    *("page", "export", str(copied), "--runtime"),
+                    *("--out", str(target.resolve())),
                     check=True,
-                    capture_output=True,
-                    text=True,
                 )
-    except (subprocess.CalledProcessError, OSError) as error:
+    except (click.ClickException, OSError) as error:
         diagnostic = target.with_name("export-error.txt")
-        diagnostic.write_text(
-            error.stderr
-            if isinstance(error, subprocess.CalledProcessError)
-            else str(error)
-        )
+        diagnostic.write_text(str(error))
         detail = (
             f'<a href="{escape(output_url.rstrip("/") + "/" + slot + "/export-error.txt")}" target="_blank" rel="noopener">Export diagnostic</a>'
             if output_url

@@ -1,4 +1,4 @@
-/* What tests/browser/test_plain_elements.py runs inside the page. */
+/* What tests/e2e/browser/plain-elements.spec.ts runs inside the page. */
 import { HOLD } from "/runtime/lib/widget-events.js";
 import { shadowStage } from "/runtime/widget-api.js";
 

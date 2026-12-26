@@ -1,11 +1,10 @@
-/* Compiled from navigation_reading_place.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_reading_place.py does inside the page: readings
+/* Compiled from navigation_reading_place.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/navigation/reading-place.spec.ts does inside the page: readings
    of the reader's place (readings/reading-place.ts), the landings that bring a target
    clear of what covers it (readings/landing-scroll.ts), and the history entries a
    navigation leaves. A reading taken in the same task as the change it follows is one
    function here, since a frame between them is what the test rules out. */
 import {
   alreadyShown,
-  blocksOnScreen,
   capturePlace,
   fitsWhole,
   holdUserPlace,
@@ -19,10 +18,10 @@ import {
   restorePlace,
   scrollAxes,
   scrollersOf,
+  sectionsInView,
   seenRect,
   shownBox,
 } from "/runtime/check-api.js";
-import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { scrollIntoView, shownWindow } from "/runtime/widget-api.js";
 import { landOn, band as pageBand } from "./landing.js";
 
@@ -58,10 +57,9 @@ export function blockRead(within          )                {
   return readingBlock(regionOf(within))?.id ?? null;
 }
 
-/** The id of each block a reading of the screen finds, in the region `within` stands
- *  in or the page's. */
-export function blocksOnScreenRead(within          )           {
-  return [...blocksOnScreen(regionOf(within))].map(([block]) => block.id);
+/** The id of each section a page comment records as on screen. */
+export function sectionsInViewRead()           {
+  return sectionsInView();
 }
 
 /** The reader's place in the region `within` stands in or the page's: the block it is
@@ -87,19 +85,15 @@ export function jumpThenRead(target         )
   return placeRead();
 }
 
-/** Move `moved` by `transform`, and tell the page from the box holding it that the
- *  layout there changed with no size changing, as a widget says it (`layoutChanged`). */
+/** Move `moved` by `transform`. */
 export function relayout(moved             , transform        )       {
   moved.style.transform = transform;
-  const area = moved.parentElement;
-  if (!area) throw new Error("the moved element stands in no box");
-  layoutChanged(area);
 }
 
-/** `relayout`, then read the blocks on screen in the same task. */
+/** `relayout`, then read the sections on screen in the same task. */
 export function relayoutThenRead(moved             , transform        )           {
   relayout(moved, transform);
-  return blocksOnScreenRead();
+  return sectionsInViewRead();
 }
 
 let noted               = null;
@@ -222,9 +216,9 @@ export function aligned(
   return exact ? Math.abs(offset - margin) < 2 : offset > -2 && offset < margin + 2;
 }
 
-// The cases of `test_a_nearest_landing_asks_whether_its_box_is_already_shown`: each
-// lands one box of its page nearest, from where the window shows the box, and reads
-// in the task that lands it.
+// The cases of "a nearest landing asks whether its box is already shown" in
+// reading-place.spec.ts: each lands one box of its page nearest, from where the window
+// shows the box, and reads in the task that lands it.
 
 /** From 100px down, land `#fixed`, a box fixed in the window: where the page stands. */
 export function landFixed()         {
@@ -559,4 +553,33 @@ export async function putBoxBack()                  {
   const top = box.scrollTop;
   stop();
   return top;
+}
+
+/** The browser's boxes and hit tests a place, the block read and the sections in view ask
+ *  for. */
+export function callsRead()         {
+  const asks = [
+    [Element.prototype, "getBoundingClientRect"],
+    [Element.prototype, "getClientRects"],
+    [Range.prototype, "getBoundingClientRect"],
+    [Range.prototype, "getClientRects"],
+    [Document.prototype, "elementsFromPoint"],
+  ]         ;
+  let calls = 0;
+  const restore = asks.map(([owner, name]) => {
+    const own = Object.getOwnPropertyDescriptor(owner, name) ;
+    Object.defineProperty(owner, name, {
+      ...own,
+      value(               ...args           ) {
+        calls++;
+        return own.value.apply(this, args);
+      },
+    });
+    return () => Object.defineProperty(owner, name, own);
+  });
+  capturePlace(null);
+  readingBlock(null);
+  sectionsInView();
+  for (const undo of restore) undo();
+  return calls;
 }

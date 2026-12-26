@@ -22,12 +22,13 @@
      except `<template>` attach `CodeBlock` to dress lines, syntax highlighting, and
      formulas on mount and whenever `markup` changes. A Markdown body is the elements
      its words render to (records/page-markdown.ts, `markdownSource`), drawn as any.
-   - `<template shadowrootmode>` (or attached `shadowRoot`) on any element: extracted into
-     `node.shadow` and attached directly to the host element via `DeclaredShadow`.
+   - `<template shadowrootmode>` (or attached `shadowRoot`) on any element but an opaque
+     one: extracted into `node.shadow` and attached directly to the host element via
+     `DeclaredShadow`.
    - `<lf-age>`: ordinary element (self-contained shadow formatting element).
    - Undeclared hyphenated tag (absent from composed registry, excluding `lf-age`):
      opaque atomic subtree (`node.opaque = true`) populated once by `OpaqueMount` calling
-     `element.setHTMLUnsafe(markup)`, never diffed inside.
+     `element.setHTMLUnsafe(markup)` and attaching its declared root, never diffed inside.
    - Executable authored `<script>`: omitted from `Source` and extracted by
      `extractExecutableScripts` for the post-commit `<head>` script runner. */
 import type { View } from "effect/ui";
@@ -54,6 +55,7 @@ import {
 } from "../base/page-paint.js";
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
+import { builtIn } from "../lib/shadow-tree.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
@@ -74,7 +76,7 @@ import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js"
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
 import { isFormula } from "../lib/formulas.js";
-import { LeafIconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
+import { IconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
@@ -90,7 +92,7 @@ export const SourceNodes = strictRef<readonly SourceNode[]>(
 const NO_CHILDREN: readonly SourceNode[] = Object.freeze([]);
 const EMPTY_MARKS: Readonly<Record<string, string>> = Object.freeze({});
 
-// HTML standard JavaScript MIME types (matching Python `structure.JAVASCRIPT_TYPES`).
+// HTML standard JavaScript MIME types (as `JAVASCRIPT_TYPES` in server/source/html.ts).
 const JAVASCRIPT_TYPES = new Set([
   "",
   "application/ecmascript",
@@ -130,7 +132,7 @@ const elementAttrs = (element: Element): Record<string, string> => {
   // as `xlink:href`, so an authored `xlink:href` draws as `href` unless an explicit
   // `href` is also present. Removed by Effect UI writing `xlink:` attributes with
   // `setAttributeNS` (Effect-TS/effect#11760).
-  for (const { name, value } of element.attributes) {
+  for (const { name, value } of builtIn(element, "attributes")) {
     if (name === "xlink:href" && element.hasAttribute("href")) continue;
     attrs[name === "xlink:href" ? "href" : name] = value;
   }
@@ -167,7 +169,7 @@ export function extractExecutableScripts(root: ParentNode): readonly ExtractedSc
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 /** Whether a view leaves `element`'s inner markup atomic (`innerHTML`). MathML is NOT
- *  included: Effect UI's Phase 1 MathML seam creates MathML elements natively.
+ *  included: Leaf's edit to Effect UI (build/vendor.mjs) creates MathML elements natively.
  *  A `<pre>` containing any declared widget walks its children normally so nested
  *  widgets stay live instead of inert markup. */
 const holdsMarkup = (
@@ -188,13 +190,32 @@ let keys = 0;
 /** A key no element has held. */
 export const freshKey = () => `~${++keys}`;
 
-const shadowTemplateHtml = (root: ShadowRoot): string => {
-  const flags =
-    (root.delegatesFocus ? " shadowrootdelegatesfocus" : "") +
-    (root.clonable ? " shadowrootclonable" : "") +
-    (root.serializable ? " shadowrootserializable" : "");
-  return `<template shadowrootmode="${root.mode}"${flags}>${root.innerHTML}</template>`;
+/** The markup in `root` with every shadow root in it, its own included, written as the
+ *  template that declares it, which `innerHTML` leaves out. */
+const markupOf = (root: Element | ShadowRoot): string => {
+  const shadowRoots: ShadowRoot[] = [];
+  const collect = ({ shadowRoot }: Element) => {
+    if (!shadowRoot) return;
+    shadowRoots.push(shadowRoot);
+    shadowRoot.querySelectorAll("*").forEach(collect);
+  };
+  if (root instanceof Element) collect(root);
+  root.querySelectorAll("*").forEach(collect);
+  return root.getHTML({ shadowRoots });
 };
+
+/** The child of `element` that declares its shadow root. */
+const shadowTemplate = (element: Element) =>
+  [...builtIn(element, "children")].find(
+    (child): child is HTMLTemplateElement =>
+      child.localName === "template" &&
+      /^(open|closed)$/i.test(child.getAttribute("shadowrootmode") ?? ""),
+  );
+const declaredFlags = (template: HTMLTemplateElement) => ({
+  delegatesFocus: template.hasAttribute("shadowrootdelegatesfocus"),
+  clonable: template.hasAttribute("shadowrootclonable"),
+  serializable: template.hasAttribute("shadowrootserializable"),
+});
 
 const extractShadow = (
   element: Element,
@@ -206,26 +227,18 @@ const extractShadow = (
         delegatesFocus: root.delegatesFocus,
         clonable: root.clonable,
         serializable: root.serializable,
-        markup: root.innerHTML,
+        markup: markupOf(root),
       }),
       consumedTemplate: null,
     };
   }
-  for (const child of element.children) {
-    if (child.localName !== "template") continue;
-    const mode = child.getAttribute("shadowrootmode")?.toLowerCase();
-    if (mode !== "open" && mode !== "closed") continue;
-    return {
-      shadow: sealed({
-        delegatesFocus: child.hasAttribute("shadowrootdelegatesfocus"),
-        clonable: child.hasAttribute("shadowrootclonable"),
-        serializable: child.hasAttribute("shadowrootserializable"),
-        markup: child.innerHTML,
-      }),
-      consumedTemplate: child,
-    };
-  }
-  return null;
+  const template = shadowTemplate(element);
+  return template
+    ? {
+        shadow: sealed({ ...declaredFlags(template), markup: template.innerHTML }),
+        consumedTemplate: template,
+      }
+    : null;
 };
 
 type WalkOptions = {
@@ -303,13 +316,12 @@ export function walkSource(
       }
     }
     if (isOpaqueTag(element, declarations)) {
-      const prefix = element.shadowRoot ? shadowTemplateHtml(element.shadowRoot) : "";
       return {
         tag: element.localName,
         key,
         attrs,
         children: [],
-        markup: prefix + element.innerHTML,
+        markup: markupOf(element),
         opaque: true,
       };
     }
@@ -528,12 +540,37 @@ const CodeBlock = Mount.make(
   (element: Element, _args, changes) => dressEach(element, changes),
 );
 
+/** Attaches to `host` the root `spec` declares, or answers null where it can't host one
+ *  or a script gave it one. A component's constructor often calls `attachShadow`
+ *  whatever stands there, and the browser gives it a root its parser attached, emptied,
+ *  but refuses one a script attached, as this does, so the host's first such call is
+ *  answered here. */
+const attachDeclared = (host: Element, spec: Omit<DeclaredShadowSpec, "markup">) => {
+  let root: ShadowRoot;
+  try {
+    root = host.attachShadow({
+      mode: "open",
+      delegatesFocus: spec.delegatesFocus,
+      clonable: spec.clonable,
+      serializable: spec.serializable,
+    });
+  } catch {
+    return null;
+  }
+  host.attachShadow = () => {
+    Reflect.deleteProperty(host, "attachShadow");
+    root.replaceChildren();
+    return root;
+  };
+  return root;
+};
+
 /** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
  *  element and updates it on revision changes without leaving a stray `<template>` in
  *  the light tree. The root is open whatever mode the markup names, so Leaf reads focus
  *  and typed words inside it as it does elsewhere on the page. Delivery opens the page's
- *  declared roots before the browser parses them (src/leaf/serving/revision_delivery.py,
- *  `rebase_document`); a thread message's roots are opened only here. */
+ *  declared roots before the browser parses them (server/serving/delivery.ts); a thread
+ *  message's roots are opened only here. */
 const DeclaredShadow = Mount.make(
   "leaf/DeclaredShadow",
   {
@@ -545,19 +582,7 @@ const DeclaredShadow = Mount.make(
     },
   },
   (host: Element, args, changes) => {
-    let root: ShadowRoot | null = host.shadowRoot;
-    if (!root) {
-      try {
-        root = host.attachShadow({
-          mode: "open",
-          delegatesFocus: args.delegatesFocus,
-          clonable: args.clonable,
-          serializable: args.serializable,
-        });
-      } catch {
-        // Element cannot host a shadow root or already hosts a closed one.
-      }
-    }
+    const root = host.shadowRoot ?? attachDeclared(host, args);
     // The layers the page opens in it, which stay in its tree, are heard there.
     const listening = root ? hearLayers(root) : () => {};
     return Stream.runForEach(changes, ({ markup }) =>
@@ -567,16 +592,31 @@ const DeclaredShadow = Mount.make(
 );
 
 /** Populates an undeclared custom element once via `setHTMLUnsafe` without diffing inside,
- *  and dresses any code or formula blocks it contains. */
+ *  and dresses any code or formula blocks it contains. That parse attaches the roots
+ *  declared for the elements it makes but not the element's own, so its template is
+ *  attached here. */
 const OpaqueMount = Mount.make(
   "leaf/OpaqueMount",
   { args: { markup: Schema.String } },
-  (element: Element, { markup }) =>
-    markup
-      ? dressEach(element, Stream.concat(Stream.make(markup), Stream.never), (markup) =>
-          element.setHTMLUnsafe(markup),
-        )
-      : Effect.succeed(Component.noop),
+  (element: Element, { markup }) => {
+    if (!markup) return Effect.succeed(Component.noop);
+    let listening = () => {};
+    return dressEach(
+      element,
+      Stream.concat(Stream.make(markup), Stream.never),
+      (markup) => {
+        element.setHTMLUnsafe(markup);
+        const template = shadowTemplate(element);
+        if (!template) return;
+        template.remove();
+        const root = attachDeclared(element, declaredFlags(template));
+        if (!root) return;
+        // Its content rather than its markup, which leaves out the roots declared in it.
+        root.append(template.content);
+        listening = hearLayers(root);
+      },
+    ).pipe(Effect.ensuring(Effect.sync(() => listening())));
+  },
 );
 
 // ---------- Drawing ----------
@@ -611,12 +651,12 @@ type MountRequirements<D> =
   D extends Mount.Definition<any, any, any, infer R> ? Exclude<R, Scope.Scope> : never;
 
 /** What the authored nodes a view draws ask of the tree they draw in: the seats of their
- *  widgets and Leaf's icon (`SeatFeature`, `LeafIconFeature`), whose implementations the
+ *  widgets and Leaf's icon (`SeatFeature`, `IconFeature`), whose implementations the
  *  document's root provides, and what the groups, regions and Mounts they draw need. The
  *  drawers below recurse through untyped Source, so this names their pieces. */
 export type AuthoredRequirements =
   | SeatFeature
-  | LeafIconFeature
+  | IconFeature
   | Component.Headless.Requirements<typeof AskingGroup | typeof ReadingRegions>
   | MountRequirements<
       | typeof CodeBlock
@@ -691,8 +731,8 @@ const drawResolved = (
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides) as never,
     });
-  if (!node.opaque && node.tag === "lf-leaf-icon")
-    return LeafIconFeature.render(h, {
+  if (!node.opaque && node.tag === "lf-icon")
+    return IconFeature.render(h, {
       key: node.key,
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides) as never,
@@ -773,9 +813,9 @@ const drawPlainElement = (
 /** Leaf's icon on an exported page, which has no panel for it to open: the authored
  *  element, hidden. The entry module provides it there (`offlineInteractive`) in place
  *  of the panel's icon (panel/panel.js, `features`). */
-const HiddenLeafIcon = Html.component({
-  name: "leaf/HiddenLeafIcon",
-  props: LeafIconFeature.props,
+const HiddenIcon = Html.component({
+  name: "leaf/HiddenIcon",
+  props: IconFeature.props,
   model: Schema.Null,
   message: Schema.Never,
 }).make({
@@ -790,8 +830,8 @@ const HiddenLeafIcon = Html.component({
   },
 });
 
-/** Leaf's icon as an exported page draws it (`HiddenLeafIcon`). */
-export const hiddenLeafIconLayer = LeafIconFeature.toLayer(HiddenLeafIcon);
+/** Leaf's icon as an exported page draws it (`HiddenIcon`). */
+export const hiddenIconLayer = IconFeature.toLayer(HiddenIcon);
 
 const drawAttributed = (
   h: Html.H<never>,

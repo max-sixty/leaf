@@ -1,8 +1,8 @@
 name: publish-site
 
 # Every product and example route uses one build through a Cloudflare Worker origin:
-# immutable documents and browser assets at the edge, and the canonical Python Leaf
-# server for per-user API state.
+# immutable documents and browser assets at the edge, and the canonical Leaf server for
+# per-user API state.
 
 on:
   push:
@@ -11,11 +11,11 @@ on:
     paths:
       - "docs/**"
       - "examples/**"
-      # Browser source and packages compose what visitors load; Python and skill
+      # Browser source and packages compose what visitors load; the server and skill
       # instructions run the hosted agent.
       - "browser/**"
       - "packages/**"
-      - "src/**"
+      - "server/**"
       - "skills/leaf/**"
       # The hosted agent installs the complete prepared plugin, including its
       # harness registrations and skill discovery manifests.
@@ -78,14 +78,16 @@ jobs:
         with:
           node-version: "22"
           cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
 
       - run: pnpm install --frozen-lockfile
 
-      # `site verify` and the journey drive the headless shell matching the locked
-      # Playwright (`leaf_dev.browser`), not the runner's installed Chrome. The
-      # runner image already has the libraries the shell needs, so this runs no apt.
+      # Both `site verify` and `journey run` drive Node Playwright's Chromium headless
+      # shell on Bun. The runner image already has its libraries, so this runs no apt.
       - name: Install Chromium headless shell
-        run: uv run playwright install chromium --only-shell
+        run: pnpm exec playwright install chromium --only-shell
 
       - name: 🖼 Build site
         run: |
@@ -137,10 +139,10 @@ jobs:
       # journey that follows runs the deployed turn alone rather than re-sampling
       # readings the wait settled.
       - name: Verify the exact public release in a browser
-        # Capture APIRequestContext's Node sockets, including failures before a
+        # Capture APIRequestContext's sockets in Bun, including failures before a
         # Worker invocation exists. The preload emits only allowlisted metadata.
         env:
-          NODE_OPTIONS: --require=${{ github.workspace }}/dev/leaf_dev/http_transport.cjs
+          BUN_OPTIONS: --preload=${{ github.workspace }}/dev/leaf_dev/http_transport.cjs
         run: |
           release=$(jq --raw-output .release .tmp/site/_leaf/site.json)
           uv run leaf-dev site verify --release "$release" --wait 900

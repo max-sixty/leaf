@@ -7,81 +7,90 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from browser.test_widget_quality import (
-    DELETION,
-    INITIAL_DRAWING_PAGE,
-    LEAVING,
-    gallery_page_files_fixture,  # noqa: F401 (fixtures)
-)
-from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
+    ASSETS,
     BUNDLED_PACKAGE_ROOTS,
     WIDGET_FIXTURES,
     add_test_widget,
-    checked_package,
     wait_for,
 )
+from leaf_support import read_events, run_leaf
 from model_folds import leaf_page
 from playwright.sync_api import expect
+from render_harness import ROOT, rendered, wait_until_ready
 
-from leaf.commands import cli as cli_model
-from leaf.log import event_log
-from leaf.pages.render_check.widget_quality import widget_findings
-from leaf.source.render_probes import wait_until_ready
+
+def widget_findings(package):
+    """What `package check --render` finds in `package`."""
+    ran = run_leaf("package", "check", package, "--render", check=False)
+    report = json.loads(ran.stdout)
+    assert report["browser"]["ran"] == ["widget quality"], report
+    return report["findings"]
+
+
+DELETION = (WIDGET_FIXTURES / "reasonless-deletion.js").read_text()
+LEAVING = (WIDGET_FIXTURES / "page-leaving-controls.js").read_text()
+
+INITIAL_DRAWING_PAGE = """
+<h1 id="title">First drawing</h1>
+<lf-group id="drawing-q" label="How should the field note look?"><lf-playground id="drawing" controls="top">
+  <form>
+    <label id="field-note-title">Title <input name="title" value="Field note"></label>
+    <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
+    <label id="compact"><input type="checkbox" name="compact" role="switch"> Compact spacing</label>
+    <fieldset id="tone"><legend>Tone</legend>
+      <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
+      <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
+    </fieldset>
+  <button>Use these settings</button></form>
+  <p id="drawing-words">The actual preview, with its own words.</p>
+  <output name="summary">Build <output for="title"></output> with
+    <output for="radius"></output>px corners and
+    <output for="tone"></output> emphasis.</output>
+</lf-playground></lf-group>
+<lf-margin-entry-gallery id="faces-one"></lf-margin-entry-gallery>
+<lf-margin-entry-gallery id="faces-two"></lf-margin-entry-gallery>
+<p id="after">Reading after the widgets stays in place.</p>
+"""
+
+
+@pytest.fixture(name="gallery_page_files")
+def gallery_page_files_fixture():
+    """Keep the gallery's presentation tests on its actual page-owned assets."""
+    companion = ROOT / "examples/developer/feature-gallery.page"
+    return {
+        path.relative_to(companion).as_posix(): path.read_text(encoding="utf-8")
+        for path in companion.rglob("*")
+        if path.is_file()
+    }
 
 
 @pytest.mark.parametrize(
-    "package", BUNDLED_PACKAGE_ROOTS, ids=lambda package: package.name
+    "package",
+    [package for package in BUNDLED_PACKAGE_ROOTS if package != ASSETS],
+    ids=lambda package: package.name,
 )
-def test_bundled_widgets_meet_the_widget_quality_checks(browser, package):
+def test_bundled_widgets_meet_the_widget_quality_checks(package):
     """Each bundled package's worked examples pass `package check --render` with no
-    findings. `heldScrollers` writes a temporary block to test overflow, so it reads
-    the pages unwatched."""
-    findings = widget_findings(browser.unwatched, *checked_package(package))
+    findings. Core isn't a package, so the command doesn't take it."""
+    findings = widget_findings(package)
     assert findings == [], "\n".join(str(finding) for finding in findings)
 
 
 def test_package_check_render_reports_advice_and_saves_screens(
     tmp_path, headless_shell
 ):
-    """The report names actionable content-growth and context-key advice, and exits 0.
-    It saves screens of each widget the worked examples draw in each Layout, so the
+    """The report names each widget no example draws, and exits 0. It saves screens of each widget the worked examples draw in each Layout, so the
     author sees each widget without making a page; a widget no example draws gets
     none."""
     package = tmp_path / "package"
-    for widget in (
-        "lf-bare",
-        "lf-pinned",
-        "lf-declared",
-        "lf-sideways",
-        "lf-roomy",
-        "lf-shallow",
-        "lf-keyed",
-        "lf-badged",
-    ):
+    drawn = ("lf-first", "lf-second", "lf-third")
+    for widget in ("lf-bare", *drawn):
         add_test_widget(package, widget, upgrade=True)
-    # A question answered by the context key 1, which draws a key face for it only
-    # with `badged`.
-    question = (WIDGET_FIXTURES / "context-key-question.js").read_text()
-    for widget in ("lf-keyed", "lf-badged"):
-        (package / "widgets" / f"{widget}.js").write_text(question)
-    # An element the theme does not style is inline, whose box a padding would not
-    # grow the way a block's grows.
-    (package / "defaults.css").write_text(
-        "lf-pinned, lf-declared, lf-sideways { display: block; block-size: 100px; }\n"
-        "lf-pinned { overflow: auto; }\n"
-        "lf-declared { overflow: auto; --lf-holds-height: 1; }\n"
-        "lf-sideways { overflow-x: auto; }\n"
-        "lf-roomy { display: flex; min-block-size: 100px; overflow: auto; }\n"
-        "lf-shallow { display: block; block-size: 10px; overflow-x: auto; }\n"
-    )
     registry_path = package / "registry.json"
     registry = json.loads(registry_path.read_text())
     del registry["lf-bare"]["example"]
-    badged = registry["lf-badged"]
-    badged["attributes"]["properties"]["badged"] = {"type": "boolean"}
-    badged["example"] = badged["example"].replace('id="badged"', 'id="badged" badged')
     registry_path.write_text(json.dumps(registry))
 
     ran = subprocess.run(
@@ -105,8 +114,6 @@ def test_package_check_render_reports_advice_and_saves_screens(
     assert sorted(path.name for path in into.iterdir()) == sorted(shows)
     # Each widget an example draws is named once per Layout, on its own screen or on
     # the one before where its own would repeat it, and no screen repeats another.
-    drawn = {"lf-pinned", "lf-declared", "lf-sideways", "lf-roomy", "lf-shallow"}
-    drawn |= {"lf-keyed", "lf-badged"}
     for layout in ("column", "workspace"):
         named = [
             tag
@@ -117,31 +124,9 @@ def test_package_check_render_reports_advice_and_saves_screens(
         assert sorted(named) == sorted(drawn), shows
     images = [(into / name).read_bytes() for name in shows]
     assert len(set(images)) == len(images), shows
-    findings = report["findings"]
-    assert {f["severity"] for f in findings} == {"advice"}, findings
-    named = {}
-    layouts = {}
-    for f in findings:
-        values = dict(f["values"])
-        if "layout" in values:
-            layouts.setdefault((f["code"], f["at"]), set()).add(values.pop("layout"))
-        named.setdefault(f["code"], {})[f["at"]] = values
-    # Each page of examples is read as a column document and in a workspace's pane, and
-    # these widgets behave alike in both.
-    assert all(seen == {"column", "workspace"} for seen in layouts.values()), layouts
-    assert set(named) == {
-        "example",
-        "shows-context-keys",
-        "grows-with-content",
-    }, findings
-    assert list(named["example"]) == ["<lf-bare>"]
-    assert named["shows-context-keys"] == {
-        "<lf-keyed id=keyed>": {"tag": "lf-keyed", "command": "keyed.go"}
-    }
-    assert {at: v["height"] for at, v in named["grows-with-content"].items()} == {
-        "<lf-pinned id=pinned>": 100,
-        "<lf-shallow id=shallow>": 10,
-    }
+    assert [(f["code"], f["at"], f["severity"]) for f in report["findings"]] == [
+        ("example", "<lf-bare>", "advice")
+    ]
 
 
 @pytest.mark.parametrize("width", [1200, 390])
@@ -175,7 +160,7 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
         )
         expect(page.locator("#drawing input")).to_have_count(5)
         expect(page.get_by_role("textbox", name="Title")).to_have_value(title)
-        expect(page.locator("lf-playground-output")).to_contain_text(title)
+        expect(page.locator("output[name=summary]")).to_contain_text(title)
         # Each of the page's two galleries draws its own projection, under ids of its
         # own.
         for id in ("faces-one", "faces-two"):
@@ -189,7 +174,12 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
 
     check_upgraded(lambda: page.goto(url, wait_until="load"), "Field note")
     title = "A longer title that wraps the actual instruction in a phone column"
-    page.get_by_role("textbox", name="Title").fill(title)
+    field = page.get_by_role("textbox", name="Title")
+    field.click()
+    # On an iPhone, which a touch page on a Mac reads as, a field taking focus stands
+    # midway down the window until the next frame (dom/on-screen-keyboard.js, `holdPage`).
+    rendered(page)
+    field.fill(title)
     page.get_by_role("radio", name="Bold", exact=True).check()
     # The blur records the title and the press then records Bold; the press's
     # record waits for the first's answer, so a reload before the log holds it
@@ -197,7 +187,7 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
     wait_for(
         lambda: [
             event["detail"]["values"]
-            for event in event_log.read_events(serve.page_dir)
+            for event in read_events(serve.page_dir)
             if event.get("verb") == "tune"
         ],
         lambda tunes: tunes and tunes[-1].get("tone") == "bold",
@@ -207,23 +197,15 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
     expect(page.get_by_role("radio", name="Bold", exact=True)).to_be_checked()
 
 
-def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(
-    tmp_path, browser
-):
+def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(tmp_path):
     """What `package init --widget` writes is right as written, for each tag named:
     the render check draws every starter's example and finds nothing to advise."""
     package = tmp_path / "package"
-    made = CliRunner().invoke(
-        cli_model.cli,
-        ["package", "init", str(package), "--widget", "lf-one", "--widget", "lf-two"],
-    )
-    assert made.exit_code == 0, made.output
-    assert widget_findings(browser.unwatched, *checked_package(package)) == []
+    run_leaf("package", "init", package, "--widget", "lf-one", "--widget", "lf-two")
+    assert widget_findings(package) == []
 
 
-def test_package_render_check_fails_a_control_that_throws_when_pressed(
-    tmp_path, browser
-):
+def test_package_render_check_fails_a_control_that_throws_when_pressed(tmp_path):
     """The check presses each control of each worked example, typing made-up words into
     a field, and fails on what a press makes the runtime report, naming the widget and
     the control. A starter whose press records its action reports nothing, and one
@@ -233,27 +215,31 @@ def test_package_render_check_fails_a_control_that_throws_when_pressed(
     leaves it in place, so the deletion's finding before it stands and the starters'
     presses after it run."""
     package = tmp_path / "package"
-    made = CliRunner().invoke(
-        cli_model.cli,
-        ["package", "init", str(package)]
-        + ["--widget", "lf-deletion", "--widget", "lf-leaving"]
-        + ["--widget", "lf-verdict", "--widget", "lf-sound"],
+    run_leaf(
+        "package",
+        "init",
+        package,
+        "--widget",
+        "lf-deletion",
+        "--widget",
+        "lf-leaving",
+        "--widget",
+        "lf-verdict",
+        "--widget",
+        "lf-sound",
     )
-    assert made.exit_code == 0, made.output
     verdict = package / "widgets/lf-verdict.js"
     verdict.write_text(
         verdict.read_text().replace("RecordAction.make(", "RecordAction.record(")
     )
     (package / "widgets/lf-deletion.js").write_text(DELETION)
     (package / "widgets/lf-leaving.js").write_text(LEAVING)
-    findings = widget_findings(browser.unwatched, *checked_package(package))
-    assert {(f.code, f.at, f.values["control"]) for f in findings} == {
+    findings = widget_findings(package)
+    assert {(f["code"], f["at"], f["values"]["control"]) for f in findings} == {
         ("press-threw", "<lf-verdict id=verdict>", "Yes"),
         ("press-threw", "<lf-deletion id=deletion>", "Reason"),
     }, findings
-    reported = {f.at: f.values["text"] for f in findings}
-    # The engine's own words for the call: Chromium names the receiver
-    # (`RecordAction.record`), Firefox an `(intermediate value).record`.
+    reported = {f["at"]: f["values"]["text"] for f in findings}
     assert ".record is not a function" in reported["<lf-verdict id=verdict>"]
     assert 'no reason may be "Example"' in reported["<lf-deletion id=deletion>"]
-    assert all(f.refuses for f in findings), findings
+    assert all(f["severity"] == "error" for f in findings), findings

@@ -61,7 +61,7 @@
    `?` opens it from anywhere a key reaches, and the page's controls carry the same
    door as their Keyboard shortcuts row (base/page-controls.js), for a pointer. That row
    and the menu's search for a command open it from where the user was before stepping
-   into the panel (`openCommandReference`), and Escape returns to the Leaf icon. */
+   into the panel (`openCommandReference`), and Escape returns to the icon. */
 import {
   Atom,
   AtomRegistry,
@@ -301,9 +301,7 @@ const commandItem = (entry                , promoted         ) =>
 
 // What the meta line says of the row ↑↓ selects. The row already shows its title.
 const selectionMeta = (entry                ) =>
-  [entry.description || entry.title, entry.steps[0], "⏎ activate"]
-    .filter(Boolean)
-    .join(" · ");
+  [entry.description || entry.title, entry.steps[0]].filter(Boolean).join(" · ");
 
 // The frozen catalog ranked by the search's words, without reading its rendered rows:
 // what the results show, in order, each row keyed by its command, and the commands among
@@ -385,9 +383,13 @@ function rankCatalog(catalog                  , words        ) {
   };
 }
 
+/** Whether the reference finds any of `commands` by `words`. */
+export const referenceFinds = (commands                       , words        ) =>
+  rankCatalog(readingCatalog(commands), words).shown > 0;
+
 // What the reference shows for what the user did in it: the ranking, the command chosen
 // among those it shows, the results' one Tab stop, and the meta line, which says the
-// chosen command, else the notice, else the count.
+// chosen command, else the notice, else how many commands a search shows.
 function projectCommandReference(catalog                  , state       ) {
   const ranked = rankCatalog(catalog, state.query);
   const selected =
@@ -396,10 +398,7 @@ function projectCommandReference(catalog                  , state       ) {
     ...ranked,
     metadata: selected
       ? selectionMeta(selected)
-      : (state.notice ??
-        (ranked.query
-          ? `${ranked.shown} of ${ranked.total} commands · ↑↓ choose · ⏎ activate`
-          : `${ranked.total} commands · ↑↓ choose · ⏎ activate`)),
+      : (state.notice ?? (ranked.query ? `${ranked.shown} of ${ranked.total}` : "")),
     selectedCommandId: selected?.id ?? null,
     tabStopCommandId: selected?.id ?? ranked.visibleCommands[0]?.id ?? null,
   };
@@ -543,7 +542,7 @@ const RowRef = Html.ref("CommandReference.row", "button");
 const SEARCH = searchFieldMarks("lf-command-reference-search", {
   name: "shortcut-search",
   label: "Search commands",
-  placeholder: "Find a key or action…",
+  placeholder: "Find…",
 });
 
 /** Read where the user stands, before the dialog takes focus, and set it on the opening
@@ -685,6 +684,9 @@ export const WireSearch = Mount.make(
       const refs = yield* Renderer.Refs;
       const results = Option.getOrNull(yield* refs.lookup(ResultsRef));
       if (results) search.ariaControlsElements = [results];
+      // The property reads null once the row has left the page, while the attribute still
+      // names it.
+      let named                 = null;
       yield* Stream.runForEach(changes, ({ selected, shown }) =>
         Effect.gen(function* () {
           published = { ids: shown, chosen: selected };
@@ -692,8 +694,7 @@ export const WireSearch = Mount.make(
           const row = selected
             ? Option.getOrNull(yield* refs.lookup(RowRef.at(selected)))
             : null;
-          if (search.ariaActiveDescendantElement !== row)
-            search.ariaActiveDescendantElement = row;
+          if (named !== row) search.ariaActiveDescendantElement = named = row;
         }),
       );
       return Component.noop;
@@ -1143,7 +1144,6 @@ export const CommandReference = Html.component({
                 .attr("name", "quick-keyboard-shortcuts")
                 .attr("autocomplete", "off")
                 .attr("aria-labelledby", "lf-quick-keyboard-label")
-                .attr("aria-describedby", "lf-quick-keyboard-help")
                 .prop("checked", h.reads.quick)
                 .on("change", ({ checked }) =>
                   CommandReferenceMessage.ToggledQuickShortcuts({ checked }),
@@ -1151,10 +1151,6 @@ export const CommandReference = Html.component({
               h.span
                 .attr("id", "lf-quick-keyboard-label")
                 .children("Quick keyboard shortcuts"),
-              h.small
-                .class("lf-command-reference-help")
-                .attr("id", "lf-quick-keyboard-help")
-                .children("Use letters, numbers and symbols for Leaf actions."),
             ),
             searchFieldView(h, SEARCH, {
               value: model.query,
@@ -1230,7 +1226,7 @@ export const CommandReference = Html.component({
                       .attr("role", "option")
                       .attr("aria-disabled", "true")
                       .attr("hidden", shown.shown !== 0 ? "" : undefined)
-                      .children("No matching commands."),
+                      .children("Nothing matches."),
                   ]),
             }),
           ),
@@ -1251,7 +1247,7 @@ export const commandReferenceDoors = Layer.effectDiscard(
   Effect.gen(function* () {
     const goTo = yield* GoToSequence;
     const beforeOpening = () => {
-      goTo.setGoToSequence(false);
+      goTo.rest();
       putAwayReactions(true);
     };
     // `?` answers through a modal and a scope that claims every key (`everywhere`), and
@@ -1276,7 +1272,7 @@ export const commandReferenceDoors = Layer.effectDiscard(
         },
       ),
     );
-    // The row's press stands where the user pressed it, such as the Leaf icon,
+    // The row's press stands where the user pressed it, such as the icon,
     // and is handed the location they had before stepping in. The reference opens from
     // that place, so its commands act there, as `?` pressed there would; closing it
     // unrun returns to the control that opened it.

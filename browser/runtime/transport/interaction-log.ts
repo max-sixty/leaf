@@ -15,11 +15,12 @@ import {
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { deepFocus } from "../dom/focus-targets.js";
+import { COMMAND_INVOKED } from "../dom/keyboard/key-scopes.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { sendToHost } from "../base/sample-port.js";
 import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
-import { isNativeLayer } from "../lib/shadow-tree.js";
+import { builtIn, isNativeLayer } from "../lib/shadow-tree.js";
 import { objectIds, tabId } from "../base/ids.js";
 import { executeHttp } from "./http.js";
 
@@ -67,7 +68,8 @@ const pagePathFor = (root: string, pathname: string) =>
       : pathname;
 
 function locator(node: Element) {
-  const id = node.id ? `#${node.id}` : "";
+  const own = builtIn(node, "id");
+  const id = own ? `#${own}` : "";
   const name = node.getAttribute("name");
   const named = name ? `[name=${JSON.stringify(name)}]` : "";
   return `${node.localName}${id}${named}`;
@@ -441,11 +443,7 @@ export class InteractionLog extends Context.Service<
         "fullscreenchange",
       ] as const)
         window.addEventListener(type, onCapture, { capture: true, signal });
-      document.addEventListener(
-        "lf-command-invoked" satisfies keyof DocumentEventMap,
-        onCommandInvoked,
-        { signal },
-      );
+      document.addEventListener(COMMAND_INVOKED, onCommandInvoked, { signal });
       window.addEventListener("pagehide", onPageHide, { capture: true, signal });
 
       const observer = new window.PerformanceObserver((list) => {

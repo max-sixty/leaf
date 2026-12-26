@@ -7,13 +7,10 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import {
-  GoToKeys,
-  GoToSequence,
-  createGoToSequence,
-  goToLayer,
-} from "/runtime/panel/page-keys/go-to-sequence.js";
-import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
+import { GoToKeys, GoToSequence } from "/runtime/panel/page-keys/go-to-sequence.js";
+import { PageMapDoor } from "/runtime/panel/page-map-dialog.js";
+import { Atom, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { Margin } from "/runtime/annotations/overlay.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { handKey } from "/runtime/base/field-keys.js";
@@ -27,9 +24,9 @@ import {
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
 import { wordsText } from "/runtime/base/voice.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
-import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import "./first-answer.mjs";
 
 after(
   provideDocumentLayer(
@@ -40,20 +37,19 @@ after(
     ),
   ),
 );
-applicationState.setPhase("ready");
 
-const goTo = createGoToSequence({
-  heldByMode: () => false,
-  openPageMap: () => {},
-  marginEntries: null,
-  commentBox: () => null,
-});
+/** @type {{ rest: () => void }} */
+let goTo;
 // The keyboard, with Go-to's keys as the chrome draws them, which press the sequence.
 await hostKeyboard(
   { after },
   GoToKeys,
-  goToLayer.pipe(
-    Layer.provide(Layer.succeed(GoToSequence, goTo)),
+  Layer.effectDiscard(Effect.map(GoToSequence, (made) => void (goTo = made))).pipe(
+    Layer.provideMerge(
+      GoToSequence.layer({ heldByMode: () => false, commentBox: () => null }),
+    ),
+    Layer.provide(PageMapDoor.layer),
+    Layer.provide(Layer.effect(Margin, Margin)),
     Layer.provide(Notifications.layer(() => false)),
     Layer.provide(documentRuntime.layer),
   ),
@@ -90,11 +86,9 @@ searchControl.addEventListener("click", () => {
 });
 
 // The page's destinations, each a row its owner reports naming Go-to its door: one that
-// waits for the saved reading, as `g V` does for Versions, one that can't run now, as
-// `g i` with no draft, and one that runs, as `g H` hides the annotations.
-const versionsReady = createStateAtom(true);
+// can't run now, as `g i` with no draft, and one that runs, as `g H` hides the annotations.
 declareKeys(
-  Atom.make((get) => [
+  Atom.make(() => [
     {
       scope: "page",
       stands: "page",
@@ -106,13 +100,6 @@ declareKeys(
           keys: [],
           through: { command: GO_TO_OPEN, binding: "i" },
           does: "unavailable",
-        },
-        {
-          command: "version.open",
-          title: "versions",
-          keys: [],
-          through: { command: GO_TO_OPEN, binding: "Shift+v" },
-          does: get(versionsReady.atom) ? "unavailable" : "pending",
         },
         {
           command: "annotations.toggle",
@@ -163,7 +150,7 @@ test("a letter is the page's until Go-to is armed, then a miss closes Go-to and 
 });
 
 test("a miss names its keys as their keycaps, through Caps Lock and a filter", async () => {
-  after(() => goTo.setGoToSequence(false));
+  after(() => goTo.rest());
   await press("g");
   assert.deepEqual(await press("Z", { shiftKey: true }), {
     handled: true,
@@ -218,18 +205,7 @@ test("a destination's key runs its owner's row, and Go-to rests", async (t) => {
   );
   assert.equal(letters?.includes("i"), false);
   assert.equal(letters?.includes("a"), true);
-  goTo.setGoToSequence(false);
-});
-
-test("a destination still waiting for its reading reports no miss", async () => {
-  after(() => {
-    versionsReady.set(true);
-    goTo.setGoToSequence(false);
-  });
-  versionsReady.set(false);
-  await press("g");
-  await press("V", { shiftKey: true });
-  assert.equal(notice(), null);
+  goTo.rest();
 });
 
 test("a page key a target wears takes it before the map is drawn", async () => {
@@ -239,7 +215,7 @@ test("a page key a target wears takes it before the map is drawn", async () => {
   after(() => {
     document.elementFromPoint = hit;
     searchControl.remove();
-    goTo.setGoToSequence(false);
+    goTo.rest();
   });
   await press("g");
   assert.deepEqual(await press("/"), { handled: true, prevented: true });
@@ -249,7 +225,7 @@ test("a page key a target wears takes it before the map is drawn", async () => {
 });
 
 test("a modified key or one that prints nothing closes Go-to and keeps the browser's answer", async () => {
-  after(() => goTo.setGoToSequence(false));
+  after(() => goTo.rest());
   for (const [key, init] of [
     ["l", { metaKey: true }],
     ["F2", {}],
@@ -272,7 +248,7 @@ test("a filter moves Escape's step and the mode's words", async () => {
   document.body.append(link);
   after(() => {
     link.remove();
-    goTo.setGoToSequence(false);
+    goTo.rest();
   });
   await press("g");
   assert.deepEqual(now(), { escape: "navigation.go-to.close", says: "Go to" });

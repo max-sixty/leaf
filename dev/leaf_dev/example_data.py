@@ -10,9 +10,9 @@ from typing import NamedTuple
 
 from jsonschema import Draft202012Validator
 
-from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT
-from leaf_dev.leaf_assets import pinned_copy
+from leaf_dev.html_source import SourceDocument
+from leaf_dev.leaf_assets import assets_checkout, pinned_assets, pinned_copy
 
 # Captures are live authored inputs: an intermediate JSON save must fail through
 # the preview's refusal path, rather than a missing key stopping its watcher.
@@ -118,14 +118,7 @@ def document_metadata(source: Path) -> tuple[str, str]:
     """The authored title and description a page's link card and catalog caption show."""
     parsed = SourceDocument(source.read_text(encoding="utf-8"))
     title = parsed.title
-    description = next(
-        (
-            (meta["content"] or "").strip()
-            for meta in parsed.authoring.named_metas
-            if meta["name"] == "description"
-        ),
-        "",
-    )
+    description = parsed.meta_content("description")
     if not title or not description:
         sys.exit(f"{source}: a published page needs a <title> and a description")
     return title, description
@@ -144,6 +137,18 @@ def data_file(source: Path) -> Path:
 
 def page_files(source: Path) -> Path:
     return source.with_suffix(".page")
+
+
+def page_file_trees(source: Path, assets: Path | None = None) -> list[Path]:
+    """The directories a source's page-owned files come from, in the order a builder
+    copies them: its `.page/` in the pinned assets, or in a build's draft `assets`,
+    which holds what the tree can't, such as a typeface, then the one beside it."""
+    companion = page_files(source)
+    checkout = assets_checkout(companion)
+    stored = checkout and (
+        (assets or pinned_assets(checkout)) / companion.relative_to(checkout)
+    )
+    return [tree for tree in (stored, companion) if tree is not None and tree.is_dir()]
 
 
 def bound_files(source: Path) -> Path:
@@ -224,11 +229,13 @@ def patch_manifest(
 
     The selected runtime's package runner owns the script and its declared
     dependencies, so a comparison cannot mix one arm's producer with another's
-    environment or data contract. `env` carries the consumer's package lookup state.
-    A failed run raises with the script's stderr.
+    environment or data contract. An older arm ships the script in Python, so its name
+    comes from the arm. `env` carries the consumer's package lookup state. A failed run
+    raises with the script's stderr.
     """
+    (script,) = (runtime / "packages/diff/scripts").glob("patch_manifest.*")
     produced = subprocess.run(
-        [str(runtime / "bin/leaf"), "package", "run", "diff", "patch_manifest.py"],
+        [str(runtime / "bin/leaf"), "package", "run", "diff", script.name],
         env=env,
         input=patch.encode("utf-8"),
         capture_output=True,
@@ -279,7 +286,7 @@ def data_companion(source: Path) -> dict:
 def capture_file(source: Path, spec: dict) -> Path:
     """Where one `$captures` entry's bytes are. `file` names a tracked file beside the
     source; `asset` names one the same way whose bytes are pinned in leaf-assets
-    (`leaf_dev.leaf_assets`), for evidence too large for the tree, such as an imported
+    (`leaf_dev.leaf_assets`), for data too large for the tree, such as an imported
     Playwright trace."""
     if "asset" in spec:
         path = pinned_copy(source.parent / spec["asset"])

@@ -9,13 +9,14 @@ import { box } from "./composing/box.js";
 
 /** The reactions raised, from the press until their view ends them: the anchor they react
  *  on, the element it stands on, where the user stood as `e` raised them, and, once a
- *  close has marked them closing, whether that close hands the user back. */
+ *  close has marked them closing, whether their view hands the user back, or the margin
+ *  does, to the control the reactions covered. */
 export type Raised = {
   readonly key: number;
   readonly anchor: Anchor;
   readonly target: Element;
   readonly from: Element | null;
-  readonly closing: null | { readonly back: boolean };
+  readonly closing: null | { readonly back: boolean; readonly covered: boolean };
 };
 const raised = createStateAtom<Raised | null>(null);
 export const marginReactions: StateReading<Raised | null> = raised;
@@ -23,10 +24,10 @@ export const marginReactions: StateReading<Raised | null> = raised;
 let raises = 0;
 export const raiseReactions = (on: Pick<Raised, "anchor" | "target" | "from">) =>
   raised.set({ key: ++raises, ...on, closing: null });
-/** Marks the ones raised closing, `back` saying whether their view hands the user back. */
-export const closeReactions = (back: boolean) => {
+/** Marks the ones raised closing, by who hands the user back. */
+export const closeReactions = (closing: NonNullable<Raised["closing"]>) => {
   const now = raised.peek();
-  if (now) raised.set({ ...now, closing: { back } });
+  if (now) raised.set({ ...now, closing });
 };
 export const endReactions = () => raised.set(null);
 

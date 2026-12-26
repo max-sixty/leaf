@@ -37,32 +37,28 @@ const inPanel = stateOf(
 );
 
 export const threadsInPanel = (get: AtomRead) => get(inPanel.atom);
-// Whether a press choosing `on` would change the choice now, as its tooltip says.
-export const wouldChoose = (on: boolean) => on !== inPanel.peek() && windowHoldsCard();
-
-// What each choice leaves holding, as its notice says it. The press that makes the
-// choice says the same words in its tooltip with "from now on".
-export const IN_PANEL = "Threads open in the panel";
-export const BESIDE_PASSAGES = "Threads open beside their passages";
 
 // Choose where threads about a passage open, as a press of the user's moves the thread
 // they are in there. On a window too narrow for cards the press chooses nothing, and a
 // press that repeats the choice in force says nothing. The notice's press is `back`,
 // the other press for the thread this one moved, which its caller captured, so it
 // moves that thread back and makes the other choice wherever the user stands when they
-// press it. The field shows the press under the shared field-end rule (`thread.move`,
-// landing.js; panel/field-readings.ts).
+// press it. The field shows the press under the shared field-end rule (`thread.move`;
+// panel/field-readings.ts).
 export function chooseThreadsInPanel(on: boolean, back: () => unknown) {
-  if (!wouldChoose(on)) return;
+  if (on === inPanel.peek() || !windowHoldsCard()) return;
   inPanel.set(on);
   const stands = (get: AtomRead) => get(inPanel.atom) === on;
-  getService(Notifications).notice(on ? IN_PANEL : BESIDE_PASSAGES, {
-    press: {
-      action: on ? "show-on-page" : "open-in-panel",
-      command: "thread.move",
-      run: back,
+  getService(Notifications).notice(
+    on ? "Threads open in the panel" : "Threads open beside their passages",
+    {
+      press: {
+        action: on ? "show-on-page" : "open-in-panel",
+        command: "thread.move",
+        run: back,
+        stands,
+      },
       stands,
     },
-    stands,
-  });
+  );
 }

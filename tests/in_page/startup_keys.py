@@ -4,4 +4,3 @@
 from leaf_dev.in_page import InPage
 
 declare_under_draft_heading = InPage("tests/in_page/startup_keys.js", "declareUnderDraftHeading")
-application_phase = InPage("tests/in_page/startup_keys.js", "applicationPhase")

@@ -1,22 +1,31 @@
 """Tests scheduled by the measured cost of their boundary."""
 
-from browser.test_render_initial_delivery import (
-    PROGRESSIVE_REGISTRY,
-    PROGRESSIVE_WIDGET,
-)
-from click.testing import CliRunner
+from interact_support import WIDGET_FIXTURES
+from leaf_support import run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_harness import leaf_page, open_latest, stamp_page, told
+from render_harness import leaf_page, open_latest, stamp_page, told, wait_until_ready
 
-from leaf.commands import cli
-from leaf.source.render_probes import wait_until_ready
+PROGRESSIVE_WIDGET = (WIDGET_FIXTURES / "progressive-proof.js").read_text()
+PROGRESSIVE_REGISTRY = {
+    "lf-progressive-proof": {
+        "description": "A progressive widget retaining native authored children.",
+        "attributes": {
+            "properties": {
+                "label": {"type": "string"},
+            },
+            "required": ["id"],
+        },
+        "content": "markup",
+        "shadow": True,
+    }
+}
 
 
 def test_native_input_survives_progressive_render_revision_and_export(
     browser, serve, tmp_path
 ):
-    """Native edits and unnamed controls survive live revisions; export keeps the stamped baseline."""
+    """Native edits and unnamed controls survive live revisions, and an export leaves them out."""
     source = leaf_page(
         "Progressive rendering",
         "<h1>Readable first</h1><p><label>Unnamed <textarea></textarea></label></p>"
@@ -99,17 +108,10 @@ def test_native_input_survives_progressive_render_revision_and_export(
         "e => e.value==='Typed before upgrade' && e.selectionStart===2 && e.selectionEnd===7"
     )
 
-    # Export keeps the stamped document over a newer working copy, and takes
-    # the same ordinary render path without carrying this tab's native edits.
-    (serve.page_dir / "index.html").write_text(
-        revised.replace('label="revised"', 'label="unstamped"')
-    )
+    # An export takes the same ordinary render path without carrying this tab's
+    # native edits.
     export = tmp_path / "proof.html"
-    result = CliRunner().invoke(
-        cli.cli,
-        ["page", "export", str(serve.page_dir), "--out", str(export), "--runtime"],
-    )
-    assert result.exit_code == 0, result.output
+    run_leaf("page", "export", serve.page_dir, "--out", export, "--runtime")
     offline = browser.new_page()
     offline.goto(export.as_uri())
     wait_until_ready(offline)

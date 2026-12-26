@@ -2,23 +2,19 @@
 modules share."""
 
 import pytest
-from in_page import margin_card
+from in_page import margin_card, margin_refresh
 from playwright.sync_api import expect
-from render_cases_interaction import SUGGESTION_PAGE
 from render_harness import (
     leaf_page,
     open_page,
     regions_side_by_side,
+    rendered,
     resized,
     round_trip,
     scroll_settled,
-    sending,
-    suggestion_control,
     write,
 )
 
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools, text_field
 
 COMMENT_ON_QUESTION = {
@@ -27,16 +23,6 @@ COMMENT_ON_QUESTION = {
     "revision": 1,
     "text": "Check whether these jobs can share one visit.",
     "anchor": {"element": "bracket"},
-}
-
-
-# A comment whose lines take the card's whole measure, for a case about the room a
-# placement gives the card rather than the width a short thread takes inside it.
-PARAGRAPH_ON_QUESTION = {
-    **COMMENT_ON_QUESTION,
-    "text": "Check whether these jobs can share one visit: the mounts, the bracket and "
-    "the cable run all need the same ladder and the same afternoon, and one visit would "
-    "halve the call-out charge.",
 }
 
 
@@ -57,7 +43,6 @@ ACTION_ON_QUESTION = {
             "origin": "lf-options",
             "unit": "widget",
             "record": {"kind": "attribute", "attr": "selected"},
-            "creates": None,
             "decides": False,
             "detail": {
                 "type": "object",
@@ -73,15 +58,6 @@ ACTION_ON_QUESTION = {
             },
         },
     },
-}
-
-
-COMMENT_ON_SUGGESTION = {
-    "kind": "comment",
-    "author": "user",
-    "revision": 1,
-    "text": "Check this wording before accepting it.",
-    "anchor": {"element": "sug-refill"},
 }
 
 
@@ -101,59 +77,20 @@ def resized_shell(page, inline_size, height):
     ) == pytest.approx(inline_size, abs=0.5)
 
 
-ACTION_PAGE = SUGGESTION_PAGE.replace(
-    '<main class="layout-column">',
-    '<main class="layout-column"><section id="action-section">',
-).replace(
-    "</main>",
-    """
-<lf-draft id="draft-ops"><pre>
-  Run the migration before deploying.
-</pre></lf-draft>
-<div style="height: 500px" aria-hidden="true"></div>
-    </section></main>""",
+FOLDING_PAGE = leaf_page(
+    "a folded pin",
+    '<h1 id="t">Notes</h1>'
+    # Justified to 308px, every line but the last ends 324px into a 390px window, which
+    # leaves room right of the column for one 44px control but not for a pair.
+    '<p id="p" style="width: 308px; text-align: justify">The survey covered the north '
+    "field, the south field and the orchard, and found the same two dead zones in "
+    "each of them over the three weeks it ran. The status column is the "
+    '<lf-suggestion id="s"><lf-old>release\'s only visual change</lf-old>'
+    "<lf-new>only change anyone will notice in the run list</lf-new></lf-suggestion>"
+    ", and the rest of the release is internal work that nobody should see at all, "
+    "so the notes say nothing about it beyond the one line in the changelog that "
+    "links the pull request for anyone who wants to read the diff.</p>",
 )
-
-
-MARGIN_ENTRY_KEYBOARD_PAGE = SUGGESTION_PAGE.replace(
-    '<p id="replace">',
-    '<a id="before-margin-entries" href="#replace">Before margin entries</a><p id="replace">',
-    1,
-).replace(
-    '<p id="insert">',
-    '<a id="after-margin-entries" href="#insert">After margin entries</a><p id="insert">',
-    1,
-)
-
-
-DENSE_SUGGESTIONS_PAGE = leaf_page(
-    "Dense suggestions",
-    """<p id="bg-neighbors">Pack
-  <lf-suggestion id="bg-neighbor-a"><lf-old>two</lf-old><lf-new>three</lf-new></lf-suggestion>
-  pencils,
-  <lf-suggestion id="bg-neighbor-b"><lf-old>red</lf-old><lf-new>blue</lf-new></lf-suggestion>
-  paper, and a
-  <lf-suggestion id="bg-neighbor-c"><lf-old>large</lf-old><lf-new>small</lf-new></lf-suggestion>
-  map.</p>""",
-)
-
-
-def _unfold(item):
-    """Open a pin folded for want of room, as a user does to reach its actions, unless
-    its actions already stand open, as they do again where the row comes back to the
-    options a gesture left open on it."""
-    if (
-        item.get_attribute("data-lf-folded") is not None
-        and item.get_attribute("data-lf-options-open") is None
-    ):
-        item.locator(".lf-margin-more").click()
-
-
-def _unfold_suggestion_undo(page, target):
-    """Find Undo where a settled suggestion now perches, even if its slot vanished."""
-    control = suggestion_control(page, target, "undo", visible=False)
-    _unfold(control.locator("xpath=ancestor::*[@data-lf-margin-for][1]"))
-    return control
 
 
 # Margin action rows on a page of their own: three suggestions sharing one paragraph, so
@@ -209,23 +146,6 @@ LOW_PASSAGE_PAGE = leaf_page(
     '<p id="open">Review the open questions.</p>'
     '<div style="height: 200vh"></div>',
 )
-
-
-# Whether the margin card's motion has ended: no finite animation on the document's clock
-# runs in it. A scroll-driven one, as a transcript's head annotations ride their message's
-# exit, follows the scroll and never ends, and Firefox gives it a finite end time.
-CARD_AT_REST = (
-    "() => !document.querySelector('.lf-margin-preview').getAnimations({subtree: true})"
-    ".some(a => a.timeline === document.timeline"
-    " && Number.isFinite(a.effect?.getComputedTiming().endTime))"
-)
-
-
-# The card's visible outline from its face's bounding box: its top and its foot.
-CARD_OUTLINE = """card => {
-  const face = card.querySelector('.lf-margin-preview-card').getBoundingClientRect();
-  return [face.top, face.bottom];
-}"""
 
 
 LONG_THREAD_ROOT = {
@@ -295,12 +215,6 @@ def open_long_thread(browser, serve, height=900):
     return page, preview, transcript
 
 
-ON_THE_PAGE = (
-    "() => document.activeElement !== document.body && "
-    "!document.activeElement.closest('.lf-chrome')"
-)
-
-
 def leave_card(page):
     """Escape from a card's thread takes the card down in one press, whatever opened it,
     and leaves the user beside the target it is about rather than on any control."""
@@ -308,31 +222,6 @@ def leave_card(page):
     page.keyboard.press("Escape")
     expect(preview).to_be_hidden()
     assert page.evaluate("() => document.activeElement === document.body")
-
-
-def put_card_away(page):
-    """Take down a card a failed case left open, so the next case starts without one.
-
-    A card put away fades out before it hides, inert, its close button going with it
-    (margin-card.js, `close`), so a card still open is one that isn't inert: the
-    close button of one fading out vanishes under the press that waits for it."""
-    preview = page.locator(".lf-margin-preview")
-    if page.locator(".lf-margin-preview:not([inert])").is_visible():
-        preview.locator(".lf-margin-preview-close").click()
-    expect(preview).to_be_hidden()
-
-
-def seeded_thread(page, page_dir, passage):
-    """Comment on a passage by pointer and let the card go, leaving its thread behind."""
-    page.locator(passage).click(click_count=3)
-    page.locator(".lf-response-control").click()
-    page.keyboard.type(f"A thread on {passage}.")
-    with sending(page, f"the comment on {passage}"):
-        page.keyboard.press("ControlOrMeta+Enter")
-    sent = events_model.read_events(page_dir)[-1]
-    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
-    leave_card(page)
-    return sent
 
 
 # Observe the actual editor glyphs without changing its closed-root behavior.
@@ -506,3 +395,13 @@ def _focused_editor_caret(page):
         )["result"]["value"]
     finally:
         session.detach()
+
+
+def _refreshes_restate_no_margin_name(page, population):
+    """A viewport refresh must not rewrite a name, state, word, or place it is not changing."""
+    for selector, least in population.items():
+        assert page.locator(selector).count() >= least, selector
+    refresh = margin_refresh.refreshes_restate_nothing(page, 5)
+    assert refresh["unchanged"] == [], refresh["unchanged"]
+    assert refresh["outside"] == 0, refresh
+    assert refresh["pageBoxes"] > 0, refresh

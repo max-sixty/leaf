@@ -1,4 +1,4 @@
-/* Compiled from drafts_comment_targets.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/drafts/test_comment_targets.py and its journeys namesake do inside
+/* Compiled from drafts_comment_targets.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/drafts/comment-targets.spec.ts and its journeys namesake do inside
    the page. */
 import { observeQueuedWork } from "/runtime/lib/queued-work.js";
 import { askCommand } from "./keyboard.js";

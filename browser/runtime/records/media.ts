@@ -41,7 +41,8 @@
 
    Every way out closes the dialog by its draw. Escape, Close, a press outside the image
    and the platform's close request, such as Android's back, then return the user to the
-   image on screen (`DismissViewer`). The viewer belongs to the place it opened
+   image on screen (`DismissViewer`). `c`, or Comment, closes it the same way, brings that
+   image into view and runs the page's own `c` there. The viewer belongs to the place it opened
    on, so a navigation that moves the user elsewhere, as the browser's Back, ends the
    opening as it commits and leaves the user to the navigation (records/dialog-opening.js).
    The dialog's `close` event, whether the viewer closed it or the browser did, ends the
@@ -80,18 +81,21 @@ import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { handBack } from "../dom/focus-layers.js";
-import { claimReachStop, focused, releaseReachStop } from "../dom/focus.js";
+import { focused } from "../dom/focus.js";
+import { claimReachStop, releaseReachStop } from "../dom/focus-targets.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { DOCUMENT, KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import { ScopeKeys, type ScopeKeysParts } from "../dom/keyboard/shown-keys.js";
+import { askKey } from "../dom/keyboard/outside-keys.js";
 import { nativeLayers } from "../dom/layer-stack.js";
 import { keeps } from "../lib/keeps.js";
 import { TitleWhereCut } from "../lib/tooltip.js";
 import { byRenderedOrder, closestAcross } from "../lib/shadow-tree.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
 import { followDrawn, pageQueryAll, saysInline } from "../readings/passages.js";
 import {
   drawInline,
@@ -142,9 +146,9 @@ import {
 import type PhotoSwipe from "/vendor/photoswipe.esm.js";
 
 // Page media is whatever a reference names under this directory. The name a file there
-// takes is the server's (Python's `schema.MEDIA_DIGEST`), which answers no other, so the
-// browser reads a reference by its directory, as Python's own readings do, and leaves the
-// name to the server.
+// takes is the server's (`MEDIA_DIGEST` in server/source/urls.ts), which answers no
+// other, so the browser reads a reference by its directory, as the server's own
+// readings do, and leaves the name to the server.
 const CANONICAL_MEDIA_ROOT = "/media/";
 export const ATTACHED_IMAGE_ALT = "Attached image";
 const DEFAULT_IMAGE_ALT = "Image";
@@ -359,6 +363,8 @@ const imageOf = (from: Element) => {
     from,
     ...opening,
     ...caption,
+    commentable:
+      !offlineInteractive && !closestAcross(from, `dialog:modal, ${DRAFT_MEDIA}`),
   };
 };
 
@@ -417,13 +423,15 @@ const SourceSchema = strictRef<string | HTMLCanvasElement>(
     typeof value === "string" || value instanceof HTMLCanvasElement,
 );
 // An image the viewer shows: the press it opened from, its URL or a drawing's canvas,
-// its alt text, and its structured title and detail for the top bar.
+// its alt text, its structured title and detail for the top bar, and whether the page's
+// `c` runs there, as it doesn't on an exported page or in a modal dialog of the page's.
 const ImageSchema = Schema.Struct({
   from: ElementRefSchema,
   source: SourceSchema,
   alt: Schema.String,
   title: InlineSchema,
   detail: InlineSchema,
+  commentable: Schema.Boolean,
 });
 type Image = typeof ImageSchema.Type;
 
@@ -520,9 +528,9 @@ const MediaViewerMessage = UiSchema.TaggedEnum({
     scale: Schema.NullOr(Schema.Number),
   },
   PressedZoom: {},
-  // Escape, Close, a press outside the image, the platform's close request, or
-  // PhotoSwipe's own close.
-  Dismissed: {},
+  // Escape, Close, a press outside the image, the platform's close request,
+  // PhotoSwipe's own close, or `c`, which sets `comments`.
+  Dismissed: { comments: Schema.Boolean },
   // The dialog closed: by the viewer, or by the browser itself.
   Closed: {},
 });
@@ -551,12 +559,18 @@ const ReadImage = UiCommand.make(
 );
 
 /** Return the user to `land` as the viewer closes (records/dialog-opening.js,
- *  `handOn`). */
+ *  `handOn`), then, if `comments`, run the page's `comment.create` there, with `land` in
+ *  view, since the page comments on nothing out of sight. */
 const DismissViewer = UiCommand.make(
   "MediaViewer.dismiss",
-  { args: { land: ElementRefSchema } },
-  ({ land }) =>
-    handOn(readAtom, DialogRef, () => handBack(land)).pipe(Effect.as(Component.noop)),
+  { args: { land: ElementRefSchema, comments: Schema.Boolean } },
+  ({ land, comments }) =>
+    handOn(readAtom, DialogRef, () => {
+      handBack(land);
+      if (!comments) return;
+      scrollIntoView(land, { block: "nearest" });
+      askKey({ scope: "page", command: "comment.create" });
+    }).pipe(Effect.as(Component.noop)),
 );
 
 // What PhotoSwipe's slide says of zoom: whether a press of zoom would change what it
@@ -755,8 +769,17 @@ const Inspect = Mount.makeStream(
                   ? 0
                   : motionTime("--lf-motion-fold"),
                 clickToCloseNonZoomable: false,
-                bgClickAction: "close",
-                tapAction: "zoom",
+                // A finger's tap does what a mouse's click does there.
+                tapAction: (point, event) =>
+                  pswp.gestures.tapHandler.click(point, event),
+                // The second tap's click is still to come, and would land on the page
+                // under a viewer that had closed.
+                doubleTapAction: (point, event) =>
+                  event.target instanceof HTMLImageElement
+                    ? pswp.gestures.tapHandler.click(point, event)
+                    : node.addEventListener("click", () => pswp.close(), {
+                        once: true,
+                      }),
               }),
           ),
           // A close PhotoSwipe began itself is its own to finish.
@@ -785,7 +808,7 @@ const Inspect = Mount.makeStream(
           // popover rather than starting a PhotoSwipe pan, zoom, or backdrop close.
           if (nativeLayers().at(-1)?.root !== dialog) event.preventDefault();
         });
-        pswp.on("close", () => tell(MediaViewerMessage.Dismissed()));
+        pswp.on("close", () => tell(MediaViewerMessage.Dismissed({ comments: false })));
         const tellZoom = (slide: PhotoSwipe["currSlide"]) => {
           if (slide)
             tell(
@@ -875,9 +898,9 @@ const KeepPlace = keepPlace("MediaViewer.place", viewerOpening, {
   end: () => null,
 });
 
-// The viewer's keys, on its dialog: Escape closes it, as Close does, `z` zooms, and Left
-// and Right step while the image stands at its fit and pan it once enlarged, which
-// PhotoSwipe does with the native key.
+// The viewer's keys, on its dialog: Escape closes it, as Close does, `c` comments on the
+// image on screen, `z` zooms, and Left and Right step while the image stands at its fit
+// and pan it once enlarged, which PhotoSwipe does with the native key.
 const VIEWER_KEYS = "image-viewer";
 const viewerKeys = (model: Model, steps: boolean): KeyScope => ({
   scope: VIEWER_KEYS,
@@ -885,6 +908,12 @@ const viewerKeys = (model: Model, steps: boolean): KeyScope => ({
   title: "Image viewer",
   rows: [
     { command: "image.close", keys: ["Escape"], title: "close image", does: "runs" },
+    {
+      command: "image.comment",
+      keys: ["c"],
+      title: "comment on the image",
+      does: model.shown.image.commentable ? "runs" : "unavailable",
+    },
     {
       command: "image.zoom",
       keys: ["z"],
@@ -914,10 +943,12 @@ const viewerKeys = (model: Model, steps: boolean): KeyScope => ({
 });
 const viewerPressed = ({ command }: { command: string }) =>
   command === "image.close"
-    ? MediaViewerMessage.Dismissed()
-    : command === "image.zoom"
-      ? MediaViewerMessage.PressedZoom()
-      : MediaViewerMessage.Stepped({ by: command === "image.previous" ? -1 : 1 });
+    ? MediaViewerMessage.Dismissed({ comments: false })
+    : command === "image.comment"
+      ? MediaViewerMessage.Dismissed({ comments: true })
+      : command === "image.zoom"
+        ? MediaViewerMessage.PressedZoom()
+        : MediaViewerMessage.Stepped({ by: command === "image.previous" ? -1 : 1 });
 
 const placeOf = (gallery: readonly Element[], from: Element) => ({
   at: gallery.indexOf(from) + 1,
@@ -981,11 +1012,11 @@ export const MediaViewer = Html.component({
       $.model.zoom.zoomable
         ? $.evolve({ zoom: { ...$.model.zoom, asked: $.model.zoom.asked + 1 } })
         : $.model,
-    Dismissed: ($) =>
+    Dismissed: ($, { comments }) =>
       $.model.closing
         ? $.model
         : $.evolve({ closing: true }).run(
-            DismissViewer.make({ land: $.model.shown.image.from }),
+            DismissViewer.make({ land: $.model.shown.image.from, comments }),
           ),
     // The dialog's `close`, which the viewer's own close brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
@@ -1036,7 +1067,9 @@ const viewerView = (
     .attr("closedby", "any")
     .attr("aria-label", "Image viewer")
     .modal(!model.closing)
-    .on("cancel", MediaViewerMessage.Dismissed(), { preventDefault: "always" })
+    .on("cancel", MediaViewerMessage.Dismissed({ comments: false }), {
+      preventDefault: "always",
+    })
     .on("close", MediaViewerMessage.Closed())
     .attr(KEY_SCOPE, VIEWER_KEYS)
     .children(
@@ -1129,6 +1162,20 @@ const viewerView = (
                 "image.zoom",
               ),
           ),
+          shown.image.commentable
+            ? actionPress(
+                h,
+                "symbol",
+                "",
+                "Comment on the image",
+                { key: "comment", action: "comment" },
+                (press) =>
+                  keys.control(
+                    press.on("click", MediaViewerMessage.Dismissed({ comments: true })),
+                    "image.comment",
+                  ),
+              )
+            : null,
           actionPress(
             h,
             "symbol",
@@ -1149,7 +1196,9 @@ const viewerView = (
             { key: "close", action: "close" },
             (press) =>
               keys.control(
-                press.ref(CloseRef).on("click", MediaViewerMessage.Dismissed()),
+                press
+                  .ref(CloseRef)
+                  .on("click", MediaViewerMessage.Dismissed({ comments: false })),
                 "image.close",
               ),
           ),

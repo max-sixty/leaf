@@ -46,7 +46,7 @@ export function byId(id: string): HTMLElement {
 export function details(count: number): Entry[] {
   return Array.from({ length: count }, (_, index): Entry => ({
     key: `detail-${index}`,
-    icon: "dot",
+    symbol: "dot",
     label: `Detail ${index}`,
     rank: "secondary",
   }));
@@ -135,12 +135,12 @@ export function drawn(ids: readonly string[]): boolean {
 }
 
 /** A control the catalogue of `leaf-dev margin-entries` chooses: the element it stands
- *  on, its words, the icon or glyph it wears, how it behaves, where its row ranks it,
+ *  on, its words, the symbol or glyph it wears, how it behaves, where its row ranks it,
  *  its tone, whether it is an open disclosure, and the count it wears, null for none. */
 type Control = {
   id: string;
   label: string;
-  icon: string | null;
+  symbol: string | null;
   glyph: string | null;
   behavior: NonNullable<Entry["behavior"]>;
   rank: NonNullable<Entry["rank"]>;
@@ -156,7 +156,7 @@ export function contributeControls(controls: readonly Control[]): void {
     const entry: Entry = {
       key: control.id,
       label: control.label,
-      icon: control.icon,
+      symbol: control.symbol,
       glyph: control.glyph,
       behavior: control.behavior,
       rank: control.rank,

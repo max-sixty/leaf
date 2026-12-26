@@ -5,12 +5,7 @@
  * endpoints as the selected words. */
 import { declaredRoot } from "./shadow.js";
 import { focused } from "./focus.js";
-import {
-  eventInvalidation,
-  invalidate,
-  invalidation,
-  type AtomRead,
-} from "../base/state-atom.js";
+import { invalidate, invalidation, type AtomRead } from "../base/state-atom.js";
 import { Atom } from "/vendor/effect-ui.js";
 import {
   composedParentNode,
@@ -33,6 +28,9 @@ export function composedRanges(
     if (host) range.setEndAfter(host);
     return range ? [range] : [];
   }
+  return platformRanges(selection, shadowRoots).map(withinNodes);
+}
+function platformRanges(selection: Selection, shadowRoots: ShadowRoot[]) {
   try {
     return selection.getComposedRanges({ shadowRoots });
   } catch {
@@ -44,6 +42,17 @@ export function composedRanges(
     return ranges;
   }
 }
+// WebKit puts the caret of a focused field that is removed in the field's parent, and
+// leaves it past the parent's end once the rest is removed too, where a Range throws.
+const withinNodes = (range: StaticRange) =>
+  new StaticRange({
+    startContainer: range.startContainer,
+    startOffset: Math.min(range.startOffset, nodeLength(range.startContainer)),
+    endContainer: range.endContainer,
+    endOffset: Math.min(range.endOffset, nodeLength(range.endContainer)),
+  });
+export const nodeLength = (node: Node) =>
+  node instanceof CharacterData ? node.length : node.childNodes.length;
 
 // The range the user actually drew. Chrome keeps the legacy Range in the light DOM: a
 // drag wholly inside a widget's shadow tree comes back with `commonAncestorContainer` at
@@ -82,7 +91,10 @@ export function pageRange(sel: Selection) {
   const range = document.createRange();
   range.setStart(ends.startContainer, ends.startOffset);
   range.setEnd(ends.endContainer, ends.endOffset);
-  if (isCaret(sel, outer)) range.collapse(true);
+  // Words selected in a native field are the field's own, and Chromium reports them as a
+  // range round the field: Tab into one selects all it holds.
+  if (isCaret(sel, outer) || soleElement(ends)?.matches("input, textarea"))
+    range.collapse(true);
   return range;
 }
 
@@ -104,12 +116,12 @@ const declaredRootAt = (node: Node, offset: number, end: boolean) => {
 // element to just after it. The platform's type alone can't say it: Firefox also reports
 // "Caret" for a drag that runs from the page into a shadow tree, or over one.
 function isCaret(selection: Selection, range: AbstractRange) {
-  if (selection.type !== "Caret") return false;
-  const host = edgeAt(range.startContainer, range.startOffset, false);
-  return (
-    range.collapsed ||
-    (!!host && host === edgeAt(range.endContainer, range.endOffset, true))
-  );
+  return selection.type === "Caret" && (range.collapsed || soleElement(range) !== null);
+}
+// The element `range` runs from just before to just after, or null.
+function soleElement(range: AbstractRange) {
+  const element = edgeAt(range.startContainer, range.startOffset, false);
+  return element === edgeAt(range.endContainer, range.endOffset, true) ? element : null;
 }
 
 // Where the user's caret stands, or null with no selection. The caret is the
@@ -212,13 +224,40 @@ function letterAt(node: Node, offset: number) {
 
 // The page's selection is the browser's, so a reading asks the browser each time, and a
 // reading through `get` follows `selectionAtom`, which moves at each `selectionchange`.
-// The browser fires it a task after the change, so a reactive reading follows a change a
-// task late, and the keys, which read where the user is at once, would run what the old
-// selection offered for a key pressed before it arrives. So the atom moves too as the
-// changes Leaf knows of happen: Leaf's own writes (`selectEnds`, `clearSelection`), as
-// Restore selection and putting the comment box away make, and each focus move, which takes the selection into the box focus lands in
-// (focus.ts, `focused`, the one reader of where the user is).
-const selectionChanges = eventInvalidation(document, "selectionchange");
+// The browser fires it a task after the change, and hands over the keys pressed while
+// the page was busy first, so those would run what the old selection offered. So the
+// atom moves too at a key that finds other ends than the last move did, held weakly so
+// that words a version removed aren't kept, and as the changes Leaf knows of happen:
+// Leaf's own writes (`selectEnds`, `clearSelection`), as Restore selection and putting
+// the comment box away make, and each focus move, which takes the selection into the box
+// focus lands in (focus.ts, `focused`, the one reader of where the user is).
+const selectionChanges = Atom.make((get) => {
+  const ends = () => {
+    const held = getSelection();
+    return held ? selectionEnds(held) : [];
+  };
+  const weakly = (now: ReturnType<typeof ends>) =>
+    now.map((end) => (end instanceof Node ? new WeakRef(end) : end));
+  let moves = 0;
+  let last = weakly(ends());
+  const moved = ({ type }: Event) => {
+    const now = ends();
+    const stands = (end: (typeof now)[number], i: number) => {
+      const was = last[i];
+      return end === (was instanceof WeakRef ? was.deref() : was);
+    };
+    if (type === "keydown" && now.every(stands)) return;
+    last = weakly(now);
+    Atom.batch(() => get.setSelf(++moves));
+  };
+  document.addEventListener("selectionchange", moved);
+  document.addEventListener("keydown", moved, { capture: true });
+  get.addFinalizer(() => {
+    document.removeEventListener("selectionchange", moved);
+    document.removeEventListener("keydown", moved, { capture: true });
+  });
+  return moves;
+});
 const written = invalidation();
 export const selectionAtom = Atom.make((get) => [
   get(selectionChanges),
@@ -322,8 +361,7 @@ export function holdSelection(placed: Iterable<Node>): (() => void) | null {
   // page in Chromium.
   const [anchor, focus] = directedEnds(selection, range);
   const stands = ([node, offset]: SelectionEnd) =>
-    node.isConnected &&
-    offset <= (node instanceof CharacterData ? node.length : node.childNodes.length);
+    node.isConnected && offset <= nodeLength(node);
   return () => {
     const now = selection.rangeCount ? drawnRange(selection) : null;
     const kept =
@@ -363,7 +401,7 @@ export function selectionBackward(
   const direction = selection.direction ?? "none";
   if (direction !== "none") return direction === "backward";
   const anchor = selection.anchorNode;
-  if (!anchor) return false;
+  if (!anchor || range.collapsed) return false;
   if (anchor.getRootNode() !== range.commonAncestorContainer.getRootNode())
     return programmaticSelection(selection) && writtenBackward;
   const probe = document.createRange();

@@ -20,9 +20,6 @@ from urllib.parse import urldefrag
 
 import turbohtml
 
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-from leaf.base.harnesses.codex import CodexHarness
-from leaf.source.structure import source_index, splice
 from leaf_dev import pane_readings, plain_html
 from leaf_dev.arms import JUDGE_MODELS, environment, run_leaf
 from leaf_dev.browser import (
@@ -36,6 +33,8 @@ from leaf_dev.browser import (
 )
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, selected_viewports
 from leaf_dev.eval_user import CLIPBOARD_PERMISSIONS, COMMAND_LIMIT, cli
+from leaf_dev.html_source import source_index, splice
+from leaf_dev.page_io import CLAUDE_CODE, CODEX
 from leaf_dev.sandbox import child_home, child_state, scratch
 from leaf_dev.serving import live_copies, pages, read_page_state
 from leaf_dev.sessions import run_agent
@@ -49,11 +48,11 @@ HIDE_SESSION_CHROME_SCRIPT = (
     "  const sheet = new CSSStyleSheet();\n"
     "  sheet.replaceSync(\n"
     '    "html[data-lf-live] :is("\n'
-    '    + ".lf-floating-panel, lf-leaf-icon, "\n'
+    '    + ".lf-floating-panel, lf-icon, "\n'
     '    + ".lf-margin-projection, .lf-margin-preview, "\n'
     '    + ".lf-anchored-comment-box, .lf-writing-beacon, "\n'
     '    + ".lf-margin-bars, .lf-drawings, "\n'
-    '    + "button[data-lf-gen]:has(> svg[data-lf-icon=\\"comment\\"])"\n'
+    '    + "button[data-lf-gen]:has(> svg[data-lf-symbol=\\"comment\\"])"\n'
     '    + ") { display: none !important; }\\n"\n'
     '    + "html[data-lf-live] .lf-gutter::before { display: none !important; }\\n"\n'
     '    + "html[data-lf-live] .lf-gutter { pointer-events: none !important; cursor: default !important; }\\n"\n'
@@ -76,10 +75,10 @@ class Run:
     payload: Path
     directory: Path
     shots: Path
-    harness: str = ClaudeCodeHarness.name
+    harness: str = CLAUDE_CODE
     condition: str = "leaf"
     viewports: tuple[str, ...] = DEFAULT_VIEWPORTS
-    user_harness: str = CodexHarness.name
+    user_harness: str = CODEX
 
     @property
     def windows(self) -> dict[str, Window]:
@@ -295,7 +294,7 @@ def judge_pages(
     evidence: Path,
     *,
     handovers: dict[str, dict | None] | None = None,
-    harness: str = CodexHarness.name,
+    harness: str = CODEX,
     model: str | None = None,
     hide_session_chrome: bool = False,
 ) -> dict:

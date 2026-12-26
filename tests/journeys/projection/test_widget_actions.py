@@ -4,20 +4,38 @@ import json
 import re
 
 import pytest
-from browser.projection.test_widget_actions import thread_head
 from browser.threads import open_panel_thread
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
-    append_command,
     trial_family,
 )
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import TWO_HOLDER_PAGE
 from render_cases_navigation import painted
-from render_harness import EXAMPLE_PACKAGES, REPLY_HOST_PAGE, open_page, told
+from render_harness import (
+    EXAMPLE_PACKAGES,
+    REPLY_HOST_PAGE,
+    open_page,
+    round_trip,
+    told,
+)
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def thread_head(page, page_dir, skipping=None):
+    """The head of the page's first thread, or first but `skipping`, in that thread's
+    view in the panel, once every gesture the page sent has been delivered: the words
+    the thread quotes and where they stand."""
+    round_trip(page)
+    thread = next(
+        event["id"]
+        for event in read_events(page_dir)
+        if event["kind"] == "comment" and event["id"] != skipping
+    )
+    return open_panel_thread(page, thread).locator(".lf-thread-quote-head")
 
 
 def test_a_slot_naming_two_holders_retires_under_neither_until_decided(
@@ -79,8 +97,7 @@ def test_a_settled_holder_in_a_reply_joins_the_panel_wearing_its_mark(
             ),
         },
     )
-    append_command(
-        serve.page_dir,
+    serve.post_event(
         {
             "kind": "action",
             "author": "user",
@@ -123,8 +140,7 @@ def test_withdrawing_a_custom_settlement_clears_the_layers_mark(
         '<lf-trial id="th-cache">', '<lf-trial id="th-cache" decision="open">'
     )
     url = serve(page_html, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
-    decision = append_command(
-        serve.page_dir,
+    decision = serve.post_event(
         {
             "kind": "action",
             "author": "user",

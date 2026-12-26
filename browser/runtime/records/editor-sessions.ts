@@ -4,35 +4,39 @@
    draft follows. What editing it keeps besides lives in its session: the field that
    presents it, whose words, caret and undo history (`LeafText.held`) the next field to
    present the session takes up where it shows the same words; whether the user is in
-   that field, or was as a draw took it away (`userIn`), which tells the next field's
-   owner to put them back in it; an image upload, which lands in whichever field
-   presents the session when its bytes have arrived, with a press of Send made meanwhile,
-   unless the draft changes or the box is put away first; a dictation, which writes
+   that field, or was as a draw took it away (`userInAtom`), which tells the next field's
+   owner to put them back in it; an image upload, whose pictures each field presenting
+   the session shows from the paste, and which lands in whichever one presents it when
+   the server has their bytes, with a press of Send made meanwhile, unless the draft
+   changes or the box is put away first. The paste and the Send are steps of the box's
+   history from the moment they are made, so ⌘Z takes each back before the words typed
+   ahead of it, and the landing, which nobody pressed, is none; a dictation, which writes
    into that field; and whether the user is writing there (`engaged`). Words an input
    method is composing as a field is replaced aren't held: the next field shows them as
    typed, and the user converts them again.
 
-   A session is keyed by what it edits (`SessionKey`): a box's draft, as a thread's
-   reply's (`reply:<key>`), or the comment box's own key whatever passage it stands on.
-   A field names its session on the box it stands in, and its Send on itself
-   (`data-lf-session`, `sessionAt`), so a listener finds the session a node belongs to
-   from the node, even a Send a draw has taken out of the page.
+   A session is keyed by the draft it edits (records/drafts.js), so whatever its box
+   shows meanwhile, an upload stays with the draft it was pasted into, and the box finds
+   it again when it opens there. A field names its session on the box it stands in, and
+   its Send, and the Save and Discard of an edit, on themselves (`data-lf-session`,
+   `sessionAt`), so a listener finds the session a
+   node belongs to from the node, even a Send a draw has taken out of the page.
 
    A session lives while anything holds it (`RcMap`): a field presenting it, in its
    Mount's scope (`attach`), the user engaged in it, an upload running in it, or an owner
-   keeping it in its own scope (`keep`), as the comment surface and the floating panel
-   keep theirs for the page's life. It holds nothing once the last of those lets go,
-   and a batch of arrivals takes the old field away before it connects the new one
-   (dom/arrivals.ts), so a field replaced while nothing else holds its session takes up
-   no caret or history: a box the user is writing in is engaged. A dictation holds
+   keeping it in its own scope (`keep`), as the floating panel keeps its field's for the
+   page's life and the comment surface its last box's. It holds nothing once the last of
+   those lets go, and a batch of arrivals takes the old field away before it connects the
+   new one (dom/arrivals.ts), so a field replaced while nothing else holds its session
+   takes up no caret or history: a box the user is writing in is engaged. A dictation holds
    nothing: a microphone left listening once its last box had gone, with no owner
    bringing the session to another, would listen with no control in sight.
 
    The user writing in a box is the user's own act, so only that begins engagement: words
    typed, a press in the box, a Tab into it, or a command that takes them there (`c`,
    Enter on a thread, Dictate; `engage`). A caret alone is not that act: the one an
-   opening places (records/thread/focus.js, `openingPart`) begins nothing, so a thread
-   settled meanwhile leaves the margin as it would for a reader. A caret landing on
+   opening places (records/thread/focus.js, `openingPart`) begins nothing, so the card of
+   a thread settled meanwhile goes once the user leaves it. A caret landing on
    words the box already holds does begin it, since those words are the user's draft. A
    press away from the box ends it, and stops its dictation, except a press within the
    thread whose reply it is, as on the thread's controls and messages, and a drag into or
@@ -63,9 +67,9 @@ import {
 import { focusDestination, onCurrentLocation } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
 import { onPressAway } from "../dom/press.js";
-import { retainUserIntent } from "../dom/user-intent.js";
 import { entryInputCount } from "../dom/user-inputs.js";
 import { describeFailure } from "../lib/exception.js";
+import { nextRender } from "../lib/frame-pass.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { applicationState } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
@@ -99,35 +103,34 @@ export type InputField = HTMLElement & {
   adopt?(held: HeldField): void;
 };
 
-/** What a session is keyed by: a draft's or the comment box's name. */
+/** What a session is keyed by: the name of the draft it edits. */
 export type SessionKey = string;
 /** What a box shows while its draft holds nothing (`text`), and what a draft started
  *  from those words keeps beside them (`payload`, records/drafts.js): a rewrite shows
  *  its message's words, and a draft started from them keeps the message's content
- *  version they come from. */
+ *  version they come from; a comment's draft keeps its passage. */
 export type Blank = Readonly<{ text: string; payload?: DraftPayload | undefined }>;
-/** A field presenting a session: the field, the draft it writes, which an error about
- *  an upload into it is about (transport/errors.js), what its box holds while that
- *  draft holds nothing (`blank`), and how it puts on its draft the pictures an upload
- *  brought, as a step of the box's history, showing the newest while the user's word on
- *  seeing it stands (`mayReveal`), with the press kept meanwhile (`send`), which lands
- *  the user on its thread where they have done nothing since (`lands`). */
+/** A field presenting a session: the field, what its box holds while its draft holds
+ *  nothing (`blank`), and how it changes its draft's pictures from `from` to `to`, with
+ *  the press of Send kept while they uploaded (`send`), which lands the user on its
+ *  thread where they have done nothing since (`lands`). */
 export type SessionField = Readonly<{
   field: InputField;
-  draft: string | null;
   blank: Blank;
-  land: (
-    paths: readonly string[],
-    mayReveal: () => boolean,
+  putMedia: (
+    from: readonly string[],
+    to: readonly string[],
     send: Readonly<{ alternate: boolean; lands: boolean }> | null,
   ) => void;
 }>;
 type DictationPhase = ReturnType<typeof createDictation>["phase"];
-/** What a field shows of its session: whether an upload runs in it; the press of Send
+/** What a field shows of its session: the pictures of the upload running in it, each by
+ *  the object URL of the pasted file once its size is known, or null where none runs
+ *  (`uploading`); the press of Send
  *  kept until it lands, by whether the second send made it, or null (`send`); and where
  *  its dictation stands, with the words it says meanwhile and how it last failed. */
 export type SessionReading = Readonly<{
-  uploading: boolean;
+  uploading: readonly string[] | null;
   send: boolean | null;
   dictation: Readonly<{
     phase: DictationPhase;
@@ -137,7 +140,7 @@ export type SessionReading = Readonly<{
 }>;
 /** A session with no upload or dictation running, as one that isn't open reads. */
 const IDLE_SESSION: SessionReading = Object.freeze({
-  uploading: false,
+  uploading: null,
   send: null,
   dictation: Object.freeze({ phase: "idle", status: "", failure: null }),
 });
@@ -159,9 +162,13 @@ export const sessionAtom = Atom.family((_key: string) =>
   ),
 );
 
-/** The attribute naming the session a box or its Send belongs to. */
+const inside = Atom.family((_key: string) => Atom.make(false).pipe(Atom.keepAlive));
+/** Whether the user is in the field of the session `key`, or was as a draw took it away. */
+export const userInAtom: (key: SessionKey) => Atom.Atom<boolean> = inside;
+
+/** The attribute naming the session a box, or a control that settles it, belongs to. */
 export const SESSION = "data-lf-session";
-/** The session the node stands in, by the box or Send naming it (`SESSION`). */
+/** The session the node stands in, by the box or control naming it (`SESSION`). */
 export const sessionAt = (node: Node | null | undefined) =>
   closestAcross(node ?? null, `[${SESSION}]`)?.getAttribute(SESSION) ?? null;
 
@@ -190,19 +197,21 @@ type Session = {
   readonly fields: SessionField[];
   // The field that presented it last, standing or gone, whose state the next takes up.
   last: SessionField | null;
-  in: boolean;
   // Its field let its thread go on elsewhere (`release`) rather than being put away.
   released: boolean;
   // The steps an owner recorded in the history of a draft no field showed yet
   // (`record`), which the field that comes to show it takes up.
-  steps: { draft: string; undo: OwnerStep; redo: OwnerStep }[];
+  steps: { undo: OwnerStep; redo: OwnerStep }[];
   // How many owners keep it (`keep`).
   keeps: number;
-  // The upload running in it, with the press of Send kept until it lands and how many
-  // inputs the user had made by then (dom/user-inputs.js, `entryInputCount`).
+  // The upload running in it: its pictures (`SessionReading`), with the press of Send
+  // kept until it lands and how many inputs the user had made by then
+  // (dom/user-inputs.js, `entryInputCount`), and whether the user has taken the paste
+  // back, which its landing then leaves alone.
   upload: {
-    moved: boolean;
+    pictures: readonly string[];
     send: { alternate: boolean; inputs: number } | null;
+    takenBack: boolean;
   } | null;
   readonly dictation: Dictation;
 };
@@ -214,11 +223,11 @@ export type EditorSessionsService = Readonly<{
     key: SessionKey,
     field: SessionField,
   ) => Effect.Effect<void, never, Scope.Scope>;
-  /** The field presenting the session now, or the last that did, standing or gone,
-   *  read through `get` where a reading follows it. */
+  /** The field presenting the session now, or, while its thread goes on elsewhere
+   *  (`release`), the last that did. Null once its box was put away, though the user's
+   *  writing may outlast it, as where they closed a card from outside the box. Read
+   *  through `get` where a reading follows it. */
   field: (key: SessionKey, get?: AtomRead) => InputField | null;
-  /** Whether the user is in the session's field, or was as a draw took it away. */
-  userIn: (key: SessionKey) => boolean;
   /** The user leaves the session's field, as a box put away is one they write in no
    *  more. */
   leave: (key: SessionKey) => void;
@@ -231,20 +240,22 @@ export type EditorSessionsService = Readonly<{
   /** Hold the session for as long as the caller's scope stands, as an owner that draws
    *  its box afresh keeps the session from one box to the next. */
   keep: (key: SessionKey) => Effect.Effect<void, never, Scope.Scope>;
-  /** Upload `images` and land them in the field presenting the session once they have
-   *  all arrived; the promise says whether they landed. */
-  upload: (key: SessionKey, images: readonly Blob[]) => Promise<boolean>;
+  /** Upload the images `making` gives and land them in the field presenting the session
+   *  once they have all arrived; the promise says whether they landed. A failure to make
+   *  them is said over the session's box in its own words. */
+  upload: (
+    key: SessionKey,
+    making: Effect.Effect<readonly Blob[], string>,
+  ) => Promise<boolean>;
   /** Keep a press of Send until the upload running in the session lands, by whether the
    *  second send made it, or with null take one back. */
   keepSend: (key: SessionKey, send: boolean | null) => void;
-  /** Another draft comes to the session's field, or its own as another tab left it: its
-   *  history starts there, its dictation stops, and an upload running in it lands
-   *  nowhere. */
-  arrive: (key: SessionKey) => void;
-  /** A step in the history of the draft `draft`, which changes something beside its
-   *  words, as a drawing does: taking it back calls `undo`, redoing it `redo`. It goes
-   *  into the field showing the draft, or the next field that comes to. */
-  record: (key: SessionKey, draft: string, undo: OwnerStep, redo: OwnerStep) => void;
+  /** The session's history starts from its draft as it stands. */
+  restart: (key: SessionKey) => void;
+  /** A step in the session's history, which changes something beside its words, as a
+   *  drawing does: taking it back calls `undo`, redoing it `redo`. It goes into the field
+   *  presenting the session, or the next that comes to. */
+  record: (key: SessionKey, undo: OwnerStep, redo: OwnerStep) => void;
   /** Start dictating into `field`, which comes to present the session, else into the
    *  field presenting it, stop the dictation running in it, or cancel one still
    *  starting. */
@@ -277,7 +288,6 @@ export class EditorSessions extends Context.Service<
                 key,
                 fields: [],
                 last: null,
-                in: false,
                 released: false,
                 steps: [],
                 keeps: 0,
@@ -300,6 +310,7 @@ export class EditorSessions extends Context.Service<
                 cancelDictation(session);
                 live.delete(session.key);
                 registry.set(sessionAtom(session.key), IDLE_SESSION);
+                registry.set(inside(session.key), false);
               }),
           ),
       });
@@ -329,12 +340,11 @@ export class EditorSessions extends Context.Service<
       const presenting = (session: Session) => session.fields.at(-1) ?? null;
       // A field coming to present the session takes up what the field that presented it
       // held, where it shows the same words, as a draft saved meanwhile from another tab
-      // would not; a field another draft came to (`arrive`) holds a history started
-      // afresh. Words a dictation wrote in the draft while no field showed them become
+      // would not. Words a dictation wrote in the draft while no field showed them become
       // a step of that history, written in the field that went, whose edits no longer
       // reach the dictation as the user's own; and a dictation whose words the coming
       // field doesn't show stops there, as another writer changed them meanwhile. The
-      // steps the owner recorded for the field's draft meanwhile go into its history.
+      // steps the owner recorded meanwhile go into its history.
       const carry = (session: Session, from: SessionField | null, to: SessionField) => {
         const { dictation } = session;
         const words = to.field.value;
@@ -348,8 +358,8 @@ export class EditorSessions extends Context.Service<
         }
         if (phase(session) !== "idle" && words !== dictation.words)
           cancelDictation(session);
-        for (const { draft, undo, redo } of session.steps.splice(0))
-          if (draft === to.draft) to.field.record(undo, redo);
+        for (const { undo, redo } of session.steps.splice(0))
+          to.field.record(undo, redo);
       };
       // Moves as the field presenting a session changes, for a reading of `field`.
       const presentedFields = invalidation();
@@ -386,7 +396,7 @@ export class EditorSessions extends Context.Service<
                   (event) => {
                     if (event.target !== field.field) return;
                     present(session, field);
-                    session.in = true;
+                    registry.set(inside(key), true);
                   },
                   { signal },
                 );
@@ -397,7 +407,7 @@ export class EditorSessions extends Context.Service<
                   () =>
                     queueMicrotask(() => {
                       if (presenting(session) === field && drawn(field.field))
-                        session.in = false;
+                        registry.set(inside(key), false);
                     }),
                   { signal },
                 );
@@ -415,8 +425,8 @@ export class EditorSessions extends Context.Service<
                     carry(session, field, next);
                     session.last = next;
                     session.released = false;
-                    invalidate(presentedFields);
                   }
+                  if (handsOn) invalidate(presentedFields);
                   stopUnshown(session);
                 }),
             ),
@@ -491,32 +501,58 @@ export class EditorSessions extends Context.Service<
         },
       );
 
-      // What the box `at` holds on its draft: the draft's words and payload, else its
+      // What the session's draft holds: its words and payload, else its last box's
       // blank. Words and pictures that come while no box shows the session join these,
       // so a draft they start keeps what the box's owner keeps beside its words, as a
       // rewrite keeps the message content version its words come from.
-      const drafted = (at: SessionField) => {
-        if (!at.draft) return null;
-        const { text, payload } = activeDraftRecord(at.draft) ?? at.blank;
-        return { draft: at.draft, payload, ...readAttachedMedia(text) };
+      const drafted = ({ key, last }: Session) => {
+        const held = activeDraftRecord(key) ?? last?.blank;
+        return held && { payload: held.payload, ...readAttachedMedia(held.text) };
       };
 
       // ---------- uploads ----------
-      // An upload holds the page's rendering from the paste to the picture standing in
-      // the shelf (base/rendering.js), since the picture is the paste's result. It lands
-      // in the field presenting the session once every picture has decoded, since one
-      // decoding after its tile draws grows the tile and moves the shelf without input,
-      // unless another draft came to the field since (`arrive`).
-      const upload = (key: SessionKey, images: readonly Blob[]) => {
-        const mayReveal = retainUserIntent();
-        return runUpload(
+      // An upload holds the page's rendering until its pictures are on the draft
+      // (base/rendering.js). A picture shows from the pasted file, and then from the
+      // page's media, only once it has decoded, since one decoding after its tile draws
+      // grows the tile and moves the shelf without input. The paste's own preparation
+      // ends as the pictures show, so that draw is the paste's.
+      const rendering = Effect.acquireRelease(
+        Effect.sync(() => holdRendering()),
+        (release) => Effect.sync(() => release()),
+      );
+      // The browser keeps a decoded picture for the tile only while something holds it,
+      // so each is held until the render pass after its scope ends, which follows the
+      // tile's draw. A garbage collection in between would leave the tile empty until
+      // the picture loads again.
+      const decoded = (urls: readonly string[]) =>
+        Effect.acquireRelease(
+          Effect.promise(() =>
+            Promise.all(
+              urls.map((url) => {
+                const picture = document.createElement("img");
+                picture.src = url;
+                return picture
+                  .decode()
+                  .catch(() => {})
+                  .then(() => picture);
+              }),
+            ),
+          ),
+          (pictures) => Effect.sync(() => void nextRender(() => pictures)),
+        );
+      const upload = (
+        key: SessionKey,
+        making: Effect.Effect<readonly Blob[], string>,
+      ) =>
+        runUpload(
           holding(key, (session) =>
             Effect.gen(function* () {
-              yield* Effect.acquireRelease(
-                Effect.sync(() => holdRendering()),
-                (release) => Effect.sync(() => release()),
-              );
-              const pending: Session["upload"] = { moved: false, send: null };
+              yield* rendering;
+              const pending: NonNullable<Session["upload"]> = {
+                pictures: [],
+                send: null,
+                takenBack: false,
+              };
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
                   session.upload = pending;
@@ -528,13 +564,7 @@ export class EditorSessions extends Context.Service<
                     publish(session);
                   }),
               );
-              const subject = () =>
-                (presenting(session) ?? session.last)?.draft ?? null;
-              const generation = Atom.make((get) => {
-                get(presentedFields);
-                const draft = subject();
-                return draft && activeDraft(get, draft)?.attempt;
-              });
+              const generation = Atom.make((get) => activeDraft(get, key)?.attempt);
               const takeBack = () => {
                 pending.send = null;
                 publish(session);
@@ -543,97 +573,115 @@ export class EditorSessions extends Context.Service<
                 Effect.sync(() => registry.subscribe(generation, takeBack)),
                 (stop) => Effect.sync(stop),
               );
-              const paths = yield* Effect.tryPromise({
-                try: () => Promise.all(images.map((image) => uploadMedia(image))),
-                catch: (error) => error,
-              }).pipe(
-                Effect.tapError((error) =>
-                  Effect.sync(() =>
-                    errors.raiseError(`Image not added — ${describeFailure(error)}`, {
-                      subject: subject(),
-                    }),
-                  ),
-                ),
-                Effect.orElseSucceed(() => null),
+              const images = yield* making;
+              let landed: { from: string[]; to: string[] } | null = null;
+              const step = (takenBack: boolean) => () => {
+                pending.takenBack = takenBack;
+                takeBack();
+                if (!landed) return;
+                const { from, to } = landed;
+                const field = presenting(session);
+                if (takenBack) field?.putMedia(to, from, null);
+                else field?.putMedia(from, to, null);
+              };
+              record(key, step(true), step(false));
+              // The picture in the shelf is the act's result, so only a listener is told
+              // the upload began.
+              notifications.announce(
+                images.length === 1
+                  ? "Adding image…"
+                  : `Adding ${images.length} images…`,
               );
-              if (!paths) return false;
-              yield* Effect.promise(() =>
-                Promise.all(
-                  paths.map((path) => {
-                    const picture = document.createElement("img");
-                    picture.src = scopedMediaUrl(path);
-                    return picture.decode().catch(() => {});
-                  }),
-                ),
+              const files = yield* Effect.acquireRelease(
+                Effect.sync(() => images.map((image) => URL.createObjectURL(image))),
+                (urls) =>
+                  Effect.sync(() => urls.forEach((url) => URL.revokeObjectURL(url))),
               );
-              if (pending.moved) {
-                errors.raiseError(
-                  "Image not added — the comment moved before it finished uploading",
-                  { subject: subject() },
-                );
-                return false;
-              }
-              // The box presenting the session takes them as a step of its history;
-              // where none stands, as once a card holding the box has closed, they go
-              // on the draft the last box wrote, beside what it holds there.
+              const show = Effect.scoped(
+                Effect.gen(function* () {
+                  yield* rendering;
+                  yield* decoded(files);
+                  pending.pictures = files;
+                  publish(session);
+                }),
+              );
+              const uploaded = Effect.promise(() =>
+                Promise.allSettled(images.map((image) => uploadMedia(image))),
+              );
+              const [outcomes] = yield* Effect.all([uploaded, show], {
+                concurrency: "unbounded",
+              });
+              const paths = outcomes.flatMap((outcome) =>
+                outcome.status === "fulfilled" ? [outcome.value] : [],
+              );
+              const refusals = outcomes.flatMap((outcome, index) => {
+                if (outcome.status === "fulfilled") return [];
+                const image = images[index];
+                const name =
+                  images.length > 1 && image instanceof File ? image.name : "Image";
+                return [`${name} not added — ${describeFailure(outcome.reason)}`];
+              });
+              yield* decoded(paths.map(scopedMediaUrl));
+              const held = drafted(session);
+              if (held && paths.length)
+                landed = { from: held.paths, to: [...held.paths, ...paths] };
+              if (pending.takenBack) return false;
+              if (refusals.length)
+                errors.raiseError(refusals.join(". "), { subject: key });
+              if (!held || !landed) return false;
+              // The box presenting the session takes them; where none stands, as once a
+              // card holding the box has closed, they go on the draft, beside what it
+              // holds there.
+              const { from, to } = landed;
               const field = presenting(session);
               const { send } = pending;
               if (field)
-                field.land(
-                  paths,
-                  mayReveal,
+                field.putMedia(
+                  from,
+                  to,
                   send && {
                     alternate: send.alternate,
                     lands: send.inputs === entryInputCount(),
                   },
                 );
-              else {
-                const held = session.last && drafted(session.last);
-                if (!held) return false;
-                saveDraft(
-                  held.draft,
-                  writeAttachedMedia(held.text, [...held.paths, ...paths]),
-                  held.payload,
-                );
-              }
+              else saveDraft(key, writeAttachedMedia(held.text, to), held.payload);
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
               return true;
-            }),
+            }).pipe(
+              Effect.catch((failure) =>
+                Effect.sync(() => {
+                  errors.raiseError(failure, { subject: key });
+                  return false;
+                }),
+              ),
+            ),
           ),
         );
-      };
       const keepSend = (key: SessionKey, send: boolean | null) => {
         const session = live.get(key);
-        if (!session?.upload) return;
-        session.upload.send =
-          send === null ? null : { alternate: send, inputs: entryInputCount() };
-        publish(session);
+        const upload = session?.upload;
+        if (!session || !upload) return;
+        const put = (alternate: boolean | null) => () => {
+          upload.send =
+            alternate === null ? null : { alternate, inputs: entryInputCount() };
+          publish(session);
+        };
+        if (send !== null && upload.send === null) record(key, put(null), put(send));
+        put(send)();
       };
-      const arrive = (key: SessionKey) => {
+      const restart = (key: SessionKey) => {
         const session = live.get(key);
         if (!session) return;
-        cancelDictation(session);
-        if (session.upload) {
-          session.upload.moved = true;
-          session.upload = null;
-          publish(session);
-        }
         session.steps.length = 0;
-        for (const { field } of session.fields) field.restartHistory?.();
-        if (session.last && !session.fields.includes(session.last)) session.last = null;
+        (presenting(session) ?? session.last)?.field.restartHistory?.();
       };
-      const record = (
-        key: SessionKey,
-        draft: string,
-        undo: OwnerStep,
-        redo: OwnerStep,
-      ) => {
+      const record = (key: SessionKey, undo: OwnerStep, redo: OwnerStep) => {
         const session = live.get(key);
         const shown = session && presenting(session);
-        if (shown?.draft === draft) shown.field.record(undo, redo);
-        else session?.steps.push({ draft, undo, redo });
+        if (shown) shown.field.record(undo, redo);
+        else session?.steps.push({ undo, redo });
       };
 
       // ---------- dictation ----------
@@ -644,19 +692,19 @@ export class EditorSessions extends Context.Service<
       // carrying the session on, as a box put away does, and as a revision the page
       // shows meanwhile, a send, or the box closing would change the draft under it.
       // Words heard while no field shows the session, as its thread moves between
-      // surfaces or the panel shows another view over its page box, go into the draft
-      // the last field wrote, beside the pictures it holds, so the next field shows them
-      // and a reload keeps them. Words another writer put in the draft meanwhile stop
-      // the dictation rather than go under its words. Says whether the words went in.
+      // surfaces or the panel shows another view over its page box, go into the draft,
+      // beside the pictures it holds, so the next field shows them and a reload keeps
+      // them. Words another writer put in the draft meanwhile stop the dictation rather
+      // than go under its words. Says whether the words went in.
       const writeUnshown = (session: Session, words: string) => {
         const { dictation } = session;
-        const held = session.last && drafted(session.last);
+        const held = drafted(session);
         if (!held || held.text !== dictation.words) {
           cancelDictation(session);
           return false;
         }
         dictation.unshown ??= held.text;
-        saveDraft(held.draft, writeAttachedMedia(words, held.paths), held.payload);
+        saveDraft(session.key, writeAttachedMedia(words, held.paths), held.payload);
         return true;
       };
       const stopUnshown = (session: Session) => {
@@ -773,7 +821,10 @@ export class EditorSessions extends Context.Service<
         )
           return IDLE_SESSION;
         return {
-          uploading: session.upload !== null,
+          uploading:
+            session.upload && !session.upload.takenBack
+              ? session.upload.pictures
+              : null,
           send: session.upload?.send?.alternate ?? null,
           dictation: {
             phase: now,
@@ -800,15 +851,11 @@ export class EditorSessions extends Context.Service<
         field: (key, get = readAtom) => {
           get(presentedFields);
           const session = live.get(key);
-          return session
-            ? ((presenting(session) ?? session.last)?.field ?? null)
-            : null;
+          if (!session) return null;
+          const field = presenting(session) ?? (session.released ? session.last : null);
+          return field?.field ?? null;
         },
-        userIn: (key) => Boolean(live.get(key)?.in),
-        leave: (key) => {
-          const session = live.get(key);
-          if (session) session.in = false;
-        },
+        leave: (key) => registry.set(inside(key), false),
         release: (key, field) => {
           const session = live.get(key);
           if (session && (presenting(session) ?? session.last)?.field === field)
@@ -832,7 +879,7 @@ export class EditorSessions extends Context.Service<
           ),
         upload,
         keepSend,
-        arrive,
+        restart,
         dictate,
         dictationEdited,
         record,

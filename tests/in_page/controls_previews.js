@@ -1,4 +1,4 @@
-/* Compiled from controls_previews.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/controls/test_previews.py and its journeys namesake read inside
+/* Compiled from controls_previews.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/controls/previews.spec.ts and its journeys namesake read inside
    the page. */
 import {
   chosenGrouping,
@@ -9,8 +9,8 @@ import {
 } from "/runtime/check-api.js";
 import { inlineText } from "/runtime/lib/inline.js";
 
-/** Group On Me by `grouping`, the user's choice the page keeps for every page. */
-export function groupOnMeBy(grouping                           )       {
+/** Group questions by `grouping`, the user's choice the page keeps for every page. */
+export function groupQuestionsBy(grouping                           )       {
   documentRuntime.registry.set(chosenGrouping, grouping);
 }
 

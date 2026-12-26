@@ -3,7 +3,7 @@
  *
  * Shared CSS convention and selector-cost rules (responsive queries, hover media,
  * stacking, `:has()` guards, selector keys, shadow scoping, layout isolation) live once
- * in `src/leaf/source/css_lint.py` so bundled and author packages pass the exact same
+ * in `server/source/css-lint.ts` so bundled and author packages pass the exact same
  * gate (`leaf package check`, `leaf-dev lint`). */
 
 import fs from "node:fs";
@@ -102,7 +102,7 @@ function stripComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
-// Kernel idiom classes (`AUTHORED_CLASSES` in `src/leaf/source/structure.py`), derived
+// Kernel idiom classes (`AUTHORED_CLASSES` in `server/source/html.ts`), derived
 // from `browser/registry.json`.
 const browserRegistry = JSON.parse(
   fs.readFileSync(path.join(ASSETS_DIR, "registry.json"), "utf8"),

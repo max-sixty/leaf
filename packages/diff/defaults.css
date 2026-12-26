@@ -120,9 +120,9 @@ lf-call-diff {
 }
 
 .lf-call-group > summary::before {
-  align-self: center;
+  align-self: start;
   justify-self: center;
-  margin: 0;
+  margin-inline: 0;
   color: var(--lf-code-muted);
 }
 

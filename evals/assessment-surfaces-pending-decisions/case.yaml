@@ -5,6 +5,6 @@ description: assessment-surfaces-pending-decisions
 metadata:
   executor: leaf_dev.usability_eval
   scenario: remaining-review
-  purpose: "On Me: finish an existing branch review with independent recorded scope choices."
+  purpose: "Questions: finish an existing branch review with independent recorded scope choices."
   tags:
     - asks

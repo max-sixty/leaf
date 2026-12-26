@@ -1,5 +1,5 @@
-/* Live Markdown preview decorations, block wrappers, replacement widgets, and
- * file-mode soft-break joints for a field's editor.
+/* Live Markdown preview decorations, block wrappers and replacement widgets for a
+ * field's editor.
  *
  * The draft is read by the renderer that will send it (`field-editor-reading.js`), so
  * the preview styles the exact constructs, links, formulas, tables, quotes, list items,
@@ -15,6 +15,7 @@
 import {
   BlockWrapper,
   Decoration,
+  Direction,
   EditorState,
   EditorView,
   StateEffect,
@@ -37,12 +38,9 @@ import {
   container,
   eachLine,
   indentation,
-  isCode,
   itemEnd,
   lastLine,
   type ListItem,
-  message,
-  opened,
   type PlacedTokens,
   type Placement,
   reading,
@@ -52,7 +50,7 @@ import {
   showsSpaces,
   trailingIndentation,
 } from "./field-editor-reading.js";
-import type { Line, Range, Transaction } from "@codemirror/state";
+import type { Range } from "@codemirror/state";
 
 /** The renderer's token types the preview draws (`decorate`), each as close to the
  * message as the editor's lines allow; it reads no other, so the source of any other
@@ -66,10 +64,8 @@ export const DRAWN = new Set([
   "ordered_list_open",
   "list_item_open",
   "fence",
-  "code_block",
   "hr",
   "text",
-  "hardbreak",
   "code_inline",
   "em_open",
   "strong_open",
@@ -189,7 +185,11 @@ const box = (
 // The inline constructs the preview draws, by the renderer's token type: each as the
 // element the renderer sends it as.
 const INLINE: Readonly<Partial<Record<string, Decoration>>> = {
-  code_inline: Decoration.mark({ tagName: "code" }),
+  code_inline: Decoration.mark({
+    tagName: "code",
+    attributes: { dir: "ltr" },
+    bidiIsolate: Direction.LTR,
+  }),
   em_open: Decoration.mark({ tagName: "em" }),
   strong_open: Decoration.mark({ tagName: "strong" }),
   s_open: Decoration.mark({ tagName: "s" }),
@@ -236,8 +236,7 @@ const externalLink = Decoration.mark({
 // The character an entity names, where the message shows it. An entity widget
 // (`noBuffer: true`) reveals its source whenever the caret touches either end, so it
 // omits CodeMirror's `cm-widgetBuffer` images (which break kerning on pairs like
-// `“A”` and `V’s`); file-mode soft-break joints (`Spelled(" ")`) stay beside the
-// caret and keep their buffers.
+// `“A”` and `V’s`).
 class Spelled extends WidgetType {
   declare shown: string;
   declare noBuffer: boolean;
@@ -423,22 +422,16 @@ function decorate(state: EditorState, placed: PlacedTokens) {
     // lines.
     const end = token.block ? state.doc.lineAt(Math.max(from, to - 1)).to : to;
     const syntax = reveals(state, from, end) ? dim : hide;
-    // Source the message shows as other characters: an escape's backslash and a
-    // break's are hidden, and an entity is the character it names. A pending hard
-    // break at the draft's end (only present because `readSource` appends a word to
-    // a bare last line) renders as a literal backslash in the saved document, so
-    // keep it drawn until real text follows.
-    if (!(token.type === "hardbreak" && to === state.doc.length))
-      for (const [a, b, shown] of spelled ?? []) {
-        const revealed = reveals(state, a, b);
-        if (state.doc.sliceString(a, b).endsWith(shown))
-          add(a, b - shown.length, revealed ? dim : hideOpening);
-        else if (revealed) add(a, b, dim);
-        else
-          out.push(
-            Decoration.replace({ widget: new Spelled(shown, true) }).range(a, b),
-          );
-      }
+    // Source the message shows as other characters: an escape's backslash is hidden,
+    // and an entity is the character it names.
+    for (const [a, b, shown] of spelled ?? []) {
+      const revealed = reveals(state, a, b);
+      if (state.doc.sliceString(a, b).endsWith(shown))
+        add(a, b - shown.length, revealed ? dim : hideOpening);
+      else if (revealed) add(a, b, dim);
+      else
+        out.push(Decoration.replace({ widget: new Spelled(shown, true) }).range(a, b));
+    }
     const words: [number, number] | undefined =
       token.type === "code_inline" ? shownSpan(state, placement) : content;
     if (words) {
@@ -504,20 +497,14 @@ function decorate(state: EditorState, placed: PlacedTokens) {
           }).range(from, to),
         );
     } else if (token.type === "paragraph_open") {
-      if (showsSpaces(state, token)) preserveSpacesUntil = to;
+      if (showsSpaces(token)) preserveSpacesUntil = to;
       else
         eachLine(state.doc, from, to, (each) => leads.push([each.from, token.level]));
     } else if (isBlockPlacement(placement, "heading_open")) {
       // Each heading's line names its level, whose size a field that edits a
-      // body in place draws it at (text-field.js). A setext heading's underline is
-      // a row of the words' height, which the body stands as a line of space below
-      // the heading (lib/markdown.js, `blank_lines`).
-      const underline = /^[=-]$/.test(token.markup);
-      eachLine(state.doc, from, to, (each) => {
-        if (!underline || each.to + 1 < to)
-          out.push(line(`lf-md-heading lf-md-${token.tag}`).range(each.from));
-        leads.push([each.from, token.level]);
-      });
+      // body in place draws it at (text-field.js).
+      out.push(line(`lf-md-heading lf-md-${token.tag}`).range(from));
+      leads.push([from, token.level]);
       for (const [a, b] of placement.markers) add(a, b, syntax);
     } else if (token.type === "hr") {
       // A rule is the line the message draws, its source on it, unseen while the
@@ -529,7 +516,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       const marks = start + indentation(state.doc.sliceString(start, rule.to));
       add(start, marks, hide);
       add(marks, rule.to, reveals(state, rule.from, rule.to) ? dim : unseen);
-    } else if (isCode(token)) {
+    } else if (isBlockPlacement(placement, "fence")) {
       whole.push([from, to]);
       if (
         isDisplayFormula(token) &&
@@ -545,12 +532,11 @@ function decorate(state: EditorState, placed: PlacedTokens) {
         continue;
       }
       // Each line of code keeps the indent the parser's reading of it keeps; the rest,
-      // a list item's indent after its containers' markers or an indented block's
-      // four spaces, the rendered code drops. The code's reading ends each line it
-      // holds with a break, except a last line the draft's end ends, and holds none
-      // for a fence with no code. An end no fence line stands for, as at both ends of
-      // an indented block, takes the padding on the code's own line.
-      const markers = placement.markers ?? [];
+      // a list item's indent after its containers' markers, the rendered code drops.
+      // The code's reading ends each line it holds with a break, except a last line the
+      // draft's end ends, and holds none for a fence with no code. An end no fence line
+      // stands for takes the padding on the code's own line.
+      const { markers } = placement;
       // Words on the opening line are the code's first line (lib/markdown.js,
       // `fence_words`), which then takes the padding its fence line stood for.
       const { body, opening, inline, first: opened } = codeRows(state, placement);
@@ -559,7 +545,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
         const last = each.to + 1 >= to;
         const ends = [
           first ? " lf-md-code-first" : "",
-          first && (!markers.length || inline) ? " lf-md-code-pad-start" : "",
+          first && inline ? " lf-md-code-pad-start" : "",
           last ? " lf-md-code-last" : "",
           last && markers.length < 2 ? " lf-md-code-pad-end" : "",
         ].join("");
@@ -827,64 +813,6 @@ function decorate(state: EditorState, placed: PlacedTokens) {
   };
 }
 
-// A field that edits a Markdown body in place reads its words as the body does, as a
-// file (lib/markdown.js, `renderMarkdown`), where a line break among a paragraph's words,
-// in a code span or a link's destination as anywhere else, is a space, and only a
-// hard break's is a line. Each such break, with the spaces ending its line and the
-// next line's markers and indent, stands as one space the caret steps over, and
-// deleting it joins the words, so a paragraph wrapped for a wider editor wraps to the
-// field as it does in the body. The break is never revealed, since revealing it would
-// rewrap the paragraph under the caret. The spaces before it are while the caret touches
-// them, since a space typed there would be hidden as it landed and the next letter would
-// go past the break.
-const joint = Decoration.replace({ widget: new Spelled(" ") });
-const jointsOf = (state: EditorState) => {
-  if (state.facet(message)) return Decoration.none;
-  const { placed } = state.field(reading);
-  const inline = placed.filter(({ token }) => !token.block);
-  const hard = inline.filter(({ token }) => token.type === "hardbreak");
-  const containers = placed.filter(container);
-  const breaks = new Set<number>();
-  for (const { from, to } of inline) {
-    const text = state.sliceDoc(from, to);
-    for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1))
-      breaks.add(from + at);
-  }
-  const out = [];
-  for (const at of [...breaks].sort((a, b) => a - b)) {
-    if (hard.some(({ from, to }) => from <= at && at < to)) continue;
-    const line = state.doc.lineAt(at);
-    const next = state.doc.line(line.number + 1);
-    const words = opened(next, containers);
-    const spaces = at - trailingIndentation(line.text);
-    out.push(
-      joint.range(
-        reveals(state, spaces, at) ? at : spaces,
-        words + indentation(state.sliceDoc(words, next.to)),
-      ),
-    );
-  }
-  return Decoration.set(out);
-};
-export const joints = StateField.define({
-  create: jointsOf,
-  update: (set, tr) => (stands(tr) ? set : jointsOf(tr.state)),
-  provide: (field) => [
-    EditorView.decorations.from(field),
-    EditorView.atomicRanges.of((view) => view.state.field(field)),
-  ],
-});
-
-// The joint, in a file's reading, that stands for the line break before `line`
-// (`joints`), whose space a key takes whole; null in a message's.
-export function jointBefore(state: EditorState, line: Line) {
-  let found = null as { from: number; to: number } | null;
-  state.field(joints).between(line.from - 1, line.from, (from, to) => {
-    if (from < line.from && to >= line.from) found = { from, to };
-  });
-  return found;
-}
-
 // The draft is read by the renderer that will send it (lib/markdown.js), so the
 // preview styles exactly what the message will: the same
 // constructs, the same links. The styling is taken again when the reading or selection
@@ -894,12 +822,6 @@ export function jointBefore(state: EditorState, line: Line) {
 // the same range, and a tab is as wide as the message draws it (eight columns).
 const settlePointer = StateEffect.define<null>();
 const formulasLoaded = StateEffect.define<null>();
-const stands = (tr: Transaction) =>
-  tr.state.field(reading) === tr.startState.field(reading) &&
-  tr.state.facet(message) === tr.startState.facet(message) &&
-  !tr.effects.some((effect) => effect.is(settlePointer) || effect.is(formulasLoaded)) &&
-  (tr.state.selection.eq(tr.startState.selection) ||
-    (tr.isUserEvent("select.pointer") && !tr.state.selection.main.empty));
 const previewPlugin = ViewPlugin.define(
   (view) => {
     let release: AbortController | null = null;
@@ -943,7 +865,14 @@ const previewPlugin = ViewPlugin.define(
 export const livePreview = StateField.define({
   create: (state) => decorate(state, state.field(reading).placed),
   update: (drawn, tr) =>
-    stands(tr) ? drawn : decorate(tr.state, tr.state.field(reading).placed),
+    tr.state.field(reading) === tr.startState.field(reading) &&
+    !tr.effects.some(
+      (effect) => effect.is(settlePointer) || effect.is(formulasLoaded),
+    ) &&
+    (tr.state.selection.eq(tr.startState.selection) ||
+      (tr.isUserEvent("select.pointer") && !tr.state.selection.main.empty))
+      ? drawn
+      : decorate(tr.state, tr.state.field(reading).placed),
   // Inline decorations are provided as view functions, as a ViewPlugin's are, so they
   // never shape CodeMirror's height map (a direct set would leave a replaced picture's
   // line one text line tall). A display formula, and an inline one that crosses a line
@@ -951,6 +880,7 @@ export const livePreview = StateField.define({
   // directly (`blocks`).
   provide: (field) => [
     EditorView.decorations.of((view) => view.state.field(field).decorations),
+    EditorView.bidiIsolatedRanges.of((view) => view.state.field(field).decorations),
     EditorView.decorations.from(field, (value) => value.blocks),
     EditorView.outerDecorations.of((view) => view.state.field(field).runs),
     EditorView.blockWrappers.of((view) => view.state.field(field).boxes),

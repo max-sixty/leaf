@@ -18,7 +18,7 @@
 
    A sent resolution says what it did in the panel's line, since its landing may carry the
    user on to another thread, and offers the press that matters most next (`nextStep`).
-   Folded, the panel's Leaf icon leaves that unsaid, since the user saw the thread close where
+   Folded, the panel's icon leaves that unsaid, since the user saw the thread close where
    they resolved it (panel/field.ts, `SHOWN_FOLDED`). After a Resolve that is the
    next open thread, `t`'s press, while one stands open, which the field shows only
    while `t` would take the user to it (panel/field.ts, `noticeRuns`), so
@@ -34,8 +34,8 @@
    Resolve that leaves no thread open says that instead, "All threads resolved": with
    none left there is no next thread for the words to be read as, ⌘Z still names the
    thread it takes back, and the user asked for the field to mark the moment. The words
-   are Threads' own: "All done" would speak for On Me and the agent's list too, which
-   may still hold something, and Done is what an On list and a task call what left them
+   are Threads' own: "All done" would speak for Questions and Tasks too, which
+   may still hold something, and Done is what a work list and a task call what left them
    (glossary.md, "Reader-facing words"). */
 import { inputCount } from "../../dom/user-inputs.js";
 import { randomId } from "../../base/ids.js";

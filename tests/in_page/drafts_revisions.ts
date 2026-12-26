@@ -1,4 +1,4 @@
-/* What tests/browser/drafts/test_revisions.py does inside the page. */
+/* What tests/e2e/browser/drafts/revisions.spec.ts does inside the page. */
 import { PAGE_INTERFACE, readApplication } from "/runtime/check-api.js";
 
 /** Whether the application reads revision `revision` of the document. */

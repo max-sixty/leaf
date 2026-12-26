@@ -1,5 +1,5 @@
-/* What tests/browser/test_render_read_state.py and its journeys namesake read inside
-   the page. */
+/* What tests/e2e/browser/render-read-state.spec.ts and
+   tests/journeys/test_render_read_state.py read inside the page. */
 import { readApplication } from "/runtime/check-api.js";
 
 /** Whether the page reads its server as unreachable. */

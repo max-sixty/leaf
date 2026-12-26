@@ -11,14 +11,18 @@
    opened. Prose keeps the browser's selection, since words are still the way to point at
    words, and a plain click on prose comments on the block it is in. Every comment opened
    while it stands carries `about: "design"`, which is how the agent tells design intent
-   from a remark about the page's words (composing/box-acts.js, `openBox`).
+   from a remark about the page's words (composing/box.js, `open`).
 
-   Whether it stands is the page's modes' to say (dom/page-modes.js), which
-   `setDesignMode` enters and leaves; the mode's keys, its legend and the name under the
-   pointer are views the chrome draws from that reading (design.js). */
+   Whether it stands is the page's modes' to say (dom/page-modes.js); the mode's keys, its
+   legend and the name under the pointer are views the chrome draws from that reading
+   (design.js). */
 import { type AtomRead, readAtom, stateOf } from "../base/state-atom.js";
 import { DESIGN_MODE_KEY } from "../base/design-readings.js";
-import { enterPageMode, leavePageMode, pageModeStands } from "../dom/page-modes.js";
+import {
+  pageModeStands,
+  type PageMode,
+  type PageModesService,
+} from "../dom/page-modes.js";
 import {
   aimTargetAt,
   aimTargets,
@@ -27,7 +31,7 @@ import {
 import { leafSurface } from "../readings/passages.js";
 import { tabEntry } from "../state/storage.js";
 import { Schema } from "/vendor/effect-ui.js";
-import { margin } from "./overlay.js";
+import type { MarginService } from "./overlay.js";
 
 /** Whether the user is in Design mode, read through `get` or once. */
 export const designStands = (get: AtomRead = readAtom) => pageModeStands(get, "design");
@@ -40,25 +44,19 @@ const kept = stateOf(
     defaultValue: () => false,
   }),
 );
-/** Another page mode entering takes Design mode off through its exit. */
-export function setDesignMode(on: boolean) {
-  if (on) enterPageMode("design", () => setDesignMode(false));
-  else leavePageMode("design");
-  kept.set(on);
+const designMode: PageMode = { id: "design", ended: () => kept.set(false) };
+export function enterDesignMode(modes: PageModesService) {
+  modes.enter(designMode);
+  kept.set(true);
 }
-/** The tab's kept mode, restored without a word as the page starts. */
-export const restoreDesignMode = () => {
-  if (kept.peek()) setDesignMode(true);
-};
+/** Whether the tab was in Design mode as the page last unloaded. */
+export const designModeKept = () => kept.peek();
 
-const options = {
-  design: true,
-  marginTargetAt: (node: Element) => margin.peek()?.marginTargetAt(node) ?? null,
-};
-/** What Design mode comments on at `node`. */
-export const designTarget = (node: Node | null) => aimTargetAt(node, options);
+/** What Design mode comments on at `node`, which a control in `margin` stands for. */
+export const designTarget = (node: Node | null, { marginTargetAt }: MarginService) =>
+  aimTargetAt(node, { design: true, marginTargetAt });
 /** Every target of the page as the mode the user is in names them. */
-export const pageTargets = () => (designStands() ? aimTargets(options) : aimTargets());
+export const pageTargets = () => aimTargets({ design: designStands() });
 /** Which presses the mode takes at the press, ahead of the page: everything on the page
  *  but prose, and whatever in the chrome the agent made. A widget, a control, a picture:
  *  none has words to select and each has something a press would otherwise do, and the
@@ -66,8 +64,8 @@ export const pageTargets = () => (designStands() ? aimTargets(options) : aimTarg
  *  decides only whether a comment box can open; it never gives the activation back to the
  *  page. Prose is left to the browser, so a drag still selects, and the click that ends a
  *  plain press on it is the page's (comment-marks.js). */
-export function takesDesignPress(target: Node | null) {
+export function takesDesignPress(target: Node | null, margin: MarginService) {
   const at = target instanceof Element ? target : target?.parentElement;
   if (!designStands() || !at) return false;
-  return Boolean(leafSurface(at) ? designTarget(at) : designPressAt(at));
+  return Boolean(leafSurface(at) ? designTarget(at, margin) : designPressAt(at));
 }

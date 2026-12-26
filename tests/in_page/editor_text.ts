@@ -1,4 +1,4 @@
-/* What tests/browser/test_editor_text.py reads inside the page: the text an editor
+/* What editor-text browser tests read inside the page: the text an editor
    publishes for the widgets beside it (state/widget-output.ts). */
 import { readAtom, readWidgetOutput } from "/runtime/check-api.js";
 import type { DataTextDocument } from "../../browser/types/contract.js";

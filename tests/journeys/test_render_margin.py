@@ -14,37 +14,30 @@ from browser.margin import (
     open_long_thread,
     send_anchored_comment,
 )
-from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
-    record_claim,
-    write_handover,
 )
+from leaf_support import claim_page, read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import (
     QUESTION_PAGE,
 )
 from render_cases_layout import (
-    toggle_on_me,
+    toggle_questions,
 )
 from render_harness import (
-    LONG_PAGE,
-    comment_note,
     draft_control,
-    example_media,
-    leaf_page,
     navigate,
     open_page,
     press_draft_control,
+    rendered,
     resized,
     sending,
     told,
+    wait_for_probe,
     write,
 )
 
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered, wait_for_probe
 from leaf_dev.browser import (
     PANEL_THREAD,
     text_field,
@@ -70,163 +63,6 @@ MARGIN_ACTIONS_EVENTS = (
         "anchor": {"element": "s-crowded"},
     },
 )
-
-
-# Each suggestion's pin, folded or not, where its controls stand on the page, and where
-# its words end.
-SUGGESTION_PINS = """(ids) => ids.map((id) => {
-  const row = document.querySelector(`[data-lf-margin-for="${id}"]`);
-  const end = [...document.getElementById(id).getClientRects()].at(-1);
-  return [id, row.hasAttribute('data-lf-folded'),
-    [...row.querySelectorAll('.lf-margin-entry')].filter((e) => e.checkVisibility())
-      .map((e) => { const b = e.getBoundingClientRect();
-        return [e.getAttribute('data-lf-margin-entry-key'), b.left, b.top + scrollY]; }),
-    end.right];
-})"""
-
-
-# A question in the middle of a long page, so its margin host can be scrolled out from under
-# a parked pointer and back.
-QUESTION_IN_LONG_PAGE = LONG_PAGE.replace(
-    "<p id='p20'>",
-    """<lf-group id="route-ask" label="Which route should the walk follow?"><h2 id="route-ask-h">Which route should the walk follow?</h2>
-<lf-options id="route">
-  <lf-option id="route-garden">Through the garden</lf-option>
-  <lf-option id="route-river">Along the river</lf-option>
-</lf-options></lf-group>
-<p id='p20'>""",
-    1,
-)
-
-
-# Two threaded passages with room above and below to scroll them: one paragraph in the
-# right cell of a two-up pair, as a before-and-after comparison sets it, so its words end
-# short of the column and leave room on their left; and a suggestion whose cluster a
-# thread and two reactions in force crowd.
-THREAD_CARD_PAGE = leaf_page(
-    "Thread cards",
-    """
-<h1 id="t">Workshop agenda</h1>
-{before}
-<div id="title-pair">
-  <section id="title-before">
-    <p>Before · untitled</p>
-    <p id="thread-pending"><strong>An untitled thread.</strong> The workshop schedule
-    leaves lunch open. The agent asked without naming the thread, so its row reads the
-    question itself until the agent gives it a short name.</p>
-  </section>
-  <section id="title-after">
-    <p>After · title assigned</p>
-    <p id="thread-text"><strong>An existing thread.</strong> The sample agenda has room
-    for one more topic. Its speech-bubble control is green, and hovering it shows “On
-    you” under the label. The image question still needs an answer even though the
-    agent added a later progress message. Open the control and reply: the control turns
-    blue as the thread comes back to the agent.</p>
-  </section>
-</div>
-{between}
-<p id="crowded-line"><strong>Combine roles.</strong> Use the
-  <lf-suggestion id="crowded"><lf-old>courtyard</lf-old><lf-new>covered terrace</lf-new></lf-suggestion>
-  for the practice session. “Accept” and “Reject” act immediately; “Thread” and “⋯”
-  disclose more; a reaction mark stands only while its reaction does.</p>
-{after}
-""",
-    head="""<style>
-#title-pair {{
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: var(--lf-sp-4);
-  margin-block: var(--lf-sp-4);
-  max-width: 54rem;
-}}
-</style>""",
-).format(
-    **{
-        part: "\n".join(
-            f"<p id='{part}-{i}'>{part.title()} {i}. " + "Filler. " * 30 + "</p>"
-            for i in range(count)
-        )
-        for part, count in (("before", 8), ("between", 4), ("after", 10))
-    }
-)
-
-
-def _seed_card_threads(page_dir):
-    """Seed THREAD_CARD_PAGE's two threads and the crowded cluster's reactions, and
-    return the two threads' ids: the one on `#thread-text`, then the one on `#crowded`.
-
-    The `#thread-text` thread is the gallery's, its question carrying the pasted room
-    photo, so its transcript is as tall as a real one: a card whose height falls short
-    clips it."""
-    image = "051bee487bfb5d13.png"
-    (page_dir / "media").mkdir(exist_ok=True)
-    (page_dir / "media" / image).write_bytes((example_media() / image).read_bytes())
-
-    def comment(event):
-        return append_carried_log_record(
-            page_dir, {"kind": "comment", "revision": 1, **event}
-        )
-
-    text = comment(
-        {
-            "author": "agent",
-            "text": "I moved the practice exercise before lunch and left the rest of "
-            "the agenda unchanged.",
-            "anchor": {
-                "element": "thread-text",
-                "quote": "The sample agenda has room for one more topic.",
-            },
-        }
-    )
-    for reply, question in (
-        (
-            (
-                "The pasted image stays inside this thread. Does this crop show "
-                "enough of the room, or should I reshoot it wider?\n\n"
-                f"![Pasted image](/media/{image})"
-            ),
-            True,
-        ),
-        (
-            (
-                "I also added the room number to the agenda. The image question "
-                "above still needs your answer."
-            ),
-            False,
-        ),
-    ):
-        append_carried_log_record(
-            page_dir,
-            {
-                "kind": "reply",
-                "author": "agent",
-                "parent": text["id"],
-                "revision": 1,
-                "text": reply,
-                **({"question": True} if question else {}),
-            },
-        )
-    crowded = comment(
-        {
-            "author": "agent",
-            "text": "Which space is easier to find? This thread shares its target with "
-            "the decision and reaction controls.",
-            "anchor": {"element": "crowded"},
-        }
-    )
-    for emoji in ("👍", "❌"):
-        comment({"author": "user", "emoji": emoji, "anchor": {"element": "crowded"}})
-    return text["id"], crowded["id"]
-
-
-def _open_thread(page, target, thread_id):
-    """Enter a thread from its target's comment note."""
-    page.locator(f"#{target}").scroll_into_view_if_needed()
-    comment_note(page, f"#{target}").press("Enter")
-    walked = page.locator(".lf-margin-preview .lf-page-thread")
-    expect(walked).to_have_attribute("data-lf-thread", thread_id)
-    expect(walked).to_be_focused()
-    rendered(page)
 
 
 # Read the card alongside its target, control cluster, and available message width.
@@ -267,7 +103,7 @@ def test_agent_status_leaves_the_margin_transcript_where_the_user_scrolled_it(
     what the placement itself did.
     """
     page, preview, transcript = open_long_thread(browser, serve)
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     transcript.evaluate("list => list.style.overflowAnchor = 'none'")
     text_field(preview, name="Reply", exact=True).click()
     expect(preview.locator("leaf-text")).to_be_focused()
@@ -285,23 +121,20 @@ def test_agent_status_leaves_the_margin_transcript_where_the_user_scrolled_it(
         return transcript.evaluate(place)
 
     def start_reading() -> None:
-        result = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "task",
-                "status",
-                str(serve.page_dir),
-                "c" * 32,
-                "running",
-                "--text",
-                "Reading",
-            ],
+        run_leaf(
+            "task", "status", serve.page_dir, "c" * 32, "running", "--text", "Reading"
         )
-        assert result.exit_code == 0, result.output
 
     def statuses():
         yield "working", measure(start_reading)
-        yield "waiting", measure(lambda: write_handover(serve.page_dir))
+        yield (
+            "waiting",
+            measure(
+                lambda: append_carried_log_record(
+                    serve.page_dir, {"kind": "handover", "author": "agent"}
+                )
+            ),
+        )
 
     partway = transcript.evaluate(place)
     assert 0 < partway[0] < partway[1] - 20, partway
@@ -409,7 +242,7 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
     initial = preview.evaluate(
         "node => ({top: node.getBoundingClientRect().top, height: node.getBoundingClientRect().height})"
     )
-    root = events_model.read_events(serve.page_dir)[0]
+    root = read_events(serve.page_dir)[0]
     append_carried_log_record(
         serve.page_dir,
         {
@@ -619,8 +452,9 @@ def test_continued_margin_draft_grows_below_its_first_line_after_agent_reply(
     expect(editor).to_be_focused()
 
 
-def test_the_thread_card_survives_the_on_view(browser, serve):
-    """The On view does not turn the contextual card into a thread view in the panel."""
+def test_the_thread_card_survives_the_tabbed_view(browser, serve):
+    """The tabbed view does not turn the contextual card into a thread view in the
+    panel."""
     page = open_page(
         browser,
         serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
@@ -630,9 +464,9 @@ def test_the_thread_card_survives_the_on_view(browser, serve):
     marker.click()
     expect(page.locator(".lf-margin-thread")).to_have_count(1)
 
-    toggle_on_me(page)
+    toggle_questions(page)
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
-    # The press on the marker puts On Me away and opens the card, not a thread view.
+    # The press on the marker puts Questions away and opens the card, not a thread view.
     marker.click()
     expect(page.locator(".lf-margin-preview")).to_be_visible()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
@@ -653,7 +487,6 @@ from browser.margin import (
     _comment_on,
 )
 from render_harness import (
-    LONG_PAGE,
     pane_scroll_behavior,
 )
 

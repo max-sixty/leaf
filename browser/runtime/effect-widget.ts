@@ -31,14 +31,14 @@ import {
   WidgetPresentation,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
-import { contents, registered, strictRef } from "./lib/effect-helpers.js";
+import { contents, strictRef } from "./lib/effect-helpers.js";
 import type { WidgetField } from "./records/comment-field.js";
 import type { ThreadCards } from "./threads.js";
+import { describeFailure } from "./lib/exception.js";
 import { reportFailure } from "./lib/failure.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
-import { stateAppliedAtom } from "./readings/presentation.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
@@ -78,7 +78,7 @@ export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
 export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
-export { PageSearch } from "./annotations/composing/select-mode.js";
+export { PageSearch } from "./annotations/composing/page-search.js";
 export type { PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/clock.js";
 export { Kept } from "./state/tab-store.js";
@@ -200,7 +200,7 @@ export type DrawnRow<Msg> = {
   /** Its stable dotted id, which `?` and every press name it by. */
   readonly id: string;
   readonly title: Inline;
-  /** A line under the title in `?`, and under an answer on On Me, for what the title
+  /** A line under the title in `?`, and under an answer in Questions, for what the title
    *  and the section's heading leave out. */
   readonly description?: Inline | undefined;
   readonly keys?: readonly string[] | undefined;
@@ -223,9 +223,9 @@ export type DrawnRow<Msg> = {
    *  on something within it, as Enter copies a block but leaves a block inside it its
    *  own Enter. */
   readonly itself?: boolean | undefined;
-  /** It answers the question the widget asks (`awaits`), as one of its answers: On Me
+  /** It answers the question the widget asks (`awaits`), as one of its answers: Questions
    *  draws it as an answer button, and its `contextKeys` answer it wherever the user is
-   *  in the question, the widget's thread and On Me's card included
+   *  in the question, the widget's thread and Questions' card included
    *  (state/work/source.ts, `questionScope`). An answer with no `contextKeys`
    *  takes its own `keys` where the view's `scope` stands; one with `contextKeys`
    *  stands in the question's scope alone. */
@@ -325,7 +325,7 @@ const fieldMarks = (scope: string, bindings: readonly string[]) => {
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
  *  a question (`awaits`, as `h.props.id` names it) offers its answers, the rows marked
- *  `decision`, to a surface that answers it away from the widget, as On Me does
+ *  `decision`, to a surface that answers it away from the widget, as Questions does
  *  (records/questions/offered.ts), and their `contextKeys` report while the user is in
  *  the question's own scope, whose name Leaf puts on the widget's host and on each place
  *  that stands for the question (state/work/source.ts, `questionScope`). */
@@ -724,12 +724,6 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
             lastPending = decision.pending;
             Queue.offerUnsafe(queue, decision);
           }
-          // Read again as the page applies its first answer, so the reading of that
-          // answer's data becomes the baseline even where the source held still.
-          const atoms = yield* AtomRegistry.AtomRegistry;
-          yield* registered(() =>
-            atoms.subscribe(stateAppliedAtom, () => evaluate(latest, false)),
-          );
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
               const nextRelease = readRelease?.(next);
@@ -766,6 +760,33 @@ type WidgetRequirements =
   | Component.Requirements<typeof ThreadCards>
   | AuthoredRequirements;
 
+// The options in which a widget's module names things for Leaf. One that throws says
+// nothing, so the mistake costs the name and not the comment box, thread or list that
+// asked for it, and the agent is told once the drawing that asks is done.
+const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
+  const guarded: Record<string, unknown> = { ...options };
+  for (const name of [
+    "word",
+    "says",
+    "datumLabel",
+    "standIn",
+    "answerWords",
+  ] as const) {
+    const says = options[name] as ((...given: unknown[]) => unknown) | undefined;
+    if (!says) continue;
+    guarded[name] = (...given: unknown[]) => {
+      try {
+        return says(...given);
+      } catch (error) {
+        const failed = `leaf: <${tag}>'s ${name} failed: ${describeFailure(error)}`;
+        queueMicrotask(() => reportError(new Error(failed, { cause: error })));
+        return name === "answerWords" ? "" : undefined;
+      }
+    };
+  }
+  return guarded;
+};
+
 /** Define a Leaf widget component for `tag`: registers `options` (`answerWords`,
  *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`, `standIn`;
  *  state/widget-output.js,
@@ -774,7 +795,7 @@ type WidgetRequirements =
 export function defineWidget<
   C extends Component.Mountable.Members<any, any, WidgetRequirements>,
 >(tag: string, component: C, options: WidgetOptions = {}): C {
-  registerWidgetMeta(tag, options);
+  registerWidgetMeta(tag, saying(tag, options));
   if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {
     const error = new Error(
       `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,

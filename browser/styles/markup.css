@@ -1,8 +1,8 @@
 /* Marks and focus bands Leaf draws on any element (components/element-marks.css).
- * They stand in `lf-theme`, below the page's `base` layer (layer.py, `composed_sheets`),
- * so marks and focus work on every page — including unthemed pages — without styling
- * the author's own typography, controls, code blocks or prose. Bundled themes (`ui`,
- * `reading`) supply those faces in their own `theme.css`, and Leaf's rendered text
- * (`DRAWN_TEXT`) reads `code-face.css` and `prose-face.css` in `lf-base` and
- * `lf-shadow`. */
+ * They stand in `lf-theme`, below the page's `base` layer (`composeLayerSheets` in
+ * server/source/layer-sheets.ts), so marks and focus work on every page — including
+ * unthemed pages — without styling the author's own typography, controls, code blocks
+ * or prose. Bundled themes (`ui`, `reading`) supply those faces in their own
+ * `theme.css`, and Leaf's rendered text (`DRAWN_TEXT`) reads `code-face.css` and
+ * `prose-face.css` in `lf-base` and `lf-shadow`. */
 @import "./components/element-marks.css";

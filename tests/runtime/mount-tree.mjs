@@ -1,4 +1,4 @@
-/* Test-only `AuthoredTree` / `mountTree` wrapper for isolated Node runtime tests.
+/* Test-only `AuthoredTree` / `mountTree` wrapper for isolated runtime tests.
    Mounts `drawNodes` in its own Effect UI tree from a per-tree atom, leaving the
    production `pageSourceAtom` free of per-tree families and test helpers. */
 import {

@@ -17,6 +17,9 @@ function generated(path) {
     (styles.has(path) ||
       /^(?:browser\/vendor|packages\/[^/.]+\/vendor)\/(?:[^/.][^/]*\/)*[^/.][^/]*\.(?:js|css|LICENSES\.txt)$/.test(
         path,
+      ) ||
+      /^server\/vendor\/(?:(?:[^/.][^/]*\/)*[^/.][^/]*\.(?:js|LICENSES\.txt)|tsconfig\.json)$/.test(
+        path,
       )) &&
     !path.split("/").some((part) => part === ".." || part === ".")
   );

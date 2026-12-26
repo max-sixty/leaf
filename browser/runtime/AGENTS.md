@@ -6,7 +6,7 @@ This file holds the rules for `../leaf.js` and `browser/runtime/`.
 
 Each module owns one concern and states it in its header. Checks:
 `../../.config/dependency-cruiser.mjs` for the routes through the import graph, eslint
-for the import layers (`runtimeLayers` in `../../eslint.config.mjs`) and literal import
+for the import layers (`runtimeLayers` in `../../.config/eslint.config.mjs`) and literal import
 paths, and knip (`../../.config/knip.js`) for import cycles.
 
 The runtime runs only in a document Leaf composed, served or exported with the runtime,
@@ -47,7 +47,7 @@ code; it stays in its owner behind `widget-api.js`, which gains a name only as
 - A library module imports only `/vendor/` bundles and the modules beside it; a
   stateless runtime helper it needs moves into the library. The runtime imports a
   library module by relative path and never re-exports one (lint,
-  `../../eslint.config.mjs`).
+  `../../.config/eslint.config.mjs`).
 - A prepared installation compiles the library into one chunk that every page's boot
   loads (the `lib` group in `../../build/runtime-bundle.mjs`), so a `/vendor/` bundle a
   library module imports statically loads with every page, as the Markdown parser does
@@ -71,8 +71,9 @@ actions logged up to the version shown, as `restated` leaves them; a widget in a
 message draws on its whole thread. An unresolved gesture adds only what it decides by
 itself: a thread opened, the user's reply and its wait, a widget's own `awaits`, a
 refused send's words. It never changes where a workflow stands, even as time passes,
-apart from that `awaits` until the server's reading arrives, and on a refusal the
-browser returns to the server's state.
+apart from that `awaits` until the server's reading arrives, though a gesture taken back
+before the server had it goes with the workflow it opens. On a refusal the browser
+returns to the server's state.
 
 A value only one component reads and writes lives in that component's `model`, drawn
 under a key that changes when the value should reset, as the menu's head keeps the line
@@ -97,17 +98,17 @@ change that creates an owner adds its row.
 
 ### Facts both runtimes know
 
-A fact Python and the browser both use has one home. One runtime owns it and sends it to
-the other as data, as the server sends its state in `/api/state`, whose type the build
-generates from `../../src/leaf/serving/served_state/state.schema.json`; or the kernel
+A fact the server and the browser both use has one home. One runtime owns it and sends
+it to the other as data, as the server sends its state in `/api/state`, whose type the
+build generates from `../../server/serving/state.schema.json`; or the kernel
 registry declares it and both read the serving Leaf's copy (`state/kernel-facts.js`). An
 algorithm both runtimes run shares a case file (`tests/*_cases.json`). A parity fixture,
 or a test that scans one language's source for the other's names, is the last resort.
 
 ## Startup and presentation
 
-Code outside the page waits on `pageReadiness`, through `wait_until_ready` in
-Python, rather than combining the readiness stamps itself.
+Code outside the page waits on `pageReadiness`, through `waitUntilReady`
+(`server/render/probes.ts`), rather than combining the readiness stamps itself.
 
 ## Working on the runtime
 
@@ -116,4 +117,4 @@ is compiled and served). Checks:
 `pnpm run test:runtime` for what one module decides on its own (`tests/runtime/`), and
 `pnpm run check:browser`, which strictly type-checks every maintained module with no
 file pragma. Declare a new global, event detail or runtime element tag in
-`../types/runtime-globals.d.ts`.
+`../types/runtime-globals.ts`.

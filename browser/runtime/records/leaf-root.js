@@ -28,7 +28,7 @@ import {
 
 
 } from "../state/page-source.js";
-import { declarationFor } from "../state/registry.js";
+import { declarationFor, holdsForAttrs, registry } from "../state/registry.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
@@ -91,6 +91,19 @@ export function planRevision(
     const next = drawnByKey.get(drawn.src.key);
     return drawn.at === element ? next !== undefined : next === drawn.src;
   };
+  // Whether the revision settles a question `node` stands in: a widget over it asks
+  // (`awaits.when`), and won't as the revision writes it. Settled, a widget drops the
+  // fields that took its answer.
+  const settles = (node      ) => {
+    for (let at              = node; at; at = composedParentNode(at)) {
+      const src = drawnFrom(at);
+      const when = src && registry[src.tag]?.awaits?.when;
+      const next = when && drawnByKey.get(src.key);
+      if (!next || !holdsForAttrs(src.attrs, { when })) continue;
+      if (!holdsForAttrs(next.attrs, { when })) return true;
+    }
+    return false;
+  };
   // An element Source drew is intact where its Source is unchanged. What else stands
   // inside one, drawn by a widget's module, a page script or the element's own markup,
   // is intact where the revision keeps the element with its markup and its declared
@@ -100,6 +113,7 @@ export function planRevision(
     if (!node?.isConnected) return false;
     const drawn = drawnOver(node);
     if (!drawn) return true;
+    if (settles(node)) return false;
     const { at, src } = drawn;
     const next = drawnByKey.get(src.key);
     if (next === src) return true;

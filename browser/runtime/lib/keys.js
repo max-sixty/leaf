@@ -1,11 +1,17 @@
-/* Compiled from keys.ts by build/typescript.mjs; edit that file. */ /* The keys a control answers, read from the control: what activates a button, the
-   press a control claims for itself, platform modifier detection, passive modifier
-   observation, and the arrows that step back and ahead along a row of controls in its
-   text direction. */
+/* Compiled from keys.ts by build/typescript.mjs; edit that file. */ /* The keys a control answers, read from the control: whether a key is the input method's
+   instead, what activates a button, the press a control claims for itself, platform
+   modifier detection, passive modifier observation, and the arrows that step back and
+   ahead along a row of controls in its text direction. */
 import { ListNavigation } from "/vendor/effect-ui.js";
 
 // Which platform's primary modifier applies (`⌘` on Apple platforms, `Ctrl` elsewhere).
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+// Whether a key belongs to the input method the user composes words with, as the Enter
+// that confirms a Japanese word does. Safari ends the composition before it sends that
+// Enter, which then says so by `keyCode` alone (WebKit bug 165004).
+export const composingKey = (event               ) =>
+  event.isComposing || event.keyCode === 229;
 
 // What activates a focused button, stated once because it is the platform's fact and not
 // any one row's. A link is the case that keeps this honest: Enter follows an <a> and

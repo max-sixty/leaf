@@ -5,7 +5,7 @@
 
 // A run of whitespace, by JavaScript's own class. It is the set Leaf's passages
 // collapse (the kernel registry's `$passages.collapse`, which spells JavaScript's set
-// out for Python), so a label's words and a quote's collapse alike.
+// out), so a label's words and a quote's collapse alike.
 const SPACES = /\s+/g;
 
 /** A value's words on one line: each run of whitespace one space, none at either end. */

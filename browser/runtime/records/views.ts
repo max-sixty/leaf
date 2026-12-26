@@ -30,6 +30,7 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
+import { decoded } from "../base/anchor-coordinate.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { readAtom, stateOf, type AtomRead } from "../base/state-atom.js";
 import { Views } from "../base/views.js";
@@ -94,14 +95,6 @@ export const viewMembers = (holder: Element): Element[] => {
   return [...authoredHolder(holder).children].filter(
     (child) => !child.hasAttribute("data-lf-gen") && child.matches(selector),
   );
-};
-
-const decoded = (raw: string) => {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
 };
 
 // The ids that may name the member a holder opens on, in the order they count: the URL
@@ -430,15 +423,19 @@ function open(holder: Element, member: Element, from: number) {
   }
 }
 
-export function entryView(url: URL, mayReveal: () => boolean) {
+export function entryView(url: URL, mayReveal: () => boolean, folded: boolean) {
   const marked = document.querySelector(`[${PAGE_VIEWS}]`);
   const holder = marked?.closest("[data-lf-views]") ?? marked;
-  const target = holder && elementNamed(readAtom, url.hash);
+  const target = elementNamed(readAtom, url.hash);
   const member =
     holder && target && viewMembers(holder).find((each) => under(target, each));
-  if (!holder || !member || !member.hasAttribute("hidden")) return null;
+  const shut =
+    !folded && target?.matches("details:not([open])")
+      ? target
+      : member?.hasAttribute("hidden") && member;
+  if (!shut) return null;
   return async () => {
-    await reveal(member, mayReveal).ready;
+    await reveal(shut, mayReveal).ready;
     return false;
   };
 }

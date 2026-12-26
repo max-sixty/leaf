@@ -1,7 +1,8 @@
-/* Semantic presentation above widget defaults and Layouts (layer.py, PART_LAYERS).
- * A decision in force retires the slots its registry relation names, regardless of
- * their package's default display. Inline widget motion may keep a slot visible
- * until it settles; authored unlayered styles retain the page's final say. */
+/* Semantic presentation above widget defaults and Layouts (`composeLayerSheets` in
+ * server/source/layer-sheets.ts). A decision in force retires the slots its registry
+ * relation names, regardless of their package's default display. Inline widget motion
+ * may keep a slot visible until it settles; authored unlayered styles retain the page's
+ * final say. */
 @layer lf-state {
   [data-lf-retired] {
     display: none;
@@ -11,9 +12,8 @@
      and every declared shadow stage, and leaves the page's to the page: this is the
      last layer, so it outranks every theme, package and widget declaration whatever its
      specificity, and the page's unlayered rules and inline styles outrank it. The page
-     answers the preference itself, and `page check --render` reports page motion still
-     running with it set (`unreducedMotion`, render-probes/motion.js). JS-driven motion
-     goes through the runtime's motion(), which answers the preference itself.
+     answers the preference itself. JS-driven motion goes through the runtime's
+     motion(), which answers the preference itself.
 
      The two halves are not written alike, because a duration is a way of keeping an
      animation and no way at all of keeping a transition. An animation is declared and
@@ -80,9 +80,6 @@
     --lf-landing-room: 0px;
     --lf-track-scroll-behavior: flow;
   }
-
-  /* Retiring the only slot leaves its wrapper empty. Keep that wrapper in the
-     layout tree so Undo can restore the text in the same place. */
 
   /* Paper takes no input, so what a widget injects to be worked goes: the control, and
      the box that holds controls. Here the document and every declared shadow tree read

@@ -97,7 +97,7 @@ import { dressEach } from "../../readings/code-dressing.js";
 import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { actionPress } from "../../lib/controls.js";
-import { iconSvg } from "../../lib/icon-paths.js";
+import { symbolSvg } from "../../lib/symbols.js";
 import { escapeMarkup, renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { facePlaces, summaryRanges } from "./summary-ranges.js";
@@ -127,6 +127,7 @@ import {
 } from "./message-edit.js";
 import { CommentField, SeatedSend } from "../comment-field.js";
 import { draftAtom, rewriteContext } from "../drafts.js";
+import { SESSION } from "../editor-sessions.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
@@ -135,6 +136,7 @@ import { newsNoticeView, ShowHeld } from "./held-news.js";
 import {
   DELETED,
   arrivalTint,
+  restSheenOutOfView,
   authoredMessage,
   drawWords,
   editedWords,
@@ -436,7 +438,7 @@ function holdStepRoom(face             ) {
 }
 
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
-// already drawn, and holds its room (`holdStepRoom`).
+// already drawn, holds its room (`holdStepRoom`), and rests its sheen out of view.
 const FaceArrival = Mount.make(
   "ThreadMessages.face",
   { args: { tint: Schema.Boolean } },
@@ -445,11 +447,13 @@ const FaceArrival = Mount.make(
       Effect.sync(() => ({
         played: tint ? arrivalTint(face) : null,
         letGo: holdStepRoom(face),
+        unwatch: restSheenOutOfView(face),
       })),
-      ({ played, letGo }) =>
+      ({ played, letGo, unwatch }) =>
         Effect.sync(() => {
           played?.cancel();
           letGo();
+          unwatch();
         }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
@@ -509,6 +513,8 @@ const ThreadMessagePropsSchema = Schema.Struct({
   ),
   commands: MessageCommandsSchema,
   delegatedFocus: Schema.optional(Schema.Boolean),
+  // Whether the surface is giving the thread up, so a rewrite goes on in another view.
+  leaving: Schema.optional(Schema.Boolean),
 });
 
 
@@ -688,8 +694,8 @@ const paletteOf = (surface        ) => `lf-reactions-${surface}`;
 // pointer; double-clicking the user's own words or dispatching `OPEN_MESSAGE_EDIT`
 // opens a rewrite; `beforematch` opens a closed fold;
 // first mount tints an arriving turn; mount and updates claim a released open rewrite
-// (such as when a margin card holding changed words closes); unmount releases ownership
-// for another mounted view or the next view.
+// (such as when a margin card holding changed words closes); unmounting, or the surface
+// starting to leave, releases ownership for another mounted view or the next view.
 const MessageNode = Mount.makeStream(
   "ThreadMessage.node",
   {
@@ -795,6 +801,7 @@ const MessageNode = Mount.makeStream(
               unnamed = nameMessage(node, next.id, next.scope);
             }
             ({ id, surface, editable, summary } = next);
+            if (!editable) releaseRewrite(id, surface);
             if (
               next.editable &&
               next.released &&
@@ -989,6 +996,7 @@ function controlsView(
         h.span
           .ref(EditActionsRef)
           .class("lf-msg-edit-actions")
+          .attr(SESSION, rewriteContext(message.id))
           .attr(KEY_SCOPE, editScope)
           .attr("data-lf-offer", "")
           .children(rewriteControls(h, message, words, editScope)),
@@ -1119,7 +1127,6 @@ const reactKeys = (
                   command: "reaction.open",
                   keys: ["e"],
                   title: "reactions",
-                  description: "On the agent's latest reply",
                   does: "runs",
                 },
               ],
@@ -1183,11 +1190,18 @@ function wordsView(h          , message                , missing                
         .children(h.span.class("lf-react-said").children(body.emoji)),
     ];
   if (body.kind === "suggestion")
-    return [h.div.key("suggestion").class("lf-msg-text").children(body.text)];
+    return [
+      h.div
+        .key("suggestion")
+        .class("lf-msg-text")
+        .attr("dir", "auto")
+        .children(body.text),
+    ];
   return [
     h.div
       .key("words")
       .class("lf-msg-text")
+      .attr("dir", "auto")
       .onMount(MarkdownWords({ markup: body.html, missing })),
     body.codeBlocks.length
       ? MessageCopies(h, { key: "copies", props: { ids: body.codeBlocks } })
@@ -1197,6 +1211,13 @@ function wordsView(h          , message                , missing                
       : null,
   ];
 }
+
+const drawingView = (h          , link                           ) =>
+  link &&
+  h.div
+    .key("drawing")
+    .class("lf-drawing-reference")
+    .children(h.a.attr("href", link.href).children(link.words));
 
 const RewriteDrafts = UiAtom.family(draftAtom, { name: "ThreadMessage.rewrite" });
 const editSelectKey = (
@@ -1353,11 +1374,12 @@ const ThreadMessageNoDeps = Html.component({
   },
   view: (h, model) => {
     const { message, place, folded, arrived, news, commands, keys, copying } = h.props;
-    const editing = message.editable && h.reads.rewrite?.owner === model.surface;
+    const { owner, left } = h.reads.rewrite ?? {};
+    const editing = message.editable && model.surface === (owner ?? left);
     // The rewrite's words: its draft's, emptied ones too, else the message's own.
     const drafted = h.reads.rewriteDraft;
     const rewriteWords = drafted && !drafted.sending ? drafted.text : message.body.text;
-    const released = h.reads.rewrite?.owner === null;
+    const released = owner === null;
     const kept = message.editable && h.reads.kept;
     const authoredNodes =
       !editing && message.body.authored
@@ -1391,13 +1413,7 @@ const ThreadMessageNoDeps = Html.component({
               .attr("title", editedWords(message.edited))
               .children("edited")
           : null,
-        kept
-          ? h.span
-              .key("kept")
-              .class("lf-msg-kept")
-              .attr("title", "The edit is kept; open it to save or discard")
-              .children("unsaved edit")
-          : null,
+        kept ? h.span.key("kept").class("lf-msg-kept").children("unsaved edit") : null,
       ]),
       message.unread
         ? h.span
@@ -1501,12 +1517,7 @@ const ThreadMessageNoDeps = Html.component({
                     slots: { trailing: h.span.class("lf-msg-edit-foot") },
                   }),
                 ),
-              message.body.drawing
-                ? h.span
-                    .key("drawing")
-                    .class("lf-drawing-reference")
-                    .children("Drawing comment")
-                : null,
+              drawingView(h, message.drawing),
             ]
           : [
               ...(authoredNodes
@@ -1515,7 +1526,7 @@ const ThreadMessageNoDeps = Html.component({
                       key: "authored",
                       view: (drawing) =>
                         drawing
-                          .body(h.div.class("lf-msg-text"))
+                          .body(h.div.class("lf-msg-text").attr("dir", "auto"))
                           .children(drawNodes(h, authoredNodes)),
                     }),
                     MessageCopies(h, {
@@ -1524,12 +1535,7 @@ const ThreadMessageNoDeps = Html.component({
                     }),
                   ]
                 : wordsView(h, message, h.reads.missing)),
-              message.body.drawing && !authoredNodes
-                ? h.span
-                    .key("drawing")
-                    .class("lf-drawing-reference")
-                    .children("Drawing comment")
-                : null,
+              drawingView(h, message.drawing),
             ],
       );
     return h.div
@@ -1557,7 +1563,7 @@ const ThreadMessageNoDeps = Html.component({
           id: message.id,
           scope: copying?.scope ?? "",
           surface: model.surface,
-          editable: message.editable,
+          editable: message.editable && !h.props.leaving,
           released,
           entering: model.entering !== null,
           summary: place.summary,
@@ -1596,7 +1602,7 @@ const ThreadMessagesPropsSchema = Schema.Struct({
   working: Schema.NullOr(WorkingSchema),
   surface: Schema.String,
   arrived: Schema.Boolean,
-  awaited: Schema.NullOr(Schema.Struct({ label: Schema.String })),
+  awaited: Schema.Boolean,
   // The reading region the transcript scrolls, where its surface scrolls it alone.
   region: Schema.NullOr(Schema.String),
   // The scope the messages' copy keys report under, the thread they act in, and the
@@ -1605,6 +1611,8 @@ const ThreadMessagesPropsSchema = Schema.Struct({
     Schema.Struct({ scope: Schema.String, of: Schema.String, at: Schema.String }),
   ),
   commands: TranscriptCommandsSchema,
+  // As a message's.
+  leaving: Schema.optional(Schema.Boolean),
 });
 
 
@@ -1751,7 +1759,9 @@ function summaryView(
                 ),
           ),
         ),
-        html !== null ? h.div.class("lf-summary-text").prop("innerHTML", html) : null,
+        html !== null
+          ? h.div.class("lf-summary-text").attr("dir", "auto").prop("innerHTML", html)
+          : null,
       ),
     );
 }
@@ -1823,14 +1833,15 @@ export const ThreadMessages = Html.component({
     for (const row of rows)
       if (row.kind === "summary" && (h.reads.folds[row.id] ?? kept.has(row.id)))
         expanded.add(row.id);
-    const transcript = h.div.class("lf-thread-transcript");
-    // A transcript that scrolls alone is the region the thread's news appends in, and
-    // says while New reply waits at its foot, which a fade there leaves whole.
+    // The region the thread's news appends in. One that scrolls alone says while New reply
+    // waits at its foot, which a fade there leaves whole.
+    const transcript = h.div
+      .class("lf-thread-transcript")
+      .attr("data-lf-reflow", "append");
     return (
       h.props.region === null
         ? transcript
         : transcript
-            .attr("data-lf-reflow", "append")
             .attr("data-lf-awaits", awaited ? "" : undefined)
             .pipe(asReadingRegion({ name: h.props.region }))
     ).children(
@@ -1868,6 +1879,7 @@ export const ThreadMessages = Html.component({
             keys: null,
             commands,
             delegatedFocus: surface === "margin",
+            leaving: h.props.leaving,
           },
           onEmit: {
             MatchedFold: ({ id }) => ThreadMessagesMessage.MatchedFold({ id }),
@@ -1895,7 +1907,7 @@ export const ThreadMessages = Html.component({
                   press
                     .attr("data-lf-news", "")
                     .on("click", ThreadMessagesMessage.ClickedNewReply())
-                    .children(iconSvg(h, "down", "lf-action-icon"), awaited.label),
+                    .children(symbolSvg(h, "down", "lf-action-symbol"), "New reply"),
               ),
             )
         : null,

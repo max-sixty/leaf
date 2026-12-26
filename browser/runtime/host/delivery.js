@@ -18,7 +18,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
-import { readApplication } from "../state/semantic-state.js";
+import { applicationState, readApplication } from "../state/semantic-state.js";
 import { PENDING } from "../state/thread/identity.js";
 import { isReaction, turns } from "../state/thread/model.js";
 import {
@@ -57,8 +57,8 @@ const eventKindWord = (event         ) => {
 };
 
 // What an answer says of the event sent under `attempt`, read the same way by both
-// senders: the log holds it, or it is refused for good (`final`, event_endpoint.py), or
-// null where the answer says neither.
+// senders: the log holds it, or it is refused for good (`final`,
+// server/serving/event-endpoint.ts), or null where the answer says neither.
 const outcomeOf = (
   { answer }             ,
   attempt                    ,
@@ -141,8 +141,7 @@ function createDelivery({
       if (!event) return { accepted: null };
       if (entry.admitted) return { accepted: entry.admitted };
       const kind = eventKindWord(event);
-      const through =
-        event.kind === "undo" ? "the undo goes through" : `the ${kind} saves`;
+      const waits = `${capitalized(kind)} not through yet — trying again…`;
       const answered = yield* serverClient.postEventEffect(event).pipe(
         Effect.mapError(() => new DeliveryRetry({})),
         Effect.tapError(() =>
@@ -152,10 +151,10 @@ function createDelivery({
             // can't be reached, the status and the gesture itself say when it goes.
             retrying(
               runtime.keyRefused
-                ? `Lost access — reopen the link in a new tab so ${through}`
+                ? "This tab lost access — open its link in a new tab"
                 : unreachable()
                   ? null
-                  : `Lost the connection — keep this tab open so ${through}`,
+                  : waits,
             );
           }),
         ),
@@ -167,17 +166,24 @@ function createDelivery({
         return {
           accepted: null,
           state: answered.state,
-          refusal: `${event.kind === "undo" ? "Not undone" : `${capitalized(kind)} not saved`} — ${outcome.refused}`,
+          refusal: `${event.kind === "undo" ? "Not undone" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`} — ${outcome.refused}`,
         };
-      retrying(`${capitalized(kind)} not through yet — trying again…`);
+      retrying(waits);
       return yield* new DeliveryRetry({});
     });
+
+  const missed = Effect.sync(() => ledger.miss());
 
   const retryUntilSettled = (
     entry       ,
     retrying                                           ,
   )                                =>
-    attemptOnce(entry, retrying).pipe(
+    // A network that drops packets fails a try only after many seconds, so one still
+    // unanswered reads as missed meanwhile, and goes on.
+    Effect.forkScoped(missed.pipe(Effect.delay(RETRY_MS))).pipe(
+      Effect.andThen(attemptOnce(entry, retrying)),
+      Effect.scoped,
+      Effect.tapError(() => missed),
       Effect.retry(Schedule.spaced(RETRY_MS)),
       Effect.orDie,
     );
@@ -220,11 +226,16 @@ function createDelivery({
           ),
         );
 
+  // A widget's refusal stands until a later gesture on the same coordinate is answered.
+  const refusals = new Map                                                  ();
+
   const drainEffect                      = Effect.gen(function* () {
     for (;;) {
       const entry = ledger.nextSending();
       if (!entry) break;
+      const thing = applicationState.entry(entry.event.attempt)?.coordinate;
       const { accepted, refusal, state } = yield* deliver(entry);
+      refusals.get(thing)?.clear();
       const application =
         accepted && state
           ? applyAnswerState(applyAcceptedState, state, serverClient.reportCarried)
@@ -259,11 +270,9 @@ function createDelivery({
                 entry.event.attempt,
                 ...covered,
               ]);
-              errors.raiseError(said ? `${refusal}. ${said}` : refusal, {
-                draft,
-                away,
-                press,
-              });
+              const words = said ? `${refusal}. ${said}` : refusal;
+              const raised = errors.raiseError(words, { draft, away, press });
+              if (thing) refusals.set(thing, raised);
             }),
           );
         }
@@ -329,7 +338,7 @@ export class Delivery extends Context.Service                           ()(
               unreachable() &&
               !drawsReceipt(readApplication(), sent.event.attempt)
             )
-              notifications.notice("Kept in this tab until the page is back");
+              notifications.notice("Not sent yet");
             drain();
           },
           drainEffect,

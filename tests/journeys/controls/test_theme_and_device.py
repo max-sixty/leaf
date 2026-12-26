@@ -1,13 +1,16 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.controls.test_theme_and_device import (
-    RESET,
-)
 from in_page import controls_theme_and_device
 from render_harness import leaf_page, open_page
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+RESET = (
+    "@layer base { *, ::before, ::after { margin: 0; padding: 0; border: 0 solid; }"
+    " button, input { background: transparent; border-radius: 0; font: inherit;"
+    " color: inherit; } }"
+)
 
 
 def test_a_page_s_reset_leaves_leaf_s_controls_their_faces(browser, serve):

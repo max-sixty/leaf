@@ -54,6 +54,41 @@ export const sealed =                   (value   )    => {
   return Object.freeze(value);
 };
 
+/** Appends `nodes` to `parent` as elements of its document, hearing each `made`, less
+ *  those `omit` names, given the element holding each. */
+export function sourceElements(
+  nodes                       ,
+  parent      ,
+  each
+
+
+    = {},
+  holder                       = null,
+) {
+  const doc = parent.ownerDocument ;
+  for (const node of nodes) {
+    if (typeof node === "string") {
+      parent.appendChild(doc.createTextNode(node));
+      continue;
+    }
+    if (each.omit?.(node, holder)) continue;
+    const element = node.ns
+      ? doc.createElementNS(node.ns, node.tag)
+      : doc.createElement(node.tag);
+    for (const [name, value] of Object.entries(node.attrs)) {
+      try {
+        element.setAttribute(name, value);
+      } catch {
+        // The parser admits names in authored source that this refuses.
+      }
+    }
+    each.made?.(element, node);
+    if (node.markup !== undefined) element.innerHTML = node.markup;
+    else sourceElements(node.children, element, each, node);
+    parent.appendChild(element);
+  }
+}
+
 export const EMPTY_SOURCE                        = sealed([]);
 
 const indexParents = new WeakMap
@@ -119,11 +154,11 @@ export const pageSourceAtom = Atom.make                       (EMPTY_SOURCE).pip
 );
 
 /** The page's source as the document's root has drawn it: `pageSourceAtom`'s value once
- *  the draw that shows it has committed. The root's flush is its one writer
+ *  the draw that shows it has committed, and null before the root's first draw. The root's flush is its one writer
  *  (records/leaf-root.js, `SourceDrawn`). A reader that reads the live page beside the
  *  source, as a comparison of versions does, follows this rather than `pageSourceAtom`,
  *  and so does a wait for a revision's draw (features/version.js). */
-export const pageSourceDrawn = createStateAtom                       (EMPTY_SOURCE);
+export const pageSourceDrawn = createStateAtom                              (null);
 
 /** Whether the page's scripts have run over the page Leaf drew, each through its
  *  synchronous prefix, or on a page with none, whether that page stands drawn: from then

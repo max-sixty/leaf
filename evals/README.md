@@ -102,7 +102,7 @@ To prepend custom Leaf markup ahead of the generated **Outputs** browser, pass
 `<lf-eval-cite>` embeds retained artifacts and is replaced with standard Leaf elements:
 
 - `output="RUN/SAMPLE[@PHASE]"` (optional `label`) — captures, saved-page link, and model.
-- `before="RUN/SAMPLE" after="RUN/SAMPLE"` (optional `before-label`, `after-label`, `aligned`) — side-by-side outputs (`aligned` enables the wipe in `lf-shot` for identical-state pairs).
+- `before="RUN/SAMPLE" after="RUN/SAMPLE"` (optional `before-label`, `after-label`, `aligned`) — side-by-side outputs (`aligned` shows an identical-state pair in one `lf-shot`).
 - `file="/absolute/path"` (optional `label`) — embeds an image or `.diff` in place, or links other files.
 - `links` — renders inline links instead of captures/embeds.
 
@@ -133,8 +133,6 @@ An authoring case's `metadata` may also declare:
 - `installed`: package directories, relative to the repository, that
   `leaf package install` adds before the agent starts, as packages the user installed on
   the machine.
-- `instructions`: a source path in the arm whose contents go to the agent as its
-  system context, for a case that exercises developing Leaf itself.
 - `harnesses` and `conditions`: where it runs.
 
 A prompt may reuse a complete task's request by naming it, as

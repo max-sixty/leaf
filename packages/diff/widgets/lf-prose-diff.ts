@@ -203,7 +203,7 @@ const drawProseDiff = (
         .key("waiting")
         .class("lf-prose-diff-empty")
         .attr("data-lf-gen", "1")
-        .children("Waiting for before and after text."),
+        .children("No text yet."),
       h.div
         .key("body")
         .class("lf-prose-diff-body lf-markdown-body")

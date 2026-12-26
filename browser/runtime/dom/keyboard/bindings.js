@@ -22,11 +22,9 @@ import {
 } from "/vendor/effect-ui.js";
 import { preference } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
-import { documentHoldsKeysAtom } from "../focus-targets.js";
-import { runtimeAtoms } from "../../state/context.js";
 import { eventInvalidation, readAtom,               } from "../../base/state-atom.js";
 import { MAC, rowArrows } from "../../lib/keys.js";
-import { focusDestination, focused } from "../focus.js";
+import { documentHoldsKeysAtom, focusDestination, focused } from "../focus.js";
 
 // How a key is spelled, in one column. The line said "esc" where the overlay said "Esc"
 // for the same binding, and lf-options declared one pair of arrows twice, as "↑ / ↓" and
@@ -95,10 +93,12 @@ export const submitBindings = () =>
 // and draws whenever this document holds keyboard focus. A reading follows the pointer
 // as it turns between a finger and a mouse (`pointerTurned`).
 const pointerTurned = eventInvalidation(coarsePointer, "change");
-export const advertisesKeys = (get          ) => {
+export const underFinger = (get          ) => {
   get(pointerTurned);
-  return !coarsePointer.matches && get(documentHoldsKeysAtom);
+  return coarsePointer.matches;
 };
+export const advertisesKeys = (get          ) =>
+  !underFinger(get) && get(documentHoldsKeysAtom);
 // Speech keeps every declared modifier explicit. A compact keycap may show Shift+t as T,
 // which is the keyboard's face, while a listener needs the physical press because many
 // speech configurations do not distinguish letter case. The maintainer chose to keep that
@@ -132,26 +132,28 @@ export const bindingEnabledFor = (binding        , quick         ) =>
   quick || !isCharacterBinding(binding);
 export const bindingEnabled = (binding        ) =>
   bindingEnabledFor(binding, readAtom(quickShortcutsAtom));
-// Terminal absence is known input too. Availability still comes from the owner's
-// `when` (widget actions require a complete reading); only unfinished input queues.
-export const savedReadingSettled = (get          ) =>
-  get(runtimeAtoms.phase) !== "waiting";
 // Prose is allowed to change; a command's identity is not. A press, a pick from the
 // command reference and a menu row name a command by this id within its scope's address.
 // Dotted, lowercase names keep the namespace visible and rule out accidentally using the
 // current sentence as an identifier.
-export const COMMAND_ID = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9-]*)+$/;
+export const COMMAND_ID = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/;
+
+// The names `KeyboardEvent.key` gives keys a command can be bound to, as UI Events lists
+// them (https://www.w3.org/TR/uievents-key/): the keys that move, edit, act and lock, then
+// the function keys and those of media, documents and applications.
+const NAMED_KEY =
+  /^(?:Enter|Tab|Arrow(?:Down|Left|Right|Up)|End|Home|Page(?:Down|Up)|Backspace|Clear|Copy|CrSel|Cut|Delete|EraseEof|ExSel|Insert|Paste|Redo|Undo|Accept|Again|Attn|Cancel|ContextMenu|Escape|Execute|Find|Help|Pause|Play|Props|Select|ZoomIn|ZoomOut|PrintScreen|(?:Caps|Num|Scroll)Lock|(?:Non)?Convert|KanaMode|F[1-9]\d?|Soft\d|New|Open|Close|Save|Print|SpellCheck|Info|Go(?:Back|Home)|(?:Media|Audio|Browser|Launch|Mail|Channel|Color)[A-Z]\w+)$/;
 
 // One canonical spelling for one press. Modifier order and the case of an alphabetic key
 // do not change what `pressesOf` matches, so allowing either to vary would let one scope
 // offer the same press twice under two spellings. A scope is required to use this form
 // (key-reading.ts, `checkedScope`).
-export const canonicalBinding = (binding        ) => {
-  const { key: declaredKey, mods } = parsed(binding);
-  // KeyboardEvent names Space with a literal blank. "Space" is ARIA's spelling and a
-  // tempting declaration, but no press can match it; turn that known alias into
-  // the real key here so the declaration edge can reject it with a useful correction.
-  const key = declaredKey === "Space" ? " " : declaredKey;
+export const canonicalBinding = (binding        , command        ) => {
+  const { key, mods } = parsed(binding);
+  if ([...key].length > 1 && !NAMED_KEY.test(key))
+    throw new Error(
+      `leaf: ${command} binds ${binding}, which Leaf knows no key by; write what KeyboardEvent.key says, such as "ArrowLeft", or " " for the space bar`,
+    );
   const letter = key.length === 1 && key.toLowerCase() !== key.toUpperCase();
   const named = key === " " || key.length > 1;
   const canonicalKey = letter ? key.toLowerCase() : key;
@@ -186,7 +188,7 @@ export const ariaKeys = (bindings                   ) =>
 //
 // A letter matches either case with Shift asked for separately, because caps lock
 // writes an uppercase key out of an unshifted press and reads an unshifted one out of a
-// shifted press. Read off the glyph, `M` would match the shifted On Me walk from a
+// shifted press. Read off the glyph, `Q` would match the shifted Questions walk from a
 // bare letter under caps lock, and could no longer be reached with the Shift the chip
 // names. Asking for the modifier is what makes the chip true in both directions.
 //

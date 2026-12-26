@@ -8,9 +8,7 @@
  * The page's script steers it through globals: `__heldLocalPresentations` maps a
  * widget's id to the preparation it says it has under way as it mounts
  * (tests/in_page/widget_preparation.ts, `prepareOnMount`), and `__failLocalRender`
- * makes each drawing throw, counted in `__failedLocalRenders`. With `startup-task`, it
- * says once, as it first mounts, that it has a preparation under way, one already
- * settled (`data-startup-invalidated`). */
+ * makes each drawing throw, counted in `__failedLocalRenders`. */
 import {
   Command,
   Component,
@@ -50,10 +48,6 @@ const LocalHostSync = Mount.make(
       const host = node.closest("lf-local");
       if (!(host instanceof HTMLElement)) return Effect.succeed(Component.noop);
       keeps(host, "data-page-widget", "ready");
-      if (host.hasAttribute("startup-task") && !host.dataset.startupInvalidated) {
-        host.dataset.startupInvalidated = "1";
-        node.dispatchEvent(new PendingTaskEvent(Promise.resolve()));
-      }
       const held = heldPresentation(host.id);
       // Said from inside the widget, the work is its preparation, which holds the page
       // apart from the widget's own drawing.

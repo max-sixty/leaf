@@ -61,6 +61,8 @@ describe("deployment configuration", () => {
     }, new Set<string>());
 
     expect(live.has(container.class_name)).toBe(true);
+    // Cloudflare refuses a version that leaves out a class it keeps.
+    for (const name of live) expect(workerSource).toContain(`export class ${name} `);
     expect(binding.class_name).toBe(container.class_name);
     expect(container.scheduling_policy).toBe("durable_object");
     expect(Object.keys(container.images)).toEqual(["leaf"]);
@@ -74,7 +76,7 @@ describe("deployment configuration", () => {
     expect(dev.name).toBe("leaf-website-dev");
     expect(dev.workers_dev).toBe(true);
     expect(dev.routes).toEqual([]);
-    expect(devContainer.name).toBe("leaf-website-dev-session");
+    expect(devContainer.name).toBe("leaf-website-dev-visitor-session");
     expect({ ...devContainer, name: container.name }).toEqual(container);
     expect(dev.assets).toEqual(config.assets);
     expect(dev.secrets).toEqual(config.secrets);
@@ -116,12 +118,23 @@ describe("deployment configuration", () => {
     expect(dockerfile).toContain("codex plugin add leaf@leaf --json");
     expect(dockerfile).toContain("codex-resources /codex-bin/codex-resources");
     expect(dockerfile).toContain("test -x /codex-bin/codex-resources/bwrap");
-    // Leaf runs from the copy Codex installed, so the agent's `leaf` acts for its session.
+    // Leaf runs from the copy Codex installed, routed through `bin/leaf` onto Bun, so
+    // the agent's `leaf` acts for its session without a Python `.venv`.
     expect(dockerfile).toContain(
       "ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local",
     );
+    expect(dockerfile).toContain("PATH=/codex-bin:$LEAF_INSTALL/bin:$PATH");
+    expect(dockerfile).not.toContain("uv sync");
     expect(dockerfile).toContain("WORKDIR $LEAF_INSTALL");
-    expect(dockerfile).toContain(".venv/bin/leaf --version");
+    expect(dockerfile).toContain(
+      'CMD ["bun", "--no-install", "--no-env-file", "--config=/dev/null", "--tsconfig-override=/codex-home/plugins/cache/leaf/leaf/local/server/vendor/tsconfig.json", "/codex-home/plugins/cache/leaf/leaf/local/worker/server/main.ts", "serve", "--port", "8080"]',
+    );
+    // Codex runs commands in a login shell, whose profile resets `PATH` for root, so each
+    // command the agent runs is linked where that shell looks, and the build tries one.
+    expect(dockerfile).toContain(
+      'ln -s "$LEAF_INSTALL/bin/leaf" "$LEAF_INSTALL/worker/server/answer-choice" /usr/local/bin/',
+    );
+    expect(dockerfile).toContain("bash -lc 'answer-choice --help'");
     expect(codexConfig).toMatchObject({
       model_provider: "leaf-http",
       model_providers: {

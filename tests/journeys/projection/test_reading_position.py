@@ -3,7 +3,8 @@
 import re
 
 import pytest
-from interact_support import append_carried_log_record, declare_work, record_claim
+from interact_support import append_carried_log_record
+from leaf_support import claim_page, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import (
     SEATED_QUESTION_PAGE,
@@ -12,12 +13,11 @@ from render_cases_interaction import (
 from render_harness import (
     open_page,
     panel_field,
+    rendered,
     resized,
     told,
     write,
 )
-
-from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -85,8 +85,16 @@ def test_live_news_keeps_the_reading_draft_in_the_thread_being_written_in(
         assert target
         return target["y"]
 
-    record_claim(serve.page_dir)
-    declare_work(serve.page_dir, "Checking the order of these jobs", item=root["id"])
+    claim_page(serve.page_dir)
+    run_leaf(
+        "task",
+        "status",
+        serve.page_dir,
+        root["id"],
+        "running",
+        "--text",
+        "Checking the order of these jobs",
+    )
     told(page)
     expect(panel_field(page)).to_have_attribute(
         "placeholder", re.compile("Checking the order")

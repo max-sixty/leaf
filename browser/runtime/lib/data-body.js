@@ -15,7 +15,7 @@ export const dataBody = (el         )         => {
   return body.textContent;
 };
 
-/** The body's text as a module reads its lines: leading blank lines and trailing
+/** The text of a `body` as a module reads its lines: leading blank lines and trailing
  * whitespace are the `<pre>`'s layout, not lines. */
-export const bodyText = (el         )         =>
-  dataBody(el).replace(/^\n+/, "").trimEnd();
+export const bodyText = (body                           )         =>
+  (body ?? "").replace(/^\n+/, "").trimEnd();

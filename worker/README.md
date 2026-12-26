@@ -12,7 +12,7 @@ The pieces this runbook names:
 | -------------------------------------------------- | -------------------------------------------------------------------------------- |
 | `worker/src/index.ts`                              | The Cloudflare Worker: edge pages, routing to containers, the edge's log records |
 | `worker/src/agent.ts`, `worker/src/model-proxy.ts` | The hosted agent's dispatch and its outbound OpenAI handler                      |
-| `worker/leaf_website/`                             | The Python adapter each container runs in front of Leaf's server                 |
+| `worker/server/`                                   | The Bun/Effect adapter each container runs in front of Leaf's server             |
 | `worker/wrangler.toml`                             | Production (`leaf-website`) and the `dev` environment (`leaf-website-dev`)       |
 | `worker/Dockerfile`                                | The container image                                                              |
 | `.github/workflows/publish-site.yaml`              | The only production deploy                                                       |
@@ -100,8 +100,11 @@ gh workflow run verify-website --ref YOUR_BRANCH
 
 Read the run's `website` job and confirm its head SHA matches the intended revision.
 The `website-verification-<run>-<attempt>` artifact retains the Worker/container log
-and any completed startup profile. The ordinary PR gate still runs the verifier;
-this dispatch supplies the same check when a reproduction needs its own runner.
+and any completed startup profile.
+
+A pull request's CI doesn't build the website, and a change that breaks it is fixed after
+it lands: `publish-site` fails before deploying, and the live site stays as it was. Run
+`verify-website` first where a change seems likely to break the build or the Worker.
 
 For a quicker check of the agent alone, `uv run leaf-dev journey run website-adapter` runs
 one real agent turn against the adapter on this machine, without the Worker, container
@@ -114,7 +117,7 @@ records and keeps them, with the plugin install's output, under
 `leaf-website-dev`, at <https://leaf-website-dev.maxsixty.workers.dev>, runs the same
 Worker, container image, credential proxy, and agent journey as production. It has its
 own Worker, container application, Durable Objects, and Analytics Engine dataset
-(`leaf_website_events_dev`), and shares only the rate-limit namespace with production.
+(`leaf_website_events_dev`), and shares only its rate-limit namespaces with production.
 
 Deploy the current checkout, uncommitted changes included:
 
@@ -138,7 +141,7 @@ CLOUDFLARE_API_TOKEN=... OPENAI_API_KEY=... pnpm run deploy:dev
 A push to `main` that changes the site runs `publish-site`; the workflow's `paths`
 list says which files count. Just before the deploy it adds the files of the release
 leaf.page answers as, which that release's own run saved as an artifact
-(`leaf-dev site carry`). The new version answers as that release for its first two
+(`leaf-dev site carry`). The new version answers as that release for its first five
 minutes, while the upload reaches Cloudflare's edges, and holds both releases' files
 until the next deploy. If those files are missing, the deploy goes out without them,
 opens at once, and leaves most visitors who arrive during it on a page that couldn't
@@ -213,10 +216,16 @@ against the rate limits below.
 
 Revert the change on `main` and land the revert. The revert touches the same files, so
 its push runs `publish-site`, which deploys it as a new release through the same checks.
-A deploy reaches an open tab only once its visitor reloads or acts, and for its first two
+A deploy reaches an open tab only once its visitor reloads or acts, and for its first five
 minutes a reload still gets the release it replaces.
 As on any deploy, visitors keep their private pages unless the revert moves the page
 protocol or the session store's format (`worker/src/store-format.json`).
+
+Where the change added a session class, keep that class in the revert: every class
+`worker/src/index.ts` exports, every migration in `worker/wrangler.toml`, and the
+container and `PAGES` bindings that name the new one. Cloudflare refuses a deploy that
+stops exporting a class whose objects it holds. Delete the class it replaced later, in a
+deploy of its own.
 
 Do not use `wrangler rollback`. It reactivates an earlier Worker version without its
 Durable Object migrations, so a version from before a migration names a session class
@@ -304,7 +313,7 @@ Analytics Engine dataset, without event content, widget ids, IP addresses, or co
 | `blob5`   | Site release id                         |
 | `blob6`   | The session's 12-digit public reference |
 | `double1` | Page revision, or `0` when absent       |
-| `double2` | `1` when the event needs an agent reply |
+| `double2` | `1` when the event starts a turn        |
 
 Send a query to Cloudflare's Analytics Engine SQL API as the request body:
 
@@ -361,7 +370,7 @@ The records to read first:
 
 | Record                                                                   | Says                                                                                                                                                                         |
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `event_accepted`                                                         | The Worker accepted an event that needs a reply and is dispatching it; carries `eventId`                                                                                     |
+| `event_accepted`                                                         | The Worker accepted an event that starts a turn and is dispatching it; carries `eventId`                                                                                     |
 | `container_request_lost`                                                 | A request to the container got no answer, as when an upload stops it; `action` names it. After the first loss the Worker sends it again                                      |
 | `container_start_failed`                                                 | The turn could not be started; the Worker and the container each write one from their side                                                                                   |
 | `turn_start_acknowledged`                                                | App Server started the turn; carries Codex's `turnId`                                                                                                                        |
@@ -371,11 +380,12 @@ The records to read first:
 | `turn_interrupted`, `turn_interrupt_failed`                              | The container stopped a turn it could no longer follow, or App Server refused, usually because the turn had already ended                                                    |
 | `turn_abandoned_interrupt_started`, `turn_abandoned_interrupt_completed` | The same for a turn found running on a resumed thread                                                                                                                        |
 | `turn_failure_reported`                                                  | How many of the turn's updates got a failure answer, and how many could not; absent when the turn answered everything                                                        |
+| `press_answered_by_site`                                                 | A press was over with no words on the page, so the site wrote its own (`worker/server/answer-choice.ts`); carries the page and the control                                   |
 | `container_continuation_failure_answered`                                | The container wrote `startup_failed` for a waiting message it could not start, and whether that settled it                                                                   |
 | `thread_title_generated`, `thread_title_skipped`, `thread_title_failed`  | The title request for an untitled thread                                                                                                                                     |
 | `page_fault`                                                             | The adapter answered `500`: route, method, page path, exception class, and `detail`                                                                                          |
-| `container_stalled`                                                      | Nothing in the adapter ran for `stalledMs`, with the CPU, steal and stall time the container's VM spent meanwhile (`worker/leaf_website/stalls.py`)                          |
-| `container_unresponsive`                                                 | The adapter ran, but its server took `durationMs` to answer a health check, with the serving thread's frames (`worker/leaf_website/stalls.py`)                               |
+| `container_stalled`                                                      | Nothing in the adapter ran for `stalledMs`, with the CPU, steal and stall time the container's VM spent meanwhile (`worker/server/stalls.ts`)                                |
+| `container_unresponsive`                                                 | The adapter ran, but its server took `durationMs` to answer a health check (Bun worker stall logs omit main-thread stack frames; `worker/server/stalls.ts`)                  |
 
 The `http_error` record of a `leaf-container` says in `source` where a 5xx response came
 from (`HttpFailure` in `worker/src/index.ts`). Read it beside the container's
@@ -388,7 +398,7 @@ containing user text.
 ## Sandbox and rate limits
 
 The container pins the Codex version in `package.json` and runs `HOSTED_MODEL`
-(`worker/leaf_website/server.py`) at low reasoning effort. The per-user container is
+(`worker/server/agent.ts`) at low reasoning effort. The per-user container is
 the agent's sandbox, and Codex runs with `danger-full-access` because the container's
 kernel does not permit Codex's nested bubblewrap namespaces. Internet access is off,
 and the model can reach no durable filesystem and no other user's. The container holds
@@ -401,10 +411,10 @@ a Codex release that sends one of the fields the handler refuses fails the deplo
 agent journey.
 
 Two Cloudflare rate limiters count in each Cloudflare location. `SOURCE_AGENT_RATE_LIMITER`
-allows sixty task starts and sixty prewarms a minute per source address, and
+allows sixty task starts a minute per source address, and
 `MODEL_RATE_LIMITER` sixty model calls a minute per container. An over-limit start gets
 the `rate_limited` failure answer and an over-limit model call a `429`, and neither
 reaches OpenAI. There is no site-wide quota. When the OpenAI account's own limit runs
 out, the Worker answers Codex with a `429` whose `retry-after` spreads the visitors out
 (`retrySeconds` in `worker/src/model-proxy.ts`), and each comment the turn holds says that its
-answer will take longer (`HostedTurn.observe`).
+answer will take longer (`observe` in `followHostedTurn`, `worker/server/agent.ts`).

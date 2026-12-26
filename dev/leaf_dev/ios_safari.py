@@ -23,7 +23,7 @@ import click
 from selenium import webdriver
 from selenium.common.exceptions import JavascriptException
 
-from leaf.source.render_probes import (
+from leaf_dev.render_probes import (
     HANDOVER_DEADLINE_MS,
     STANDING_MOVED,
     UNREADY,
@@ -129,8 +129,8 @@ def evaluate(driver, expression: str, arg=None):
 
 # Finite motion has run its course and the fonts have loaded: what a reading after
 # `settle` relies on, short of the render driver, which only Playwright installs. A
-# scroll-driven animation, such as lf-trace's overview window, follows the scroll
-# rather than the clock and never ends, so only the document timeline's count.
+# scroll-driven animation follows the scroll rather than the clock and never ends, so
+# only the document timeline's count.
 SETTLED = """async () => {
   await document.fonts.ready;
   const finite = document.getAnimations()

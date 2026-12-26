@@ -1,5 +1,5 @@
-/* Compiled from render_controls.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_controls.py and its journeys namesake do inside the
-   page. */
+/* Compiled from render_controls.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/render-controls.spec.ts and
+   tests/journeys/test_render_controls.py do inside the page. */
 import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import { newStop, seenStop } from "../../dev/leaf_dev/in_page/focus_rings.js";
 import { closeNativeLayer, showNativeLayer } from "/runtime/check-api.js";
@@ -183,9 +183,9 @@ export function startupFailure(index        )                  {
   return failure();
 }
 
-// What a sample's own script does with Leaf's moves in tests/browser/test_render_controls.py,
+// What a sample's own script does with Leaf's moves in tests/journeys/test_render_controls.py,
 // run in the sample's page. The page's script logs each focus it sees as
-// `leafFocusEvents`.
+// `iconFocusEvents`.
 const byId = (id        ) => {
   const element = document.getElementById(id);
   if (!element) throw new Error(`no #${id} in the sample's page`);
@@ -197,7 +197,7 @@ const inputOf = (layer         ) => {
   return input;
 };
 const focusLog = ()           => {
-  const log          = Reflect.get(window, "leafFocusEvents");
+  const log          = Reflect.get(window, "iconFocusEvents");
   if (!Array.isArray(log)) throw new Error("the sample's page logs no focus");
   return log;
 };

@@ -41,8 +41,9 @@ import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
 import { Views } from "../base/views.js";
 import { getService } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
-import { onPress, pressing, pressRecords } from "./press.js";
+import { onPress, pressHolds, pressing, pressRecords } from "./press.js";
 import { actionClass } from "../lib/control-faces.js";
+import { nextFrame } from "../lib/frame-pass.js";
 import {
   closestAcross,
   closings,
@@ -100,13 +101,27 @@ const widgetsDrawn = (elements                    ) =>
 let openedUnder = -1;
 export const openedThisInput = () => openedUnder === inputCount();
 
-export function reveal(el                , mayReveal               ) {
+const chainOf = (el                ) => {
   const chain            = [];
+  for (let at = el; at; at = renderedParent(at)) chain.push(at);
+  return chain.reverse();
+};
+
+/** Settles once the widgets holding `el` have drawn what the browser opened in them, as
+ *  it opens what holds a place whose link it follows. By the next frame a widget has
+ *  heard of that, by `beforematch` or `toggle`, and claimed its region. */
+export async function browserRevealed(el                ) {
+  const chain = chainOf(el);
+  if (!chain.some(isWidgetHost)) return;
+  await new Promise      ((resolve) => nextFrame(() => resolve()));
+  await widgetsDrawn(chain);
+}
+
+export function reveal(el                , mayReveal               ) {
+  const chain = chainOf(el);
   const settling = new Set                      ();
   // Whether a widget holding the target draws what the reveal opened.
   let widgetDraws = false;
-  for (let a = el; a; a = renderedParent(a)) chain.push(a);
-  chain.reverse();
   walk: for (const [at, a] of chain.entries()) {
     if (!mayReveal()) break;
     const owners = chain.slice(0, at + 1);
@@ -181,19 +196,16 @@ export function reveal(el                , mayReveal               ) {
 // The hand holds back what would replace or take back the nodes under it. A new
 // revision waits for it in `midComposition` (annotations/composing/engagement.js),
 // which `admitted` (features/version.js, `prepareActivation`) reads beside the pending
-// gestures; an undo waits in `unaccountedGesture` (records/undo.js), as the undo of an
-// action still in the ledger does (`travelling`). Every other widget goes on drawing. An element that holds only its own drawing, as
-// while an editor stands in place of its words, says no `lf-hold`: what a revision
-// waits for under a text field in use is another rule (annotations/composing/engagement.js).
+// gestures; ⌘Z waits in `available` (records/undo.js). Every other widget goes on
+// drawing. An element that holds only its own drawing, as while an editor stands in
+// place of its words, says no `lf-hold`: what a revision waits for under a text field
+// in use is another rule (annotations/composing/engagement.js).
 //
-// Holding while a pointer is down anywhere would need no declaration, and is done only
-// for a reload, which would lose the press (dom/focus.js, `typingOrPressing`). A grab
-// by keyboard has no pointer; a press whose release the window never hears stays down
-// until the next press (dom/press.js, `pressing`), which would hold every revision on a
-// page the user is only reading; and Undo's availability follows these hands as a
-// signal, so a pointer's would drop its chip at every press.
+// A revision waits for a pointer that is down anywhere without being told
+// (dom/press.js, `pressHeld`). A grab by keyboard has no pointer, and Undo's availability
+// follows these hands as a signal, so a pointer's would drop its chip at every press.
 //
-// Held is half of records/undo.js's `unaccountedGesture`, so taking it up or putting it
+// Held is half of records/undo.js's `available`, so taking it up or putting it
 // down moves core's ⌘Z row — a row no widget declares. The hands are an
 // atom that row's owner reads through `get`, so the row moves as they do. A widget's own
 // rows that change with the grab are the widget's to report, from the draw that changes
@@ -238,7 +250,10 @@ document.addEventListener(HOLD, (event) => {
 // twelfth widget is covered by its entry and a widget whose gesture lands on its own
 // words rather than on chrome (a press on lf-draft's own box) is covered with the rest.
 // Inert ones go in with them: a diagram is evidence the user studies with the pointer
-// on it, and which evidence happens to carry a control is nothing they can see.
+// on it, and which evidence happens to carry a control is nothing they can see. So does
+// a picture, which one page opens large and the next can't, and a figure's caption, where
+// a finger reaching for a small link misses it. A picture its author marks as decoration
+// is the container's.
 //
 // `data-lf-offer` then catches the controls that belong to no widget — the runtime's own
 // hidden line saying how many comments a block holds, which a screen reader reaches by
@@ -248,6 +263,9 @@ document.addEventListener(HOLD, (event) => {
 // pressing or double-clicking it to select its words casts no gesture on the way through.
 // A titled element is the container's words still, whose author's gesture is the
 // container's.
+const PICTURES =
+  ":is(figure, canvas, video, svg, img:not([alt='']))" +
+  ":not([aria-hidden='true'], [role='presentation'], [role='none'])";
 export function worksInside(node         , container         ) {
   // The closure, not one level: "what this container is made of" includes a
   // part's own parts — a column's cards are the board's, and one level deep a
@@ -269,9 +287,14 @@ export function worksInside(node         , container         ) {
   // stops below the container. So the container answers nothing, though it may itself
   // be a thing to work, and neither does a widget around it, such as the group an
   // option stands in.
-  if (container.contains(node))
-    for (let at                 = node; at && at !== container; at = at.parentElement)
+  if (container.contains(node)) {
+    let picture                 = null;
+    for (let at                 = node; at && at !== container; at = at.parentElement) {
       if (at.matches(works) || at.matches(SAYS_MORE)) return at;
+      if (at.matches(PICTURES)) picture ??= at;
+    }
+    if (picture) return picture;
+  }
   return closestAcross(container.parentNode, DIRECT_PRESSES);
 }
 
@@ -282,8 +305,10 @@ export function worksInside(node         , container         ) {
 // below has already asked whether the click ended a selection. A click elsewhere
 // in the container that ended a selection of its words is the selection's, and the
 // answer is null (`reachedForWords`); a click made with Enter or Space never ends one.
-// Any other click is the container's. Asking about the selection first would deaden an
-// option's own pick mark whenever words in the option were selected.
+// Any other click is the container's, a double-click on its empty ground included: the
+// browser selects the nearest word there, which the user didn't point at. Asking about
+// the selection first would deaden an option's own pick mark whenever words in the
+// option were selected.
 export function aimedAt(event            , container         )                 {
   const { target } = event;
   if (!isElement(target)) return null;
@@ -291,7 +316,7 @@ export function aimedAt(event            , container         )                 {
   if (pointed && endedDrag(event)) return null;
   const inner = worksInside(target, container);
   if (inner) return inner;
-  if (pointed && reachedForWords(container)) return null;
+  if (pointed && reachedForWords(container) && !besideWords(event)) return null;
   return container;
 }
 
@@ -406,8 +431,17 @@ export const PRESSABLE = '[data-lf-offer]:not([data-lf-offer=""])';
 // So a selection the press made or moved, as a drag or a double-click does, is always
 // the press's, and one it found is the press's where the release stands over one of
 // its characters.
-const releases                                                           =
-  pressRecords();
+//
+// A press starts no selection in a native button or a link, so Chromium and Firefox can
+// leave words selected there standing through it. So one that left the selection as it
+// found it (`found`) works the control, such as a tap after a held finger selected a word
+// in a button.
+const STARTS_NO_SELECTION = "button, a[href]";
+const releases
+
+
+
+   = pressRecords();
 onPress((start) => {
   const sel = getSelection();
   releases.keep(start, { before: sel ? selectionEnds(sel) : [] });
@@ -420,9 +454,11 @@ addEventListener(
     const focus = selectionFocus();
     if (focus === null) return;
     const sel = getSelection();
+    release.found =
+      sel !== null && selectionEnds(sel).every((end, i) => end === release.before[i]);
     release.focus =
       sel !== null &&
-      selectionEnds(sel).every((end, i) => end === release.before[i]) &&
+      release.found &&
       !onSelectedWords(pageRange(sel), event.clientX, event.clientY)
         ? null
         : focus;
@@ -450,6 +486,16 @@ function onSelectedWords(range       , x        , y        ) {
   );
 }
 
+// Whether this is a later click of a double-click that fell on no word it selected.
+function besideWords(event            ) {
+  const sel = getSelection();
+  return (
+    event.detail > 1 &&
+    !!sel?.rangeCount &&
+    !onSelectedWords(pageRange(sel), event.clientX, event.clientY)
+  );
+}
+
 // The node the selection's focus end stands in, or null where no words are selected.
 // It reads the selected words as the page's reading does (`pageRange`), since the
 // question is whether a press reached for words, not where the caret is drawn
@@ -467,8 +513,16 @@ function selectionFocus() {
 // hand still presses. The browser itself judges how far a finger's tap may slide.
 const DRAG_THRESHOLD = 8;
 
-// A drag can end with no words selected, as one across a drawing does.
+// A drag can end with no words selected, as one across a drawing does. A pointer moving
+// on after its release ends no drag, though the press stays `pressing()` until the task
+// its click owes has run, which input can overtake on a loaded machine.
 function endedDrag(event            ) {
+  if (
+    event instanceof PointerEvent &&
+    event.type === "pointermove" &&
+    !pressHolds(event)
+  )
+    return false;
   const start = pressing()?.start;
   return (
     start !== undefined &&
@@ -500,7 +554,9 @@ document.addEventListener(
         (node)                  =>
           node instanceof Element && node.matches(`${PRESSES},[data-lf-offer]`),
       );
-    if (control && reachedForWords(control)) {
+    if (!control || (control.matches(STARTS_NO_SELECTION) && releases.kept()?.found))
+      return;
+    if (reachedForWords(control)) {
       ev.stopPropagation();
       ev.preventDefault();
     }

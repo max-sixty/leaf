@@ -1,6 +1,6 @@
-/* A wrapper round its authored words that draws attributes of its own on its element:
- * `mood`, which a declaration names only if it chooses to, and `translate`, which HTML
- * gives every element. It serves under any tag, which it reads from its own address. */
+/* A wrapper round its authored words whose `mood` steps each time it draws, so setting
+ * its complete state again changes it. It serves under any tag, which it reads from its
+ * own address. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -11,6 +11,8 @@ import {
 
 const tag =
   new URL(import.meta.url).pathname.split("/").at(-1)?.replace(/\.js$/, "") ?? "";
+
+let drawings = 0;
 
 const MoodWidget = Html.component({
   name: "MoodWidget",
@@ -23,8 +25,7 @@ const MoodWidget = Html.component({
   view: (h) =>
     drawRoot(h, (root) =>
       root
-        .attr("mood", "calm")
-        .attr("translate", "no")
+        .attr("mood", String(++drawings))
         .children(drawAuthored(h, h.props.children ?? [])),
     ),
 });

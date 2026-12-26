@@ -330,14 +330,14 @@ handoff and save it.
               </template>
             </lf-sample>
             <button>Build this route</button>
-          </form>
-          <lf-playground-output>
-            Build route <output for="format"></output> from the thread-expanded-panel
-            prototype into the runtime properly: the card's Open in panel press with a
-            keyboard route, the reply being written carried along as Show on page
-            carries it, and the panel's header comment updated. Show me a before/after
-            still and the journey in Firefox.
-          </lf-playground-output></lf-playground
+            <output name="summary">
+              Build route <output for="format"></output> from the thread-expanded-panel
+              prototype into the runtime properly: the card's Open in panel press with a
+              keyboard route, the reply being written carried along as Show on page
+              carries it, and the panel's header comment updated. Show me a before/after
+              still and the journey in Firefox.
+            </output>
+          </form></lf-playground
         >
       </lf-group>
 

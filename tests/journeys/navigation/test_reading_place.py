@@ -1,14 +1,12 @@
 """Fast keys use the same focus and scroll position as keys separated by a paint."""
 
 import pytest
-from render_harness import LONG_PAGE, held_frames, open_page, scroll_settled
-
-from leaf.source.render_probes import rendered
+from render_harness import LONG_PAGE, held_frames, open_page, rendered, scroll_settled
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
 # Top and middle links to stand on and Tab between, a thread for `t` and an ask for
-# `m`, both below the middle, so each move carries the middle link away.
+# `q`, both below the middle, so each move carries the middle link away.
 PLACES_PAGE = (
     LONG_PAGE.replace(
         "<p id='p1'>Paragraph 1.", "<p id='p1'>Paragraph 1. <a href='#p1'>Top</a>"
@@ -25,12 +23,12 @@ PLACES_PAGE = (
     )
 )
 
-MOVES = ("t", "m", "g g", "d")
+MOVES = ("t", "q", "g g", "d")
 # Each key reads where the user is: `c` and Tab the focus they stand on, a walk where it
 # starts, a step where the reading is, PageDown the browser's own step, and `g` the
 # scene its Go-to map labels. Shift+Tab steps back, by Leaf's own command at a thread
 # card's edge and by the browser elsewhere.
-FOLLOWS = ("c", "Tab", "Shift+Tab", "t", "m", "d", "PageDown", "g")
+FOLLOWS = ("c", "Tab", "Shift+Tab", "t", "q", "d", "PageDown", "g")
 # Each key in Chromium, and in Firefox the keys the browser acts on, whose outcome is
 # each engine's own. Leaf's commands read the place through `focusPlace` in either
 # engine.
@@ -89,7 +87,7 @@ for (const kind of ["scrollend", "focusin"]) {
 
 
 # Daily, by the user's choice: each case fits the browser tier's budget,
-# but together they take minutes of CPU, which each push to main would pay.
+# but together they take minutes of CPU, which each run of main's suite would pay.
 @pytest.mark.parametrize("move", MOVES)
 @pytest.mark.parametrize(("engine", "follow"), PRESSES)
 def test_a_key_after_a_move_acts_from_the_landing(engine, move, follow, request, serve):

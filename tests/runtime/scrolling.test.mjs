@@ -1,8 +1,8 @@
 /* Which inputs the browser scrolls for (`scrollsFor`): a wheel, and one of its scroll
-   keys wherever focus rests on no control that takes that key. A touch may be a tap, and
-   a control takes keys of its own, as Space presses a button; read as the reader's
-   scroll, Space on a button or a tap on one made a keep holding the reader's place across
-   what the press changed stand down. A link or a button takes no arrow or paging key,
+   keys wherever focus rests on no control that takes that key. A touch may be a tap, so
+   a finger scrolls only once it travels (`fingerWheel`), and a control takes keys of its
+   own, as Space presses a button; read as the reader's scroll, Space on a button or a tap
+   on one made a keep holding the reader's place across what the press changed stand down. A link or a button takes no arrow or paging key,
    and a radio no paging key, so the browser scrolls for those. And which way such a
    scroll heads its box until it ends, and where it found the box (`readerScroll`),
    which a writer of the box's end asks first. */
@@ -13,6 +13,7 @@ import test from "node:test";
 import { finishGlides, glideTo } from "/runtime/dom/arrivals.js";
 import {
   aimScroll,
+  fingerWheel,
   followEnd,
   readerScroll,
   scrollsFor,
@@ -90,6 +91,31 @@ test("a role overrides its tag's, so a tree's button row takes its own arrows", 
   assert.equal(scrolls(row, "PageDown"), false);
   assert.equal(scrolls(tab, "ArrowRight"), false);
   [tree, tabs].forEach((node) => node.remove());
+});
+
+test("a finger scrolls as a wheel does once it travels as far as a browser needs", () => {
+  /** @param {string} type @param {[number, number][]} points */
+  const finger = (type, ...points) => {
+    const wheel = fingerWheel(
+      /** @type {TouchEvent} */ (
+        /** @type {unknown} */ ({
+          type,
+          touches: points.map(([clientX, clientY]) => ({ clientX, clientY })),
+        })
+      ),
+    );
+    return wheel && [wheel.deltaX, wheel.deltaY];
+  };
+  assert.equal(finger("touchstart", [100, 100]), null);
+  assert.equal(finger("touchmove", [100, 104]), null, "a tap that slides");
+  assert.deepEqual(finger("touchmove", [102, 112]), [-2, -12], "a finger down");
+  assert.equal(finger("touchmove", [102, 108]), null);
+  assert.deepEqual(finger("touchmove", [102, 92]), [0, 20], "and back up");
+  assert.equal(finger("touchend"), null);
+  assert.equal(finger("touchstart", [100, 300]), null, "a new finger lands elsewhere");
+  assert.equal(finger("touchstart", [100, 300], [200, 300]), null);
+  assert.equal(finger("touchmove", [60, 300], [240, 300]), null, "a pinch");
+  assert.equal(finger("touchmove", [60, 340]), null, "what a pinch leaves down");
 });
 
 test("a scroll heads its box the furthest way any of its inputs does, until it ends", () => {

@@ -10,25 +10,25 @@
    (`test_a_press_wears_its_role_s_face_alone`); the class a widget writes beside the
    role places the press, and the widget sets its type and density.
 
-   - `symbol`: a press drawn as one of Leaf's icons, named by its tooltip and
+   - `symbol`: a press drawn as one of Leaf's symbols, named by its tooltip and
      accessible name (browser/AGENTS.md): quiet at rest, with the library's fill under
      a hovering pointer, and the chip while what it opens shows (`aria-expanded`). One
-     that carries badges (`.lf-badges`), as the Leaf icon does, draws no ground in
+     that carries badges (`.lf-badges`), as the icon does, draws no ground in
      any state, since its badges stand over its top edge. One that commits what it stands in, as Send and a rewrite's Save do, is in the
      accent (`data-lf-tone="accent"`). A disc (`data-lf-disc`) is drawn in its
      action's own ink (`data-lf-tone`: `accent`, `ink`, `positive` or `negative`) and
      shows its state on a disc behind the glyph rather than a chip, as the anchored comment box's
      Send and Dictate and a thread's Resolve and Reopen do. One seated inside a
-     page-owned box (`data-lf-seated`), as the Leaf icon is inside
-     `<lf-leaf-icon>`, inherits its seat's corner radius so its focus ring follows
+     page-owned box (`data-lf-seated`), as the icon is inside
+     `<lf-icon>`, inherits its seat's corner radius so its focus ring follows
      the seat's shape.
    - `word`: a press that says what it does in words, quiet as a symbol is. A toggle
      is a word whose `aria-pressed` the theme draws as selected. A selection the page
      shows only in part (`data-lf-partial`), as the Skim control's Skim once the reader
      opens a gap it folded, steps its border back.
-   - `commit`: the one press a surface waits for, which commits the user's work or, as a
-     player's Play does, starts what the surface shows, framed in the accent; pressed
-     (`aria-pressed`), as a question's Done once answered, in the ok tone.
+   - `commit`: the one press on a surface that commits the user's work, framed in the
+     accent; pressed (`aria-pressed`), as a question's Done once answered, in the ok
+     tone.
    - `mark`: a small symbol seated on the thing it acts on, at a corner or in a
      block's toolbar, where a larger face would cover the thing. One riding a
      corner stands on a patch of its ground (`data-lf-corner`), and one standing alone
@@ -44,12 +44,13 @@
      count at its head, set as a message's time is (records/thread/transcript.js), and a
      quote's label where it opens the whole quote (records/thread/thread-card.js). Trial:
      an external field-end action with no adjacent control (`data-lf-control`, with
-     `data-lf-tone="user"` for On Me or `"thread"` for Threads) wears a compact framed
+     `data-lf-tone="user"` for Questions or `"thread"` for Threads) wears a compact framed
      button face that stays strictly within one line height so swapping occupants never
-     resizes the row, and a clickable walk pip (`data-lf-pip`, records/walk-position.js)
-     takes a transparent hit target around its inner `.lf-stop` mark. One that opens the
+     resizes the row. One whose look is drawn by what it stands in or holds
+     (`data-lf-bare`), as a clickable walk pip (records/walk-pips.js) and the notice at
+     the folded icon (panel/panel-view.js) are, is a transparent target. One that opens the
      item its words name elsewhere (`data-lf-link`), as an own task's word opens its row
-     in On Claude (records/thread/messages.js), is underlined at rest as a link is.
+     in Tasks (records/thread/messages.js), is underlined at rest as a link is.
    - `row`: one row of a list or menu, whose words are what the reader scans, so they
      stand in the ink; the row under the pointer or the keys is washed, and the row
      the list stands on (`aria-current`) wears the accent's stripe and tint, or the
@@ -62,7 +63,7 @@
      focus) with instant tonal press. A thread's row on the user's turn says so in its
      closing words.
    - `answer`: one of the answers a question offers, such as a decision's choices on
-     an On Me card, framed so the set reads as one to pick from, the chosen one
+     a question card, framed so the set reads as one to pick from, the chosen one
      (`aria-pressed`) marked in the ok tone as the page marks its chosen option.
    - `entry`: a margin entry, which Leaf builds, a glyph out in the page's margin
      whose label a pointer or a key reveals, framed by what it promises: an action raised, a disclosure
@@ -84,7 +85,7 @@
    - `gutter`: a line's number in a code view's gutter, which takes a comment on its
      line, as a diff's do: the number in the code's muted ink, a + before it under
      the keys. The keys reach its line through Select mode, so Go-to gives it
-     no chip of its own (panel/page-keys/go-to-sequence.js).
+     no chip of its own (panel/page-keys/go-to-targets.ts).
    - `picture`: a picture that opens larger in the media viewer, a message's or a
      draft's, whose face is the picture itself, unframed, under a magnifier. One that
      crops or draws its picture, as a draft's attachment and drawing do, wears a
@@ -116,7 +117,7 @@
    lists drew their rows six ways, and the floating panel drew its own face for every
    control in it, before each merged. */
 const ACTION_FACES = {
-  symbol: "lf-icon-action",
+  symbol: "lf-symbol-action",
   word: "lf-btn",
   commit: "lf-btn lf-commit",
   mark: "lf-mark-action",

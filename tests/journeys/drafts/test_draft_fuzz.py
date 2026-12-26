@@ -28,9 +28,11 @@ from pathlib import Path
 import pytest
 from browser.margin import MARGIN_EDITOR_ROOTS
 from in_page import draft_drawing
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_harness import (
     DRAFT_BOXES,
+    allow_clipboard,
     caret_truthful_probe,
     draft_box_parity_diffs,
     draft_control,
@@ -39,12 +41,9 @@ from render_harness import (
     moved_glyphs,
     open_page,
     press_draft_control,
+    rendered,
     round_trip,
 )
-
-from leaf.log import event_log as events_model
-from leaf.source.passages import markdown_dialect
-from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -102,19 +101,24 @@ def generated(rng):
     return "\n".join(rng.choice(LINES) for _ in range(rng.randint(1, 7)))
 
 
-def heading_scroll(saved, engine):
-    """How far the field may scroll as it opens over `saved`, which moves every word
-    it draws by as much: Firefox counts a heading's glyphs that reach below its line as
-    overflow, and scrolls the field about 2px to show the caret where it opens, at the
-    end of a heading on the last line. An engine's difference, left as it is
-    (browser/AGENTS.md, "The browser answers first"); anywhere else the field doesn't
-    scroll."""
-    tokens = markdown_dialect(False).parse(saved)
-    last_heading = (
-        tokens
-        and tokens[-1].type == "heading_close"
-        and tokens[-3].map[1] == saved.count("\n") + 1
+def ends_in_heading(draft, saved):
+    """Whether the saved draft draws a heading from the last line of its source."""
+    return (
+        bool(saved.split("\n")[-1].strip())
+        and draft.locator(
+            ".lf-draft-body > :is(h1, h2, h3, h4, h5, h6):last-child"
+        ).count()
+        == 1
     )
+
+
+def heading_scroll(last_heading, engine):
+    """How far the field may scroll as it opens over a draft, whose last line is a
+    heading where `last_heading`, which moves every word it draws by as much: Firefox
+    counts a heading's glyphs that reach below its line as overflow, and scrolls the
+    field about 2px to show the caret where it opens, at the end of a heading on the
+    last line. An engine's difference, left as it is (browser/AGENTS.md, "The browser
+    answers first"); anywhere else the field doesn't scroll."""
     return 2 if engine == "firefox" and last_heading else 0
 
 
@@ -172,15 +176,9 @@ def test_a_draft_s_field_keeps_its_promises_over_generated_gestures(
 
 
 def fill_clipboard(page, text):
-    """Copy `text` to the page's clipboard via a temporary textarea."""
-    page.evaluate(
-        """text => { const scratch = document.createElement('textarea');
-        scratch.value = text; document.body.append(scratch);
-        scratch.focus(); scratch.select(); window.__lfScratch = scratch; }""",
-        text,
-    )
-    page.keyboard.press("ControlOrMeta+c")
-    page.evaluate("() => window.__lfScratch.remove()")
+    """Put `text` on the page's clipboard."""
+    allow_clipboard(page.context)
+    page.evaluate("text => navigator.clipboard.writeText(text)", text)
 
 
 def play(page, serve, rng, draft_id, source, pasted, label):
@@ -227,11 +225,9 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         }""")
         if gesture in ("cut-paste", "copy-paste"):
             # Select a single-line span of non-empty text, cut/copy then paste back, and
-            # assert the source round-trips identically. `cut-paste` leaves at least one
-            # character on the line so cutting does not create a blank line that
-            # `gapAround` intentionally separates from adjacent blocks on paste.
+            # assert the source round-trips identically.
             span = editor.evaluate(
-                """(f, keepOne) => {
+                """(f) => {
               const v = f.value;
               const lines = v.split('\\n');
               let off = 0;
@@ -239,14 +235,12 @@ def play(page, serve, rng, draft_id, source, pasted, label):
                 const trim = line.trim();
                 if (trim.length >= 2 && !/^[>#\\-*+\\d.`~|]/.test(trim)) {
                   const a = off + line.indexOf(trim);
-                  const len = Math.min(keepOne ? trim.length - 1 : trim.length, 6);
-                  return [a, a + len];
+                  return [a, a + Math.min(trim.length, 6)];
                 }
                 off += line.length + 1;
               }
               return null;
-            }""",
-                gesture == "cut-paste",
+            }"""
             )
             if not span:
                 continue
@@ -341,7 +335,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
     def edits():
         return [
             event["detail"]["value"]
-            for event in events_model.read_events(serve.page_dir)
+            for event in read_events(serve.page_dir)
             if event.get("verb") == "edit" and event.get("widget") == draft_id
         ]
 
@@ -357,6 +351,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
     )
     drawn = draft_drawing.drawn_glyphs(draft)
     saved_boxes = draft.evaluate(DRAFT_BOXES)
+    last_heading = ends_in_heading(draft, saved)
 
     draft_control(page, "edit", draft_id).click()
     expect(editor).to_be_focused()
@@ -375,7 +370,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
     rendered(page)
     reopened_end = draft_drawing.drawn_glyphs(draft)
     opened_end_boxes = draft.evaluate(DRAFT_BOXES)
-    allowed = heading_scroll(saved, page.context.browser.browser_type.name)
+    allowed = heading_scroll(last_heading, page.context.browser.browser_type.name)
     check(
         reopened_end["scroll"] <= allowed,
         "opening scrolled the field",

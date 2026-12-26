@@ -1,4 +1,4 @@
-/* Compiled from navigation_keyboard_journey.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_keyboard_journey.py reads inside the page. */
+/* Compiled from navigation_keyboard_journey.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/navigation/keyboard-journey.spec.ts reads inside the page. */
 import { keyReading, readAtom } from "/runtime/check-api.js";
 
 const listed = (prefix        ) =>

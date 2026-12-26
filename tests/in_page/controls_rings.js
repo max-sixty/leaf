@@ -1,4 +1,4 @@
-/* Compiled from controls_rings.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/controls/test_rings.py reads inside the page. */
+/* Compiled from controls_rings.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/controls/rings.spec.ts reads inside the page. */
 import { ringBox } from "/runtime/check-api.js";
 
 /** The outline the face `field` names for its ring (dom/focus-box.ts, `ringBox`) draws on

@@ -22,12 +22,15 @@ document.head.append(canonical);
 
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { runtime } = await import("/runtime/state/context.js");
 const { createPendingLedger } = await import("/runtime/records/pending/state.js");
+const { newAttempt } = await import("/runtime/state/storage.js");
 const { Delivery } = await import("/runtime/host/delivery.js");
-const { createCommandDispatch } = await import("/runtime/records/pending/dispatch.js");
+const { createCommandLedger, createSender } =
+  await import("/runtime/records/pending/dispatch.js");
 const { noticeReadingAtom } = await import("/runtime/transport/notifications.js");
 
 applicationState.identify(1);
@@ -41,6 +44,12 @@ applicationState.captureDocument({
 let seq = 0;
 let attempts = 0;
 applicationState.adopt(servedState({ taken: ++seq, reading: `init-${seq}` }));
+
+const unsent = () =>
+  applicationState
+    .peek()
+    .effective.workflows.filter(({ local }) => local)
+    .map((workflow) => workflow.unsent);
 
 const admittedEvent = (attempt) => ({
   id: `ev-${++seq}`,
@@ -88,7 +97,6 @@ function setupDelivery(t) {
       },
     }).pipe(Layer.provideMerge(core)),
   );
-  getService(ServerClient).revealLayer();
   const delivery = getService(Delivery);
   t.after(() => {
     restoreDelivery();
@@ -178,9 +186,7 @@ test("transient network and 503 failures hold an error and retry on TestClock un
       assert.equal(calls, 1);
       assert.ok(
         readAtom(errorsAtom).some(
-          (error) =>
-            error.message ===
-            "Lost the connection — keep this tab open so the comment saves",
+          (error) => error.message === "Comment not through yet — trying again…",
         ),
       );
 
@@ -204,18 +210,164 @@ test("transient network and 503 failures hold an error and retry on TestClock un
   assert.equal(applied.length, 1);
   assert.equal((await handle.answer)?.attempt, handle.event.attempt);
   assert.equal(
-    readAtom(errorsAtom).some(
-      (error) =>
-        error.message.includes("Lost the connection") ||
-        error.message.includes("not through yet"),
-    ),
+    readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
     false,
     "held retry error must clear once delivery settles",
   );
   assert.equal((await handle.answer).attempt, handle.event.attempt);
 });
 
-test("retry errors name a reaction and lost access, and an undo says it goes through", async (t) => {
+test("a send the server answers without taking reads as unsent until it gets through", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  applicationState.setReach({ reach: "reached" });
+  let taking = false;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    return taking
+      ? accepts(JSON.parse(String(init?.body)).attempt)
+      : Response.json({ ok: false, error: "No space left" }, { status: 500 });
+  });
+  const handles = ["one", "two"].map((text) =>
+    ledger.enqueue({ kind: "comment", text }),
+  );
+  assert.deepEqual(unsent(), [false, false]);
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      assert.deepEqual(unsent(), [true, true]);
+      taking = true;
+      yield* TestClock.adjust(2000);
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+  assert.ok(await handles[1].answer);
+  assert.ok(!unsent().includes(true));
+});
+
+test("a send the network never answers reads as unsent after two seconds, and goes on", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  applicationState.setReach({ reach: "reached" });
+  const answered = Promise.withResolvers();
+  let tries = 0;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (new URL(url).pathname === "/api/interaction")
+      return new Response(null, { status: 204 });
+    tries += 1;
+    await answered.promise;
+    return accepts(JSON.parse(String(init?.body)).attempt);
+  });
+  const handle = ledger.enqueue({ kind: "comment", text: "one" });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* TestClock.adjust(1999);
+      assert.deepEqual(unsent(), [false]);
+      yield* TestClock.adjust(1);
+      assert.deepEqual(unsent(), [true]);
+      answered.resolve();
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+  assert.ok(await handle.answer);
+  assert.equal(tries, 1);
+  assert.ok(!unsent().includes(true));
+});
+
+test("sends behind a slow one read as unsent until each gets through", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  applicationState.setReach({ reach: "reached" });
+  let answer;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (new URL(url).pathname === "/api/interaction")
+      return new Response(null, { status: 204 });
+    await new Promise((resolve) => (answer = resolve));
+    return accepts(JSON.parse(String(init?.body)).attempt);
+  });
+  const attempts = ["one", "two", "three"].map(
+    (text) => ledger.enqueue({ kind: "comment", text }).event.attempt,
+  );
+  const said = [];
+  const stop = documentRuntime.registry.subscribe(
+    applicationState.atom,
+    ({ effective }) => {
+      const last = effective.workflows.find(
+        ({ id }) => id === `pending:${attempts[2]}`,
+      );
+      if (last && last.unsent !== said.at(-1)) said.push(last.unsent);
+    },
+  );
+  t.after(stop);
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      for (let sent = 0; sent < attempts.length; sent++) {
+        yield* TestClock.adjust(3000);
+        answer();
+        yield* Effect.promise(() => setImmediate());
+      }
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+  // Unsent until its own answer, and never queued before it.
+  assert.deepEqual(said, [true, false]);
+  // Nothing waits now, so the next send starts afresh.
+  assert.equal(applicationState.peek().missed, false);
+});
+
+test("a send behind a refused one stays unsent until its own try gets through", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  applicationState.setReach({ reach: "reached" });
+  const failure = () => Response.json({ ok: false, error: "Full" }, { status: 500 });
+  const second = Promise.withResolvers();
+  let tries = 0;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    const { attempt } = JSON.parse(String(init?.body));
+    tries += 1;
+    if (tries === 1) return failure();
+    if (tries === 2)
+      return Response.json(
+        { ok: false, error: "refused", final: true, attempt },
+        { status: 409 },
+      );
+    if (tries === 3) return second.promise;
+    return accepts(attempt);
+  });
+  let waits;
+  const said = [];
+  const stop = documentRuntime.registry.subscribe(
+    applicationState.atom,
+    ({ effective }) => {
+      const send = effective.workflows.find(({ id }) => id === `pending:${waits}`);
+      if (send && send.unsent !== said.at(-1)) said.push(send.unsent);
+    },
+  );
+  t.after(stop);
+
+  ledger.enqueue({ kind: "comment", text: "one" });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      waits = ledger.enqueue({ kind: "comment", text: "two" }).event.attempt;
+      yield* TestClock.adjust(2000);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(tries, 3);
+      second.resolve(failure());
+      yield* Effect.promise(() => setImmediate());
+      assert.deepEqual(said, [true]);
+      yield* TestClock.adjust(2000);
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+  // Nothing waits now, so the next send starts afresh.
+  assert.equal(applicationState.peek().missed, false);
+});
+
+test("retry errors name a reaction, lost access and an undo", async (t) => {
   const { ledger, delivery } = setupDelivery(t);
   let calls = 0;
   let first;
@@ -242,7 +394,7 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "Lost the connection — keep this tab open so the reaction saves",
+        "Reaction not through yet — trying again…",
       );
 
       // Lose tab access before the next retry, and queue an undo behind the reaction.
@@ -251,7 +403,7 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "Lost access — reopen the link in a new tab so the reaction saves",
+        "This tab lost access — open its link in a new tab",
       );
 
       // Reaction succeeds on call 3; undo fails offline on call 4.
@@ -259,7 +411,7 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "Lost the connection — keep this tab open so the undo goes through",
+        "Undo not through yet — trying again…",
       );
 
       yield* TestClock.adjust(2000);
@@ -312,11 +464,13 @@ test("a notice says what waits for the server, where no message draws its receip
   t.after(() =>
     applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` })),
   );
-  const dispatch = createCommandDispatch();
-  dispatch.mount({ afterEnqueue: delivery.drain, named() {}, withdraw: () => null });
+  const sender = createSender({
+    ledger: createCommandLedger(),
+    afterEnqueue: delivery.drain,
+  });
   const notices = (event) => {
     const before = readAtom(noticeReadingAtom);
-    void dispatch.post({ revision: 1, attempt: `waiting-${++attempts}`, ...event });
+    void sender.post({ revision: 1, attempt: `waiting-${++attempts}`, ...event });
     return readAtom(noticeReadingAtom) !== before;
   };
   assert.equal(notices({ kind: "comment", text: "Anyone?" }), false);
@@ -346,9 +500,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
       yield* Effect.promise(() => setImmediate());
       assert.equal(calls, 1);
       assert.ok(
-        readAtom(errorsAtom).some((error) =>
-          error.message.includes("Lost the connection"),
-        ),
+        readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
       );
 
       // Do NOT advance TestClock: resolving `read` interrupts the sleep at once.
@@ -359,7 +511,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
 
   assert.equal(calls, 1, "poll admission must not wait for or send another POST");
   assert.equal(
-    readAtom(errorsAtom).some((error) => error.message.includes("Lost the connection")),
+    readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
     false,
     "held retry error must clear when poll admission wins",
   );
@@ -428,7 +580,7 @@ test("a send abandoned with its server goes again, and the gesture behind it fol
 
       yield* getService(ServerClient).abandonRequests;
       yield* Effect.promise(() => setImmediate());
-      assert.match(readAtom(errorsAtom)[0]?.message, /^Lost the connection/u);
+      assert.match(readAtom(errorsAtom)[0]?.message, /not through yet/u);
 
       answers = true;
       yield* TestClock.adjust(2000);
@@ -488,6 +640,61 @@ test("a final server refusal settles without retrying and reports the server's r
     readAtom(errorsAtom)[0]?.message,
     "Comment not saved — section is locked",
   );
+});
+
+test("an action says what its tab had read, and a refusal leads with the reason", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  const posted = [];
+  t.mock.method(globalThis, "fetch", async (url, { body } = {}) => {
+    if (new URL(url).pathname === "/api/interaction")
+      return new Response(null, { status: 204 });
+    posted.push(JSON.parse(body));
+    return Response.json(
+      { ok: false, final: true, error: "it changed" },
+      { status: 400 },
+    );
+  });
+  const act = {
+    kind: "action",
+    widget: "roof",
+    verb: "choose",
+    detail: {},
+    revision: 1,
+  };
+  const { through_seq } = applicationState.peek().authoritative.browser.basis;
+
+  ledger.enqueue(act);
+  const second = ledger.enqueue(act);
+  await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
+
+  assert.deepEqual(
+    posted.map(({ through_seq }) => through_seq),
+    [through_seq, through_seq],
+  );
+  assert.equal(await second.answer, null);
+  await setImmediate();
+  const said = readAtom(errorsAtom).map(({ message }) => message);
+  assert.ok(said.includes("Not saved — it changed"), said.join("\n"));
+});
+
+test("an attempt starts with its browser's id, which every tab shares after a clearing", (t) => {
+  const start = () => newAttempt().slice(0, 32);
+  const [one, other] = [newAttempt(), newAttempt()];
+  assert.equal(one.slice(0, 32), other.slice(0, 32));
+  assert.notEqual(one, other);
+  // The next load, or another tab, finds the id the first kept.
+  const key = Object.keys(localStorage).find((name) => name.endsWith("lf-browser"));
+  assert.equal(localStorage[key], one.slice(0, 32));
+  // Cleared, the store gets the same id back.
+  localStorage.clear();
+  assert.equal(start(), one.slice(0, 32));
+  // A tab opened after a clearing has put its own there first.
+  localStorage[key] = "b".repeat(32);
+  assert.equal(start(), "b".repeat(32));
+  t.mock.getter(globalThis, "localStorage", () => {
+    throw new Error("refused");
+  });
+  assert.equal(newAttempt().length, 32);
 });
 
 test("a refusal covers the reply it takes down before the reply's sender hears", async (t) => {

@@ -11,20 +11,29 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { EMPTY_SOURCE, pageSourceAtom } from "/runtime/state/page-source.js";
-import { servedOnListRow, servedState } from "../served.mjs";
+import { servedWorkListRow, servedState } from "../served.mjs";
 import { Dial, DialReading, planSkim } from "../../packages/detail/widgets/dial.js";
 import "../../packages/detail/widgets/lf-dial.js";
 
-const ready = (story) =>
+// The page's reading as the dial mounts, which its first draw takes as the one it folded to.
+const ready = (story) => {
   story.shared(DialReading, {
-    phase: "ready",
     awaiting: [],
     plan: planSkim([], new Set(), "", readAtom),
     sizes: { skim: 0, read: 0, all: 0, bars: { skim: [], read: [], all: [] } },
   });
+  story.send({ _tag: "Folded" });
+};
 
-// The tab keeps `depth` via `Kept.set`.
-test("a new depth turns the page and is kept in the tab, while refolding only turns", () =>
+const keeps = (story, kept) => {
+  const sets = Object.entries(kept).map(([name, value]) =>
+    Kept.set({ id: "dial", name, scope: undefined }, value),
+  );
+  story.expectExact(...sets);
+  for (const set of sets) story.resolve(set, Component.noop);
+};
+
+test("the tab keeps the depth and the gaps opened at Skim, until a turn folds them", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Dial, { id: "dial", kept: { depth: "skim" } });
     assert.equal(story.model.depth, "skim");
@@ -42,11 +51,7 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
       assert.equal(story.model.depth, depth);
       // The Mount's args now show the turn made, which tells it to put the page back.
       assert.equal(story.model.turned, seq + 1);
-      const keepDepth = Kept.set(
-        { id: "dial", name: "depth", scope: undefined },
-        depth,
-      );
-      story.expectExact(keepDepth).resolve(keepDepth, Component.noop);
+      keeps(story, { depth, openGaps: [] });
       story.expectNone();
     }
 
@@ -56,12 +61,12 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
     story.send({ _tag: "GapOpened", seq: story.model.turn.seq, gap: "report:0" });
     assert.deepEqual(story.model.openGaps, ["report:0"]);
     assert.equal(story.model.turned, story.model.turn.seq);
+    keeps(story, { openGaps: ["report:0"] });
     story.send({ _tag: "Chosen", depth: "skim" });
     assert.deepEqual(story.model.openGaps, ["report:0"]);
     assert.equal(story.model.turn.depth, "skim");
     story.send({ _tag: "Turned", seq: story.model.turn.seq, depth: "skim" });
-    const keepSkim = Kept.set({ id: "dial", name: "depth", scope: undefined }, "skim");
-    story.expectExact(keepSkim).resolve(keepSkim, Component.noop);
+    keeps(story, { depth: "skim", openGaps: [] });
     assert.deepEqual(story.model.openGaps, []);
     story.expectNone();
   }).pipe(Effect.scoped, Effect.runSync));
@@ -137,7 +142,29 @@ test("Skim keeps open awaiting widgets and their enclosing groups without .gist,
   ]);
 });
 
-test("a dial restored at Skim keeps asking questions while waiting, refolds answered ones on ready, and holds later answers in view", async () => {
+test("Skim folds an entry whole before a gist that opens with a heading of its rank", () => {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `
+    <h2 id="group">Records</h2>
+    <section id="source"><h3>data-source</h3><p>Its fields.</p></section>
+    <section id="delivery" class="gist"><h3>delivery</h3><p>Its fields.</p></section>`;
+  const { blocks, kept } = planSkim(
+    walkSource(tpl.content),
+    new Set(),
+    "dial",
+    readAtom,
+  );
+  assert.deepEqual(
+    blocks.map((block) => [block.attrs.id, kept.has(block)]),
+    [
+      ["group", true],
+      ["source", false],
+      ["delivery", true],
+    ],
+  );
+});
+
+test("a dial restored at Skim draws folded the question its first reading answered, and holds later answers in view", async () => {
   const question = (id, state) => ({
     id: `widget:${id}`,
     source: { kind: "widget", id, tag: "lf-options" },
@@ -181,13 +208,13 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     const rows = questions
       .filter((item) => item.next_actor === "user" && item.state !== "ended")
       .map((item) =>
-        servedOnListRow(item, { subject: { kind: "widget", id: item.source.id } }),
+        servedWorkListRow(item, { subject: { kind: "widget", id: item.source.id } }),
       );
     applicationState.identify(1);
     assert.ok(
       applicationState.adopt(
         servedState({
-          browser: { views: { 1: { questions, on_lists: { on_user: rows } } } },
+          browser: { views: { 1: { questions, work_lists: { questions: rows } } } },
         }),
         doc(),
       ),
@@ -205,8 +232,8 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     "skim",
   );
 
-  publishReady([]);
-  applicationState.setPhase("waiting");
+  // The page's first reading is in hand before the dial draws.
+  publishReady([question("pick-answered", "ended"), question("pick-open", "waiting")]);
 
   const tpl = document.createElement("template");
   tpl.innerHTML = `<main id="restored-doc">
@@ -236,17 +263,8 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
 
   try {
     await drawSettled();
-    // While waiting for the first reading, both asking sections stay visible at Skim.
-    assert.equal(answeredSection()?.hasAttribute("hidden"), false);
-    assert.equal(openSection()?.hasAttribute("hidden"), false);
-
-    // First server reading arrives ("waiting" -> "ready"): the already-answered section
-    // folds at Skim, while the still-open question stays visible.
-    publishReady([
-      question("pick-answered", "ended"),
-      question("pick-open", "waiting"),
-    ]);
-    await drawSettled();
+    // The already-answered section draws folded at Skim, while the still-open question
+    // stays visible.
     assert.equal(answeredSection()?.getAttribute("hidden"), "until-found");
     assert.equal(openSection()?.hasAttribute("hidden"), false);
 
@@ -260,6 +278,5 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
     container.remove();
     document.body.replaceChildren();
-    applicationState.setPhase("ready");
   }
 });

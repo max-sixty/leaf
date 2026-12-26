@@ -1,38 +1,31 @@
-/* Warm LRU iframe pool for `<lf-fleet>`, kept in one cohesive `Mount` so switching pages
- * or updating the sidebar never reparents or reloads visited frames.
+/* Warm LRU iframe stage for `<lf-fleet>`, backed by the shared embed-stage pool
+ * (`runtime/lib/embed-stage.ts`) so switching pages or updating the sidebar never
+ * reparents or reloads visited frames.
  *
  * Once a frame loads, its recorded URL drops `?t=` (matching Leaf's bootstrap cookie
  * handoff). Returning to a loaded frame with no deep-link leaves `iframe.src` untouched
  * so scroll position and in-frame state stay intact; passing `target` or `thread` writes
  * only the hash-updated URL for a same-document jump (including re-clicking the same
- * deep link, detected via `focusSeq`, while leaving unrelated page updates alone); a
- * changed origin (such as a server restart on a new port) reloads with the fresh URL.
+ * deep link, detected via `focusSeq`, while leaving unrelated page updates alone), and
+ * going to a `target` asks the page to put the user on that question
+ * (`base/embed-host.ts`, `land`); a changed origin (such as a server restart on a new
+ * port) reloads with the fresh URL.
+ * A shown page that leaves the list, as while its server restarts, comes with no title
+ * or URL, and its frame stands as it is.
  *
- * The address names the page the stage shows (`?page=`, model.ts's `PAGE_PARAM`),
- * renaming the entry the user is on through Leaf's history (`replaceEntry`), which
- * keeps where the user was on it.
- *
- * Cross-port Leaf embed contract (`browser/runtime/base/embed-host.ts`):
- * - On each iframe's `load`, sends `{ type: "leaf-embed", kind: "hello" }` to its exact
- *   origin (never `"*"`).
- * - Accepts `{ type: "leaf-embed", kind: "return" }` only from a pooled iframe's
- *   `contentWindow` matching its recorded origin, reporting `onReturn`.
- * - Reports `"page"` via `onFocus` while focus is on a pooled frame, otherwise `"hub"`. */
+ * The address names the page the stage shows (`?page=`, model.ts's `PAGE_PARAM`). The
+ * first page names the entry the user arrived on (`replaceEntry`), and each page they
+ * move to adds one, which Back and Forward return to (`onAddress`). The browser keeps
+ * one history for Fleet and all its frames, so without an entry between two pages,
+ * Back on the second would change the first, out of the user's sight. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { createEmbedStagePool, stripToken } from "/runtime/lib/embed-stage.js";
 import {
   focusDestination,
   onCurrentLocation,
   replaceEntry,
 } from "/runtime/widget-api.js";
 import { buildPageTargetUrl, PAGE_PARAM, pageId } from "./model.js";
-
-// The pages the stage keeps loaded, the shown one included, so returning to one of
-// them shows it at once rather than loading it again. A hidden page holds its news
-// stream, which asks nothing of its server while the page stands
-// (runtime/host/state-feed.js), so each one kept costs mostly its memory, and a count
-// bounds that memory where an idle time would not.
-const MAX_WARM_FRAMES = 12;
 
 export type FocusSurface = "hub" | "page";
 
@@ -46,46 +39,29 @@ const StageArgs = {
   focusSeq: Schema.Number,
 };
 
-type StageArgsValue = {
-  readonly pageKey: string | null;
-  readonly title: string;
-  readonly url: string;
-  readonly target: string | null;
-  readonly thread: string | null;
-  readonly isGone: boolean;
-  readonly focusSeq: number;
-};
+type StageArgsValue = Schema.Struct.Type<typeof StageArgs>;
 
-type FrameEntry = {
-  readonly iframe: HTMLIFrameElement;
-  url: string;
-  origin: string | null;
-  loaded: boolean;
-  lastUsed: number;
-  isGone: boolean;
-};
+export const addressedId = () => new URL(location.href).searchParams.get(PAGE_PARAM);
 
-function originOf(url: string): string | null {
-  const parsed = URL.parse(url);
-  return parsed && parsed.origin !== "null" ? parsed.origin : null;
-}
-
-function nameShownPage(key: string) {
+function nameShownPage(key: string, arriving: boolean) {
+  const id = pageId(key);
   const url = new URL(location.href);
-  url.searchParams.set(PAGE_PARAM, pageId(key));
-  replaceEntry(url);
-}
-
-function stripToken(url: string): string {
-  const parsed = URL.parse(url);
-  if (!parsed) return url;
-  parsed.searchParams.delete("t");
-  return parsed.href;
+  url.searchParams.set(PAGE_PARAM, id);
+  if (arriving) replaceEntry(url);
+  else if (addressedId() !== id)
+    try {
+      history.pushState(null, "", url);
+    } catch (error) {
+      // Safari refuses entries past 100 in 30 seconds, as while a stepping key is held.
+      if (!(error instanceof DOMException && error.name === "SecurityError"))
+        throw error;
+    }
 }
 
 export function makeStageMount<Msg>(callbacks: {
   readonly onReturn: () => Msg;
   readonly onFocus: (surface: FocusSurface) => Msg;
+  readonly onAddress: (id: string, fromPage: boolean) => Msg;
 }) {
   return Mount.makeStream(
     "Fleet.Stage",
@@ -95,139 +71,101 @@ export function makeStageMount<Msg>(callbacks: {
         Effect.gen(function* () {
           const controller = new AbortController();
           const { signal } = controller;
-          const entries = new Map<string, FrameEntry>();
-          let activeKey: string | null = null;
           let lastFocusSeq = initial.focusSeq;
-          let useTick = 0;
+          let shownKey: string | null = null;
+          let steppedFromPage = false;
 
           const send = (message: Msg) => {
             Queue.offerUnsafe(queue, message);
           };
 
+          const pool = createEmbedStagePool({
+            container,
+            frameClass: "lf-fleet-frame",
+            signal,
+            onLoad: (entry) => {
+              entry.url = stripToken(entry.url);
+            },
+            onReturn: () => send(callbacks.onReturn()),
+            focusFrame: (iframe) => focusDestination(iframe, "move"),
+          });
+
           const sync = (args: StageArgsValue) => {
-            if (args.pageKey === null || !args.url) {
-              activeKey = null;
-              for (const entry of entries.values()) {
-                keeps(entry.iframe, "data-lf-active", null);
-              }
+            const key = args.pageKey;
+            const existing = key === null ? undefined : pool.get(key);
+            const url = args.url || existing?.url;
+            if (key === null || !url) {
+              pool.activate(null);
               return;
             }
 
-            const key = args.pageKey;
-            activeKey = key;
-            useTick += 1;
-            nameShownPage(key);
+            if (key !== shownKey) nameShownPage(key, shownKey === null);
+            shownKey = key;
 
-            const base = { protocol: location.protocol, hostname: location.hostname };
-            const entry = entries.get(key);
-            const hasDeepLink = args.target !== null || args.thread !== null;
-            const initialUrl = buildPageTargetUrl(args.url, base, {
+            const initialUrl = buildPageTargetUrl(url, location, {
               target: args.target,
               thread: args.thread,
               stripQuery: false,
             });
-            const nextOrigin = originOf(initialUrl);
 
-            if (!entry) {
-              const iframe = document.createElement("iframe");
-              iframe.className = "lf-fleet-frame";
-              iframe.title = args.title;
-              iframe.loading = "eager";
-              iframe.src = initialUrl;
-              const created: FrameEntry = {
-                iframe,
-                url: initialUrl,
-                origin: nextOrigin,
-                loaded: false,
-                lastUsed: useTick,
-                isGone: args.isGone,
-              };
-              iframe.addEventListener(
-                "load",
-                () => {
-                  created.loaded = true;
-                  created.url = stripToken(created.url);
-                  if (created.origin) {
-                    iframe.contentWindow?.postMessage(
-                      { type: "leaf-embed", kind: "hello" },
-                      created.origin,
-                    );
-                  }
-                },
-                { signal },
-              );
-              container.append(iframe);
-              entries.set(key, created);
-            } else {
-              if (entry.iframe.title !== args.title) entry.iframe.title = args.title;
-              entry.isGone = args.isGone;
-              entry.lastUsed = useTick;
-              if (nextOrigin !== entry.origin) {
-                entry.loaded = false;
-                entry.origin = nextOrigin;
-                entry.url = initialUrl;
-                entry.iframe.src = initialUrl;
-              } else if (hasDeepLink) {
-                const targetUrl = buildPageTargetUrl(args.url, base, {
-                  target: args.target,
-                  thread: args.thread,
-                  stripQuery: entry.loaded,
-                });
-                if (targetUrl !== entry.url || args.focusSeq !== lastFocusSeq) {
-                  entry.url = targetUrl;
-                  entry.iframe.src = targetUrl;
-                }
-              }
-            }
+            const active = pool.ensure({
+              key,
+              title: args.title,
+              url: initialUrl,
+              evictFirst: args.isGone,
+            });
 
-            for (const [entryKey, item] of entries) {
-              keeps(item.iframe, "data-lf-active", entryKey === key ? "1" : null);
-            }
-
-            if (entries.size > MAX_WARM_FRAMES) {
-              const victims = [...entries.entries()]
-                .filter(([entryKey]) => entryKey !== key)
-                .sort((a, b) => {
-                  if (a[1].isGone !== b[1].isGone) return a[1].isGone ? -1 : 1;
-                  return a[1].lastUsed - b[1].lastUsed;
-                });
-              while (entries.size > MAX_WARM_FRAMES && victims.length > 0) {
-                const victim = victims.shift();
-                if (!victim) break;
-                victim[1].iframe.remove();
-                entries.delete(victim[0]);
-              }
-            }
+            pool.activate(key);
 
             if (args.focusSeq !== lastFocusSeq) {
               lastFocusSeq = args.focusSeq;
-              const active = activeKey ? entries.get(activeKey) : undefined;
-              // Firefox ignores cross-origin `iframe.focus()` during a keydown task.
-              if (active && !focusDestination(active.iframe, "move")) {
-                setTimeout(() => focusDestination(active.iframe, "move"));
-              }
+              const { target, thread } = args;
+              // A framed page takes focus only once its document has it, so the jump
+              // follows the focus.
+              pool.focusActive(active, (entry) => {
+                if (existing && (target !== null || thread !== null)) {
+                  entry.url = buildPageTargetUrl(url, location, {
+                    target,
+                    thread,
+                    stripQuery: entry.loaded,
+                  });
+                  entry.iframe.src = entry.url;
+                }
+                if (target !== null && thread === null)
+                  pool.postFocus(entry, { target, expanded: true, land: true });
+              });
             }
           };
 
-          window.addEventListener(
-            "message",
-            (event: MessageEvent) => {
-              const data = event.data as { type?: unknown; kind?: unknown } | null;
-              if (!data || data.type !== "leaf-embed" || data.kind !== "return") return;
-              for (const entry of entries.values()) {
-                if (entry.iframe.contentWindow !== event.source) continue;
-                if (entry.origin && event.origin === entry.origin) {
-                  send(callbacks.onReturn());
-                }
-                return;
-              }
+          // A user who lets go of what they were on stands at nothing, where Fleet's keys
+          // don't answer, so they return to Fleet as from a page.
+          const stopLocation = onCurrentLocation((node, cause) => {
+            if (node === null && cause !== "drop") send(callbacks.onReturn());
+            else send(callbacks.onFocus(container.contains(node) ? "page" : "hub"));
+          });
+
+          // Back and Forward keep a user who is on a page on the page they show, once
+          // Leaf's own return has put them on the row or button they left it by. A return
+          // with nothing to put them on can be over before `popstate`.
+          window.navigation?.addEventListener(
+            "navigate",
+            () => {
+              steppedFromPage = container.contains(document.activeElement);
             },
             { signal },
           );
-
-          const stopLocation = onCurrentLocation((node) => {
-            send(callbacks.onFocus(container.contains(node) ? "page" : "hub"));
-          });
+          const stepped = () => {
+            const id = addressedId();
+            if (id === null || shownKey === null || id === pageId(shownKey)) return;
+            const step = window.navigation?.transition;
+            send(callbacks.onAddress(id, steppedFromPage && !step));
+            if (steppedFromPage)
+              step?.finished.then(
+                () => send(callbacks.onAddress(id, true)),
+                () => {},
+              );
+          };
+          addEventListener("popstate", stepped, { signal });
 
           sync(initial);
 
@@ -239,8 +177,7 @@ export function makeStageMount<Msg>(callbacks: {
             Effect.sync(() => {
               stopLocation();
               controller.abort();
-              for (const entry of entries.values()) entry.iframe.remove();
-              entries.clear();
+              pool.dispose();
             }),
           );
         }),

@@ -10,9 +10,8 @@
  * keeps the frame and disables its private port; an ordinary reload reconnects.
  * An opaque parent cannot classify a later document which has no Leaf bootstrap.
  * Departed ports cannot settle the replacement's calls.
- * `ready` is the usable, upgraded interface of the sample's next document,
- * independent of its authoritative saved-state reading. When the child
- * document departs, through an authored navigation or a reload, `ready` becomes one
+ * `ready` is the usable, upgraded interface of the sample's next document. When the
+ * child document departs, through an authored navigation or a reload, `ready` becomes one
  * promise for the document a reload upgrades next, which announces itself with
  * `loading`. A call made meanwhile waits on it, and whatever the owner applied to the
  * departed document it applies again once it resolves. Nothing follows an external
@@ -43,10 +42,11 @@
  * sample's page out of view in Chromium"), so without that end a reader who scrolled
  * past the frame as it loaded would hold the page until they came back.
  * A reading step the child's scroll chain spent goes on from the frame here, as the
- * wheel's scroll chains out of a frame (panel/navigation.js, `stepAlong`).
- * Retiring an allocation, on reset, destruction and parent departure included, takes a
- * frame whose document navigated out of the document and puts it back, which retires
- * that realm, before releasing the allocation. Destruction cancels pending admission and queue
+ * wheel's scroll chains out of a frame (panel/reading-steps.js, `stepAlong`).
+ * Retiring an allocation, on reset and destruction included, takes a frame whose
+ * document navigated out of the document and puts it back, which retires that realm,
+ * before releasing the allocation. A departing parent only releases it, leaving the
+ * page laid out for whatever reads it last. Destruction cancels pending admission and queue
  * waits; an allocation already in flight is allowed to finish so its returned
  * capability can be released. Lifecycle records enter the interaction stream at
  * these decisions, with a host/allocation identity and the connected document
@@ -72,8 +72,8 @@
  * with no cap would keep a page with a chart in a sample below the window arriving for
  * as long as it stays open; a check that reads every document brings each
  * `data-lf-unseen` frame into view instead, or waits for the document of one no scroll
- * can show (render_probes.py, `start_near_work`), so once it has asked, the wait for a
- * block's height would only delay it.
+ * can show (`startNearWork` in server/render/probes.ts), so once it has asked, the wait
+ * for a block's height would only delay it.
  * A reload's document counts once it connects;
  * the parent cannot tell its departure from one to a page outside Leaf, whose load can
  * land before the departure's notice, so nothing counts between. Work a child starts
@@ -794,6 +794,17 @@ export class SampleRuntime extends Context.Service
         document.addEventListener("beforetoggle", nativeTransition, true);
         const unwatch = onFrameVisibility(visibility);
 
+        function releaseSample(alloc            , document = activeNonce(alloc)) {
+          const release = request(new URL("api/release", alloc.url ), {}).catch(
+            (error) => {
+              if (error instanceof RequestError && error.status === 404) return;
+              recordFailure(error, { operation: "release", document }, alloc);
+              throw error;
+            },
+          );
+          trackRelease(release);
+          return release;
+        }
         // What a pending call rejects with: the failure that retires the allocation, or
         // else the owner's cancellation.
         function retire(
@@ -804,7 +815,6 @@ export class SampleRuntime extends Context.Service
           if (alloc.retired || !alloc.url) return;
           alloc.retired = true;
           const retiringDocument = activeNonce(alloc);
-          const previousUrl = alloc.url;
           setArrival(alloc, null);
           disconnect(alloc, cause);
           for (const port of alloc.candidates) port.close();
@@ -820,19 +830,7 @@ export class SampleRuntime extends Context.Service
             if (parent) move(parent, frame, next);
           }
           record("retired", { reason, document: retiringDocument }, alloc);
-          const release = request(new URL("api/release", previousUrl), {}).catch(
-            (error) => {
-              if (error instanceof RequestError && error.status === 404) return;
-              recordFailure(
-                error,
-                { operation: "release", document: retiringDocument },
-                alloc,
-              );
-              throw error;
-            },
-          );
-          trackRelease(release);
-          return release;
+          return releaseSample(alloc, retiringDocument);
         }
         async function replace() {
           const previous = active;
@@ -957,7 +955,7 @@ export class SampleRuntime extends Context.Service
         // A check that asks this page for all the work it holds until the reader comes near
         // (readings/presentation.js, `startNearWork`) asks each upgraded child document the same, once,
         // and counts the child as arriving until it has started that work. The check waits
-        // for each document itself (render_probes.py, `start_near_work`).
+        // for each document itself (`startNearWork` in server/render/probes.ts).
         function nearWork() {
           const doc = active?.doc;
           if (!near.asked() || doc?.kind !== "ready" || doc.askedNear) return;
@@ -999,7 +997,6 @@ export class SampleRuntime extends Context.Service
               callbacks.delete(callback);
             };
           },
-          restoreCurrentLocation: () => call("restore-current-location", {}),
           showThread(id, { signal, ...options }) {
             if (signal.aborted) return Promise.resolve(false);
             const cancel = () => activePort()?.postMessage({ type: "cancel-view" });
@@ -1043,7 +1040,8 @@ export class SampleRuntime extends Context.Service
           },
         };
         const departing = (event                     ) => {
-          if (!event.persisted) void host.destroy();
+          if (!event.persisted && active?.url && !active.retired)
+            void releaseSample(active);
         };
         const onAbort = () => {
           void host.destroy().catch(() => {});

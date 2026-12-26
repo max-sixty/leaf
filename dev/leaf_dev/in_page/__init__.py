@@ -12,9 +12,7 @@ until the next navigation, and the module's `/runtime/…` imports reach the pag
 runtime (`layer_import_map`). A page that runs such code has a route for the modules,
 and Playwright keeps no HTTP cache for a page with routes. A module that imports the
 runtime runs only in a page Leaf serves; one that imports none also runs in a document
-`set_content` writes (`IN_PAGE_PATH`). A page whose own code imports a module as it
-loads, as a widget's module can, routes the modules before it navigates
-(`route_modules`) and calls the module through `InPage.on_load`.
+`set_content` writes (`IN_PAGE_PATH`).
 
 Code that must run before the page loads, as an init script does, is a module that
 imports only types and exports nothing, which compiles to a script with no import or
@@ -72,16 +70,17 @@ call. A module follows them, though the checks don't all hold them:
   declared type (`leaf_commands.startThread`).
 - Code only one test file runs goes in a module of its own, named for the file's path
   below its tier without `test_` (`margin_status` for
-  `tests/browser/margin/test_status.py`, `render_aim` for
-  `tests/browser/test_render_aim.py`), which its namesake in the other tier shares.
+  `tests/e2e/browser/margin/status.spec.ts`, `render_aim` for
+  `tests/e2e/browser/aim/`), which its namesake in the other tier shares.
   Code several files run goes in a module named by what it does (`focus`,
   `keyboard`, `posts`), in a word a test's locals won't shadow (`tab_drafts`, not
   `drafts`), which a file's own module imports by relative path, as
   `navigation_threads` imports `beforeLandingFrame` from `landing`.
 - A runtime-reaching script being converted becomes the cheapest proof of the same
   claim rather than a line-for-line port: an existing module call, a reading of the
-  DOM the user sees, or a test of the owning module in `tests/runtime/`. `diff_landing`
-  hands a DOM-only reading the band's top from `landing.band`, and `left_alone` asks the
+  DOM the user sees, or a test of the owning module in `tests/runtime/`. `diffLanding`
+  in `tests/e2e/browser/widgets/diffs.spec.ts` hands a DOM-only reading the band's top
+  from `landing.band`, and `left_alone` asks the
   product's own `render_probes.leaf_frame`. Page execution stays, in a module, where
   layout, ordering, identity or several owners working together is the claim. There
   one call reads all that one assertion compares, and awaits each step the script
@@ -116,7 +115,7 @@ call. A module follows them, though the checks don't all hold them:
   from its owner rather than a string literal: imported (`LAYOUT`, through
   `layout_passes.layoutChanged`), its type imported where loading the owner would
   change the page (`SAMPLE_READY` from the `lf-sample` widget, in `sample_loads`),
-  or, for a name only `browser/types/runtime-globals.d.ts` declares, `satisfies` that
+  or, for a name only `browser/types/runtime-globals.ts` declares, `satisfies` that
   declaration (`commands_ran`), which also types the event's `detail`.
 """
 
@@ -182,9 +181,7 @@ def _fulfill(route: Route) -> None:
 
 def route_modules(page: Page) -> None:
     """Answer `page`'s imports of the in-page modules, once until its routes are removed
-    (`unserved`). A call does this itself; a page whose own code imports a module as it
-    loads, as a widget's does, has it done before it navigates (`primed`,
-    tests/render_harness.py)."""
+    (`unserved`)."""
     if page in _ROUTED:
         return
     page.route(_ROUTE, _fulfill)
@@ -230,16 +227,6 @@ class InPage:
         route_modules(target.page)
         return target.evaluate_all(
             _CALL, {"module": self.module, "name": self.name, "args": list(args)}
-        )
-
-    def on_load(self) -> str:
-        """A JavaScript expression with which a page's own code, such as an init script
-        or a widget's module, calls the function with no arguments as the page loads,
-        for a promise of what it returns. The page routes the modules before it
-        navigates (`route_modules`)."""
-        return (
-            f"import(new URL({IN_PAGE_PATH + self.module!r}, location.href))"
-            f".then((module) => module[{self.name!r}]())"
         )
 
     def wait(self, target: Page | Frame, *args: Any, **options: Any) -> JSHandle:

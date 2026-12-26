@@ -1,11 +1,11 @@
 /* Compiled from placement.ts by build/typescript.mjs; edit that file. */ /* Placement for threads: the page's order, which the walks and the marks share, and
    the part of the page a thing stands in (`partOver`).
 
-   On Me groups every item under the part its subject stands in (`partOver` of the
+   Questions groups every item under the part its subject stands in (`partOver` of the
    element it is about): questions, conversations and tasks alike. A link's preview
    names a place by its own name, else by the part it stands in. So for a thread on a
-   whole section, the preview names the section and On Me says where that section
-   stands: the preview says what a place is, On Me where it is, and they agree wherever
+   whole section, the preview names the section and Questions says where that section
+   stands: the preview says what a place is, Questions where it is, and they agree wherever
    a place has no name of its own. */
 import { drawnFrom, generatedOver } from "../../base/ui-marks.js";
 import {
@@ -21,8 +21,10 @@ import {
   documentOutline,
   followFiling,
   headed,
+  headingBefore,
   HEADING,
   headingRank,
+  holder,
   inPage,
   leafSurface,
   pageDocument,
@@ -34,9 +36,15 @@ import { readPageSourceIndex } from "../../state/widget-output.js";
 import { sourceParentsOf,                    } from "../../state/page-source.js";
 import { readAtom,               } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
+import { builtIn, composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
 import { focusElement,                       } from "../../dom/focus-targets.js";
-import { alreadyShown, fitsWhole } from "../../readings/landing-scroll.js";
+import {
+  alreadyShown,
+  fitsRun,
+  fitsWhole,
+  runsPast,
+} from "../../readings/landing-scroll.js";
+import { offFlow } from "../../readings/off-flow.js";
 import {
   targetElement,
   targetPlace,
@@ -45,13 +53,18 @@ import {
 } from "../../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import { livePoint } from "../../readings/pointed-place.js";
+import {
+  landingNode,
 
+
+} from "../../dom/arrival-plan.js";
 import {
 
   threadCollectionAtom,
   threadsBySection,
 } from "./state.js";
 import { threadLeading } from "./workflow.js";
+
 import {
   placedThread,
   placesThread,
@@ -117,6 +130,16 @@ const pagePlace = (
 // page (records/thread/anchor-placement.js), read through `get`.
 export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placement.js";
 
+function threadSubject(id        ) {
+  const placement = placedThread(readAtom, id);
+  const passage = targetRange(placement);
+  return {
+    placement,
+    passage: passage && !passage.collapsed ? passage : null,
+    holder: targetElement(placement) ?? targetPlace(placement),
+  };
+}
+
 // Travel reads the passage or semantic element from canonical placement, independently of
 // whether the selected presentation paints a mark. A thread pointed into its target is
 // travelled to at the row its own margin row stands by (readings/pointed-place.js), which a
@@ -124,45 +147,64 @@ export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placem
 // passage where its height and width both fit, and otherwise its first line, as it does for
 // a passage running into a shadow tree, whose range is collapsed.
 export function threadDestination(id        ) {
-  const placement = placedThread(readAtom, id);
-  const passage = targetRange(placement);
+  const { placement, passage, holder } = threadSubject(id);
   const start = passageStart(targetSegments(placement));
   const where =
-    passage && !passage.collapsed && fitsWhole(passage)
-      ? passage
-      : start.length
-        ? rangeOf(start)
-        : (targetElement(placement) ?? targetPlace(placement));
-  return (
-    livePoint(targetElement(placement) ?? targetPlace(placement), placement?.point) ??
-    where
-  );
+    passage && fitsWhole(passage) ? passage : start.length ? rangeOf(start) : holder;
+  return livePoint(holder, placement?.point) ?? where;
 }
 
+/** Whether what a thread is about is taller than a landing can show at once. */
+export function threadRunsPast(id        ) {
+  const { passage, holder } = threadSubject(id);
+  const whole = passage ?? holder;
+  return whole !== null && runsPast(whole);
+}
+
+/** How an arrival brings `at`, a `part` of a thread, into its view: at the nearest edge,
+ *  or a message too tall to show whole at its start, unless the user is reading it. */
+export const partLanding = (at               , part            ) => {
+  const node = landingNode(at);
+  return part === "message" && runsPast(node)
+    ? { at, block: "start"         , when: () => !alreadyShown(node) }
+    : { at, block: "nearest"          };
+};
+
 // Where an arrival at a thread lands: on `target`, a node of the thread's or in its
-// card, at the nearest edge, then at the thread's place unless that already shows,
+// card (`partLanding`), then at the thread's place unless that already shows,
 // centred, or by `block`, as `nearest` for a reader beside the page that moves the
 // page only as far as the place needs (records/thread/destination.js).
-// A part inside a place taller than its room, as a seat's thread can be inside its
-// element, skips the second landing, since landing the place would scroll the part
-// back out of view. A card stands fixed over the page by its thread's place, so an
-// arrival in it, as `m` reaching a question in an agent's answer, lands here too.
+// A message or reply in the page's flow, as under a line of a diff, skips the second
+// landing where the place and it don't fit the room together, and so does any part
+// inside a place taller than its room, as in a seat inside its element, since
+// landing the place would scroll the part back out of view. The code round such a message
+// or reply still scrolls across to the place, so the reader who scrolls up finds it. A
+// card stands fixed over the page by its thread's place, so an arrival in it, as `q`
+// reaching a question in an agent's answer, lands here too.
 export function threadLanding(
   id        ,
   target                         ,
   block                       = "center",
+  part             = null,
 ) {
   const where = threadDestination(id);
   if (!where) return null;
   const at = target && focusElement(target);
   const scroll                    = [];
-  if (at) scroll.push({ at, block: "nearest" });
+  if (at) scroll.push(partLanding(at, part));
   const inside =
     at !== null && at !== where && where instanceof Element && under(at, where);
+  const late =
+    !inside && (part === "message" || part === "reply") && at !== null && !offFlow(at);
+  const beside = late ? "nearest" : block;
+  if (late) scroll.push({ at: where, block: null });
   scroll.push({
     at: where,
-    block,
-    when: () => !alreadyShown(where, { block }) && !(inside && !fitsWhole(where)),
+    block: beside,
+    when: () =>
+      !alreadyShown(where, { block: beside }) &&
+      !(inside && !fitsWhole(where)) &&
+      !(late && !fitsRun(where, at)),
   });
   return { where, focus: target, scroll };
 }
@@ -250,9 +292,10 @@ export function filedForRegions   (
             seenSource.add(src);
             push(bySource, src, item);
           }
-          if (node.id && !seenId.has(node.id)) {
-            seenId.add(node.id);
-            push(byId, node.id, item);
+          const id = builtIn(node, "id");
+          if (id && !seenId.has(id)) {
+            seenId.add(id);
+            push(byId, id, item);
           }
         }
       }
@@ -293,7 +336,11 @@ export function nodeInRegion(node             , region              )          {
   if (typeof region !== "string" && !("tag" in region)) return under(node, region);
   for (let cur              = node; cur; cur = composedParentNode(cur)) {
     if (!(cur instanceof Element)) continue;
-    if (typeof region === "string" ? cur.id === region : drawnFrom(cur) === region)
+    if (
+      typeof region === "string"
+        ? builtIn(cur, "id") === region
+        : drawnFrom(cur) === region
+    )
       return true;
   }
   return false;
@@ -371,22 +418,22 @@ export function readThreads(
 // because both shapes are in the corpus and a heading is the thing a user navigates by in
 // either — a page written as one flow of h2s has an outline just as much as one written
 // as nested sections. It is recorded by the walk that reads the document's words
-// (readings/passages.js, `outlineFold`), so it holds what that reading holds, in its order:
+// (readings/passages.js, `collect`), so it holds what that reading holds, in its order:
 // declared shadow trees as they draw, a slot's assignment and not its fallback, and none
 // of Leaf's chrome. Each stands as long as its document's reading does
 // (`documentOutline`).
 const outlineOf = (node      ) => documentOutline(authoredScope(node));
 /** The heading after `heading` in its document's outline, or null. */
 export function headingAfter(heading         ) {
-  const { outline, at } = outlineOf(heading);
+  const { headings, at } = outlineOf(heading);
   const index = at.get(heading);
-  return index === undefined ? null : (outline[index + 1] ?? null);
+  return index === undefined ? null : (headings[index + 1] ?? null);
 }
 
 // What names the part of the page, or of a message's markup, a node stands in: the
 // heading over it, else the nearest element holding it that the authoring contract
-// names (readings/addressable-names.js, `ownNaming`), or null where none does. On Me's bands
-// and a link's preview read it as the header says, and a question's arrival
+// names (readings/addressable-names.js, `ownNaming`), or null where none does. Questions'
+// bands and a link's preview read it as the header says, and a question's arrival
 // (records/questions/view.js, `arrivalRegion`) lands on it.
 //
 // From the node's innermost container out, the nearest part wins: in each, the last
@@ -405,8 +452,8 @@ export function headingAfter(heading         ) {
 // in its header heads the page's sections. The container is what "the heading over
 // this" means: a question's own heading stands inside the question, so it heads neither
 // the question, which it follows, nor the next question, which its container does not
-// hold. The question stands in the part around it, which is where On Me groups it; what
-// a heading counts as its own also takes in the element it titles
+// hold. The question stands in the part around it, which is where Questions groups it;
+// what a heading counts as its own also takes in the element it titles
 // (`conversationsAbout`). A heading the reader cannot see, as in a tab not selected,
 // still heads its part, so a part's name does not change as the page shows or hides it;
 // an arrival measures what it lands on and passes one that shows nothing. On the corpus
@@ -416,11 +463,10 @@ export function headingAfter(heading         ) {
 // Rejected: only a declared name or a leading heading naming a container, while the
 // preview names a place by its nearest named holder first (`holderNaming`). The two
 // rules disagree under a sub-heading inside a titled section, the preview saying the
-// section and On Me the sub-heading; one rule says the sub-heading for both.
+// section and Questions the sub-heading; one rule says the sub-heading for both.
 //
-// The reading records what stood over each element as its walk reached it, so a call
-// costs the node's depth: On Me asks it of every item it lists. A node the reading never
-// reached, as one the page does not draw, stands as the nearest element it reached does.
+// The outline is asked for the last heading before the node in each container it climbs,
+// so a call costs the node's depth: Questions asks it of every item it lists.
 //
 // The parts are read from the page's outline, which a reader that takes `get` follows
 // (readings/passages.js, `followFiling`), and the words that name them, which each
@@ -428,16 +474,15 @@ export function headingAfter(heading         ) {
 // or the id it is found by.
 export function partOver(get          , node         ) {
   followFiling(get);
-  const { over } = outlineOf(node);
-  let state = over.get(node);
-  for (let at = upFrom(node); state === undefined && at; at = upFrom(at)) {
-    const outer = over.get(at);
-    if (outer !== undefined) state = { container: at, heading: null, up: outer };
-  }
+  const outline = outlineOf(node);
   const scope = authoredScope(node);
-  for (let at = state ?? null; at; at = at.up) {
-    if (at.heading) return at.heading;
-    const { container } = at;
+  for (
+    let container = node === scope ? null : holder(node);
+    container;
+    container = container === scope ? null : holder(container)
+  ) {
+    const heading = headingBefore(outline, container, node);
+    if (heading) return heading;
     if (!namesWhatItHolds(container, scope)) continue;
     const naming = ownNamingWith(get, container);
     if (!naming) continue;

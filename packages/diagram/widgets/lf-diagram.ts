@@ -32,6 +32,7 @@ import {
   drawRoot,
   widgetProps,
 } from "/runtime/effect-widget.js";
+import { bodyText } from "/runtime/lib/data-body.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { labelWords } from "/runtime/lib/words.js";
 
@@ -320,9 +321,6 @@ const Paint = Mount.makeStream(
     ),
 );
 
-const sourceOf = (value: string | null | undefined) =>
-  (value ?? "").replace(/^\n+/, "").trimEnd();
-
 export const Diagram = Html.component({
   name: "Diagram",
   props: Schema.Struct({
@@ -355,7 +353,7 @@ export const Diagram = Html.component({
             .attr("data-lf-gen", "1")
             .attr("data-lf-focus-face", "control")
             .onMount(
-              Paint({ source: sourceOf(h.props.value), idPrefix: h.id("drawing") }),
+              Paint({ source: bodyText(h.props.value), idPrefix: h.id("drawing") }),
             ),
         ),
     ),

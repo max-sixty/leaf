@@ -27,36 +27,46 @@
       <lf-playground id="feel" controls="rail">
         <form>
           <fieldset id="presets">
-            <legend>Presets</legend>
-            <lf-playground-preset id="preset-chosen" label="As chosen">
-              <lf-playground-setting for="time" value="450"></lf-playground-setting>
-              <lf-playground-setting for="launch" value="85"></lf-playground-setting>
-              <lf-playground-setting for="overshoot" value="25"></lf-playground-setting>
-              <lf-playground-setting for="scrim" value="sooner"></lf-playground-setting>
-              <lf-playground-setting for="close" value="300"></lf-playground-setting>
-            </lf-playground-preset>
-            <lf-playground-preset id="preset-smooth" label="Smooth">
-              <lf-playground-setting for="time" value="450"></lf-playground-setting>
-              <lf-playground-setting for="launch" value="70"></lf-playground-setting>
-              <lf-playground-setting for="overshoot" value="0"></lf-playground-setting>
-            </lf-playground-preset>
-            <lf-playground-preset id="preset-quick" label="Quick">
-              <lf-playground-setting for="time" value="260"></lf-playground-setting>
-              <lf-playground-setting for="launch" value="90"></lf-playground-setting>
-              <lf-playground-setting for="overshoot" value="0"></lf-playground-setting>
-            </lf-playground-preset>
-            <lf-playground-preset id="preset-bouncy" label="Bouncy">
-              <lf-playground-setting for="time" value="480"></lf-playground-setting>
-              <lf-playground-setting for="launch" value="60"></lf-playground-setting>
-              <lf-playground-setting for="overshoot" value="40"></lf-playground-setting>
-            </lf-playground-preset>
-            <lf-playground-preset id="preset-existing" label="As before">
-              <lf-playground-setting for="time" value="300"></lf-playground-setting>
-              <lf-playground-setting for="launch" value="0"></lf-playground-setting>
-              <lf-playground-setting for="overshoot" value="0"></lf-playground-setting>
-              <lf-playground-setting for="scrim" value="with"></lf-playground-setting>
-              <lf-playground-setting for="close" value="300"></lf-playground-setting>
-            </lf-playground-preset>
+            <button
+              id="preset-chosen"
+              commandfor="feel"
+              command="--set"
+              value="time=450&amp;launch=85&amp;overshoot=25&amp;scrim=sooner&amp;close=300"
+            >
+              As chosen
+            </button>
+            <button
+              id="preset-smooth"
+              commandfor="feel"
+              command="--set"
+              value="time=450&amp;launch=70&amp;overshoot=0"
+            >
+              Smooth
+            </button>
+            <button
+              id="preset-quick"
+              commandfor="feel"
+              command="--set"
+              value="time=260&amp;launch=90&amp;overshoot=0"
+            >
+              Quick
+            </button>
+            <button
+              id="preset-bouncy"
+              commandfor="feel"
+              command="--set"
+              value="time=480&amp;launch=60&amp;overshoot=40"
+            >
+              Bouncy
+            </button>
+            <button
+              id="preset-existing"
+              commandfor="feel"
+              command="--set"
+              value="time=300&amp;launch=0&amp;overshoot=0&amp;scrim=with&amp;close=300"
+            >
+              As before
+            </button>
           </fieldset>
           <div class="dial" id="dial-time">
             <label for="f-time">Opening time</label

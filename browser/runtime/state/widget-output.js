@@ -72,8 +72,10 @@ export const outputProducer = ({
         };
       }),
       ({ atom, token, unmount }) =>
-        Effect.sync(() => {
-          // A producer that took this one's place keeps what it published.
+        Effect.gen(function* () {
+          // A producer that took this one's place keeps what it published. One drawn in
+          // another place, as a container's module arrives, publishes later in this task.
+          yield* Effect.yieldNow;
           documentRuntime.registry.update(atom, (published) =>
             published?.token === token ? null : published,
           );
@@ -144,14 +146,14 @@ export function readWidgetOutput(
     : get(outputAtom(widgetKey(at, producerId)));
 }
 
-/** What a widget's data holds for a key its view hasn't drawn, from the key and the data
- *  the widget draws from (its `id` and `scope` and the readings its inputs give it, as
- *  its props carry them):
- *  the keys of the places that stand in for it, nearest first, of which Leaf takes the
- *  first the widget has drawn, as a diff's file head stands in for a line of a folded
- *  file; none, where the data holds the key but shows nothing for it, which stands on
- *  the widget; or `"gone"`, where the data no longer holds it, which reads as outdated.
- *  Whether a place is drawn is the page's to say, not the data's. */
+/** Where an item a widget's view hasn't drawn stands, from its key and the data the
+ *  widget draws from (its `id` and `scope` and the readings its inputs give it, as its
+ *  props carry them): the item's own key first, while the data holds it, and then the
+ *  keys of the places that stand in for it, nearest first. Leaf takes the first the
+ *  widget has drawn, as a diff's file head stands in for a line of a folded file, and
+ *  the widget where none is. An item whose own key isn't named is gone from the data,
+ *  and a comment on it reads as outdated there. Whether a place is drawn is the page's
+ *  to say, not the data's. */
 
 
 
@@ -159,7 +161,8 @@ export function readWidgetOutput(
 
 /** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's
  *  question wording (`answerWords(value, source, state, get)`, read through the
- *  caller's `get`) and completion checks (`answered(state, source)`), kept names, the
+ *  caller's `get`) and completion checks (`answered(state, source)`), where `source` is
+ *  the element as its author wrote it (`SourceElement`: `source.attrs`), kept names, the
  *  place in each input's value an element reads (`select`, by input name, from the
  *  element's authored attributes; the whole value where it names none), and the words
  *  the widget's authored Source or its data settle, which Leaf reads wherever it names

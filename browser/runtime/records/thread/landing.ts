@@ -14,7 +14,7 @@
    Save (message-edit.js). The user stands on the thread's card or seat, which wears
    the focus ring, or the panel's view, which wears none (floating-panel.css), never in
    the box and never on the page, so their next key acts there: Escape closes a card,
-   `t`, `m`, `j` and `d` walk, `r` resolves, and `c` or Enter opens the box again for a
+   `t`, `q`, `j` and `d` walk, `r` resolves, and `c` or Enter opens the box again for a
    follow-up. The user chose this over keeping the caret in the box for a quick
    follow-up: a walk key pressed just after Send is far more common than words typed
    on, and in the box it types a letter instead. Returning to the page is a separate
@@ -27,6 +27,7 @@ import { blurFocused } from "../../dom/focus-targets.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { THREAD, wholeThread } from "./selectors.js";
 import { beginReplyAt, dismissReplyAt } from "./replies.js";
+import { awaitAnswer } from "./reply-landing.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { threadNamed, threadStateAtom } from "./state.js";
@@ -97,7 +98,9 @@ function returnToThread(thread: Element) {
 // (replies.js). Leaving the card belongs to navigation, not Send.
 export function landSent(node: Element) {
   const back = backFrom(node);
-  if (back) goBack(back);
+  if (!back) return;
+  goBack(back);
+  awaitAnswer(back.target);
 }
 
 // A box a presentation declares as its thread's reply may stand outside the thread

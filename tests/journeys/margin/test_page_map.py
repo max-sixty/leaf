@@ -8,9 +8,7 @@ from in_page import margin_page_map
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE
 from render_cases_navigation import NOTED_PAGE
-from render_harness import open_page, preview_parts, resized
-
-from leaf.source.render_probes import rendered
+from render_harness import open_page, preview_parts, rendered, resized
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -289,6 +287,8 @@ def test_a_thread_card_hands_on_the_user_it_held_once_its_close_has_drawn(
     close.click()
     expect(card).to_be_hidden()
     opened(by_key=False)
+    # A card closed before it has begun to fade in goes with no fade to hold.
+    expect(card).to_have_css("opacity", "1")
     card.evaluate("""card => card.addEventListener('transitionrun', event => {
       if (event.propertyName === 'opacity' && card.inert)
         card.getAnimations().forEach(animation => animation.pause());

@@ -13,7 +13,6 @@ lf-code {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
   border: 1px solid var(--lf-code-border);
   border-radius: var(--lf-r);
-  overflow: clip;
   contain: inline-size;
   --lf-code-gap: 8px;
   --lf-code-inset-inline: 14px;
@@ -34,6 +33,7 @@ lf-code {
 }
 .lf-code-frame {
   position: relative;
+  direction: ltr;
 }
 /* The source wears a code block's type (code-face.css, `pre`), which is the
    widget's own whatever look the page takes. The gutter's ground runs the block's full
@@ -47,6 +47,7 @@ lf-code {
   display: block;
   margin: 0;
   padding: var(--lf-code-inset-block) 0;
+  border-radius: inherit;
   overflow: auto hidden;
   background-color: var(--lf-pre-bg);
   color: var(--lf-code-ink);
@@ -55,7 +56,6 @@ lf-code {
   line-height: var(--lf-code-line);
   font-variant-ligatures: none;
   text-indent: 0;
-  direction: ltr;
   --lf-block-frame: 1;
   --lf-code-gutter: max(38px, calc(var(--lf-code-digits, 2) * 1ch + 16px));
   --lf-code-ch: 1ch;
@@ -72,6 +72,7 @@ lf-code[inert][aria-busy] > pre {
   padding-block: var(--lf-code-inset-block);
   padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
     var(--lf-code-inset-inline);
+  border-radius: inherit;
   background: var(--lf-pre-bg);
   &::after {
     content: none;
@@ -294,6 +295,10 @@ lf-code lf-note code {
     translate: 0 50%;
     opacity: 1;
     pointer-events: auto;
+    &:has(> :only-child) {
+      inset-inline-end: calc(var(--lf-aim-floor) / 2 - 1px);
+      translate: 50% 50%;
+    }
   }
 }
 @media screen {

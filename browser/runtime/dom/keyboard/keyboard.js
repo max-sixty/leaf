@@ -27,6 +27,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
+import { composingKey } from "../../lib/keys.js";
 import { offlineInteractive } from "../../state/context.js";
 import { MODIFIER_KEYS } from "../control-selectors.js";
 import { QuickShortcuts, bindingEnabledFor, pressesOf } from "./bindings.js";
@@ -42,11 +43,13 @@ import {
 
 } from "./key-reading.js";
 import {
+  FiledPresses,
   KeyPress,
   KeyPresses,
   KeyPressesMessage,
   KeyReports,
   SayRan,
+  ScopesHere,
   pressedRow,
   sayRan,
 } from "./key-scopes.js";
@@ -66,16 +69,18 @@ const ReportedKeys = Component.define({
   },
 }).make({ init: () => null, update: {} });
 
-/** What the reading is folded from: the scopes reported, where the user is, and whether
- *  the printed keys are on. */
+/** What the reading is folded from: the scopes reported and filed, where the user is, and
+ *  whether the printed keys are on. */
 const readFrom = {
   scopes: KeyReports,
+  here: ScopesHere,
   outside: OutsideScopes,
   location: KeyLocationShare,
   quick: QuickShortcuts,
 };
 const readingOf = ({
   scopes,
+  here,
   outside,
   location,
   quick,
@@ -84,8 +89,9 @@ const readingOf = ({
 
 
 
+
  ) => {
-  const reported = [...scopes, ...outside];
+  const reported = [...scopes, ...here, ...outside];
   // An exported page keeps the keys of what it shows, a widget's or an element's, and
   // none of the page's or the chrome's, whose commands need the live page.
   const input = {
@@ -117,6 +123,7 @@ const PressedKeys = Component.define({
       onChange: (asked) => (asked ? KeyPressesMessage.Pressed(asked) : undefined),
     },
     reported: KeyReports,
+    here: ScopesHere,
   },
   shares: {
     key: KeyPresses,
@@ -135,8 +142,10 @@ const PressedKeys = Component.define({
     // which says it ran.
     Pressed: ($, { to, binding }) => {
       const press = { count: ($.model?.count ?? 0) + 1, to, binding };
-      const row = pressedRow(press, ...$.reads.reported);
-      const told = $.set(press).run(TellOutside.make({ press }));
+      const row = pressedRow(press, ...$.reads.reported, ...$.reads.here);
+      const told = $.set(press)
+        .run(TellOutside.make({ press }))
+        .run(FiledPresses.set(to.scope, press));
       return row && !(row.through && row.keys.length)
         ? told.run(SayRan.make({ row, binding }))
         : told;
@@ -153,11 +162,23 @@ export const keyboardProviders = [ReportedKeys, Keyboard, PressedKeys]         ;
 
 const ListenerMessage = UiSchema.TaggedEnum({
   PressedKey: { binding: Schema.NullOr(Schema.String), to: KeyAddress },
-  // A key held down on a command that runs once: the press is Leaf's, so the browser
-  // doesn't answer it either, and it does nothing more.
+  // A key held down on a command that runs once, or one whose command still waits: the
+  // press is Leaf's, so the browser doesn't answer it either, and it does nothing more.
   HeldKey: {},
 });
 
+// The reading has already weighed the field the user types in and the modal around them
+// (key-reading.ts), so every row it binds runs there.
+const THERE = { whileTyping: true, whileModal: true };
+const waiting = (waits                   ) =>
+  waits.flatMap(pressesOf).flatMap((press) =>
+    [false, true].map((repeat) => ({
+      ...press,
+      ...THERE,
+      repeat,
+      message: ListenerMessage.HeldKey(),
+    })),
+  );
 // Escape's last step is the close request's to ask for (`CloseRequests`), so no key has it.
 const shortcuts = (bindings                       ) =>
   bindings
@@ -165,9 +186,7 @@ const shortcuts = (bindings                       ) =>
     .flatMap(({ binding, repeat, to }) =>
       pressesOf(binding).flatMap((press) => {
         const message = ListenerMessage.PressedKey({ binding, to });
-        // The reading has already weighed the field the user types in and the modal
-        // around them (key-reading.ts), so every row it binds runs there.
-        const there = { ...press, whileTyping: true, whileModal: true };
+        const there = { ...press, ...THERE };
         return [
           { ...there, message },
           {
@@ -200,9 +219,11 @@ const KeyListener = Html.component({
   name: "KeyListener",
   props: Schema.Struct({
     bindings: Schema.Array(KeyBinding),
+    waits: Schema.Array(Schema.String),
     misses: Schema.NullOr(KeyAddress),
-    // Which keys no row binds this listener hears as misses: the printed ones, which it
-    // keeps from the browser, or every other, which the browser answers as well.
+    // Which keys no row binds this listener hears as misses: the printed ones and Enter,
+    // which it keeps from the browser, or every other, which the browser answers as well.
+    // The command may hand the user back to a button that the same Enter would press.
     printed: Schema.Boolean,
     // The keys the focused control answers itself, as Space presses a button, which a
     // miss leaves to it.
@@ -220,8 +241,8 @@ const KeyListener = Html.component({
       $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
     HeldKey: ($) => $.model,
   },
-  subscriptions: ({ props: { bindings, misses, printed, spares, quick } }) => {
-    const table = HtmlKeyboard.shortcuts(shortcuts(bindings));
+  subscriptions: ({ props: { bindings, waits, misses, printed, spares, quick } }) => {
+    const table = HtmlKeyboard.shortcuts([...shortcuts(bindings), ...waiting(waits)]);
     const hear = (press                                                 ) => {
       const bound = table(press);
       if (bound || !misses || press.defaultPrevented || press.composing) return bound;
@@ -229,7 +250,7 @@ const KeyListener = Html.component({
       if (MODIFIER_KEYS.includes(press.key)) return undefined;
       const binding = printedKey(press);
       if (
-        (binding !== null) !== printed ||
+        (binding !== null || press.key === "Enter") !== printed ||
         spares.includes(binding ?? press.key) ||
         (binding !== null && !bindingEnabledFor(binding, quick))
       )
@@ -310,7 +331,7 @@ const closeRequests = (layers        ) =>
           Effect.sync(() => {
             const hear = (event               ) => {
               if (event.key !== "Escape" || event.defaultPrevented) return;
-              if (event.repeat || event.isComposing) return;
+              if (event.repeat || composingKey(event)) return;
               event.preventDefault();
               ask();
             };
@@ -449,13 +470,14 @@ export const Keys = Html.component({
   subscriptions: () => [clickedCommands],
   view: (h) => {
     const { input, reading } = readingOf(h.reads);
-    const { bindings, closes, misses } = reading;
+    const { bindings, waits, closes, misses } = reading;
     const layers = input.location.around.filter((at) => "layer" in at).length;
     return contents(h, [
       TakingListener(h, {
         key: "keys",
         props: {
           bindings: bindings.filter(({ native }) => !native),
+          waits,
           misses,
           printed: true,
           spares: input.location.control.presses,
@@ -466,6 +488,7 @@ export const Keys = Html.component({
         key: "native",
         props: {
           bindings: bindings.filter(({ native }) => native),
+          waits: [],
           misses,
           printed: false,
           spares: input.location.control.presses,

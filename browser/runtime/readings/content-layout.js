@@ -12,7 +12,6 @@ import { inChrome } from "../base/ui-marks.js";
 import {                eventInvalidation } from "../base/state-atom.js";
 
 let documentLayoutOpen = false;
-let readFinished                                                     = null;
 let pending = 0;
 let lastRead = -1;
 let headSizes                                         = null;
@@ -26,7 +25,6 @@ function readDocumentLayout() {
     if (header) headSizes.observe(header);
     watchedHead = header;
   }
-  readFinished?.(changed);
   if (changed) {
     layoutChanged(pageDocument());
   }
@@ -46,12 +44,7 @@ export function scheduleDocumentLayout() {
 export function settleDocumentLayout() {
   if (documentLayoutOpen) readDocumentLayout();
 }
-export function openDocumentLayout({
-  onRead,
-}
-
- ) {
-  readFinished = onRead;
+export function openDocumentLayout() {
   documentLayoutOpen = true;
   // A disclosure or popover the page opens can move its prose; one in Leaf's chrome,
   // such as a preview standing over the page, moves none of it.

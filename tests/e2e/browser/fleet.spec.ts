@@ -1,0 +1,1683 @@
+/** `<lf-fleet>`'s sidebar over the machine's live pages, cross-version listings, its keys,
+ *  Sweep, session actions, git changes, sessions without a page, and its New session
+ *  launch flow. */
+import fs from "node:fs";
+import path from "node:path";
+import type { Locator, Page, Route } from "playwright/test";
+import {
+  pastePngFromClipboard,
+  storedDrafts,
+  textField,
+  undo,
+  writeField,
+} from "../harness/actions.ts";
+import { expect, test } from "../harness/fixtures.ts";
+import { samplePng } from "../harness/rings.ts";
+import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
+import {
+  holdRoutes,
+  openPage,
+  readTraffic,
+  rendered,
+  roundTrip,
+  sending,
+  waitUntilReady,
+} from "../harness/waits.ts";
+import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
+
+const FLEET = leafPage(
+  "Fleet",
+  '<lf-fleet id="fleet" answers="fleet-answers" sessions="fleet-sessions"></lf-fleet>',
+  { layout: "workspace" },
+);
+
+const ON_FLEET = { packages: ["ui", "fleet"], reading: false } as const;
+
+const PROMPT = "Fix the flaky bench test";
+
+interface Marks {
+  readonly questions?: number;
+  readonly unread?: number;
+  readonly terminal?: boolean;
+}
+
+interface ListedOptions {
+  readonly questions?: readonly string[];
+  readonly unread?: number;
+  readonly session?: string;
+  readonly name?: string | null;
+  readonly cwd?: string;
+  readonly state?: string;
+  readonly intervention?: string | null;
+  readonly detail?: string;
+  readonly ts?: string;
+}
+
+/** One page in the machine's listing, held by its own session unless `session` names one.
+ *  It stands at a sample's address, by which the console check knows a framed page and
+ *  drops Firefox's warning that it was laid out while still loading (`consoleFinding`). */
+function listed(
+  key: string,
+  title: string,
+  {
+    questions = [],
+    unread = 0,
+    session,
+    name = null,
+    cwd,
+    state = "waiting",
+    intervention = null,
+    detail = "",
+    ts = new Date(Date.now() - 4 * 60_000).toISOString(),
+  }: ListedOptions = {},
+): Record<string, unknown> {
+  return {
+    page_key: key,
+    url: `/api/samples/${key}/`,
+    title,
+    claim_session: session ?? `session-${key}`,
+    session_name: name,
+    session_cwd: cwd ?? `/Users/max/workspace/aviary.${key.slice(0, 4)}`,
+    agent: "Claude",
+    activity: {
+      presence: "here",
+      state,
+      reason: null,
+      intervention,
+      detail,
+      observed: "",
+      observed_kind: null,
+      counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
+      ts,
+      next_transition_at: null,
+    },
+    questions: questions.map((q) => ({
+      id: `widget:${q}`,
+      kind: "widget",
+      title: q,
+      target: q,
+      thread: null,
+    })),
+    threads: { open: unread, unread },
+    unread_threads: Array.from({ length: unread }, (_, t) => ({
+      id: `t${t}`,
+      title: null,
+      last_unread: `m${t}`,
+    })),
+  };
+}
+
+/** One of the machine's running sessions, as the `fleet-sessions` source gives it. */
+const running = (
+  session: string,
+  name: string,
+  said: Record<string, unknown> = {},
+) => ({
+  harness: "claude-code",
+  session,
+  name,
+  cwd: "/Users/max/workspace/aviary",
+  changes: [],
+  ...said,
+});
+
+/** Pages one session holds, as the machine's listing gives them. */
+function sessionPages(
+  marks: Readonly<Record<string, Marks>>,
+): Record<string, unknown>[] {
+  return Object.entries(marks).map(
+    ([title, { questions = 0, unread = 0, terminal = false }], n) =>
+      listed(n.toString(16).repeat(32), title, {
+        questions: Array.from({ length: questions }, (_, q) => `q${q}`),
+        unread,
+        session: "prose",
+        name: "Campaign: prose",
+        cwd: "/Users/max/workspace/aviary",
+        state: terminal ? "running" : "waiting",
+        intervention: terminal ? "terminal" : null,
+        ts: new Date().toISOString(),
+      }),
+  );
+}
+
+/** Lists `pages` as they stand each time Fleet asks, beside the page's own news. Fleet
+ *  asks again a moment after the answer's stream ends. */
+async function listPages(page: Page, pages: readonly unknown[]): Promise<void> {
+  await page.route("**/api/news*", async (route) => {
+    const request = route.request();
+    if (!request.url().includes("pages=1")) return route.continue();
+    // The server holds its stream open, so this takes the news it opens with. WebKit
+    // leaves the cookies out of a request's headers.
+    const held = new AbortController();
+    const cookies = await page.context().cookies(request.url());
+    const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
+    const own = await fetch(request.url().replace("?pages=1", ""), {
+      headers: { cookie },
+      signal: held.signal,
+    });
+    const news = await own.body!.getReader().read();
+    held.abort();
+    const serialized = JSON.stringify(
+      (pages as { url: string }[]).map((item) => ({
+        ...item,
+        url: new URL(item.url, request.url()).href,
+      })),
+    );
+    const listing = `{"reading":${JSON.stringify(serialized)},"pages":${serialized}}`;
+    return route.fulfill({
+      body: `${new TextDecoder().decode(news.value)}event: pages\ndata: ${listing}\n\n`,
+      contentType: "text/event-stream",
+    });
+  });
+  await page.route("**/api/samples/**", (route) =>
+    route.fulfill({
+      body: '<!doctype html><meta charset="utf-8"><textarea></textarea>',
+      contentType: "text/html",
+    }),
+  );
+}
+
+function withPage(url: string, pageId: string): string {
+  const target = new URL(url);
+  target.searchParams.set("page", pageId);
+  return target.href;
+}
+
+/** Leave the sidebar by moving the pointer off it and pressing Escape to release focus
+ *  from the rail (an outer-window key gesture the shift watch hears, unlike a click
+ *  inside the full-viewport framed page). */
+async function leaveSidebar(page: Page): Promise<void> {
+  await page.mouse.move(900, 400);
+  await page.keyboard.press("Escape");
+}
+
+async function openRowMenu(page: Page, row: Locator, title: string): Promise<Locator> {
+  await row.hover();
+  await row.getByRole("button", { name: `Details and actions for ${title}` }).click();
+  return page.getByRole("dialog", { name: `Details and actions for ${title}` });
+}
+
+/** The detail of each `verb` request the log holds, each asking for the agent. */
+async function requested(
+  served: ServedPage,
+  verb: string,
+): Promise<Record<string, unknown>[]> {
+  const asked = (await served.readEvents()).filter((event) => event["verb"] === verb);
+  for (const event of asked) expect(event["attention"]).toBe(true);
+  return asked.map((event) => event["detail"] as Record<string, unknown>);
+}
+
+/** Fleet's agent answers the page's one request made by `verb` with a question, which
+ *  `text` holds and `line` gives the row. */
+async function answer(
+  served: ServedPage,
+  env: NodeJS.ProcessEnv,
+  verb: string,
+  said: { line: string; failed: boolean; title: string; text: string },
+): Promise<void> {
+  const request = (await requested(served, verb))[0]!["request"] as string;
+  const { line, failed, title, text } = said;
+  const words = ["--title", title, "--text", text, "--question"];
+  const created = await runLeaf(["thread", "create", served.pageDir, ...words], env);
+  const { id } = JSON.parse(created) as { id: string };
+  const answers = JSON.stringify({
+    answers: { [request]: { thread: id, line, failed } },
+  });
+  await runLeaf(
+    ["data", "set", served.pageDir, "fleet-answers", "--text", answers],
+    env,
+  );
+}
+
+const boxes = (parts: Locator) =>
+  parts.evaluateAll((all) =>
+    all.map((part) => part.getBoundingClientRect().toJSON() as DOMRectReadOnly),
+  );
+
+test("the sidebar's head keeps its grouping on one line and drops a count with no room", async ({
+  page,
+  serve,
+}) => {
+  // With Leaf's icon in its corner, as `start.ts` makes Fleet, the head has least room.
+  const icon = '<lf-icon id="icon"></lf-icon>';
+  const served = await serve(
+    leafPage("Fleet", `<lf-fleet id="fleet">${icon}</lf-fleet>`, {
+      layout: "workspace",
+    }),
+    { packages: ["ui", "fleet"], reading: false },
+  );
+  const twelve = Array.from({ length: 12 }, (_, n) => [`Nest box ${n + 1}`, {}]);
+  await listPages(page, sessionPages(Object.fromEntries(twelve)));
+  const head = page.locator("lf-fleet .lf-fleet-rail-head");
+  const count = head.locator(".lf-fleet-total");
+
+  // The narrowest the docked sidebar gets.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openPage(page, served.url);
+  await expect(count).toHaveText("12");
+  const [bar] = await boxes(head);
+  const [attention, repo] = await boxes(head.getByRole("radio"));
+  expect(attention!.top).toBeGreaterThanOrEqual(bar!.top);
+  expect(repo!.top).toBe(attention!.top);
+  expect(repo!.right).toBeLessThanOrEqual(bar!.right);
+  await expect(count).not.toBeInViewport();
+
+  // The widest has room for the count.
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect(count).toBeInViewport({ ratio: 1 });
+});
+
+test("a page's row holds its marks still as its menu button shows", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const ends: Record<string, Marks> = {
+    "Cut the film": { unread: 1 },
+    "Fit the baffles": { unread: 1, questions: 1 },
+    "Draft the minutes": { unread: 1, questions: 12, terminal: true },
+    "Mount the poles, and say which of the ladders reaches them": {},
+  };
+  await listPages(page, sessionPages(ends));
+  await openPage(page, served.url);
+
+  for (const title of Object.keys(ends)) {
+    const row = page.locator('lf-fleet [data-lf-row="beneath"]', { hasText: title });
+    const parts = row.locator(".lf-fleet-row-main > *");
+    const more = row.getByRole("button", { name: `Details and actions for ${title}` });
+    const stood = await boxes(parts);
+
+    await row.hover();
+    await expect(row.locator(".lf-fleet-more-slot")).toHaveCSS("opacity", "1");
+    expect(await boxes(parts), title).toEqual(stood);
+    const [button] = await boxes(more);
+    for (const dot of await boxes(row.getByRole("img")))
+      expect(dot.right, title).toBeLessThan(button?.left ?? 0);
+
+    await more.click();
+    const menu = page.getByRole("dialog", { name: `Details and actions for ${title}` });
+    await expect(menu).toBeVisible();
+    expect(await boxes(parts), title).toEqual(stood);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("a row's menu puts words to its session's mark", async ({ page, serve }) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const [asks, idle, silent, recent] = sessionPages({
+    "Cut the film": { questions: 1 },
+    "Fit the baffles": { unread: 1 },
+    "Count the nests": {},
+    "Map the feeders": { unread: 1 },
+  });
+  await listPages(page, [
+    {
+      ...asks,
+      claim_session: "film",
+      activity: { ...(asks?.activity as object), state: "running" },
+    },
+    idle,
+    // One session, silent on its lead page, whose other page was active since.
+    {
+      ...silent,
+      claim_session: "survey",
+      activity: {
+        ...(silent?.activity as object),
+        state: "stalled",
+        ts: new Date(Date.now() - 20 * 60_000).toISOString(),
+      },
+    },
+    { ...recent, claim_session: "survey" },
+  ]);
+  await openPage(page, served.url);
+
+  for (const [title, words, waits] of [
+    ["Cut the film", "Working", "Questions"],
+    ["Fit the baffles", "Idle", "Unread threads"],
+    ["Map the feeders", "Last checked in 20m ago", "Unread threads"],
+  ] as const) {
+    const row = page.locator(".lf-fleet-row-shell", { hasText: title });
+    const menu = await openRowMenu(page, row, title);
+    await expect(menu.getByText(words, { exact: true })).toBeVisible();
+    await expect(menu.getByText(waits, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("another page's listing reaches the reader on its news without refetching state", async ({
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const fleet = await serve(FLEET, ON_FLEET);
+  await openPage(page, fleet.url);
+  await expect(page.locator("lf-fleet")).not.toContainText("Arrived elsewhere");
+
+  const askedBefore = (await readTraffic(page)).asked;
+  await serve(
+    leafPage("Arrived elsewhere", "<h1>Arrived elsewhere</h1><p>Words.</p>"),
+    { lifetime: "persistent" },
+  );
+
+  await expect(page.locator("lf-fleet")).toContainText("Arrived elsewhere");
+  // News of the page's own reading would arrive before the list; another page's
+  // listing must not trigger a refetch of this page's state.
+  expect((await readTraffic(page)).asked).toBe(askedBefore);
+});
+
+test("fleet draws and opens a page whose listing has foreign fields and shapes", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await serve(leafPage("Served elsewhere", "<h1>Served elsewhere</h1><p>Words.</p>"), {
+    lifetime: "persistent",
+  });
+  const listingsDir = path.join(
+    isolatedSession.env["XDG_STATE_HOME"]!,
+    "leaf",
+    "page-listings",
+  );
+  let listingName: string | undefined;
+  await expect
+    .poll(() => {
+      if (!fs.existsSync(listingsDir)) return undefined;
+      listingName = fs.readdirSync(listingsDir).find((name) => name.endsWith(".json"));
+      return listingName;
+    })
+    .toBeDefined();
+  const listingPath = path.join(listingsDir, listingName!);
+
+  const listing = JSON.parse(fs.readFileSync(listingPath, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  delete listing["session_name"];
+  const activity = listing["activity"] as Record<string, unknown>;
+  activity["state"] = "dreaming";
+  listing["questions"] = { count: 3 };
+  listing["weather"] = "fair";
+  fs.writeFileSync(listingPath, JSON.stringify(listing), "utf8");
+
+  const fleet = await serve(FLEET, ON_FLEET);
+  await openPage(page, fleet.url);
+  await page.locator("lf-fleet .lf-fleet-row", { hasText: "Served elsewhere" }).click();
+  const frame = page.frameLocator('lf-fleet iframe[data-lf-active="1"]');
+  await expect(frame.getByRole("heading", { name: "Served elsewhere" })).toBeVisible();
+});
+
+test("new session keeps its words and picture until sent and records one launch", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  await openPage(page, served.url);
+
+  const newButton = page.getByRole("button", { name: "New session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  const prompt = textField(dialog, { name: "Prompt", exact: true });
+  const picture = dialog.locator(".lf-compose-media-open img");
+  const repo = dialog.getByLabel("Repository");
+  const harness = dialog.getByLabel("Harness");
+
+  await newButton.click();
+  await expect(dialog).toBeVisible();
+  await writeField(prompt, PROMPT);
+
+  const where = await prompt.boundingBox();
+  expect(where).not.toBeNull();
+  const mediaUploaded = page.waitForResponse((response) =>
+    response.url().endsWith("/api/media"),
+  );
+  await pastePngFromClipboard(page, 240, 120);
+  await mediaUploaded;
+  await expect(dialog.getByRole("button", { name: "Remove image" })).toBeAttached();
+  await expect(picture).toBeVisible();
+  await expect(picture).toHaveJSProperty("complete", true);
+  expect(await prompt.boundingBox()).toEqual(where);
+  const pictureBox = await picture.boundingBox();
+  expect(pictureBox).not.toBeNull();
+  expect(pictureBox!.y).toBeGreaterThan(where!.y + where!.height);
+
+  await repo.fill("~/work/repo");
+  await harness.selectOption("codex");
+  await prompt.focus();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  expect(Object.keys(await storedDrafts(page)).length).toBeGreaterThan(0);
+  await page.reload();
+  await waitUntilReady(page);
+  await page.keyboard.press("g");
+  await page.keyboard.press("i");
+  await expect(dialog).toBeVisible();
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toHaveJSProperty("value", PROMPT);
+  await expect(picture).toBeVisible();
+  await expect(repo).toHaveValue("~/work/repo");
+  await expect(harness).toHaveValue("codex");
+
+  const refuseLaunch = async (route: Route) => {
+    await route.fulfill({
+      json: { ok: false, final: true, error: "Refused for the test" },
+    });
+  };
+  await page.route("**/api/event", refuseLaunch);
+  await sending(page, "the refused launch", () => repo.press("Enter"));
+  await expect(dialog).toBeVisible();
+  await expect(prompt).toHaveJSProperty("value", PROMPT);
+  await expect(repo).toHaveValue("~/work/repo");
+  await page.unroute("**/api/event", refuseLaunch);
+
+  await sending(page, "the launch", () => repo.press("Enter"));
+  await expect(dialog).toBeHidden();
+
+  const launches = await requested(served, "launch");
+  expect(launches).toHaveLength(1);
+  const detail = launches[0]!;
+  const promptText = String(detail["prompt"] ?? "");
+  delete detail["prompt"];
+  const imageMatch = new RegExp(
+    `^${PROMPT}\\n\\n!\\[Attached image\\]\\((/media/[0-9a-f]+\\.png)\\)$`,
+  ).exec(promptText);
+  expect(imageMatch).not.toBeNull();
+  expect(
+    fs.existsSync(path.join(served.pageDir, imageMatch![1]!.replace(/^\//, ""))),
+  ).toBe(true);
+  expect(detail["request"]).toBeTruthy();
+  expect(detail["asked"]).toBeTruthy();
+  delete detail["request"];
+  delete detail["asked"];
+  expect(detail).toEqual({ repo: "~/work/repo", harness: "codex" });
+
+  await newButton.click();
+  await expect(prompt).toHaveJSProperty("value", "");
+  await expect(picture).toHaveCount(0);
+  await expect(repo).toHaveValue("");
+  await expect(harness).toHaveValue("");
+  await page.keyboard.press("Escape");
+});
+
+test("a launch request stands in the list until its answer is resolved", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  await openPage(page, served.url);
+
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  const row = page.locator(".lf-fleet-row", { hasText: PROMPT });
+
+  const launch = async (text: string) => {
+    await page.getByRole("button", { name: "New session" }).click();
+    await writeField(textField(dialog, { name: "Prompt", exact: true }), text);
+    await sending(page, "the launch", () => page.keyboard.press("Enter"));
+  };
+
+  await launch(PROMPT);
+  await page.getByRole("searchbox", { name: "Filter pages" }).fill("no such page");
+  await launch("Reword the docs");
+
+  await expect(page.locator(".lf-fleet-row")).toHaveText([
+    /^Reword the docs.*Requested/,
+    new RegExp(`^${PROMPT}.*Requested`),
+  ]);
+  const asked = page.getByRole("button", { name: new RegExp(PROMPT) });
+  await expect(asked).toHaveCount(0);
+  const empty = page.locator(".lf-fleet-list-empty");
+  await expect(empty).toHaveCount(0);
+
+  await undo(page);
+  await expect(page.locator(".lf-fleet-row")).toHaveText(new RegExp(`^${PROMPT}`));
+
+  await page.mouse.move(900, 400);
+  await page.getByRole("button", { name: "New session" }).blur();
+
+  const line = "Couldn’t start: ~/work isn’t trusted";
+  await answer(served, isolatedSession.env, "launch", {
+    line,
+    failed: true,
+    title: "Bench flake",
+    text: "Is ~/work trusted?",
+  });
+
+  const attention = page.locator(".lf-fleet-band", { hasText: "Needs attention" });
+  await expect(attention.locator(".lf-fleet-row")).toHaveText(
+    new RegExp(`^${PROMPT}.*${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+  );
+  await asked.click();
+  await expect(
+    page.getByText("Is ~/work trusted?").locator("visible=true").first(),
+  ).toBeVisible();
+
+  await sending(page, "the resolve", () =>
+    page
+      .getByRole("button", { name: "Resolve" })
+      .locator("visible=true")
+      .first()
+      .click(),
+  );
+  await expect(row).toHaveCount(0);
+  await expect(empty).toHaveText("No other live pages");
+});
+
+test("new session takes back a send waiting for its pasted picture", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  await openPage(page, served.url);
+
+  const newButton = page.getByRole("button", { name: "New session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  const prompt = textField(dialog, { name: "Prompt", exact: true });
+  const send = dialog.locator(".lf-compose-submit");
+
+  await newButton.click();
+  await expect(prompt).toBeFocused();
+  await page.keyboard.type(PROMPT);
+
+  let mediaUploaded: Promise<unknown> | undefined;
+  await holdRoutes(page, "**/api/media", async (held) => {
+    await pastePngFromClipboard(page, 240, 120);
+    await held;
+
+    await page.keyboard.press("Enter");
+    await expect(send).toHaveAttribute("aria-busy", "true");
+    await dialog.getByLabel("Repository").fill("leaf");
+    await expect(send).not.toHaveAttribute("aria-busy", "true");
+
+    await prompt.click();
+    await page.keyboard.press("Enter");
+    await expect(send).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    mediaUploaded = page.waitForResponse((response) =>
+      response.url().endsWith("/api/media"),
+    );
+  });
+  await mediaUploaded;
+  await rendered(page);
+  await roundTrip(page);
+
+  const kinds = (await served.readEvents()).map((event) => event.kind);
+  expect(kinds).not.toContain("action");
+
+  await newButton.click();
+  await expect(prompt).toHaveJSProperty("value", PROMPT);
+  await expect(dialog.locator(".lf-compose-media-item")).toHaveCount(1);
+});
+
+const shownRow = (page: Page) =>
+  page.locator('lf-fleet .lf-fleet-row[aria-current="page"]');
+
+test.describe("as the rows move", () => {
+  // An answer, or a session gaining or losing a page, moves rows with no input the shift
+  // watch hears.
+  test.use({ watchShifts: false });
+
+  test("after a page's last answer, j goes on from where its row stood", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(FLEET, ON_FLEET);
+    const pages: Record<string, unknown>[] = sessionPages({
+      "Cut the film": { questions: 1 },
+      "Fit the baffles": { questions: 1 },
+      "Mount the poles": { questions: 1 },
+    }).map((item, n) => ({ ...item, claim_session: `s${n}`, session_name: null }));
+    await listPages(page, pages);
+    await openPage(page, served.url);
+    const answered = page.locator("lf-fleet .lf-fleet-row", {
+      hasText: "Fit the baffles",
+    });
+
+    await answered.click();
+    await expect(page.locator('lf-fleet iframe[data-lf-active="1"]')).toBeFocused();
+    await page.mouse.move(900, 400);
+    // Its last question answered, the page's row goes into the closed Quiet.
+    pages[1] = { ...pages[1], questions: [] };
+    await expect(answered).toHaveCount(0);
+
+    await page.locator("lf-fleet .lf-fleet-total").click();
+    await page.keyboard.press("j");
+    await expect(shownRow(page)).toContainText("Mount the poles");
+    await page.keyboard.press("k");
+    await expect(shownRow(page)).toContainText("Cut the film");
+  });
+
+  test("a row keeps its menu as its session gains and loses a page", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(FLEET, ON_FLEET);
+    const prose = { session: "prose", name: "Campaign: prose" };
+    const arriving = listed("b".repeat(32), "Fit the baffles", prose);
+    const pages = [
+      listed("d".repeat(32), "Mount the poles", {
+        questions: ["q1"],
+        ...prose,
+      }),
+      listed("c".repeat(32), "Survey notes", { state: "running" }),
+    ];
+    await listPages(page, pages);
+    await openPage(page, served.url);
+
+    const row = page.locator(".lf-fleet-row-shell", { hasText: "Mount the poles" });
+    const actions = await openRowMenu(page, row, "Mount the poles");
+    const head = page.locator('lf-fleet [data-lf-row="session"]');
+
+    // A second page puts the session's own row over the page's, and the page's row keeps
+    // its menu open, now with what a page beneath its session offers.
+    pages.push(arriving);
+    await expect(head).toContainText("Campaign: prose");
+    await expect(actions.getByRole("button", { name: "Close page" })).toBeVisible();
+
+    // As the page leaves, the row stands for its session again, its menu still open.
+    pages.splice(pages.indexOf(arriving), 1);
+    await expect(head).toHaveCount(0);
+    await expect(actions.getByRole("button", { name: "End session" })).toBeVisible();
+
+    // Fleet's keys answer once the menu closes.
+    await page.keyboard.press("Escape");
+    await expect(row).toHaveAttribute("data-lf-popover-open", "0");
+    await page.keyboard.press("j");
+    await expect(shownRow(page)).toHaveText(/^Survey notes/);
+  });
+});
+
+test.describe("under a finger", () => {
+  // The finished answer moves its page's row with no input the shift watch hears.
+  test.use({
+    viewport: { width: 393, height: 659 },
+    hasTouch: true,
+    watchShifts: false,
+  });
+
+  test("an open drawer holds its rows until it closes", async ({
+    page,
+    serve,
+    isolatedSession,
+  }) => {
+    const served = await serve(FLEET, ON_FLEET);
+    const pages: Record<string, unknown>[] = sessionPages({
+      "Cut the film": { questions: 1 },
+      "Fit the baffles": { questions: 1 },
+      "Mount the poles": { questions: 1 },
+    }).map((item, n) => ({ ...item, claim_session: `s${n}`, session_name: null }));
+    await listPages(page, pages);
+    await openPage(page, served.url);
+    const drawer = page.locator("lf-fleet .lf-fleet-ribbon [aria-expanded]");
+    const titles = page.locator("lf-fleet .lf-fleet-row-title");
+    const row = (title: string) =>
+      page.locator("lf-fleet .lf-fleet-row", { hasText: title });
+
+    await drawer.tap();
+    await expect(titles).toHaveText([
+      "Cut the film",
+      "Fit the baffles",
+      "Mount the poles",
+    ]);
+    // Its last question answered, the first row would go into the closed Quiet, and the
+    // rows beneath it would move up under the finger.
+    pages[0] = { ...pages[0], questions: [] };
+    await expect(row("Cut the film").locator(".lf-fleet-count")).toHaveCount(0);
+    await expect(titles).toHaveText([
+      "Cut the film",
+      "Fit the baffles",
+      "Mount the poles",
+    ]);
+
+    // The End request says so on the row, and its own row waits with the others.
+    const poles = page.locator("lf-fleet .lf-fleet-row-shell", {
+      hasText: "Mount the poles",
+    });
+    const [stood] = await boxes(poles);
+    const actions = poles.getByRole("button", {
+      name: "Details and actions for Mount the poles",
+    });
+    await actions.tap();
+    await sending(page, "the end request", () =>
+      page.getByRole("button", { name: "End session" }).tap(),
+    );
+    await expect(poles).toContainText("End requested");
+    expect((await boxes(poles))[0]?.top).toBe(stood?.top);
+
+    // The agent's answer takes those words' place, and the row's menu opens it.
+    const line = "End it? Unpushed commits";
+    await answer(served, isolatedSession.env, "end", {
+      line,
+      failed: false,
+      title: "Ending Mount the poles",
+      text: "Three commits are on no remote.",
+    });
+    await expect(poles).toContainText(line);
+    expect((await boxes(poles))[0]?.top).toBe(stood?.top);
+    await actions.tap();
+    // A click, since Playwright's Firefox taps from a script, and the menu then closes
+    // before the thread opens.
+    await page.getByRole("button", { name: "Open answer" }).click();
+    await expect(
+      page.locator(".lf-fp-view", { hasText: "Three commits are on no remote." }),
+    ).toBeFocused();
+
+    // Its own row says it from then on.
+    await page.keyboard.press("Escape");
+    await row("Fit the baffles").tap();
+    await drawer.tap();
+    await expect(page.locator("lf-fleet .lf-fleet-request")).toContainText([line]);
+    await expect(poles.filter({ hasText: line })).toHaveCount(1);
+    await expect(row("Cut the film")).toHaveCount(0);
+  });
+});
+
+test("Fleet's keys go on working once there is nothing left to let go of", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const titles = ["Cut the film", "Fit the baffles", "Mount the poles"];
+  await listPages(
+    page,
+    sessionPages(Object.fromEntries(titles.map((title) => [title, { questions: 1 }]))),
+  );
+  await openPage(page, served.url);
+  const shown = shownRow(page).last();
+  await page.keyboard.press("j");
+  await expect(shown).toContainText("Fit the baffles");
+  await expect(shown).toBeFocused();
+
+  // From a row...
+  await page.keyboard.press("Escape");
+  await expect(shown).not.toBeFocused();
+  await page.keyboard.press("j");
+  await expect(shown).toContainText("Mount the poles");
+
+  // ...and from a comment on Fleet, whose box returns the user to Fleet.
+  await page.keyboard.press("c");
+  await expect(page.locator("leaf-text:focus")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("lf-fleet")).toBeFocused();
+  await page.keyboard.press("k");
+  await expect(shown).toContainText("Fit the baffles");
+
+  // Going back to a filter selects its words, so new ones replace them.
+  const filter = page.getByRole("searchbox", { name: "Filter pages" });
+  await page.keyboard.press("/");
+  await page.keyboard.type("baffles");
+  await page.keyboard.press("Enter");
+  await page.locator("lf-fleet .lf-fleet-total").click();
+  await page.keyboard.press("/");
+  await page.keyboard.type("film");
+  await expect(filter).toHaveValue("film");
+});
+
+test(
+  "the arrows put the user on the page they open, which stands where they left it",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    await page.setViewportSize({ width: 402, height: 714 });
+    const words = "<p>The plan keeps the old route until the new one is up.</p>";
+    // Persistent servers share the host's key, whose cookie a frame can't set in WebKit.
+    const long = (title: string) =>
+      serve(leafPage(title, `<h1>${title}</h1>${words.repeat(80)}`), {
+        lifetime: "persistent",
+      });
+    const film = await long("Cut the film");
+    const baffles = await long("Fit the baffles");
+    const fleet = await serve(FLEET, {
+      packages: ["ui", "fleet"],
+      reading: false,
+      lifetime: "persistent",
+    });
+    const [first, second] = sessionPages({
+      "Cut the film": {},
+      "Fit the baffles": {},
+    });
+    await listPages(page, [
+      { ...first, url: film.baseUrl },
+      { ...second, url: baffles.baseUrl },
+    ]);
+    await openPage(page, fleet.url);
+
+    const next = page.getByRole("button", { name: "Next page" });
+    const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+    const left = shown.contentFrame().locator("html");
+    const title = await shown.getAttribute("title");
+    await expect(shown.contentFrame().locator("h1")).toBeVisible();
+    await left.evaluate((root) => {
+      root.scrollTop = 900;
+    });
+    await shown.hover();
+    await next.click();
+    await expect(shown).not.toHaveAttribute("title", title ?? "");
+    await expect(shown).toBeFocused();
+    await page.getByRole("button", { name: "Previous page" }).click();
+    await expect(shown).toHaveAttribute("title", title ?? "");
+    await rendered(page);
+    expect(await left.evaluate((root) => root.scrollTop)).toBe(900);
+  },
+);
+
+// An iPhone's browser goes on naming what had focus in the page before the tap.
+const frameUnnamed = () => {
+  if (window !== window.top) return;
+  const { get } = Object.getOwnPropertyDescriptor(Document.prototype, "activeElement")!;
+  let last: Element | null = null;
+  Object.defineProperty(Document.prototype, "activeElement", {
+    get() {
+      const at = get!.call(this) as Element | null;
+      if (at && !at.matches("body, iframe")) last = at;
+      return last ?? at;
+    },
+  });
+};
+for (const named of [true, false])
+  test(
+    `the page in the frame ends above a phone's keyboard, where the browser ${named ? "names the frame" : "doesn't name the frame"}`,
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      await page.setViewportSize({ width: 402, height: 714 });
+      await page.addInitScript(OVERLAID_KEYBOARD);
+      if (!named) await page.addInitScript(frameUnnamed);
+      // Persistent servers share the host's key, whose cookie a frame can't set in WebKit.
+      const film = await serve(leafPage("Cut the film", "<h1>Cut the film</h1>"), {
+        lifetime: "persistent",
+      });
+      // Fleet's own page fills the window (packages/fleet/scripts/start.ts).
+      const start = FLEET.replace("<html", '<html class="fleet-page"').replace(
+        "</head>",
+        "<style>main { --lf-full-height: 1; display: flex; flex-direction: column; block-size: 100dvh; padding: 0 }</style></head>",
+      );
+      const fleet = await serve(start, {
+        packages: ["ui", "fleet"],
+        reading: false,
+        lifetime: "persistent",
+      });
+      const [first] = sessionPages({ "Cut the film": {} });
+      await listPages(page, [{ ...first, url: film.baseUrl }]);
+      await openPage(page, fleet.url);
+
+      const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+      const cover = (height: number) =>
+        page.evaluate(
+          (by) => (window as Window & { __cover?: (by: number) => void }).__cover?.(by),
+          height,
+        );
+      const foot = () =>
+        shown.evaluate((frame) => frame.getBoundingClientRect().bottom);
+      await expect.poll(foot).toBe(714);
+      const box = shown
+        .contentFrame()
+        .locator(".lf-floating-panel leaf-text")
+        .filter({ visible: true });
+      await box.click();
+      await expect(box).toBeFocused();
+      await cover(330);
+      await expect.poll(foot).toBe(714 - 330);
+      await cover(0);
+      await expect.poll(foot).toBe(714);
+    },
+  );
+
+test(
+  "Back returns to the page shown before, as the user left it",
+  { tag: ["@webkit", "@firefox"] },
+  async ({ page, serve }) => {
+    const words = "<p>The plan keeps the old route until the new one is up.</p>";
+    const long = (title: string) =>
+      serve(
+        leafPage(
+          title,
+          `<h1>${title}</h1><p><a href="#end">To the end</a></p>${words.repeat(80)}<h2 id="end">The end</h2>`,
+        ),
+        { lifetime: "persistent" },
+      );
+    const film = await long("Cut the film");
+    const baffles = await long("Fit the baffles");
+    const fleet = await serve(FLEET, {
+      packages: ["ui", "fleet"],
+      reading: false,
+      lifetime: "persistent",
+    });
+    const [first, second] = sessionPages({
+      "Cut the film": {},
+      "Fit the baffles": {},
+    });
+    await listPages(page, [
+      { ...first, url: film.baseUrl },
+      { ...second, url: baffles.baseUrl },
+    ]);
+    await openPage(page, fleet.url);
+
+    const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+    const left = page.locator('.lf-fleet-frame[title="Cut the film"]').contentFrame();
+    const at = () => left.locator("html").evaluate(() => location.hash);
+    await expect(shown).toHaveAttribute("title", "Cut the film");
+    await left.getByRole("link", { name: "To the end" }).click();
+    await expect(left.locator("#end")).toBeInViewport();
+    await page
+      .locator("lf-fleet .lf-fleet-row", { hasText: "Fit the baffles" })
+      .click();
+    await expect(shown).toHaveAttribute("title", "Fit the baffles");
+    await expect(shown).toBeFocused();
+
+    await page.evaluate(() => history.back());
+    await expect(shown).toHaveAttribute("title", "Cut the film");
+    await expect(shown).toBeFocused();
+    await expect(left.locator("#end")).toBeInViewport();
+    expect(await at()).toBe("#end");
+
+    await page.evaluate(() => history.back());
+    await expect.poll(at).toBe("");
+    await expect(shown).toHaveAttribute("title", "Cut the film");
+
+    await page.evaluate(() => history.forward());
+    await expect.poll(at).toBe("#end");
+    await page.evaluate(() => history.forward());
+    await expect(shown).toHaveAttribute("title", "Fit the baffles");
+    await expect(shown).toBeFocused();
+
+    // A user stepping through the rows stays on them.
+    const row = shownRow(page).last();
+    await row.focus();
+    await page.keyboard.press("k");
+    await expect(shown).toHaveAttribute("title", "Cut the film");
+    await page.evaluate(async () => {
+      history.back();
+      await new Promise((applied) =>
+        addEventListener("popstate", applied, { once: true }),
+      );
+      await window.navigation?.transition?.finished;
+    });
+    await expect(shown).toHaveAttribute("title", "Fit the baffles");
+    await expect(shown).not.toBeFocused();
+  },
+);
+
+const question = (id: string, asks: string) =>
+  `<lf-group id="${id}-ask"><h2>${asks}</h2><lf-options id="${id}">` +
+  ["One", "Two"]
+    .map(
+      (name, n) =>
+        `<lf-option id="${id}-${n + 1}"><h3 id="${id}-${n + 1}-t">${name}</h3></lf-option>`,
+    )
+    .join("") +
+  "</lf-options></lf-group>";
+
+test(
+  "a Sweep puts the user on each question it names, and keeps the loaded pages",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const film = await serve(leafPage("Cut the film", question("cut", "Which cut?")));
+    const poles = await serve(
+      leafPage(
+        "Mount the poles",
+        `${question("ladder", "Which ladder?")}<details id="more"><summary>More</summary>${question("pole", "Which pole?")}</details>`,
+      ),
+    );
+    const served = await serve(FLEET, ON_FLEET);
+    const asking = (target: string) => [
+      { id: `widget:${target}`, kind: "widget", title: target, target, thread: null },
+    ];
+    const [first, second, third] = sessionPages({
+      "Cut the film": {},
+      "Mount the poles": {},
+      "Sweep the floor": {},
+    });
+    await listPages(page, [
+      { ...first, url: film.baseUrl, questions: asking("cut") },
+      { ...second, url: poles.baseUrl, questions: asking("pole") },
+      third,
+    ]);
+    await openPage(page, served.url);
+    const active = page.locator('lf-fleet iframe[data-lf-active="1"]');
+    const framed = active.contentFrame();
+    await expect(framed.locator("#cut-1")).toBeVisible();
+    const loaded = await active.elementHandle();
+
+    // From another page's row, the Sweep goes into the page it names, still loaded...
+    await page.keyboard.press("k");
+    await expect(shownRow(page).last()).toContainText("Sweep the floor");
+    await page.keyboard.press("s");
+    const strip = page.getByRole("region", { name: "Sweep" });
+    await expect(strip).toContainText("Cut the film · cut");
+    await expect(framed.locator("#cut-ask")).toBeFocused();
+    expect(await loaded?.evaluate((frame) => frame.isConnected)).toBe(true);
+    await page.keyboard.press("1");
+    await expect(framed.locator('#cut-1 [aria-checked="true"]')).toBeVisible();
+
+    // ...and into one it has yet to load, opening the fold its question stands in.
+    await strip.getByRole("button", { name: "Next question" }).click();
+    await expect(framed.locator("#pole-ask")).toBeFocused();
+
+    // The page's later news leaves the fold as the user puts it.
+    const fold = framed.locator("#more");
+    await fold.locator("summary").click();
+    await expect(fold).not.toHaveAttribute("open");
+    await framed.locator("#ladder-1").click();
+    await expect(framed.locator('#ladder-1 [aria-checked="true"]')).toBeVisible();
+    await expect(fold).not.toHaveAttribute("open");
+  },
+);
+
+test(
+  "a Sweep started from a row puts the user on a loaded page's thread",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const floor = await serve(leafPage("Sweep the floor", '<p id="floor">Floor.</p>'), {
+      events: [
+        {
+          kind: "comment",
+          author: "agent",
+          id: "f1002001",
+          revision: 1,
+          text: "Wax it?",
+          title: "Wax",
+          anchor: { section: "", element: "floor" },
+          question: true,
+        },
+      ],
+    });
+    const served = await serve(FLEET, ON_FLEET);
+    const [asking, quiet] = sessionPages({
+      "Sweep the floor": {},
+      "Cut the film": {},
+    });
+    const wax = { id: "f1002001", kind: "message", title: "Wax", target: null };
+    await listPages(page, [
+      { ...asking, url: floor.baseUrl, questions: [{ ...wax, thread: wax.id }] },
+      quiet,
+    ]);
+    await openPage(page, served.url);
+    const framed = page.locator('lf-fleet iframe[data-lf-active="1"]').contentFrame();
+    await expect(framed.locator("#floor")).toBeVisible();
+    await page.keyboard.press("j");
+    await expect(shownRow(page).last()).toContainText("Cut the film");
+    await page.keyboard.press("s");
+    await expect(framed.locator(".lf-page-thread")).toBeFocused();
+  },
+);
+
+test("the address names the shown page and a Sweep steps through what waits", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const importer = "a".repeat(32);
+  const baffles = "b".repeat(32);
+  const survey = "c".repeat(32);
+  await listPages(page, [
+    listed(importer, "Cut the importer over", { questions: ["q1", "q2"] }),
+    listed(baffles, "Fit the baffles", {
+      state: "running",
+      intervention: "terminal",
+    }),
+    listed(survey, "Survey notes", { state: "running", detail: "counting" }),
+  ]);
+
+  // Arriving at an address that names a page shows that page, not the rail's first,
+  // with focus in Fleet, so its keys answer at once.
+  await openPage(page, withPage(served.url, survey.slice(0, 12)));
+  const shown = shownRow(page);
+  await expect(shown).toContainText("Survey notes");
+  await expect(page.locator("lf-fleet")).toBeFocused();
+
+  // Showing another page names it in the address, which a reload comes back to.
+  await page.locator(".lf-fleet-row", { hasText: "Cut the importer over" }).click();
+  await expect(page).toHaveURL(new RegExp(`[?&]page=${importer.slice(0, 12)}(&|$)`));
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(shown).toContainText("Cut the importer over");
+
+  // A press on a row opens its page with focus in it, so the page's keys answer at once.
+  const frame = page.locator('lf-fleet iframe[data-lf-active="1"]');
+  await page.locator(".lf-fleet-row", { hasText: "Survey notes" }).click();
+  await expect(shown).toContainText("Survey notes");
+  await expect(frame).toBeFocused();
+
+  // Back in Fleet, `k` opens the previous page and keeps focus on its row, so the next
+  // step answers there too.
+  await page.locator("lf-fleet .lf-fleet-total").click();
+  await page.keyboard.press("k");
+  await expect(shown).toContainText("Cut the importer over");
+  await expect(shown).toBeFocused();
+
+  // A Sweep, started from that row, opens first the most urgent stop, the question
+  // waiting in a terminal...
+  await page.keyboard.press("s");
+  const sweep = page.locator("lf-fleet .lf-fleet-sweep");
+  await expect(sweep.locator(".lf-fleet-sweep-count")).toHaveText("1 of 3");
+  await expect(sweep).toContainText("Fit the baffles · Question waiting in Claude");
+  await expect(shown).toContainText("Fit the baffles");
+  await expect(frame).toBeFocused();
+
+  // ...and its Next opens the next page at its question.
+  await sweep.getByRole("button", { name: "Next question" }).click();
+  await expect(sweep.locator(".lf-fleet-sweep-count")).toHaveText("2 of 3");
+  await expect(sweep).toContainText("Cut the importer over · q1");
+  await expect(frame).toHaveAttribute("src", new RegExp(`/${importer}/#q1$`));
+
+  // Escape, back in Fleet, ends it.
+  await page.locator("lf-fleet .lf-fleet-total").click();
+  await page.keyboard.press("Escape");
+  await expect(sweep).toHaveCount(0);
+});
+
+test("rows hold still under the pointer through a press on one", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const survey = "c".repeat(32);
+  const pages = [
+    listed("a".repeat(32), "Cut the importer over", { questions: ["q1"] }),
+    listed("d".repeat(32), "Draft the minutes", {
+      state: "running",
+      detail: "writing",
+    }),
+    listed(survey, "Survey notes", { state: "running", detail: "counting" }),
+  ];
+  await listPages(page, pages);
+  await openPage(page, served.url);
+  const titles = page.locator("lf-fleet .lf-fleet-row .lf-fleet-row-title");
+  const held = ["Cut the importer over", "Draft the minutes", "Survey notes"];
+  await expect(titles).toHaveText(held);
+
+  // Survey notes comes to wait on the user while the pointer rests on the sidebar,
+  // which holds it below the row it would move above.
+  const draft = page.locator(".lf-fleet-row", { hasText: "Draft the minutes" });
+  await draft.hover();
+  pages[2] = listed(survey, "Survey notes", { questions: ["q9"] });
+  const row = page.locator(".lf-fleet-row", { hasText: "Survey notes" });
+  await expect(row.locator(".lf-fleet-count")).toBeVisible();
+
+  await draft.click();
+  await expect(page.locator('lf-fleet iframe[data-lf-active="1"]')).toBeFocused();
+  await rendered(page);
+  await expect(titles).toHaveText(held);
+});
+
+for (const resting of ["pointer", "focus"] as const) {
+  test(`a folded session that asks shows while the other rows hold (${resting})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(FLEET, ON_FLEET);
+    const survey = "c".repeat(32);
+    const pages = [
+      listed("a".repeat(32), "Cut the importer over", { questions: ["q1"] }),
+      listed(survey, "Survey notes", { state: "idle" }),
+      listed("d".repeat(32), "Draft the minutes", {
+        state: "running",
+        detail: "writing",
+      }),
+    ];
+    await listPages(page, pages);
+    await openPage(page, served.url);
+    const titles = page.locator("lf-fleet .lf-fleet-row .lf-fleet-row-title");
+    await expect(titles).toHaveText(["Cut the importer over", "Draft the minutes"]);
+
+    if (resting === "focus") {
+      const newButton = page.getByRole("button", { name: "New session" });
+      await newButton.click();
+      await page.keyboard.press("Escape");
+      await expect(newButton).toBeFocused();
+      await page.mouse.move(900, 400);
+    } else {
+      await page.locator(".lf-fleet-row", { hasText: "Draft the minutes" }).hover();
+    }
+    pages[1] = listed(survey, "Survey notes", { questions: ["q9"] });
+    await expect(titles).toHaveText([
+      "Cut the importer over",
+      "Draft the minutes",
+      "Survey notes",
+    ]);
+    const asks = page.locator(".lf-fleet-row", { hasText: "Survey notes" });
+    await expect(asks.locator(".lf-fleet-count")).toHaveText("1");
+
+    // The rows glide as the pointer leaves, which the shift watch takes for no input;
+    // Escape takes focus from the sidebar with a key the shift watch hears.
+    if (resting === "focus") {
+      await leaveSidebar(page);
+      await expect(titles).toHaveText([
+        "Cut the importer over",
+        "Survey notes",
+        "Draft the minutes",
+      ]);
+    }
+  });
+}
+
+test("a row's tooltip stands beside the sidebar", async ({ page, serve }) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const titles = ["Cut the importer over", "Draft the minutes", "Survey notes"];
+  await listPages(
+    page,
+    titles.map((title, n) => listed("abc"[n]!.repeat(32), title)),
+  );
+  await openPage(page, served.url);
+
+  const shown = page.locator(".lf-preview-face").filter({ visible: true });
+  const row = page.locator("lf-fleet .lf-fleet-row", { hasText: "Draft the minutes" });
+  const card = [/^Draft the minutes/];
+  await row.hover();
+  await expect(shown).toHaveText(card);
+  const tip = (await shown.boundingBox())!;
+  const at = (await row.boundingBox())!;
+  expect(tip.x).toBeGreaterThanOrEqual(at.x + at.width);
+  expect(tip.y + tip.height / 2).toBeGreaterThan(at.y);
+  expect(tip.y + tip.height / 2).toBeLessThan(at.y + at.height);
+
+  const more = page.getByRole("button", {
+    name: "Details and actions for Draft the minutes",
+  });
+  await more.hover();
+  await expect(shown).toHaveText(["Details and actions for Draft the minutes"]);
+
+  // The ···'s tooltip stands over the middle of the row, so the pointer comes back by
+  // the row's start.
+  await row.hover({ position: { x: 8, y: 8 } });
+  await expect(shown).toHaveText(card);
+  await row.focus();
+  await page.keyboard.press("Tab");
+  await expect(more).toBeFocused();
+  await expect(shown).toHaveText(["Details and actions for Draft the minutes"]);
+});
+
+test("the shown page stays while its server restarts", async ({ page, serve }) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const survey = listed("c".repeat(32), "Survey notes");
+  const pages = [listed("a".repeat(32), "Cut the importer over"), survey];
+  await listPages(page, pages);
+  await openPage(page, served.url);
+
+  const row = page.locator("lf-fleet .lf-fleet-row", { hasText: "Survey notes" });
+  await row.click();
+  const box = page
+    .frameLocator('lf-fleet iframe[data-lf-active="1"]')
+    .locator("textarea");
+  await box.click();
+  await page.keyboard.type("Half a ");
+
+  // A restarting server takes its page off the list, and the user goes on writing.
+  pages.splice(pages.indexOf(survey), 1);
+  await expect(row).toHaveCount(0);
+  await page.keyboard.type("comment");
+  await expect(box).toHaveValue("Half a comment");
+  await expect(page).toHaveURL(/[?&]page=c{12}(&|$)/);
+
+  // Back on the list, it is still the page shown, as the user left it.
+  pages.push(survey);
+  await expect(row).toHaveAttribute("aria-current", "page");
+  await page.keyboard.type(", kept");
+  await expect(box).toHaveValue("Half a comment, kept");
+});
+
+// WebKit paints white a frame whose empty first document has another color scheme
+// than the page round it, so the stage would flash until the page arrives.
+test(
+  "a page loading in a dark browser shows no white frame",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(FLEET, ON_FLEET);
+    const survey = "c".repeat(32);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await listPages(page, [
+      listed("a".repeat(32), "Cut the importer over"),
+      listed(survey, "Survey notes"),
+    ]);
+    await openPage(page, served.url);
+    await expect(shownRow(page)).toContainText("Cut the importer over");
+
+    // The page never arrives, so the frame holds its empty first document.
+    const frameUrl = `**/api/samples/${survey}/**`;
+    await page.route(frameUrl, () => {});
+    const asked = page.waitForRequest(frameUrl);
+    await page.locator("lf-fleet .lf-fleet-row", { hasText: "Survey notes" }).click();
+    await asked;
+    const drawn = await page
+      .locator('lf-fleet iframe[data-lf-active="1"]')
+      .screenshot();
+    const { pixels } = await samplePng(page, drawn, [[200, 200]]);
+    expect(Math.max(...pixels[0]!)).toBeLessThan(60);
+  },
+);
+
+test("a session ends from its row and a page beneath it closes alone", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const baffles = "b".repeat(32);
+  const poles = "d".repeat(32);
+  const survey = "c".repeat(32);
+  const prose = { session: "prose", name: "Campaign: prose" };
+  await listPages(page, [
+    listed(poles, "Mount the poles", prose),
+    listed(baffles, "Fit the baffles", { questions: ["q1"], ...prose }),
+    listed(survey, "Survey notes", { state: "running" }),
+  ]);
+  await openPage(page, withPage(served.url, survey.slice(0, 12)));
+
+  // The session holding two pages has a row of its own, over a row for each page,
+  // the one with something waiting first; a press on its row shows that page.
+  const attention = page.locator("lf-fleet .lf-fleet-band", {
+    hasText: "Needs attention",
+  });
+  await expect(attention.locator(".lf-fleet-row")).toHaveText([
+    /^Campaign: prose/,
+    /^Fit the baffles/,
+    /^Mount the poles/,
+  ]);
+  const head = page.locator('lf-fleet [data-lf-row="session"]');
+  await head.locator(".lf-fleet-row").click();
+  await expect(shownRow(page)).toHaveText(/^Fit the baffles/);
+
+  // Its `···` ends the whole session, naming one of its pages, and its row says so.
+  const headMenu = await openRowMenu(page, head, "Campaign: prose");
+  await sending(page, "the end request", () =>
+    headMenu.getByRole("button", { name: "End session · 2 pages" }).click(),
+  );
+  expect(await requested(served, "end")).toMatchObject([
+    { page_key: baffles, title: "Campaign: prose" },
+  ]);
+  await expect(head).toContainText("End requested");
+
+  // A page beneath it closes alone, from its own `···`, and its row says so.
+  const beneath = page.locator('lf-fleet [data-lf-row="beneath"]', {
+    hasText: "Mount the poles",
+  });
+  const beneathMenu = await openRowMenu(page, beneath, "Mount the poles");
+  await sending(page, "the close request", () =>
+    beneathMenu.getByRole("button", { name: "Close page" }).click(),
+  );
+  expect(await requested(served, "close")).toMatchObject([
+    { page_key: poles, title: "Mount the poles" },
+  ]);
+  await expect(beneath).toContainText("Close requested");
+
+  // A session holding one page ends from that page's row, which stands for it.
+  const alone = page.locator(".lf-fleet-row-shell", { hasText: "Survey notes" });
+  const actions = await openRowMenu(page, alone, "Survey notes");
+  await expect(actions.getByRole("button", { name: "Close page" })).toHaveCount(0);
+  await sending(page, "the end request", () =>
+    actions.getByRole("button", { name: "End session" }).click(),
+  );
+  await expect(actions).toBeHidden();
+  expect((await requested(served, "end"))[1]!["page_key"]).toBe(survey);
+  await expect(alone).toContainText("End requested");
+
+  // Each request stands in the list as a row of its own once the user leaves the
+  // sidebar.
+  await leaveSidebar(page);
+  await expect(page.locator("lf-fleet .lf-fleet-request")).toHaveText([
+    /^End Survey notes.*Requested/,
+    /^Close Mount the poles.*Requested/,
+    /^End Campaign: prose.*Requested/,
+  ]);
+});
+
+test("a session shows what it has changed", async ({ page, serve }) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const home = "/Users/max/workspace";
+
+  const change = (branch: string | null, said: Record<string, unknown> = {}) => ({
+    path: null,
+    repository: "leaf",
+    branch,
+    added: 0,
+    removed: 0,
+    landed: false,
+    ...said,
+  });
+  const long = "launch/uncut-film-at-every-size-the-page-can-take";
+  await served.setData("fleet-sessions", {
+    agent: null,
+    sessions: [
+      running("launch", "Campaign: launch", {
+        changes: [
+          change("launch/thread-place", {
+            path: `${home}/leaf.thread-place`,
+            added: 1677,
+            removed: 283,
+          }),
+          change("launch/untouched", { path: `${home}/leaf` }),
+          change(long, { added: 12, removed: 3, landed: true }),
+          change(null, { path: `${home}/leaf.trial`, added: 5 }),
+        ],
+      }),
+      running("solo", "Survey", {
+        changes: [change("survey", { added: 3, removed: 1, landed: true })],
+      }),
+      running("bare", "Count", {
+        changes: [
+          change("one", { added: 1 }),
+          change("two", { removed: 2, repository: "site" }),
+        ],
+      }),
+    ],
+  });
+
+  const held = { session: "launch", name: "Campaign: launch" };
+  await listPages(page, [
+    listed("b".repeat(32), "Draw the place", { questions: ["q1"], ...held }),
+    listed("d".repeat(32), "Cut the film", held),
+    listed("c".repeat(32), "Survey notes", {
+      session: "solo",
+      state: "running",
+    }),
+  ]);
+  await openPage(page, served.url);
+
+  const head = page.locator('lf-fleet [data-lf-row="session"]');
+  const survey = page.locator(".lf-fleet-row-shell", { hasText: "Survey notes" });
+  await expect(head.locator(".lf-fleet-sub-end")).toHaveText("+1,682 −283");
+  await expect(survey.locator(".lf-fleet-sub-end")).toHaveText("4m ago");
+
+  // The entry with no lines that hasn't landed is left out.
+  const lines = (await openRowMenu(page, head, "Campaign: launch")).getByRole(
+    "listitem",
+  );
+  await expect(lines).toHaveText([
+    "launch/thread-place+1,677 −283",
+    `${long}landed`,
+    "leaf.trial+5 −0",
+  ]);
+  // A name the menu cuts says itself whole to a resting pointer.
+  const cut = lines.nth(1).getByText(long);
+  await cut.hover();
+  await expect(cut).toHaveAttribute("title", long);
+  await page.keyboard.press("Escape");
+
+  const beneath = page.locator('lf-fleet [data-lf-row="beneath"]', {
+    hasText: "Cut the film",
+  });
+  const under = await openRowMenu(page, beneath, "Cut the film");
+  await expect(under.getByRole("button", { name: "Close page" })).toBeVisible();
+  await expect(under.getByRole("list")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await expect(
+    (await openRowMenu(page, survey, "Survey")).getByRole("listitem"),
+  ).toHaveText("surveylanded");
+  await page.keyboard.press("Escape");
+
+  // Where a list spans two repositories, each line names its own.
+  await page.getByRole("button", { name: /^Sessions without a page/ }).click();
+  const bare = page.locator(".lf-fleet-row-shell", { hasText: "Count" });
+  await expect(bare.locator(".lf-fleet-sub-end")).toHaveText("+1 −2");
+  await expect(
+    (await openRowMenu(page, bare, "Count")).getByRole("listitem"),
+  ).toHaveText(["leaf · one+1 −0", "site · two+0 −2"]);
+});
+
+test("sessions without a page ask Fleet's agent to get one", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const importer = "a".repeat(32);
+
+  await served.setData("fleet-sessions", {
+    agent: null,
+    sessions: [
+      running("cc-1", "restart-nudge-sessions"),
+      running("chat-1", "Count the visitors", {
+        harness: "codex",
+        cwd: "/Users/max/workspace/aviary.census",
+      }),
+      // The importer's row names this session as its page's.
+      running(`session-${importer}`, "Importer"),
+    ],
+  });
+  await listPages(page, [listed(importer, "Cut the importer over")]);
+  await openPage(page, served.url);
+
+  // The group stands folded at the foot of the sidebar, counting the sessions that
+  // hold no page Fleet lists, and opens on each, a session's row named with its
+  // harness and place.
+  const group = page.getByRole("button", { name: /^Sessions without a page/ });
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(group.locator(".lf-fleet-band-count")).toHaveText("2");
+  await group.click();
+  const sessions = page
+    .locator("lf-fleet .lf-fleet-band", { has: group })
+    .locator(".lf-fleet-row-shell");
+  await expect(sessions).toHaveCount(2);
+  const census = sessions.filter({ hasText: "Count the visitors" });
+  await expect(census).toContainText("Codex · aviary · census");
+
+  // The filter matches a session by what its entry says.
+  const filter = page.getByRole("searchbox", { name: "Filter pages" });
+  await filter.fill("Claude Code");
+  await expect(sessions).toHaveCount(1);
+  await expect(sessions).toContainText("restart-nudge-sessions");
+  await filter.fill("");
+
+  await openRowMenu(page, census, "Count the visitors");
+  await sending(page, "the ask", () =>
+    page.getByRole("button", { name: "Ask for a page" }).click(),
+  );
+
+  // The press records one request naming the session, which asks for the agent's
+  // attention. The session says so, and the request stands in the sidebar as a row
+  // once the user leaves it, until the agent answers.
+  expect(await requested(served, "ask")).toMatchObject([
+    { harness: "codex", session: "chat-1" },
+  ]);
+  await expect(census).toContainText("Page requested");
+  await leaveSidebar(page);
+  const requestRow = page.locator(".lf-fleet-row", {
+    hasText: "Ask Count the visitors for a page",
+  });
+  await expect(requestRow).toBeVisible();
+  await expect(requestRow).toContainText("Requested");
+});
+
+test("a request about a row leaves the list where the user pressed", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  await served.setData("fleet-sessions", {
+    agent: null,
+    sessions: Array.from({ length: 30 }, (_, n) => running(`chat-${n}`, `Survey ${n}`)),
+  });
+  await listPages(
+    page,
+    Array.from({ length: 30 }, (_, n) =>
+      listed(n.toString(16).padStart(32, "0"), `Feeder ${String(n).padStart(2, "0")}`),
+    ),
+  );
+  await openPage(page, served.url);
+
+  const filter = page.getByRole("searchbox", { name: "Filter pages" });
+  await filter.fill("e");
+  const rows = page.locator("lf-fleet .lf-fleet-row-shell:not(.lf-fleet-request)");
+  const requests = page.locator("lf-fleet .lf-fleet-request");
+
+  const holdsStill = async (
+    entry: Locator,
+    press: () => Promise<void>,
+    what: string,
+    says: string,
+  ) => {
+    const before = (await entry.boundingBox())!.y;
+    await sending(page, what, press);
+    await expect(entry).toContainText(says);
+    expect(Math.abs((await entry.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+    await expect(filter).toHaveValue("e");
+  };
+
+  const feeder = rows.filter({ hasText: "Feeder 02" });
+  const end = (await openRowMenu(page, feeder, "Feeder 02")).getByRole("button", {
+    name: "End session",
+  });
+  await holdsStill(feeder, () => end.click(), "the end request", "End requested");
+
+  const survey = rows.filter({ hasText: "Survey 20" });
+  await survey.scrollIntoViewIfNeeded();
+  const askAgain = async () => {
+    const menu = await openRowMenu(page, survey, "Survey 20");
+    // The press stands for the request until the agent answers, so it is not
+    // `disabled`, which would stop it from closing the menu.
+    await menu.getByRole("button", { name: "Ask for a page" }).click({ force: true });
+  };
+
+  await holdsStill(survey, askAgain, "the ask", "Page requested");
+  await askAgain();
+  await expect(requests).toHaveCount(0);
+  // Press into the framed page to leave the sidebar while keeping the filter (unlike
+  // `leaveSidebar`, whose Escape would clear the filter first).
+  await page.mouse.click(900, 400);
+  await expect(requests).toHaveCount(2);
+});
+
+test("a ring turns on a working session whose counts look like any other", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const prose = { session: "prose", name: "Campaign: prose" };
+  await listPages(page, [
+    listed("a".repeat(32), "Fit the baffles", {
+      questions: ["q1", "q2"],
+      state: "running",
+      intervention: "terminal",
+    }),
+    listed("d".repeat(32), "Draft the minutes", {
+      questions: ["q1"],
+      ...prose,
+    }),
+    listed("e".repeat(32), "Review the schema", {
+      state: "running",
+      ...prose,
+    }),
+  ]);
+  await openPage(page, served.url);
+
+  const bafflesCounts = page
+    .locator(".lf-fleet-row", { hasText: "Fit the baffles" })
+    .locator(".lf-fleet-count");
+  await expect(bafflesCounts).toHaveText([">_", "2"]);
+
+  const ring = page
+    .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
+    .locator(".lf-fleet-mark");
+  expect(
+    await ring.evaluate((mark) =>
+      mark.getAnimations().map(({ playState }) => playState),
+    ),
+  ).toEqual(["running"]);
+  const minutesCount = page
+    .locator(".lf-fleet-row", { hasText: "Draft the minutes" })
+    .locator(".lf-fleet-count");
+  const ground = await bafflesCounts
+    .last()
+    .evaluate((count) => getComputedStyle(count).background);
+  await expect(minutesCount).toHaveCSS("background", ground);
+});

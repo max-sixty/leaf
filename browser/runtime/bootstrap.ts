@@ -21,26 +21,35 @@ import type {
     if (state !== undefined) window.navigation.updateCurrentEntry({ state });
   };
   const root = document.documentElement;
-  const arrived = new URL(location.href);
-  // `_leaf-recovered` is the mark recovery puts on the one document it asks for, so a
-  // document that comes back on the same dead release, or fails to load again from the
-  // same server, can tell that asking again is not going to produce a different one.
-  // `t` is the host key a handover link carries; the server has already answered it
-  // with the cookie every later request rides on, so what stays in the address bar is
-  // a link the user can copy, share, or screen without handing out every page on the
-  // machine. All three leave before the user sees them.
-  const recovered = arrived.searchParams.has("_leaf-recovered");
-  const marks = ["_leaf-revision", "_leaf-recovered", "t"];
-  if (marks.some((mark) => arrived.searchParams.has(mark))) {
-    for (const mark of marks) arrived.searchParams.delete(mark);
-    rename(arrived);
-  }
   const script = (() => {
     const entry = document.currentScript;
     if (!(entry instanceof HTMLScriptElement))
       throw new Error("The Leaf bootstrap needs its HTML script entry");
     return entry;
   })();
+  const arrived = new URL(location.href);
+  // `_leaf-recovered` is the mark recovery puts on the one document it asks for, so a
+  // document that comes back on the same dead release, or fails to load again from the
+  // same server, stops asking and leaves reloading to the user.
+  // `t` is the host key a handover link carries; the server has already answered it
+  // with the cookie every later request rides on, so what stays in the address bar is
+  // a link the user can copy, share, or screen without handing out every page on the
+  // machine. All three leave before the user sees them.
+  const recovered = arrived.searchParams.has("_leaf-recovered");
+  const marks = ["_leaf-revision", "_leaf-recovered", "t"].filter((mark) =>
+    arrived.searchParams.has(mark),
+  );
+  for (const mark of marks) arrived.searchParams.delete(mark);
+  // A page opened at the server's root, or at an address that isn't its own, takes its
+  // own (`pageRoot` in server/serving/service-record.ts). A redirect would do that too,
+  // but Firefox makes a redirected reload a new entry, which drops the record the old
+  // one held.
+  const pageRoot = new URL(`${script.dataset.lfPageRoot}/`, location.origin).pathname;
+  const away = !arrived.pathname.startsWith(pageRoot);
+  if (away)
+    arrived.pathname =
+      pageRoot + (/(?:versions|revisions)\/[^/]+$/.exec(arrived.pathname)?.[0] ?? "");
+  if (away || marks.length) rename(arrived);
   // runtime/base/ids.js's randomId, which this classic script cannot import: a sample
   // child served by `leaf --host` over plain HTTP has no crypto.randomUUID, nor does a
   // site build served that way.
@@ -56,14 +65,13 @@ import type {
   // keeps the page from starting, as an entry module that never loaded, and its
   // departure. The runtime takes the port from there (base/sample-port.js).
   if (root.hasAttribute("data-lf-sample")) {
-    const sample = new URL(`${script.dataset.lfPageRoot}/`, location.origin).pathname;
     const nonce = randomId();
     const connection: Promise<SampleConnection> = new Promise((connected) => {
       const connect = (event: MessageEvent<SampleOffer | undefined>) => {
         const port = event.ports[0];
         if (
           event.source !== window.parent ||
-          event.data?.sample !== sample ||
+          event.data?.sample !== pageRoot ||
           event.data.nonce !== nonce ||
           !port
         )
@@ -81,7 +89,10 @@ import type {
     // (host/sample-child.js, `WearAppearance`). A document opened as a window has no
     // containing page and paints at once.
     root.toggleAttribute("data-lf-sample-connecting", window.parent !== window);
-    window.parent.postMessage({ type: "leaf-sample-connect", sample, nonce }, "*");
+    window.parent.postMessage(
+      { type: "leaf-sample-connect", sample: pageRoot, nonce },
+      "*",
+    );
     // A frame's own navigation never keeps its document in the page cache, so a
     // persisted pagehide is the containing page's, which takes this document and its
     // port along and brings both back together (host/sample.js keeps the host then).
@@ -114,13 +125,13 @@ import type {
   // brings it. The load may have failed on its way from a server that is still
   // there, as when the machine's network changes under the request, and WebKit keeps an
   // entry whose dependency failed to load failed for the document's life, so once that
-  // server answers the page asks it for the document once more, marked. One that comes
-  // back incomplete from it waits for a server that can start the page to replace this
-  // one. A page that only met an uncaught error in code that did load waits for that
-  // server alone: the same server would serve the same bytes, so if the page upgrades it
-  // has started with everything it is going to get. A fault that is the page's own
-  // (`page`) is answered by no server: the page holds what its author wrote, so the
-  // notice says the page has a problem and waits for nothing.
+  // server answers the page asks it for the document once more, marked. One that fails
+  // again after that stops asking and leaves reloading to the user. A page that only met
+  // an uncaught error in code that did load waits for a replacement server alone: the
+  // same server would serve the same bytes, so if the page upgrades it has started with
+  // everything it is going to get. A fault that is the page's own (`page`) is answered by
+  // no server: the page holds what its author wrote, so the notice says the page has a
+  // problem and waits for nothing.
   function recover(page: boolean) {
     if (recovering) return;
     recovering = true;
@@ -136,15 +147,17 @@ import type {
     let started = !page && whole();
     const status = document.createElement("p");
     status.className = "lf-chrome";
+    status.dir = "ltr";
     status.setAttribute("data-lf-runtime", "");
     status.setAttribute("role", "status");
     status.textContent = root.hasAttribute("data-lf-outdated")
       ? `This browser is too old for Leaf. ${NEEDS} You can read this page, but not comment or answer on it.`
       : page
         ? "Leaf couldn't start: this page has a problem its author needs to fix."
-        : "Leaf couldn't start. This page reloads when it can.";
+        : recovered
+          ? "Leaf couldn't start. Reload to try again."
+          : "Leaf couldn't start. This page reloads when it can.";
     status.style.paddingInline = "1rem";
-    // Reload asks for the page now, rather than when a server that can start it answers.
     if (!page) {
       const reload = document.createElement("button");
       reload.type = "button";
@@ -169,6 +182,7 @@ import type {
       attributeFilter: ["data-lf-upgraded"],
       subtree: true,
     });
+    if (recovered) return;
 
     // A round carries what it learned to the end rather than acting where it learned
     // it. The round in flight when the page upgrades resolves after it, and the user
@@ -194,27 +208,22 @@ import type {
         // page: a document that hasn't started asks whichever server stands here now.
         const response = await window.fetch(probe, { cache: "no-store" });
         // The release this document names is gone, so nothing this document can load
-        // will come back and only a newer one can start the page. A marked document
-        // that arrives still naming the dead release says something between here and
-        // the source is serving a copy of it; asking again lands on that same copy as
-        // fast as the network allows, so the page waits on the probe at the cadence
-        // every other unstarted page waits at.
-        if (response.status === 404 && release && !recovered) restart = ask;
-        const current = response.headers.get("Leaf-Server");
-        const identity = response.headers.get("Leaf-Layer");
-        const currentRelease = response.headers.get("Leaf-Release");
-        if (
-          (current && current !== incarnation) ||
-          (identity && identity !== layer) ||
-          (release && currentRelease && currentRelease !== release)
-        ) {
-          restart ??= () => location.reload();
-        } else if (
-          response.ok &&
-          !recovered &&
-          !root.hasAttribute("data-lf-interactive")
-        ) {
-          restart ??= ask;
+        // will come back and only a newer one can start the page.
+        if (response.status === 404 && release) {
+          restart = ask;
+        } else {
+          const current = response.headers.get("Leaf-Server");
+          const identity = response.headers.get("Leaf-Layer");
+          const currentRelease = response.headers.get("Leaf-Release");
+          if (
+            (current && current !== incarnation) ||
+            (identity && identity !== layer) ||
+            (release && currentRelease && currentRelease !== release)
+          ) {
+            restart = () => location.reload();
+          } else if (response.ok && !root.hasAttribute("data-lf-interactive")) {
+            restart = ask;
+          }
         }
       } catch {
         // The stopped server has not been replaced yet.

@@ -4,7 +4,8 @@ import re
 
 import pytest
 from browser.margin import MARGIN_EDITOR_ROOTS
-from interact_support import record_claim
+from interact_support import append_event
+from leaf_support import claim_page
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
@@ -18,21 +19,20 @@ from render_harness import (
     holding,
     open_page,
     press_draft_control,
+    render_revision,
     resized,
     round_trip,
     scroll_settled,
     undo,
 )
 
-from leaf.log import event_log as events_model
-from leaf.pages.render_check import version as render_check_model
-from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
+from leaf_dev.render_probes import rendered
 
 
 def test_a_shipped_page_passes_the_real_browser_gate(browser, serve):
     example = named_source("ship-review")
-    assert render_check_model.render_revision(browser, serve(example)).failures == []
+    assert render_revision(browser, serve(example)).failures == []
 
 
 def test_ship_review_questions_are_directly_answerable(browser, serve):
@@ -69,12 +69,12 @@ def test_a_sent_margin_reply_shows_its_words_while_delivery_is_pending(
         "and disappear while typing or after moving outside that scope. "
     )
     url = serve(PANEL_PAGE)
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     root = panel_comment(
         serve.page_dir, "Opening turn. " + history, {"element": "how-store"}
     )
     for turn in range(prior_turns):
-        events_model.append_event(
+        append_event(
             serve.page_dir,
             {
                 "kind": "reply",
@@ -135,13 +135,13 @@ def test_a_pending_reply_keeps_the_transcript_end_when_card_fitting_reduces_room
         layout=None,
     )
     url = serve(source)
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     root = panel_comment(
         serve.page_dir,
         "the keybinding hints look bad? and are always there even when not active?",
         {"element": "candidate"},
     )
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {
             "kind": "reply",
@@ -263,8 +263,8 @@ def test_a_draft_builds_from_empty_with_truthful_caret_focus_and_box_parity(
     browser, serve
 ):
     """Smoke gate for `lf-draft`: building a multi-block draft from empty with syntax
-    keys keeps the caret truthful on headings, hard breaks, blank lines after lists,
-    and un-formatted quotes; depth-1 Shift+Tab stays inside the draft while plain Tab
+    keys keeps the caret truthful on headings, line breaks, and blank lines after lists
+    and quotes; Shift+Tab at the margin stays inside the draft while plain Tab
     reaches Save; and reopening the saved draft matches prose quote/item boxes and
     total height."""
     url = serve(
@@ -283,7 +283,7 @@ def test_a_draft_builds_from_empty_with_truthful_caret_focus_and_box_parity(
     rendered(page)
 
     # Build heading, paragraph with bold + hard break, bullet list (then exit onto blank
-    # line), and a blockquote (then exit with Shift+Tab), asserting caret truthfulness.
+    # line), and a blockquote (then exit the same way), asserting caret truthfulness.
     page.keyboard.type("# Plan")
     page.keyboard.press("Enter")
     rendered(page)
@@ -307,8 +307,8 @@ def test_a_draft_builds_from_empty_with_truthful_caret_focus_and_box_parity(
 
     page.keyboard.type("> quoted")
     page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
     page.keyboard.type("more")
-    page.keyboard.press("Shift+Tab")
     rendered(page)
     expect(editor).to_be_focused()
     assert caret_truthful_probe(page, draft) is None

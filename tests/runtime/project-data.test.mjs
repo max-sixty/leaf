@@ -21,8 +21,13 @@ import {
 import { valueDigest } from "/runtime/lib/digest.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
-import { readAtom } from "/runtime/base/state-atom.js";
-import { drainReading, elementReading, PageWalk } from "/runtime/readings/passages.js";
+import {
+  drainReading,
+  PageWalk,
+  quoteFrom,
+  says,
+  textNodesUnder,
+} from "/runtime/readings/passages.js";
 import {
   documentContextFor,
   provideDocumentLayer,
@@ -116,8 +121,8 @@ test("a datum's marks name its key, its label and its source, with the revision 
   mark(inner, datumMarks("api", origin));
   // Projected datums stay in `says` and out of authored `wrote` without wearing widget
   // chrome (`data-lf-gen`), so theme styling still reaches them.
-  assert.equal(elementReading(readAtom, row, "says"), "Ready");
-  assert.equal(elementReading(readAtom, row, "wrote"), "");
+  assert.equal(says(row), "Ready");
+  assert.equal(quoteFrom(textNodesUnder(row, "wrote")), "");
   // Each widget's datum is its own, though both draw the key.
   assert.deepEqual(
     ["#outer", "#inner"].map((id) => projectedDatum(document.querySelector(id), "api")),
@@ -449,9 +454,9 @@ const seatedData = (widget, standIn, data = {}) => {
   };
 };
 
-// A datum a widget hasn't drawn stands where its data says: on the first drawn place
-// its module's `standIn` names for it, on the widget as outdated once the data no
-// longer holds it, and on the widget where the data holds it but shows nothing of it.
+// A datum a widget hasn't drawn stands on the first drawn place its module's `standIn`
+// names for it, else on the widget, and is outdated there once the data no longer holds
+// it, which `standIn` says by leaving out the datum's own key.
 test("an undrawn datum stands where its widget's data says, and is outdated once the data no longer holds it", () => {
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
@@ -466,61 +471,57 @@ test("an undrawn datum stands where its widget's data says, and is outdated once
   const anchor = { element: "partial", datum: "line" };
   const data = { rows: { value: "the rows", origin: null } };
   const asked = [];
+  const stands = (keys) => {
+    seatedData(
+      widget,
+      (...args) => {
+        asked.push(args);
+        return keys;
+      },
+      data,
+    );
+    const { status, element } = resolveAnchor(anchor);
+    return { status, element };
+  };
   // The nearest place first: a line its file's head stands in for, the line itself not
   // drawn, as a diff's folded file shows its head alone.
-  seatedData(
-    widget,
-    (key, held) => {
-      asked.push([key, held]);
-      return key === "line" ? ["line-alias", "head"] : "gone";
-    },
-    data,
-  );
-  const folded = resolveAnchor(anchor);
-  assert.equal(folded?.status, "fallback");
-  assert.equal(folded?.element, head);
+  assert.deepEqual(stands(["line", "line-alias", "head"]), {
+    status: "fallback",
+    element: head,
+  });
   assert.deepEqual(asked[0], ["line", data]);
-  // A line the data no longer holds, as a revision removes it, reads as outdated.
-  seatedData(widget, () => "gone", data);
-  const removed = resolveAnchor(anchor);
-  assert.equal(removed?.status, "outdated");
-  assert.equal(removed?.element, widget);
-  // A key the data holds but shows nothing for stands on the widget.
-  seatedData(widget, () => [], data);
-  const held = resolveAnchor(anchor);
-  assert.equal(held?.status, "fallback");
-  assert.equal(held?.element, widget);
+  // A line the data holds but shows nothing for.
+  assert.deepEqual(stands(["line"]), { status: "fallback", element: widget });
+  // A line a revision removes from a file the data still holds, and one whose file went.
+  assert.deepEqual(stands(["head"]), { status: "outdated", element: head });
+  assert.deepEqual(stands([]), { status: "outdated", element: widget });
   document.body.replaceChildren();
 });
 
-// A datum a widget hasn't drawn is judged by the place its data says stands in for it,
-// and by nothing else it drew: another row says nothing of what the datum shows.
-test("an undrawn datum is judged by the place its widget's data says stands in for it alone", () => {
+// Whether the data holds the datum is its module's to say: what stands in for it was
+// drawn from a later revision than the comment saw, and says nothing of the datum.
+test("an undrawn datum its data still holds isn't outdated by a later revision", () => {
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
   document.body.innerHTML = `<main><lf-marked id="partial" source="rows">
-      <p>Other row</p><p>Head</p>
+      <p>Head</p>
     </lf-marked></main>`;
   const widget = document.querySelector("#partial");
-  const [other, head] = widget.querySelectorAll("p");
-  const later = { source: "rows", revision: "r2", value: "bbbbbbbbbbbbbbbb" };
-  mark(other, datumMarks("other", later));
-  mark(head, datumMarks("head", later));
-  // A comment made on a line of the earlier revision, which the widget hasn't drawn.
-  const anchor = {
+  const head = widget.querySelector("p");
+  mark(
+    head,
+    datumMarks("head", { source: "rows", revision: "r2", value: "bbbbbbbbbbbbbbbb" }),
+  );
+  seatedData(widget, (key) => [key, "head"]);
+  const folded = resolveAnchor({
     element: "partial",
     datum: "line",
     source: "rows",
     value: "aaaaaaaaaaaaaaaa",
-  };
-  seatedData(widget, () => []);
-  assert.equal(resolveAnchor(anchor)?.status, "fallback");
-  // The head of the line's file stands in, drawn from the later revision.
-  seatedData(widget, (key) => (key === "line" ? ["head"] : "gone"));
-  const outdated = resolveAnchor(anchor);
-  assert.equal(outdated?.status, "outdated");
-  assert.equal(outdated?.element, head);
+  });
+  assert.equal(folded?.status, "fallback");
+  assert.equal(folded?.element, head);
   document.body.replaceChildren();
 });
 

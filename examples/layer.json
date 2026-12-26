@@ -1,6 +1,5 @@
 [
   "reading",
-  "code-review",
   "diagram",
   "diff",
   "playground",
@@ -14,5 +13,6 @@
   "timeline",
   "table",
   "work",
-  "fleet"
+  "fleet",
+  "inbox"
 ]

@@ -31,6 +31,7 @@ import {
   Effect,
   Equal,
   Layer,
+  Option,
 } from "/vendor/effect-ui.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import {                readAtom, weakFamily } from "../../base/state-atom.js";
@@ -39,6 +40,7 @@ import { seenRect, whenChanges } from "../../dom/geometry.js";
 import { GO_TO_OPEN,               } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { pressHeld } from "../../dom/press.js";
 import { openedChangeAtom } from "../../features/version.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
@@ -48,7 +50,7 @@ import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
 import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
 import {
-  coveredBox,
+  holdsDraft,
   publishInputHint,
   takesNoWords,
 } from "../../records/comment-field.js";
@@ -64,23 +66,16 @@ import { ThreadsHere } from "../../records/thread/thread-keys.js";
 import {
   box,
   boxAnchor,
+  boxField,
   boxHoldsWork,
-  COMMENT_SESSION,
+  CommentBox,
   commentKeys,
   commentSeatAtom,
   placement,
   responseOffer,
-  restOn,
-  stood,
+  resting,
 } from "./box.js";
-import {
-  commentOnTarget,
-  focusBox,
-  letGoOfRest,
-  putAway,
-  toggleOptions,
-} from "./box-acts.js";
-import { selectsPageWords } from "./capture.js";
+import { selectedWords, selectsPageWords } from "./capture.js";
 import { commentTarget } from "./comment-target.js";
 import {
   barePassage,
@@ -90,7 +85,6 @@ import {
   holdsSelectedWords,
   offeredWords,
   pressSelecting,
-  selectedWords,
 } from "./page-selection.js";
 
 /** The page's own comment field, the floating panel's, which the panel opens. */
@@ -99,10 +93,9 @@ export class PageField extends Context.Service
 
  ()("leaf/PageField") {}
 
-// What a destination's press acts by: the page's field, and the thread acts that open a
-// thread's reply.
 
-
+// What a destination's press acts by: the comment box, the page's field, and the thread
+// acts that open a thread's reply.
 
 
 
@@ -141,7 +134,7 @@ function focusedPlace(get          , here      , now         ) {
 }
 function commentDestination(get          , threads      , now = false)              {
   const anchor = boxAnchor(get);
-  const field = get(stood.atom)?.input ?? null;
+  const field = get(boxField);
   // Words selected on the page outrank where the user stands, and a comment on them opens
   // beside them. The box standing for those words carries c: the panel's field while it
   // quotes them, or the box beside them. Words a mouse is still selecting have no box,
@@ -153,10 +146,12 @@ function commentDestination(get          , threads      , now = false)          
       get box() {
         if (pressSelecting(get)) return null;
         const words = selectedWords(get);
-        if (sameAnchor(words, get(offeredWords.atom))) return pageField();
+        // A note kept in the panel's field covers the words the field would quote.
+        if (sameAnchor(words, get(offeredWords)))
+          return holdsDraft(get, PAGE_DRAFT) ? null : pageField();
         return sameAnchor(words, anchor) ? field : null;
       },
-      go: () => commentOnWords(),
+      go: ({ comment }) => commentOnWords(comment),
     };
   const { here, threadId, reply } = focusedPlace(get, threads, now);
   // The thread drawn with the user's place, such as the card beside it, is one place with
@@ -190,15 +185,13 @@ function commentDestination(get          , threads      , now = false)          
         anchor.quote ? "selection" : kindWord(elementById(anchor.element)) || "element",
       ),
       box: field,
-      onWords: true,
-      go: focusBox,
+      go: ({ comment }) => comment.enter(),
     };
   if (reply || continues)
     return {
       ...commenting("thread"),
       box: reply,
-      onWords: Boolean(reply),
-      go: async ({ threads }) => {
+      go: async ({ comment, threads }) => {
         const at =
           reply ??
           (await threads.threadActions.open(threadId , {
@@ -206,7 +199,7 @@ function commentDestination(get          , threads      , now = false)          
             travel: false,
           }));
         if (!at) return;
-        putAway();
+        comment.standDown();
         landInThread(at);
       },
     };
@@ -217,12 +210,11 @@ function commentDestination(get          , threads      , now = false)          
       ...commenting(here.anchor.datum ? "item" : kindWord(here.element)),
       box: anchor ? null : field,
       rest: here,
-      go: () => commentOnTarget(here),
+      go: ({ comment }) => comment.commentOn(here),
     };
   return {
     ...commenting("page"),
     box: pageField(),
-    onWords: true,
     go: ({ field }) => field.open(),
   };
 }
@@ -231,32 +223,23 @@ const pageField = () =>
 
 const sameTarget = (a                           , b                           ) =>
   a?.element === b?.element && sameAnchor(a?.anchor, b?.anchor);
-// Where `c` goes, read through `get`, which its row, the keys' chips, Go-to's `c` and what
+// Where `c` goes, read through `get`, which its row, Go-to's `c` and what
 // shows where `c` goes (`shown`) read. The press reads the destination again as it runs:
 // a key pressed on a control the user has scrolled away from lets go of it first and acts
 // from what they see (panel/page-keys/controller.ts), which moves the destination between
 // the reading the key was bound from and the press.
 const reachFrom = weakFamily((here      ) =>
   Atom.make((get) => {
-    const { title, box, onWords, rest } = commentDestination(get, here);
-    return { title, box, onWords, rest };
+    const { title, box, rest } = commentDestination(get, here);
+    return { title, box, rest };
   }).pipe(
     Atom.withEquality                         (
-      (a, b) =>
-        a.title === b.title &&
-        a.box === b.box &&
-        a.onWords === b.onWords &&
-        sameTarget(a.rest, b.rest),
+      (a, b) => a.title === b.title && a.box === b.box && sameTarget(a.rest, b.rest),
     ),
   ),
 );
-/** The box `c` enters from where the user is, and while its words cover its placeholder,
- *  the corner its key is worn in (records/comment-field.js, `coveredBox`), for the hints
- *  that show the key on the box. */
-export const commentBadge = (get          , here      ) => {
-  const { box, onWords } = get(reachFrom(here));
-  return { box, seat: onWords ? (coveredBox(get, box)?.key ?? null) : null };
-};
+/** The box `c` enters from where the user is. */
+export const commentBox = (get          , here      ) => get(reachFrom(here)).box;
 
 // ---------------------------------------------------------------------------
 // The keys
@@ -326,7 +309,7 @@ const boxKeys = Atom.make((get)                      => {
           title: boxHoldsWork(get) ? "close — draft kept" : "close",
           does: options.open ? "unavailable" : "runs",
         },
-        ...(focused(get) === get(stood.atom)?.input
+        ...(focused(get) === get(boxField)
           ? [
               {
                 command: "comment.options",
@@ -358,18 +341,36 @@ const presses                                                          = {
   "comment.create": (here, acting) =>
     commentDestination(readAtom, here, true).go(acting),
   "comment.page": (_here, { field }) => field.open(),
-  "comment.options": () => toggleOptions(),
-  "comment.box.close": dismissSelection,
-  "selection.dismiss": dismissSelection,
+  "comment.options": (_here, { comment }) => comment.toggleOptions(),
+  "comment.box.close": (_here, { comment }) => dismissSelection(comment),
+  "selection.dismiss": (_here, { comment }) => dismissSelection(comment),
 };
 
-/** What every page keeps for as long as the document's root stands: the comment's editing
- *  session, which outlives each passage's box, and the keys of `c` and of the box. */
+// The draft the box stands on, or last stood on.
+const lastDraft = Atom.make(
+  (get)                =>
+    get(box.atom).on?.draft ?? Option.getOrNull(get.self               ()),
+);
+/** What every page keeps for as long as the document's root stands: the last box's editing
+ *  session, so its passage opened again takes up its caret and history, and the keys of
+ *  `c` and of the box. */
 export const commentLayer = Layer.effectDiscard(
   Effect.gen(function* () {
-    yield* (yield* EditorSessions).keep(COMMENT_SESSION);
+    const { keep } = yield* EditorSessions;
+    // Kept in the task that opens the box, whose history a drawing's first stroke joins
+    // before any field stands.
+    yield* Atom.mount(
+      Atom.make((get) => {
+        const draft = get(lastDraft);
+        return draft === null ? Effect.void : keep(draft);
+      }),
+    );
     const here = yield* ThreadsHere;
-    const acting = { field: yield* PageField, threads: yield* ThreadActions };
+    const acting = {
+      comment: yield* CommentBox,
+      field: yield* PageField,
+      threads: yield* ThreadActions,
+    };
     for (const keys of [pageKeysFrom(here), boxKeys])
       yield* registered(() =>
         declareKeys(keys, (row, _scope, binding) => {
@@ -387,7 +388,8 @@ export const commentLayer = Layer.effectDiscard(
 // The box `c` enters and the keys that make the press, which that box's placeholder says,
 // and the target the box rests beside: the one `c` would open it on, while no box stands
 // open, no words stand selected and no change is opened. A finger, an unfocused document,
-// or a frame holding focus is shown no keys, so it is shown no box waiting for one.
+// or a frame holding focus is shown no keys, so it is shown no box waiting for one. While
+// the user presses, the box comes to rest nowhere new, where it could take the release.
 
 
 
@@ -401,7 +403,8 @@ const shownFrom = weakFamily((here      ) =>
       get(placement.atom) &&
       !boxAnchor(get) &&
       !selectsPageWords(get) &&
-      !get(openedChangeAtom);
+      !get(openedChangeAtom) &&
+      (!pressHeld(get) || sameTarget(rest, get(resting)));
     return { hint: { box, label }, rest: rests ? rest : null };
   }).pipe(
     Atom.withEquality       (
@@ -414,9 +417,8 @@ const shownFrom = weakFamily((here      ) =>
 );
 // The box at rest beside `next` while the user can see it, else let go of. The draw that
 // moves it to another target places it there (box-view.js, `FloatingPlace`).
-function letBoxRest(next                           ) {
-  if (!next || !seenRect(next.element, new Map())) return letGoOfRest();
-  restOn(next);
+function letBoxRest(comment         , next                           ) {
+  comment.rest(next && seenRect(next.element, new Map()) ? next : null);
 }
 /** What shows where `c` goes, for as long as a live page stands: the key on the box it
  *  enters, which that box's placeholder says (records/comment-field.js,
@@ -434,6 +436,7 @@ export const showWhereCommentGoes = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const here = yield* ThreadsHere;
+    const comment = yield* CommentBox;
     const reach = reachFrom(here);
     const shown = shownFrom(here);
     let frame = 0;
@@ -459,7 +462,7 @@ export const showWhereCommentGoes = Layer.effectDiscard(
         const now = registry.get(shown);
         publishInputHint(now.hint);
         watch(now.rest?.element ?? null);
-        letBoxRest(now.rest);
+        letBoxRest(comment, now.rest);
       } finally {
         frame = 0;
       }
@@ -473,7 +476,7 @@ export const showWhereCommentGoes = Layer.effectDiscard(
           frame = 0;
           watch(null);
           publishInputHint(null);
-          letBoxRest(null);
+          letBoxRest(comment, null);
         }),
     );
   }),

@@ -11,6 +11,9 @@ import type { Html } from "/vendor/effect-ui.js";
 import { selectableAttributes } from "/runtime/lib/controls.js";
 import { drawInline, joinInline, type Inline } from "/runtime/lib/inline.js";
 
+// `dir="auto"` passes over a `bdi`, so the names say which way the row reads.
+const SETTLED: Inline = [{ tag: "bdi", children: ["Settled: "] }];
+
 export const SettledRow = <Msg>(
   h: Html.H<Msg>,
   {
@@ -38,9 +41,10 @@ export const SettledRow = <Msg>(
       h.span
         .attr("data-lf-gen", "1")
         .attr("data-lf-said", "")
+        .attr("dir", "auto")
         .children(
           names.length
-            ? drawInline(h, joinInline(["Settled: ", joinInline(names, ", ")], ""))
+            ? drawInline(h, joinInline([SETTLED, joinInline(names, ", ")], ""))
             : "Settled",
         ),
       changes ? h.span.class("lf-settled-diff lf-chip").children(`Δ${changes}`) : null,

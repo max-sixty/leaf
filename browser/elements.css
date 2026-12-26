@@ -2,10 +2,10 @@
  * the facts of Leaf's own surfaces, a region's label, a suggestion's slots, and the box
  * of a pane or a group, whatever element declares that role. They stand in `lf-base`
  * with the faces of Leaf's controls and every widget package's rules, above the page's
- * `base` layer and below its other layers (layer.py, `composed_sheets`), so a
- * framework's reset leaves them whole. The tokens, the page shell and the rules that
- * keep a guarantee for the author's own elements stay in base.css, below the page's
- * `base`. A declared tree doesn't read this sheet. */
+ * `base` layer and below its other layers (`composeLayerSheets` in
+ * server/source/layer-sheets.ts), so a framework's reset leaves them whole. The tokens,
+ * the page shell and the rules that keep a guarantee for the author's own elements stay
+ * in base.css, below the page's `base`. A declared tree doesn't read this sheet. */
 
 /* A list of facts on a popover a control opens (`.lf-popover`, as a capture's details)
    keeps the facts idiom's layout (styles/components/idioms.css) at the surface's density:
@@ -52,12 +52,7 @@
  * builds for itself is what it can rely on, and which form this wrapper takes is a
  * stylesheet's to say — a layer restyling it boxless would take the controls off the
  * page altogether (see lf-suggestion.js). A wrapper that draws nothing still has to be
- * somewhere.
- *
- * Having a box also puts the wrapper in front of the render check's floors, and the
- * width floor is written for widgets that reserve a region. This one's box is its
- * content's in both forms, words included — a one-word swap is ~30px and correct — so
- * the declaration names `inline`, the key that names whose floor is whose. */
+ * somewhere. */
 lf-suggestion {
   display: inline;
 }
@@ -276,7 +271,7 @@ lf-suggestion:has(
  * the retired slot is gone, and step up after the fold had brought it to rest.
  * The transition is declared on the block slot rather than on the decided
  * state, because a transition is read from the state the element is leaving; the shared
- * reduced-motion guard in shadow.css takes it with everything else.
+ * reduced-motion guard in state.css takes it with everything else.
  *
  * An inline survivor gives up its 3px in the frame the decision lands. Its width is
  * what the margin seats the suggestion's pin by, and an inline box resizing over a
@@ -453,4 +448,13 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
   padding: var(--lf-pane-inset);
   --lf-top-start: calc(-1 * var(--lf-pane-inset));
   --lf-block-frame: 1;
+}
+
+/* Focused decision slice (`?focus=<target>`, `features/focus-mode.ts`): hides
+ * non-ancestor siblings without mutating authored DOM or scripts. */
+[data-lf-focus-hidden] {
+  display: none !important;
+}
+:root[data-lf-focus]:not([data-lf-focus-expanded]) [data-lf-focus-slice] {
+  margin-block-start: 0;
 }

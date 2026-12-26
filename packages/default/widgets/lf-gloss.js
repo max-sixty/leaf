@@ -139,25 +139,19 @@ const Card = Mount.makeStream(
           controller?.abort();
           controller = new AbortController();
           const { signal } = controller;
-          // Each pointer type has its own primary gesture. A touch can begin while
-          // the mouse is down, and each click needs its own starting state.
-          const pressedOpen = new Map                ();
+          let pressedOpen = false;
           host.addEventListener(
             "pointerdown",
             (event) => {
               if (!event.isPrimary || event.button !== 0) return;
-              if (openCard(card)) pressedOpen.set(event.pointerType, event.pointerId);
-              else pressedOpen.delete(event.pointerType);
+              pressedOpen = openCard(card);
             },
             { signal },
           );
           host.addEventListener(
             "click",
             (event) => {
-              const startedOpen =
-                event.detail > 0 &&
-                pressedOpen.get(event.pointerType) === event.pointerId;
-              if (startedOpen) pressedOpen.delete(event.pointerType);
+              const startedOpen = event.detail > 0 && pressedOpen;
               if (event.defaultPrevented) return;
               const at = aimedAt(event, host);
               if (at !== host && !isMark(at)) return;

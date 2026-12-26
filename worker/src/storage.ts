@@ -1,6 +1,6 @@
-/** Durable page records and their Python-produced, dormant delivery publication.
+/** Durable page records and their server-produced, dormant delivery publication.
  *
- * Python stages one successor per page under its append lease, uploads missing
+ * The server stages one successor per page under its append lease, uploads missing
  * content-addressed chunks, then commits the returned content identity to atomically
  * publish the stored files and captured HTTP 200 responses. The identity describes
  * content, not a prepare attempt: preparing identical content keeps the same identity.
@@ -8,9 +8,9 @@
  * complete set of chunk owners. Replacing or committing a stage reclaims unused
  * bytes; an interrupted upload retains at most one successor until that page retries.
  * This owner never interprets the log, computes widget state or infers activity.
- * A page's drafts store is a record of its own, the store of record, which Python
+ * A page's drafts store is a record of its own, the store of record, which the server
  * replaces whole with each write before it answers the write (`saveDrafts`,
- * `save_drafts` in `worker/leaf_website/storage.py`). A save names the store and
+ * `saveDrafts` in `worker/server/storage.ts`). A save names the store and
  * version it replaces, and is taken only over that, so a save that arrives late, as
  * one whose answer the container never heard, finds a newer store and changes
  * nothing; the answer is the store held, which the container then works from. No page
@@ -34,10 +34,10 @@
  * beside each committed page and serves the page's responses only to it; under another
  * release the request wakes the container, which serves the page on its own runtime
  * and saves the page's responses again after its first request on the page
- * (`Publications` in `worker/leaf_website/storage.py`).
+ * (`Publications` in `worker/server/storage.ts`).
  * Each request a container makes names the release its image runs (`Leaf-Release`).
  * A container running when a deploy lands keeps the previous image until its session's
- * first request after the deploy stops it (`LeafSession` in `index.ts`). The session
+ * first request after the deploy stops it (`VisitorSession` in `index.ts`). The session
  * object answers a store request from a release other than its own code's with 409
  * before reading or writing anything (`pageStore`), so every commit since the object
  * moved to the deployed code was written by the deployed release's image.
@@ -49,9 +49,8 @@
  * since the session's key names it (`SiteManifest`), rather than leaving a later
  * release to misread an earlier one's rows. Nothing migrates a store.
  * Delivery identity is the pathname and sorted decoded query pairs, independent
- * of the HTTP serializer used by Python or the browser. A saved response keeps the
- * headers Python captured, so it is cached as the live answer would be
- * (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`).
+ * of the HTTP serializer used by the server or the browser. A saved response keeps the
+ * headers the server captured, so it is cached as the live answer would be.
  */
 
 import * as Sse from "effect/encoding/Sse";
@@ -70,7 +69,6 @@ export async function sha256Hex(bytes: BufferSource): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
 }
 
-export const CHUNK_BYTES = 1024 * 1024;
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
 const chunks = Schema.Array(digest);
 const file = Schema.Struct({ chunks, modified: Schema.Finite });
@@ -137,7 +135,7 @@ function responseEntries(publication: PagePublication) {
 }
 
 /** Delivery dates calibrate the clock and order answers; folded content stays as
- * Python captured it. As on the live Python route, a tab naming the data version it
+ * the server captured it. As on the live route, a tab naming the data version it
  * holds needs only that version back; its request owns completion of those sources.
  */
 export function prepareStateDelivery(
@@ -149,6 +147,53 @@ export function prepareStateDelivery(
   state.taken = delivered.getTime() / 1000;
   if (request.headers.get("Leaf-Data-Version") === state.data.version)
     state.data = { version: state.data.version };
+}
+
+// How the server opens the element that carries a document's first state answer, and
+// the one after it that holds the author's body (`server/serving/delivery.ts`).
+const FIRST_ANSWER =
+  '<script type="application/json" data-lf-first-answer data-lf-runtime>';
+const AUTHORED_BODY = '<template id="lf-source">';
+
+/** `document` carrying its first state answer as this delivery gives it. The server
+ * writes the answer into the head as it serves or publishes the document: the reading
+ * of the document's revision and the headers its state answer carries, or the fault
+ * that reading met, which goes as it came. `deliver` does to them what this delivery
+ * does to that revision's `api/state` answer, so the tab reads its first answer as that
+ * route would give it (`documentRead` in `runtime/host/state-feed.js`). `head` goes in
+ * beside the answer.
+ */
+export async function deliverDocumentAnswer(
+  document: Response,
+  deliver: (headers: Headers, state: ServedState) => void,
+  head = "",
+): Promise<Response> {
+  const delivered = (text: string | null) => {
+    const response = new Response(text, document);
+    response.headers.delete("Content-Length");
+    return response;
+  };
+  if (document.body === null) return delivered(null);
+  const html = await document.text();
+  const opening = html.indexOf(FIRST_ANSWER);
+  // A document can carry none, and the author's own markup can hold such an element.
+  if (opening === -1 || opening > html.indexOf(AUTHORED_BODY)) return delivered(html);
+  const start = opening + FIRST_ANSWER.length;
+  const end = html.indexOf("</script>", start);
+  const answer = JSON.parse(html.slice(start, end)) as {
+    status: number;
+    headers: Record<string, string>;
+    body: ServedState;
+  };
+  if (answer.status !== 200) return delivered(html);
+  const headers = new Headers(answer.headers);
+  deliver(headers, answer.body);
+  answer.headers = Object.fromEntries(headers);
+  // As the server's `jsonScript`: no `<` survives to end the element early.
+  const json = JSON.stringify(answer).replaceAll("<", "\\u003c");
+  return delivered(
+    html.slice(0, opening) + head + FIRST_ANSWER + json + html.slice(end),
+  );
 }
 
 export { default as STORE_FORMAT } from "./store-format.json";
@@ -269,8 +314,6 @@ export class PageStore {
 
   async saveBlob(name: string, bytes: ArrayBuffer): Promise<void> {
     decodeDigest(name);
-    if (bytes.byteLength > CHUNK_BYTES)
-      throw new Error("page storage chunk exceeds 1 MiB");
     const actual = await sha256Hex(bytes);
     if (actual !== name)
       throw new Error("page storage chunk digest does not match bytes");
@@ -490,8 +533,8 @@ export class PageStore {
     }
     const body = this.body(JSON.parse(response.chunks));
     if (drafts !== null) {
-      // A captured page's news stream says its one reading and ends (`news.py`), so the
-      // tab hears it and asks again a tick later.
+      // A captured page's news stream says its one reading and ends
+      // (`server/serving/sse.ts`), so the tab hears it and asks again a tick later.
       const said: Sse.Event[] = [];
       Sse.makeParser((each) => {
         if (each._tag === "Event") said.push(each);
@@ -510,6 +553,11 @@ export class PageStore {
       headers.delete("Content-Length");
       return Response.json(state, { headers });
     }
+    if (headers.get("Content-Type")?.startsWith("text/html"))
+      return deliverDocumentAnswer(new Response(body, { headers }), (answer, state) => {
+        prepareStateDelivery(state, request);
+        answer.set("Leaf-State-Source", "durable");
+      });
     return new Response(body, { headers });
   }
 }

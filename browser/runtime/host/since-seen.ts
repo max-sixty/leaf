@@ -8,9 +8,10 @@
    event naming the newest revision it showed them, with `keepalive` so a closing
    document's send arrives, and hands the same revision to the document a reload brings
    (tab storage, read once), so a reload does not count as unseen what the user watched
-   land. Whether the user saw a revision is a logged fact, not browser storage, for the
-   reason a message's read is: the page has one user, who reads it in more than one
-   browser and tab (`events.md`, "Read state").
+   land. Where Leaf reloads the page while they are there, the tab hands over the
+   revision the reload brings, as one they saw. Whether the user saw a revision is a
+   logged fact, not browser storage, for the reason a message's read is: the page has one
+   user, who reads it in more than one browser and tab (`events.md`, "Read state").
 
    The version the user last saw is the newest stamped one at or before the newest
    revision they saw: the higher of the server's `seen` (`read_state.seen_revision`),
@@ -58,6 +59,9 @@
    so watching a revision land doesn't move what Versions names until they leave and
    come back.
 
+   As the page opens, the draft the user left on it is said after this count
+   (panel/left-drafts.ts).
+
    Only the page itself takes part: a sample or other framed page is part of the page
    around it, and a reader of a hosted copy, who has no private page until they act
    (transport/server-client.js), neither records nor is told. */
@@ -93,7 +97,7 @@ import { counted } from "../lib/words.js";
 import type { ServedReading, ServedRevision } from "../../types/contract.js";
 
 // The newest revision a tab showed as its page left, which the tab keeps for the page
-// that loads next in it.
+// that loads next in it, or the one Leaf's own reload brings a user who is there.
 const handedOn = tabValue("lf-seen-handoff");
 
 type Seen = ServedRevision;
@@ -112,9 +116,15 @@ export type SinceSeenOptions = Readonly<{
   markSeen: (revision: number) => unknown;
   // Whether the floating panel's Versions stands open (panel/panel-state.js).
   versionsShown: (get: AtomRead) => boolean;
+  // Says a draft left on the page (panel/left-drafts.js).
+  sayLeftDraft: Effect.Effect<void, never, AtomRegistry.AtomRegistry | Notifications>;
 }>;
 
-export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
+export const sinceSeenLayer = ({
+  markSeen,
+  versionsShown,
+  sayLeftDraft,
+}: SinceSeenOptions) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
@@ -125,6 +135,9 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
 
       // A load or a return the user hasn't yet been told about.
       let arriving = true;
+      // Whether the draft left on the page is still to be said, as it is where a later
+      // arrival stops the count before it.
+      let opening = true;
       // The newest live revision this tab showed the user, or the one a reload handed over.
       let shown = (read(handedOn) ?? null) as Seen | null;
       registry.set(handedOn, undefined);
@@ -135,7 +148,7 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
       // in flight.
       const arrival = createStateAtom(0, { registry });
       const runTell = yield* FiberHandle.makeRuntime<
-        AtomRegistry.AtomRegistry | ServerClient,
+        AtomRegistry.AtomRegistry | ServerClient | Notifications,
         never,
         void
       >().pipe(Effect.map(unhandledRunner));
@@ -166,33 +179,29 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
           mine === get(arrival.atom) &&
           !get(selectedBaseAtom) &&
           comparableAt(base.revision, get(runtimeAtoms.revision));
-        runTell(
-          Effect.gen(function* () {
-            if (!pagePresented())
-              yield* Effect.promise(() => afterPresentation(() => undefined));
-            if (!holds(read)) return;
-            const n = yield* changesSince(base);
-            if (n && holds(read))
-              notifications.notice(`${counted(n, "change")} since ${base.name}`, {
-                background: true,
-                stands: holds,
-                press: {
-                  action: "show-changes",
-                  // Versions' Compare key, `g V v`, which compares the version Versions
-                  // opens at, this one. While Versions stands, its `v` compares
-                  // whichever version the user is on, so the press names no command
-                  // and shows no keys there.
-                  get command() {
-                    return versionsShown(read)
-                      ? null
-                      : "panel.floating.versions.compare";
-                  },
-                  run: () => showComparison(base),
-                  stands: holds,
+        return Effect.gen(function* () {
+          if (!pagePresented())
+            yield* Effect.promise(() => afterPresentation(() => undefined));
+          if (!holds(read)) return;
+          const n = yield* changesSince(base);
+          if (n && holds(read))
+            notifications.notice(`${counted(n, "change")} since ${base.name}`, {
+              background: true,
+              stands: holds,
+              press: {
+                action: "show-changes",
+                // Versions' Compare key, `g V v`, which compares the version Versions
+                // opens at, this one. While Versions stands, its `v` compares
+                // whichever version the user is on, so the press names no command
+                // and shows no keys there.
+                get command() {
+                  return versionsShown(read) ? null : "panel.floating.versions.compare";
                 },
-              });
-          }).pipe(Effect.ignore),
-        );
+                run: () => showComparison(base),
+                stands: holds,
+              },
+            });
+        }).pipe(Effect.ignore);
       }
 
       function present() {
@@ -205,7 +214,6 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
           arriving = false;
           const mine = arrival.peek() + 1;
           arrival.set(mine);
-          runTell(Effect.void);
           const latestSeen = newestSeen(seen);
           const missed = latestSeen !== null && latestSeen.revision < current;
           const left = missed ? latestSeen : lastVisit;
@@ -224,16 +232,27 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
             if (since && comparableAt(since.revision, current))
               showComparison(revisionBase(since));
             else endComparison({ spoken: false });
-          if (since && missed) tell(revisionBase(since), mine);
+          const told = since && missed ? tell(revisionBase(since), mine) : Effect.void;
+          runTell(
+            told.pipe(
+              Effect.andThen(opening ? sayLeftDraft : Effect.void),
+              Effect.andThen(Effect.sync(() => void (opening = false))),
+            ),
+          );
         }
         if ((shown?.revision ?? 0) < current) shown = active;
       }
 
       function leave() {
+        const watched = !arriving;
         arriving = true;
-        const { hasState, seen } = registry.get(seenContextAtom);
+        const { hasState, active, seen } = registry.get(seenContextAtom);
         if (!shown || !takesPart(hasState)) return;
-        registry.set(handedOn, shown);
+        const next = (watched && serverClient.leafReloads() && active) || shown;
+        // Unloading hides the page after `pagehide`, so this runs again as `arriving`
+        // and must keep the newer revision.
+        const held = read(handedOn) as Seen | undefined;
+        if (!held || held.revision <= next.revision) registry.set(handedOn, next);
         if (shown.revision > Math.max(seen?.revision ?? 0, posted)) {
           posted = shown.revision;
           markSeen(shown.revision);

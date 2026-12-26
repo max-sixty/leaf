@@ -1,0 +1,8 @@
+{
+  "$captures": {
+    "runs": {
+      "asset": "data/still-broken.json",
+      "format": "json"
+    }
+  }
+}

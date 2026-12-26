@@ -14,19 +14,29 @@ relative files inside `page/`. Every non-hidden file under `page/` is captured w
 revision. Any script fetches a data file there by the path the page would name it by, as
 in `fetch("/page/data.json")`, and an export with `--runtime` answers it too.
 
-Content- and style-only revisions update the open page in place. A JavaScript or registry
-change reloads it, which clears script variables but keeps reading position, drafts, focus,
-and the state of each `<details>` and form control, hidden inputs included, that keeps its
-`id` in your markup. That state is back before your script runs, so keep what the reader
-sets in those elements and draw from them.
+Content- and style-only revisions update the open page in place. When you change a file
+under `page/`, it shows wherever your markup names it, and each `<iframe>` in your markup
+loads again when its file, or a file that one names, changes. A preview that loads again
+starts over, without what the reader typed in it, and any other keeps its words and scroll. A
+file whose name a preview's script puts together, as in `` `row-${n}.svg` ``, stays old there
+until the preview's own HTML changes. A picture or preview your page's script put there stays
+old until the script asks for it by another URL, such as one with a new query, so name it in
+the markup where you can.
+A change to the registry, to any JavaScript file under `page/`, a preview's included, or
+to a data file on a page with a script reloads the page, which clears script variables
+but keeps reading position, drafts, focus, and the state of each `<details>` and form
+control, hidden inputs included, that keeps its `id` in your markup. That state is back
+before your script runs, and each control the reader set then sends `input`, so draw from
+them. A playground keeps a hidden input only as a named field of a form inside it, as its
+instructions say.
 
 ## A page script
 
-For a list the reader can search and filter by fields, use a widget such as `lf-filter`.
+For a table or list the reader can search and filter, use a widget such as `lf-filter`.
 Controls that change what a preview shows, such as a state, a width or a scene to step
 through, belong in a playground, whose fields also record the pick when the preview
-compares a question's options (`authoring-on-me.md`, "What a question holds"). The script
-draws what those controls drive.
+compares a question's options (`authoring-comparisons.md`, "Options the user tries"). The
+script draws what those controls drive.
 
 Give what a script draws an element of its own that your markup leaves empty, such as a
 `<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them write
@@ -52,23 +62,21 @@ script finds the root at `host.shadowRoot`.
 Leaf asks five things of page code:
 
 - **Give each part you draw an `id`**: the user can point at anything you draw and ask
-  about it, and unless they select words, you are told only the nearest element's `id`. So
+  about it, and unless they select words, you are told only the nearest element's `id`,
+  with the mark's title or its place among the others, as `circle 14 of 62`. So
   draw a row, dot, block or region as its own element, with an `id` that says which it is
   and stays through redraws. On a canvas or a photo that can be an empty box over the part
   that takes the pointer. Where the parts are too many to cover, or are places the user can
   zoom to, see `picture-parts.md`.
-- **Persist user answers through widgets**: send anything the agent must receive through
-  a widget that declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a
-  page widget that calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`,
-  questions, and bound data"). State kept in memory or `localStorage` never reaches the
-  log.
+- **Persist user answers through widgets**: send every answer through a widget that
+  declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a page widget that
+  calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`, questions, and bound data").
 - **Coordinate keyboard shortcuts**: Leaf listens after page elements, so calling
   `preventDefault()` on a focused element (or `body`) blocks Leaf's binding, while
   `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters
   and digits to focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
   `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
-  boxes. Declared page widgets give Leaf's command reference their shortcuts with
-  `withKeys` (`extending-leaf.md`, "Commands and keyboard routes").
+  boxes.
 - **Survive in-place revisions**: attach listeners on `body`, which survives revisions and
   a widget drawing its element anew (as its code arrives, and as it fails or recovers),
   and act only on events whose target is in your own content, such as
@@ -91,10 +99,7 @@ through HTML attributes, Invoker Commands (`commandfor`/`command`), declared `in
 Page CSS and scripts can use a `data-lf-*` attribute that a package's instructions
 document. The others are Leaf's own and change without notice.
 
-When dynamic labels or preview states shift controls or trigger `preview-shift`, see
-`page-margins-and-layers.md`, "Space for changing text". A page widget showing
-questions and tasks in its own layout reads them with `readWork(get, regionId)` and issues
-`Navigate` from `update` (`extending-leaf.md`).
+Keep controls and content still and the same size while text or preview states change.
 
 `leaf page check` opens the page in a browser, failing on uncaught exceptions, rejected
 promises, or draw failures, and presses nothing. `leaf page check --render` additionally
@@ -103,17 +108,15 @@ check --render`, which exercises every widget control (`extending-leaf.md`, "Che
 before handoff"). Exercise narrow widths and custom gesture- or timer-triggered paths
 yourself unless the task excludes them, to confirm controls and content don't shift.
 
-Override or extend declarations per page in `page/registry.json` and widget modules in
-`page/widgets/<tag>.js`; promote behaviour, styling, or vocabulary to a package only when
-reused across pages. External `http(s)://` assets work online only; copy static assets
-under `page/`. Keep values that change apart from the page, such as a running system's
-readings, in `data/` sources that a process outside the conversation replaces with
-`leaf data set`, so the values reach the page without passing through your context
-(`extending-leaf.md`, "State, data, and coordination"). Draw them with a selected
-package's widget where its data contract fits them, as the monitoring package's
-`lf-metric` draws a reading's number, bar or sparkline, and declare a contract or widget
-of your own only where no package's fits. Read typed data and media through Leaf or
-browser APIs without turning their contents into source code or markup.
+External `http(s)://` assets work online only; copy static assets under `page/`. Keep
+values that change apart from the page, such as a running system's readings, in `data/`
+sources that a process outside the conversation replaces with `leaf data set`, so the
+values reach the page without passing through your context (`extending-leaf.md`, "State,
+data, and coordination"). Draw them with a selected package's widget where its data
+contract fits them, as the monitoring package's `lf-metric` draws a reading's number,
+bar or sparkline, and declare a contract or widget of your own only where no package's
+fits. Read typed data and media through Leaf or browser APIs without turning their
+contents into source code or markup.
 
 ## Follow widget state
 

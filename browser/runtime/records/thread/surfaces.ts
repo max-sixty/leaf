@@ -13,11 +13,7 @@
    an outlet stands at the thread's place, and the comment box's while it stands there
    (`declareOutletSide`). */
 import { offlineInteractive } from "../../state/context.js";
-import {
-  aimTargetAt,
-  datumAimTarget,
-  projectedDatum,
-} from "../../readings/anchor-resolution.js";
+import { aimTargetAt, keyedTarget } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
 import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
 import { threadIdNamed, threadStateAtom } from "./state.js";
@@ -66,19 +62,18 @@ export const declareOutletSide = (composition: Pick<CompositionSurface, "outlet"
       : null;
   });
 
-// What a comment the widget `caller` asks for stands on: the widget, or the one row it
-// draws for `datum`; null where it draws none, or several alike. An anchor names its
-// section by an id of the page, so a widget in a message has no place of its own for
-// one to name, and a page element with its id would take the comment.
+// What a comment the widget `caller` asks for stands on: the widget, or the part of its
+// picture or the one row it draws for `datum`; null where it draws none, or several
+// alike. An anchor names its section by an id of the page, so a widget in a message has
+// no place of its own for one to name, and a page element with its id would take the
+// comment.
 function commentTarget(caller: WidgetIdentity, datum: string | undefined) {
   const widget = caller.scope.kind === "page" ? drawnWidget(caller) : null;
   if (!widget) return null;
-  return datum === undefined
-    ? aimTargetAt(widget)
-    : datumAimTarget(projectedDatum(widget, datum));
+  return datum === undefined ? aimTargetAt(widget) : keyedTarget(widget, datum);
 }
 
-/** Open Leaf's comment box on the widget `caller`, or on the row it draws for `datum`;
+/** Open Leaf's comment box on the widget `caller`, or on what it draws for `datum`;
  *  false offline, and where that isn't there to comment on (`commentTarget`). */
 export function composeThread(
   caller: WidgetIdentity,
@@ -92,7 +87,7 @@ export function composeThread(
   return true;
 }
 
-/** The anchor a thread the widget `caller` starts on `datum` takes: that of the row it
+/** The anchor a thread the widget `caller` starts on `datum` takes: that of what it
  *  draws for it. */
 export const datumAnchorFor = (caller: WidgetIdentity, datum: string): Anchor | null =>
   commentTarget(caller, datum)?.anchor ?? null;

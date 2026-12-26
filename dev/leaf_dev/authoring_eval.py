@@ -25,17 +25,19 @@ The shared authoring prompt lives in `evals/workflows/authoring_eval.yaml`.
 import hashlib
 import json
 import shutil
-import subprocess
 import time
 from pathlib import Path
 
-from leaf.pages.render_check import browser as browser_model
-from leaf.pages.render_check import command as render_command_model
-from leaf.serving.media import media_name
-from leaf_dev.arms import arm_python, environment, instruction_context, run_leaf
+from leaf_dev.arms import environment, run_leaf
 from leaf_dev.browser import shell_executable
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, stage_task_files
 from leaf_dev.eval_pages import Run, capture_phase, is_leaf
+from leaf_dev.page_io import (
+    BROWSER_EXECUTABLE_VAR,
+    RENDER_VIEWPORT_VAR,
+    media_name,
+    run_server_bridge,
+)
 from leaf_dev.sandbox import child_home, child_state, sandboxed_browser, scratch
 from leaf_dev.sessions import run_agent
 from leaf_dev.traces import (
@@ -135,23 +137,12 @@ def check_log(trace: list[dict]) -> list[dict]:
 
 def bound_sources(payload: Path, page: Path, state: Path) -> dict:
     """Read the page with the runtime that wrote it and the state that holds its packages."""
-    code = (
-        "import json, sys\n"
-        "from pathlib import Path\n"
-        "from leaf.source.data import read_data\n"
-        "from leaf.source.vocabulary import load_registry\n"
-        "page = Path(sys.argv[1])\n"
-        'print(json.dumps(read_data(page, load_registry(page))["sources"]))\n'
-    )
-    result = subprocess.run(
-        [*arm_python(payload), "-c", code, str(page)],
+    return run_server_bridge(
+        payload,
+        "read-data",
+        str(page),
         env=environment(XDG_STATE_HOME=str(state)),
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode:
-        raise RuntimeError(f"reading {page}'s bound data failed:\n{result.stderr}")
-    return json.loads(result.stdout)
+    )["sources"]
 
 
 def execute(
@@ -169,14 +160,6 @@ def execute(
     # Leaf authors with the arm's plugin; the plain HTML control authors ordinary
     # files with no Leaf in reach.
     leaf = is_leaf(condition)
-    context = (
-        instruction_context(payload, metadata["instructions"])
-        if metadata.get("instructions")
-        else None
-    )
-    instructions = ("--append-system-prompt", context) if context is not None else ()
-    if context is not None:
-        (evidence / "instructions.txt").write_text(context)
     with scratch() as cwd:
         page, state = cwd / "page", child_state(cwd)
         images = stage_task_files(
@@ -217,7 +200,6 @@ def execute(
             trace = run_agent(
                 cwd,
                 request,
-                *instructions,
                 *(("--plugin-dir", str(payload)) if leaf else ()),
                 out=evidence / "stream.jsonl",
                 err=evidence / "err.txt",
@@ -225,8 +207,8 @@ def execute(
                 env={
                     "PATH": environment(payload=payload if leaf else None)["PATH"],
                     "XDG_STATE_HOME": str(state),
-                    browser_model.VARIABLE: browser,
-                    render_command_model.PIN_VARIABLE: "",
+                    BROWSER_EXECUTABLE_VAR: browser,
+                    RENDER_VIEWPORT_VAR: "",
                 },
                 harness=harness,
             )

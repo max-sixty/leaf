@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { capturedKeys } from "../../browser/runtime/panel/page-keys/controller.js";
 import { focused } from "../../browser/runtime/dom/focus.js";
+import { startScroll } from "../../browser/runtime/dom/scrolling.js";
 import { readAtom } from "../../browser/runtime/base/state-atom.js";
 import { hostKeyboard, scopeOn, settled } from "./keyboard-host.mjs";
 import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
@@ -27,6 +28,7 @@ const focus = async (element) => {
 };
 /** @param {Element} element @param {number} top */
 const standAt = (element, top) => {
+  startScroll(document.documentElement);
   element.getBoundingClientRect = () => new DOMRect(0, top, 100, 20);
 };
 const away = innerHeight + 500;

@@ -1,6 +1,4 @@
-"""A Leaf page of captures, as the commands that show Leaf's drawing case by case write
-one: `leaf-dev placement pins`, `placement cards` and `placement marks`, and
-`leaf-dev eval report`'s before and after.
+"""A Leaf page of captures, as `leaf-dev eval report`'s before and after writes one.
 
 A capture is cut to the box around what a case is about (`frame`), the same box
 on every arm so a pair lines up, and marks it (`marked`) before it reaches the page. The page
@@ -18,8 +16,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw
 
-from leaf.base.schema import MEDIA_DIR
-from leaf.serving.media import write_media
+from leaf_dev.page_io import MEDIA_DIR, write_media
 
 
 def media(directory: Path, data: bytes) -> str:

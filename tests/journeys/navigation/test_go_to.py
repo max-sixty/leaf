@@ -4,12 +4,11 @@ import re
 
 import pytest
 from browser.threads import open_panel_thread
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTIONS_PAGE, serve_questions
 from render_cases_navigation import _publish
 from render_harness import PANEL, open_page, panel_view, resized
-
-from leaf.log import event_log as events_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -25,12 +24,12 @@ def test_global_destinations_switch_from_a_covering_workspace(browser, serve):
         return page.locator(panel_view(name))
 
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    expect(view("on-list")).to_be_visible()
+    page.keyboard.press("Shift+q")
+    expect(view("work-list")).to_be_visible()
 
     for key, opened, closed in (
-        ("Shift+t", "threads", "on-list"),
-        ("Shift+m", "on-list", "threads"),
+        ("Shift+t", "threads", "work-list"),
+        ("Shift+q", "work-list", "threads"),
     ):
         page.keyboard.press("g")
         expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
@@ -51,7 +50,7 @@ def test_global_destinations_switch_from_a_covering_workspace(browser, serve):
     # view away.
     thread_id = next(
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     )
     open_panel_thread(page, thread_id).focus()

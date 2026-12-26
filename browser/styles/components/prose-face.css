@@ -3,8 +3,8 @@
  * Consumed at build time (`build/styles.mjs`) by `packages/reading` (the whole sheet)
  * and `packages/ui` (everything outside `#region editorial` document-wide, followed by
  * `ui-flow.css`, and `#region editorial` inside `.reading-prose`), and composed by
- * `layer.py` into `DRAWN_TEXT` (thread transcripts, rendered Markdown, and
- * `lf-text-document` previews). Each consumer wraps these rules in
+ * `server/source/layer-sheets.ts` into `DRAWN_TEXT` (thread transcripts, rendered
+ * Markdown, and `lf-text-document` previews). Each consumer wraps these rules in
  * `@layer lf-reading-face` and its own `@scope` boundary. */
 
 /* A table keeps room under its content for an overlay scrollbar's track. */
@@ -79,7 +79,7 @@ td {
 blockquote {
   margin: 18px 0;
   padding: 2px var(--lf-quote-inset);
-  border-left: var(--lf-quote-rule);
+  border-inline-start: var(--lf-quote-rule);
   color: var(--lf-muted);
   font-style: var(--lf-quote-style);
   --lf-block-frame: 1;
@@ -132,9 +132,12 @@ th[scope="row"] {
   font-weight: 600;
 }
 
-/* A scrolling table whose rows open with their names keeps that column in view as its
-   other columns scroll sideways, with a fade on the names' far edge while columns scroll
-   beneath them (cleared when focus enters the table via `--lf-names-focus`).
+/* A scrolling table of three or more columns whose rows open with their names keeps
+   that column in view as its other columns scroll sideways, with a fade on the names'
+   far edge while columns scroll beneath them (cleared when focus enters the table via
+   `--lf-names-focus`). Two-column tables (name and value) have only one sibling column
+   to scroll past and stay unpinned so their first column is never capped at 35cqi and
+   squeezed to a narrow strip on phones.
    Every row's first cell asks the table whether its rows open with names, and
    Chromium reads a `:has(> …)` afresh for each one that asks, so asked alone, the
    exact question made a table's style grow with the square of its rows. It keeps a
@@ -147,8 +150,10 @@ th[scope="row"] {
    focus is in it by a style query on the container the table names, so a focus move
    elsewhere on the page restyles none of the table
    (test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes;
-   `css-no-has-focus` says why). */
-table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-child) {
+   `css-no-has-focus` in `server/source/css-lint.ts` says why). */
+table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
+    > * > tr > th[scope="row"]:first-child ~ :where(th, td):nth-child(3)
+  ) {
   isolation: isolate;
   --lf-more-fade-start: 0px;
   --lf-names-clear-to: right;
@@ -176,7 +181,10 @@ table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-chil
   }
   @media screen {
     @container lf-row-names style(--lf-names-focus: 0) {
-      &[data-lf-more-before] > * > tr > :where(th, td):first-child::after {
+      &[data-lf-more-before]
+        > *
+        > tr
+        > :where(th, td):first-child:not([colspan])::after {
         content: "";
         position: absolute;
         inset-block: 0;
@@ -318,6 +326,25 @@ canvas {
   vertical-align: middle;
 }
 
+/* Media fits its container, less Leaf's symbols, whose size the symbol rule sets
+ * (controls.css). An image sized by its `height` alone keeps that height, as a README's
+ * logo does on GitHub, and draws whole within it where its container is narrower. */
+img,
+svg:where(:not([data-lf-symbol])),
+video {
+  max-width: 100%;
+}
+
+img:where(:not([height]:not([width]))),
+svg:where(:not([data-lf-symbol])),
+video {
+  height: auto;
+}
+
+img:where([height]:not([width])) {
+  object-fit: contain;
+}
+
 /* #region editorial */
 /* Supporting detail needs only its native disclosure marker. */
 details {
@@ -342,6 +369,7 @@ summary {
 }
 @media screen and (pointer: coarse) {
   summary {
+    box-sizing: border-box;
     min-block-size: var(--lf-aim-floor);
   }
 }

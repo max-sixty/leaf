@@ -23,7 +23,8 @@ export const partOwner = (target: LandingTarget) =>
 export type ScrollPlacement = {
   at: LandingTarget;
   align?: Destination;
-  block?: ScrollLogicalPosition | "fragment";
+  /** Null scrolls nothing down, only the boxes around it across to it. */
+  block?: ScrollLogicalPosition | "fragment" | null;
   when?: () => boolean;
 };
 export type Arrival = {
@@ -44,8 +45,6 @@ export type NavigationStep = {
 };
 export type ArrivalOptions = {
   intent: UserIntent;
-  /** Runs after disclosures reveal; returning or resolving `false` ends the arrival before its final placement. */
-  present?: (() => unknown) | null;
   departure?: NavigationStep | null;
 };
 export type Arrive = (

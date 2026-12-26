@@ -1,4 +1,4 @@
-/* Compiled from widgets_code_and_documents.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/widgets/test_code_and_documents.py reads inside the page. */
+/* Compiled from widgets_code_and_documents.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/widgets/code-and-documents.spec.ts reads inside the page. */
 import { aimTargetAt, readApplication, resolveAnchor } from "/runtime/check-api.js";
 
 

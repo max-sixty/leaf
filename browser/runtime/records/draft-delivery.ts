@@ -98,10 +98,10 @@ function claimDraft(ctx: string, owns: () => boolean) {
 // settles exactly that generation. A refusal withdraws the result and gives the words back
 // (`giveBackRefused`). The store keeps the generation until the log admits it or the
 // user writes on in its draft, which is what a tab that went down with the send recovers
-// from; once the user writes on, the words stand in this document alone until the send
-// is answered. `apart` says whether words written in the draft after the send are
-// composed apart from these, as in a message's box, which the send empties, or over
-// them, as an action's subject shows its outcome to the next edit.
+// from; once the user writes on, this document and the browser's store hold the words
+// (`keepUnsent`) until the send is answered. `apart` says whether words written in the
+// draft after the send are composed apart from these, as in a message's box, which the
+// send empties, or over them, as an action's subject shows its outcome to the next edit.
 const standGesture = (ctx: string, current: ActiveDraft, apart: boolean) => {
   startSending({ ctx, words: current, apart });
   return (sent: unknown) => {
@@ -121,12 +121,12 @@ const standGesture = (ctx: string, current: ActiveDraft, apart: boolean) => {
 // A refused generation's words back in the draft they were sent from, unless the store
 // settled them meanwhile, as another tab's send of them or a Cancel there does
 // (records/drafts.js, `adopt`). A draft still on that generation shows them again. Where
-// the user has written on since, in the box the send emptied or by sending again from
-// it, the words come back ahead of what the draft holds, as one new generation, the way
-// an undo gives words back (`giveBackWords`), so none are lost. Where the later words
-// were written over them, as a rewrite written over one still sending is, those words
-// already carry what the user meant, and these stay away. Returns the draft they came
-// back to.
+// the draft holds words written apart from them since, in the box the send emptied, by
+// sending again from it or on a device that never had them, they come back ahead of what
+// it holds, as one new generation, the way an undo gives words back (`giveBackWords`), so
+// none are lost. Where the later words were written over them, as a rewrite written over
+// one still sending is, those words already carry what the user meant, and these stay
+// away. Returns the draft they came back to.
 function giveBackRefused(attempt: string) {
   const sent = takeSending(attempt);
   if (!sent) return null;
@@ -157,14 +157,14 @@ const onceUnmasked = (attempt: string, then: () => void) => {
 };
 
 // An action the sender waits on: a rewrite, or a widget's action sending its verb's
-// draft, such as an edit or an added option (host/leaf-services.js, `RecordAction`).
+// draft, such as an edit or an answer in words (host/leaf-services.js, `RecordAction`).
 // Its dispatch paints the projected outcome before the delivery it returns resolves,
 // so the words are already shown in the document by the time this awaits them. The
 // caller's own control shows the wait.
 //
 // `apart` says whether words written in the draft after the send are composed apart
-// from its own, as a verb's that adds a child is (`creates`), rather than over them, as
-// a rewrite's or a body edit's are (`standGesture`).
+// from its own, as an answer in words is, rather than over them, as a rewrite's or a
+// body edit's are (`standGesture`).
 export async function sendDraft<T>(
   ctx: string,
   owns: () => boolean,
@@ -270,15 +270,21 @@ export function sendMessage(
 // discarding it. They come first, then the words of the box `under` them, the reply box
 // of a thread that went with them, then any words the draft holds now, which the user
 // wrote after them. A draft holding something of its own keeps its own `payload`, such
-// as the passage and mode of a comment begun since, taking only a drawing it lacks; one
-// holding nothing takes the words'. A new generation, so the log's record of the send
-// settles nothing here (`drafts.py`). They are the user's newest unsent words, so
-// Resume writing goes to their end, wherever the box stands.
+// as the passage and mode of a comment begun since, taking only what it lacks, such as a
+// drawing (`joinedDraftPayload`); one holding nothing takes the words'. A new
+// generation, so the log's record of the send settles nothing here
+// (server/serving/drafts.ts). They are the user's newest unsent words, so Resume writing
+// goes to their end, wherever the box stands. A comment's words, alone in their box, come
+// back `selected`: that box is down until the user next comments there, when they may
+// type without a look at it, and new words then replace the old ones.
 export function giveBackWords(
   ctx: string,
   text: string,
   payload?: DraftPayload,
-  under: string | null = null,
+  {
+    under = null,
+    selected = false,
+  }: { under?: string | null; selected?: boolean } = {},
 ) {
   const current = activeDraftRecord(ctx);
   // Any text counts here, whitespace included, so a box the user has begun keeps
@@ -289,13 +295,20 @@ export function giveBackWords(
   // Giving back nothing, as a reaction with no reply begun under it does, leaves the
   // draft and Resume writing as they stand.
   if (!text && !reply?.text && !draftDrawing(payload)) return;
-  const words = [text, reply?.text, own?.text].filter(Boolean).join("\n\n");
+  const back = [text, reply?.text].filter(Boolean).join("\n\n");
+  // Another tab that took the same gesture back has given these words already.
+  const given = own && `${own.text}\n\n`.startsWith(`${back}\n\n`);
+  const words = given ? own.text : [back, own?.text].filter(Boolean).join("\n\n");
   const kept = joinedDraftPayload(own?.payload, payload);
   // The box the user writes in takes the words in ahead of its own (`ahead`).
   const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;
   saveDraft(ctx, words, kept, { ahead });
   if (reply && under !== null) clearDraft(under);
-  keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
+  keepWritingPlace({
+    context: ctx,
+    selection: selected && words === text ? [0, words.length] : atEnd(ctx),
+    generation: randomId(),
+  });
 }
 
 // What a refusal left the user, given every attempt it refused, read once each sender's
@@ -403,15 +416,16 @@ function whereRefusedWordsStand(returned: readonly string[], held: number) {
   };
 }
 
-// A package's draft: the words widget `widget` writes for its verb `verb`, kept where
-// Leaf names them (`widgetDraft`), with the functions above bound to them, which the
-// package API exports in their place (widget-api.js). The widget sends a generation by
-// recording the verb with its attempt (host/leaf-services.js, `RecordAction`), and
-// taking that action back gives the words the verb declares back here
-// (records/undo.js). Its types offer none of what only Leaf's own boxes pass: a reply
-// the draft holds (`held`), and a mirror's options.
-export const draft = (widget: string, verb: string) => {
-  const ctx = widgetDraft(widget, verb);
+// A package's draft: the words widget `widget` writes for its verb `verb`, and for one
+// `unit` where the verb keeps a state for each, kept where Leaf names them
+// (`widgetDraft`), with the functions above bound to them, which the package API exports
+// in their place (widget-api.js). The widget sends a generation by recording the verb
+// with its attempt (host/leaf-services.js, `RecordAction`), and taking that action back
+// gives the words the verb declares back here (records/undo.js). Its types offer none of
+// what only Leaf's own boxes pass: a reply the draft holds (`held`), and a mirror's
+// options.
+export const draft = (widget: string, verb: string, unit?: string) => {
+  const ctx = widgetDraft(widget, verb, unit);
   return {
     read: () => loadDraft(ctx),
     save: (text: string, payload?: DraftPayload) => saveDraft(ctx, text, payload),

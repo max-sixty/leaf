@@ -5,9 +5,8 @@ import re
 import pytest
 from interact_support import WIDGET_FIXTURES, element_declaration
 from playwright.sync_api import expect
-from render_harness import leaf_page, open_page
+from render_harness import leaf_page, open_page, rendered
 
-from leaf.source.render_probes import rendered
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -111,8 +110,8 @@ def test_controls_show_keyboard_focus_without_ringing_pointer_activation(
         "retargeting focus to the widget host drew a second ring around its button"
     )
 
-    # An On Me arrival focuses the decision, carrying a single Tier 1 focus ring.
-    page.keyboard.press("m")
+    # A question arrival focuses the decision, carrying a single Tier 1 focus ring.
+    page.keyboard.press("q")
     expect(page.locator("#focus-open-decision")).to_be_focused()
     rendered(page)
     drawn = rings_drawn(page)

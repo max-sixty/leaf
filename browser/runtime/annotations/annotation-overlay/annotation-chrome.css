@@ -18,7 +18,7 @@
   .lf-margin-cluster:is(
     :hover,
     :focus-within,
-    :has(> [data-lf-kinds~="on-me"][data-lf-target-selected])
+    :has(> [data-lf-kinds~="question"][data-lf-target-selected])
   ) {
     z-index: var(--lf-z-margin-raised);
   }
@@ -39,7 +39,7 @@
     min-height: var(--lf-aim-floor);
     pointer-events: auto;
   }
-  .lf-writing-beacon > .lf-margin-entry-icon {
+  .lf-writing-beacon > .lf-margin-entry-symbol {
     inline-size: 12px;
     block-size: 12px;
   }
@@ -64,7 +64,7 @@
   .lf-writing-beacon[data-lf-towards="up"]::before {
     top: 2px;
   }
-  .lf-writing-beacon[data-lf-towards="up"] > .lf-margin-entry-icon {
+  .lf-writing-beacon[data-lf-towards="up"] > .lf-margin-entry-symbol {
     translate: 0 2px;
   }
   .lf-writing-beacon[data-lf-towards="down"] {
@@ -76,7 +76,7 @@
     bottom: 2px;
     scale: 1 -1;
   }
-  .lf-writing-beacon[data-lf-towards="down"] > .lf-margin-entry-icon {
+  .lf-writing-beacon[data-lf-towards="down"] > .lf-margin-entry-symbol {
     translate: 0 -2px;
   }
   /* A pane's lane and the frames a sticky header cuts are stacking contexts of their own
@@ -84,15 +84,15 @@
      is on. They hold nothing but rows, so focus within one is focus on a row. */
   .lf-margin-lane:has(
     .lf-margin-cluster:hover,
-    [data-lf-kinds~="on-me"][data-lf-target-selected]
+    [data-lf-kinds~="question"][data-lf-target-selected]
   ),
   .lf-margin-cut:has(
     .lf-margin-cluster:hover,
-    [data-lf-kinds~="on-me"][data-lf-target-selected]
+    [data-lf-kinds~="question"][data-lf-target-selected]
   ),
   .lf-margin-carrier:has(
     .lf-margin-cluster:hover,
-    [data-lf-kinds~="on-me"][data-lf-target-selected]
+    [data-lf-kinds~="question"][data-lf-target-selected]
   ),
   :is(.lf-margin-lane, .lf-margin-cut, .lf-margin-carrier):focus-within {
     z-index: var(--lf-z-margin-raised);
@@ -149,7 +149,6 @@
     position: fixed;
     width: max-content;
     align-items: flex-end;
-    gap: 4px;
     white-space: nowrap;
     max-width: var(--lf-float-w, calc(100vw - 16px));
   }
@@ -159,6 +158,17 @@
      that target's paint does (chrome.css). */
   .lf-anchored-comment-box:not([data-lf-paint-plane="chrome"]) {
     z-index: calc(var(--lf-z-margin-preview) - 1);
+  }
+  /* Its options can reach past the room it stands in, over the floating panel. */
+  .lf-anchored-comment-box:has(.lf-response-options):not(
+      [data-lf-paint-plane="chrome"]
+    ) {
+    z-index: calc(var(--lf-z-panel) + 1);
+  }
+  /* Over a picture's own presses (controls.css, `.lf-mark-action`). */
+  .lf-anchored-comment-box .lf-response-options {
+    position: relative;
+    z-index: 2;
   }
   /* A floating surface anchored in the page's plane (floating.js) shows wherever its
      placement puts it, its anchor scrolled away or not. */
@@ -213,7 +223,6 @@
     border-radius: inherit;
   }
   .lf-anchored-comment-box:not([data-lf-presentation="inline"]) .lf-compose-error {
-    inset: 0;
     border-radius: calc(var(--lf-r-l) - 1px);
   }
   /* The box at rest beside a target (annotations/composing/comment-destination.js, `letBoxRest`) wears the field's
@@ -455,17 +464,6 @@
       calc(-1 * var(--lf-grip-out))
       calc(var(--lf-comment-frame-bottom) - var(--lf-grip-out));
   }
-  .lf-margin-preview-nav {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 0;
-    color: var(--lf-muted);
-    font: var(--lf-font-fine);
-  }
-  .lf-margin-preview-position {
-    white-space: nowrap;
-  }
   .lf-margin-thread-controls .lf-next-unread {
     min-height: max(var(--lf-line), var(--lf-aim-floor));
     padding-inline: 4px;
@@ -484,13 +482,6 @@
     @media (pointer: coarse) {
       display: none;
     }
-  }
-  .lf-margin-preview-step:first-child > .lf-action-icon {
-    inset-inline-start: 4px;
-  }
-  .lf-margin-preview-step:nth-last-child(1 of .lf-margin-preview-step)
-    > .lf-action-icon {
-    inset-inline-end: 4px;
   }
   /* Only the turns scroll, each with its head: the actions and reply keep their own
      places, so the scrollbar describes the content it moves. The card grows to its
@@ -603,16 +594,21 @@
      the transcript, since the transcript's edges fade (below). The cell stays put as
      the turns scroll. The jumps are placed in it rather than laid out in it, so the
      cell keeps the size the transcript and the reply box give it. They stand in the
-     column of the card's symbols: the start's a gap under the head line, and the end's
-     a gap over the reply box's rule at the cell's foot. Each shows while the turns stand
-     past its edge, as reach marks the transcript (`data-lf-more-above`,
-     `data-lf-more-below`, dom/reach.js), the end's while New reply doesn't stand there
-     instead (`data-lf-awaits`). */
+     column of the card's symbols, or under a finger in the middle, clear of Copy link:
+     the start's a gap under the head line, and the end's a gap over the reply box's rule
+     at the cell's foot. Each shows while the turns stand past its edge, as reach marks
+     the transcript (`data-lf-more-above`, `data-lf-more-below`, dom/reach.js), the end's
+     while New reply doesn't stand there instead (`data-lf-awaits`). */
   .lf-margin-thread .lf-thread-view > .lf-thread-jump {
     position: absolute;
     /* Both lines: an absolute box's `auto` line is the grid's edge. */
     grid-row: 3 / 4;
     inset-inline-end: var(--lf-margin-symbol-end);
+  }
+  @media (pointer: coarse), (hover: none) {
+    .lf-margin-thread .lf-thread-view > .lf-thread-jump {
+      inset-inline: 0;
+    }
   }
   .lf-margin-thread .lf-thread-view > .lf-thread-jump[data-lf-jump="start"] {
     inset-block-start: var(--lf-sp-2);
@@ -634,7 +630,7 @@
   /* The words stand the thread text inset inside the card's padding. The transcript
      keeps room past their edges for what is drawn beyond a box: a focus ring, which a
      rewrite draws outside its frame, and the marks round a block in a message, such as
-     the ring Next On Me (`m`) draws round an ask's options. At its foot, the last
+     the ring Next question (`q`) draws round an ask's options. At its foot, the last
      message's own bottom half-gap padding exceeds a region's room and meets the reply
      box flush so no paper strip stands between them. A rewrite's frame and a summary's
      region stand at the card's padding, inside the room at the sides.

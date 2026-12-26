@@ -4,7 +4,7 @@
    take through `get`: the margin's pass, which paints it (application.js), and the
    Page Map, which lists it (panel/page-map-dialog.js). The margin keeps the entries it
    last painted, which its card reads (margin-projection.js), until its rail is a view
-   of its own. The inventory folds the application's published Threads, On lists,
+   of its own. The inventory folds the application's published Threads, work lists,
    provenance and workflows together with producer-declared contributions into entries,
    each with the element it is about and where it stands on the page (`Inventory`). No
    renderer folds events or owns a second target inventory.
@@ -29,9 +29,9 @@
    collection to the next for as long as what it is made from holds still
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
 import { Atom, Equal, Option } from "/vendor/effect-ui.js";
-import { leavePageModes } from "../dom/page-modes.js";
+
+import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
-import { engagedAtom } from "../records/editor-sessions.js";
 import { KINDS } from "../base/contribution-model.js";
 import {
   inlineText,
@@ -90,6 +90,7 @@ import {
 } from "../records/thread/workflow.js";
 import { agentSays, inlineWords, leafSays } from "../base/voice.js";
 import {
+  builtIn,
   composedParentNode,
   isElement,
   renderedOrdering,
@@ -97,6 +98,7 @@ import {
   under,
 } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
+import { declarationFor } from "../state/registry.js";
 import { questionPlace, workAtom, readWork } from "../records/work/place.js";
 import { hasSource, isTask } from "../state/work/source.js";
 import { readAtom,               } from "../base/state-atom.js";
@@ -110,6 +112,7 @@ import {
   toggleChangeCard,
 } from "./version.js";
 import { GENERATED, inChrome } from "../base/ui-marks.js";
+import { standsIn } from "../readings/anchor-resolution.js";
 import { scrollToElement } from "./anchor-travel.js";
 
 
@@ -201,7 +204,7 @@ const inProgressAtom = selectPart(
 
 
 /** What a collection draws on of Leaf's state, read through `get`: the threads, the
- * replies being written in them, by which a resolved one keeps its row, and those a
+ * replies a resolved one keeps its row for (`standingRepliesAtom`), and those a
  * widget seats; the drafts, and those the user put away, which the margin marks; the
  * questions and tasks; the projection and its derived provenance
  * origins; the workflows, those in progress, and the revision shown; what the page
@@ -213,7 +216,7 @@ export const inventoryReading = (get          ) => {
   const putAway = get(putAwayDraftsAtom);
   return {
     threads,
-    replies: get(engagedAtom),
+    replies: get(standingRepliesAtom),
     seated: get(seatedThreadsAtom),
     marked: get(markedThreadsAtom),
     markedDrafts: get(markedDraftsAtom),
@@ -287,7 +290,8 @@ export function createAnnotationInventory({
     // while a live-revision replacement at the same authored coordinate can still
     // retain its marker and preview focus.
     const prefix = host ? `${targetPath(host)}/shadow/` : "";
-    if (target.id) return `${prefix}id:${target.id}`;
+    const own = builtIn(target, "id");
+    if (own) return `${prefix}id:${own}`;
     const steps = [];
     let from = "path:";
     for (let node = target; ;) {
@@ -299,15 +303,16 @@ export function createAnnotationInventory({
         from = `datum:${projection}/${node.getAttribute("data-lf-datum")}:`;
         break;
       }
-      if (node.id) {
-        from = `id:${node.id}/`;
+      const id = builtIn(node, "id");
+      if (id) {
+        from = `id:${id}/`;
         break;
       }
       const parent =
         node.parentElement ??
         (node.parentNode instanceof ShadowRoot ? node.parentNode : null);
       if (!parent) break;
-      const siblings = [...parent.children].filter(
+      const siblings = [...builtIn(parent, "children")].filter(
         (candidate) => !candidate.matches(GENERATED),
       );
       steps.push(`${node.localName}:${siblings.indexOf(node)}`);
@@ -458,7 +463,7 @@ export function createAnnotationInventory({
     groupFor(collecting, target, pointed).items.push(item);
   }
 
-  // A receipt's face is its category's icon and rank under the receipt's own word,
+  // A receipt's face is its category's symbol and rank under the receipt's own word,
   // so one reading of a receipt never names a different stage than its text does. Its
   // context is what the agent said of it.
   function agentWorkflowFace(
@@ -523,7 +528,7 @@ export function createAnnotationInventory({
   //
   // The threads standing on the page (`standsOnPage`) are filed under the element
   // placement put each at, which is Leaf's own state: filed once for every reader, read
-  // through `get`, which follows the threads, the replies being written, the drafts and
+  // through `get`, which follows the threads, the replies one stands for, the drafts and
   // placement. It stays alive once read, since a reading made once, as a press makes,
   // would otherwise file every thread again at each read. A reading of the threads at a
   // node climbs from the place it stands for through the page as it stands now, so a
@@ -532,7 +537,7 @@ export function createAnnotationInventory({
   const threadsByPlace = Atom.make((get) => {
     const byPlace = new Map                  ();
     const state = get(threadStateAtom);
-    const replies = get(engagedAtom);
+    const replies = get(standingRepliesAtom);
     const drafted = draftedThreads(get(draftsAtom), state);
     for (const thread of state.collection.threads) {
       if (!standsOnPage(thread, replies, drafted)) continue;
@@ -545,7 +550,9 @@ export function createAnnotationInventory({
     }
     return byPlace;
   }).pipe(Atom.keepAlive);
-  function threadIdsAt(get          , node             ) {
+  // `chrome` is whether the reader is Leaf's own, as a node of its chrome is, or the card
+  // asking what else stands on the target it hangs from.
+  function threadIdsAt(get          , node             , chrome = inChrome(node)) {
     const place = placeOf(get, node);
     // A node at no place on the page, as a field in the chrome, has no thread there.
     if (!place) return [];
@@ -553,15 +560,23 @@ export function createAnnotationInventory({
     for (let at              = place; at; at = composedParentNode(at)) {
       if (!isElement(at)) continue;
       const filed = byPlace.get(at);
-      const ids = filed ? threadsAt(place, at, filed) : [];
+      const ids = filed ? threadsAt(place, at, filed, chrome) : [];
       if (ids.length) return ids;
     }
     return [];
   }
   // Which of the threads filed under `target`, an element holding `place`, are at the
   // place, read off where each stands now: its pointed row's box and the part of a
-  // picture focus stands on.
-  function threadsAt(place         , target         , filed                  ) {
+  // picture focus stands on. A thread that stands in for something its widget hasn't
+  // drawn (`standsIn`) is about nothing drawn there, so only Leaf's own mark or view of
+  // the target (`chrome`) is at it. One on the row its anchor names is about that row
+  // still, as a passage is whose first row is the one not drawn.
+  function threadsAt(
+    place         ,
+    target         ,
+    filed                  ,
+    chrome         ,
+  ) {
     let standsOn                           ;
     // How a thread on part `element` of picture `target` stands at the place: 3 where
     // it is about where the user stands, null where it is about another part, and
@@ -575,6 +590,9 @@ export function createAnnotationInventory({
     };
     let best = null;
     for (const { thread, placement } of filed) {
+      const onItsRow =
+        placement.element?.getAttribute("data-lf-datum") === thread.anchor?.datum;
+      if (!chrome && !onItsRow && standsIn(thread.anchor, placement)) continue;
       const part =
         placement.kind === "element" ? partRank(thread, placement.element) : undefined;
       if (part === null) continue;
@@ -748,8 +766,8 @@ export function createAnnotationInventory({
       const target = questionPlace(item, reading.work, null, get).node;
       if (!target) continue;
       add(collecting, target, {
-        kind: "on-me",
-        id: `on-me:${id}`,
+        kind: "question",
+        id: `question:${id}`,
         // The group this row stands in already names the question; the row says why it is
         // there, since these are the questions the user owes.
         text: "Waiting on me",
@@ -796,9 +814,17 @@ export function createAnnotationInventory({
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
       if (widgetTarget) acknowledged.add(widgetTarget);
+      const answer = reading.work.byId.get(`widget:${entry.e.widget}`)?.answer;
+      // Shown on what the answer picked, so one that picks nothing keeps its marker.
+      const drawn =
+        ["sent", "pickup"].includes(face.kind) &&
+        !receipt.unheld &&
+        [answer?.value ?? []].flat().length > 0 &&
+        declarationFor(byId(entry.e.widget))?.awaits?.receipt;
       add(collecting, target, {
         kind: face.kind,
         id: `acknowledgment:${receipt.id}`,
+        ...(drawn && { marker: false }),
         text: labelWords(`${face.word.text} · ${account}`),
         // The same name as its rows show it, the receipt's word in its speaker's face.
         words: [face.word, " · ", inlineWords(accountInline)],
@@ -887,8 +913,8 @@ export function createAnnotationInventory({
         // always was, and the change's card answering null is what says so
         // (`changeCard`) — to the margin entry's relation, to the hint's word for the
         // press, and to the reference. Hovering or focusing the entry outlines the
-        // whole change (margin-projection.js, `refreshHighlight`).
-        act: { kind: "change", index, account },
+        // whole change (margin-projection.js, `trace`).
+        act: { kind: "change", index, account: did },
       });
     });
 
@@ -910,7 +936,7 @@ export function createAnnotationInventory({
       // The start on it, standing or stopped.
       const line = task.start ?? null;
       const title = task.prompt.text ?? "";
-      const word = ownTaskWord(task);
+      const word = ownTaskWord(task, reading.agent);
       const account = [task.agent, line?.text ?? title].filter(Boolean).join(" · ");
       add(collecting, target, {
         kind: "activity",
@@ -1006,7 +1032,7 @@ export function createAnnotationInventory({
           );
           const kept             = Object.freeze({
             key: group.key,
-            targetId: group.target.id,
+            targetId: builtIn(group.target, "id"),
             title,
             offers: Object.freeze(group.offers.map((offered) => offered.model)),
             items: Object.freeze(
@@ -1103,10 +1129,12 @@ export const annotationInventory = createAnnotationInventory();
  *  its card first. A draft resumes by `route`: the margin resumes it where the user
  *  stands (`travel: false`), so its press adds no Back step. */
 export function createItemActs({
+  modes,
   openThread,
   goToQuestion,
   resumeDraft,
 }
+
 
 
 
@@ -1133,7 +1161,7 @@ export function createItemActs({
       case "draft": {
         const context = item.kind === "draft" ? item.draft : undefined;
         if (!context) return undefined;
-        leavePageModes();
+        modes.leaveAll();
         return resumeDraft(context, route);
       }
       case "question": {
@@ -1148,7 +1176,9 @@ export function createItemActs({
       case "change": {
         const change = annotationInventory.changeFor(item);
         const said = change && toggleChangeCard(change);
-        return reveal(entry, said ? `${act.account} · ${said}` : act.account);
+        // Short enough for a phone's bar to say whole: the card's head says the rest, and
+        // without a card, the comparison's own words say since when.
+        return reveal(entry, said ?? act.account);
       }
       case "reveal":
         return reveal(entry, act.account);

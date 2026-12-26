@@ -1,4 +1,4 @@
-/* Compiled from widgets_lifecycle_and_controls.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/widgets/test_lifecycle_and_controls.py does inside the page,
+/* Compiled from widgets_lifecycle_and_controls.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/widgets/lifecycle-and-controls.spec.ts does inside the page,
    including what a diagram tells the page's scripts of a click on a named box
    (`NODE_CLICK`, with the box in its detail, `NodeClicked`, which the `lf-diagram`
    widget's module names). The page loads that module as a diagram draws, so this

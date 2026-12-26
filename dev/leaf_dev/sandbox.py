@@ -10,7 +10,6 @@ on macOS, native authoring sessions run under `authoring_sandbox` to isolate sha
 turns run under `linux_sandbox`.
 """
 
-import base64
 import json
 import os
 import shlex
@@ -18,7 +17,6 @@ import shutil
 import signal
 import subprocess
 import tempfile
-import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import IO
@@ -26,10 +24,9 @@ from typing import IO
 import click
 import psutil
 
-from leaf.base.harnesses.claude_code import claude_code_config
-from leaf.base.harnesses.codex import codex_home as host_codex_home
-from leaf.base.locations import PATH_LOCKS
 from leaf_dev.arms import environment
+from leaf_dev.page_io import PATH_LOCKS, claude_code_config
+from leaf_dev.page_io import codex_home as host_codex_home
 
 
 def codex_program() -> Path:
@@ -54,7 +51,6 @@ EVAL_OPTIONS = frozenset(
         "--plugin-dir",
         "--resume",
         "--json-schema",
-        "--append-system-prompt",
     }
 )
 
@@ -135,21 +131,13 @@ def install_antigravity_plugin(
     output: IO[str] | None = None,
 ) -> Path:
     """Install a complete Leaf payload into an isolated Antigravity home via
-    `agy plugin install` and pre-warm its launcher's uv environment so the first
-    hook call never races the 20 s hook timeout on cold dependency sync."""
-    with tempfile.TemporaryDirectory(prefix="leaf-agy-plugin-") as staging:
-        staged = Path(staging) / "leaf"
-        # `build_arm` pre-builds `.venv`, whose Python symlink points outside the
-        # arm directory; `agy plugin install` refuses external symlinks.
-        shutil.copytree(
-            payload, staged, symlinks=True, ignore=shutil.ignore_patterns(".venv")
-        )
-        _run_logged(
-            [str(agy), "plugin", "install", str(staged)],
-            cwd=cwd,
-            env=env,
-            output=output,
-        )
+    `agy plugin install` and verify its launcher."""
+    _run_logged(
+        [str(agy), "plugin", "install", str(payload)],
+        cwd=cwd,
+        env=env,
+        output=output,
+    )
     installed = Path(env["HOME"]) / ".gemini" / "config" / "plugins" / "leaf"
     _run_logged(
         [str(installed / "bin/leaf"), "--root"], cwd=cwd, env=env, output=output
@@ -201,43 +189,6 @@ def codex_home(path: Path, config: str = "") -> Path:
     host = host_codex_home()
     (path / "auth.json").symlink_to((host / "auth.json").resolve())
     (path / "config.toml").write_text(config)
-    return path
-
-
-def pi_home(path: Path) -> Path:
-    """Make `path` a Pi home (`PI_CODING_AGENT_DIR`) whose only login is the host's
-    Codex login, as Pi's `openai-codex` provider, which uses the Codex CLI's OAuth
-    client and so takes its access token as is.
-
-    The copy leaves out the refresh token: refreshing it rotates it, which would log
-    the host's Codex out. A login that expires within the hour is refused, since the
-    copy cannot outlive it."""
-    host = host_codex_home()
-    tokens = json.loads((host / "auth.json").read_text())["tokens"]
-    claims = tokens["access_token"].split(".")[1]
-    expires = json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))[
-        "exp"
-    ]
-    if expires - time.time() < 3600:
-        raise click.ClickException(
-            "The Codex login expires within the hour; run `codex` once to refresh it."
-        )
-    path.mkdir(mode=0o700)
-    auth = path / "auth.json"
-    auth.write_text(
-        json.dumps(
-            {
-                "openai-codex": {
-                    "type": "oauth",
-                    "access": tokens["access_token"],
-                    "refresh": "",
-                    "expires": expires * 1000,
-                    "accountId": tokens["account_id"],
-                }
-            }
-        )
-    )
-    auth.chmod(0o600)
     return path
 
 

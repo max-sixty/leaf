@@ -43,28 +43,17 @@
    offers it is decided once the surface has landed the opening and a pass of read
    tracking has read what it shows whole: it does where a reply still stands
    unread. Once none is left the press leaves the line (`display: none`, surfaces.css)
-   so the title reclaims the room; the presses after it stay put on a single-row head. Until then, and where every reply
-   showed whole, nothing stands there. Replies arriving later need none: New reply leads to one
-   the user waits for, and the thread's notice to news it holds. Rejected: deciding as
-   the view first drew, which offered Next unread for the moment before the opening read
-   a short reply.
+   so the title reclaims the room; the presses after it stay put on a single-row head.
+   Until then, and where every reply showed whole, nothing stands there. Replies arriving
+   later need none: New reply leads to those below, and the thread's notice to news it
+   holds. Rejected: deciding as the view first drew, which offered Next unread for the
+   moment before the opening read a short reply.
 
    A surface whose box scrolls the thread's messages, the floating panel's view or a
    margin card's capped transcript, owns the box and the edge it holds still, and says
-   when the box stands at its size (card.ts, `CardWork`). The agent's answer to the user's own last turn, work under way
-   included, may then have arrived past the box's foot. Where the user
-   stood at the box's end and their turn and the answer together fit in the box, its end
-   follows the answer into sight. Otherwise New reply stands at
-   the box's foot until a press on it, or the user scrolling there, shows the answer, or
-   they send another turn, and a user who stood at the end keeps their turn wholly in
-   sight above the press, its head included. A user whose wheel or key has the box
-   scrolling as the answer arrives stands wherever that scroll takes them, though the
-   browser has yet to move the box (dom/arrivals.js, `readerScrolls`), or has moved it
-   before the page heard the input, as it does for macOS's precise wheels. Until then
-   the answer is this thread's to place (`answering`), and a box that follows its end,
-   as a card's transcript does (margin-card.js), leaves it be. An answer the end
-   followed into sight that grows afterwards, as a picture in it loads, is placed again
-   by the same rule (`placesEnd`). The user chose New reply for the panel, and the rest
+   when the box stands at its size (card.ts, `CardWork`). answers.ts places arriving
+   replies in it, and says when New reply stands at its foot for one the user hasn't got
+   to. The user chose New reply for the panel, and the rest
    of the floating panel's growth with it (panel/panel.js, which records it); the
    margin card takes it too, so one mechanism serves both, and that mechanism's rule at
    its end, under the user's request for one thread view (margin-card.js).
@@ -103,6 +92,7 @@ import {
   threadName,
   threadPassage,
 } from "./messages.js";
+import { drawingLink } from "./message-links.js";
 import { changeResolution } from "./folding.js";
 import { answeredInWords } from "../questions/model.js";
 import {
@@ -160,9 +150,9 @@ export type ThreadReading = {
 
 // What a thread says of the words it is about: where they stand, the words, whether they
 // still stand on the page, and a status word, in Leaf's voice, where the page no longer
-// reads as the quote does: a revision took the words out of the active revision, which
-// may not be the revision shown, where they can still stand; they can't be found on the
-// page; they come from earlier data; or they have changed, so the thread stands on what
+// reads as the quote does: what it is about isn't on the page, since a revision, an older
+// version or the page's own script, as one filtering a table does, leaves it out; its
+// words come from earlier data; or they have changed, so the thread stands on what
 // held them (`resolveAnchor`'s fallback for words it doesn't place once). An element a
 // revision took away is named as it was while it stood (`goneLabel`). Words the page
 // shows more than once, with no context to pick a copy, have no status: they are on the
@@ -201,11 +191,9 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
       !standsIn(thread.anchor, placement),
     );
   const status = detached
-    ? !thread.anchor || gone
-      ? leafSays("Not on the page now")
-      : repeated
-        ? null
-        : leafSays("Not found")
+    ? thread.anchor && !gone && repeated
+      ? null
+      : leafSays("Not on the page now")
     : anchored && placement?.status === "outdated"
       ? leafSays("Earlier data")
       : changed
@@ -222,10 +210,13 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
     detached,
     status,
     // Whether the page leaves what the thread is about unmarked where the thread
-    // stands, so a container beside that place doesn't show it: a status says why, or
-    // the words only fell back to a place around them, as a diff line not yet loaded
-    // falls back to its file.
-    unmarked: Boolean(status) || Boolean(words && !placement?.exact),
+    // stands, so a container beside that place doesn't show it: a status says why, the
+    // thread stands in for something its widget hasn't drawn, as a diff line not yet
+    // loaded stands on its file, or the words only fell back to a place around them.
+    unmarked:
+      Boolean(status) ||
+      standsIn(thread.anchor, placement) ||
+      Boolean(words && !placement?.exact),
     // A surviving element can still be a destination after its quoted words
     // have gone (rewritten text, replaced data or a virtual datum). Only a
     // resolved passage of those words can supply the quote's complete reading, which
@@ -245,16 +236,16 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
 
 // The thread's working message: what the agent is doing about the work it has in hand
 // here, while no answer has come. Its words are the line the agent last gave for that
-// work, which is the request's state (a start, `tasks.py`), so they agree with the
-// page's status and the agent's On count. The work is read from the thread's workflows
-// and the agent's own tasks, not from whose turn the thread is, since the agent can be
-// working on one message while a question in the same thread waits on the user. A
-// message's work speaks before an own task's, and a proactive progress message, which
-// takes no request in hand, gives its own words.
-// `live` while the work runs; work whose turn ended or went stale without an answer
-// says so beside its last line. It stands where those words were said, at `position`,
-// the original log position (`facePlaces`): as the face of the step there, or as a
-// face of its own (transcript.js).
+// work, which is the request's state (a start, server/records/tasks.ts), so
+// they agree with the page's status and the Tasks count. The work is read from the
+// thread's workflows and the agent's own tasks, not from whose turn the thread is,
+// since the agent can be working on one message while a question in the same thread
+// waits on the user. A message's work speaks before an own task's, and a proactive
+// progress message, which takes no request in hand, gives its own words.
+// `live` while the work runs, and not while it waits on a dialog in the agent's window.
+// Work whose turn ended or went stale without an answer says so beside its last line. It
+// stands where those words were said, at `position`, the original log position
+// (`facePlaces`): as the face of the step there, or as a face of its own (transcript.js).
 const STOPPED = new Set(["stopped", "quiet"]);
 function workingMessage(
   thread: ThreadRecord,
@@ -277,7 +268,8 @@ function workingMessage(
   // The line of the start on a task the agent opened itself on the thread: one running,
   // else one that stopped or went quiet, which keeps the line it last said.
   const ownTasks = thread.tasks.filter((item) => item.source.kind === "task");
-  const ownStart = ownTasks.find(inHand)?.start ?? null;
+  const ownRunning = ownTasks.find(inHand);
+  const ownStart = ownRunning?.start ?? null;
   const stoppedOwnTask =
     ownTasks.find((item) => item.state === "stalled" && item.start) ?? null;
   type Step = {
@@ -291,7 +283,7 @@ function workingMessage(
     ? {
         words: lastProgress.body.plainText,
         position: lastProgress.sequence,
-        live: Boolean(running),
+        live: running?.reason === null,
         condition: null,
         agent: running?.agent,
       }
@@ -300,7 +292,7 @@ function workingMessage(
     ? {
         words: runningLine.detail,
         position: runningLine.detail_seq,
-        live: true,
+        live: runningLine.reason === null,
         condition: null,
         agent: runningLine.agent,
       }
@@ -310,7 +302,7 @@ function workingMessage(
         ? {
             words: ownStart.text,
             position: ownStart.seq,
-            live: true,
+            live: ownRunning?.reason === null,
             condition: null,
             agent: null,
           }
@@ -327,12 +319,11 @@ function workingMessage(
                 words: stoppedOwnTask.start.text,
                 position: stoppedOwnTask.start.seq,
                 live: false,
-                condition: ownTaskWord(stoppedOwnTask),
+                condition: ownTaskWord(stoppedOwnTask, agent),
                 agent: null,
               }
             : progressStep;
-  if (!step || !step.words || (!pending.length && !step.live && !step.condition))
-    return null;
+  if (!step?.words) return null;
   const { words, position, live, condition, agent: speaker } = step;
   const agentMessage = messages.findLast((message) => message.author === "agent");
   // A workflow's detail is explicit agent work text linked to its exact input. An own
@@ -392,7 +383,8 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   // stands: a question the user still owes words to, or a task the agent opened itself
   // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
   // The task keeps the reply's id (`tasks.own_task_reading`), and its word opens the
-  // task's row in On <agent> (messages.js).
+  // task's row in Tasks (messages.js), unless it is a goal that only waits on one of
+  // its steps, which has none (`goals.waits_on_step`).
   const asking = new Set(
     thread.questions
       .filter((item) => item.next_actor === "user" && answeredInWords(item))
@@ -406,7 +398,9 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   const leaves = (message: ThreadRecord["msgs"][number]) => {
     if (asking.has(message.id)) return { word: leafSays("Waiting on me"), task: null };
     const task = message.task ? openOwnTasks.get(message.id) : undefined;
-    return task ? { word: ownTaskWord(task), task: task.id } : null;
+    if (!task) return null;
+    const listed = task.state !== "waiting" || !task.leading;
+    return { word: ownTaskWord(task, agent), task: listed ? task.id : null };
   };
   // What ended a step comes from the server (`completed_by`). A held reading keeps a
   // step until the message that ended it is among the messages shown; one its turn
@@ -424,6 +418,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
         workflows: message.workflows,
         leaves: leaves(message),
         userTurn: leading?.turn === "user",
+        drawing: message === thread.root ? drawingLink(thread) : null,
       }),
     );
   return Object.freeze({

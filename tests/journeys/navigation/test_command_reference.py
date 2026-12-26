@@ -39,10 +39,7 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
     page.keyboard.press("?")
     commands = help_el.locator(".lf-command-reference-command:visible")
     assert commands.count() > 1, "the command grid has no pair of rows to walk"
-    # The head's hint and the rows share their verbs, "choose" and "activate".
-    expect(help_el.locator(".lf-command-reference-meta")).to_have_text(
-        re.compile(r"^\d+ commands · ↑↓ choose · ⏎ activate$")
-    )
+    expect(help_el.locator(".lf-command-reference-meta")).to_be_empty()
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
     expect(commands.first).to_have_attribute("aria-selected", "true")
@@ -50,9 +47,6 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
     # since the panel stands apart from the list.
     expect(page.locator(".lf-fp-field .lf-stops")).to_have_attribute(
         "aria-label", f"Command 1 of {commands.count()}"
-    )
-    expect(help_el.locator(".lf-command-reference-meta")).to_have_text(
-        re.compile(r" · ⏎ activate$")
     )
     assert search.evaluate(
         "(input, row) => input.ariaActiveDescendantElement === row",
@@ -183,9 +177,7 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
             '.lf-command-reference-command[data-lf-command="navigation.panel.threads"]'
         )
     ).to_have_attribute("aria-selected", "true")
-    expect(help_el.locator(".lf-command-reference-meta")).to_have_text(
-        "Threads · g · ⏎ activate"
-    )
+    expect(help_el.locator(".lf-command-reference-meta")).to_have_text("Threads · g")
     # A command that works only somewhere else, as a thread's Resolve or the reaction
     # palette's Cancel, isn't listed where it doesn't.
     for query in ("thread.resolution.resolve", "reaction.cancel"):
@@ -234,8 +226,8 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
 
 def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, serve):
     """`?` lists each option of the group the user stands in by its digit and name, and
-    none of the page's other groups, however many it has, while On Me still lists
-    options 10+ and runs Another option through its command route."""
+    none of the page's other groups, however many it has, while Questions still lists
+    options 10+ and runs Something else through its command route."""
     single_html = leaf_page(
         "single option group",
         """<h1 id="title">Single</h1>
@@ -275,7 +267,7 @@ def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, se
 
     # Read where the user stands on the page's first open option group.
     def read_options_section(page):
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         page.keyboard.press("?")
         expect(page.locator(".lf-command-reference")).to_be_visible()
         return page.evaluate(
@@ -313,7 +305,7 @@ def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, se
     assert multi_catalog["rows"] == [
         ["option.choose-o1-a", "Alpha", ["1"]],
         ["option.choose-o1-b", "Beta", ["2"]],
-        ["option.write", "Another option", ["3"]],
+        ["option.write", "Something else", ["3"]],
     ]
     assert "While answering" not in multi_catalog["headings"]
     assert "On a reaction" not in multi_catalog["headings"]
@@ -325,18 +317,20 @@ def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, se
     ).to_have_text(re.compile(r"^(⌥|Alt) click$"))
     multi.keyboard.press("Escape")
 
-    # On Me still exposes option 10+ and Another option (both keyless in a 10-option
-    # group) and runs Another option through its command route rather than a dead click.
-    panel_control(multi, "on-list").click()
+    # Questions still exposes option 10+ and Something else (both keyless in a 10-option
+    # group) and runs Something else through its command route rather than a dead click.
+    panel_control(multi, "work-list").click()
     card = multi.locator(
-        f'{panel_view("on-list")} .lf-fp-on-item[data-lf-key="widget:opts-4"]'
+        f'{panel_view("work-list")} .lf-fp-work-item[data-lf-key="widget:opts-4"]'
     )
     ten = card.get_by_role("button", name="Option 10", exact=True)
     expect(ten).to_be_visible()
-    another = card.get_by_role("button", name="Another option", exact=True)
-    expect(another).to_be_visible()
-    another.click()
-    expect(multi.locator("#opts-4 .lf-another leaf-text")).to_be_focused()
+    other = card.get_by_role("button", name="Something else", exact=True)
+    expect(other).to_be_visible()
+    other.click()
+    expect(multi.locator("#opts-4 .lf-options-write leaf-text")).to_be_focused()
+    # Questions closed over the field, which it would have covered.
+    panel_control(multi, "work-list").click()
     ten.click()
     expect(multi.locator("#m-10")).to_have_attribute("selected", "")
     round_trip(multi)

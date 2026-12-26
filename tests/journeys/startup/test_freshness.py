@@ -1,8 +1,10 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import re
+
 import pytest
-from browser.startup.test_freshness import COUNT_ASKS, OFFLINE
-from interact_support import append_carried_log_record, record_claim
+from interact_support import append_carried_log_record
+from leaf_support import claim_page
 from playwright.sync_api import expect
 from render_harness import (
     LONG_PAGE,
@@ -18,6 +20,18 @@ from render_harness import (
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
+OFFLINE = re.compile(r"^(Not up to date|Page offline)")
+
+COUNT_ASKS = """
+window.__lfAsked = {state: 0};
+const nativeFetch = window.fetch.bind(window);
+window.fetch = (...args) => {
+  const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+  if (url.includes("api/state")) window.__lfAsked.state += 1;
+  return nativeFetch(...args);
+};
+"""
+
 
 def test_a_page_whose_read_failed_asks_again_on_its_own(browser, serve):
     """A wake-up the page could not act on is not lost. The news says when the
@@ -26,7 +40,7 @@ def test_a_page_whose_read_failed_asks_again_on_its_own(browser, serve):
     spacing a failed exchange has. Without that a page would sit under
     an offline status until something else happened to it."""
     url = serve(LONG_PAGE)
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     page = open_page(browser, url, init_script=COUNT_ASKS)
     open_threads(page)
     page.route("**/api/state*", refuse)

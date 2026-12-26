@@ -174,6 +174,7 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
       "ls-files",
       "browser/",
       "packages/",
+      "server/",
       "tests/in_page/",
       "tests/fixtures/widgets/",
       "tests/fixtures/packages/",
@@ -189,6 +190,7 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
   const isGenerated = (file) =>
     file.startsWith("browser/vendor/") ||
     /^packages\/[^/]+\/vendor\//.test(file) ||
+    file.startsWith("server/vendor/") ||
     file.startsWith("browser/styles/vendor/") ||
     file === "browser/runtime/lib/syntax-languages.js" ||
     (/\.(js|py)$/.test(file) &&

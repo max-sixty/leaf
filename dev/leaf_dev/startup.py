@@ -49,7 +49,6 @@ def startup_profile(startup: dict) -> dict:
         ),
         "javascriptFetchedMs": presented["js_loaded"],
         "upgradedMs": startup["upgraded"]["at"],
-        "stateAnsweredMs": presented["state_loaded"],
         "presentedMs": presented["at"],
         "requestsAtPresentation": presented["requests"],
         "bytesAtPresentation": presented["bytes"],
@@ -71,7 +70,6 @@ def startup_line(path: str, startup: dict) -> str:
         f"{observed_time(profile['firstContentfulPaintMs'])}; "
         f"JS fetched {observed_time(profile['javascriptFetchedMs'])}; "
         f"upgraded {profile['upgradedMs']:.0f} ms; "
-        f"state answered {observed_time(profile['stateAnsweredMs'])}; "
         f"presented {profile['presentedMs']:.0f} ms; "
         f"by presentation {profile['javascriptRequestsAtPresentation']} JS / "
         f"{profile['javascriptBytesAtPresentation'] / 1024:.0f} KiB, "

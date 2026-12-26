@@ -19,7 +19,6 @@
 import { marksSheet } from "./base/stylesheets.js";
 import { watchArrivalsIn } from "./dom/arrivals.js";
 import { setChildren } from "./dom/dom-children.js";
-import { watchCurrentLocationIn } from "./dom/focus.js";
 import { hearLayers } from "./dom/layer-stack.js";
 import { shadowRules } from "./dom/shadow.js";
 import { stagesFailure } from "./lib/failure.js";
@@ -33,7 +32,6 @@ function dress(root: ShadowRoot) {
     const others = root.adoptedStyleSheets.filter((sheet) => sheet !== marksSheet);
     root.adoptedStyleSheets = [...others, marksSheet];
   }
-  watchCurrentLocationIn(root);
   let style = styles.get(root);
   if (!style) {
     style = document.createElement("style");

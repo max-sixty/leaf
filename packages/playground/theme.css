@@ -1,0 +1,6 @@
+/* The fields of a form in Leaf's layout, which a page without a theme would show in the
+ * browser's own black, square outline: Leaf's field face (controls.css, "Face: Field"),
+ * drawn by `build/styles.mjs`. It stands in the lowest layer a theme has and weighs
+ * nothing, so a theme's rules for fields, and the page's own, win. */
+
+@import "./vendor/field-face.css";

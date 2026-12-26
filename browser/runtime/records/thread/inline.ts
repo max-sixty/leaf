@@ -39,7 +39,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { readAtom } from "../../base/state-atom.js";
 import { ANCHORED_COMMENT_BOX_ROW } from "./selectors.js";
-import { focusDestination, focused, getLastLocation } from "../../dom/focus.js";
+import { focusDestination, focused, lastPlace } from "../../dom/focus.js";
 import { passOn } from "../../dom/user-intent.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
 import { threadCollectionAtom } from "./state.js";
@@ -200,7 +200,7 @@ const placing = (
 // only thread reopens, goes on to that thread's card, which stands outside by then,
 // where the page draws it (surfaces.js, `surfaceFocusTarget`). Where the user stood is
 // read as Leaf last knew it: a place the draw moved or took away still names it
-// (dom/focus.ts, `getLastLocation`), since this runs after the draw where the change
+// (dom/focus.ts, `lastPlace`), since this runs after the draw where the change
 // came with the seat's props; a summary the draw took away names the outlet it stood
 // in, so only this seat's own hands the user on.
 const HandOn = Command.make(
@@ -216,7 +216,7 @@ const HandOn = Command.make(
   ({ folded, reopened, reveal, outlet }) =>
     Effect.gen(function* () {
       const at = focused(readAtom);
-      const before = at && at !== document.body ? at : getLastLocation();
+      const before = at && at !== document.body ? at : lastPlace().node;
       if (!before) return Component.noop;
       const refs = yield* Renderer.Refs;
       const summary = Option.getOrNull(yield* refs.lookup(SummaryRef));

@@ -1,4 +1,4 @@
-/* Compiled from drafts_anchored_comment_box.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/drafts/test_anchored_comment_box.py does inside the page. */
+/* Compiled from drafts_anchored_comment_box.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/drafts/anchored-comment-box.spec.ts does inside the page. */
 import { documentRuntime, fieldCaret } from "/runtime/check-api.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { band } from "./landing.js";

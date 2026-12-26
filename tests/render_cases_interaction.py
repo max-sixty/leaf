@@ -3,18 +3,16 @@
 import json
 from typing import Any
 
-from in_page import package_reader
 from interact_support import (
     WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
-    append_command,
 )
-from model_folds import CELLS
 from playwright.sync_api import expect
 from render_harness import (
     ROOT,
     TOKEN,
+    cursor_at,
     leaf_page,
 )
 
@@ -88,74 +86,6 @@ def answered_comment(d, text, anchor):
     return root
 
 
-STACKED_OPTIONS_PAGE = leaf_page(
-    "stacked options",
-    """
-<h1 id="h">Clip storage</h1>
-<lf-group id="stacked-decision" label="Where should clips live?"><h2 id="stacked-decision-h">Where should clips live?</h2>
-<lf-options id="stacked">
-  <lf-option id="st-sd" label="SD card only"><small class="lf-tag">effort: low</small><small class="lf-tag danger">risk: high</small> <strong>SD card only</strong>
-    <dl class="lf-facts"><dt>Keeps</dt><dd>nine days</dd><dt>Retrieval</dt><dd>a ladder</dd></dl>
-    <p>Clips stay on the camera's card and overwrite oldest-first.</p>
-  </lf-option>
-  <lf-option id="st-pi" label="Pi in the shed" ><small class="lf-tag">effort: med</small><small class="lf-tag">risk: low</small> <strong>Pi in the shed</strong>
-    <dl class="lf-facts"><dt>Keeps</dt><dd>a season</dd><dt>Retrieval</dt><dd>the couch</dd></dl>
-    <p>A nightly pull over the garden wifi; the link is the weak span.</p>
-  </lf-option>
-</lf-options></lf-group>
-<lf-group id="terse-q" label="Which one?"><lf-options id="terse">
-  <lf-option id="t-paper" label="Paper maps"><small class="lf-tag">effort: low</small><small class="lf-tag">risk: high</small> <strong>Paper maps</strong>Nothing
-  to charge.</lf-option>
-  <lf-option id="t-gps" label="GPS"><small class="lf-tag">£240</small><small class="lf-tag">a week of battery</small><small class="lf-tag">resellable if the season ends early</small> <strong>GPS</strong>A week of
-  battery.</lf-option>
-</lf-options></lf-group>
-<div id="pair" class="cells">
-  <section id="cv-cedar"><strong>Cedar</strong>
-    <dl class="lf-facts"><dt>Seal</dt><dd>never</dd></dl>
-    <p>Weathers silver; no sealant, no schedule.</p></section>
-  <section id="cv-pine"><strong>Pine</strong>
-    <dl class="lf-facts"><dt>Seal</dt><dd>yearly</dd></dl>
-    <p>Cheaper up front; seal it every autumn.</p></section>
-</div>
-<div id="terse-pair" class="cells">
-  <section id="cv-oiled"><strong>Oiled</strong> Darker, and a spring job.</section>
-  <section id="cv-bare"><strong>Bare</strong> Silver by June.</section>
-</div>
-<div id="spread" class="cells">
-  <section id="cv-oak"><strong>Oak</strong> Heavy.</section>
-  <section id="cv-ash"><strong>Ash</strong> Pale, and it moves in damp, so a board
-    laid in March stands proud of the one beside it by June and the fixings work
-    loose over the winter after that.</section>
-  <section id="cv-elm"><strong>Elm</strong> Scarce.</section>
-  <section id="cv-yew"><strong>Yew</strong> Slow.</section>
-  <section id="cv-fir"><strong>Fir</strong> Cheap, and it rots at the ground.</section>
-</div>
-""",
-    head=CELLS,
-)
-# A heading-first question in every shape its choice group takes: cards, rows, and a settled
-# collapse. The question belongs to the document region; the group only owns answers.
-QUESTION_SHAPES_PAGE = leaf_page(
-    "asked",
-    """
-<h1 id="t">Asked</h1>
-<lf-group id="cards-decision" label="Where should a session live?"><h2 id="cards-decision-h">Where should a session live?</h2>
-<lf-options id="cards">
-  <lf-option id="c-redis" label="Redis">  <strong>Redis</strong> <p>A store we already run, keyed by an opaque id.</p></lf-option>
-  <lf-option id="c-pg" label="Postgres">  <strong>Postgres</strong> <p>One fewer moving part, at the cost of write load.</p></lf-option>
-</lf-options></lf-group>
-<lf-group id="rows-decision" label="Which jobs are worth starting?"><h2 id="rows-decision-h">Which jobs are worth starting?</h2>
-<lf-options id="rows" multiple>
-  <lf-option id="r-drill">A revocation drill</lf-option>
-  <lf-option id="r-rotate">Key rotation for the fallback cookie</lf-option>
-</lf-options></lf-group>
-<section id="done-decision"><h2>How do parallel sessions merge?</h2>
-<lf-options id="done" settled>
-  <lf-option id="d-serial" label="A branch each" selected>  <strong>A branch each</strong> <p>Merged one at a time against current main.</p></lf-option>
-  <lf-option id="d-shared" label="One shared branch">  <strong>One shared branch</strong> <p>Cheapest to set up, and conflicts are the norm.</p></lf-option>
-</lf-options></section>
-""",
-)
 # The other form of a question, on one page beside the first: options that are bare
 # labels, naming the blocks of the page they are about, and a group taking more than one.
 # One label runs into inline markup and one row carries a chip, because both are things a
@@ -223,69 +153,6 @@ def open_seat_box(page, host):
     return seat, box
 
 
-NESTED_QUESTION_PAGE = leaf_page(
-    "nested",
-    """
-<h1 id="h">Two jobs</h1>
-<lf-group id="outer-decision" label="Which jobs should we start?"><h2 id="outer-decision-h">Which jobs should we start?</h2>
-<lf-options id="outer" multiple>
-  <lf-option id="out-drill" label="The revocation drill">    <strong>The revocation drill</strong> <p id="drill-p">Support wants it run at their own volume.</p>
-    <lf-group id="inner-decision" label="When should the drill run?">
-    <h3 id="inner-decision-h">When should the drill run?</h3>
-    <lf-options id="inner">
-      <lf-option id="in-now">This sprint</lf-option>
-      <lf-option id="in-next">Next sprint</lf-option>
-    </lf-options></lf-group>
-  </lf-option>
-  <lf-option id="out-keys" label="Key rotation">    <strong>Key rotation</strong> <p id="keys-p">Cheap, and overdue since the split.</p>
-  </lf-option>
-</lf-options></lf-group>
-""",
-)
-# An option arguing its case with the evidence inside it, which is the whole reason the
-# card is more than a label. Three things to work stand in one option, one per vocabulary
-# the guard reads: a widget's own controls (the shot's transparent input over the frame
-# and its state labels, so this is most of the card's area rather than a corner of it), a
-# widget's own words (the draft's body, which is deliberately not chrome and so is reached
-# only by being inside a widget the option contains), and an element HTML calls
-# interactive that no widget put there (the disclosure). A page holding one of the three
-# would leave the other two to a guard that had never been asked about them.
-INLINE_CASE_PAGE = leaf_page(
-    "inline case",
-    """
-<h1 id="h">The status column</h1>
-<lf-group id="rollout-decision" label="Should we ship the column?"><h2 id="rollout-decision-h">Should we ship the column?</h2>
-<lf-options id="rollout">
-  <lf-option id="ro-column" label="Ship the column">    <strong>Ship the column</strong> <lf-shot id="ro-shot" alt="the run list, before and after the status column"
-      before="/media/051bee487bfb5d13.png" after="/media/a99a1b63048502d0.png"></lf-shot>
-    <details id="ro-numbers"><summary>What it costs</summary>
-      <p id="ro-cost">One join, 40ms at the list's own volume.</p></details>
-    <lf-draft id="ro-note"><pre>
-Run status now shows on the run list itself.
-</pre></lf-draft>
-    <p id="ro-column-p">A failure reads off the list instead of costing a click.</p>
-  </lf-option>
-  <lf-option id="ro-leave" label="Leave it">    <strong>Leave it</strong> <p id="ro-leave-p">A failure stays one click away.</p>
-  </lf-option>
-</lf-options></lf-group>
-""",
-)
-CHIP_PAGE = leaf_page(
-    "chips",
-    """
-<h1 id="h">Short facts</h1>
-<p id="intro">The store is <span class="lf-tag">experimental</span> for now.</p>
-<lf-group id="picks-decision" label="Should we keep the store?"><h2 id="picks-decision-h">Should we keep the store?</h2>
-<lf-options id="picks">
-  <lf-option id="p-keep" label="Keep the store"><small class="lf-tag">reversible</small> <strong>Keep the store</strong></lf-option>
-</lf-options></lf-group>
-<dl class="lf-facts"><dt>Owner</dt><dd id="owner-fact"><span class="lf-tag">finch</span></dd></dl>
-""",
-)
-SETTLED_QUESTION_PAGE = QUESTION_PAGE.replace(
-    '<lf-options id="jobs" multiple>',
-    '<lf-options id="jobs" multiple settled>',
-)
 # Where an exhibit's own boxes begin and end, which is what the marking beside them has
 # to meet. A widget that generates no box hands its boxes to the flow — any wrapper a
 # style leaves `display: contents` — so a child with no rect is walked through rather
@@ -314,15 +181,6 @@ assert SAMPLE_EXAMPLES, (
     "no authored fixture holds a sample — the sweep below would drive the fixture "
     "page alone, and the rule it holds is one the corpus is the whole test of"
 )
-TABLE_REPLY = """The ceilings, unchanged:
-
-| Plan | A minute | Burst | Counted against | Reference |
-| --- | --- | --- | --- | --- |
-| Free | 60 | 120 | the token | GW-LIMITS-FREE-2026 |
-| Enterprise | 6,000 | 12,000 | the token, per environment | GW-LIMITS-ENTERPRISE-2026 |
-
-Taken from https://example.com/gateway/limits/reference/by-plan/current/table
-"""
 # Two pending changes a line apart, and a third inside a widget that positions
 # its own contents — the case where `left: 100%` resolves against the card rather
 # than the column, and drops the controls back into the text, unless the row is
@@ -373,63 +231,6 @@ PROPOSED_PAGE = leaf_page(
   <lf-suggestion id="sug-delete">
     <lf-old>Check the thermostat every Sunday.</lf-old>
   </lf-suggestion></p>
-""",
-)
-# A proposal inside an exhibition: the change is a phrase in one of the cases, so the
-# variant holding it is as terse as the one beside it. A suggestion is also the one
-# family a decision is taken back by rebuilding — no verb can state its authored value,
-# so undo hands the widget a pristine clone of the version's markup, and everything the
-# runtime had painted on it is on the node the clone replaced.
-REBUILT_INLINE_PAGE = leaf_page(
-    "stores",
-    """
-<h1 id="h">Session store</h1>
-<div id="cmp-stores" class="cells">
-  <section id="v-service"><lf-suggestion id="sug-store"><lf-old>Redis</lf-old><lf-new>Valkey</lf-new></lf-suggestion
-    >, one hop from the app</section>
-  <section id="v-cookie">A signed cookie, with nothing to run</section>
-</div>
-""",
-    head=CELLS,
-)
-SWAP_PAGE = leaf_page(
-    "swap",
-    """
-<h1 id="h">Feeder notes</h1>
-<p id="swapped">Plans changed.
-  <lf-suggestion id="sug-swap">
-    <lf-old>Refill every feeder each morning.</lf-old>
-    <lf-new>The cameras watch seed levels overnight instead.</lf-new>
-  </lf-suggestion></p>
-""",
-)
-COLLAPSED_PAGE = leaf_page(
-    "collapsed",
-    """
-<h1 id="h">Winter</h1>
-<p id="stocked">The feeders are stocked.
-  <lf-suggestion id="sug-now">
-    <lf-new>Thistle goes out in October.</lf-new>
-  </lf-suggestion></p>
-<details id="later"><summary id="sum">Deferred</summary>
-<p id="deferred">Nest boxes wait for spring.
-  <lf-suggestion id="sug-boxes">
-    <lf-new>Order them in February.</lf-new>
-  </lf-suggestion></p>
-</details>
-""",
-)
-SHORT_SUGGESTION = leaf_page(
-    "short suggestion",
-    """
-<h1 id="t">Short</h1>
-<section id="s">
-<lf-suggestion id="sug">
-  <lf-old><p id="was">Retry twice.</p></lf-old>
-  <lf-new><p id="now">Retry three times.</p></lf-new>
-</lf-suggestion>
-<p id="after">The backoff is unchanged either way.</p>
-</section>
 """,
 )
 # Every animation the page starts, held at time zero so a test can read it rather than
@@ -531,13 +332,6 @@ QUESTIONS_PAGE = leaf_page(
 </lf-sample>
 """,
 )
-QUESTIONS_IN_ORDER = [
-    "live-question-decision",
-    "sug-refill",
-    "t-baffles-decision",
-    "t-bath-decision",
-]
-ALL_QUESTIONS_IN_ORDER = [*QUESTIONS_IN_ORDER, "honored-decision"]
 # The user's pick that answers `honored-decision`.
 HONORED_PICK = {
     "kind": "action",
@@ -553,7 +347,7 @@ HONORED_PICK = {
 def serve_questions(serve, **kwargs):
     """Serve QUESTIONS_PAGE with the user's answer to `honored-decision` in its log."""
     url = serve(QUESTIONS_PAGE, **kwargs)
-    append_command(serve.page_dir, HONORED_PICK)
+    serve.post_event(HONORED_PICK)
     return url
 
 
@@ -577,107 +371,6 @@ QUESTION_WITH_CONTEXT_PAGE = leaf_page(
 {"".join(f"<p id='tail-{i}'>Later finding {i}. " + "Background. " * 18 + "</p>" for i in range(8))}
 """,
 )
-
-
-# A question that declares no group of its own: the change is a phrase inside a sentence,
-# and what explains it is that sentence, the block holding it. One question, so the
-# walk stays on it and a second press can be asked what it does to a page the user has
-# already adjusted.
-SUGGESTION_IN_CONTEXT_PAGE = leaf_page(
-    "suggestion with context",
-    f"""
-<h1 id="sc-h">What changed</h1>
-{"".join(f"<p id='sc-lead-{i}'>Earlier note {i}. " + "Background. " * 18 + "</p>" for i in range(8))}
-<section id="sc-api">
-  <h2 id="sc-api-heading">API</h2>
-  <p id="sc-api-why">The v1 header is deprecated rather than gone, and this note has to
-  say which. Clients that still send it get the same answers for another two releases,
-  and the gateway logs each request that carries it, so the teams behind those clients
-  hear about it from their own dashboards before the header stops working.
-  <lf-suggestion id="sc-sug"
-    ><lf-old>The Sunset header does the announcing.</lf-old
-    ><lf-new>The Sunset header announces it, and the guide carries the detail.</lf-new
-  ></lf-suggestion></p>
-</section>
-{"".join(f"<p id='sc-tail-{i}'>Later note {i}. " + "Background. " * 18 + "</p>" for i in range(8))}
-""",
-)
-
-
-# A question inside a scroller of its own, below that scroller's own band, in a group
-# that holds the scroller. The arrival places the group, and the box that moves for a
-# region is whichever one scrolls it — for the group out on the page, never this card's. So
-# the question has to be brought into its card by the reveal that runs first, or the
-# ring lands on a group whose answer the card hides.
-QUESTION_IN_A_CARD_PAGE = leaf_page(
-    "ask in a card",
-    f"""
-<h1 id="ac-h">Bracket order</h1>
-{"".join(f"<p id='ac-lead-{i}'>Earlier note {i}. " + "Background. " * 14 + "</p>" for i in range(3))}
-<lf-group id="ac-section" label="Which feeder goes up first?">
-  <h2 id="ac-heading">Which feeder goes up first?</h2>
-  <div id="ac-card" style="overflow: auto; max-height: 240px; border: 1px solid">
-    <div id="ac-spacer" style="height: 400px"></div>
-    <lf-options id="ac-pick">
-      <lf-option id="ac-north" label="North"><strong>North</strong></lf-option>
-      <lf-option id="ac-south" label="South"><strong>South</strong></lf-option>
-    </lf-options>
-  </div>
-</lf-group>
-{"".join(f"<p id='ac-tail-{i}'>Later note {i}. " + "Background. " * 14 + "</p>" for i in range(6))}
-""",
-)
-# The decision at the current location. One decision wears the mark, on however many boxes it
-# shows through — every shipped widget draws one, and a wrapper a page styles boxless
-# hangs it on the boxes its contents make — so what says the walk is in one place is
-# the outermost page element wearing it, never the count of elements that do. Scoped to
-# main because the On panel's row mirrors the same fact in the chrome.
-CURRENT_QUESTION = "main [data-lf-question]:not([data-lf-question] [data-lf-question])"
-# The shipped board measures its grip from a live box. Author it into the page and
-# send it in a reply with the same words, so the two readings can be compared.
-ROOM_WIDGETS = """<lf-board id="{id}-b">
-  <lf-column id="{id}-todo" label="To do">
-    <lf-card id="{id}-brackets" label="Steel brackets"><strong>Steel brackets</strong> For the north pair.</lf-card>
-  </lf-column>
-  <lf-column id="{id}-done" label="Done">
-    <lf-card id="{id}-mounts" label="South mounts"><strong>South mounts</strong></lf-card>
-  </lf-column>
-</lf-board>"""
-
-# Which element holds each room, and the custom property the theme spends it through.
-ROOMS = [("-b", "--lf-grip-room")]
-
-# What the theme is given, asked of the element that states it.
-ROOM_HELD = """([id, prop]) => {
-  const el = document.getElementById(id);
-  return el && getComputedStyle(el).getPropertyValue(prop).trim();
-}"""
-
-MESSAGE_ROOM_PAGE = leaf_page(
-    "message-room",
-    """
-<h1 id="mr-h">Bracket order</h1>
-"""
-    + ROOM_WIDGETS.format(id="mr-page"),
-)
-
-
-# What each item of the panel's On view says, as On Me's card or On <agent>'s line: its
-# record's id, the list it stands in ("user", "agent" or "done"), its title, its
-# prompt where its card is open, and what it says of its ending (such as "Answered: …"),
-# each null where the item has none, and its box.
-ON_ITEM_SAYS = """() => [...document.querySelectorAll(
-    '.lf-fp-view[data-lf-route="on-list"] .lf-fp-on-item')].map((c) => ({
-  id: c.dataset.lfKey,
-  list: c.dataset.lfList,
-  title: c.querySelector('.lf-fp-on-title, .lf-fp-on-line .lf-fp-label')?.textContent
-    ?? null,
-  prompt: c.querySelector('.lf-fp-prompt')?.textContent ?? null,
-  said: (c.querySelector('.lf-fp-said')
-    ?? c.querySelector('.lf-fp-on-says > .lf-fp-value'))?.textContent ?? null,
-  w: Math.round(c.getBoundingClientRect().width),
-  h: Math.round(c.getBoundingClientRect().height),
-}))"""
 CHANGE_SHAPES_PAGE = leaf_page(
     "retry policy",
     """
@@ -799,164 +492,7 @@ def live_url(version_url):
     return version_url.split("/versions/", 1)[0] + f"/?t={TOKEN}"
 
 
-# A live page a user is mid-press on when the next revision lands: hyperlinks for the
-# generated target map, and a decision whose pick marks take digits.
-# The second revision adds a paragraph above everything and takes the middle link away,
-# so a restored place has moved and a target has gone; the third adds another.
-#
-# The first two links are set a clause apart rather than side by side. Generated chips
-# still have to remain distinct where their source boxes are close: every visible target
-# belongs in the map while the page is moving under a press.
-LIVE_KEYS_V1 = leaf_page(
-    "Live keys first",
-    """
-<h1 id="lk-title">Live keys</h1>
-<p id="lk-lead">See <a id="lk-link-one" href="#lk-title">the title</a> and the sentence that carries it, <a id="lk-link-two" href="#lk-lead">this lead</a>, and the decision below it.</p>
-<lf-group id="lk-decision" label="Which one?"><h2 id="lk-decision-h">Which one?</h2>
-<lf-options id="lk-options">
-  <lf-option id="lk-one">One</lf-option>
-  <lf-option id="lk-two">Two</lf-option>
-</lf-options></lf-group>
-<p id="lk-para">A closing paragraph with <a id="lk-link-three" href="#lk-para">a link to itself</a>.</p>
-""",
-)
-LIVE_KEYS_V2 = (
-    LIVE_KEYS_V1.replace(
-        "<title>Live keys first</title>", "<title>Live keys second</title>"
-    )
-    .replace(
-        '<h1 id="lk-title">Live keys</h1>',
-        '<p id="lk-new">A finding the second revision put above everything else.</p>\n'
-        '<h1 id="lk-title">Live keys</h1>',
-    )
-    .replace(', <a id="lk-link-two" href="#lk-lead">this lead</a>,', ",")
-)
-LIVE_KEYS_V3 = LIVE_KEYS_V2.replace(
-    "<title>Live keys second</title>", "<title>Live keys third</title>"
-).replace(
-    '<p id="lk-new">',
-    '<p id="lk-newer">A finding the third revision put above that.</p>\n<p id="lk-new">',
-)
-
-# The decision as the same live page states it, so a revision below can be written by
-# taking it out or putting other words in its place; its opening tag holds the label
-# that asks it.
-LIVE_KEYS_ASKS = '<lf-group id="lk-decision" label="Which one?"><h2 id="lk-decision-h">Which one?</h2>'
-LIVE_KEYS_DECISION = f"""{LIVE_KEYS_ASKS}
-<lf-options id="lk-options">
-  <lf-option id="lk-one">One</lf-option>
-  <lf-option id="lk-two">Two</lf-option>
-</lf-options></lf-group>"""
-
-# A revision that restates the question the user is answering, which is the revision
-# they most need to stay with. The question keeps its id and its options keep theirs, but every
-# element in it is rewritten, so nothing inside it is the node the user was holding.
-LIVE_KEYS_QUESTION_REWRITTEN = LIVE_KEYS_V1.replace(
-    "<title>Live keys first</title>", "<title>Live keys rewritten</title>"
-).replace(
-    LIVE_KEYS_DECISION,
-    LIVE_KEYS_DECISION.replace(
-        LIVE_KEYS_ASKS, LIVE_KEYS_ASKS.replace("?", ", now the costs are in?")
-    ).replace(
-        '<lf-option id="lk-two">Two</lf-option>',
-        '<lf-option id="lk-two">Two</lf-option>\n'
-        '  <lf-option id="lk-three">Three</lf-option>',
-    ),
-)
-
-# The apparatus a user works a question with, all of it named, and all of it inside the
-# widget a revision replaces whole: a field to write in, a box to open, and a box to scroll.
-LIVE_KEYS_APPARATUS = LIVE_KEYS_V1.replace(
-    LIVE_KEYS_ASKS,
-    LIVE_KEYS_ASKS
-    + """
-<p><label for="lk-note">In a word</label> <input id="lk-note" name="lk-note" type="text"></p>
-<details id="lk-why"><summary>Why this is being asked</summary><p>Because the costs landed.</p></details>
-<div id="lk-evidence" style="height: 3rem; overflow-y: auto"><p>One line.</p><p>Another line.</p><p>A third line.</p><p>A fourth line.</p><p>A fifth line.</p></div>""",
-)
-# The same page a revision later, restating the question so the whole widget is replaced
-# and every named thing in it arrives as a new node.
-LIVE_KEYS_APPARATUS_REWRITTEN = LIVE_KEYS_APPARATUS.replace(
-    "<title>Live keys first</title>", "<title>Live keys rewritten</title>"
-).replace(LIVE_KEYS_ASKS, LIVE_KEYS_ASKS.replace("?", ", now the costs are in?"))
-
-# And a revision that withdraws the question, which is the one with nowhere to put the
-# user back.
-LIVE_KEYS_QUESTION_WITHDRAWN = LIVE_KEYS_V1.replace(
-    "<title>Live keys first</title>", "<title>Live keys without it</title>"
-).replace(LIVE_KEYS_DECISION, '<p id="lk-settled">That one is settled.</p>')
-
-
-# A section that generates no box of its own, holding blocks that carry no id. The
-# reading position's landmark is whichever id stands nearest the block the user was
-# on, so the wrapper is it — which is what a suggestion around whole sections is, and
-# what any layer's wrapper may be.
-BOXLESS_SECTION_PAGE = leaf_page(
-    "boxless section",
-    """
-<h1 id="t">Boxless</h1>
-{lead}
-<div id="wrap" style="display: contents">
-{held}
-</div>
-{tail}
-""",
-).format(
-    lead="\n".join(
-        f"<p id='lead{i}'>Lead {i}. " + "Filler. " * 20 + "</p>" for i in range(30)
-    ),
-    held="\n".join(
-        f"<p>Held paragraph {i}, standing under a wrapper with no box of its own. "
-        + "More words. " * 12
-        + "</p>"
-        for i in range(6)
-    ),
-    tail="\n".join(
-        f"<p id='tail{i}'>Tail {i}. " + "Filler. " * 20 + "</p>" for i in range(30)
-    ),
-)
-# The same page with the held blocks' opening word changed, so the quote landmark cannot
-# re-resolve and the restore falls to the section — the only branch that reads the
-# wrapper's own box. The word is the same length, so the two versions lay out
-# identically and whatever moves is the restore's doing.
-KEPT_SECTION_PAGE = BOXLESS_SECTION_PAGE.replace("Held paragraph", "Kept paragraph")
-# Where the wrapper's words are, which is the reading its own rect cannot give.
-WRAP_TOP = """() => { const r = document.createRange();
-  r.selectNodeContents(document.getElementById('wrap'));
-  return Math.round(r.getBoundingClientRect().top); }"""
-# The ring, read as a computed style: whether it is drawn, how thick, and in what
-# colour. The band is the fact under test, so the three are taken together — a stroke
-# that matched in width and not in colour would be two rings that look like one.
-RING = """(el) => { const s = getComputedStyle(el);
-    return [s.outlineStyle, s.outlineWidth, s.outlineColor]; }"""
-# Tasks whose status the agent reports, one parent over two leaves.
-REPORT_PAGE = leaf_page(
-    "reports",
-    """
-<h1 id="h">The feeders</h1>
-<lf-test-tasks id="plan">
-  <lf-test-task id="t-feeders" status="active" owner="wren"><strong>Rebuild the feeders</strong>
-    <lf-test-task id="t-mounts" status="done"><strong>Replace the mounts</strong></lf-test-task>
-    <lf-test-task id="t-parser" status="active"><strong>Fit squirrel baffles</strong></lf-test-task>
-  </lf-test-task>
-</lf-test-tasks>
-""",
-)
 COMMAND_HUB_EXAMPLE = named_source("command-hub")
-COMMAND_HUB_PAGE = COMMAND_HUB_EXAMPLE.read_text()
-# Workers whose state the agent reports, each row drawing the report in force on it.
-ROSTER_PAGE = leaf_page(
-    "fleet",
-    """
-<h1 id="h">The aviary crew</h1>
-<lf-test-roster id="crew">
-  <lf-test-worker id="ag-wren" state="working">
-    <strong>wren</strong> The feeders.</lf-test-worker>
-  <lf-test-worker id="ag-finch" state="idle"><strong>finch</strong> Free.</lf-test-worker>
-  <lf-test-worker id="ag-siskin" state="working"><strong>siskin</strong> Has never reported.</lf-test-worker>
-</lf-test-roster>
-""",
-)
 
 
 # One instance for every verb the vocabulary declares an action or a report for, so a
@@ -1015,10 +551,10 @@ IN_FORCE_PAGE = leaf_page(
   <div id="ab-card-preview">
     <article id="ab-card-note"><strong>The cutover lands on Friday</strong><p>Read the migration notes before the freeze.</p></article>
   </div>
-  <lf-playground-output id="ab-card-instruction">Use a
+  <output name="summary" id="ab-card-instruction">Use a
     <output for="radius"></output>px corner radius and a
     <output for="tone"></output> tone.
-  </lf-playground-output>
+  </output>
 </lf-playground></lf-group>
 <lf-group id="ab-callers-decision"><h2>Which callers can be deleted?</h2>
 <lf-table id="ab-callers" answers="Delete, Keep"><table>
@@ -1035,6 +571,7 @@ diff --git a/ab/bracket.py b/ab/bracket.py
 +    return "steel"
 </pre></lf-diff>
 <lf-fleet id="ab-fleet"></lf-fleet>
+<lf-inbox id="ab-inbox"></lf-inbox>
 """,
 )
 
@@ -1052,14 +589,13 @@ diff --git a/ab/bracket.py b/ab/bracket.py
 ANSWERED = {"answered": True}
 OPEN = {"answered": False}
 ACTIONS_IN_FORCE = [
-    ("ab-pick", "choose", {"value": ["ab-stage"]}, ANSWERED),
-    ("ab-pick", "answer", {}, ANSWERED),
     (
         "ab-pick",
-        "add",
-        {"option": "ab-rewrite", "text": "Rewrite the callers first"},
+        "choose",
+        {"value": ["ab-stage"], "words": ["Rewrite the callers first"]},
         ANSWERED,
     ),
+    ("ab-pick", "answer", {}, ANSWERED),
     ("ab-work", "move", {"unit": "ab-importer", "value": "ab-done", "rank": "0i"}, {}),
     ("ab-work", "move", {"unit": "ab-notes", "value": "ab-done", "rank": "09"}, {}),
     ("ab-email", "edit", {"value": "The words as the user rewrote them."}, ANSWERED),
@@ -1074,7 +610,7 @@ ACTIONS_IN_FORCE = [
         {
             "values": {"radius": 20, "tone": "bold"},
             "changed": ["radius", "tone"],
-            "instruction": "Use a 20px corner radius and a bold tone.",
+            "says": {"summary": "Use a 20px corner radius and a bold tone."},
         },
         ANSWERED,
     ),
@@ -1086,6 +622,7 @@ ACTIONS_IN_FORCE = [
         ANSWERED,
     ),
     ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),
+    ("ab-inbox", "snooze", {"snoozed": {"elsewhere": "Which baffle first?"}}, {}),
     (
         "ab-fleet",
         "launch",
@@ -1105,6 +642,17 @@ ACTIONS_IN_FORCE = [
             "asked": "2026-06-01T09:05:00Z",
             "page_key": "aviary-baffles",
             "title": "Fit the baffles",
+        },
+        {},
+    ),
+    (
+        "ab-fleet",
+        "close",
+        {
+            "request": "ab-close",
+            "asked": "2026-06-01T09:07:00Z",
+            "page_key": "aviary-poles",
+            "title": "Mount the poles",
         },
         {},
     ),
@@ -1197,31 +745,6 @@ def drifting_widget(tmp_path, monkeypatch, deep=False, bare=False):
     return DRIFT_PAGE.replace("<lf-drift id=", opens)
 
 
-# A suggestion whose losing slot holds a widget. lf-old takes prose, and prose takes
-# widgets, so a generated label can sit inside the half a decision removes.
-# `settled`, because that is the shape that bites: the summary a retired group collapses
-# to is written by the module and declares its words the page's (`data-lf-said`), which is
-# what lets a quote land on them. A pick mark is not that shape — it names the option for
-# a listening user and says nothing the page speaks — so a group offering a live pick
-# would leave this case unexercised.
-RETIRED_WIDGET_PAGE = leaf_page(
-    "retired",
-    """
-<h1 id="h">Session transport</h1>
-<p id="lede">Replacing the whole decision block below.</p>
-<lf-suggestion id="sug-swap">
-  <lf-old id="was">
-    <section id="old-group-decision"><h2>How should sessions travel?</h2>
-    <lf-options id="old-group" settled>
-      <lf-option id="old-lax" label="Lax cookie" selected><strong>Lax cookie</strong> The way it stands.</lf-option>
-    </lf-options></section>
-  </lf-old>
-  <lf-new id="now"><p id="p-now">A bearer header, settled elsewhere.</p></lf-new>
-</lf-suggestion>
-""",
-)
-
-
 TWO_HOLDER_PAGE = leaf_page(
     "two owners",
     """
@@ -1234,54 +757,6 @@ TWO_HOLDER_PAGE = leaf_page(
 )
 
 
-# The two-holder page with a second, undecided trial beside the first: the instance a
-# module that invents settlement gets caught on, since on the decided one its mark
-# only repeats the log.
-TWO_HOLDER_SPARE_PAGE = TWO_HOLDER_PAGE.replace(
-    "</main>",
-    """<lf-trial id="th-spare">
-  <lf-current><p id="sp-now">The spare stands as it is.</p></lf-current>
-  <lf-proposed><p id="sp-next">The spare would move.</p></lf-proposed>
-</lf-trial>
-</main>""",
-)
-MARKDOWN_REPLY = """Two things, then the fix — details in https://example.com/notes.
-
-- the poll drops a response **behind** the one already rendered
-- `lastEventSeq` is what it compares, a `Vec<T>` of them
-
-```python
-def resolve(a, b):
-    return a if a.seq > b.seq else b
-```
-
-> which one wins?
-
-<aside class="lf-callout">
-  <div>a tile</div>
-</aside>
-
-Unsafe destinations stay words: [script](javascript:alert(1)), [inline data](data:text/html,boom), [local file](file:///tmp/secret), and [custom handler](editor://open/project).
-"""
-REF_PAGE = leaf_page(
-    "refs",
-    f"""
-<h1 id="h">Feeder placement</h1>
-{"".join(f"<p>Fill paragraph {i}, long enough to take a line of its own.</p>" for i in range(10))}
-<lf-tabs id="projects">
-  <lf-tab id="tab-feeders" label="Winter feeders">
-    <p id="p-feeders">Two of the four feeders are mounted.</p>
-  </lf-tab>
-  <lf-tab id="tab-bath" label="Heated bird bath">
-    <p id="p-bath">The thermostat arrived cracked and a replacement is on order.</p>
-  </lf-tab>
-</lf-tabs>
-<section id="tail">
-{"".join(f"<p>Tail fill, paragraph {i}, long enough to stand as a landmark of its own.</p>" for i in range(16))}
-<p id="tail-end">The last words on the page, where a user who read to the end is.</p>
-</section>
-""",
-)
 THREAD_QUESTIONS = [
     {
         "kind": "comment",
@@ -1370,28 +845,6 @@ KEYBOARD_HINT_REGISTRY = {
 }
 
 SEATED_QUESTION_WIDGETS = {f"{SEATED_QUESTION_TAG}.js": SEATED_QUESTION_MODULE}
-
-
-# A block proposal whose new text holds a question of its own.
-NESTED_PROPOSAL_PAGE = leaf_page(
-    "nested proposal",
-    """
-<h1 id="title">Workshop</h1>
-<lf-suggestion id="nested-change">
-  <lf-old><p>Keep the practice walk indoors.</p></lf-old>
-  <lf-new>
-    <p>Take the practice walk outside.</p>
-    <lf-group id="route-ask" label="Which route should the walk follow?">
-      <h4 id="route-ask-h">Which route should the walk follow?</h4>
-      <lf-options id="route">
-        <lf-option id="route-garden">Through the garden</lf-option>
-        <lf-option id="route-river">Along the river</lf-option>
-      </lf-options>
-    </lf-group>
-  </lf-new>
-</lf-suggestion>
-""",
-)
 
 
 # Three anchored threads in reading order: one with only its opening question, one
@@ -1488,28 +941,38 @@ WORKSHOP_THREAD_EVENTS = tuple(
 )
 
 
-def package_workspace(
-    serve, *, before_reader="", primary=True, control_reader=False, failing=False
-):
-    """Run the shipped package reader. With `control_reader`, its module hands its
-    registration to the test's scripts first (`package_reader.expose_reader`), which
-    needs the page to answer in-page imports before it navigates
-    (`primed(browser, route_modules)`). With `failing`, the widget's view throws as it
-    draws while `window.failReader` is set."""
+def long_thread(page_dir, thread_id, text):
+    """A thread whose turns already fill the panel's thread view to its cap, ending on
+    the user's, so the answer the user waits for is drawn below the fold rather than
+    growing the view."""
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "id": thread_id,
+            "author": "user",
+            "revision": 1,
+            "text": text,
+        },
+    )
+    for turn in range(6):
+        for author in ("agent", "user"):
+            append_carried_log_record(
+                page_dir,
+                {
+                    "kind": "reply",
+                    "author": author,
+                    "revision": 1,
+                    "parent": thread_id,
+                    "text": f"Turn {turn} from the {author}. " * 6,
+                },
+            )
+
+
+def package_workspace(serve, *, before_reader="", primary=True):
+    """Run the shipped package reader."""
     companion = ROOT / "examples/developer/feature-gallery.page"
     module = (companion / "widgets/lf-conversation-workspace.js").read_text()
-    if control_reader:
-        module = f"await {package_reader.expose_reader.on_load()};\n" + module
-    if failing:
-        view = "  view: (h) =>\n    ConversationWorkspace("
-        assert view in module, "the workspace no longer draws its widget here"
-        module = module.replace(
-            view,
-            "  view: (h) =>\n"
-            "    globalThis.failReader\n"
-            '      ? (() => { throw new Error("Deliberate primary failure"); })()\n'
-            "      : ConversationWorkspace(",
-        )
     url = serve(
         leaf_page(
             "Package reader",
@@ -1557,3 +1020,37 @@ def package_workspace(
     ]:
         append_carried_log_record(serve.page_dir, event)
     return url
+
+
+STROKE = ((0.22, 0.62), (0.5, 0.25), (0.78, 0.62))
+
+
+def pressed(box, point):
+    """The viewport pixel a gesture presses for `point`, a fraction of `box`."""
+    x, y = point
+    return round(box["x"] + box["width"] * x), round(box["y"] + box["height"] * y)
+
+
+def stroke_over(page, locator, *, steps=8, points=STROKE):
+    """Drag one stroke through `points`, fractions of the locator's box, in Draw mode."""
+    locator.scroll_into_view_if_needed()
+    box = locator.bounding_box()
+    start, middle, end = [pressed(box, point) for point in points]
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*middle, steps=steps)
+    page.mouse.move(*end, steps=steps)
+    page.mouse.up()
+    return start
+
+
+def draw_over(page, locator, *, steps=8, points=STROKE):
+    """Enter Draw mode with the pointer at the stroke's start, then draw it."""
+    locator.scroll_into_view_if_needed()
+    start = pressed(locator.bounding_box(), points[0])
+    page.mouse.move(*start)
+    page.keyboard.press("w")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    assert cursor_at(page, *start) == "crosshair"
+    expect(page.locator("[data-lf-aimed]")).to_have_count(0)
+    return stroke_over(page, locator, steps=steps, points=points)

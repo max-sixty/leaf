@@ -44,9 +44,9 @@ import { CLOSING, COLLAPSE, OPENING } from "../state/kernel-facts.js";
 
 // The first index from `from` whose item passes `test`, where `test` fails for every
 // item before that index and passes for every one after it. The reading holds its
-// segments, and the frame its marks, in `readingOrder`, so a test of whether one falls
-// after a point in that order has this form, and a binary search answers it in about
-// twenty comparisons on a page of two million segments.
+// segments in `readingOrder`, so a test of whether one falls after a point in that
+// order has this form, and a binary search answers it in about twenty comparisons on a
+// page of two million segments.
 export function firstPassing   (
   items              ,
   test                      ,
@@ -63,7 +63,7 @@ export function firstPassing   (
 }
 
 // Whether the reading reads a space between two runs of words: a line break between
-// them, or their being read in different elements (`enter`, `words`). passages.py reads
+// them, or their being read in different elements (`enter`, `words`). The server reads
 // the same.
 export const spacedFrom = (segment            , previous            ) =>
   Boolean(segment.breakBefore) || segment.words !== previous.words;
@@ -75,7 +75,7 @@ export const spacedFrom = (segment            , previous            ) =>
 // `<strong>Leave it</strong>; the send` reads "Leave it; the send"
 // (`$passages.why-closing-and-opening`). An edge inside a text block shows as nothing,
 // as `set<em>up</em>` reads "setup". A quote of either spelling resolves the same
-// (quote-search.js), and passages.py shows the same (`_write`).
+// (quote-search.js), and server/source/passages.ts shows the same.
 export const shownApart = (segment            , previous            ) =>
   spacedFrom(segment, previous) ||
   ((segment.textBlock ?? segment.node.parentElement) !==

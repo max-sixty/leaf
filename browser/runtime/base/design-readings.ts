@@ -6,6 +6,7 @@
  */
 
 import { addressableWord } from "../lib/element-word.js";
+import { builtIn } from "../lib/shadow-tree.js";
 
 // Kept per tab across document travel and reload, the way the panel's open state is.
 export const DESIGN_MODE_KEY = "lf-design-mode";
@@ -15,5 +16,5 @@ export const DESIGN_MODE_KEY = "lf-design-mode";
 // page element takes the user's word for its kind.
 export function designName(element: Element) {
   const tag = element.tagName.toLowerCase();
-  return `${tag.startsWith("lf-") ? tag : addressableWord(element)} · ${element.id}`;
+  return `${tag.startsWith("lf-") ? tag : addressableWord(element)} · ${builtIn(element, "id")}`;
 }

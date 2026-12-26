@@ -1,4 +1,4 @@
-/* What tests/browser/test_native_document_layout.py reads inside the page. */
+/* What tests/e2e/browser/native-document-layout.spec.ts reads inside the page. */
 import { proseRect } from "/runtime/check-api.js";
 
 /** The sides of the prose track the runtime reads (readings/content-layout.ts,

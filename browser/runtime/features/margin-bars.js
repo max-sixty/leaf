@@ -26,7 +26,8 @@
    marks and read as one thick line beside them. A change that only took blocks out has
    no block to stand beside, and its bar is the same bar at zero blocks' length: a short
    one in the gap the blocks left, which the user asked for so that nothing breaks where
-   a change's new side reaches zero. A change's mark is an annotation, so hiding
+   a change's new side reaches zero. A change in a closed `details` puts its bar beside
+   the disclosure's own line until it opens. A change's mark is an annotation, so hiding
    annotations (`g H`) hides its bar. The bar marks the block, not its words: its change's
    Change entry opens which words went and came. The user chose the bar
    over a wash of the block's own background, which hid whatever the block shades
@@ -37,7 +38,7 @@
    describes its own.
 
    The change the user points at with its Change entry, under the pointer or focus
-   (margin-projection.js, `refreshHighlight`), wears the trace a comment's entry draws
+   (margin-projection.js, `trace`), wears the trace a comment's entry draws
    round its passage (`[data-lf-traced]`, element-marks.css), as 1.5px open brackets round
    all its blocks, or round its gap and clear of the words either side (`outlineChange`), which
    says how far the change reaches before the press. The user chose the trace over an
@@ -46,8 +47,9 @@
    The open change's card (version.js, `changeRedline`) stands over the change, the
    width of its blocks, and reads the change in order: what it took out struck, the words
    a block that kept its id lost and gained, and a new block as inserted. It covers what
-   follows the change while it stands, and the page under it never moves; a redline
-   longer than the window scrolls inside it. Escape, the entry's press again, or a press
+   follows the change while it stands, and the page under it moves only as the card opens,
+   as far as brings it whole into the window (`ShowCard`); a redline longer than the
+   window scrolls inside it. Escape, the entry's press again, or a press
    anywhere but the card, a gap's stand-in or a Change entry (dom/press.js, `onPressAway`)
    closes it. It is read, so assistive technology reaches it as the entry's disclosure,
    where the bars and the outline are empty boxes it passes over.
@@ -106,10 +108,11 @@ import { relatedNote } from "./details-shelf.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
 import { pressAttributes } from "../lib/controls.js";
-import { stepping } from "../records/current-target.js";
+import { stepping } from "../records/walks.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { leafSurface } from "../readings/passages.js";
-import { inkedBox, markedBox, scrollContainer } from "../dom/geometry.js";
+import { inkedBox, landingBand, markedBox, scrollContainer } from "../dom/geometry.js";
+import { pageScroller } from "../dom/scrolling.js";
 import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -122,6 +125,7 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 
 
 
+import { builtIn } from "../lib/shadow-tree.js";
 
 // The bar's width, and how far every bar stands clear of the marks Leaf draws round its
 // target, in CSS pixels: one lane for both kinds, so no ring or bracket touches a bar.
@@ -132,8 +136,9 @@ const CLEAR = 6;
 const GAP_BAR = { min: 8, max: 20 };
 // How far the card's words stand in from its edge.
 const CARD_INSET = 13;
-// The card's key among the boxes.
-const CARD = "card";
+// The open card's box, named by its change, so another change's card is drawn only once it
+// has its own place.
+const cardKey = (change        ) => `card ${changeKey(change)}`;
 
 const outlined = Atom.make               (null).pipe(Atom.keepAlive);
 /** Outline the change the user points at, or nothing. */
@@ -148,19 +153,38 @@ const standInId = (key        ) => `lf-change-gap-${encodeURIComponent(key)}`;
 // as the marks it draws round itself do, so the paint beside an item stands clear of
 // its marker; or `rect`, its placement's reading, where no part of it shows.
 const inked = (target         , rect     )      => inkedBox(target) ?? rect;
+const shownAs = (element         ) => getComputedStyle(element).display;
+const wordsBeside = (target         , line         )          =>
+  [...line.childNodes].some((node) =>
+    node instanceof Element
+      ? node !== target && shownAs(node) === "inline" && wordsBeside(target, node)
+      : node instanceof Text && node.data.trim() !== "",
+  );
+// The block whose words share a line with `target`, as a slider's label does.
+function wordedLine(target         ) {
+  let line = target.parentElement;
+  if (
+    !line ||
+    !(shownAs(target).startsWith("inline") || shownAs(line).endsWith("flex"))
+  )
+    return null;
+  while (shownAs(line) === "inline" && line.parentElement) line = line.parentElement;
+  return wordsBeside(target, line) ? line : null;
+}
 // The lane a target's bars stand in, which a pin's seat keeps clear of
 // (margin-placement.js, `seatsBy`): `CLEAR` outside the marks round what the
 // target draws and round each box about it whose marks reach the lane
 // (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
-// right-to-left text, and outside its table's marks for a cell, so the bar stands in the
-// margin rather than in the cell before it. A target with no room before it, such as a
+// right-to-left text, and outside its table's marks for a cell or its line's for a
+// target among words, so the bar stands in the margin rather than on the cell or word
+// before it. A target with no room before it, such as a
 // site header standing at the window's edge beside `main`, keeps its bar inside the
 // window, over its own edge.
 export function barLane(target         , rect     ) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);
-  const table = target.closest("table");
-  const edge = (table && markedBox(table)) ?? { left: Infinity, right: -Infinity };
+  const around = target.closest("table") ?? wordedLine(target);
+  const edge = (around && markedBox(around)) ?? { left: Infinity, right: -Infinity };
   const left = target.matches(":dir(rtl)")
     ? Math.min(
         Math.max(box.right + room.right, edge.right) + CLEAR,
@@ -317,7 +341,7 @@ const bar = (
   face: {
     key: `${kind} ${elementKey(target)}`,
     className: kind === "change" ? "lf-change-bar" : "lf-at-work-bar",
-    for: target.id || null,
+    for: builtIn(target, "id") || null,
     gap: null,
     traced: false,
   },
@@ -328,13 +352,40 @@ const bar = (
   },
   watches: [target],
 });
+// The bar beside a closed disclosure's own line, for the changes it holds out of sight.
+const foldBar = (line         )       => {
+  const own = bar("change", line);
+  const key = `fold ${elementKey(line)}`;
+  const fold = line.parentElement                      ;
+  return {
+    ...own,
+    key,
+    face: { ...own.face , key },
+    rect: (placed) => {
+      const rect = own.rect(placed);
+      return fold.open ? { ...rect, bottom: rect.top } : rect;
+    },
+    watches: [fold],
+  };
+};
+// The line of each disclosure holding `change`.
+function foldLines(change        ) {
+  const lines            = [];
+  for (let at                 = change.blocks[0] ?? gapHolder(change); at;) {
+    const fold                 = at.closest("details");
+    const line = fold?.querySelector(":scope > summary");
+    if (line && !line.contains(at)) lines.push(line);
+    at = fold?.parentElement ?? null;
+  }
+  return lines;
+}
 // The bar standing in a gap, centred in it.
 const gapBar = (change        )       => ({
   key: `gap ${changeKey(change)}`,
   face: {
     key: `gap ${changeKey(change)}`,
     className: "lf-change-bar",
-    for: change.at.id || null,
+    for: builtIn(change.at, "id") || null,
     gap: change.gap ?? "",
     traced: false,
   },
@@ -387,6 +438,7 @@ const paintAtom = Atom.family((ringed               ) =>
         change.blocks.map((block) => bar("change", block, ownRange(block))),
       ),
       ...gaps.map(gapBar),
+      ...[...new Set(changes.flatMap(foldLines))].map(foldBar),
       ...get(atWorkAtom).map((target) => bar("work", target)),
       ...(pointed ? [round("outline", pointed)] : []),
       ...(ringedChange && ringedChange !== card?.change
@@ -396,7 +448,7 @@ const paintAtom = Atom.family((ringed               ) =>
     if (card) {
       const { change } = card;
       items.push({
-        key: CARD,
+        key: cardKey(change),
         face: null,
         target: change.at,
         // The card keeps the height its words give it, at its blocks' width, over the
@@ -415,7 +467,7 @@ const paintAtom = Atom.family((ringed               ) =>
     }
     return {
       items,
-      card: card && { key: changeKey(card.change), redline: card.redline },
+      card: card && { key: cardKey(card.change), redline: card.redline },
     };
   }),
 );
@@ -530,11 +582,26 @@ const PaintBox = Html.component({
       .onMount(bars.Stand({ key: h.props.key })),
 });
 
+// Opening the card brings it whole into the window, clear of the floating panel: the page
+// scrolls to it, and where the page ends first, since the card adds nothing to its length,
+// the card stands higher by what is left.
+const ShowCard = Mount.make("MarginBars.showCard", {}, (head             ) =>
+  Effect.sync(() => {
+    const card = head.parentElement ;
+    scrollIntoView(card, { block: "nearest" });
+    const box = card.getBoundingClientRect();
+    const band = landingBand(pageScroller, box);
+    const under = band ? box.bottom - band.bottom : 0;
+    if (under > 0) card.style.translate = `0 ${-under}px`;
+    return Component.noop;
+  }),
+);
+
 // The open change's card: a head saying what the change did between which revisions,
 // then one line a block.
 const ChangeCard = Html.component({
   name: "MarginBars.card",
-  props: Schema.Struct({ redline: Redline }),
+  props: Schema.Struct({ place: Schema.String, redline: Redline }),
   model: Schema.Null,
   message: Schema.Never,
 }).make({
@@ -549,9 +616,12 @@ const ChangeCard = Html.component({
         role: "group",
         "aria-label": account,
       })
-      .onMount(bars.Stand({ key: CARD }))
+      .onMount(bars.Stand({ key: h.props.place }))
       .children(
-        h.p.class("lf-change-card-head").children(`${account} · ${versions}`),
+        h.p
+          .class("lf-change-card-head")
+          .onMount(ShowCard({}))
+          .children(`${account} · ${versions}`),
         blocks.map((block) =>
           h.p
             .attrs({ class: "lf-change-card-block", "data-lf-kind": block.kind })
@@ -631,7 +701,7 @@ const Stands = Html.component({
         $.props.card &&
         Component.child(ChangeCard, {
           key: $.props.card.key,
-          props: { redline: $.props.card.redline },
+          props: { place: $.props.card.key, redline: $.props.card.redline },
         }),
     };
   },
@@ -641,7 +711,7 @@ const Stands = Html.component({
   subscriptions: ({ props }) => (props.card ? [pressAway] : []),
   view: (h) => {
     const box = (key        ) =>
-      key === CARD ? h.children.card() : h.children.boxes(key);
+      key === h.props.card?.key ? h.children.card() : h.children.boxes(key);
     const stands = drawStands(h, h.reads.homes, box, bars.Stand);
     return h.div
       .class("lf-ui lf-margin-bars")

@@ -46,7 +46,8 @@
    comment on one is outdated once the datum at its key shows another value, whatever
    else its source has changed, and exact again if the value returns. An anchor that
    holds neither an identity nor a value names its key alone, and is never outdated while
-   a datum stands there. If the original words
+   a datum stands there: a widget gives neither where its keys say what each item shows,
+   as a diff names a line by its words. If the original words
    still stand, Leaf marks them. If their display changes, Leaf outlines the same datum
    and keeps the old quote in the thread, where the quote was all of the datum's words;
    a passage within a datum, captured with words of it around the quote, stands nowhere

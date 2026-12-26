@@ -35,11 +35,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from browser.controls.test_press_away import swipe
 from browser.threads import append_agent_reply, seated_reply
-from click.testing import CliRunner
 from in_page import diff_holds, page_holds_still
 from interact_support import append_carried_log_record
+from leaf_support import run_leaf, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
 from render_harness import (
@@ -47,19 +46,20 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_settled,
+    rendered,
     resized,
     scroll_settled,
+    select_words,
     stamp_page,
     told,
     wait_for_revision,
 )
 
-from leaf.commands import cli as cli_model
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered
+from journeys.controls import swipe
 from leaf_dev.browser import (
     devtools,
     go_to_threads,
+    open_questions,
     settle,
     text_field,
 )
@@ -79,9 +79,8 @@ WORDS = (
 
 def leaf(*args):
     """Run a `leaf` command as the agent does, and return the records it printed."""
-    made = CliRunner().invoke(cli_model.cli, [str(arg) for arg in args])
-    assert made.exit_code == 0, made.output
-    return [json.loads(line) for line in made.output.splitlines() if line.strip()]
+    made = run_leaf(*args)
+    return [json.loads(line) for line in made.stdout.splitlines() if line.strip()]
 
 
 def paragraphs(start, count, prefix="p"):
@@ -236,7 +235,7 @@ DIFF_PAGE = leaf_page(
 
 def diff_page(serve):
     url = serve(DIFF_PAGE)
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", diff_rows(0))
+    set_data(serve.page_dir, "review-patch", diff_rows(0))
     return Built(live_url(url), serve.page_dir, DIFF_PAGE)
 
 
@@ -330,37 +329,51 @@ DECISIONS_PAGE = leaf_page(
 
 
 def decisions_page(serve):
-    """Fourteen decisions the page itself asks, one on each part but the first, so On
-    Me's cards hold widgets' questions and no message for Leaf's reader to draw."""
+    """Fourteen decisions the page itself asks, one on each part but the first, so
+    Questions' cards hold widgets' questions and no message for Leaf's reader to
+    draw."""
     return Built(live_url(serve(DECISIONS_PAGE)), serve.page_dir, DECISIONS_PAGE)
 
 
+QUOTED = "The beds drain slowly after rain"
+QUOTED_PARAGRAPH = f"<p>{QUOTED}, so the paths flood first.</p>"
 FLOATING_PAGE = leaf_page(
-    "Floating", '<h1 id="title">Floating</h1>' + paragraphs(0, 90)
+    "Floating",
+    '<h1 id="title">Floating</h1>'
+    + paragraphs(0, 90)
+    + '<section id="notes"><h2>Notes</h2>'
+    + "<p>A note that says enough to take a line of its own.</p>" * 8
+    + QUOTED_PARAGRAPH
+    + "<p>A later note.</p>" * 3
+    + "</section>",
 )
 
 
 def floating_page(serve):
     """Ninety paragraphs, with two threads on words of the page, which the margin shows
-    as rows and opens as cards: `told`, where the agent spoke last, so its next message
-    is news, and `asked`, where the user did, so its next message is the answer they
-    wait for."""
+    as rows and opens as cards: `told`, where the agent has answered the user, so its
+    next message is news, and `asked`, where it hasn't, so its next message is the answer
+    they wait for. A third, `quoted`, is on words low in a section whose paragraphs have no
+    ids."""
     url = serve(FLOATING_PAGE)
     d = serve.page_dir
 
-    def turn(thread, author, text):
+    def turn(thread, author, text, responds=None):
         event = {"kind": "reply", "author": author, "parent": thread, "text": text}
         if author == "agent":
-            return append_agent_reply(d, thread, text)["id"]
+            return append_agent_reply(d, thread, text, responds=responds)["id"]
         return append_carried_log_record(d, event)["id"]
 
     told = panel_comment(d, "Does paragraph 20 hold?", {"element": "p-20"}, "agent")
-    turn(told, "user", "It does, I think.")
-    turn(told, "agent", "Good. " + WORDS)
+    said = turn(told, "user", "It does, I think.")
+    turn(told, "agent", "Good. " + WORDS, said)
     asked = panel_comment(d, "Does paragraph 22 hold?", {"element": "p-22"}, "agent")
     turn(asked, "agent", "It may. " + WORDS)
     turn(asked, "user", "Which part of it?")
-    return Built(live_url(url), d, FLOATING_PAGE, {"told": told, "asked": asked})
+    on_words = {"element": "notes", "quote": QUOTED}
+    quoted = panel_comment(d, "Do they still?", on_words, "agent")
+    ids = {"told": told, "asked": asked, "quoted": quoted}
+    return Built(live_url(url), d, FLOATING_PAGE, ids)
 
 
 def deck_card(name, question, body=""):
@@ -404,6 +417,61 @@ def filter_page(serve):
     return Built(live_url(serve(source)), serve.page_dir, source)
 
 
+PICK_PAGE = leaf_page(
+    "Pick",
+    '<h1 id="title">Pick</h1>'
+    + paragraphs(0, 30)
+    + '<lf-group id="design" label="Which design?"><h2 id="design-h">Which design?</h2>'
+    '<lf-options id="designs"><lf-option id="tidy"><strong>Tidy</strong>'
+    + paragraphs(0, 6, "tidy")
+    + '</lf-option><lf-option id="scale"><strong>Scale</strong></lf-option>'
+    "</lf-options></lf-group>"
+    + paragraphs(30, 12)
+    + '<div><label>Your reason <input id="reason"></label></div>'
+    + paragraphs(42, 18),
+)
+
+
+def pick_page(serve):
+    """A question between screens of paragraphs, its first option long enough
+    that the window's foot can cut it above the floating panel, and a text field
+    twelve paragraphs below it."""
+    return Built(live_url(serve(PICK_PAGE)), serve.page_dir, PICK_PAGE)
+
+
+def new_file(lines):
+    """A patch that adds a file of `lines` lines."""
+    return (
+        "diff --git a/new.py b/new.py\n--- /dev/null\n+++ b/new.py\n"
+        f"@@ -0,0 +1,{lines} @@\n" + "".join(f"+row {n}\n" for n in range(lines))
+    )
+
+
+def late_page(serve):
+    """A question two paragraphs below a short diff the page holds, whose drawing a
+    test can hold back."""
+    source = PICK_PAGE.replace(
+        '<p id="p-28">',
+        f'<lf-diff id="patch"><pre>{new_file(5)}</pre></lf-diff>\n<p id="p-28">',
+    )
+    return Built(live_url(serve(source)), serve.page_dir, source)
+
+
+def table_page(serve):
+    """A table that takes answers, its Done in view under it."""
+    rows = "".join(
+        f'<tr id="{name}" data-answer="Keep"><td>{name}</td></tr>'
+        for name in ("csv", "nav", "pdf")
+    )
+    source = PICK_PAGE.replace(
+        '<p id="p-28">',
+        '<lf-group id="stay" label="Which files stay?"><lf-table id="files" answers="Cut, Keep"><table><thead><tr><th>File</th></tr>'
+        f'</thead><tbody>{rows}</tbody></table></lf-table></lf-group><p id="p-28">',
+    )
+    url = live_url(serve(source, packages=("table",)))
+    return Built(url, serve.page_dir, source)
+
+
 PAGES = {
     "thread": thread_page,
     "map": map_page,
@@ -417,6 +485,9 @@ PAGES = {
     "floating": floating_page,
     "deck": deck_page,
     "filter": filter_page,
+    "pick": pick_page,
+    "late": late_page,
+    "table": table_page,
 }
 
 # ---------------------------------------------------------------------------------
@@ -575,6 +646,47 @@ def put_reading_page(page, built):
     expect(page.locator(ids_in(reply_box("jobs"), built))).not_to_be_in_viewport()
 
 
+def put_selected(node, at=None):
+    """Select `node`'s words where they stand `at` px down the window, or at the page's
+    top. Their comment box opens beside them unfocused."""
+
+    def put(page, built):
+        if at:
+            scroll_to(page, node, at)
+        select_words(page, node)
+        page.mouse.move(*ASIDE)
+        expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+
+    return put
+
+
+def put_box_pointed(page, built):
+    """Select a paragraph's words and rest the pointer on the comment box beside them."""
+    put_selected("#p-20", 450)(page, built)
+    page.locator(".lf-anchored-comment-box .lf-compose-field").hover()
+
+
+def put_commenting(node, at=None):
+    """Select `node`'s words and write in the comment box they open."""
+
+    def put(page, built):
+        put_selected(node, at)(page, built)
+        page.keyboard.press("c")
+        page.keyboard.type("Not that late")
+
+    return put
+
+
+def put_reacting(page, built):
+    """Select a paragraph's words and open the reactions to them."""
+    put_selected("#p-20", 450)(page, built)
+    page.keyboard.press("e")
+    expect(page.locator(REACTIONS)).to_be_visible()
+
+
+REACTIONS = ".lf-response-options"
+
+
 PIN = '[data-lf-margin-for="p-31"] .lf-margin-marker'
 
 
@@ -731,7 +843,7 @@ def put_map_pointer(page, built):
     expect(page.get_by_role("searchbox")).to_be_focused()
 
 
-GUTTER = '[data-lf-datum=\'["review.py","new",28]\']'
+GUTTER = "[data-lf-datum-label='review.py · new line 28']"
 COMMENT = "button.lf-diff-line-comment"
 
 
@@ -884,11 +996,46 @@ def put_pane(page, built):
     page.mouse.move(*ASIDE)
 
 
-def put_on_me_row(page, built):
-    """On Me open in the panel, its list scrolled past its first rows, the user on a
+def put_pick(page, built):
+    """The user picks an option the window's foot cuts, pressing what shows of it, and
+    leaves the pointer resting on it, a little way from the press."""
+    option = page.locator("#tidy")
+    height = option.bounding_box()["height"]
+    scroll_to(page, option, 900 - height / 2)
+    box = option.bounding_box()
+    page.mouse.click(box["x"] + box["width"] - 20, box["y"] + height / 4)
+    page.mouse.move(box["x"] + box["width"] - 26, box["y"] + height / 4 + 4)
+    expect(option).to_have_attribute("selected", "")
+
+
+def put_done(page, built):
+    """The user presses a table's Done and leaves the pointer resting on it, a little
+    way from the press, where the press's own result left it."""
+    page.locator("#csv [role=radio]").first.click()
+    done = page.locator("#files .lf-table-done")
+    scroll_to(page, done, 600)
+    box = done.bounding_box()
+    page.mouse.click(box["x"] + 10, box["y"] + 10)
+    expect(done).to_have_attribute("aria-pressed", "true")
+    box = done.bounding_box()
+    page.mouse.move(box["x"] + 14, box["y"] + 12)
+
+
+def put_field(page, built):
+    """The user clicks into a text field of the page, moves the mouse out of the way of
+    its words, and types."""
+    field = page.locator("#reason")
+    scroll_to(page, field, 600)
+    field.click()
+    page.mouse.move(*ASIDE)
+    page.keyboard.type("Half a thought")
+
+
+def put_questions_row(page, built):
+    """Questions open in the panel, its list scrolled past its first rows, the user on a
     row in sight."""
-    page.locator(".lf-fp-leaf").click()
-    rows = page.locator(".lf-fp-on-item")
+    open_questions(page)
+    rows = page.locator(".lf-fp-work-item")
     expect(rows).to_have_count(ASKS)
     rows.first.evaluate(
         """row => {
@@ -898,7 +1045,7 @@ def put_on_me_row(page, built):
               n.scrollTop = 3 * row.getBoundingClientRect().height;
               return;
             }
-          throw new Error('On Me does not scroll');
+          throw new Error('Questions does not scroll');
         }"""
     )
     row = rows.filter(has_text="Ask 6:")
@@ -907,8 +1054,8 @@ def put_on_me_row(page, built):
     page.mouse.move(*ASIDE)
 
 
-def put_on_me(back_from=None, answer=None, finger=False, words=False):
-    """On Me open in the panel and scrolled with the wheel past its first cards, the
+def put_questions(back_from=None, answer=None, finger=False, words=False):
+    """Questions open in the panel and scrolled with the wheel past its first cards, the
     pointer resting on Ask 6's card, on its `answer` where one is named, or on its
     question's words with `words`, which a press there wouldn't act on. No card
     holds a message for Leaf's reader to draw, and nothing the user does after the
@@ -917,24 +1064,24 @@ def put_on_me(back_from=None, answer=None, finger=False, words=False):
     the mouse is there, as on a device with both: the mouse's point is still where the
     user stands.
 
-    With `back_from`, On Me was first turned to that tab and back, which draws its list
-    afresh by one of two paths: back from On <agent>, the same view draws On Me's cards
-    again, and back from Threads, On Me opens in a new view. A card joining between
-    cards in sight moves those below it, which anchoring on the first card in view
-    leaves, so the answer under the pointer is the control the hold keeps."""
+    With `back_from`, Questions was first turned to that tab and back, which draws its
+    list afresh by one of two paths: back from Tasks, the same view draws Questions'
+    cards again, and back from Threads, Questions opens in a new view. A card joining
+    between cards in sight moves those below it, which anchoring on the first card in
+    view leaves, so the answer under the pointer is the control the hold keeps."""
 
     def put(page, built):
-        page.locator(".lf-fp-leaf").click()
-        cards = page.locator(".lf-fp-on-item")
+        open_questions(page)
+        cards = page.locator(".lf-fp-work-item")
         expect(cards).to_have_count(ASKS)
         if back_from:
             tabs = page.locator(".lf-fp-controls .lf-fp-filters button")
             tabs.filter(has_text=back_from).click()
             expect(cards).to_have_count(0)
-            tabs.filter(has_text="On Me").click()
+            tabs.filter(has_text="Questions").click()
             expect(cards).to_have_count(ASKS)
         # The wheel goes where the view stands once its opening clip has finished.
-        panel_settled(page, view="on-list")
+        panel_settled(page, view="work-list")
         view = page.locator(".lf-floating-panel .lf-fp-view")
         box = view.bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
@@ -967,10 +1114,10 @@ def put_on_me(back_from=None, answer=None, finger=False, words=False):
     return put
 
 
-def on_me_north(ask):
+def questions_north(ask):
     """The answer North on the card of Ask `ask`: the control itself, so an answer
     moving inside a card that stands still moves the place too."""
-    return Found(f'.lf-fp-on-item[data-lf-key="widget:ways-{ask}"] button', "North")
+    return Found(f'.lf-fp-work-item[data-lf-key="widget:ways-{ask}"] button', "North")
 
 
 def lift_finger_over(page, control, scroller=None):
@@ -1017,12 +1164,12 @@ def lift_finger_over(page, control, scroller=None):
     scroll_settled(page, scroller)
 
 
-def put_on_me_swiped(page, built):
-    """On Me swiped by a finger and lifted, with Ask 6's North where the finger set
+def put_questions_swiped(page, built):
+    """Questions swiped by a finger and lifted, with Ask 6's North where the finger set
     off from and the cards from Ask 4 up in view, so a card joining between Ask 4 and
     Ask 5 stands below the card anchoring keeps."""
-    page.locator(".lf-fp-leaf").click()
-    cards = page.locator(".lf-fp-on-item")
+    open_questions(page)
+    cards = page.locator(".lf-fp-work-item")
     expect(cards).to_have_count(ASKS)
     north = cards.filter(has_text="Ask 6:").get_by_role("button", name="North")
     lift_finger_over(page, north, ".lf-floating-panel .lf-fp-view")
@@ -1061,9 +1208,12 @@ def rest(page, on, tabbed):
 def open_card(page, built, thread):
     """Open `thread`'s margin card by a click on its row's marker, its words a third of
     the way down the window; the click leaves the caret in the card's reply box."""
-    section = {"told": "p-20", "asked": "p-22"}[thread]
-    scroll_to(page, f"#{section}", 300)
-    page.locator(f'[data-lf-margin-for="{section}"] .lf-margin-marker').first.click()
+    row = {"told": "p-20", "asked": "p-22", "quoted": "id:notes"}[thread]
+    if thread == "quoted":
+        scroll_to(page, "#notes", 60)
+    else:
+        scroll_to(page, f"#{row}", 300)
+    page.locator(f'[data-lf-margin-for^="{row}"] .lf-margin-marker').first.click()
     card = page.locator(CARD)
     expect(
         card.locator(f'.lf-page-thread[data-lf-thread="{built.ids[thread]}"]')
@@ -1113,13 +1263,35 @@ def floating_places():
     """The places in a thread's two floating boxes, the margin card and the floating
     panel's view: writing a reply, on Send with the reply written, the caret in the
     empty reply box, on the thread itself, where a send and Escape from the box leave
-    the user, which waits at its reply box (records/thread/reply-landing.js, `standsAt`), and
-    the pointer resting on Resolve at the box's head, with and without words in the
+    the user, and the pointer resting on Resolve at the box's head, with and without words in the
     reply box, in a thread whose next message answers the user (`asked`) and, in the
     panel, in one whose next message is news (`told`). The panel's view makes room
     for an answer at once (records/thread/answers.js), so it reads both threads; in the
     card the two threads place the reply box, Send and Resolve alike. Firefox reads the
-    reply box an answer grows each box around."""
+    reply box an answer grows each box around. The words a reply in the card is about
+    stand still as the card does."""
+    yield Place(
+        "card-words",
+        "floating",
+        put_card("asked", words=True),
+        Found("#p-22"),
+        {"page above": None, "on screen above": None, "removal above": None},
+    )
+    yield Place(
+        "card-words-gone",
+        "floating",
+        put_card("quoted", words=True),
+        Found("#notes h2"),
+        {"passage": None},
+        engines=BOTH_ENGINES,
+    )
+    yield Place(
+        "card-pointed",
+        "floating",
+        put_card("asked", left=True, on=f"{CARD} .lf-msg"),
+        Found("#p-19"),
+        {"between": "p-22"},
+    )
     for box, threads, put, reply, resolve, send in (
         ("card", ("asked",), put_card, CARD_REPLY, CARD_RESOLVE, CARD_SEND),
         ("panel", ("told", "asked"), put_panel, PANEL_REPLY, PANEL_RESOLVE, PANEL_SEND),
@@ -1130,7 +1302,7 @@ def floating_places():
                 "floating",
                 put(thread, words=True),
                 Found(reply),
-                {"thread above": thread},
+                {"thread above": thread, "page above": None},
                 engines=BOTH_ENGINES if thread == "asked" else ("chromium",),
             )
             yield Place(
@@ -1390,56 +1562,84 @@ PLACES = [
         engines=BOTH_ENGINES,
     ),
     Place(
-        "on-me-row",
+        "pick",
+        "pick",
+        put_pick,
+        Found("#tidy"),
+        {"page above": None, "on screen above": None, "removal above": None},
+    ),
+    Place(
+        "pick-under-diff",
+        "late",
+        put_pick,
+        Found("#tidy"),
+        {"drawn late above": "patch"},
+    ),
+    Place(
+        "table-done",
+        "table",
+        put_done,
+        Found(".lf-table-done"),
+        {"on screen above": None},
+    ),
+    Place(
+        "field",
+        "pick",
+        put_field,
+        Found("#reason"),
+        {"page above": None, "on screen above": None, "removal above": None},
+    ),
+    Place(
+        "question-row",
         "queue",
-        put_on_me_row,
-        Found(".lf-fp-on-item", "Ask 6:"),
+        put_questions_row,
+        Found(".lf-fp-work-item", "Ask 6:"),
         {"ask above": "ask-0"},
     ),
     Place(
-        "on-me-turned-back",
+        "question-turned-back",
         "decisions",
-        put_on_me(back_from=re.compile(r"^\s*On (?!Me)")),
-        Found(".lf-fp-on-item", "Ask 6:"),
-        {"ask above": "ask-0"},
-        engines=BOTH_ENGINES,
-    ),
-    Place(
-        "on-me-back-from-threads",
-        "decisions",
-        put_on_me(back_from="Threads"),
-        Found(".lf-fp-on-item", "Ask 6:"),
+        put_questions(back_from="Tasks"),
+        Found(".lf-fp-work-item", "Ask 6:"),
         {"ask above": "ask-0"},
         engines=BOTH_ENGINES,
     ),
     Place(
-        "on-me-answer",
+        "question-back-from-threads",
         "decisions",
-        put_on_me(answer="North"),
-        on_me_north(6),
+        put_questions(back_from="Threads"),
+        Found(".lf-fp-work-item", "Ask 6:"),
+        {"ask above": "ask-0"},
+        engines=BOTH_ENGINES,
+    ),
+    Place(
+        "question-answer",
+        "decisions",
+        put_questions(answer="North"),
+        questions_north(6),
         {"ask above": "p-16"},
         engines=BOTH_ENGINES,
     ),
     Place(
-        "on-me-words",
+        "question-words",
         "decisions",
-        put_on_me(words=True),
-        Found(".lf-fp-on-item", "Ask 6:"),
+        put_questions(words=True),
+        Found(".lf-fp-work-item", "Ask 6:"),
         {"ask above": "p-16"},
         engines=BOTH_ENGINES,
     ),
     Place(
-        "on-me-answer-finger-cancelled",
+        "question-answer-finger-cancelled",
         "decisions",
-        put_on_me(answer="North", finger=True),
-        on_me_north(6),
+        put_questions(answer="North", finger=True),
+        questions_north(6),
         {"ask above": "p-16"},
     ),
     Place(
-        "on-me-swiped",
+        "question-swiped",
         "decisions",
-        put_on_me_swiped,
-        on_me_north(4),
+        put_questions_swiped,
+        questions_north(4),
         {"ask above": "p-16"},
     ),
     Place(
@@ -1448,6 +1648,55 @@ PLACES = [
         put_diff_swiped,
         Found(".lf-diff-line", "row 10"),
         {"lines above": 5},
+    ),
+    Place(
+        "commenting",
+        "thread",
+        put_commenting("#p-20", 450),
+        Found("#p-20"),
+        {"page above": None, "on screen above": None, "removal above": None},
+    ),
+    Place(
+        "commenting-down",
+        "thread",
+        put_commenting("#p-20", 650),
+        Found("#p-20"),
+        {"between": "p-20"},
+    ),
+    Place(
+        "commenting-low",
+        "thread",
+        put_commenting("#p-8"),
+        Found("#p-8"),
+        {"first above": "title"},
+    ),
+    Place(
+        "commenting-title",
+        "thread",
+        put_commenting("#title"),
+        Found("#title"),
+        {"first above": "title"},
+    ),
+    Place(
+        "reacting",
+        "thread",
+        put_reacting,
+        Found(REACTIONS),
+        {"on screen above": None},
+    ),
+    Place(
+        "box-pointed",
+        "thread",
+        put_box_pointed,
+        Found("#p-17"),
+        {"between": "p-20"},
+    ),
+    Place(
+        "selected",
+        "thread",
+        put_selected("#p-4"),
+        Found("#p-4"),
+        {"on screen above": None},
     ),
     *floating_places(),
 ]
@@ -1697,14 +1946,14 @@ def new_thread(page, built, target, place):
 
 def ask(page, built, target, place):
     """The agent asks on `target`, a part of the page above the card the user is on,
-    whose card joins On Me above that card: the page's opening part, at On Me's head,
-    or a paragraph between two cards in sight."""
+    whose card joins Questions above that card: the page's opening part, at Questions'
+    head, or a paragraph between two cards in sight."""
     asked = ["--element", target, "--question", "--text", "One more ask?"]
     arriving(
         page,
         place,
         lambda: leaf("thread", "create", built.page_dir, "--title", "An ask", *asked),
-        lambda: expect(page.locator(".lf-fp-on-item")).to_have_count(ASKS + 1),
+        lambda: expect(page.locator(".lf-fp-work-item")).to_have_count(ASKS + 1),
     )
 
 
@@ -1736,6 +1985,33 @@ def revision_above_window(page, built, target, place):
     added = "".join(ADDED.format(n=n) for n in range(4))
     html = built.source.replace('<p id="p-3">', added + '<p id="p-3">')
     revised(page, built, place, html, "#added-3")
+
+
+def revision_before_first(page, built, target, place):
+    """A revision adds four paragraphs before the page's first block, the page at its
+    top."""
+    assert page.evaluate("() => document.scrollingElement.scrollTop") == 0
+    added = "".join(ADDED.format(n=n) for n in range(4))
+    html = built.source.replace(f'<h1 id="{target}">', added + f'<h1 id="{target}">')
+    revised(page, built, place, html, "#added-3")
+
+
+def revision_between(page, built, target, place):
+    """A revision adds four paragraphs between the place and `target` below it."""
+    added = "".join(ADDED.format(n=n) for n in range(4))
+    html = built.source.replace(f'<p id="{target}">', added + f'<p id="{target}">')
+    revised(page, built, place, html, "#added-3")
+
+
+def passage_goes(becomes):
+    def make(page, built, target, place):
+        """A revision rewrites or takes out the paragraph the card's thread quotes."""
+        html = built.source.replace(
+            QUOTED_PARAGRAPH, becomes + '<p id="after">End.</p>'
+        )
+        revised(page, built, place, html, "#after")
+
+    return make
 
 
 def revision_on_screen(page, built, target, place):
@@ -1800,9 +2076,7 @@ def deletions(page, built, target, place):
     arriving(
         page,
         place,
-        lambda: page_data_model.cmd_data_set(
-            built.page_dir, "review-patch", diff_rows(target)
-        ),
+        lambda: set_data(built.page_dir, "review-patch", diff_rows(target)),
         lambda: expect(
             page.locator('.lf-diff-line[data-line-type="change-deletion"]')
         ).to_have_count(target),
@@ -1819,7 +2093,7 @@ def press_while_pending(page, built, target, place):
         "diff --git a/review.go b/review.go\n--- a/review.go\n+++ b/review.go\n"
         "@@ -1 +1 @@\n-old\n+new\n"
     )
-    page_data_model.cmd_data_set(built.page_dir, "review-patch", patch)
+    set_data(built.page_dir, "review-patch", patch)
     diff_holds.holds.wait(page, 1)
     summary = page.locator("#context summary")
     box = summary.bounding_box()
@@ -1827,6 +2101,29 @@ def press_while_pending(page, built, target, place):
     expect(page.locator("#context")).to_have_attribute("open", "")
     diff_holds.release_diffs(page)
     expect(page.locator("lf-diff#patch")).to_contain_text("review.go")
+
+
+def land_undrawn(page, built):
+    """Land a revision that adds twenty lines to the page's diff, and hold the diff's
+    drawing of them."""
+    diff_holds.hold_diffs(page)
+    html = built.source.replace(new_file(5), new_file(25))
+    built.revision += 1
+    stamp_page(built.page_dir, html, f"Revision {built.revision}")
+    page.wait_for_function(
+        "revision => document.querySelector('meta[name=lf-revision][data-lf-runtime]')"
+        "?.content === String(revision)",
+        arg=built.revision,
+    )
+    diff_holds.holds.wait(page, 1)
+
+
+def longer_patch(page, built, target, place):
+    """The diff above the place draws a revision's twenty more lines after the revision
+    has landed."""
+    land_undrawn(page, built)
+    diff_holds.release_diffs(page)
+    expect(page.locator(f"#{target} .lf-diff-line")).to_have_count(25)
 
 
 def turn(page, label):
@@ -1951,8 +2248,13 @@ CHANGES = [
     Change("edit-paragraph", "paragraph above", edit),
     Change("edit-shrinks", "shrink above", shrink),
     Change("revision-above", "page above", revision_above_window, firefox=True),
+    Change("revision-between", "between", revision_between, firefox=True),
+    Change("passage-rewritten", "passage", passage_goes("<p>Dry by noon now.</p>")),
+    Change("passage-deleted", "passage", passage_goes("")),
+    Change("revision-first", "first above", revision_before_first, firefox=True),
     Change("revision-on-screen", "on screen above", revision_on_screen, firefox=True),
     Change("revision-removes", "removal above", revision_removes, firefox=True),
+    Change("revision-draws-late", "drawn late above", longer_patch, firefox=True),
     Change("revision-in-pane", "pane above", revision_in_pane, firefox=True),
     Change("seat-thread", "seat above", new_thread),
     Change("map-thread", "map row above", new_thread),
@@ -2055,7 +2357,6 @@ def held(still, message):
 
 ENGINES = {"browser": "chromium", "firefox_browser": "firefox"}
 
-REVISION_LANDING = "the revision's landing moves the message clicked 96px up"
 ON_SCREEN = "the paragraph read moves 67.4px down under the paragraph the revision adds"
 REMOVES = "the paragraph read moves 67.4px up into the paragraph the revision takes out"
 DIFF_READING = (
@@ -2071,8 +2372,6 @@ GROWN_AFTER_GLIDE = (
 # pass, and its strict mark then fails until its entry goes.
 MOVES_ON_MAIN = {
     "diff-reading-deletions-chromium": DIFF_READING,
-    "message-revision-above-chromium": REVISION_LANDING,
-    "message-revision-above-firefox": REVISION_LANDING,
     "reading-page-revision-on-screen-chromium": ON_SCREEN,
     "reading-page-revision-on-screen-firefox": ON_SCREEN,
     "smooth-reply-above-firefox": (
@@ -2117,7 +2416,13 @@ RESOLVE_OVER_WORDS = (
     "and carries Resolve 284-284.5px up from under the pointer resting on it"
     + SECONDARY
 )
+SELECTED = (
+    "words only selected move 67.4px down under the paragraph the revision adds, so a "
+    "page at its top keeps its title in view (reading-place.js)"
+)
 MOVES_BY_CHOICE = {
+    "selected-revision-on-screen-chromium": SELECTED,
+    "selected-revision-on-screen-firefox": SELECTED,
     "card-caret-asked-reply-above-chromium": EMPTY_REPLY,
     "card-thread-asked-reply-above-chromium": EMPTY_REPLY,
     "panel-resolve-asked-reply-below-chromium": RESOLVE_IN_PANEL,
@@ -2253,3 +2558,166 @@ def test_the_page_holds_still_under_the_user(
         f"a painted frame showed the place {painted:.1f}px off "
         + ("its scroll's path" if place.travel else "where it stood"),
     )
+
+
+@pytest.mark.parametrize("engine", list(ENGINES))
+def test_a_drawing_after_the_user_scrolls_leaves_them_where_they_scrolled(
+    request, serve, engine
+):
+    """A version lands, the user scrolls away from the option they picked, and then the
+    diff above it draws its longer patch. Their scroll stands."""
+    built = late_page(serve)
+    page = open_page(request.getfixturevalue(engine), built.url)
+    resized(page, 1440, 900)
+    put_pick(page, built)
+    settle(page)
+    land_undrawn(page, built)
+    page.mouse.wheel(0, -1200)
+    scroll_settled(page)
+    read = page.locator("#p-12")
+    expect(read).to_be_in_viewport()
+    stood = read.bounding_box()["y"]
+    diff_holds.release_diffs(page)
+    expect(page.locator("#patch .lf-diff-line")).to_have_count(25)
+    settle(page)
+    rendered(page)
+    assert read.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
+
+
+@pytest.mark.parametrize("engine", list(ENGINES))
+def test_a_field_a_reload_returned_the_user_to_stands_still_as_the_window_narrows(
+    request, serve, engine
+):
+    """A reload puts the user back in the field they typed in. Once the page has drawn,
+    that field is their place, so a window that narrows leaves it where it stands."""
+    page = open_page(request.getfixturevalue(engine), pick_page(serve).url)
+    resized(page, 1440, 900)
+    put_field(page, None)
+    page.reload()
+    reason = page.locator("#reason")
+    expect(reason).to_be_focused()
+    settle(page)
+    stood = reason.bounding_box()["y"]
+    resized(page, 700, 900)
+    settle(page)
+    assert reason.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
+
+
+def drag_page_scrollbar(page, by):
+    """Scroll the page by about `by` pixels, dragging its scrollbar's thumb."""
+    x, y, travel = page.evaluate(
+        """by => {
+          const page = document.scrollingElement;
+          const scale = page.clientHeight / page.scrollHeight;
+          const middle = (page.scrollTop + page.clientHeight / 2) * scale;
+          return [(page.clientWidth + innerWidth) / 2, middle, by * scale];
+        }""",
+        by,
+    )
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + travel, steps=5)
+    page.mouse.up()
+
+
+@pytest.mark.parametrize(
+    "engine, scrolls_with",
+    [
+        *((engine, "wheel") for engine in ENGINES),
+        ("browser", "finger"),
+        ("scrollbar_browser", "scrollbar"),
+    ],
+)
+def test_a_field_the_user_scrolls_away_from_gives_the_place_to_the_words(
+    request, serve, engine, scrolls_with
+):
+    """The user types in a field and scrolls up with the wheel, a finger or the page's
+    scrollbar to reread, the field still in sight below. A version that adds words
+    between the two leaves what they read where it stands."""
+    built = pick_page(serve)
+    browser = request.getfixturevalue(engine)
+    context = browser.new_context(has_touch=scrolls_with == "finger")
+    if scrolls_with == "scrollbar":
+        context.add_init_script(
+            """const bar = new CSSStyleSheet();
+            bar.replaceSync('::-webkit-scrollbar { width: 15px; }');
+            document.adoptedStyleSheets.push(bar);"""
+        )
+    page = open_page(browser, built.url, context=context)
+    resized(page, 1440, 900)
+    put_field(page, built)
+    if scrolls_with == "finger":
+        swipe(page, (720, 300), (720, 450))
+    elif scrolls_with == "scrollbar":
+        drag_page_scrollbar(page, -150)
+    else:
+        page.mouse.wheel(0, -150)
+    scroll_settled(page)
+    expect(page.locator("#reason")).to_be_in_viewport()
+    if scrolls_with != "finger":
+        page.mouse.move(ASIDE[0], ASIDE[1] + 5)
+    read = page.locator("#p-37")
+    stood = read.bounding_box()["y"]
+    html = PICK_PAGE.replace('<p id="p-39">', ADDED.format(n=0) + '<p id="p-39">')
+    stamp_page(built.page_dir, html, "Revision 2")
+    expect(page.locator("#added-0")).to_have_count(1)
+    settle(page)
+    assert read.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
+
+
+@pytest.mark.parametrize("scrolls", [False, True], ids=["tapped", "tapped-scrolled"])
+def test_a_tapped_option_holds_still_until_a_finger_scrolls(browser, serve, scrolls):
+    """On a phone the option a finger tapped is the user's place as a version arrives,
+    until a finger scrolls: then the words they read are, with the option still in sight,
+    though the phone still draws the option as hovered."""
+    built = pick_page(serve)
+    context = browser.new_context(
+        viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True
+    )
+    page = open_page(browser, built.url, context=context)
+    option = page.locator("#tidy")
+    scroll_to(page, option, 500)
+    page.touchscreen.tap(195, 520)
+    expect(option).to_have_attribute("selected", "")
+    settle(page)
+    if scrolls:
+        swipe(page, (195, 400), (195, 340))
+        scroll_settled(page)
+        assert option.evaluate("option => option.matches(':hover')")
+    kept = page.locator("#p-28") if scrolls else option
+    stood = kept.bounding_box()["y"]
+    html = PICK_PAGE.replace('<p id="p-29">', ADDED.format(n=0) + '<p id="p-29">')
+    stamp_page(built.page_dir, html, "Revision 2")
+    expect(page.locator("#added-0")).to_have_count(1)
+    settle(page)
+    assert kept.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
+
+
+@pytest.mark.parametrize("engine", list(ENGINES))
+def test_a_field_in_a_box_that_scrolls_holds_still_as_a_version_rewraps_the_box(
+    request, serve, engine
+):
+    """The user types in a field some way down a box that scrolls on its own. A version
+    that narrows the column rewraps the box's words, which carries the field out of the
+    box's sight; it comes back into sight where it stood in the window."""
+    boxed = (
+        '<div style="height: 300px; overflow: auto">'
+        + paragraphs(0, 4, "boxed")
+        + '<input id="boxed" aria-label="Boxed">'
+        + paragraphs(4, 20, "boxed")
+        + "</div>"
+    )
+    source = PICK_PAGE.replace('<p id="p-20">', boxed + '<p id="p-20">')
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+    resized(page, 1440, 900)
+    field = page.locator("#boxed")
+    scroll_to(page, field, 600)
+    field.click()
+    page.keyboard.type("Half a thought")
+    settle(page)
+    stood = field.bounding_box()["y"]
+    narrow = "<style>main p { max-width: 22rem }</style></head>"
+    stamp_page(serve.page_dir, source.replace("</head>", narrow), "Revision 2")
+    expect(page.locator("#p-20")).to_have_css("max-width", "352px")
+    settle(page)
+    assert field.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)

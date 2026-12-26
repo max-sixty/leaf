@@ -79,11 +79,16 @@
 /* Targets that do not wear the focus floor suppress the browser's default ring explicitly
    rather than opting out of the rule above, so none can fall through to the UA outline:
    - `body` holding focus is the user standing nowhere, and wears none.
+   - A list of reactions opens holding the user with none chosen: its opening shows where
+     they are, and a ring round it would frame a row the user asked to stand unboxed
+     (response.css, `.lf-response-options`).
    - A target wearing `data-lf-projected-mark` (annotations/visual-mark-paint.js) projects
      its focus mark onto another node (an SVG frame or a visual surface); kept at no weight
      so `:where([data-lf-mark])` below still paints when the target carries its own mark,
      and so a page's own focus rule keeps precedence. */
 :where(body:focus-visible),
+:where(.lf-react-palette:focus-visible),
+:where(.lf-margin-options:focus-visible),
 :where([data-lf-projected-mark]:focus-visible) {
   outline: none;
 }

@@ -5,8 +5,7 @@
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { recordedWidgetSelector, stateSpecs } from "../../state/registry.js";
 import { elementsIn } from "../../base/elements-in.js";
-import { elementReading } from "../../readings/passages.js";
-import { readAtom } from "../../base/state-atom.js";
+import { says } from "../../readings/passages.js";
 import { selectPart } from "../../state/semantic-state.js";
 import { projectionOrigins } from "../../state/projection/model.js";
 import { dataBody } from "../../lib/data-body.js";
@@ -35,9 +34,9 @@ import { authoredRank } from "../../lib/rank.js";
    Ownership of record members stops at the nearest ancestor recording the same
    physical slot: an attribute set's attribute, or a position. A position's
    container belongs to the nearest element at or above it recording positions, so a
-   container and its members have one owner (Python's `projection.container_owner`).
-   Other attributes and record kinds coexist, including scalar state on a member or
-   container. */
+   container and its members have one owner (`containerOwner` in
+   server/records/projection.ts). Other attributes and record kinds coexist, including
+   scalar state on a member or container. */
 export const projectionOriginsAtom = selectPart((root) =>
   projectionOrigins(root.document.authored, root.effective.projection),
 ).atom;
@@ -48,15 +47,8 @@ export const EMPTY_UNIT_ORIGINS                                = Object.freeze(
   new Set                  (),
 );
 
-const answeredAtom = selectPart((root) => root.authoritative !== null).atom;
-const phaseAtom = selectPart((root) => root.phase).atom;
-
-// Per-unit origin kinds (`restated`, `user`, `reported`). Until the server's first state
-// or offline fallback arrives, and while waiting on the server, widgets draw their
-// authored state without origin marks.
+// Per-unit origin kinds (`restated`, `user`, `reported`).
 const originsByUnitAtom = Atom.make((get) => {
-  if (!get(answeredAtom) || get(phaseAtom) === "waiting")
-    return new Map                                       ();
   const byUnit = new Map                               ();
   for (const { unit, origin } of get(projectionOriginsAtom)) {
     let bucket = byUnit.get(unit);
@@ -84,8 +76,8 @@ const recordedOwner = (member         , record             ) => {
 const ownedRecordMembers = (widget         , selector        , record             ) =>
   [...widget.querySelectorAll(selector)].filter(
     // Only a Leaf element holds recorded state, as the server's index reads it
-    // (structure.py): a native `<option selected>` inside an option's card is the
-    // author's own control, not a pick.
+    // (server/source/html.ts): a native `<option selected>` inside an option's card is
+    // the author's own control, not a pick.
     (member) =>
       member.localName.startsWith("lf-") && recordedOwner(member, record) === widget,
   );
@@ -98,7 +90,7 @@ export function domValue(el         , record             ) {
       .sort();
   if (record.kind === "value") return el.getAttribute(record.attr);
   if (record.kind === "position") return el.closest(record.within)?.id ?? null;
-  return elementReading(readAtom, el);
+  return says(el);
 }
 
 function initialState(
@@ -131,7 +123,7 @@ function initialState(
       .sort();
   else if (record?.kind === "value") value = widget.getAttribute(record.attr);
   // Markup admitted before a layer change gave its tag a body can lack the <pre>.
-  // Its body then reads as empty, as the server reads it (structure.py).
+  // Its body then reads as empty, as the server reads it (server/source/html.ts).
   else if (record?.kind === "body")
     value = widget.querySelector(":scope > pre") ? dataBody(widget) : "";
   return { action: null, value, detail: record ? { value } : {} };

@@ -4,40 +4,91 @@ import json
 import re
 
 import pytest
-from browser.test_render_drawing import BAND_STROKE, SWATCH_PAGE
-from click.testing import CliRunner
 from interact_support import append_carried_log_record
+from leaf_support import read_events, run_leaf
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
+from render_cases_interaction import draw_over, stroke_over
 from render_cases_navigation import (
     TARGETS_PAGE,
     UNDO_PAGE,
 )
 from render_harness import (
+    leaf_page,
     nudge,
     open_page,
     panel_settled,
+    rendered,
     rgb_pixel,
     sending,
     stamp_page,
     told,
+    wait_until_ready,
     write,
 )
 
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered, wait_until_ready
-
 pytestmark = pytest.mark.shifts_unsurveyed
 
-from browser.test_render_drawing import (
-    MAP_CHOICE_PAGE,
-    draw_over,
-    mark_box,
-    mark_relation,
-    stroke_over,
-)
 from browser.threads import open_panel_thread
+
+FILLER = "\n".join(
+    f"<p id='filler-{i}'>Paragraph {i}. " + "Filler. " * 20 + "</p>" for i in range(12)
+)
+MAP_CHOICE_PAGE = leaf_page(
+    "map choice",
+    """
+<h1 id="title">Field day</h1>
+"""
+    + FILLER.replace("filler-", "before-")
+    + """
+<lf-group id="map-ask" label="Which map should the sample team carry?">
+  <h3 id="map-ask-h">Which map should the sample team carry?</h3>
+  <lf-options id="map">
+    <lf-option id="map-street">Street map</lf-option>
+    <lf-option id="map-trail">Trail map</lf-option>
+  </lf-options>
+</lf-group>
+"""
+    + FILLER.replace("filler-", "after-"),
+)
+
+SWATCH_PAGE = leaf_page(
+    "drawn swatch",
+    '<h1 id="t">Swatch</h1><p id="lede">The swatch below is half the window wide.</p>'
+    '<div id="pane"><div id="filler"></div><div id="swatch"></div></div>',
+    head="<style>#pane { height: 320px; overflow: auto }"
+    " #filler { height: 600px }"
+    " #swatch { width: 50vw; height: 600px;"
+    " background: linear-gradient(rgb(0, 200, 0) 84%, rgb(0, 0, 220) 84%) }</style>",
+)
+BAND_STROKE = ((0.22, 0.95), (0.5, 0.88), (0.78, 0.95))
+
+READ_BOX = """selector => {
+  const box = document.querySelector(selector).getBoundingClientRect();
+  return {x: box.x, y: box.y, width: box.width, height: box.height, scrollY};
+}"""
+
+
+def mark_box(page, selector):
+    """Read a drawing mark's box, resolving and measuring it in one page-side call."""
+    return page.evaluate(READ_BOX, selector)
+
+
+def mark_relation(page, mark, target):
+    """Read the mark's offset from its anchor and its size, in one page-side call."""
+    return page.evaluate(
+        """([mark, target]) => {
+          const drawn = document.querySelector(mark).getBoundingClientRect();
+          const anchored = document.querySelector(target).getBoundingClientRect();
+          return [
+            drawn.x - anchored.x,
+            drawn.y - anchored.y,
+            drawn.width,
+            drawn.height,
+          ];
+        }""",
+        [mark, target],
+    )
 
 
 def test_a_drawing_is_sent_and_replayed_as_an_ordinary_comment(browser, serve):
@@ -69,7 +120,7 @@ def test_a_drawing_is_sent_and_replayed_as_an_ordinary_comment(browser, serve):
     with sending(page, "the drawing comment"):
         page.keyboard.press("ControlOrMeta+Enter")
 
-    event = events_model.read_events(serve.page_dir)[-1]
+    event = read_events(serve.page_dir)[-1]
     assert event["kind"] == "comment"
     assert event["anchor"] == {"element": "map-trail"}
     assert event["text"] == "This bend is the part I mean."
@@ -197,7 +248,7 @@ def test_a_drawing_takes_back_its_strokes_and_comes_off_its_comment(browser, ser
     page = open_page(browser, serve(UNDO_PAGE))
     with sending(page, "the pick"):
         page.locator("#opt-a").click()
-    picked = len(events_model.read_events(serve.page_dir))
+    picked = len(read_events(serve.page_dir))
     heading = page.locator("#h")
     tile = page.get_by_role("button", name=re.compile(r"^Inspect drawing,"))
     pending = page.locator(".lf-drawing-pending path")
@@ -293,7 +344,7 @@ def test_a_drawing_takes_back_its_strokes_and_comes_off_its_comment(browser, ser
     expect(parked).to_have_count(0)
     page.keyboard.press("z")
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-a")
-    assert len(events_model.read_events(serve.page_dir)) == picked
+    assert len(read_events(serve.page_dir)) == picked
 
     # The anchored comment box's controls: one stroke back, then the drawing off, the words kept.
     stroke_over(page, heading)
@@ -324,7 +375,7 @@ def test_a_drawing_takes_back_its_strokes_and_comes_off_its_comment(browser, ser
     expect(page.locator(".lf-drawing-mark")).to_have_count(0)
     with sending(page, "the words without their drawing"):
         page.keyboard.press("ControlOrMeta+Enter")
-    event = events_model.read_events(serve.page_dir)[-1]
+    event = read_events(serve.page_dir)[-1]
     assert event["text"] == "Here."
     assert "drawing" not in event
 
@@ -374,7 +425,7 @@ def test_strokes_join_one_drawing_until_it_is_sent_and_escape_leaves(browser, se
     with sending(page, "the three-stroke drawing"):
         page.keyboard.press("ControlOrMeta+Enter")
 
-    event = events_model.read_events(serve.page_dir)[-1]
+    event = read_events(serve.page_dir)[-1]
     assert event["anchor"] == {"element": "prose"}
     assert event["text"] == "All of these."
     first, second, third = event["drawing"]["strokes"]
@@ -427,7 +478,7 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
     draw_over(page, swatch, points=BAND_STROKE)
     with sending(page, "the drawing on the swatch"):
         page.keyboard.press("ControlOrMeta+Enter")
-    event = events_model.read_events(serve.page_dir)[-1]
+    event = read_events(serve.page_dir)[-1]
     assert event["anchor"] == {"element": "swatch"}
     ink = page.locator(f'.lf-drawing-posted[data-lf-thread="{event["id"]}"] path')
     ink_color = ink.evaluate("path => getComputedStyle(path).stroke")
@@ -455,10 +506,7 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
         },
     )
 
-    pictured = CliRunner().invoke(
-        cli_model.cli, ["page", "picture", str(serve.page_dir), event["id"]]
-    )
-    assert pictured.exit_code == 0, pictured.output
+    pictured = run_leaf("page", "picture", serve.page_dir, event["id"])
     image = Image.open(json.loads(pictured.stdout)["file"]).convert("RGB")
 
     def where(color):
@@ -495,10 +543,10 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
     # Drawn in the dark scheme: the page beside the swatch is dark.
     assert sum(rgb_pixel(image, (2, 2))) < 200
 
-    missing = CliRunner().invoke(
-        cli_model.cli, ["page", "picture", str(serve.page_dir), "nope"]
+    missing = run_leaf("page", "picture", serve.page_dir, "nope", check=False)
+    assert missing.returncode != 0 and "no message nope" in (
+        missing.stdout + missing.stderr
     )
-    assert missing.exit_code != 0 and "no message nope" in missing.output
     # An element the revision does not hold, as one a data source drew and has since
     # dropped, leaves no ink to picture.
     lost = append_carried_log_record(
@@ -511,8 +559,8 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
             "drawing": event["drawing"],
         },
     )
-    unresolved = CliRunner().invoke(
-        cli_model.cli, ["page", "picture", str(serve.page_dir), lost["id"]]
+    unresolved = run_leaf("page", "picture", serve.page_dir, lost["id"], check=False)
+    assert unresolved.returncode != 0
+    assert "its element #gone does not resolve" in (
+        unresolved.stdout + unresolved.stderr
     )
-    assert unresolved.exit_code != 0
-    assert "its element #gone does not resolve" in unresolved.output

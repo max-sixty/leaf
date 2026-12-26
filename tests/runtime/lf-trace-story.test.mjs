@@ -2,10 +2,9 @@
    and a zoom move the playhead and the timeline's window, how playback's clock runs and
    waits on the image on screen, and what the tab keeps; and, on an element, what a
    recording taken out and put back keeps. The image's pixels and the gestures are the
-   browser suites' (tests/browser/test_render_playwright_trace.py, tests/journeys/). */
+   browser suites' (tests/e2e/browser/render-playwright-trace.spec.ts, tests/journeys/). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
@@ -436,7 +435,6 @@ test("a trip of Leaf's is answered once its part is drawn, or left behind", () =
 
 test("the recording is busy until the image it waits for is on screen", () => {
   const scene = Scene.start(Trace, props);
-  scene.shared(InKeyScope, false);
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
   assert.equal(Scene.children(scene.view, Busy).length, 1);

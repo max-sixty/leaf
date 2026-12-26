@@ -1,0 +1,252 @@
+/** The loop between user and agent across versions: comments and edits reaching the
+ *  agent, decisions surviving the next version, and which edits each version shows. */
+import {
+  centre,
+  expectCommentNotes,
+  openPanelThread,
+  selectionField,
+  writeField,
+} from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import {
+  DRAFT_EDITED,
+  DRAFT_TEXT,
+  JOURNEY_V1,
+  JOURNEY_V2,
+  SENTENCE,
+} from "../../harness/pages.ts";
+import { runLeaf } from "../../harness/serve.ts";
+import {
+  closePanelMenu,
+  openPage,
+  panelControl,
+  pressDraftControl,
+  roundTrip,
+  told,
+} from "../../harness/waits.ts";
+import { anchoredEvents, painted, postDraftEdit } from "./helpers.ts";
+
+test.use({ watchShifts: false });
+
+test("page round trip keeps comment anchors, card moves, and draft edits across v2", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(JOURNEY_V1);
+  await openPage(page, served.baseUrl);
+
+  await page.locator("#intro").evaluate((p) => {
+    const r = document.createRange();
+    r.selectNodeContents(p);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(r);
+  });
+  await expect(selectionField(page)).toBeVisible();
+  await page.keyboard.press("c");
+  await expect(page.locator(".lf-response-control")).toBeFocused();
+  await writeField(
+    page.locator(".lf-anchored-comment-box-draft leaf-text"),
+    "Is 0041 idempotent?",
+  );
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page.locator(".lf-margin-thread")).toBeVisible();
+  await page.waitForFunction(() => (CSS.highlights.get("lf-mark")?.size ?? 0) > 0);
+  await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".lf-margin-thread")).toBeHidden();
+
+  const [gx, gy] = await centre(page.locator("#card-x .lf-grip"));
+  const [dx, dy] = await centre(page.locator("#col-done"));
+  await page.mouse.move(gx, gy);
+  await page.mouse.down();
+  await page.mouse.move(dx, dy, { steps: 15 });
+  await page.mouse.up();
+  await expect(page.locator("#col-done #card-x")).toBeVisible();
+
+  const draft = page.locator("#draft-ops");
+  expect(await draft.locator(".lf-draft-body").innerText()).toBe(DRAFT_TEXT);
+  await draft.locator('[data-lf-draft-action="edit"]').click();
+  await writeField(draft.locator("leaf-text"), DRAFT_EDITED);
+  await pressDraftControl(page, "save", "draft-ops");
+  await expect(draft.locator(".lf-draft-body")).toHaveText(DRAFT_EDITED);
+  await roundTrip(page);
+
+  await served.publish(2, JOURNEY_V2, "moved");
+  await told(page);
+  await expect(await panelControl(page, "versions")).toContainText("v2");
+  await closePanelMenu(page);
+  expect(page.url()).not.toContain("/versions/");
+  await page.waitForFunction(() => (CSS.highlights.get("lf-mark")?.size ?? 0) > 0);
+
+  const events = await served.readEvents();
+  const commentId = String(events.find((e) => e.kind === "comment")!["id"]);
+  const thread = await openPanelThread(page, commentId);
+  await expect(thread.locator(".lf-thread-quote-head")).not.toHaveAttribute(
+    "data-lf-detached",
+    "",
+  );
+  await expect(draft.locator(".lf-draft-body")).toHaveText(DRAFT_EDITED);
+
+  expect(events.map((e) => [e.kind, e["author"], e["revision"]])).toEqual([
+    ["version", "agent", 1],
+    ["comment", "user", 1],
+    ["action", "user", 1],
+    ["action", "user", 1],
+    ["version", "agent", 2],
+  ]);
+  expect([events[1]!["text"], events[1]!["anchor"]]).toEqual([
+    "Is 0041 idempotent?",
+    { element: "intro", quote: SENTENCE, prefix: "Journey", suffix: "" },
+  ]);
+  expect(events.slice(2, 4).map((e) => [e["widget"], e["verb"], e["detail"]])).toEqual([
+    ["board", "move", { unit: "card-x", value: "col-done", rank: "i" }],
+    ["draft-ops", "edit", { value: DRAFT_EDITED }],
+  ]);
+});
+
+for (const section of ["draft-ops", null] as const) {
+  test(`widget comment notes stay out of editor text (section=${String(section)})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(JOURNEY_V1, {
+      events: [
+        ...anchoredEvents([[section, "Run the migration before deploying."]]),
+        {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          emoji: "👍",
+          anchor: {
+            ...(section ? { element: section } : {}),
+            quote: "Run the migration before deploying.",
+          },
+        },
+      ],
+    });
+    await openPage(page, served.url);
+    await page.waitForFunction(() => (CSS.highlights.get("lf-mark")?.size ?? 0) === 2);
+    await expectCommentNotes(page, "#draft-ops", 1);
+    await expect(page.locator(".lf-mark-note")).toHaveText(["2 comments"]);
+    await expect(page.locator("[data-lf-margin-for]")).toHaveCount(1);
+    await expect(
+      page.locator("[data-lf-margin-for]:not([data-lf-margin-for=draft-ops])"),
+    ).toHaveCount(0);
+    await page.locator('#draft-ops [data-lf-draft-action="edit"]').click();
+    await expect(page.locator("#draft-ops leaf-text")).toHaveJSProperty(
+      "value",
+      DRAFT_TEXT,
+    );
+  });
+}
+
+test("ordered draft edits record each edit verb and value", async ({ page, serve }) => {
+  const served = await serve(JOURNEY_V1);
+  await openPage(page, served.url);
+  const draft = page.locator("#draft-ops");
+  const edits = [
+    "Run the migration before deploying. It takes one minute.",
+    "Run the migration after the backup. It takes two minutes.",
+  ];
+  for (const text of edits) {
+    await draft.locator('[data-lf-draft-action="edit"]').click();
+    await writeField(draft.locator("leaf-text"), text);
+    await pressDraftControl(page, "save", "draft-ops");
+    await roundTrip(page);
+    await expect(draft.locator(".lf-draft-body")).toHaveText(text);
+  }
+  const actions = (await served.readEvents()).filter((e) => e.kind === "action");
+  expect(actions.map((e) => (e["detail"] as { value: string }).value)).toEqual(edits);
+  expect(actions.map((e) => e["verb"])).toEqual(["edit", "edit"]);
+});
+
+test("pinned version shows only edits logged up to it", async ({ page, serve }) => {
+  const served = await serve(JOURNEY_V1);
+  await postDraftEdit(served, "draft-ops", "First recorded body.", 1);
+  await served.publish(2, JOURNEY_V2, "v2");
+  await postDraftEdit(served, "draft-ops", "Second recorded body.", 2);
+  await openPage(page, `${served.versionUrl(1)}&pin`);
+  await expect(page.locator("#draft-ops .lf-draft-body")).toHaveText(
+    "First recorded body.",
+  );
+  await openPage(page, `${served.versionUrl(2)}&pin`);
+  await expect(page.locator("#draft-ops .lf-draft-body")).toHaveText(
+    "Second recorded body.",
+  );
+});
+
+test("acknowledged decisions still survive v2 with untouched markup", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(JOURNEY_V1);
+  await served.postEvent({
+    kind: "action",
+    revision: 1,
+    widget: "board",
+    verb: "move",
+    detail: { unit: "card-x", value: "col-done", rank: "0i" },
+  });
+  await postDraftEdit(served, "draft-ops", DRAFT_EDITED, 1);
+  const before = await served.readEvents();
+  served.appendEvent({
+    kind: "pickup",
+    author: "page",
+    attention: false,
+    events: before.map((e) => String(e["id"])),
+    phase: "opened",
+    session: null,
+    turn: null,
+  });
+  served.appendEvent({
+    kind: "ack",
+    author: "page",
+    attention: false,
+    through: Math.max(...before.map((e) => e.seq)),
+  });
+  await served.publish(2, JOURNEY_V2, "v2");
+  await openPage(page, served.versionUrl(2));
+  await expect(page.locator("#draft-ops .lf-draft-body")).toHaveAttribute(
+    "data-lf-source-words",
+    DRAFT_EDITED,
+  );
+  await expect(page.locator("#col-done #card-x")).toHaveCount(1);
+});
+
+test("CLI comment written on edited draft lands on the user's words", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(JOURNEY_V1);
+  await postDraftEdit(served, "draft-ops", DRAFT_EDITED, 1);
+  const createThread = (title: string, quote: string, text: string) =>
+    runLeaf(
+      [
+        "thread",
+        "create",
+        served.pageDir,
+        "--title",
+        title,
+        "--quote",
+        quote,
+        "--text",
+        text,
+      ],
+      isolatedSession.env,
+    );
+  expect(await createThread("Status", "It is online.", "x")).toContain(
+    "finds 'It is online.' nowhere",
+  );
+  const { id } = JSON.parse(
+    await createThread("Timing", "It takes about a minute.", "Measured where?"),
+  ) as { id: string };
+  await openPage(page, served.url);
+  await page.waitForFunction(() => (CSS.highlights.get("lf-mark")?.size ?? 0) > 0);
+  const thread = await openPanelThread(page, id);
+  await expect(thread.locator(".lf-thread-quote-head")).not.toHaveAttribute(
+    "data-lf-detached",
+    "",
+  );
+  expect(await painted(page, "lf-mark")).toBe("It takes about a minute.");
+});

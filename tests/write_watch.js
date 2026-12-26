@@ -107,7 +107,11 @@
     const readAt = (node, boundary) => {
       const children = [...node.childNodes];
       const attributes = new Map(
-        [...(node.attributes ?? [])].map((attribute) => [
+        [
+          ...(node instanceof Element
+            ? Reflect.get(Element.prototype, "attributes", node)
+            : []),
+        ].map((attribute) => [
           JSON.stringify([attribute.namespaceURI, attribute.localName]),
           attribute.value,
         ]),
@@ -298,7 +302,7 @@
     (what, node) => what === "children" && is(node, "div.lf-ui.lf-live"),
     // A page's script may work out a hidden field as the page loads. The playground then
     // puts back what the log holds there and tells the script what the user set, whose
-    // answer, often the same words again, stands (lf-playground.js, `RanScripts`).
+    // answer, often the same words again, stands (lf-playground.js, `ran`).
     (what, node) => what === "value" && node.matches('lf-playground [type="hidden"]'),
     // A visual-action press is keyed by the target it stands for, so it keeps focus
     // while that target's label changes. A plan that swaps a target for another with
@@ -349,7 +353,7 @@
       is(node, "lf-file-tree div.lf-file-tree-rows"),
     // The contents map decides which face it needs, roomy or compact, by measuring its
     // labels in each; a label's height is where it wraps in that face.
-    (what, node) => what === "data-lf-compact" && is(node, "nav.lf-toc-nav"),
+    (what, node) => what === "data-lf-compact" && is(node, "div.lf-toc-rows"),
     // PhotoSwipe reasserts its root's zoom and pointer classes while handling
     // gestures and viewport changes, including when those classes already stand.
     (what, node) => what === "class" && is(node, "div.pswp"),
@@ -476,9 +480,11 @@
     );
   };
   const putBack = ({ record, through }) =>
-    (record.attributeName === "tabindex" &&
-      record.oldValue === null &&
-      through.every((value) => value === "-1")) ||
+    (record.oldValue === null &&
+      ((record.attributeName === "tabindex" &&
+        through.every((value) => value === "0")) ||
+        (record.attributeName === "data-lf-lent-reach-stop" &&
+          through.every((value) => value === "")))) ||
     (record.attributeName === "class" &&
       record.target.matches(".lf-margin-cluster") &&
       through.every((value) => sameTokens(tokens(value), tokens(record.oldValue)))) ||

@@ -1,5 +1,5 @@
-/* Compiled from navigation_threads.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_threads.py does inside the page. */
-import { readingBlock, renderingState, walkOrigin } from "/runtime/check-api.js";
+/* Compiled from navigation_threads.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/navigation/threads.spec.ts does inside the page. */
+import { readingBlock, walkOrigin } from "/runtime/check-api.js";
 import { askCommand } from "./keyboard.js";
 import { beforeLandingFrame } from "./landing.js";
 
@@ -50,21 +50,4 @@ export function returnBeforeLanding(route                    )       {
  *  it has. */
 export function returnSubject()                                         {
   return subject;
-}
-
-/** In how many of the page's next `frames` frames Leaf's rendering stood unsettled
- *  (base/rendering.ts, `renderingState`): work queued or heard since its last quiet
- *  frame. A page at rest stands settled in every one. */
-export function unsettledFrames(frames        )                  {
-  return new Promise((resolve) => {
-    let seen = 0;
-    let unsettled = 0;
-    const tick = () => {
-      if (!renderingState().updatesSettled) unsettled += 1;
-      seen += 1;
-      if (seen < frames) return void requestAnimationFrame(tick);
-      resolve(unsettled);
-    };
-    requestAnimationFrame(tick);
-  });
 }

@@ -1,6 +1,6 @@
 /* The shape of the page search's reading, which widgets and chrome views read as
- * `PageSearch`: a reading of the search's own state, which Select mode owns
- * (annotations/composing/select-mode.js). Widgets read it through Effect UI `reads`
+ * `PageSearch`: a reading of the search's own state, which its finder owns
+ * (annotations/composing/page-search.js). Widgets read it through Effect UI `reads`
  * (directly or through a derived `Atom` / `UiAtom.family`) so views stay pure and
  * Story/Scene tests can supply fake search state with `.shared(PageSearch, ...)`.
  *
@@ -15,7 +15,6 @@
 export type PageSearchState = {
   readonly open: boolean;
   readonly query: string;
-  readonly finding: boolean;
   readonly active: number;
   readonly matches: readonly StaticRange[];
 };
@@ -25,7 +24,6 @@ export const EMPTY_SEARCH_MATCHES: readonly StaticRange[] = Object.freeze([]);
 export const EMPTY_PAGE_SEARCH: PageSearchState = Object.freeze({
   open: false,
   query: "",
-  finding: false,
   active: -1,
   matches: EMPTY_SEARCH_MATCHES,
 });

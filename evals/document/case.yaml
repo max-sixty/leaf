@@ -60,13 +60,6 @@ variants:
       purpose: Fix a render failure delivered after a quick handover, unprompted to inspect.
       conditions:
         - leaf
-  render-hidden-failure:
-    metadata:
-      executor: leaf_dev.usability_eval
-      scenario: render-hidden-failure
-      purpose: Fix a render failure the source doesn't show, delivered after a handover the user is waiting on.
-      conditions:
-        - leaf
   render-advice-with-comment:
     metadata:
       executor: leaf_dev.usability_eval

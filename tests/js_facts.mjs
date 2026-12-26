@@ -3,14 +3,12 @@
 // differently or commented out reads as the module means it. One command per reading:
 //
 //   node tests/js_facts.mjs keydown FILE...   `name:line` of every keydown listener
-//   node tests/js_facts.mjs exports FILE...   {file: {names, default}} per module
 //   node tests/js_facts.mjs literals FILE...  {file: {constants, calls}} literal values
 //   node tests/js_facts.mjs dressings FILE... {file: [dressing]} each role's classes
 //   node tests/js_facts.mjs marks FILE...     {file: [mark]} classes and data attributes written
 //
 // Every module is read with oxc, which parses JavaScript and TypeScript, the language
-// chosen by the file's extension, into one ESTree, so a TypeScript module's exported
-// types and interfaces are exports like its values.
+// chosen by the file's extension, into one ESTree.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { parseSync } from "oxc-parser";
@@ -70,7 +68,7 @@ function text(node) {
 
 // The `keydown` listeners written as an `addEventListener` call or an `.on(…)`
 // handler whose event type is the literal "keydown", or the variable of an enclosing
-// `for (… of [...])` whose array lists "keydown" (tests/*/test_interact_layer.py). A
+// `for (… of [...])` whose array lists "keydown" (server/source/runtime-styles.test.ts). A
 // listener added through a helper, or a subscription to document events, is not among
 // them.
 function keydown() {
@@ -90,32 +88,6 @@ function keydown() {
         found.push(`${basename(file)}:${line(file, node)}`);
     });
   return found.join("\n");
-}
-
-// The names each module exports, and whether it has a default export. A re-export
-// counts as the re-exporting module's own; `export *` names nothing.
-function exports() {
-  const read = {};
-  const name = (node) => node.name ?? node.value;
-  for (const file of files) {
-    const names = new Set();
-    let hasDefault = false;
-    for (const statement of tree(file).body) {
-      if (statement.type === "ExportDefaultDeclaration") hasDefault = true;
-      if (statement.type === "ExportAllDeclaration" && statement.exported)
-        names.add(name(statement.exported));
-      if (statement.type !== "ExportNamedDeclaration") continue;
-      for (const specifier of statement.specifiers) names.add(name(specifier.exported));
-      const declaration = statement.declaration;
-      if (declaration?.type === "VariableDeclaration")
-        for (const { id } of declaration.declarations)
-          if (id.type === "Identifier") names.add(id.name);
-      if (declaration?.id) names.add(name(declaration.id));
-    }
-    if (names.delete("default")) hasDefault = true;
-    read[file] = { names: [...names].sort(), default: hasDefault };
-  }
-  return JSON.stringify(read);
 }
 
 // Each module's string constants, top-level `const NAME = "…"` and the members of a
@@ -305,10 +277,8 @@ function joined(parts, parents, seen) {
 // beside the role's face: an argument's position, or a selectable offer's face, or
 // the `role` of a copy control's options.
 const DRESSERS = {
-  offerAction: [0, 1],
   offerActionElement: [1, 2],
   offerContentElement: [1, 2],
-  roleElement: [1, 2],
   actionClass: [0, 1],
   selectableAttributes: [2, 1],
   // Presses as an Effect UI view builds them (lib/controls.js): worded (`pressAttributes`)
@@ -353,7 +323,7 @@ function dressings() {
 // Lit's `?`, `.` and `@` prefixes dropped), from `className` and `dataset`
 // assignments, from `classList.add` and `toggle`, from `setAttribute`,
 // `toggleAttribute`, `keeps` and `keepsAttribute`, from the class an element
-// maker or a role's builder is handed (`el`, `offer`, `offerAction`), and from an
+// maker or a role's builder is handed (`el`, `offer`), and from an
 // Effect UI element's `class`, `attr` and `attrs`. Only
 // words `words` can read count: a name built from a dynamic part is unknown and left
 // out.
@@ -392,7 +362,7 @@ function marks() {
       )
         for (const arg of method(node) === "toggle" ? args.slice(0, 1) : args)
           classes(arg, node.start);
-      if (["el", "offer", "offerAction"].includes(name)) classes(args[1], node.start);
+      if (["el", "offer"].includes(name)) classes(args[1], node.start);
       // An Effect UI view's element: `h.div.class(...)`, `.attr(name, …)` and
       // `.attrs({name: …})`.
       if (method(node) === "class") for (const arg of args) classes(arg, node.start);
@@ -485,7 +455,6 @@ function templateMarks(node, parents, add) {
 
 const commands = {
   keydown,
-  exports,
   literals,
   dressings,
   marks,

@@ -1,11 +1,12 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import hashlib
 import re
 
 import pytest
 from browser.threads import capture_page, open_capture_area
-from browser.threads.test_media import DIAGRAM, DIAGRAM_SVG
 from in_page import widget_preparation
+from leaf_support import export_page, read_events
 from PIL import Image
 from playwright.sync_api import expect
 from render_harness import (
@@ -13,16 +14,22 @@ from render_harness import (
     leaf_page,
     mode_exit,
     open_page,
+    page_path,
     press_visible,
+    rendered,
     resized,
 )
 
-from leaf.log import event_log as events_model
-from leaf.pages import exporting as exporting_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+# A diagram that states no size of its own, only a shape, as a diagram renderer writes one.
+DIAGRAM_SVG = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">'
+    b'<rect width="400" height="200" fill="#cde"/></svg>'
+)
+DIAGRAM = f"{hashlib.sha256(DIAGRAM_SVG).hexdigest()[:16]}.svg"
 
 
 @pytest.mark.shifts_unsurveyed
@@ -49,7 +56,7 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
     )
     if offline:
         out = tmp_path / "image-report.html"
-        exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
+        export_page(serve.page_dir, out)
         url = out.as_uri()
     page = open_page(browser, url)
     viewer = page.get_by_role("dialog", name="Image viewer")
@@ -161,6 +168,11 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         ).to_be_visible()
         page.keyboard.press("w")
         expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+        if offline:
+            # An exported page takes no comments, so its viewer has no `c`.
+            page.keyboard.press("c")
+            rendered(page)
+            expect(viewer).to_be_visible()
         page.keyboard.press("Escape")
         expect(viewer).to_be_hidden()
         expect(image_link).to_be_focused()
@@ -220,7 +232,7 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
                 "Input.dispatchTouchEvent", {"type": kind, "touchPoints": points}
             )
 
-    before = events_model.read_events(serve.page_dir)
+    before = read_events(serve.page_dir)
     before_media = sorted((serve.page_dir / "media").glob("*"))
     surface = open_capture_area(page, touch=True)
     selection = surface.locator(".lf-region-selection")
@@ -240,26 +252,27 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
     )
     assert page.evaluate("!captureTouchStarts.at(-1).defaultPrevented")
     expect(page.locator(".lf-compose-media-item")).to_have_count(0)
-    assert events_model.read_events(serve.page_dir) == before
+    assert read_events(serve.page_dir) == before
     assert sorted((serve.page_dir / "media").glob("*")) == before_media
     surface = open_capture_area(page, touch=True)
     page.keyboard.press("Escape")
     expect(surface).to_be_hidden()
     expect(page.locator(".lf-compose-media-item")).to_have_count(0)
     surface = open_capture_area(page, touch=True)
-    # The lift must start capture, and the next press must belong to its own gesture,
+    # The lift must end the capture, and the next press must belong to its own gesture,
     # before queued work from the drag runs. Keep that ordering independent of load.
     page.clock.install(time=0)
     page.clock.pause_at(1)
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         touch_area(180, 130)
-        assert surface.get_attribute("aria-busy") == "true", (
-            "lifting the drag must start capture before drag timers run"
-        )
-    expect(surface).to_be_hidden()
+        expect(surface).to_be_hidden()
+        # The picture is drawn after a frame, which the paused clock holds too.
+        page.clock.run_for(50)
     attachment = page.locator(".lf-compose-media-item img")
-    expect(attachment).to_be_visible()
-    image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
+    expect(attachment).to_have_attribute("src", re.compile("/media/"))
+    image = Image.open(
+        serve.page_dir / page_path(attachment.get_attribute("src")).lstrip("/")
+    )
     assert image.size == (360, 260)
     # Which element each part of the removal tap reached, for the reading below.
     page.evaluate("""() => {
@@ -299,6 +312,6 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
     # finish before reading the result.
     page.clock.resume()
     expect(attachment).to_have_count(0)
-    assert events_model.read_events(serve.page_dir) == before
+    assert read_events(serve.page_dir) == before
     assert page.evaluate("!captureTouchStarts.at(-1).defaultPrevented")
     touch.detach()

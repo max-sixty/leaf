@@ -1,11 +1,11 @@
 Use `lf-dial` on a page long enough that a reader might want only a quick pass, such as
 a report, an investigation or a plan. At Skim the reader sees the title, the lede, open
 questions, the blocks marked `.gist` and the headings above them, and nothing else.
-Mark `.gist` whatever else a reader needs to understand the page at a high level. A
-gist may be any block. Often it is a picture
-rather than words, such as a figure with its caption, a chart, a diagram, a video or a
-canvas: a skimmer often reads a page by what it shows. One inside a closed `details`
-stays closed.
+
+Mark `.gist` whatever else a reader needs to understand the page at a high level. A gist
+may be any block. Often it is a picture rather than words, such as a figure with its
+caption, a chart, a diagram, a video or a canvas: a skimmer often reads a page by what
+it shows. One inside a closed `details` stays closed.
 
 Which blocks carry that is your judgment, made for this page and its reader. Weigh:
 

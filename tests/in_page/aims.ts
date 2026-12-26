@@ -303,7 +303,19 @@ async function inView(
         moved.set(at, [at.scrollLeft, at.scrollTop]);
     }
   };
-  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  // A browser that stops drawing calls no animation frame, so the deadline has its own
+  // timer.
+  const frame = () =>
+    new Promise((done, fail) => {
+      const late = setTimeout(
+        () => fail(new Error("the page drew no frame after the aim sweep scrolled")),
+        deadline,
+      );
+      requestAnimationFrame((at) => {
+        clearTimeout(late);
+        done(at);
+      });
+    });
   // A box CSS anchor positioning places moves only at the rendering update after a
   // scroll, and a widget the scroll brings near may draw after that.
   const settled = async () => {
@@ -498,7 +510,7 @@ export async function offeredAims({
     // A box that takes no press is not an aim, however its cursor reads.
     if (style.pointerEvents === "none") continue;
     // An overlaid native select (such as `.lf-fp-chooser > select`) sits transparent
-    // over its visible icon, so check its parent's visibility and opacity.
+    // over its visible symbol, so check its parent's visibility and opacity.
     const shown = el.localName === "select" ? el.parentElement : el;
     if (!shown?.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
       continue;
@@ -518,10 +530,10 @@ export async function offeredAims({
     (el) => {
       const { box, w, h, by } = aim(el, floor);
       if (!box.width || !box.height) return;
-      // Panel bar icons keep the vertical floor and take `--lf-fp-press` wide
+      // Panel bar symbols keep the vertical floor and take `--lf-fp-press` wide
       // (floating-panel.css).
       const widthFloor = el.matches(
-        ":is(.lf-fp-head, .lf-fp-controls) .lf-icon-action, .lf-fp-chooser > select",
+        ":is(.lf-fp-head, .lf-fp-controls) .lf-symbol-action, .lf-fp-chooser > select",
       )
         ? Math.min(
             floor,

@@ -15,7 +15,7 @@ import { focusDestination } from "../dom/focus.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { agentHas, namedIn,                 } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { leavePageModes } from "../dom/page-modes.js";
+
 import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
@@ -36,6 +36,7 @@ import {
   savedWritingSelection,
 } from "./drafts.js";
 import {
+  draftDestination,
   editorsForContext,
   findDraftHost,
   firstEditorForContext,
@@ -132,8 +133,10 @@ function promoteSavedPageDraft(ctx        , selection              )          {
 // where the user stands (`travel: false`), as a press on its passage's margin marker
 // does (thread/destination.js).
 export function createWritingResume({
+  modes,
   arriveEditor,
 }
+
 
 
 
@@ -154,18 +157,18 @@ export function createWritingResume({
     return hasEditorsForContext(ctx);
   };
   // What the user most needs comes first, since the panel's row cuts a long line. It names
-  // no place that holds the words, since Threads lists no draft of a widget's. A place
-  // outlives its words where another tab sent or discarded them, or the browser quit
-  // before the server had them; it goes once a press finds none.
+  // no place that holds the words, since Threads lists no draft of a widget the page
+  // shows. A place outlives its words where another tab sent or discarded them, or the
+  // browser quit before the server had them; it goes once a press finds none.
   const refuse = (ctx        ) => {
     if (draftHoldsWork(ctx)) {
       getService(Errors).raiseError(
-        `Unsent words are kept, but can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
+        `Draft kept; can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
       );
       return;
     }
     dropWritingPlace(ctx);
-    getService(Errors).raiseError("No unsent words are kept here");
+    getService(Errors).raiseError("No draft here");
   };
   const resume = () => {
     const place = currentWritingPlace();
@@ -225,29 +228,27 @@ export function createWritingResume({
     // A document behind the active one may lack a box the active one holds, so only
     // the active document moves the words to the page.
     if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
-      getService(Notifications).notice(
-        "This draft's box is gone, so its words moved to the page's comment box",
-      );
+      getService(Notifications).notice("Draft moved to the page's comment box");
       return resume();
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating
     // panel, is no fault of the revision shown.
     refuse(target);
   };
-  // The thread walk's way onto a draft it names by context (panel/navigation.js): the draft's
-  // box opens on its own record, as Resume writing opens it, and the user stands on the
-  // box rather than in it (`standsOnDraft`), so a walk key goes on walking and `c` puts
-  // the caret in the words. It answers whether the user arrived. Opening a draft is no
-  // content edit, so it leaves the writing place where it was. Back to such a stop opens
-  // the box where the user stands (`travel: false`, history.js).
+  // The thread walk's way onto a draft it names by context (panel/thread-walk.js): its
+  // destination opens on its own record (its box on the page, or its row in Threads when
+  // no box stands for it) and stands the user on its frame rather than in an editor
+  // (`standsOnDraft`), so a walk key goes on walking and `c` or Enter acts on the draft.
+  // It answers whether the user arrived. Opening a draft is no content edit, so it
+  // leaves the writing place where it was. Back to such a stop opens it where the user
+  // stands (`travel: false`, history.js).
   const showDraft = async (
     ctx        ,
     { travel = true, intent: asked }             = {},
   ) => {
-    const host = findDraftHost(ctx);
-    if (!host?.destination?.(ctx)?.frame) return false;
+    if (!draftDestination(ctx)?.frame) return false;
     const intent = asked ?? retainUserIntent();
-    const frame = await arriveEditor(() => findDraftHost(ctx)?.destination?.(ctx), {
+    const frame = await arriveEditor(() => draftDestination(ctx), {
       intent,
       caret: null,
       onFrame: true,
@@ -280,7 +281,7 @@ export function createWritingResume({
         (row, _scope, binding) => {
           if (row.does !== "runs") return;
           sayRan(row, binding);
-          leavePageModes();
+          modes.leaveAll();
           void resume();
         },
       ),

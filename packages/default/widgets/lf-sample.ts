@@ -17,9 +17,7 @@
  * document applies the current target, and each `--show-thread` invocation repeats it.
  *
  * When nested inside a host that provides `SampleHostShare` (such as `lf-playground`),
- * `lf-sample` reports whether the child page holds the user's place at a control, kept
- * while the host borrows focus, and honors `restoreSampleFocus` ticks by asking the
- * child to restore that control.
+ * `lf-sample` reports whether the user is on a control in the child page.
  */
 import {
   Atom,
@@ -93,14 +91,13 @@ const Appearance = Schema.Struct({
 });
 export const SampleHostState = Schema.Struct({
   appearance: Appearance,
-  restoreSampleFocus: Schema.Number,
 });
 export const SampleFocusReport = Schema.Struct({
   focusedSample: Schema.Boolean,
 });
 
 /** Optional Effect UI share provided by a host widget (such as `<lf-playground>`) so
- *  nested samples take its appearance, report child-frame focus and restore it on demand. */
+ *  nested samples take its appearance and report child-frame focus. */
 export const SampleHostShare = Component.sharedKey({
   name: "SampleHost",
   schema: SampleHostState,
@@ -214,7 +211,6 @@ const LivePage = Mount.makeStream(
       threadTarget: Schema.NullOr(Schema.String),
       threadTargetSeq: Schema.Number,
       appearance: Schema.UndefinedOr(Appearance),
-      restoreSampleFocus: Schema.Number,
     },
   },
   (frame: HTMLIFrameElement, initial, changes) =>
@@ -226,7 +222,6 @@ const LivePage = Mount.makeStream(
         let source: Child["ready"] | undefined;
         let loaded = false;
         let asWindow = initial.asWindow;
-        let lastRestore = initial.restoreSampleFocus;
         let selection: AbortController | undefined;
         const send = (message: SampleMessage) => Queue.offerUnsafe(out, message);
         // The host sends a private event that Html's native iframe cannot bind.
@@ -280,12 +275,6 @@ const LivePage = Mount.makeStream(
               if (!attempt.aborted) report(error);
             });
         };
-        const restoreLocation = () => {
-          if (args.restoreSampleFocus <= lastRestore) return;
-          if (!child || !loaded) return;
-          lastRestore = args.restoreSampleFocus;
-          void child.restoreCurrentLocation().catch(report);
-        };
         const follow = () => {
           if (!child || child.ready === source) return;
           loaded = false;
@@ -298,7 +287,6 @@ const LivePage = Mount.makeStream(
               asWindow = !ready.block;
               setWindow();
               showTarget();
-              restoreLocation();
               send(Message.SucceededLoad());
             },
             (error: unknown) => {
@@ -317,7 +305,6 @@ const LivePage = Mount.makeStream(
             args = next;
             setWindow();
             if (changedTarget) showTarget();
-            restoreLocation();
           }),
         ).pipe(Effect.forkScoped);
         // The sample starts in the stack that shows its frame: at once where the reader
@@ -570,7 +557,6 @@ export const SampleComponent = Html.component({
                         threadTarget: effectiveTarget,
                         threadTargetSeq,
                         appearance: h.reads.sampleHost?.appearance,
-                        restoreSampleFocus: h.reads.sampleHost?.restoreSampleFocus ?? 0,
                       }),
                     ),
                 ),

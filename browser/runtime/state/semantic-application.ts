@@ -21,14 +21,12 @@ import {
 import { VERB_WRITERS } from "./kernel-facts.js";
 import { isUnheld } from "./unheld.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
-import { COPY } from "../lib/copied-forms.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
 import {
   foldProjection,
   foldedValue,
   foldWidgetStates,
   questionValue,
-  isProjectionEntry,
   stateCoordinate,
 } from "./projection/model.js";
 import { stampedState, sameStateDefinition } from "./registry-contract.js";
@@ -36,6 +34,7 @@ import {
   foldThreads,
   readThreadRecords,
   threadNames,
+  type Undoing,
   versionKey,
 } from "./thread/model.js";
 import {
@@ -43,6 +42,7 @@ import {
   editForAttempt,
   isThreadEvent,
   isTurnEvent,
+  EVENT_FIELDS,
   nameAdmitted,
   namesEvent,
   namesPending,
@@ -59,7 +59,6 @@ import type {
   LocalEdit,
   ThreadGesture,
   ActionSpec,
-  PendingProjection,
   ProjectionEntry,
   ContentVersion,
   Workflow,
@@ -69,7 +68,7 @@ import type {
 } from "../../types/domain.js";
 import type {
   CompleteUnion,
-  ServedOnListRow,
+  ServedWorkListRow,
   ServedState,
   ServedView,
 } from "../../types/contract.js";
@@ -115,14 +114,19 @@ type LedgerEntry = {
   localId: string;
   timestamp: string;
   order: number;
-  projection: PendingProjection | null;
+  /** What an action draws in its widget. */
+  projection: ProjectionEntry | null;
+  /** Where in its widget's state the gesture acts, an undo at its target's. */
+  coordinate: string | null;
   /** What the gesture draws in a thread, as foldThreads reads it: its message,
    * or the user's rewrite of one of theirs. */
   thread: LocalMessage | LocalEdit | null;
-  undoTarget: string | null;
-  /** The pending id the gesture first named its thread through, kept once the log
-   * renames it (`nameEvents`). */
-  pendingName?: string;
+  /** The attempt of the gesture an undo takes back. */
+  undoes: string | null;
+  /** What the gesture reopened, or the gesture this undo takes back did (`Undoing`). */
+  closing: Undoing["closing"];
+  /** Whether what an undo takes back was still being sent at the press. */
+  unsent: boolean;
   state: GestureState;
   admitted: Event | null;
   /** Whether the server had to launch the page's agent before it could take the
@@ -161,10 +165,9 @@ function advance(
 }
 
 export type Reach =
-  | { reach: "waiting"; fault?: never }
   | { reach: "reached" | "unreachable" | "refused" | "broken"; fault?: never }
   | { reach: "faulted"; fault: string };
-/** The state the server serves (`served_state/state.schema.json`), whose type the
+/** The state the server serves (`server/serving/state.schema.json`), whose type the
  * build generates. The server answers `active` and `browser` null only before a page's
  * first revision, when it serves no document a runtime could run in
  * (`http_routes.handle_get`), so every answer this runtime reads has both. The names below
@@ -185,21 +188,21 @@ type WorkLists = {
   unanswered: readonly (Question | Task)[];
 };
 
-/** One row of On Me, On <agent> or Done, as `served_state.on_lists` serves it or this
+/** One row of Questions, Tasks or Done, as `served_state.work_lists` serves it or this
  * tab places it: `owner` names the list and `kind` its record's side. A row names its
  * record by `id`, and `also` the other questions the user answers at its place.
- * `localOnLists` joins the current record before publication (`CurrentOnListItem`),
+ * `localWorkLists` joins the current record before publication (`CurrentWorkListItem`),
  * which says where the item stands: whether the agent has it in hand, and how a done
  * one ended. */
-export type OnListItem = CompleteUnion<ServedOnListRow>;
-export type CurrentOnListItem =
-  | (Extract<OnListItem, { kind: "question" }> & { record: Question })
-  | (Extract<OnListItem, { kind: "task" }> & { record: Task });
+export type WorkListItem = CompleteUnion<ServedWorkListRow>;
+export type CurrentWorkListItem =
+  | (Extract<WorkListItem, { kind: "question" }> & { record: Question })
+  | (Extract<WorkListItem, { kind: "task" }> & { record: Task });
 
-type WireOnLists = {
-  on_user: readonly OnListItem[];
-  on_agent: readonly OnListItem[];
-  done: readonly OnListItem[];
+type WireWorkLists = {
+  questions: readonly WorkListItem[];
+  tasks: readonly WorkListItem[];
+  done: readonly WorkListItem[];
 };
 
 export type SemanticDocument = {
@@ -302,7 +305,7 @@ function logCoverage(
   });
 }
 
-const NO_WITHDRAWALS: ClassifiedEntry[] = [];
+const NO_WITHDRAWALS: ProjectionEntry[] = [];
 
 /** What a widget says of its question (`awaits`) as `next()`, the root a gesture of it
  * leaves, holds its state: true or false, or undefined from a widget that asks nothing.
@@ -329,7 +332,7 @@ const gestureAnswers = (
 /* The admitted inventory owns membership. Whether a widget's question is answered is
  * the widget's own word, which its gesture carries (`awaits`), so a gesture this tab
  * has sent answers or reopens the question as it is drawn, before its POST settles
- * it: the deck moves on, and On Me lets the item go, in the press's task. The served
+ * it: the deck moves on, and Questions lets the item go, in the press's task. The served
  * record takes over once the log holds the gesture, and a refusal leaves the served
  * record as it was. Widget values come from the same local-inclusive fold used by their
  * controls, so a partial answer is visible before its POST settles the question. */
@@ -405,7 +408,7 @@ const collection = (all: readonly (Question | Task)[]): WorkLists => ({
   unanswered: all.filter((item) => item.state !== "ended"),
 });
 
-const NO_ON_LISTS: WireOnLists = { on_user: [], on_agent: [], done: [] };
+const NO_WORK_LISTS: WireWorkLists = { questions: [], tasks: [], done: [] };
 
 // The ids of the captured widgets that declare `awaits`, of the page's markup and of
 // messages': whether a region's markup asks the user something, whatever the inventory
@@ -452,24 +455,16 @@ const servingIndex = (workflows: readonly Workflow[]) => {
   return serving;
 };
 
-// A pending undo with the id the log gave its target.
-const pendingUndo = (
-  projection: Extract<PendingProjection, { kind: "undo" }>,
-  targetId: string | null,
-) => ({ ...projection, targetId });
-
 // A served view as the page reads it, less its basis.
 const shownView = (served: ServedView | undefined): PageView | null =>
   served ? (({ basis: _basis, ...rest }) => rest)(served) : null;
 
 /** Attribute-set owners depend on the members their total render paints, as well
  * as on the selected ids. Capture supplies authored parentage; the complete
- * position fold supplies current parentage for declared descendants. Flat creates
- * supply additional members to their creator without becoming widget owners. */
+ * position fold supplies current parentage for declared descendants. */
 function currentWidgetRelations(
   descriptors: SemanticDocument["descriptors"],
   widgets: ReadonlyMap<string, FoldedWidget>,
-  desired: ReturnType<typeof foldProjection>["desired"],
 ) {
   const parents = new Map(
     [...descriptors].map(([id, descriptor]) => [id, descriptor.parent?.id]),
@@ -508,16 +503,13 @@ function currentWidgetRelations(
         break;
       }
     }
-    for (const { e, unit, spec } of desired.values())
-      if (spec.creates && named.has(e.widget) && !descriptors.has(unit))
-        members(e.widget, attr).push(unit);
     for (const owner of named) members(owner, attr).sort();
   }
   return { parents, memberships };
 }
 
-/* What is on the user (On Me), what is on the agent (On <agent>), and what is done:
- * the view's served rows (`served_state.on_lists`) and a row for each record this tab's
+/* What is on the user (Questions), what is on the agent (Tasks), and what is done:
+ * the view's served rows (`served_state.work_lists`) and a row for each record this tab's
  * sends publish (`localUpdates`), each on the list its record says (`rowList`). A
  * gesture moves a row only through its record: a widget's word answers or reopens its
  * own (`saidAnswered`), and a send publishes the answer it is owed, which stands for
@@ -525,17 +517,17 @@ function currentWidgetRelations(
  * Which other questions a send answers waits for the server's reading of it. A row
  * keeps the place the server gave it, and one that ended in this tab lists first in
  * Done, newest first as the server serves it. */
-// The list a record's row stands on (`on_lists.row_list`).
-const rowList = (record: Question | Task): keyof WireOnLists | null =>
+// The list a record's row stands on (`work_lists.row_list`).
+const rowList = (record: Question | Task): keyof WireWorkLists | null =>
   record.state === "ended"
     ? "done"
     : record.next_actor === "user"
-      ? "on_user"
+      ? "questions"
       : record.next_actor === "agent" && isTask(record)
-        ? "on_agent"
+        ? "tasks"
         : null;
 // A task this tab published, as the row the server would list it under.
-const localRow = (item: Task): OnListItem => ({
+const localRow = (item: Task): WorkListItem => ({
   kind: "task",
   id: item.id,
   owner: "agent",
@@ -547,28 +539,31 @@ const localRow = (item: Task): OnListItem => ({
 /** Each row carries its record and the strongest workflow serving it.
  * @param records each question and task by its id, in the inventory's order
  * @param sendingIn the record a send this tab has in flight publishes, by its thread
- * @param serving the strongest workflow serving each record (`servingIndex`) */
-function localOnLists(
-  served: WireOnLists,
+ * @param serving the strongest workflow serving each record (`servingIndex`)
+ * @param stands whether what a gesture opened stands, by the gesture's id */
+function localWorkLists(
+  served: WireWorkLists,
   local: readonly Task[],
   records: ReadonlyMap<string, Question | Task>,
   sendingIn: ReadonlyMap<string, string>,
   serving: ReadonlyMap<string, Workflow>,
+  stands: (id: string) => boolean,
 ) {
   const inventoryAt = new Map([...records.keys()].map((id, at) => [id, at]));
   const ours = new Set<Question | Task>(local);
   const listed: Record<
-    keyof WireOnLists,
-    (CurrentOnListItem & { workflow: Workflow | null })[]
-  > = { on_user: [], on_agent: [], done: [] };
+    keyof WireWorkLists,
+    (CurrentWorkListItem & { workflow: Workflow | null })[]
+  > = { questions: [], tasks: [], done: [] };
   for (const item of [
-    ...served.on_user,
-    ...served.on_agent,
+    ...served.questions,
+    ...served.tasks,
     ...local.map(localRow),
     ...served.done,
   ]) {
     const record = records.get(item.id);
-    if (!record) throw new Error(`On-list item ${item.id} names no question or task`);
+    if (!stands(item.id)) continue;
+    if (!record) throw new Error(`Work-list item ${item.id} names no question or task`);
     const list = rowList(record);
     // A served update open in a thread this tab is sending to is the send's to answer,
     // and the task the send publishes stands for it.
@@ -583,17 +578,15 @@ function localOnLists(
         ...item,
         record,
         workflow: serving.get(item.id) ?? null,
-      } as CurrentOnListItem & { workflow: Workflow | null });
+      } as CurrentWorkListItem & { workflow: Workflow | null });
   }
   return {
-    on_user: listed.on_user.toSorted(
+    questions: listed.questions.toSorted(
       (a, b) =>
-        onUserRank(a) - onUserRank(b) ||
+        questionsRank(a) - questionsRank(b) ||
         inventoryAt.get(a.id)! - inventoryAt.get(b.id)!,
     ),
-    on_agent: listed.on_agent.toSorted(
-      (a, b) => Number(isOwnTask(a)) - Number(isOwnTask(b)),
-    ),
+    tasks: listed.tasks.toSorted((a, b) => Number(isOwnTask(a)) - Number(isOwnTask(b))),
     done: listed.done,
   };
 }
@@ -629,12 +622,12 @@ function localUpdates(workflows: readonly Workflow[]) {
   return { workflows: named, records };
 }
 
-// The order the server lists On Me in: questions, then tasks to send again;
+// The order the server lists Questions in: questions, then tasks to send again;
 // records of a side among themselves in the order the view's inventory holds them.
-const onUserRank = (item: OnListItem) => (item.kind === "task" ? 1 : 0);
-// Whether a row's task is one the agent opened itself, which On <agent> lists after
+const questionsRank = (item: WorkListItem) => (item.kind === "task" ? 1 : 0);
+// Whether a row's task is one the agent opened itself, which Tasks lists after
 // the updates' tasks.
-const isOwnTask = (item: CurrentOnListItem) => item.record.source.kind === "task";
+const isOwnTask = (item: CurrentWorkListItem) => item.record.source.kind === "task";
 
 export type SemanticRoot = ReturnType<
   ReturnType<typeof createSemanticApplication>["peek"]
@@ -685,7 +678,7 @@ const widgetParts = (root: SemanticRoot) => ({
   widgets: root.effective.widgets,
   memberships: root.effective.memberships,
   hostAvailable: root.effective.hostAvailable,
-  ready: root.phase === "ready",
+  ready: root.effective.phase === "ready",
   index: widgetIndex(root),
 });
 
@@ -721,7 +714,6 @@ function widgetReading(
             parts.hostAvailable &&
             parts.ready &&
             !descriptor.quoted,
-          unavailable: parts.hostAvailable ? null : COPY,
           inForce: desired
             .filter(({ e }) => e.verb === verb)
             .map(({ e, unit, value }) => ({ event: e, unit, value })),
@@ -761,13 +753,16 @@ export function createSemanticApplication({
     // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
     // `unresolved` ledger; each leaves once the answer carrying it is applied.
     markingRead: ContentVersion[];
-    // How the server answered the page's latest read: not yet (`waiting`), with a
-    // reading the page adopted (`reached`), with nothing (`unreachable`, or `refused`
+    // How the server answered the page's latest read: with a reading the page adopted
+    // (`reached`), with nothing (`unreachable`, as before its first answer, or `refused`
     // where it refused this tab's key), with an error of its own (`faulted`, whose
     // words `fault` keeps), or with one the page could not apply (`broken`). It is
     // what the page's status says about the server.
     reach: Reach;
-    phase: string;
+    // Whether a try at sending has come back with its gesture neither logged nor refused,
+    // or is still out after two seconds, and something has waited to be sent ever since.
+    // Sends go in order, so none behind it has got through either.
+    missed: boolean;
     hostAvailable: boolean;
   };
   const inputs: FoldInputs = {
@@ -781,8 +776,8 @@ export function createSemanticApplication({
     unresolved: [],
     settled: [],
     markingRead: [],
-    reach: { reach: "waiting" },
-    phase: "waiting",
+    reach: { reach: "unreachable" },
+    missed: false,
     hostAvailable: true,
   };
   const initial = {
@@ -809,11 +804,22 @@ export function createSemanticApplication({
     settled,
     markingRead,
     reach,
-    phase,
+    missed,
     hostAvailable,
   }: FoldInputs) {
     const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
+    // What this tab's undos on their way take back, by each id it can go by here: the one
+    // the undo names, its pending id and the log's.
+    const undone: Map<string, Undoing> = new Map();
+    for (const { event, undoes, unsent, closing } of local) {
+      if (event.kind !== "undo") continue;
+      const logged = admittedId(undoes, unresolved, events);
+      for (const name of [event.undoes, undoes && PENDING + undoes, logged])
+        if (name) undone.set(name, { unsent, closing });
+    }
+    // A gesture taken back before the log had it goes with the workflow and task it opens.
+    const stands = (id: string) => !undone.get(id)?.unsent;
     // The shown revision's server view, resolved here once for every reader of this
     // document's page state. Its basis is transport identity, which the adoption
     // boundary has already matched to the log reading; left in, a read that only moved
@@ -824,69 +830,41 @@ export function createSemanticApplication({
     const threadProjection = view?.thread.projection;
     const admitted = normalizedProjection([pageProjection, threadProjection]);
     const coverage = logCoverage(pageProjection, threadProjection, events);
-    const classifiedIds = new Set(admitted.entries.map(({ e }) => e.id));
     // A revision may reuse a widget/verb with a different operation. Keep its pending
     // delivery, but stop drawing it against that new declaration. This tab wrote a
     // pending action's definition itself, so it draws while the shown declaration
-    // still defines the same one; the server validates the durable payload. An undo
-    // draws while its target draws: in the server's reading of this document, under
-    // the id the log gave it, or as a pending action by the rule above, and withdraws
-    // it under the id it draws under, so a target the log has answered but no reading
-    // holds yet goes by its pending id.
+    // still defines the same one; the server validates the durable payload.
     const drawsAction = (e: ProjectionEntry["e"]) => {
       const descriptor = document.descriptors.get(e.widget);
       const state = descriptor && stampedState(document.registry, descriptor.tag, e);
       return Boolean(state && sameStateDefinition(e.meaning.state, state.definition));
     };
-    const localProjections = local.flatMap((entry): PendingProjection[] => {
-      const projection = entry.projection;
-      if (!projection) return [];
-      if (projection.kind !== "undo")
-        return drawsAction(projection.e) ? [projection] : [];
-      const { target } = projection;
-      const logged = admittedId(entry.undoTarget, unresolved, events);
-      const targetId = logged !== null && classifiedIds.has(logged) ? logged : null;
-      const pending = !Number.isInteger(target.e.seq);
-      const draws =
-        classifiedIds.has(targetId ?? target.e.id) ||
-        (pending && drawsAction(target.e));
-      return draws ? [pendingUndo(projection, targetId)] : [];
-    });
     const projection = foldProjection({
       ...admitted,
       coverage,
-      pendingEntries: localProjections,
+      pendingEntries: local.flatMap(({ projection }) =>
+        projection && drawsAction(projection.e) ? [projection] : [],
+      ),
+      undone,
     });
     // A local comment belongs to the shown document even before saved history arrives.
     // Fold it through the same ledger and receipt path in every phase; collection.phase
     // still says whether this is a complete reading. The questions need the log to say which
     // of them the page still holds, so their inventory waits for that reading.
-    const ready = phase === "ready";
+    const ready = state !== null;
+    const phase = ready ? "ready" : "offline";
     // The ledger's thread gestures, in the order the user made them.
     const gestures = local.flatMap(
-      ({ event, thread, pendingName, localId, timestamp }): ThreadGesture[] =>
+      ({ event, thread, localId, timestamp }): ThreadGesture[] =>
         thread
           ? [thread]
           : event.kind === "resolve" || event.kind === "reopen"
-            ? [
-                {
-                  ...event,
-                  id: localId,
-                  ts: timestamp,
-                  ...(pendingName ? { localName: pendingName } : {}),
-                },
-              ]
-            : event.kind === "undo"
-              ? [event]
-              : [],
+            ? [{ ...event, id: localId, ts: timestamp }]
+            : [],
     );
-    const folded = foldThreads(view?.thread.threads ?? [], gestures);
+    const folded = foldThreads(view?.thread.threads ?? [], gestures, undone, events);
     const widgets = foldWidgetStates(document.authored, projection);
-    const { memberships } = currentWidgetRelations(
-      document.descriptors,
-      widgets,
-      projection.desired,
-    );
+    const { memberships } = currentWidgetRelations(document.descriptors, widgets);
     const servedQuestions = ready
       ? normalizedQuestions(
           view?.questions,
@@ -896,7 +874,7 @@ export function createSemanticApplication({
           gestureAnswers(local),
         )
       : [];
-    const servedTasks = ready ? (view?.tasks ?? []) : [];
+    const servedTasks = ready ? (view?.tasks ?? []).filter(({ id }) => stands(id)) : [];
     const servedItems = recordIndex([...servedQuestions, ...servedTasks]);
     // The thread a gesture stands in. A message stands in the thread that draws it,
     // under its pending id or, once the log has it, its attempt. Until one does, a
@@ -907,7 +885,7 @@ export function createSemanticApplication({
     // action in the thread whose markup froze its widget; a page widget's action stands
     // in none.
     const named = threadNames(folded);
-    const threadOfEntry = ({ event, thread: drawn, pendingName }: LedgerEntry) => {
+    const threadOfEntry = ({ event, thread: drawn }: LedgerEntry) => {
       const drawnIn = drawn && named.get(drawn.id)?.id;
       if (drawnIn) return drawnIn;
       switch (event.kind) {
@@ -919,11 +897,7 @@ export function createSemanticApplication({
           return named.get(event.message)?.id ?? null;
         case "resolve":
         case "reopen":
-          return (
-            named.get(event.thread)?.id ??
-            (pendingName ? named.get(pendingName)?.id : null) ??
-            null
-          );
+          return named.get(event.thread)?.id ?? null;
         case "action": {
           const held = document.descriptors.get(event.widget)?.document;
           return held?.kind === "thread" ? (held.thread ?? null) : null;
@@ -948,7 +922,7 @@ export function createSemanticApplication({
       const { event } = entry;
       if (event.kind === "undo") {
         const target = trackedEntries.find(
-          (each) => each.localId === event.undoes || each.admitted?.id === event.undoes,
+          (each) => each.event.attempt === entry.undoes,
         );
         return target ? threadsOfEntry(target) : (logged[event.undoes] ?? []);
       }
@@ -961,7 +935,7 @@ export function createSemanticApplication({
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
       const turn = isTurnEvent(entry.event) ? entry.thread : null;
       const thread = threadOfEntry(entry);
-      if (!turn || thread === null) return null;
+      if (!turn || thread === null || !stands(turn.id)) return null;
       return {
         id: `pending:${entry.event.attempt}`,
         seq: entry.order,
@@ -987,17 +961,20 @@ export function createSemanticApplication({
         started_by: [],
         launching: entry.launching,
         unheld,
-        unsent: reach.reach === "unreachable" && SENDING.has(entry.state),
+        unsent:
+          SENDING.has(entry.state) &&
+          (reach.reach !== "reached" || (missed && !entry.launching)),
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
     };
+    const servedWorkflows = (state?.workflows ?? []).filter(({ input }) =>
+      stands(input),
+    );
     const sends = localUpdates([
-      ...(state
-        ? unheld
-          ? state.workflows.map((workflow) => ({ ...workflow, unheld: true }))
-          : state.workflows
-        : []),
+      ...(unheld
+        ? servedWorkflows.map((workflow) => ({ ...workflow, unheld: true }))
+        : servedWorkflows),
       ...local.flatMap((entry) => localWorkflow(entry) ?? []),
     ]);
     const workflows = sends.workflows;
@@ -1035,17 +1012,19 @@ export function createSemanticApplication({
       ready,
     );
     const threadsNamed = threadIndex(threads);
-    const onLists = {
+    const workLists = {
       phase,
-      ...localOnLists(
-        ready ? (view?.on_lists ?? NO_ON_LISTS) : NO_ON_LISTS,
+      ...localWorkLists(
+        ready ? (view?.work_lists ?? NO_WORK_LISTS) : NO_WORK_LISTS,
         localRecords,
         recordsById,
         sendingIn,
         servingIndex(workflows),
+        stands,
       ),
     };
     return {
+      phase,
       hostAvailable,
       projection,
       widgets,
@@ -1067,14 +1046,13 @@ export function createSemanticApplication({
         // (held-news.js, `decide`).
         gestured: [...new Set(trackedEntries.flatMap(threadsOfEntry))],
       },
-      // The agent's plan in force, as the server read it (`plans.plan_reading`).
-      plan: ready ? (state?.browser.plan ?? null) : null,
-      // On Me (on the user), On <agent> (on the agent), and done: the served rows and
-      // this tab's sends, each on its record's list (`localOnLists`).
-      on_lists: onLists,
+      // Questions (on the user), Tasks (on the agent), and done: the served rows and
+      // this tab's sends, each on its record's list (`localWorkLists`).
+      work_lists: workLists,
       // Part of the effective reading, so a read that changes only the view's
       // reports, publication time, or undo list moves the reading and reaches its readers.
       view,
+      undone,
       coverage,
       memberships,
       // The attempts still waiting for their POST's answer, in ledger order.
@@ -1170,6 +1148,10 @@ export function createSemanticApplication({
     });
     return { unresolved, left };
   };
+  // Whether what is left in the ledger still waits behind a miss. That one send was
+  // taken or refused says nothing of whether the next gets through.
+  const stillMissed = (missed: boolean, unresolved: readonly LedgerEntry[]) =>
+    missed && unresolved.some((item) => SENDING.has(item.state));
   // Each receipt among `events`, by the attempt it carries.
   const byAttempt = (events: readonly Event[]): Map<string, Event | null> =>
     new Map(
@@ -1227,9 +1209,6 @@ export function createSemanticApplication({
         throw new Error("an admitted document changes only through adopt");
       return publishFold({ document });
     },
-    setPhase(phase: string) {
-      return publishFold({ phase });
-    },
     setReach(reach: Reach) {
       const now = publisher.peek();
       if (now.reach.reach === reach.reach && now.reach.fault === reach.fault)
@@ -1282,7 +1261,6 @@ export function createSemanticApplication({
         unresolved,
         ...(left.length && { settled: [...prior.settled, ...left] }),
         reach: { reach: "reached" },
-        phase: "ready",
       });
       return true;
     },
@@ -1316,10 +1294,16 @@ export function createSemanticApplication({
         event.kind === "undo"
           ? before.unresolved.find((item) => item.localId === event.undoes)
           : null;
-      const localTarget = undoTarget?.projection;
+      const undone =
+        undoTarget?.event ??
+        before.authoritative?.events.find(({ id }) => id === event.undoes);
+      const inThread = event.parent ?? event.message ?? event.thread;
+      const { named, collection } = before.effective.thread;
+      const resolved =
+        collection.threads[named.get(inThread ?? "") ?? -1]?.resolved ?? null;
       const target =
         event.kind === "undo"
-          ? ((localTarget?.kind !== "undo" ? localTarget : null) ??
+          ? (undoTarget?.projection ??
             before.effective.projection.classified.get(event.undoes))
           : null;
       const widget =
@@ -1339,44 +1323,29 @@ export function createSemanticApplication({
             : event.detail[spec.unit]
           : null;
       const localOrder = ++order;
-      const projection: PendingProjection | null =
-        event.kind === "undo" &&
-        target &&
-        isProjectionEntry(target) &&
-        target.e.kind === "action"
+      const projection: ProjectionEntry | null =
+        event.kind === "action" && widget && spec && typeof unit === "string"
           ? {
-              kind: "undo",
-              target,
-              coordinate: target.coordinate,
+              unit,
+              spec,
+              coordinate: stateCoordinate(event.widget, unit, event.verb),
               localOrder,
-            }
-          : event.kind === "action" && widget && spec && typeof unit === "string"
-            ? {
-                unit,
-                spec,
-                coordinate: stateCoordinate(event.widget, unit, event.verb),
-                localOrder,
-                e: {
-                  ...event,
-                  id: localId,
-                  meaning: {
-                    state:
-                      before.document.registry.$states[widget.tag]?.[event.verb]
-                        ?.definition,
-                  },
+              e: {
+                ...event,
+                id: localId,
+                meaning: {
+                  state:
+                    before.document.registry.$states[widget.tag]?.[event.verb]
+                      ?.definition,
                 },
-                value: spec.record ? foldedValue(event, spec.record) : event.verb,
-              }
-            : null;
+              },
+              value: spec.record ? foldedValue(event, spec.record) : event.verb,
+            }
+          : null;
       // The action whose widget's question the gesture speaks for: the action itself,
       // or the one an undo takes back, drawn, still sending or in the log, whose
       // `origin` names the widget's kind where no captured descriptor does.
-      const acted =
-        event.kind === "undo"
-          ? (target?.e ??
-            undoTarget?.event ??
-            before.authoritative?.events.find(({ id }) => id === event.undoes))
-          : event;
+      const acted = event.kind === "undo" ? (target?.e ?? undone) : event;
       const concerned = acted?.kind === "action" ? acted.widget : null;
       const kind = concerned
         ? (before.document.descriptors.get(concerned)?.tag ??
@@ -1389,13 +1358,25 @@ export function createSemanticApplication({
         timestamp,
         order: localOrder,
         projection,
+        coordinate: (projection ?? target)?.coordinate ?? null,
         thread,
-        undoTarget: undoTarget?.event.attempt ?? null,
+        undoes: undone?.attempt ?? null,
+        closing: undoTarget
+          ? undoTarget.closing
+          : inThread && resolved && event.kind !== "resolve" && !event.emoji
+            ? {
+                thread: inThread,
+                resolved: resolved as NonNullable<Thread["resolved"]>,
+              }
+            : null,
+        unsent: Boolean(undoTarget),
         state: "sending",
         admitted: null,
         launching,
         widget: concerned,
       };
+      if (added.event.kind === "action" && before.authoritative)
+        added.event.through_seq = before.authoritative.browser.basis.through_seq;
       const unresolved = [...before.unresolved, added];
       const word = concerned
         ? answered?.(concerned, kind, () => {
@@ -1416,10 +1397,17 @@ export function createSemanticApplication({
     accept(attempt: string, accepted: Event) {
       if (!entry(attempt)) return;
       const { unresolved, left } = transition("accept", new Map([[attempt, accepted]]));
+      const { missed, settled } = publisher.peek();
       publishFold({
         unresolved,
-        ...(left.length && { settled: [...publisher.peek().settled, ...left] }),
+        missed: stillMissed(missed, unresolved),
+        ...(left.length && { settled: [...settled, ...left] }),
       });
+    },
+    // A POST came back with its gesture neither logged nor refused, or hasn't come back
+    // for two seconds.
+    miss() {
+      publishFold({ missed: true });
     },
     // The POST refused `attempt`, or it can no longer be sent. It and every gesture
     // naming it by its pending id (`namesEvent`) — and so on down, since a rewrite over
@@ -1450,6 +1438,7 @@ export function createSemanticApplication({
       const unresolved = ledger.filter((item) => !dropped.has(item.event.attempt));
       publishFold({
         unresolved,
+        missed: stillMissed(prior.missed, unresolved),
         settled: [...prior.settled, ...left],
       });
       return dependents;
@@ -1467,26 +1456,16 @@ export function createSemanticApplication({
     // it by the id the log gave it once the log has answered, in every field that names
     // an event (`nameAdmitted`): a reply's `parent`, a resolution's `thread`, the
     // revision an edit is written over (`base`), as a second rewrite over a first still
-    // sending is, an undo's target. A renamed `parent` or `thread` is kept as
-    // `pendingName`, which still finds the thread the gesture was drawn in. Returns the
-    // gesture to send, or null for an undo still naming a gesture the log never took,
-    // since it would take back nothing the log knows.
+    // sending is, an undo's target. The ledger keeps the pending name of a `parent` or
+    // `thread`, which finds the thread whether or not a reading holding it has arrived
+    // (`threadNames`); the log's finds it only from that reading on. Returns the gesture
+    // to send, or null for an undo still naming a gesture the log never took, since it
+    // would take back nothing the log knows.
     nameEvents(sent: Command) {
-      const event = nameAdmitted(sent, (pending) =>
-        admittedId(pending, ...ledgerAndLog()),
-      );
-      const threadName = (named: Command) => named.parent ?? named.thread;
-      if (event !== sent)
-        update(sent.attempt, (item) => {
-          const was = threadName(item.event);
-          return {
-            ...item,
-            ...(threadName(event) !== was && typeof was === "string"
-              ? { pendingName: was }
-              : {}),
-            event,
-          };
-        });
+      const logged = (pending: string) => admittedId(pending, ...ledgerAndLog());
+      const event = nameAdmitted(sent, logged);
+      const kept = nameAdmitted(sent, logged, EVENT_FIELDS);
+      if (kept !== sent) update(sent.attempt, (item) => ({ ...item, event: kept }));
       return event.kind === "undo" && namesPending(event) ? null : event;
     },
   });

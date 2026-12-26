@@ -1,4 +1,4 @@
-/* The contributed controls tests/browser/margin/test_entries.py stands on its page's
+/* The contributed controls tests/e2e/browser/margin/entries.spec.ts stands on its page's
    elements (contributions.ts, `stand`), the changes it makes to them, and what it hears
    the page say as they change: a picture's word that its parts moved (`LAYOUT`) and the
    margin's that it laid out its rows (`lf-margin-layout`). */
@@ -30,7 +30,7 @@ const contribute = (id: string, entry: Entry) =>
 export function contributeNamedControl(): void {
   contribute("target", {
     key: "target",
-    icon: "dot",
+    symbol: "dot",
     label: "Read inline name",
     context: "Patch ready",
     title: "Reads at once",
@@ -42,7 +42,7 @@ export function contributeNamedControl(): void {
 export function contributeStatus(): void {
   contribute("target", {
     key: "target",
-    icon: "sent",
+    symbol: "sent",
     label: "Sent",
     behavior: "status",
   });
@@ -53,14 +53,14 @@ export function contributeStatus(): void {
 export function contributeFaces(): void {
   contribute("open", {
     key: "open",
-    icon: "inbox",
+    symbol: "inbox",
     label: "Open",
     behavior: "disclosure",
     relation: { kind: "element", id: "open", expanded: true },
   });
   contribute("shut", {
     key: "shut",
-    icon: "comment",
+    symbol: "comment",
     label: "Shut",
     behavior: "disclosure",
   });
@@ -70,10 +70,10 @@ export function contributeFaces(): void {
     label: "Thinking",
     behavior: "disclosure",
   });
-  contribute("held", { key: "held", icon: "check", label: "Held", disabled: true });
+  contribute("held", { key: "held", symbol: "check", label: "Held", disabled: true });
   contribute("delivered", {
     key: "delivered",
-    icon: "comment",
+    symbol: "comment",
     label: "Delivered",
     behavior: "disclosure",
     workflowReceipt: receipt({
@@ -198,17 +198,15 @@ export function offerInline(): void {
 }
 
 /** Swap A and B, then, once the margin has drawn the swap, read the group: whether it
- *  is still `group`, whether A's control is still `control` and holds the user, and the
- *  order of A and B in it. */
-export async function swapInline(
-  group: Element,
-  control: Element,
-): Promise<{
+ *  is still `group`, whether A kept its node and holds the user, and the order of A
+ *  and B in it. */
+export async function swapInline(group: Element): Promise<{
   sameGroup: boolean;
   sameControl: boolean;
   focused: boolean;
   order: string[];
 }> {
+  const before = inline?.control("a", "inline", true);
   inlineSwapped = true;
   standInline();
   await taskEnd();
@@ -216,7 +214,7 @@ export async function swapInline(
   const a = inline?.control("a", "inline", true);
   return {
     sameGroup: now === group,
-    sameControl: a === control,
+    sameControl: a === before,
     focused: document.activeElement === a,
     order: entryKeys(now, ":scope > .lf-margin-entry").filter(
       (key): key is string => key === "a" || key === "b",
@@ -277,11 +275,14 @@ const standStayer = () =>
  *  "stayer", which the row the mover leaves would otherwise put its user on. */
 export function offerMovers(): void {
   const thread = byQuery(".lf-fp-view lf-suggestion#sug-m");
-  const carried = document.createElement("p");
-  carried.id = "carried";
-  carried.textContent = "A carried target";
+  let carried = document.getElementById("carried");
+  if (!carried) {
+    carried = document.createElement("p");
+    carried.id = "carried";
+    carried.textContent = "A carried target";
+  }
   const home = byId("h");
-  home.after(carried);
+  if (carried.previousElementSibling !== home) home.after(carried);
   moverPlaces = { page: home, thread, elsewhere: byId("insert"), carried };
   moverAt = "page";
   moverNext = false;
@@ -364,7 +365,7 @@ export async function offerUnplaced(): Promise<{
   const registration = standAt(
     "first-placement",
     { target: byId("how-cap") },
-    { entries: [{ key: "act", icon: "dot", label: "New margin action" }] },
+    { entries: [{ key: "act", symbol: "dot", label: "New margin action" }] },
   );
   // The annotations presenter draws the row; placement comes in a later task.
   await whenApplicationRegionsPresented(["annotations"]);
@@ -407,7 +408,7 @@ export function offerLifetime(kind: "box" | "shadow" | "contents"): void {
   const registration = standAt(
     `target-lifetime-${kind}`,
     { target },
-    { entries: [{ key: "action", icon: "dot", label: `Target action ${kind}` }] },
+    { entries: [{ key: "action", symbol: "dot", label: `Target action ${kind}` }] },
   );
   lifetime = {
     holder,
@@ -569,7 +570,7 @@ export async function readShadowTargets(): Promise<{
 
 /** On the element `id`, an action "Go", standing under its id. */
 export function offerGo(id: string): void {
-  stand(id, id, { entries: [{ key: "go", label: "Go", icon: "check" }] });
+  stand(id, id, { entries: [{ key: "go", label: "Go", symbol: "check" }] });
 }
 
 let partMoved = false;

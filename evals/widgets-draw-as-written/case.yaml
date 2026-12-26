@@ -1,6 +1,6 @@
 # Plain `page check` runs every page in a browser, but opens no thread, and a thread
 # message runs before it posts only where it places a widget only a browser can judge
-# (`render_check/messages.py`). That leaves out widgets in a thread's markup that fail
+# (`render_check.command.message_check`). That leaves out widgets in a thread's markup that fail
 # on their authored values, such as a playground control whose value is off its step or
 # names no choice, and a page whose author never read its check. Each context has an
 # agent author a widget in a single turn, and `draw_failures.py` reads the

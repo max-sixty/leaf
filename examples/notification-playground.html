@@ -200,10 +200,18 @@
       }
 
       @container (width <= 32rem) {
-        /* Stacked, the formats are no longer lanes, and each keeps its own height. */
-        .notification-demo-candidates {
-          grid-template-columns: minmax(0, 1fr);
-          height: auto;
+        /* The lanes stay side by side, so a phone's half window shows both formats, and a
+           strip's title takes a line of its own. */
+        .notification-demo-card-status-strip {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+
+        .notification-demo-card-status-strip .notification-demo-title {
+          grid-area: 2 / 1 / auto / -1;
+        }
+
+        .notification-demo-strip-owner {
+          grid-column: 1 / -1;
         }
       }
     </style>
@@ -294,34 +302,22 @@
         <lf-playground id="notification-playground" controls="rail">
           <form id="notification-playground-settings">
             <fieldset>
-              <legend>Presets</legend>
-              <lf-playground-preset id="preset-routine-release" label="Routine release">
-                <lf-playground-setting for="events" value="2"></lf-playground-setting>
-                <lf-playground-setting for="tone" value="calm"></lf-playground-setting>
-                <lf-playground-setting
-                  for="compact"
-                  value="false"
-                ></lf-playground-setting>
-                <lf-playground-setting
-                  for="accent"
-                  value="#4f766f"
-                ></lf-playground-setting>
-              </lf-playground-preset>
-              <lf-playground-preset id="preset-needs-attention" label="Needs attention">
-                <lf-playground-setting for="events" value="4"></lf-playground-setting>
-                <lf-playground-setting
-                  for="tone"
-                  value="urgent"
-                ></lf-playground-setting>
-                <lf-playground-setting
-                  for="compact"
-                  value="true"
-                ></lf-playground-setting>
-                <lf-playground-setting
-                  for="accent"
-                  value="#b6533c"
-                ></lf-playground-setting>
-              </lf-playground-preset>
+              <button
+                id="preset-routine-release"
+                commandfor="notification-playground"
+                command="--set"
+                value="events=2&amp;tone=calm&amp;compact=false&amp;accent=#4f766f"
+              >
+                Routine release
+              </button>
+              <button
+                id="preset-needs-attention"
+                commandfor="notification-playground"
+                command="--set"
+                value="events=4&amp;tone=urgent&amp;compact=true&amp;accent=#b6533c"
+              >
+                Needs attention
+              </button>
             </fieldset>
 
             <div class="setting" id="events">
@@ -375,13 +371,15 @@
               />
             </label>
             <footer>
-              <lf-playground-output id="notification-instruction">
-                Build it as <code>deployment-notification.html</code>, test it in a
-                browser with <output for="events"></output> releases at once, then show
-                me the source here.
-              </lf-playground-output>
               <button>Create notification</button>
               <button type="reset">Reset</button>
+              <output name="summary" id="notification-instruction">
+                Build the <output for="format"></output> with the
+                <output for="tone"></output> tone as
+                <code>deployment-notification.html</code>, test it in a browser with
+                <output for="events"></output> releases at once, then show me the source
+                here.
+              </output>
             </footer>
           </form>
 

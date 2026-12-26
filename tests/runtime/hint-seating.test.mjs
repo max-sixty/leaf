@@ -1,13 +1,20 @@
 /* Where a hint chip stands: clear of the window's edge, the key line and the chips seated
    before it.
 
-   A 1000×800 window whose browsed band is 2px, so a chip keeps 2px from each edge and
-   from every barrier, and a 20×16 chip. */
+   A 1000×800 window whose browsed band is 2px, so a chip keeps 2px from each
+   edge, and a 20×16 chip. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { seatHints } from "/runtime/readings/key-badges/hints.js";
+import { seatHints as seatFaces } from "/runtime/readings/key-badges/hints.js";
+
+// Each face with its chip's box, or none where the chip is withheld.
+const seatHints = (faces, room) =>
+  seatFaces(faces, room).map(({ face, box, withheld }) => ({
+    face,
+    box: withheld ? null : box,
+  }));
 
 const viewport = { left: 0, top: 0, right: 1000, bottom: 800 };
 const box = (left, top, width, height) => ({
@@ -107,15 +114,19 @@ test("a crowded column whose codes grow a letter keeps both columns' left edges"
   assert.deepEqual(overlapping(seated.map(({ box }) => box)), []);
 });
 
-test("a crowded column at the window's edge withholds every other row's chip, the rest level", () => {
+test("a crowded column at the window's edge withholds every other row's chip, each level", () => {
   const rows = Array.from({ length: 12 }, (_, at) => box(4, 100 + 14 * at, 300, 14));
-  const seated = seatHints(
+  const seated = seatFaces(
     rows.map((target) => ({ start: chip(-6, target.top - 8), target })),
     { band: 2, viewport },
   );
+  // A withheld chip stands where the walk shows it.
   assert.deepEqual(
-    seated.map(({ face, box }) => box && middle(box) === middle(face.target)),
-    rows.map((_, at) => (at % 2 ? null : true)),
+    seated.map(({ face, box, withheld }) => [
+      withheld,
+      middle(box) === middle(face.target),
+    ]),
+    rows.map((_, at) => [at % 2 === 1, true]),
   );
 });
 
@@ -130,22 +141,6 @@ test("a crowded row's chip steps out no further than a target beside the column"
   assert.equal(seated[1].box, null);
 });
 
-test("a walk onto a crowded row moves no chip where every row's chip stands", () => {
-  const rows = Array.from({ length: 8 }, (_, at) => box(100, 100 + 14 * at, 300, 14));
-  const faces = rows.map((target) => ({ start: chip(90, target.top - 8), target }));
-  const lefts = (browsed) =>
-    seatHints(faces, { band: 2, viewport, browsed }).map(({ box }) => box.left);
-  assert.deepEqual(lefts(faces[3]), lefts(undefined));
-});
-
-test("a walk onto a row whose chip the window's edge withholds shows that chip", () => {
-  const rows = Array.from({ length: 8 }, (_, at) => box(4, 100 + 14 * at, 300, 14));
-  const faces = rows.map((target) => ({ start: chip(-6, target.top - 8), target }));
-  const seated = seatHints(faces, { band: 2, viewport, browsed: faces[3] });
-  assert.equal(middle(seated[3].box), middle(rows[3]));
-  readsAsOwnRow(seated, rows);
-});
-
 test("a chip the window's edge holds stands level with no other row", () => {
   // Two pixels of the first row show at the window's head, above two whole rows.
   const rows = [box(100, 0, 300, 2), box(100, 2, 300, 14), box(100, 16, 300, 14)];
@@ -156,6 +151,17 @@ test("a chip the window's edge holds stands level with no other row", () => {
   readsAsOwnRow(seated, rows);
 });
 
+test("a tab under a row the window's head cuts keeps its chip on its own words", () => {
+  const rows = [box(24, 0, 90, 20), box(24, 20, 70, 26), box(24, 46, 50, 26)];
+  const seated = seat(
+    rows.map((target) => ({ start: chip(target.left - 10, target.top - 6), target })),
+  );
+  assert.ok(
+    rows.every(({ bottom }, at) => seated[at].top + 16 <= bottom),
+    JSON.stringify(seated),
+  );
+});
+
 test("a chip with no seat beside its own target is withheld", () => {
   // Three pixels of a row show at the window's foot, under the panel's band.
   const panel = box(50, 760, 900, 40);
@@ -163,17 +169,17 @@ test("a chip with no seat beside its own target is withheld", () => {
   assert.deepEqual(seat([{ start: chip(90, 789), target, barriers: [panel] }]), [null]);
 });
 
-test("a run of targets narrower than a key gets no chips, and a walk onto one shows its own", () => {
+test("a run of targets narrower than a key gets no chips", () => {
   // Adjacent footnote markers: no seat beside one says which of the three it names.
   const markers = [300, 308, 316].map((left) => box(left, 100, 8, 24));
   const faces = markers.map((target) => ({
     start: chip(target.left - 10, 92),
     target,
   }));
-  const seatedWith = (browsed) =>
-    seatHints(faces, { band: 2, viewport, browsed }).map(({ box }) => Boolean(box));
-  assert.deepEqual(seatedWith(undefined), [false, false, false]);
-  assert.deepEqual(seatedWith(faces[1]), [false, true, false]);
+  assert.deepEqual(
+    seatHints(faces, { band: 2, viewport }).map(({ box }) => box),
+    [null, null, null],
+  );
 });
 
 test("rows narrower than a key stacked one under another keep their chips", () => {
@@ -287,8 +293,8 @@ test("a before chip that would stand on a neighbouring target stands above its o
   ]);
   assert.deepEqual(edge[1], { left: 978, top: 100 });
   // A target around its own is no neighbour: the first slot of a film keeps its seat
-  // before the film's edge, below the film's own chip rather than touching it, and the
-  // next slot's chip stands above it.
+  // before the film's edge, the film's own chip a column further out, and the next
+  // slot's chip stands above it.
   const film = box(100, 100, 300, 60);
   const slots = [box(110, 110, 30, 40), box(145, 110, 30, 40)];
   assert.deepEqual(
@@ -300,8 +306,8 @@ test("a before chip that would stand on a neighbouring target stands above its o
       })),
     ),
     [
-      { left: 68, top: 108 },
-      { left: 88, top: 126 },
+      { left: 52, top: 108 },
+      { left: 88, top: 118 },
       { left: 145, top: 92 },
     ],
   );
@@ -362,7 +368,7 @@ test("control chips sit above their own left edge, and before it where that seat
   );
 });
 
-test("before chips of nested targets stand one step out per level, the deepest where they would alone", () => {
+test("before chips of nested targets stand a column further out per level, the deepest where it would alone", () => {
   const group = box(200, 100, 400, 300);
   const option = box(200, 100, 400, 100);
   const later = box(200, 200, 400, 100);
@@ -376,41 +382,113 @@ test("before chips of nested targets stand one step out per level, the deepest w
       })),
     ),
     [
-      { left: 168, top: 108 },
-      { left: 178, top: 126 },
+      { left: 152, top: 108 },
+      { left: 178, top: 108 },
       { left: 178, top: 208 },
       { left: 178, top: 427 },
     ],
   );
 });
 
-test("the nesting step narrows to the room before the outermost target", () => {
-  const outer = box(40, 100, 400, 300);
-  const middle = box(40, 100, 400, 200);
-  const inner = box(40, 100, 400, 100);
-  const lefts = seat(
-    [outer, middle, inner].map((target) => ({
-      start: chip(target.left, target.top),
+test("nested targets at the window's edge stand their chips in a column, the outermost at its head", () => {
+  const nest = [box(24, 0, 900, 700), box(24, 0, 800, 600), box(24, 0, 700, 500)];
+  const seated = seat(
+    nest.map((target) => ({
+      start: chip(target.left - 10, target.top - 8),
       target,
       placement: "before",
     })),
-  ).map(({ left }) => left);
-  // 40 − 20 − 2 leaves 18 − 2 = 16 before the window's band: two levels of 8.
-  assert.deepEqual(lefts, [2, 10, 18]);
+  );
+  assert.equal(new Set(seated.map(({ left }) => left)).size, 1);
+  const tops = seated.map(({ top }) => top);
+  assert.deepEqual(
+    tops,
+    tops.toSorted((one, other) => one - other),
+  );
+  assert.equal(new Set(tops).size, 3);
 });
 
-test("a target in no nest keeps its chip beside it, and one with no room before it does not narrow the step", () => {
-  const group = box(200, 100, 400, 300);
-  const option = box(200, 100, 400, 100);
-  const alone = box(200, 500, 400, 50);
-  const tight = box(10, 600, 100, 50);
-  const tightInner = box(10, 600, 100, 20);
-  const lefts = seat(
-    [group, option, alone, tight, tightInner].map((target) => ({
-      start: chip(target.left, target.top),
+test("a group whose first rows leave no seat free has no chip beside a later row", () => {
+  // The tenth row stands far enough below the ninth to leave a gap for a chip.
+  const rows = Array.from({ length: 10 }, (_, at) =>
+    box(24, at * 30 + (at > 8 ? 40 : 0), 300, 24),
+  );
+  const seated = seat(
+    [box(24, 0, 900, 700), ...rows].map((target) => ({
+      start: chip(target.left - 10, target.top - 8),
       target,
       placement: "before",
     })),
-  ).map(({ left }) => left);
-  assert.deepEqual(lefts, [168, 178, 178, 10, 10]);
+  );
+  assert.ok(!seated[0] || seated[0].top < 60, JSON.stringify(seated[0]));
+});
+
+test("a nest's chip takes the gap between two rows' chips, wherever it starts", () => {
+  const section = box(25, 0, 340, 800);
+  const group = box(25, 0, 340, 700);
+  const rows = [box(25, 0, 340, 23), box(25, 28, 340, 20), box(25, 62, 340, 20)];
+  assert.deepEqual(
+    seat(
+      [section, group, ...rows].map((target) => ({
+        start: chip(target.left, target.top),
+        target,
+        placement: "before",
+      })),
+    )[1],
+    { left: 3, top: 48 },
+  );
+});
+
+test("a nest at the foot of a sticky row stands in a column, clear of the row", () => {
+  // A chip on its target's corner reaches up over the edge, under the row above it.
+  const edge = 47;
+  const tab = box(24, 10, 296, edge - 10);
+  const board = box(24, edge, 960, 110);
+  const column = box(24, edge, 296, 110);
+  const card = box(24, 67, 296, 59);
+  const [, ...seated] = seat(
+    [tab, board, column, card].map((target) => ({
+      start: chip(target.left - 10, target.top - 8),
+      target,
+      placement: "before",
+    })),
+  );
+  assert.ok(
+    seated.every((at) => at && at.top >= edge),
+    JSON.stringify(seated),
+  );
+});
+
+test("a list's chip stands beside its first item's, off the heading over the list", () => {
+  // On a phone the list starts just inside the window and its items just past their
+  // markers, so its chip has a pixel less than a whole column to step out by.
+  const section = box(25, 100, 340, 300);
+  const list = box(25, 140, 340, 260);
+  const item = box(50, 140, 315, 80);
+  assert.deepEqual(
+    seat(
+      [section, list, item].map((target) => ({
+        start: chip(target.left, target.top),
+        target,
+        placement: "before",
+      })),
+    ),
+    [
+      { left: 3, top: 108 },
+      { left: 2, top: 148 },
+      { left: 28, top: 148 },
+    ],
+  );
+});
+
+test("nested targets with no room before them keep a chip each", () => {
+  const nest = [300, 200, 100].map((height) => box(40, 100, 400, height));
+  const faces = nest.map((target) => ({
+    start: chip(target.left, target.top),
+    target,
+    placement: "before",
+  }));
+  const seated = seatHints(faces, { band: 2, viewport }).map(({ box }) => box);
+  assert.ok(seated.every(Boolean));
+  assert.deepEqual(overlapping(seated), []);
 });

@@ -158,14 +158,14 @@ variants:
         - x-state: each verb of a stateful widget, the unit of state it changes and who
           writes it. 6: lf-board, lf-draft, lf-options, lf-playground, lf-suggestion,
           lf-visual-review. 20 files.
-        - x-awaits: when the widget asks the user for input, putting it on their On Me
+        - x-awaits: when the widget asks the user for input, putting it on their Questions
           list. 5: lf-draft, lf-options, lf-playground, lf-suggestion,
           lf-visual-review. 17 files.
         - x-retired-when: the owner's decision that removes a member, as accepting a
           suggestion removes its lf-old. 2: lf-new, lf-old. 6 files.
         - x-encloses: frames the questions of widgets inside it and asks nothing itself.
           1: lf-ask. 4 files.
-        - x-exhibit: shows widgets rather than asking, so nothing inside goes On Me. 1:
+        - x-exhibit: shows widgets rather than asking, so nothing inside goes in Questions. 1:
           lf-sample. 8 files.
         - x-shows: a view of another widget's answer. 1: lf-card. 6 files.
         - x-work: the agent may open a task on it. 1: lf-card. 4 files.

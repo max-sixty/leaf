@@ -82,7 +82,12 @@ import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
 import { authorWrote, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
 import { drawingWidget } from "/runtime/base/widget-roots.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
-import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
+import {
+  authored,
+  pageText,
+  quoteFrom,
+  textNodesUnder,
+} from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
 import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
@@ -92,6 +97,7 @@ import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { choicesOf, pressAnswer } from "/runtime/records/questions/offered.js";
 import { servedState } from "../served.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
+import "./first-answer.mjs";
 
 let tags = 0;
 
@@ -127,7 +133,6 @@ const snapshotRegistry = () => ({
 
 adoptRegistry(snapshotRegistry());
 applicationState.identify(1);
-applicationState.setPhase("ready");
 
 function capturedDocument() {
   return {
@@ -977,61 +982,6 @@ test("a Mount that moves an atom a widget reads during first draw updates the on
     note.set("after");
     await settled();
     assert.equal(el.querySelector(".note")?.textContent, "after");
-  } finally {
-    mountedTree.close();
-  }
-});
-
-test("a seated widget waiting on initial data shows its authored children inert until data arrives", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "note", contract: "json/v1" },
-      },
-    },
-  });
-  // Before any page data has been accepted (`data.version === null`), reset data state
-  // via a fresh `waiting` phase check when no data version is present — or check `data.version`.
-  // Since `applicationState` starts with `data.version === null` until the first `acceptData`
-  // in this file, verify waiting fallback before the first `pushData` call runs!
-  assert.equal(applicationState.peek().data.version, null);
-  const mountedTree = mountMarkup(
-    `<${tag} id="wait-${tags}" source="deferred"><p>authored</p></${tag}>`,
-  );
-  try {
-    await settled();
-    // The widget draws its element anew in the loading view's place once data arrives.
-    const el = () => mountedTree.host.querySelector(tag);
-    // While waiting for initial page data, the widget shows its authored words, stands
-    // inert, so nothing in it takes focus or typing that its first draw would replace,
-    // and says it is busy.
-    assert.equal(shown(el()), undefined);
-    assert.equal(el().querySelector("p")?.textContent, "authored");
-    assert.equal(el().hasAttribute("inert"), true);
-    assert.equal(el().getAttribute("aria-busy"), "true");
-    assert.equal(el().hasAttribute("data-lf-rendered"), false);
-
-    // A second widget that starts waiting and receives data in the same task must settle
-    // as rendered without a stale waiting acknowledgement reverting status to `loading`.
-    const sameTask = mountMarkup(
-      `<${tag} id="same-task-${tags}" source="deferred"><p>same-task</p></${tag}>`,
-    );
-    try {
-      await pushData({ deferred: "arrived" });
-      await whenApplicationPresented();
-      await settled();
-      const el2 = sameTask.host.querySelector(tag);
-      assert.equal(el2?.hasAttribute("data-lf-rendered"), true);
-      assert.equal(el2?.querySelector(".note")?.textContent, "arrived");
-      assert.equal(shown(el()), "none");
-      assert.equal(el().querySelector(".note")?.textContent, "arrived");
-      assert.equal(el().querySelector("p")?.textContent, "authored");
-      assert.equal(el().hasAttribute("data-lf-rendered"), true);
-      assert.equal(el().hasAttribute("inert"), false);
-      assert.equal(el().hasAttribute("aria-busy"), false);
-    } finally {
-      sameTask.close();
-    }
   } finally {
     mountedTree.close();
   }
@@ -1945,6 +1895,41 @@ test("a widget whose first draw throws null reports one failure", async () => {
   }
 });
 
+test("a view that gives drawRoot what stands in the root, not the root, is told what to return", async () => {
+  const Keyed = Html.component({
+    name: "Keyed",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      drawRoot(
+        h,
+        /** @type {any} */ (
+          () => withKeys(h, { title: "Keyed", rows: [] }, () => h.div.children("drawn"))
+        ),
+      ),
+  });
+  const tag = registerWidget(`lf-effect-${++tags}`, Keyed);
+  /** @type {string[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="keyed-${tags}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error.message);
+      event.stopPropagation();
+    },
+  });
+  try {
+    await whenApplicationPresented();
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /drawRoot's callback returns the root it is given/);
+  } finally {
+    mountedTree.close();
+  }
+});
+
 test("each try of a widget that fails again reports its own failure, though the two read alike", async () => {
   const { errors, deliver, el, mountedTree } = await mountThrower("bad");
   try {
@@ -1973,17 +1958,14 @@ const Unstartable = Html.component({
   view: (h) => drawRoot(h, (root) => root.children(h.output.children("started"))),
 });
 
-test("a failed shadow sheet leaves the creator's words readable and its neighbour working", async (t) => {
-  const child = registerWidget(`lf-effect-${++tags}`, Verdict, {
+test("a failed shadow sheet leaves a widget's words readable and its neighbour working", async (t) => {
+  const shadowed = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: { shadow: true },
-  });
-  const creator = registerWidget(`lf-effect-${++tags}`, Verdict, {
-    decl: { verbs: { sow: { creates: { child, words: "label" } } } },
   });
   const other = registerWidget(`lf-effect-${++tags}`, Verdict);
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   const tree = mountMarkup(
-    `<${creator} id="garden"><p>A seedling</p></${creator}><${other} id="other"></${other}>`,
+    `<${shadowed} id="garden"><p>A seedling</p></${shadowed}><${other} id="other"></${other}>`,
     { onError: (/** @type {Event} */ event) => event.stopPropagation() },
   );
   try {
@@ -2233,6 +2215,7 @@ test("a widget whose view throws while the user types in it shows their draft in
     box.focus();
     box.value = "Unsent words";
     box.dispatchEvent(new Event("input", { bubbles: true }));
+    draft(id, "say", "row 2").save("Unsent words on a row");
 
     // The view throws while the user's words stand in its box, which goes with it.
     await pushData({ [id]: "bad" });
@@ -2245,7 +2228,12 @@ test("a widget whose view throws while the user types in it shows their draft in
     // user can read, select and copy them.
     assert.equal(words.read()?.text, "Unsent words");
     const shown = () => widget().querySelector(".lf-error pre.lf-unsent");
-    assert.equal(shown()?.textContent, "Unsent words");
+    assert.deepEqual(
+      [...widget().querySelectorAll(".lf-error pre.lf-unsent")].map(
+        (/** @type {Element} */ pre) => pre.textContent,
+      ),
+      ["Unsent words", "Unsent words on a row"],
+    );
     assert.equal(shown()?.closest("[inert]"), null);
     assert.equal(
       widget().querySelector(".lf-error-draft-label")?.textContent,
@@ -2483,7 +2471,7 @@ test("authored(el) treats widget-drawn nodes inside a mounted host as generated 
     assert.ok(p);
     assert.equal(authored(el)(output), false);
     assert.equal(authored(el)(p), true);
-    assert.equal(elementReading(readAtom, el, "wrote"), "authored");
+    assert.equal(quoteFrom(textNodesUnder(el, "wrote")), "authored");
     const root = el.firstElementChild;
     const reading = pageText(mountedTree.host);
     const beforeSeg = reading.segments.find((seg) => before.contains(seg.node));
@@ -2557,7 +2545,7 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     assert.equal(authorWrote(repGen), false);
     assert.equal(authored(repEl)(repAuth), true);
     assert.equal(authorWrote(repAuth), true);
-    assert.equal(elementReading(readAtom, repEl, "wrote"), "Draft");
+    assert.equal(quoteFrom(textNodesUnder(repEl, "wrote")), "Draft");
 
     // Adjacent widget prefix directly before authored text: does not coalesce, and only
     // the authored text stays in `wrote` while the prefix is fenced as generated.
@@ -2570,7 +2558,7 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     assert.equal(authorWrote(adjGen), false);
     assert.equal(authored(adjEl)(adjAuth), true);
     assert.equal(authorWrote(adjAuth), true);
-    assert.equal(elementReading(readAtom, adjEl, "wrote"), "Draft");
+    assert.equal(quoteFrom(textNodesUnder(adjEl, "wrote")), "Draft");
 
     const reading = pageText(mountedTree.host);
     const beforeSeg = reading.segments.find((seg) => before.contains(seg.node));
@@ -3409,7 +3397,7 @@ const Noting = Html.component({
                 entries: [
                   {
                     key: "show",
-                    icon: "inbox",
+                    symbol: "inbox",
                     label: model.shown ? "Hide" : "Show",
                     behavior: "disclosure",
                     message: Shown.PressedShow(),
@@ -3460,7 +3448,7 @@ const Twice = Html.component({
   init: () => ({ shown: false }),
   update: { PressedShow: ($) => ({ shown: true }) },
   view: (h, model) => {
-    const entry = { key: "show", icon: "inbox", label: "Show" };
+    const entry = { key: "show", symbol: "inbox", label: "Show" };
     return drawRoot(h, (root) =>
       root.children(
         h.div.children(
@@ -3528,7 +3516,7 @@ const Both = Html.component({
                 entries: [
                   {
                     key: "step",
-                    icon: "inbox",
+                    symbol: "inbox",
                     label: "Step",
                     message: Shown.PressedShow(),
                   },
@@ -4485,8 +4473,7 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   try {
     // An admitted send records the generation's attempt and settles the draft. The
     // claim is made in the task that runs the command, so the generation has left the
-    // draft's reading by the time it returns, which a widget sending a second action
-    // with it reads (lf-options-addition.js, `#submit`).
+    // draft's reading by the time it returns.
     plan.save("New words");
     const attempt = plan.read()?.attempt;
     assert.ok(attempt);
@@ -4499,7 +4486,14 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
     assert.equal(plan.read(), null);
     assert.equal(await admitted, "admitted");
     assert.deepEqual(actions, [
-      { verb: "write", detail: { value: "New words" }, says: "Wrote plan", attempt },
+      {
+        verb: "write",
+        detail: { value: "New words" },
+        says: "Wrote plan",
+        attempt,
+        // What its undo gives back.
+        wrote: { ctx: "widget:write:plan", text: "New words" },
+      },
     ]);
     assert.equal(plan.read(), null);
 
@@ -4582,8 +4576,8 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
             calls.push(["openWork", id, caller]);
             return Promise.resolve(true);
           },
-          nextOnMe: (within, caller) => {
-            calls.push(["nextOnMe", within, caller]);
+          nextQuestion: (within, caller) => {
+            calls.push(["nextQuestion", within, caller]);
             return Promise.resolve(true);
           },
           navigateToDatum: (who, reference, datum, opts) => {
@@ -4639,7 +4633,9 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
     );
     await Effect.runPromise(
       Effect.provide(
-        Effect.flatMap(Navigate, (invoke) => invoke({ to: { nextOnMeIn: "queue-1" } })),
+        Effect.flatMap(Navigate, (invoke) =>
+          invoke({ to: { nextQuestionIn: "queue-1" } }),
+        ),
         serviceLayer,
       ),
     );
@@ -4664,7 +4660,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       ["takeBack", identity, { verb: "choose" }],
       ["reply", ["t1", "ok", {}]],
       ["openWork", "work-1", identity],
-      ["nextOnMe", "queue-1", identity],
+      ["nextQuestion", "queue-1", identity],
       [
         "navigateToDatum",
         identity,
@@ -4688,6 +4684,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     ThreadAction,
   } = await import("/runtime/host/leaf-services.js");
   const { Notifications } = await import("/runtime/transport/notifications.js");
+  const { ServerClient } = await import("/runtime/transport/server-client.js");
   /** @type {Array<[string, ...unknown[]]>} */
   const calls = [];
   const identity = Object.freeze({
@@ -4740,6 +4737,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
         },
       }),
     ),
+    Layer.succeed(ServerClient, /** @type {any} */ ({})),
   );
   const serviceLayer = leafServicesLayer(identity).pipe(Layer.provide(deps));
   await Effect.runPromise(
@@ -5050,7 +5048,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
 
 test("the render check's replay draws every widget's state again and waits for what they draw", async () => {
   const { replayStates, replayDrawn, relativeReplays } =
-    await import("../../src/leaf/source/render-probes/replay.js");
+    await import("../../server/render/render-probes/replay.js");
   // Draws its state anew each time it is handed one, holding the page meanwhile.
   /** @type {PromiseWithResolvers<void>[]} */
   const drawings = [];
@@ -5114,7 +5112,7 @@ test("the render check's replay draws every widget's state again and waits for w
 for (const count of [1, 60])
   test(`the render check's replay waits for each of ${count} widgets that hold the page a flush after its copy arrives`, async () => {
     const { replayStates, replayDrawn } =
-      await import("../../src/leaf/source/render-probes/replay.js");
+      await import("../../server/render/render-probes/replay.js");
     /** @type {PromiseWithResolvers<void>[]} */
     const drawings = [];
     const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });

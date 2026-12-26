@@ -1,5 +1,5 @@
 /* Compiled from comment-placement.ts by build/typescript.mjs; edit that file. */ /* Where a comment's surfaces stand: the comment box the user types in
-   (annotations/composing/box-acts.js) and the thread card the sent comment becomes
+   (annotations/composing/box.js) and the thread card the sent comment becomes
    (margin-card.js). They are one comment at two moments, so one rule places
    both, and Send changes the surface without moving the place. What a reader sees
    them do is stated rule by rule in `placement-rules.json`, beside this module; this
@@ -69,8 +69,9 @@
    `commentSide` chooses the side (`side-order`, `side-under-or-over`) for the thread's
    footprint rather than the box's, so the box stands where its card can. It counts
    what the reading region can still scroll toward a side's room only where neither
-   under nor over shows the least height. A touch screen
-   prefers under because Leaf cannot read where the platform's selection menu stands.
+   under nor over shows the least height. A thread card on a touch screen prefers under
+   (`coarse`): opening there brings its words to the window's top with it, so both stay in
+   view as a keyboard takes the window's foot.
    `commentPlacement` holds the side (`side-held`) until the boundary's `key`, the
    chrome over the columns the surface landed across, or `extent`'s width changes.
 
@@ -180,6 +181,10 @@
      moves the typed words at Send by that row.
    - Painting the frame as the card while writing, which removes the unexplained empty
      space, but adds visual weight before Send and leaves Send nothing to expand.
+   - Opening the card out of the box with the words riding down with it, which needs no
+     frame, but moves the typed words 32 px at every Send.
+   - Growing it as a view transition between the box and the card, whose first picture
+     is taken once Send has emptied the field, so the words vanish and fade back in.
 
    Send hands the editor's frame to the card (`adopt`). Its next choice keeps the
    frame's side, the inline edge it held and where that edge stood, where the boundary
@@ -215,12 +220,14 @@ import {
   carried,
   layoutWindow,
   shellRight,
+  coverBoxes,
   shownWindow,
   shownExtent,
   shownParts,
   shownRect,
   shownRectHeld,
 } from "../../dom/geometry.js";
+import { fits } from "../../readings/landing-scroll.js";
 import { markRoom } from "../../readings/mark-room.js";
 import { clamp, union } from "../../lib/rect.js";
 import { glideGoal, glideTo } from "../../dom/arrivals.js";
@@ -348,6 +355,8 @@ import { floatingGeometry, positioningScale } from "./floating.js";
 
 
 
+
+
 // The drawing a part such as a chart's point belongs to (`side-drawing`), or `about`
 // itself where it is no drawing's part.
 export const drawingOf = (about         ) =>
@@ -356,7 +365,8 @@ export const drawingOf = (about         ) =>
 // What a surface attached to `target`, or to the row `point` names in it, stands clear
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
 // isn't drawn. A part of a drawing is a row of the drawing (`side-drawing`), whose
-// `column` is the part's left edge. A surface making its room reads this alone
+// `column` is the part's left edge. What stands in a table's cell is cleared as its
+// whole row (`side-table`). A surface making its room reads this alone
 // (`makeRoom`).
 export function attachmentClearance(
   target         ,
@@ -365,20 +375,29 @@ export function attachmentClearance(
   if (!visibleTargetParts(target).length) return null;
   const about = point ?? target;
   const drawing = drawingOf(about);
-  const [subject, row] = drawing === about ? [target, point] : [drawing, about];
+  const cell = drawing === about ? about.closest("td, th") : null;
+  const tableRow = cell?.closest("tr");
+  const [subject, row] = tableRow
+    ? [tableRow, null]
+    : drawing === about
+      ? [target, point]
+      : [drawing, about];
+  // A cell that spans rows reaches past its own row's box.
+  const reaching = tableRow && cell ? [cell] : [];
   const clips = new Map();
   const shown = union(
-    shownParts(subject)
+    [...shownParts(subject), ...reaching]
       .map((part         ) => shownRect(part, clips))
       .filter((box) => box !== null),
   );
-  const whole = shownExtent(subject) ?? subject.getBoundingClientRect();
+  const own = shownExtent(subject) ?? subject.getBoundingClientRect();
+  const whole = union([own, ...reaching.map((part) => part.getBoundingClientRect())]);
   const extent = row ? pointBand(whole, row) : whole;
   return {
     element: row ?? subject,
     clear: row ? extent : (shown ?? whole),
     extent,
-    room: markRoom(subject, whole, COMMENT_GAP, commentMarkSpan()),
+    room: markRoom(subject, own, COMMENT_GAP, commentMarkSpan()),
     column: drawing === about ? null : about.getBoundingClientRect().left,
   };
 }
@@ -469,8 +488,8 @@ export const COMMENT_GAP = 8;
 // The room no mark takes, round a subject with none (`windowCorner`).
 const NO_ROOM           = { left: 0, top: 0, right: 0, bottom: 0 };
 // The least room a surface stands in: a floor chosen to hold the comment box's words
-// and its controls over a few lines, which the room under the words must reach for a
-// touch screen to prefer it, and a reading region must show for a surface to stand in it.
+// and its controls over a few lines, which a reading region must show for a surface to
+// stand in it.
 export const LEAST_HEIGHT = 96;
 // The least clear height under or over a subject that a thread card caps to rather than
 // taking the room's full height (and aligning a whole-element surface to the room's
@@ -520,6 +539,7 @@ export function commentBoundary({
 
 
   = {})           {
+  const covers = coverBoxes(null, { rest: true });
   const room = (within                                      ) => {
     const across = (columns                )       => {
       const shown = shownWindow({
@@ -527,11 +547,11 @@ export function commentBoundary({
         gap: COMMENT_GAP,
         viewport: "layout",
         across: columns,
-        rest: true,
+        covers,
       });
       const held = within.holders;
       if (!held) return Object.assign(shown, { holders: { top: null, bottom: null } });
-      const open = chromeRoom(columns);
+      const open = chromeRoom(columns, covers);
       return Object.assign(shown, {
         holders: {
           top: shown.top > open.top ? held.top : null,
@@ -577,6 +597,7 @@ export function commentBoundary({
     ? [whole.width, whole.height, layout.right, layout.bottom]
     : [whole.right, layout.right, layout.bottom];
   return Object.assign(shell, {
+    covers,
     cut,
     frame,
     inRegion: Boolean(inRegion),
@@ -599,8 +620,10 @@ function startsUnder(node      , scroller         ) {
 
 // The window less the chrome over `columns`, where the chrome comes to rest
 // (`commentBoundary`).
-const chromeRoom = (columns                ) =>
-  shownWindow({ gap: COMMENT_GAP, viewport: "layout", across: columns, rest: true });
+const chromeRoom = (
+  columns                ,
+  covers                 = coverBoxes(null, { rest: true }),
+) => shownWindow({ gap: COMMENT_GAP, viewport: "layout", across: columns, covers });
 
 // Whether the chrome over the columns a surface landed across has moved since.
 const chromeMoved = ({ columns, top, bottom }        ) => {
@@ -686,7 +709,7 @@ export function makeRoom(
   const { clear, extent, room, element } = near;
   const gap = subjectGap(room, side);
   const projection = scrollAxes(scroller).y.y;
-  if (!projection || extent.height + gap + height > boundary.height) return false;
+  if (!projection || !fits(extent.height + gap + height, boundary.height)) return false;
   // The scroll the glide has still to make, and how far it carries the subject.
   const goal = glideGoal(scroller);
   const ahead = goal === null ? 0 : reachable(scroller, goal - scroller.scrollTop);
@@ -738,7 +761,7 @@ export function commentSide({
   width,
   scroller,
   element,
-  coarse,
+  coarse = false,
 }
 
 
@@ -806,6 +829,10 @@ export const standsTall = (texts                   ) => {
 // have that gap between them too. It holds whether or not a mark shows, since one
 // comes and goes under the pointer and the surface stays where it stands.
 export const subjectGap = (room          , side      ) => room[side] + COMMENT_GAP;
+
+// The height the boundary leaves a surface under or over its subject.
+const clearHeight = (boundary          , extent        , room          , side      ) =>
+  vertical(side) ? boundary.height - extent.height - subjectGap(room, side) : Infinity;
 
 // The block edge a surface on `side` is attached by, which it keeps still as it grows
 // unless asked to keep another line (`keeps`): its foot above what it is about, its top
@@ -912,6 +939,10 @@ export function commentPlacement() {
   // Whether that landing has reopened the surface, and no placement has stood it
   // since.
   let reopened = false;
+  // Whether the opening has asked for its room. It asks once: with a keyboard up, an
+  // iPhone reports where its window stands only in the next frame, so until then the room
+  // reads as short as before the scroll, and asking again would scroll on to the page's end.
+  let asked = false;
   // The inline edge the placement holds the surface by, chosen with its side and held
   // with it, so words carried across their place's middle by a sideways scroll never
   // swap it.
@@ -926,6 +957,7 @@ export function commentPlacement() {
     input = null;
     opened = null;
     reopened = false;
+    asked = false;
     pending = null;
     carriedInline = null;
     initialHold = null;
@@ -983,10 +1015,8 @@ export function commentPlacement() {
     // measure, or the boundary's width where that is narrower.
     const span = (scale               ) =>
       Math.min(cardMeasure() * scale.x, boundary.width);
-    const clearHeight = across
-      ? boundary.height - (extent ?? clear).height - gap
-      : Infinity;
-    const cramped = clearHeight < LEAST_CAPPED_HEIGHT;
+    const most = clearHeight(boundary, extent ?? clear, room, side);
+    const cramped = most < LEAST_CAPPED_HEIGHT;
     const rightEdge = column === null && cramped;
     const start = column ?? (rightEdge ? boundary.right : box.left);
     const inlineStart = (scale               ) =>
@@ -1197,7 +1227,7 @@ export function commentPlacement() {
             ? shown.height / scale.y
             : cramped
               ? state.availableHeight
-              : Math.min(state.availableHeight, clearHeight / scale.y),
+              : Math.min(state.availableHeight, most / scale.y),
           room: shown,
           stationary,
           stood,
@@ -1373,7 +1403,7 @@ export function commentPlacement() {
         fn: () => {
           // `shift`, which every answer runs, has read them (`overflow`).
           const across = columns ;
-          const { top, bottom } = chromeRoom(across);
+          const { top, bottom } = chromeRoom(across, boundary.covers);
           return { data: { columns: across, top, bottom }                  };
         },
       },
@@ -1405,6 +1435,7 @@ export function commentPlacement() {
     forget,
     scrolled() {
       input = null;
+      asked = true;
     },
     choose({
       clear,
@@ -1416,7 +1447,7 @@ export function commentPlacement() {
       scroller,
       element,
       context = element,
-      coarse,
+      coarse = false,
     }
 
 
@@ -1471,10 +1502,9 @@ export function commentPlacement() {
       input = key;
       // A choice is fresh where it picks the side. The surface is opening until it
       // first lands: a placement a newer one supersedes before it fits never opened it,
-      // and a card opened while Floating UI first loads is placed again before that, so
-      // only `opening` says it has yet to make room clear of its target. A choice after
-      // the first keeps what that one began, such as the transcript's reading, until
-      // the landing of the input that opened it, as a walk's, takes its subject
+      // so only `opening` says it has yet to make room clear of its target. A choice
+      // after the first keeps what that one began, such as the transcript's reading,
+      // until the landing of the input that opened it, as a walk's, takes its subject
       // somewhere else, and it opens there once more (`size-page-still`).
       const fresh = side === null;
       if (
@@ -1484,10 +1514,11 @@ export function commentPlacement() {
       ) {
         opened = null;
         reopened = true;
+        asked = false;
         held = null;
         pin = null;
       }
-      const opening = (held === null && initialHold === null) || reopened;
+      const opening = !asked && ((held === null && initialHold === null) || reopened);
       side ??= commentSide({
         clear,
         extent,
@@ -1521,6 +1552,7 @@ export function commentPlacement() {
         fresh,
         opening,
         adopted: initialHold !== null,
+        cramped: clearHeight(boundary, extent, room, side) < LEAST_CAPPED_HEIGHT,
         options: options.bind(null, side),
       };
     },

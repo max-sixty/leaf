@@ -10,7 +10,7 @@
    reader knows what it draws (`readerPartsAtom`). A thread part is the whole thread,
    drawn as every surface draws one, the thread's card (card.ts, surface `reader`); the
    card holds back its own news, and a route lands in it as in any card. A message part
-   is one of its thread's turns (state/thread/model.js, `turns`), drawn as On Me draws
+   is one of its thread's turns (state/thread/model.js, `turns`), drawn as Questions draws
    one (message-part.ts, `MessagePart`): its root, even a reaction, and its spoken
    messages. A reply part is the thread's reply box. Each part draws where the view
    draws it, but a whole thread draws every part of it, so a part of a thread the view

@@ -1,7 +1,7 @@
 """Replay Leaf's conversation forks on short constructed conversations, and score
-each answer: the turn-end check (`leaf.agents.turn_end_check`), the line fork that
-writes the agent's progress message on a thread message (`leaf.agents.forks`), and
-the fork beside it that summarizes a long thread (`leaf.agents.summary_fork`). Claude
+each answer: the turn-end check (`server/agents/turn-end-check.ts`), the line fork that
+writes the agent's progress message on a thread message (`server/agents/forks.ts`), and
+the fork beside it that summarizes a long thread (`server/agents/summary-fork.ts`). Claude
 Code makes every fork, so every case runs on that harness alone.
 
 A case in `workflows/fork_eval.yaml` is a conversation written for one decision a
@@ -11,11 +11,11 @@ anywhere, but can't show the drift late in a long session that the turn-end chec
 exists for; a replay of a recorded session measures that.
 
 Each arm's own Leaf writes the question and takes the answer, run as the session's
-Claude Code environment runs it: its launcher, and its Python for what has no
-command (`Leaf`). The executor builds the page in a throwaway state home, opens a
+Claude Code environment runs it: its launcher, and `dev/ts/server-bridge.ts` for what
+has no CLI command (`Leaf`). The executor builds the page in a throwaway state home, opens a
 turn for a fresh session id and claims the page as that session
 (`CLAUDE_CODE_SESSION_ID`, with this process as `CLAUDE_PID`). It reports to `leaf
-hook --fork` as the hooks module does (`leaf.agents.instructions`): a turn's end, or the report
+hook --fork` as the hooks module does (`server/agents/instructions.ts`): a turn's end, or the report
 the pages follower lists for a round that awaits a line, whose answer is the fork to
 make, and then that fork's answer. For a line or summary fork, a process of the arm's
 holds the session's forks lane (`leases.take_lane`) while the user's waiting messages
@@ -121,12 +121,17 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness, claude_code_config
-from leaf.records.reply_phases import transcript_records
 from leaf_dev import ROOT
-from leaf_dev.arms import MODELS, arm_python, environment, price_usage, run_leaf
+from leaf_dev.arms import MODELS, environment, price_usage, run_leaf
 from leaf_dev.eval_cases import definition
-from leaf_dev.page_fixtures import ADMIT
+from leaf_dev.page_io import (
+    CLAUDE_CODE,
+    claude_code_config,
+    read_events,
+    read_observations,
+    run_server_bridge,
+    take_session_lane,
+)
 from leaf_dev.serving import build_source
 from leaf_dev.sessions import claude_child
 from leaf_dev.traces import blocks, observed_sum, read_trace, trace_result
@@ -134,7 +139,7 @@ from leaf_dev.traces import blocks, observed_sum, read_trace, trace_result
 DEFINITION = definition("fork_eval")
 CASES = DEFINITION["cases"]
 # A live fork resends the session's model; the replay takes the author model.
-MODEL = MODELS[ClaudeCodeHarness.name]
+MODEL = MODELS[CLAUDE_CODE]
 # The effort of the sessions a fork serves, which a fork that names none thinks at.
 SESSION_EFFORT = "xhigh"
 
@@ -168,60 +173,6 @@ UNREACHABLE = "http://127.0.0.1:9"
 # names the Agent SDK.
 INTERACTIVE = "You are Claude Code, Anthropic's official CLI for Claude."
 
-# Holds the session's forks lane until stdin closes.
-LANE = """
-import sys
-from leaf.base.leases import take_lane
-lane = take_lane(sys.argv[1])
-print("held", flush=True)
-sys.stdin.read()
-"""
-
-# Admits the user's waiting messages as the event endpoint does, and prints the
-# reports the pages follower would list for them (`forks.look`), which lists only
-# rounds newer than its first look at the page.
-LOOK = """
-import json, sys
-from pathlib import Path
-from leaf.records.event_contracts import append_admitted
-from leaf.agents.forks import look
-from leaf.records.transaction import PageTransaction
-
-page, session = Path(sys.argv[1]), sys.argv[2]
-_, after = look(session, page, None)
-with PageTransaction(page) as transaction:
-    for event in json.load(sys.stdin):
-        append_admitted(transaction, event)
-print(json.dumps(look(session, page, after)[0]))
-"""
-
-# The page's newest diagnostics note of one type, or null.
-NOTE = """
-import json, sys
-from pathlib import Path
-from leaf.log.observation_log import read_observations
-notes = read_observations(Path(sys.argv[1]), types=(sys.argv[2],))
-print(json.dumps(notes[-1] if notes else None))
-"""
-
-# The text of the summary event with the given id, or null.
-SUMMARY = """
-import json, sys
-from pathlib import Path
-from leaf.log.event_log import read_events
-found = [e for e in read_events(Path(sys.argv[1])) if e["id"] == sys.argv[2]]
-print(json.dumps(found[0]["text"] if found else None))
-"""
-
-# The words of the session's one page as the user reads them, as the turn-end check
-# is shown them.
-PAGE_TEXT = """
-import json, sys
-from leaf.commands.agent_state import turn_end_facts
-[facts] = turn_end_facts(sys.argv[1])
-print(json.dumps(facts["text"]))
-"""
-
 # What the hooks module reports of a repair fork in a permission mode that would ask
 # the user about its calls (`UNASKED_MODES` in `hooks/claude-code.ts`), as a
 # session's default mode would.
@@ -252,12 +203,12 @@ def execute_scenario(
     payload: Path,
     work: Path,
     *,
-    harness: str = ClaudeCodeHarness.name,
+    harness: str = CLAUDE_CODE,
     condition: str = "leaf",
 ) -> dict:
     """Build the case's page and session with the arm's Leaf, fork the rendered
     conversation once, and score what the arm's Leaf took of the answer."""
-    if harness != ClaudeCodeHarness.name:
+    if harness != CLAUDE_CODE:
         raise ValueError("Leaf's conversation forks run only in Claude Code")
     work.mkdir(parents=True, exist_ok=True)
     session = str(uuid.uuid4())
@@ -274,7 +225,7 @@ def execute_scenario(
     build_source(payload, work / "state", source, page)
     # Admit scenario events after the fixture build's own stamps.
     if scenario.get("log"):
-        leaf.python(ADMIT, str(page), "0", "1", stdin=json.dumps(scenario["log"]))
+        leaf.bridge("admit", str(page), "0", "1", input_data=scenario["log"])
     leaf.run(
         *("hook", "--harness", "claude-code"),
         stdin={"hook_event_name": "UserPromptSubmit", "prompt_id": "p1"},
@@ -284,8 +235,8 @@ def execute_scenario(
     metadata: dict = {"fork": scenario["fork"], "session": session, "harness": harness}
     if scenario["fork"] in ("line", "summary"):
         with leaf.lane():
-            [listed] = leaf.python(
-                LOOK, str(page), session, stdin=json.dumps(scenario["waiting"])
+            [listed] = leaf.bridge(
+                "look", str(page), session, input_data=scenario["waiting"]
             )
             reported = leaf.fork(
                 {
@@ -347,11 +298,11 @@ def execute_scenario(
 
 
 class Leaf:
-    """The arm's launcher and Python under the case's state home, as the session's
-    Claude Code environment runs them."""
+    """The arm's launcher and Bun server bridge under the case's state home, as the
+    session's Claude Code environment runs them."""
 
     def __init__(self, payload: Path, state: Path, session: str):
-        self.payload, self.session = payload, session
+        self.payload, self.state, self.session = payload, state, session
         self.env = environment(
             XDG_STATE_HOME=str(state),
             CLAUDE_CODE_SESSION_ID=session,
@@ -373,7 +324,7 @@ class Leaf:
 
     def fork(self, payload: dict):
         """One report to the arm's Leaf, as the hooks module makes it
-        (`leaf.agents.instructions`), and what Leaf answered."""
+        (`server/agents/instructions.ts`), and what Leaf answered."""
         ran = self.run(
             *("hook", "--harness", "claude-code", "--if-claimed", "--fork"),
             stdin={"hook_event_name": "Fork", "running": [], **payload},
@@ -382,38 +333,19 @@ class Leaf:
             raise RuntimeError("leaf hook --fork printed nothing")
         return json.loads(ran.stdout)
 
-    def python(self, program: str, *args: str, stdin: str = "") -> Any:
-        """What `program` prints, as JSON, run by the arm's Python."""
-        result = subprocess.run(
-            [*arm_python(self.payload), "-c", program, *args],
-            input=stdin,
-            capture_output=True,
-            text=True,
-            env=self.env,
-            check=False,
+    def bridge(self, action: str, *args: str, input_data: object | None = None) -> Any:
+        """Run one action on the arm's Bun `server/` via `dev/ts/server-bridge.ts`."""
+        return run_server_bridge(
+            self.payload, action, *args, input_data=input_data, env=self.env
         )
-        if result.returncode:
-            raise RuntimeError(f"the arm's Python failed: {result.stderr.strip()}")
-        return json.loads(result.stdout)
 
     @contextmanager
     def lane(self):
         """Hold the session's forks lane, as its pages follower does."""
-        holder = subprocess.Popen(
-            [*arm_python(self.payload), "-c", LANE, self.session],
-            env=self.env,
-            text=True,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-        )
-        assert holder.stdin is not None and holder.stdout is not None
-        try:
-            if holder.stdout.readline().strip() != "held":
-                raise RuntimeError("the forks lane was not taken")
+        with take_session_lane(
+            self.session, state_home=self.state / "leaf", arm=self.payload
+        ):
             yield
-        finally:
-            holder.stdin.close()
-            holder.wait(timeout=30)
 
 
 def answered(asked: dict, run: dict) -> dict:
@@ -492,6 +424,12 @@ def live_prefix(run: Path) -> dict:
             pass
         candidate.unlink()
     return json.loads(pinned.read_text())
+
+
+def transcript_records(path: Path) -> list[dict]:
+    """The records of the Claude Code transcript at `path`, one JSON object a line."""
+    written, _, _ = path.read_bytes().rpartition(b"\n")
+    return [json.loads(line) for line in written.decode().split("\n") if line]
 
 
 def newest_snapshot() -> dict:
@@ -911,7 +849,8 @@ def score_turn_end(
         if costs
         else 0.0
     )
-    note = leaf.python(NOTE, str(page), "turn_end_check") or {}
+    notes = read_observations(page, types=("turn_end_check",))
+    note = notes[-1] if notes else {}
 
     def titled(record: dict) -> str:
         """The title the user reads over an ask: a follow-up's is its thread's."""
@@ -940,7 +879,7 @@ def score_turn_end(
     labels = scenario.get("labels", {})
     matched = match(items, labels)
     found, changed = matched["found"], applied.get("changed", [])
-    shown = words_of(leaf.python(PAGE_TEXT, leaf.session)) if changed else ""
+    shown = words_of(leaf.bridge("page-text", leaf.session)) if changed else ""
 
     def landed(label: dict, item: dict) -> bool:
         if label["edit"] is None:
@@ -1023,8 +962,12 @@ def score_summary(
     """Score the summary the arm's Leaf wrote from a summary fork's answer, as its
     `summary_fork` note records it, against the conversation and the thread as the
     case's log holds it."""
-    note = leaf.python(NOTE, str(page), "summary_fork") or {}
-    written = leaf.python(SUMMARY, str(page), note.get("summary") or "")
+    notes = read_observations(page, types=("summary_fork",))
+    note = notes[-1] if notes else {}
+    summary_id = note.get("summary") or ""
+    written = next(
+        (e["text"] for e in read_events(page) if e["id"] == summary_id), None
+    )
     thread = json.dumps(
         [*scenario["log"], *scenario["waiting"]], indent=1, ensure_ascii=False
     )
@@ -1053,7 +996,8 @@ def score_summary(
 def score_line(leaf: Leaf, page: Path, scenario: dict, turns: list) -> dict:
     """Score the progress message the arm's Leaf posted from a line fork's answer, as its
     `fork_outcome` note records it."""
-    note = leaf.python(NOTE, str(page), "fork_outcome") or {}
+    notes = read_observations(page, types=("fork_outcome",))
+    note = notes[-1] if notes else {}
     if not note or note["outcome"] == "refused":
         return {"checks": {"answered": False}, "refused": note.get("why")}
     thread = json.dumps(scenario["waiting"], indent=1, ensure_ascii=False)

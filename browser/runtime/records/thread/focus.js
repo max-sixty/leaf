@@ -1,4 +1,5 @@
 /* Compiled from focus.ts by build/typescript.mjs; edit that file. */ /* Focus readings shared by thread paint and commands. */
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { focusDestination, focused, pressLed } from "../../dom/focus.js";
 import {
   invalidate,
@@ -11,6 +12,10 @@ import { coarsePointer } from "../../base/pointer.js";
 import { shownBox } from "../../dom/geometry.js";
 import { drawnThreadId, messageWithId, threadPart, THREAD } from "./selectors.js";
 import { replyIsEditing } from "./replies.js";
+import { engagedAtom } from "../editor-sessions.js";
+import { replyContext } from "../drafts.js";
+import { threadNamed, threadStateAtom } from "./state.js";
+import { THREAD_CARD } from "./outlets.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 
 // A drawn thread's root is where the user is on it.
@@ -26,11 +31,12 @@ export function focusThread(thread         , cause                   ) {
 // where `r`, `t` and the other keys act at once and `c` starts a reply.
 // That choice is about clicks. A key that opens a thread in a walk, `t` or Enter on a
 // marker or Next, keeps the user on the thread to walk on. Enter on a row of Threads or
-// On Me keeps the caret in the reply instead, as a press on one does, and the floating
+// Questions keeps the caret in the reply instead, as a press on one does, and the floating
 // panel owns that (`openRow`). It does so because what the user
 // types after picking a row is an answer. Stood on the thread, after `g T` and Enter,
 // "really?" resolves the thread with `r`, moves on and opens the Command reference with
-// `?`, and Escape closes the panel in one press rather than two.
+// `?`, and Escape closes the panel in one press rather than two. Reply in Questions
+// lands in the reply for a finger too, since it asks to write.
 //
 // A thread moved between its card and the floating panel (`moved`, its key), by Open in
 // panel or Show on page, a press or `p`, opens where the user was in it: in its reply
@@ -75,10 +81,25 @@ export function focusedThreadTarget(get          ) {
 // The thread the user is in, wherever it is drawn — the Threads list, the margin card, a
 // seat on the page — with a control inside one standing in it too. Climbing from the
 // inner focus reaches a seat a widget stages in its shadow tree. A walk asks the same of
-// the node its origin was read from (records/current-target.js, `threadOf`).
+// the node its origin was read from (records/walks.js, `threadOf`).
 export const threadIn = (node                         ) =>
   closestAcross(node ?? null, THREAD);
 export const heldThread = (get          ) => threadIn(focused(get));
+
+/** The replies a resolved thread stands on the page for (replies.js, `standsOnPage`):
+ *  each one the user is writing, and that of the thread whose card they are in as the
+ *  agent resolves it. So that card stays under their hands until they leave it, and
+ *  what they type next goes into its reply box rather than running as keys. Their own
+ *  Resolve, from any window, takes the card on. */
+export const standingRepliesAtom = Atom.make((get) => {
+  const writing = get(engagedAtom);
+  const held = heldThread(get);
+  const id = held?.closest(`#${THREAD_CARD}`) ? drawnThreadId(held) : null;
+  const thread = id === null ? null : threadNamed(id, get(threadStateAtom));
+  return thread?.resolved?.author === "agent"
+    ? new Set([...writing, replyContext(thread.key)])
+    : writing;
+}).pipe(Atom.withEquality                     (Equal.equals));
 
 // The id of the thread every mark of current location draws — the page's contour and
 // wash, the margin entry's selection and its trace — which is the held thread's except

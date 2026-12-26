@@ -49,6 +49,7 @@
 import { headerCuts, scrollContainer, scrollsContent, shownParts } from "./geometry.js";
 import type { ClipCache } from "./geometry.js";
 import {
+  builtIn,
   isElement,
   isHTML,
   isText,
@@ -272,7 +273,7 @@ export function carriedAnchor(scroller: Element, near: Node | null = null) {
     );
   };
   if (!near) {
-    for (const child of scroller.children) if (carried(child)) return child;
+    for (const child of builtIn(scroller, "children")) if (carried(child)) return child;
     return contentStart(scroller);
   }
   for (

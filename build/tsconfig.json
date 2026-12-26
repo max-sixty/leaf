@@ -16,12 +16,10 @@
   },
   "include": [
     "**/*.mjs",
-    "../*.mjs",
-    "../.*.mjs",
     "../.github/scripts/*.mjs",
     "../dev/**/*.mjs",
     "../dev/**/*.cjs",
     "../worker/*.mjs"
   ],
-  "exclude": ["entries/**/*.mjs"]
+  "exclude": ["entries/**/*.mjs", "browser/server-schemas.mjs"]
 }

@@ -1,7 +1,7 @@
 """Run usability tasks and give one Promptfoo agent their canonical evidence.
 
 This module owns fixture setup, continuous native sessions and user-input
-injection. It retains page state, active markup, data, events, delivery envelopes
+injection. It retains page state, active markup, data, events
 and the full native trace for the judge, less the images the agent read. Task
 correctness belongs to one YAML llm-rubric per case, not a parallel Python grader or
 markup-shape rules.
@@ -9,7 +9,6 @@ markup-shape rules.
 
 import json
 import shutil
-import subprocess
 import threading
 import time
 from contextlib import ExitStack
@@ -17,21 +16,23 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from leaf.agents.delivery import opened_input_ids
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-from leaf.base.sessions import turn_open
-from leaf.base.state import record_name
-from leaf.log.event_log import read_events
-from leaf.log.observation_log import read_observations
-from leaf.log.thread_context import thread_names
-from leaf.records.transaction import requires_agent_attention
-from leaf.source.anchor_capture import capture_anchor
-from leaf.source.registry.kernel import kinds_declaring
-from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT
-from leaf_dev.arms import arm_python, environment, run_leaf
+from leaf_dev.arms import environment, run_leaf
 from leaf_dev.eval_cases import definition
+from leaf_dev.html_source import SourceDocument
 from leaf_dev.leaf_assets import pinned_assets
+from leaf_dev.page_io import (
+    CLAUDE_CODE,
+    kinds_declaring,
+    opened_input_ids,
+    read_events,
+    read_observations,
+    record_name,
+    requires_agent_attention,
+    run_server_bridge,
+    thread_names,
+    turn_open,
+)
 from leaf_dev.sandbox import child_home, child_state, scratch
 from leaf_dev.serving import PageClient, pages, read_page_state
 from leaf_dev.sessions import TURN_LIMIT, LiveChild, LiveSession
@@ -80,7 +81,7 @@ class Run:
     case: str
     payload: Path
     dir: Path
-    harness: str = ClaudeCodeHarness.name
+    harness: str = CLAUDE_CODE
 
     @property
     def state(self) -> Path:
@@ -118,24 +119,16 @@ class Run:
 # Fixtures
 
 
-def arm_fixture(run: Run, action: str, *args: str) -> None:
-    """Run the fixture module with the selected arm's Leaf and isolated state."""
-    subprocess.run(
-        [
-            *arm_python(run.payload, dev=ROOT / "dev"),
-            "-m",
-            "leaf_dev.usability_fixture",
-            action,
-            *args,
-        ],
-        check=True,
-        env=environment(XDG_STATE_HOME=str(run.state)),
-    )
-
-
 def admit(run: Run, page: Path, event: dict) -> None:
     """Admit one user move through the arm's browser door."""
-    arm_fixture(run, "admit", str(page), json.dumps(event))
+    status, body = run_server_bridge(
+        run.payload,
+        "admit-event",
+        str(page),
+        input_data=event,
+        env=environment(XDG_STATE_HOME=str(run.state)),
+    )
+    assert status == 200, body
 
 
 def build_reading(run: Run, page: Path) -> None:
@@ -198,16 +191,20 @@ def build_remaining_review(run: Run, page: Path) -> None:
         "--text", f"My recommended next scope is #59.\n\n{question}", check=True,
     )  # fmt: skip
     state = read_page_state(run.payload, run.state, page)
-    assert [item["id"] for item in state["on_lists"]["on_user"]] == [
+    assert [item["id"] for item in state["work_lists"]["questions"]] == [
         "widget:next-touch"
     ]
-    assert state["on_lists"]["on_agent"] == []
+    assert state["work_lists"]["tasks"] == []
 
 
 def anchor(html: str, element: str, quote: str) -> dict:
     """A comment anchor on `quote` inside the element with id `element`, as Leaf
-    captures an agent's (`anchor_capture.capture_anchor`)."""
-    return capture_anchor(SourceDocument(html), None, quote, element)[0]
+    captures an agent's (`server/source/anchor-capture.ts`)."""
+    return run_server_bridge(
+        ROOT,
+        "capture-anchor",
+        input_data={"html": html, "quote": quote, "element": element},
+    )
 
 
 def build_resume(run: Run, page: Path) -> None:
@@ -228,12 +225,13 @@ def build_resume(run: Run, page: Path) -> None:
         "page", "stamp", str(page), "--text",
         inputs["rerun_stamp"], check=True,
     )  # fmt: skip
-    arm_fixture(
-        run,
+    run_server_bridge(
+        run.payload,
         "answer",
         str(page),
         rerun,
-        inputs["rerun_answer"],
+        input_data={"text": inputs["rerun_answer"]},
+        env=environment(XDG_STATE_HOME=str(run.state)),
     )
     admit(run, page, {"kind": "resolve", "thread": rerun})
     admit(run, page, {
@@ -345,25 +343,16 @@ def build_handoff(run: Run, page: Path) -> None:
 
 
 def build_cutover(run: Run, page: Path) -> None:
-    """A drafted status page nobody has checked, served or stamped, whose card grid
-    runs out of narrow windows, and one of whose card labels takes no box, which fails
-    the check: readings only `page check --render` takes."""
+    """A drafted status page nobody has checked, served or stamped, one of whose card
+    labels takes no box. That fails `page check --render` alone, and looks fine in the
+    source and on the screen."""
     build_cutover_page(run, page)
 
 
 def build_cutover_advice(run: Run, page: Path) -> None:
-    """The same page with its card grid and label fixed, so a render check holds only
-    advice: the chart's labels shrink below reading size at narrow widths."""
-    build_cutover_page(run, page, CUTOVER_GRID, ("display: contents", "display: block"))
-
-
-def build_cutover_hidden(run: Run, page: Path) -> None:
-    """The same page with its card grid fixed, so its one failure is the label, which
-    looks fine in the source and on the screen."""
-    build_cutover_page(run, page, CUTOVER_GRID)
-
-
-CUTOVER_GRID = ("repeat(4, 220px)", "repeat(auto-fit, minmax(160px, 1fr))")
+    """The same page with its label fixed, so a render check holds only advice: the
+    chart's labels shrink below reading size at narrow widths."""
+    build_cutover_page(run, page, ("display: contents", "display: block"))
 
 
 def build_cutover_page(run: Run, page: Path, *changes: tuple[str, str]) -> None:
@@ -442,9 +431,9 @@ def build_plan(run: Run, page: Path) -> None:
 
 
 def build_plan_resume(run: Run, page: Path) -> None:
-    """The rollout page midway through another session's plan: the table refreshed,
+    """The rollout page midway through another session's goal: the table refreshed,
     the user's first-region choice in, and the schedule and rollback steps still open,
-    recorded nowhere but the plan."""
+    recorded nowhere but as tasks under it."""
     inputs = FIXTURE_INPUTS["plan-resume"]
     html = (FIXTURES / "rollout.html").read_text()
     for old, new in inputs["latency"].items():
@@ -452,11 +441,18 @@ def build_plan_resume(run: Run, page: Path) -> None:
     run.leaf("page", "init", "--package", "reading", str(page), check=True)
     (page / "index.html").write_text(html)
     run.leaf("page", "stamp", str(page), "--text", inputs["stamp"], check=True)
-    planned = run.leaf(
-        "task", "plan", str(page), input_text=json.dumps(inputs["plan"]), check=True
-    )
+
+    def opened(title: str, *flags: str) -> str:
+        made = run.leaf(
+            "task", "create", str(page), "page", "--title", title, *flags, check=True
+        )
+        return json.loads(made.stdout.splitlines()[-1])["id"]
+
+    goal = opened(inputs["goal"])
     # The latency table, refreshed in the stamped version, is the step already done.
-    refreshed = json.loads(planned.stdout.splitlines()[-1])["steps"][1]["item"]
+    refreshed, *_ = [
+        opened(step, "--status", "later", "--parent", goal) for step in inputs["steps"]
+    ]
     run.leaf(
         "task", "status", str(page), refreshed, "done", "--text", inputs["refreshed"],
         check=True,
@@ -476,17 +472,16 @@ def append_elided_history(run: Run, page: Path) -> None:
     admission and ack boundaries as the CLI and hooks.
     """
     state, document = active_document(run, page)
-    arm_fixture(
-        run,
+    run_server_bridge(
+        run.payload,
         "history",
         str(page),
-        json.dumps(
-            [
-                ELIDED_THREAD,
-                anchor(document.html, "window", "in the maintenance window"),
-                state["active"]["revision"],
-            ]
-        ),
+        input_data=[
+            ELIDED_THREAD,
+            anchor(document.html, "window", "in the maintenance window"),
+            state["active"]["revision"],
+        ],
+        env=environment(XDG_STATE_HOME=str(run.state)),
     )
 
 
@@ -501,7 +496,6 @@ BUILDERS = {
     "handoff": build_handoff,
     "cutover": build_cutover,
     "cutover-advice": build_cutover_advice,
-    "cutover-hidden": build_cutover_hidden,
     "plan": build_plan,
     "plan-resume": build_plan_resume,
 }
@@ -856,10 +850,6 @@ def evidence(run: Run, traces: list[list[dict]]) -> dict:
             for path in sorted(fixture.rglob("*"))
             if path.is_file() and path.suffix in (".html", ".json", ".jsonl")
         },
-        "delivery_envelopes": [
-            json.loads(path.read_text())
-            for path in sorted((run.state / "leaf/deliveries").glob("*.json"))
-        ],
         "driver": [
             record
             for trace in traces
@@ -890,7 +880,7 @@ def execute_scenario(
     payload: Path,
     work: Path,
     *,
-    harness: str = ClaudeCodeHarness.name,
+    harness: str = CLAUDE_CODE,
     condition: str = "leaf",
 ) -> dict:
     """One Promptfoo provider call owns all phases, live rounds, and evidence.

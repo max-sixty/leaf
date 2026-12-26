@@ -79,11 +79,13 @@
 // row in its delivery left the watch's observation undelivered: a loop error the page
 // didn't cause. And the watch's own delivery of a shallow box let the page's observers
 // deliver boxes that, without the watch, would have raised a loop error.
-export function watchSwaps({ followReading }) {
+export function watchSwaps({ followReading, builtIn }) {
   const { frame, listen, onDocument } = window.lfWatchPlatform;
   const sizes = new WeakMap();
   // The height each element had when it last appeared, inserted or shown.
   const appeared = new WeakMap();
+  // Each element that held words when it took its size, which Send may empty since.
+  const worded = new WeakSet();
   const roots = new WeakMap();
   const scopes = new Set();
   const draws = (size) => !!size && size.width > 0 && size.height > 0;
@@ -99,9 +101,9 @@ export function watchSwaps({ followReading }) {
   // The children a place lays out: its shadow tree's where it hosts one, through any
   // `display: contents` child, and a slot's assigned elements in the slot's place.
   const laidOut = (box) => {
-    if (box.localName !== "slot") return (roots.get(box) ?? box).children;
+    if (box.localName !== "slot") return builtIn(roots.get(box) ?? box, "children");
     const assigned = box.assignedElements({ flatten: true });
-    return assigned.length ? assigned : box.children;
+    return assigned.length ? assigned : builtIn(box, "children");
   };
   function* seatedIn(place) {
     for (const child of laidOut(place))
@@ -123,7 +125,7 @@ export function watchSwaps({ followReading }) {
     if (node.shadowRoot && !roots.has(node)) adopt(node.shadowRoot);
     if (roots.has(node))
       for (const child of roots.get(node).children) yield* elementsOf(child);
-    for (const child of node.children) yield* elementsOf(child);
+    for (const child of builtIn(node, "children")) yield* elementsOf(child);
   }
   // A field whose height grows with its words, or a drawing whose own geometry
   // determines its height. An icon nested in a control does not excuse the control.
@@ -287,7 +289,7 @@ export function watchSwaps({ followReading }) {
       if (record.type === "attributes") {
         if (record.target.isConnected) written.add(record.target);
         if (record.attributeName === "hidden" && record.target.hasAttribute("hidden"))
-          for (const child of record.target.children)
+          for (const child of builtIn(record.target, "children"))
             for (const element of elementsOf(child)) letGo(element);
         if (
           record.target !== document.body &&
@@ -371,6 +373,7 @@ export function watchSwaps({ followReading }) {
     if (!was || !is || Math.abs(is.height - was.height) < 1) return false;
     return (
       !holdsContent(taller.child) &&
+      !worded.has(taller.child) &&
       Math.abs(taller.size.height - appeared.get(taller.child)) < 1
     );
   };
@@ -424,7 +427,11 @@ export function watchSwaps({ followReading }) {
           )
             report(place, before, after, left, came);
         }
-      for (const [element, size] of now) sizes.set(element, size);
+      for (const [element, size] of now) {
+        sizes.set(element, size);
+        if (draws(size) && holdsContent(element)) worded.add(element);
+        else if (draws(size)) worded.delete(element);
+      }
       // An element can leave unheard: one taken out of a departed subtree after the
       // subtree's departure was read, as a widget empties a message the page took
       // away, is no longer inside it, and no observer hears a removal off the page. So

@@ -5,19 +5,16 @@ import re
 import threading
 
 import pytest
-from click.testing import CliRunner
+from faulting_proxy import faulting_proxy
 from in_page import widget_verbs
 from interact_support import (
     ROOT,
-    WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
-    append_command,
-    record_claim,
-    running_http_server,
+    moved_threads,
     trial_family,
-    working,
 )
+from leaf_support import claim_page, run_leaf, start_work
 from playwright.sync_api import expect
 from render_cases_interaction import (
     ACTIONS_IN_FORCE,
@@ -30,7 +27,6 @@ from render_cases_interaction import (
     RELATIVE_WIDGET_PAGE,
     THREAD_QUESTIONS,
     TWO_HOLDER_PAGE,
-    TWO_HOLDER_SPARE_PAGE,
     drifting_widget,
     executable_revision,
     live_url,
@@ -46,8 +42,7 @@ from render_harness import (
     IMPORTER_CARD,
     REPLAYED_PAGE,
     REPLY_HOST_PAGE,
-    TOKEN,
-    expect_on_me,
+    expect_questions,
     expect_questions_answered,
     holding,
     leaf_page,
@@ -56,9 +51,11 @@ from render_harness import (
     open_latest,
     open_page,
     page_comment,
-    page_declarations,
+    page_registry,
     panel_field,
     panel_view,
+    render_revision,
+    rendered,
     resized,
     root_overflow,
     round_trip,
@@ -67,24 +64,11 @@ from render_harness import (
     stamp_page,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
 from journeys import first_thread_head
-from leaf.base import files as files_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.pages import hosting as hosting_model
-from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_check import version as render_check_model
-from leaf.pages.render_check.preview import preview_server
-from leaf.pages.render_check.readings import undeclared_attributes
-from leaf.records import page_data as page_data_model
-from leaf.serving import http as http_model
-from leaf.source import render_probes as render_probes_model
-from leaf.source import structure as structure_model
-from leaf.source import vocabulary as vocabulary_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import (
     PANEL_THREAD,
     ticked,
@@ -93,11 +77,11 @@ from leaf_dev.browser import (
 pytestmark = pytest.mark.shifts_unsurveyed
 
 from browser.threads import open_panel_thread
+from leaf_support import read_events, set_data
+from render_harness import SERVED_TIMEOUT_MS, evaluate_probe
 
 
-def test_the_render_check_reports_a_server_that_stops_answering(
-    browser, tmp_path, monkeypatch
-):
+def test_the_render_check_reports_a_server_that_stops_answering(browser, serve):
     """A read that never comes back is a sentence, not a hang.
 
     `page.evaluate` sends the driver no timeout at all: an evaluate awaiting a fetch
@@ -107,62 +91,31 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     cannot tell from slowness: the gate stopping is loud, and the gate never stopping
     looks like a slow machine.
 
-    Stall the gate's second read of this version, after its first read delivered the
-    page. Stalling that first read would wedge navigation instead and report the
-    banner the gate never saw. Only the stalled read's deadline is shortened, since
-    its answer never comes: the number is not the subject, the bound is. Every other
-    read and probe keeps the suite's deadline, so a slow machine still renders.
+    Stall the gate's own read of the registry, after the page has loaded. The deadline
+    is shortened, since the answer never comes, and it bounds loading the page too, so
+    it leaves a slow machine time to get that far.
     """
-    monkeypatch.chdir(tmp_path)
-    bounded = render_check_model.served
-    shortened = []
-
-    def served(page, url, path, timeout_ms=None):
-        if path == "/versions/v2.html" and not shortened:
-            shortened.append(path)
-            timeout_ms = 1500
-        return bounded(page, url, path, timeout_ms)
-
-    monkeypatch.setattr(render_check_model, "served", served)
-    d = tmp_path / "page"
-    assert CliRunner().invoke(cli_model.cli, ["page", "init", str(d)]).exit_code == 0
-    for _ in (1, 2):
-        stamp_page(d, REPLY_HOST_PAGE, "t")
-
-    delivered = threading.Event()
+    url = serve(REPLY_HOST_PAGE)
     asked = threading.Event()
     release = threading.Event()
 
-    class Stalls(http_model.PageEndpoint):
-        """Delivers the document, then accepts and drops the gate's file read."""
+    def stall(request):
+        if not request.path.startswith("/registry.json"):
+            return False
+        asked.set()
+        release.wait()
+        return True
 
-        def _get(self):
-            if self.path.startswith("/versions/v2.html"):
-                if not delivered.is_set():
-                    delivered.set()
-                elif not asked.is_set():
-                    asked.set()
-                    release.wait()
-                    return None
-                else:
-                    # The next render attempt begins after the bounded read timed out.
-                    release.set()
-            return super()._get()
-
-    httpd = hosting_model.LeafHTTPServer(
-        ("127.0.0.1", 0), http_model.page_endpoint(d, TOKEN, endpoint=Stalls)
-    )
-    with running_http_server(httpd):
+    with faulting_proxy(url, stall) as stalling:
         try:
-            failures = render_check_model.render_revision(
-                browser,
-                f"http://127.0.0.1:{httpd.server_address[1]}/versions/v2.html?t={TOKEN}",
+            failures = render_revision(
+                browser, stalling, served_timeout_ms=5_000
             ).findings
         finally:
             release.set()
 
     assert asked.is_set(), "nothing ever asked for the stalled file, so nothing stalled"
-    assert failures and all(f.code == "server-stopped" for f in failures), (
+    assert failures and all(f.code == "browser-error" for f in failures), (
         f"a wedged server has to come back as its finding, and this came back as {failures}"
     )
 
@@ -184,8 +137,7 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
             {},
         ),
     ]:
-        append_command(
-            d,
+        serve.post_event(
             {
                 "kind": "action",
                 "author": "user",
@@ -207,13 +159,9 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
     contradicted = contradicted.replace(
         "</lf-card></lf-column>", f"</lf-card>{IMPORTER_CARD}</lf-column>"
     )
-    document = structure_model.SourceDocument(contradicted)
-    revision = files_model.latest_revision(d)
-    assert revision is not None
-    snapshot = capture_page_snapshot(d, document, revision + 1, url="/")
-    with preview_server(d, snapshot) as at:
-        reading = render_check_model.render_revision(browser.unwatched, at)
-    assert reading.failures == []
+    (d / "index.html").write_text(contradicted)
+    checked = json.loads(run_leaf("page", "check", d, "--render").stdout)
+    assert checked["browser"]["ran"] == ["page code", "render check"], checked
     stamp_page(d, contradicted, "t")
     page = open_page(browser, url.replace("v1.html", "v2.html"))
     expect(page.locator("#opt-shim")).to_have_attribute("selected", "")
@@ -288,8 +236,7 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
         ("tally-fitted", "caption", {"value": "Two greys at the north feeder."}, {}),
     ]
     for widget, action, detail, word in [*ACTIONS_IN_FORCE, *relative_actions]:
-        append_command(
-            serve.page_dir,
+        serve.post_event(
             {
                 "kind": "action",
                 "author": "user",
@@ -309,11 +256,7 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
         ("ab-baffles", "status", ["value=done"]),
         ("ab-wren", "state", ["value=blocked", "text=waiting on the fixture"]),
     ]:
-        sent = CliRunner().invoke(
-            cli_model.cli,
-            ["page", "report", str(serve.page_dir), widget, verb, *fields],
-        )
-        assert sent.exit_code == 0, sent.output
+        run_leaf("page", "report", serve.page_dir, widget, verb, *fields)
 
     page = open_page(browser, url)
     in_force_ids = sorted(
@@ -341,8 +284,8 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
         )
         if action
     ]
+    registry = page_registry(page)
     page.close()
-    registry = vocabulary_model.load_registry(serve.page_dir)
     declared = {
         (tag, verb)
         for tag, entry in registry.items()
@@ -356,8 +299,8 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
     )
     assert {
         (key, action) for widget, _tag, key, action in in_force if widget == "ab-pick"
-    } == {("choose", "choose"), ("answer", "answer"), ("add", "add")}
-    failures = render_check_model.render_revision(browser, url).failures
+    } == {("choose", "choose"), ("answer", "answer")}
+    failures = render_revision(browser, url).failures
     assert [
         (f.at, f.values["changed"]) for f in failures if f.code == "relative-render"
     ] == [
@@ -369,28 +312,44 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
     assert all(names(f, "lf-tally") for f in failures), failures
 
 
+def test_a_widget_current_location_out_of_place_is_a_page_the_gate_reports(
+    browser, serve, tmp_path, monkeypatch
+):
+    """The premise `test_the_render_check_reads_a_page_that_has_finished_arriving`
+    rests on, stated where it can fail on its own.
+
+    With nothing in the log to settle it, <lf-drift> keeps the offset its markup
+    states for as long as the page is open, and its words sit over the paragraphs
+    under it. That is a page the covered-words reading reports, so that test, which
+    serves this same markup and expects nothing, is measuring the gate's patience
+    rather than a page that was never broken."""
+    url = serve(
+        drifting_widget(tmp_path, monkeypatch), packages=(*EXAMPLE_PACKAGES, "./.leaf")
+    )
+    page = open_page(browser, url)
+    covered = evaluate_probe(page, "coveredWords")
+
+    assert covered and all(names(f, "drift-note") for f in covered), covered
+
+
 def test_the_render_check_reads_a_page_that_has_finished_arriving(
     browser, serve, tmp_path, monkeypatch
 ):
-    """A page finishes twice, and the second ending arrives moving.
+    """A page that arrives moving is read once it has finished arriving.
 
-    `data-lf-upgraded` is the first: every widget upgraded, the geometry final. The
-    first read starts earlier but its answer cannot apply before that boundary, so a
-    gate reading there can still read the authored page — here, a widget standing 120px
-    out of place with its words over the paragraphs below it.
-    `data-lf-applied` is the second, and the frame it lands in is the first frame of the
-    move it describes: a read that brings nothing presents the authored page
-    deliberately, so the replay after it crosses the presentation boundary and moves
-    rather than teleports.
+    The page draws from the state answer its document carries. An action the log takes
+    after that reaches the page by a later read, past the presentation boundary, so
+    the page moves rather than teleports, and until it lands a gate reading the page
+    reads the authored widget — here, one standing 120px out of place with its words
+    over the paragraphs below it. `data-lf-applied` for the gate's own read is the
+    page's statement that the move has landed.
 
-    Both windows are load-shaped — a busy server, a few hundred milliseconds — which
-    is how this page can pass at a desk and report words drawn over words under a
-    full suite. Holding the action back until the page's first read has answered, and
-    the gate's own read until the action is in, makes the window the same every run:
-    the page reads as broken for about three seconds, and the gate must have nothing
-    to say about it. Either wait on its own leaves this failing."""
-    # For the page directory and its vendored layer; this test serves it itself.
-    serve(
+    The window is load-shaped — a busy server, a few hundred milliseconds — which is
+    how this page can pass at a desk and report words drawn over words under a full
+    suite. Taking the action in once the page's document is served, and holding the
+    gate's own read until the action is in, makes the window the same every run, and
+    the gate must have nothing to say about it."""
+    url = serve(
         drifting_widget(tmp_path, monkeypatch), packages=(*EXAMPLE_PACKAGES, "./.leaf")
     )
     landed = []
@@ -398,6 +357,7 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
     # this one fact, so the hold below and the append are the same statement made twice.
     arrived = threading.Event()
     expired = []
+    held = []
     settle = {
         "kind": "action",
         "author": "user",
@@ -407,52 +367,44 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
         "detail": {"value": "0"},
     }
 
-    class TheLogArrivesLate(http_model.PageEndpoint):
-        """The action reaches the log between the page's first read and the gate's.
+    def the_log_arrives_late(request):
+        """The action reaches the log between the answer the page's document carries
+        and the gate's own read.
 
-        A page whose first read brings nothing is presented on the authored markup
-        deliberately, so the replay that follows is past the presentation boundary
-        and moves rather than teleports. The page's read is told from the gate's own
-        reading of the same document by the Referer a page fetch carries and an
-        APIRequestContext does not: the action goes in behind the page's read, and
-        the gate's is held until it has, so the gate always sees a log with the action
-        in it and always has a caught-up stamp to wait for.
-
-        Holding it is the whole arrangement rather than a margin. The page stamps
-        itself upgraded without awaiting its first read, so the gate is free to reach
-        `/api/state` while that read is still in flight — and under a busy server it
-        does, whereupon it counts an empty log, waits for nothing, and reads the page
-        mid-move. That is this test's own failure and not the gate's."""
-
-        def _get(self):
-            state_read = self.path.startswith("/api/state")
-            page_read = state_read and self.headers.get("Referer")
+        The gate's read is told from the page's later reads of the same document by
+        the Referer a page fetch carries and an APIRequestContext does not: the action
+        goes in once the document is served, and the gate's read is held until it has,
+        so the gate always sees a log with the action in it and always has a caught-up
+        stamp to wait for. Held, rather than left to the timing: a gate that read the
+        log before the action went in would count an empty log, wait for nothing, and
+        read the page mid-move, which is this test's own failure and not the gate's."""
+        document = "/versions/v1.html" in request.path
+        gate_read = request.path.startswith("/api/state") and not request.headers.get(
+            "Referer"
+        )
+        if gate_read:
+            held.append(request.path)
             # Bounded, and inside the gate's own deadline for a served document: a
-            # runtime that stopped reading state at startup is named by the assertion
+            # document that never reached this server is named by the assertion
             # below rather than by a gate whose server appeared to stop answering.
-            held_for = render_probes_model.SERVED_TIMEOUT_MS / 2000
-            if state_read and not page_read and not arrived.wait(held_for):
-                expired.append(self.path)
-            answer = super()._get()
-            if page_read and not landed:
-                landed.append(self.headers["Referer"])
-                append_command(serve.page_dir, settle)
-                arrived.set()
-            return answer
+            if not arrived.wait(SERVED_TIMEOUT_MS / 2000):
+                expired.append(request.path)
+        request.pass_on()
+        if document and not landed:
+            landed.append(request.path)
+            serve.post_event(settle)
+            arrived.set()
+        return True
 
-    httpd = hosting_model.LeafHTTPServer(
-        ("127.0.0.1", 0),
-        http_model.page_endpoint(serve.page_dir, TOKEN, endpoint=TheLogArrivesLate),
-    )
-    with running_http_server(httpd):
-        late = f"http://127.0.0.1:{httpd.server_address[1]}/versions/v1.html?t={TOKEN}"
-        failures = render_check_model.render_revision(browser, late).failures
+    with faulting_proxy(url, the_log_arrives_late) as late:
+        failures = render_revision(browser, late).failures
     # The window first, because the gate's verdict on a window that never opened says
     # nothing: an empty log is a page with nothing to replay and nothing to report.
-    assert landed and "/versions/v1.html" in landed[0], (
-        "the action never went in behind the page's first read, so the window this "
-        f"rests on never opened: {landed}"
+    assert landed, (
+        "the action never went in behind the page's document, so the window this "
+        "rests on never opened"
     )
+    assert held, "the gate never read the state itself, so nothing held it"
     assert not expired, (
         "the gate's read was released by the 10s bound rather than by the append, so "
         f"it read a log with nothing in it to wait for: {expired}"
@@ -470,7 +422,7 @@ def test_a_moved_card_identifies_its_user_origin_across_tabs(browser, serve):
     neighbours. The honoring version says the state itself, so on it the
     disagreement and both renderings are gone."""
     url = serve(REPLAYED_PAGE)
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     page = open_page(browser, url)
 
     # The keyboard gesture takes the same #send path as a drag. The sender's own
@@ -586,8 +538,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
         anchored=[("th-next", "warmed on the first request")],
         packages=(*EXAMPLE_PACKAGES, "./.leaf"),
     )
-    append_command(
-        serve.page_dir,
+    serve.post_event(
         {
             "kind": "action",
             "author": "user",
@@ -607,10 +558,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
         "the quote matched inside a slot the logged decision retired: nothing wrote "
         "the settlement mark for a module that doesn't"
     )
-    assert not any(
-        event["kind"] == "reanchor"
-        for event in events_model.read_events(serve.page_dir)
-    ), (
+    assert not moved_threads(read_events(serve.page_dir)), (
         "reading an unchanged revision must not persist a temporary decision's detachment"
     )
     page.close()
@@ -619,8 +567,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
     # last surviving action per verb and unit, so a decision on an outcome that
     # settles nothing displaces the one before it, and a mark left in place would
     # silence a slot the log has handed back.
-    append_command(
-        serve.page_dir,
+    serve.post_event(
         {
             "kind": "action",
             "author": "user",
@@ -640,66 +587,6 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
         "the displaced decision's slot is back on the page, so its quote must "
         "anchor again"
     )
-
-
-def test_the_render_check_holds_a_settled_slot_to_the_logs_decision(
-    browser, serve, tmp_path, monkeypatch
-):
-    """Bug-back for the settlement reading, in both directions. The bare family first
-    proves the gate accepts a holder that brings nothing of its own — the layer's
-    default hide is the whole of its disappearance. Then two independent faults go in
-    together. The page's own unlayered style outranks the one generic hide rule,
-    standing in for whatever re-shows a retired slot (a later layer's rule
-    outranking the default, a module re-showing what it folded): the words stay on
-    screen where the user can select what no comment can anchor to, and the gate
-    must say so. And the page's own module for the family marks every trial after
-    the controller publishes: on the undecided
-    spare that is a settlement the log never decided, styling as settled words the
-    page still reads, and the gate must say that too. Both failures render perfectly, which
-    is why each is put back deliberately."""
-    monkeypatch.chdir(tmp_path)
-    trial_family(tmp_path)
-
-    url = serve(TWO_HOLDER_SPARE_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
-    append_command(
-        serve.page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "th-cache",
-            "verb": "decide",
-            "detail": {"outcome": "shelve"},
-        },
-    )
-    assert render_check_model.render_revision(browser, url).failures == []
-
-    module = serve.page_dir / "page" / "widgets" / "lf-trial.js"
-    module.parent.mkdir(parents=True, exist_ok=True)
-    module.write_text((WIDGET_FIXTURES / "false-settlement-trial.js").read_text())
-    stamp_page(
-        serve.page_dir,
-        (serve.page_dir / "index.html")
-        .read_text()
-        .replace(
-            "</head>", "<style>[data-lf-retired] { display: block; }</style>\n</head>"
-        ),
-        "capture the visible settled slot and the false settlement mark",
-    )
-    failures = render_check_model.render_revision(browser, live_url(url)).failures
-    assert any(
-        failure.code == "retired-slot"
-        and failure.at == "<lf-trial id=th-cache>"
-        and (failure.values["outcome"], failure.values["slot"])
-        == ("shelve", "lf-proposed")
-        for failure in failures
-    ), failures
-    assert any(
-        failure.code == "settlement-mark"
-        and failure.at == "<lf-trial id=th-spare>"
-        and (failure.values["mark"], failure.values["outcome"]) == ("shelve", None)
-        for failure in failures
-    ), failures
 
 
 def test_a_followed_link_arrives_as_a_fresh_load_of_it_does(browser, serve):
@@ -751,7 +638,7 @@ def test_a_followed_link_arrives_as_a_fresh_load_of_it_does(browser, serve):
 
 def test_a_thread_question_waits_until_answered(browser, serve):
     """A question in a thread is one of the page's questions — a question for the user
-        wherever it stands — and `m` reaches it. A single-answer group
+        wherever it stands — and `q` reaches it. A single-answer group
     is answered by its pick, as on the page; a `multiple` group's toggles each reach the
     agent live, so only its Done press closes it, as an `answer` action
     the group says answers a `multiple` group. The thread's own reply box is
@@ -769,7 +656,7 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     page = open_page(browser, url)
     expect_questions_answered(page, "0/2")
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     one = page.locator(f'{PANEL_THREAD}[data-lf-thread="c-which"]')
     expect(one).to_be_visible()
     # The arrival stands on the question's own region; its picks are the next Tab stops.
@@ -800,19 +687,9 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     expect_questions_answered(page, "2/2")
     expect(page.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
     expect(page.locator(".lf-live")).to_have_text("Marked answered")
-    # Said once, by the log's answer. An `answered` attribute on the group would say it
-    # again in the author's namespace, where the entry admits nothing undeclared and no
-    # version could ever have carried a record of a thread verb — invisible to every
-    # consumer but shallowSigs, which reads what no version can assert as state one
-    # authored.
-    assert undeclared_attributes(page, page_declarations(page)) == [], (
-        "the Done press left an attribute on a widget its entry never declared"
-    )
-    actions = [
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
-    ]
+    actions = [e for e in read_events(serve.page_dir) if e["kind"] == "action"]
     assert actions[-1]["widget"] == "tq-set" and actions[-1]["verb"] == "answer"
-    assert actions[-1]["detail"] == {}
+    assert actions[-1]["detail"] == {"value": ["tq-logs"], "words": []}
 
     # And a second tab reads it off the log, which is the only place it is written.
     # A user who made no gesture gets the same pressed press and the same closed
@@ -823,9 +700,6 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     expect_questions_answered(other, "2/2")
     open_panel_thread(other, "c-any")
     expect(other.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
-    assert undeclared_attributes(other, page_declarations(other)) == [], (
-        "replaying the answer left an attribute the entry never declared"
-    )
     other.close()
 
     # Taking back a recordless chrome answer rebuilds its authored controls at once —
@@ -865,9 +739,7 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     page.keyboard.press("c")
     expect(panel_field(page)).to_be_focused()
     expect(panel_field(page)).to_have_attribute("name", "reply")
-    sent = [
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
-    ]
+    sent = [e for e in read_events(serve.page_dir) if e["kind"] == "action"]
     assert sent[-1]["verb"] == "answer", "the sequence's digit must not pick"
 
 
@@ -896,7 +768,7 @@ def test_a_live_revision_preserves_a_reply_after_native_tab(browser, serve):
     page = open_page(browser, live_url(url))
     thread = next(
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     )
     open_panel_thread(page, thread)
@@ -911,7 +783,7 @@ def test_a_live_revision_preserves_a_reply_after_native_tab(browser, serve):
     expect(send).to_be_focused()
 
     (serve.page_dir / "index.html").write_text(second)
-    expect_on_me(page, 1)
+    expect_questions(page, 1)
     expect(send).to_be_focused()
 
     third = second.replace('<p id="subject">Work under discussion.</p>', "")
@@ -934,7 +806,7 @@ def test_a_live_revision_preserves_a_reply_after_native_tab(browser, serve):
     expect(editor).to_be_focused()
     editor.press("Escape")
     page.wait_for_function("window.heldReply === undefined")
-    expect_on_me(page, 1)
+    expect_questions(page, 1)
 
 
 def test_an_old_document_state_request_cannot_update_the_new_revision(browser, serve):
@@ -979,7 +851,7 @@ def test_an_old_document_state_request_cannot_update_the_new_revision(browser, s
 
     page.route("**/api/state*", hold_the_first_read)
     try:
-        working(serve.page_dir, "exercising the held state request")
+        start_work(serve.page_dir, "exercising the held state request")
         holding(page, held, 1, "the read from revision 1")
 
         # Open latest's own read remains independent of the background read held
@@ -1002,9 +874,7 @@ def test_an_old_document_state_request_cannot_update_the_new_revision(browser, s
         told(page)
         expect(page).to_have_title("Live second")
         assert [
-            event
-            for event in events_model.read_events(serve.page_dir)
-            if event["kind"] == "error"
+            event for event in read_events(serve.page_dir) if event["kind"] == "error"
         ] == [], "the page reported a stale answer as a fault"
 
         # Nothing about the drop cost the page the version it was holding.
@@ -1164,8 +1034,8 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
 +            return f"tok:{request.token.id}"
 +        return f"ip:{request.remote_addr}"
 """
-    page_data_model.cmd_data_set(serve.page_dir, "request-call-diff", capture)
-    page_data_model.cmd_data_set(
+    set_data(serve.page_dir, "request-call-diff", capture)
+    set_data(
         serve.page_dir,
         "review-patch",
         {
@@ -1190,7 +1060,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
 
     expect(lines).to_have_count(3)
     expect(widget.locator(".lf-call-summary")).to_have_text(
-        "1 call tree · 1 added · 0 removed · 2 items"
+        "1 call tree · 1 added · 0 removed"
     )
     # The counts are this widget's account of the tree, not words the page holds:
     # data-lf-gen is what keeps them out of the version diff, which parses the base.
@@ -1299,7 +1169,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
         ),
         to="feature-2",
     )
-    page_data_model.cmd_data_set(serve.page_dir, "request-call-diff", updated)
+    set_data(serve.page_dir, "request-call-diff", updated)
     told(page)
     # A row of a tree the capture left as it was names that tree still.
     expect(lines.nth(2)).to_have_attribute(
@@ -1332,7 +1202,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     root_location.click()
     expect(group).not_to_have_attribute("open", "")
     context = page.locator(
-        'lf-diff [data-lf-datum=\'["gateway/limits.py","both",38,38]\']'
+        "lf-diff [data-lf-datum-label='gateway/limits.py · old line 38 · new line 38']"
     )
     expect(context).to_be_in_viewport()
     expect(page.locator(".lf-live")).to_have_text(
@@ -1347,7 +1217,9 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     expect(context).to_be_hidden()
     lines.nth(2).locator(".lf-call-location").click()
     expect(search).to_have_value("")
-    added = page.locator('lf-diff [data-lf-datum=\'["gateway/limits.py","new",40]\']')
+    added = page.locator(
+        "lf-diff [data-lf-datum-label='gateway/limits.py · new line 40']"
+    )
     expect(added).to_be_in_viewport()
     expect(page.locator(".lf-live")).to_have_text(
         "Opened gateway/limits.py:40 in the exact patch"
@@ -1357,7 +1229,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     # followed link is, though the diff had already brought the line into the window.
     assert page.evaluate("history.length") == entries + 2
 
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         patch.replace(" class Limiter:", " class Limiter:  # raw source"),
@@ -1404,7 +1276,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
         "§ added call if request.token at gateway/limits.py:40"
     )
 
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         """diff --git a/gateway/limits.py b/gateway/limits.py
@@ -1414,14 +1286,14 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
  shifted_call()
 """,
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "request-call-diff",
         call_diff(call_node("shifted_call()", "gateway/limits.py", 102)),
     )
     told(page)
     shifted = page.locator(
-        'lf-diff [data-lf-datum=\'["gateway/limits.py","both",100,102]\']'
+        "lf-diff [data-lf-datum-label='gateway/limits.py · old line 100 · new line 102']"
     )
     root_location.click()
     expect(shifted).to_be_in_viewport()
@@ -1430,14 +1302,12 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     )
 
     # Native trees can contain synthetic nodes without source coordinates.
-    page_data_model.cmd_data_set(
-        serve.page_dir, "request-call-diff", call_diff(call_node("synthetic()"))
-    )
+    set_data(serve.page_dir, "request-call-diff", call_diff(call_node("synthetic()")))
     told(page)
     expect(widget.locator(".lf-call-group-summary")).to_contain_text("synthetic()")
     expect(widget.locator(".lf-call-location:visible")).to_have_count(0)
 
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "request-call-diff",
         call_diff(message="No callstack changes for requested entrypoints."),

@@ -15,6 +15,7 @@ const MountSettled = Mount.make("test/SettledLink", { args: {} }, (node: HTMLEle
           setTimeout(() => {
             const link = document.createElement("a");
             link.id = "settled-link";
+            link.dataset.lfGen = "";
             link.href = "https://example.com/settled";
             link.textContent = "settled destination";
             node.replaceChildren(link);

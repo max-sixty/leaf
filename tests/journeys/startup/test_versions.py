@@ -3,12 +3,55 @@
 import re
 
 import pytest
-from browser.startup.test_versions import SCRIPTED
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_harness import compare_with, open_page, stamp_page, wait_for_revision
+from render_harness import (
+    compare_with,
+    leaf_page,
+    open_page,
+    stamp_page,
+    wait_for_revision,
+)
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+SCRIPT_WORDS = leaf_page(
+    "Script words",
+    """
+<h1 id="title">Script words</h1>
+<p id="readout">Counting…</p>
+<section id="tally"><p id="tally-note">The script appends a paragraph here.</p></section>
+<div id="listed"></div>
+<p id="glossed">Plain words around a <lf-gloss id="term">term<span popover>A term.</span></lf-gloss>.</p>
+<p id="cloned">Words a script copies.</p>
+<p id="outro">The last authored paragraph.</p>
+""",
+)
+SCRIPT_WRITES = """
+document.getElementById("readout").textContent = "42 items counted by the script.";
+const cloned = document.getElementById("cloned");
+const copy = cloned.cloneNode(true);
+copy.className = "copied";
+cloned.replaceWith(copy);
+const added = document.createElement("p");
+added.textContent = "A paragraph the script appended.";
+document.getElementById("tally").append(added);
+"""
+SCRIPTED = {
+    "module": SCRIPT_WORDS.replace(
+        "</head>",
+        '<script type="module">\n'
+        f"{SCRIPT_WRITES}"
+        'document.getElementById("listed").innerHTML ='
+        ' "<ul><li>Item alpha</li><li>Item beta</li></ul>";\n</script>\n</head>',
+    ),
+    "classic": SCRIPT_WORDS.replace(
+        "</main>",
+        f"</main>\n<script>{SCRIPT_WRITES}"
+        'document.getElementById("listed").innerHTML ='
+        ' "<ul><li>Item alpha</li><li>Item beta</li></ul>";\n</script>',
+    ),
+}
 
 
 @pytest.mark.parametrize("script", SCRIPTED)

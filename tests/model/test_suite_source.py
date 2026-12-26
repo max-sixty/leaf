@@ -4,10 +4,10 @@ How a test spells a deadline, which signal it sends, where it gets a process or 
 browser and what its page scripts name are read from each module's syntax. Each case
 reads one module under `tests/`, so the rules fit the tier every pull request runs, and
 a change that breaks one is refused before it lands rather than by the next nightly
-run. The suite's deadline reaches Leaf's other code that drives a browser through the
-openers in `leaf.source.render_probes`, so where that code opens its contexts and
-pages, and the defaults it sets on them, are read here too, from `src/` and
-`dev/leaf_dev/`, as are the page scripts `dev/` runs.
+run. The suite's deadline reaches Leaf's other Python code that drives a browser through the
+openers in `leaf_dev.render_probes`, so where that code opens its contexts and
+pages, and the defaults it sets on them, are read here too, from `dev/leaf_dev/`,
+as are the page scripts `dev/` runs.
 """
 
 import ast
@@ -63,15 +63,16 @@ def test_the_resources_a_fixture_owns_are_taken_from_that_fixture(path):
     (tests/AGENTS.md, "Browser errors").
     """
     closes_to_stop_a_repeating_fault = {
-        "test_a_website_session_reference_survives_a_failed_first_read",
-        "test_a_malformed_first_state_keeps_interaction_unresolved",
+        "test_a_website_session_reference_survives_a_failed_read"
     }
     # What hands a test something the browser fixture will close: the fixtures built
     # on it, and `opened_tab`, whose tab is made readable and so reports into the
     # collector that fixture reads.
     lending = {"browser", "iphone", "held_events", "one_user", "opened_tab"}
     owners = {
-        "Popen": ("spawn", {"conftest.py"}),
+        # The Bun host serves a worker's pages for the whole run, and the session
+        # fixture `_bun_leaf_host` ends it.
+        "Popen": ("spawn", {"conftest.py", "render_harness.py"}),
         "mkdtemp": ("socket_dir", {"interact_support.py"}),
         # The cached Codex schema helper in conftest.py closes its output
         # directory with a context manager before returning the schemas.
@@ -242,7 +243,7 @@ def test_a_wait_takes_the_suites_deadline(path):
                 f"{named}:{node.lineno} "
                 + ast.unparse(node).split("\n", 1)[0]
                 + " — STATED_TIMEOUT (interact_support.py), or in a browser"
-                " SERVED_TIMEOUT_MS or HANDOVER_DEADLINE_MS (leaf.source.render_probes),"
+                " SERVED_TIMEOUT_MS or HANDOVER_DEADLINE_MS (leaf_dev.render_probes),"
                 " bounds it"
             )
     assert not fixed, "\n".join(fixed)
@@ -262,9 +263,7 @@ def test_the_pages_leaf_opens_take_the_served_deadline():
     opens = {"new_context", "new_page"}
     defaults = {"set_default_timeout", "set_default_navigation_timeout"}
     found = []
-    for path in sorted((ROOT / "src").rglob("*.py")) + sorted(
-        (ROOT / "dev" / "leaf_dev").rglob("*.py")
-    ):
+    for path in sorted((ROOT / "dev" / "leaf_dev").rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         owned = {
             node
@@ -281,9 +280,7 @@ def test_the_pages_leaf_opens_take_the_served_deadline():
                 continue
             where = f"{path.relative_to(ROOT)}:{node.lineno} {ast.unparse(node)}"
             if node.func.attr in opens:
-                found.append(
-                    f"{where} — an opener in leaf.source.render_probes opens it"
-                )
+                found.append(f"{where} — an opener in leaf_dev.render_probes opens it")
             elif node.func.attr in defaults and node.args and _literal(node.args[0]):
                 found.append(f"{where} — SERVED_TIMEOUT_MS or a named constant")
     assert not found, "\n".join(sorted(found))
@@ -392,8 +389,8 @@ def test_no_test_ends_a_process_with_sigkill(path):
 
 
 # What Leaf hangs on a page's globals and elements, and the events it says, as their one
-# declaration states them (browser/types/runtime-globals.d.ts).
-_GLOBALS = (ROOT / "browser/types/runtime-globals.d.ts").read_text(encoding="utf-8")
+# declaration states them (browser/types/runtime-globals.ts).
+_GLOBALS = (ROOT / "browser/types/runtime-globals.ts").read_text(encoding="utf-8")
 _RUNTIME_PROPERTIES = set(
     re.findall(r"^\s+(?:readonly\s+)?(lf[A-Z]\w*)\??:", _GLOBALS, re.M)
 )
@@ -438,12 +435,12 @@ def test_code_a_test_hands_the_page_reaches_the_runtime_through_a_typed_module(p
     and its init scripts, and to a helper's `init_script`, and the modules given to
     `serve` as `layer_widgets` or `page_files`, as literals, f-strings, sums and the
     names a module binds them to, for an import of a runtime module or a render probe
-    by its served path and for a name `browser/types/runtime-globals.d.ts` declares: a
+    by its served path and for a name `browser/types/runtime-globals.ts` declares: a
     property Leaf hangs on a page's globals or elements, in its `lf` namespace, or an
     event it says. A page's own markup and a stand-in page that plays the runtime's
     part are authored content the page runs as a page would, which this leaves alone;
     a test of what an import path resolves to hands the path in as data."""
-    assert _RUNTIME_PROPERTIES and _RUNTIME_EVENTS, "runtime-globals.d.ts declared none"
+    assert _RUNTIME_PROPERTIES and _RUNTIME_EVENTS, "runtime-globals.ts declared none"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     bound: dict[str, list[ast.expr]] = {}
     for node in ast.walk(tree):

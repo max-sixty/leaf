@@ -3,7 +3,7 @@
    what the keyboard lists there, then starts on its words, the search narrows the
    catalog it read, ↑ and ↓ choose among the commands it shows, and a press closes it and
    runs a command from where the user stood. What the catalog holds, and what a picked command does, are a browser's to
-   show (tests/browser/navigation/test_command_reference.py). */
+   show (tests/e2e/browser/navigation/command-reference.spec.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";

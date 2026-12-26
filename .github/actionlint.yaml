@@ -6,3 +6,5 @@ paths:
   "**/.github/workflows/tend-*.yaml":
     ignore:
       - unexpected key "queue" for "concurrency" section
+self-hosted-runner:
+  labels: [xcode-27]

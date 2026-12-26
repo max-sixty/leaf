@@ -8,60 +8,18 @@ from zipfile import ZipFile
 
 import pytest
 from click.testing import CliRunner
+from leaf_support import init_page, set_data
 from PIL import Image
-from playwright.sync_api import expect
-
-from leaf.commands.cli import cli
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "packages/playwright"
 PRODUCER = runpy.run_path(str(PACKAGE / "scripts/import_trace.py"))
 
 
-@pytest.fixture(name="native_trace")
-def native_trace_fixture(tmp_path, browser):
-    """Capture ordinary web pages with duplicate controls and a moving control.
-
-    Transform motion does not change layout. Capture checkpoints and accessibility
-    trees are real browser readings with independent times, rather than synthesized
-    geometry. A failed click supplies a native completion error.
-    """
-    trace = tmp_path / "trace.zip"
-    context = browser.new_context(viewport={"width": 640, "height": 480})
-    context.tracing.start(
-        screenshots=True, snapshots=True, screen_snapshots=True, aria_snapshots=True
-    )
-    context.tracing.group("Review docs")
-    first = context.new_page()
-    first.set_content(
-        """<style>@keyframes move {to {transform:translateX(180px)}}
-        #moving {animation:move 2s infinite alternate linear}</style>
-        <button onclick="this.textContent='Done'">Review</button>
-        <button>Review</button><button id="moving">Moving</button><input>"""
-    )
-    context.tracing.group("Finish review")
-    first.get_by_role("button", name="Review", exact=True).first.click()
-    expect(first.get_by_role("button", name="Done")).to_be_visible()
-    context.tracing.group_end()
-    first.locator("input").fill("private-input-value")
-    first.locator("input").press("ArrowLeft")
-    first.keyboard.press("Tab")
-    context.tracing.group_end()
-    second = context.new_page()
-    second.set_content("<button>Review</button><button>Review</button>")
-    second.get_by_role("button", name="Review", exact=True).nth(1).click()
-    with pytest.raises(Exception, match="strict mode violation"):
-        second.get_by_role("button", name="Review", exact=True).click()
-    context.tracing.stop(path=trace)
-    context.close()
-    return trace
-
-
 @pytest.fixture(name="media_page")
 def media_page_fixture(tmp_path):
     page = tmp_path / "leaf-page"
-    result = CliRunner().invoke(cli, ["page", "init", "--no-packages", str(page)])
-    assert result.exit_code == 0, result.output
+    init_page(page, ())
     return page
 
 
@@ -256,13 +214,8 @@ def test_native_parent_graph_omits_missing_labels_and_refuses_cycles(
 def test_import_trace_omits_viewer_url_when_not_given(tmp_path):
     """`--viewer-url` is optional; omitting it produces a valid trace payload with no
     `viewerUrl` field."""
-    from leaf.records.page_data import cmd_data_set
-
     page = tmp_path / "playwright-page"
-    result = CliRunner().invoke(
-        cli, ["page", "init", "--package", "playwright", str(page)]
-    )
-    assert result.exit_code == 0, result.output
+    init_page(page, ("playwright",))
 
     trace = tmp_path / "no-viewer.zip"
     events = [
@@ -289,7 +242,7 @@ def test_import_trace_omits_viewer_url_when_not_given(tmp_path):
         '<h1 id="t">Trace</h1><lf-trace id="run" source="journey"></lf-trace>'
         "</main></body></html>"
     )
-    cmd_data_set(page, "journey", value)
+    set_data(page, "journey", value)
 
     cli_result = CliRunner().invoke(
         PRODUCER["main"],

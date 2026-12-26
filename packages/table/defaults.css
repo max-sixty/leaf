@@ -1,7 +1,7 @@
 /* lf-table: the author's table with a column of marks for each answer a row can take.
  *
- * The author's cells keep the theme's own face; this sheet gives the generated ones the
- * same, draws the marks, holds the header in view while a long table passes, and stacks
+ * The author's cells keep the theme's own face, or where the page has no theme the plain
+ * one of `theme.css`; this sheet gives the generated ones the same, draws the marks, holds the header in view while a long table passes, and stacks
  * each row where the columns no longer fit.
  *
  * A mark's face says whose word it is, in Leaf's own colours (tokens.css, "Leaf's own
@@ -49,9 +49,10 @@ lf-table > table > * > tr > :where(:first-child) {
   position: static;
   max-inline-size: none;
 }
-/* The room over the names holds each answer's key. */
+/* The room over the names holds each answer's key, whatever padding the page gives its
+ * cells. */
 lf-table > table > thead > tr > th {
-  padding-block-start: 20px;
+  padding-block-start: 20px !important;
 }
 :where(th.lf-table-answer) {
   position: relative;
@@ -130,12 +131,18 @@ th.lf-table-answer {
   inset-inline-start: 50%;
   translate: -50%;
 }
-/* A mark's disc stands level with its row's first line, and the cell around it takes the
- * press too, however many lines the row runs to. */
+/* A mark's disc stands level with its row's first line, and its press covers the cell,
+ * however many lines the row runs to. */
 .lf-table-answer[data-lf-answer] {
-  cursor: pointer;
+  position: relative;
+}
+.lf-table-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 .lf-table-mark {
+  cursor: pointer;
   display: inline-grid;
   grid-template-columns: var(--lf-table-disc);
   justify-content: center;
@@ -180,7 +187,7 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   lf-table > table > tbody > tr[data-lf-row]:hover {
     background: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   }
-  .lf-table-answer:hover > .lf-table-mark:not([aria-disabled="true"])::before {
+  .lf-table-mark:hover:not([aria-disabled="true"])::before {
     border-color: var(--lf-ok);
   }
 }
@@ -201,15 +208,14 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   /* Done stands level with the first line, so a press that changes how many lines the
    * counts take doesn't move it. */
   align-items: first baseline;
-  justify-content: flex-end;
   --lf-table-reach: max(0px, (var(--lf-aim-floor) - 1lh) / 2);
   gap: max(var(--lf-sp-1), var(--lf-table-reach)) var(--lf-sp-3);
   padding-block: var(--lf-sp-2);
   font: var(--lf-font-ui);
 }
-/* It keeps the table's start edge, so a count that changes moves no link before it. */
+/* Beside Done, or under it in a narrow table. */
 .lf-table-sum {
-  flex: 1 1 16rem;
+  flex: 1 1 20rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   & > span + span::before {
@@ -293,14 +299,6 @@ tr[data-lf-row="changed"] > .lf-table-answer {
     content: " proposed";
     color: var(--lf-accent);
     font: var(--lf-font-small);
-  }
-  .lf-table-end {
-    justify-content: flex-start;
-  }
-  /* Under Done, for the same reason. */
-  .lf-table-sum {
-    flex-basis: 100%;
-    order: 1;
   }
 }
 

@@ -14,7 +14,15 @@
    paints never replay the cue. The fragment is captured inertly before its first
    upgrade; presentation waits for preparation before capturing typed authored state. */
 import { blockAnchor, codeAttributes } from "../../readings/block-anchors.js";
-import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Schema,
+  UiAtom,
+} from "/vendor/effect-ui.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
@@ -286,7 +294,7 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
     const pasted = readAttachedMedia(text);
     const codeBlocks: string[] = [];
     const links: string[] = [];
-    const html = renderMarkdown(pasted.text, collectingLinks(links), true, () => {
+    const html = renderMarkdown(pasted.text, collectingLinks(links), () => {
       const anchor = blockAnchor(`${key}#${codeBlocks.length}`);
       codeBlocks.push(anchor);
       return codeAttributes(anchor);
@@ -386,34 +394,42 @@ export const threadName = (thread: {
 
 // Whether a title is on its way to an untitled thread. Leaf asks the claimant's
 // harness for one as the user's words are admitted, and the agent's reply names the
-// thread (thread_titles.py), so one comes while a session holds the page's claim and
-// the agent owes the thread work. A turn that ended, stalled or was never picked up
-// sends none, and none reaches a tab that can't reach the server. On a page nobody has claimed only an agent's reply names the thread, and
-// the page can't tell whether an agent hears it, so the thread goes by its opening
-// words, and the head line over its view reads Untitled (`viewHeadingNodes`).
+// thread (server/agents/thread-titles.ts), so one comes while a session holds the
+// page's claim and the agent owes the thread work. A turn that ended, stalled or was
+// never picked up sends none, none is asked for before the server has the opening words,
+// and none reaches a tab that can't reach it. On a page nobody has claimed only an
+// agent's reply names the thread, and the page can't tell whether an agent hears it, so
+// the thread goes by its opening words, and the head line over its view reads Untitled
+// (`viewHeadingNodes`).
 const titlePending = (
   get: AtomRead,
   thread: Parameters<typeof threadName>[0] & {
+    readonly id: string;
     readonly leading?: {
       readonly next_actor: string | null;
       readonly state: string;
       readonly source: { readonly kind: string };
     } | null;
+    readonly workflows?: ReadonlyArray<{
+      readonly input: string;
+      readonly unsent?: boolean;
+    }>;
   },
 ) =>
   thread.title == null &&
+  !thread.workflows?.some(({ input, unsent }) => unsent && input === thread.id) &&
   thread.leading?.next_actor === "agent" &&
   thread.leading.source.kind === "update" &&
   thread.leading.state !== "stalled" &&
   get(pageClaimedAtom) &&
   get(reachAtom).reach !== "unreachable";
 
-// A thread's name wherever a surface draws it, as Threads, Page Map, On cards and the
-// head line over the thread's view (`viewHeadingNodes`) do: while a title is on its way,
-// a placeholder in the face of a step under way (`.lf-thread-working-words`) rather than
-// opening words that would read as its title.
-// The opening words stay in its accessible name, after the placeholder, so a screen
-// reader still tells two pending threads apart.
+// A thread's name wherever a surface draws it, as Threads, Page Map, work-list cards and
+// the head line over the thread's view (`viewHeadingNodes`) do: while a title is on its
+// way, a placeholder in the face of a step under way (`.lf-thread-working-words`) rather
+// than opening words that would read as its title. The opening words stay in its
+// accessible name, after the placeholder, so a screen reader still tells two pending
+// threads apart.
 /** What the heading says, which reads the page's claim, for a view that draws it later:
  *  its owner reads it through `get` as it reads the rest of what the view draws, and the
  *  view draws it with its builder `h` (`threadHeadingNodes`, `viewHeadingNodes`). */
@@ -426,6 +442,27 @@ export const threadHeadingWords = (
   titled: thread.title != null,
 });
 
+/** Stops the sheen over `words` while they are out of view (surfaces.css), for which
+ *  Chromium would otherwise restyle and repaint the page at every refresh. */
+export function restSheenOutOfView(words: HTMLElement) {
+  const seen = new IntersectionObserver((entries) => {
+    if (entries.at(-1)!.isIntersecting) words.style.removeProperty("--lf-motion-sheen");
+    else words.style.setProperty("--lf-motion-sheen", "0s");
+  });
+  seen.observe(words);
+  return () => seen.disconnect();
+}
+
+export const NamePending = Mount.make(
+  "ThreadMessages.naming",
+  { args: {} },
+  (words: HTMLElement) =>
+    Effect.acquireRelease(
+      Effect.sync(() => restSheenOutOfView(words)),
+      (letGo) => Effect.sync(letGo),
+    ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
+);
+
 /** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
 export const threadHeadingNodes = <Msg>(
   h: Html.H<Msg>,
@@ -433,7 +470,10 @@ export const threadHeadingNodes = <Msg>(
 ) =>
   pending
     ? [
-        h.span.class("lf-thread-name-pending").children("Naming thread…"),
+        h.span
+          .class("lf-thread-name-pending")
+          .onMount(NamePending())
+          .children("Naming thread…"),
         h.span.class("lf-quiet").children(` ${inlineText(name)}`),
       ]
     : [drawInline(h, name)];
@@ -881,11 +921,13 @@ export function messageReading(
     workflows,
     leaves = null,
     userTurn = false,
+    drawing = null,
   }: {
     agent: string;
     workflows: readonly Workflow[];
     leaves?: { word: Said; task: string | null } | null;
     userTurn?: boolean;
+    drawing?: { href: string; words: string } | null;
   },
 ) {
   const workflow = strongestWorkflow(workflows);
@@ -911,6 +953,8 @@ export function messageReading(
     // for a task it opened itself and has not ended (thread-card.js), with that task's
     // id.
     leaves,
+    // The link to what the message's drawing was drawn on (message-links.js).
+    drawing,
     version: message.content_version,
     // Original log order: edits move the words without moving where they were said.
     sequence: message.seq ?? Infinity,
@@ -940,8 +984,8 @@ export function messageReading(
     workflow,
     workflowWord: workflowWord(workflow, agent),
     workflowTitle: workflowTitle(workflow, agent),
-    // An own task's word opens On <agent> at the task's row (`showTask`).
-    opens: `Open On ${agent}`,
+    // An own task's word opens Tasks at the task's row (`showTask`).
+    opens: "Open Tasks",
     body: Object.freeze({
       kind,
       text: message.text ?? "",
@@ -952,7 +996,6 @@ export function messageReading(
       plainText: authored
         ? message.body.text
         : (prose?.plainText ?? message.text ?? ""),
-      drawing: Boolean(message.drawing),
       emoji: message.emoji ?? "",
       authored,
     }),
@@ -1019,12 +1062,13 @@ function coordinatePlace(
   const source = sourceNodeById(get, anchor.element) as SourceElement | undefined;
   const absent = gone || anchor.element;
   if (anchor.part) {
-    // A picture's part is named as its drawing registers it.
+    // A picture's part is named as its drawing registers it. Once the picture has gone,
+    // nothing can word the part's id, so the picture is named alone.
     const addressable = drawnAt(get, anchor.element);
     if (addressable) followDrawn(get, addressable);
     const part = visualPartLabel(addressable, anchor.part) ?? anchor.part;
     const named = source ?? addressable;
-    return `§ ${named ? `${kindWordWith(get, named)} · ${part}` : `${absent} · ${part}`}`;
+    if (named) return `§ ${kindWordWith(get, named)} · ${part}`;
   }
   if (source) return joinInline(["§ ", sectionLabelWith(get, source)], "");
   // A section no Source holds is named as the page draws it, which its label follows,

@@ -1,10 +1,6 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.widgets.test_workspaces_and_bounds import (
-    LONG_PANE,
-    STREAMED_LOG_PAGE,
-)
 from in_page import widgets_workspaces_and_bounds
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -18,6 +14,21 @@ from render_harness import (
 )
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+LONG_PANE = """<lf-pane id="workspace-pane" label="Long reading"><div>
+  <p>Start</p><div style="height: 900px"></div><p id="pane-end">End</p>
+</div></lf-pane>"""
+
+STREAMED_LOG_PAGE = leaf_page(
+    "A log a stream feeds",
+    '<h1 id="t">Deploy</h1><div id="log" data-bound="end" tabindex="0">'
+    + "".join(
+        f'<p>Entry {n}: <a href="#t">shard {n}</a> copied.</p>' for n in range(30)
+    )
+    + '<p style="white-space: nowrap">Copied: '
+    + "shard-0 " * 60
+    + "</p></div>",
+)
 
 
 def test_the_page_end_clears_the_bottom_chrome_around_a_workspace(browser, serve):
@@ -110,13 +121,14 @@ def test_a_page_up_in_a_log_a_stream_feeds_leaves_its_end(engine, aim, request, 
         # A browser starved of CPU can apply a key's or wheel's scroll after the 80ms
         # the reader's scroll waits for it to move the page (dom/arrivals.js), so the log
         # keeps its end in a trial: Firefox as late as 800ms after the input, and
-        # Chromium in the starved macOS nightly. #6348 tracks a fix in the code or this
-        # test that lets these marks go. `u` uses Leaf's own scroll, which this
+        # Chromium in the starved macOS nightly. Only starved test machines have shown
+        # it, and waiting for the late scroll would put a deadline in the code that holds
+        # the reader's place, so the marks stay. `u` uses Leaf's own scroll, which this
         # doesn't touch.
         request.applymarker(
             pytest.mark.xfail(
                 strict=False,
-                reason="#6348: a starved browser applies the scroll after the reader's wait ends",
+                reason="a starved browser applies the scroll after the reader's wait ends",
             )
         )
     page = open_page(

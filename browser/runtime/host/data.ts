@@ -33,24 +33,19 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { immutable } from "../base/snapshot.js";
-import { createStateAtom, type AtomRead } from "../base/state-atom.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { valueDigest } from "../lib/digest.js";
 import { runtime, runtimeAtoms } from "../state/context.js";
-import {
-  inputBinding,
-  registry,
-  type InputBinding,
-  type InputDeclaration,
-} from "../state/registry.js";
+import { registry, type InputBinding } from "../state/registry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 import { applicationState } from "../state/semantic-state.js";
 import { type OutputScope } from "../state/page-source.js";
 import { readWidgetOutput } from "../state/widget-output.js";
 import type { DataOrigin, SourceReading } from "../../types/domain.js";
 
-// Single writer-owned atom for the last delivered data; every reading and
-// `deliveredDataRead` derive from it through `get`.
+// Single writer-owned atom for the last delivered data; every reading derives from it
+// through `get`.
 const deliveredData = createStateAtom<typeof runtime.data>(runtime.data);
 
 export function acceptData(
@@ -95,11 +90,6 @@ export const deliverData = Effect.gen(function* () {
     setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.dataVersion, version);
 });
 
-const pageOffline = applicationState.select((root) => root.phase === "offline");
-const deliveredDataRead = Atom.make(
-  (get) => get(pageOffline.atom) || get(deliveredData.atom).version !== null,
-);
-
 /** Why a reading has no value: its source fails or holds another contract, a widget's
  *  output can't be copied, or a widget binds an input two ways. */
 class ReadingFailed extends Schema.TaggedError<
@@ -108,21 +98,6 @@ class ReadingFailed extends Schema.TaggedError<
 >()("ReadingFailed", { message: Schema.String }) {}
 
 const failed = (message: string) => Effect.fail(new ReadingFailed({ message }));
-
-/** Whether a widget with `tag` and `attrs` binds a page data source while the page has
- *  not yet read initial data. */
-export function awaitsDataAttrs(
-  tag: string,
-  attrs: Readonly<Record<string, string>>,
-  get: AtomRead,
-): boolean {
-  return (
-    Object.entries<InputDeclaration>(registry[tag]?.inputs ?? {}).some(
-      ([input, declaration]) =>
-        inputBinding(declaration, input, attrs, undefined)?.source,
-    ) && !get(deliveredDataRead)
-  );
-}
 
 // ---------- The readings a seat's inputs read ----------
 
@@ -172,14 +147,12 @@ const sameReading = (a: ReadingResult, b: ReadingResult) =>
 // derives in one step from the delivered data, so a delivery reaches each place once.
 // A delivery that leaves the place's value as it was keeps its reading, so the widgets
 // reading it draw nothing. The server's revision of a source names the source's whole
-// value; a narrower place takes a digest of its own. It
-// waits until the page has read its data, and a source that fails, by its own error
-// or by holding another contract, keeps the last reading as the failure's previous
+// value; a narrower place takes a digest of its own. A source that fails, by its own
+// error or by holding another contract, keeps the last reading as the failure's previous
 // success. The delivered data is already frozen (`base/snapshot.ts`).
 const readingAtom = Atom.family(({ source, contract, path }: ReadingKey) =>
   Atom.make((get): Effect.Effect<InputReading, ReadingFailed> => {
     const data = get(deliveredData.atom);
-    if (data.version === null && !get(pageOffline.atom)) return Effect.never;
     const reading = Object.hasOwn(data.sources, source) ? data.sources[source] : null;
     if (!reading) return Effect.succeed(NO_READING);
     if (reading.contract !== contract)

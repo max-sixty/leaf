@@ -220,13 +220,13 @@ function buildStateApplication({
         descriptors,
         messageBodies: bodies,
       };
+      const drawn = readApplication().effective.work_lists.questions;
       // The application stands before adoption publishes its reading, so no reader sees
-      // the reading adopted while nothing applies it (page-startup.js, the first
-      // presentation's wait).
-      stateApplying.set(true);
+      // the reading adopted while nothing applies it.
+      stateApplying.now = true;
       try {
         if (!applicationState.adopt(state, documentCapture)) {
-          stateApplying.set(false);
+          stateApplying.now = false;
           await notifyChangedData();
           return;
         }
@@ -248,6 +248,7 @@ function buildStateApplication({
         const { observed, news } = observeSemanticNews(
           observedNews,
           semanticNewsReading(readApplication()),
+          drawn,
         );
         observedNews = observed;
         if (news.length) notifications.announce(semanticNewsWords(news));
@@ -257,7 +258,7 @@ function buildStateApplication({
         serverClient.reportCarried(error, `State presentation failed`);
         throw error;
       } finally {
-        stateApplying.set(false);
+        stateApplying.now = false;
       }
     });
   }

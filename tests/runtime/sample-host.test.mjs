@@ -210,6 +210,35 @@ test("departed allocation settling after reset does not clear the newer allocati
   await host.destroy();
 });
 
+test("a departing page releases its sample and leaves the frame standing", async (t) => {
+  const { frame, waitForSrc, signal } = setupFrame(t);
+  const released = [];
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples")) return jsonResponse({ url: "/s/1/", page: "p-1" });
+    if (init?.method === "HEAD")
+      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+    if (url.includes("api/release")) {
+      released.push(new URL(url, location.href).pathname);
+      return jsonResponse({});
+    }
+    return new Response(null, { status: 404 });
+  };
+  const src = waitForSrc("/s/1/");
+  const host = mountSample(frame, { template: "demo", signal });
+  host.ready.catch(() => {});
+  await src;
+  frame.dispatchEvent(new Event("load"));
+
+  const leaving = (persisted) =>
+    window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted }));
+  leaving(true);
+  assert.deepEqual(released, []);
+  leaving(false);
+  assert.deepEqual(released, ["/s/1/api/release"]);
+  assert.equal(frame.hasAttribute("src"), true);
+  await host.destroy();
+});
+
 test("child AbortError during drawing still retires the allocation and clears arrivals", async (t) => {
   const { frame, fakeWindow, posted, waitForSrc, signal } = setupFrame(t);
   let allocCount = 0;
@@ -387,7 +416,7 @@ test("DocumentState ignores duplicate ready, withholds near-work until ready, an
       if (data.method === "near-work") {
         nearCalls.push(data.id);
         child.port.postMessage({ id: data.id, result: undefined });
-      } else if (data.method === "restore-current-location") {
+      } else if (data.method === "thread") {
         child.port.postMessage({ id: data.id, result: true });
       }
     };
@@ -409,7 +438,7 @@ test("DocumentState ignores duplicate ready, withholds near-work until ready, an
   await child1.send({ type: "ready", detail: { block: true, height: 999 } });
   assert.equal(frame.style.height, "100px");
   startNearWork();
-  assert.equal(await host.restoreCurrentLocation(), true);
+  assert.equal(await host.showThread("", { signal }), true);
   assert.equal(nearCalls1.length, 1);
 
   // Reloading creates a fresh document state whose `askedNear` resets to false.
@@ -418,7 +447,7 @@ test("DocumentState ignores duplicate ready, withholds near-work until ready, an
   await child2.send({ type: "connected", nonce: "n2" });
   await child2.send({ type: "ready", detail: { block: true, height: 140 } });
   await host.ready;
-  assert.equal(await host.restoreCurrentLocation(), true);
+  assert.equal(await host.showThread("", { signal }), true);
   assert.equal(nearCalls2.length, 1);
   assert.equal(frame.style.height, "140px");
 

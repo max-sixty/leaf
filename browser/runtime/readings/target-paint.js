@@ -56,22 +56,19 @@ const proxyMark = markOne(RUNTIME_PAINT_ATTRIBUTE.proxied);
 /** Where the aim stands: its placement over the box it marks, a part of which shows. */
 
 
-// The aim marks `surface`, the element itself where nothing draws it for it, as a
-// comment's mark does (annotations/comment-marks.js), or nothing where `element` is
-// null. Answers where it stands, or null where none of it shows.
-export function paintAim(
-  element                ,
+/** Where the aim over `element` stands: over `surface`, or the element itself where
+ *  nothing draws it for it, as a comment's mark does (annotations/comment-marks.js). Null
+ *  where none of it shows. */
+export function aimPlacement(
+  element         ,
   surface                 ,
 )                      {
-  surface ??= element;
-  const placed = element && surface && placement(surface, inChrome(element));
-  if (!surface || !placed?.shown) {
-    aimMark.mark(null);
-    return null;
-  }
-  aimMark.mark(surface);
-  return { ...placed, shown: placed.shown };
+  const placed = placement(surface ?? element, inChrome(element));
+  return placed.shown ? { ...placed, shown: placed.shown } : null;
 }
+/** Marks where the aim stands, or nothing. */
+export const paintAim = (placed                     ) =>
+  aimMark.mark(placed?.surface ?? null);
 
 // The margin's trace, a comment's where its entry stands for a thread or a draft, which
 // wears the comment's violet (element-marks.css).

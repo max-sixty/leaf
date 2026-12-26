@@ -1,25 +1,24 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import json
 import re
 from datetime import datetime, timedelta
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from browser.margin import COMMENT_ON_QUESTION
-from browser.margin.test_status import (
-    RECEIPT_PHASES,
-    _margin_entry_paint,
-)
-from click.testing import CliRunner
 from in_page import margin_status
-from interact_support import append_carried_log_record, record_claim, write_handover
+from interact_support import append_carried_log_record
+from leaf_support import DEFAULT_PACKAGE, claim_page, read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url
 from render_cases_layout import MARK, token_colour
 from render_cases_navigation import go_to_address
 from render_harness import (
+    hold_server_time,
     open_page,
     preview_parts,
+    rendered,
     resized,
     sending,
     stamp_page,
@@ -27,23 +26,34 @@ from render_harness import (
     wait_for_revision,
 )
 
-from leaf.agents import delivery as delivery_model
-from leaf.base import service as service_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.records import transaction as transaction_model
-from leaf.serving.served_state import context as served_context
-from leaf.source.render_probes import rendered
 from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+RECEIPT_PHASES = {
+    "Queued for Claude": "sent",
+    "Still queued for Claude": "waiting",
+    "Delivered": "pickup",
+}
+
+
+def _margin_entry_paint(control):
+    return control.evaluate("""node => {
+      const style = getComputedStyle(node);
+      return {
+        background: style.backgroundColor,
+        icon: getComputedStyle(
+          node.querySelector(':scope > .lf-margin-entry-symbol')).color,
+      };
+    }""")
 
 
 @pytest.mark.parametrize(
     ("scheme", "target"), [("light", "bracket"), ("dark", "bracket-decision")]
 )
 def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
-    browser, serve, scheme, target
+    browser, serve, scheme, target, _bun_leaf_host
 ):
     """Whose turn a thread is reaches the margin as colour and as a word.
 
@@ -96,15 +106,15 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     expect(marker).to_have_attribute(
         "aria-label", re.compile(r"^2 threads, Your turn,")
     )
-    on_user = _margin_entry_paint(marker)
-    assert on_user == {
+    questions = _margin_entry_paint(marker)
+    assert questions == {
         "background": token_colour(page, "--lf-ok-wash"),
         "icon": token_colour(page, "--lf-ok-ink"),
     }, "the user's turn did not colour the Thread marker's icon and interior"
     expect(marker.locator(".lf-unread-dot")).to_have_css(
         "background-color", token_colour(page, "--lf-ok")
     )
-    assert with_agent["background"] != on_user["background"], with_agent
+    assert with_agent["background"] != questions["background"], with_agent
 
     # A reply returns the thread to the agent before pickup adds any workflow cue.
     append_carried_log_record(
@@ -137,7 +147,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     )
     told(page)
     expect(marker).to_have_attribute("data-lf-turn", "user")
-    assert _margin_entry_paint(marker) == on_user
+    assert _margin_entry_paint(marker) == questions
 
     # Page Map lists each thread on its own row, the one waiting on the user first, so
     # the user's own thread is the control for the agent's beside it.
@@ -157,42 +167,35 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     expect(dialog).to_be_hidden()
 
     roots = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
-    record_claim(serve.page_dir)
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        delivery_model.record_pickup(transaction, roots)
+    claim_page(serve.page_dir)
+    _bun_leaf_host.pick_up(serve.page_dir, *(root["id"] for root in roots))
     told(page)
     expect(marker).to_have_attribute("data-lf-agent-workflow", "delivered")
     expect(marker).to_have_attribute("data-lf-turn", "user")
-    assert _margin_entry_paint(marker) == on_user, (
+    assert _margin_entry_paint(marker) == questions, (
         "pickup hid the user's turn on the shared carrier"
     )
-    claimed = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "task",
-            "status",
-            str(serve.page_dir),
-            roots[0]["id"],
-            "running",
-            "--text",
-            "Checking the user comment.",
-        ],
+    run_leaf(
+        "task",
+        "status",
+        serve.page_dir,
+        roots[0]["id"],
+        "running",
+        "--text",
+        "Checking the user comment.",
     )
-    assert claimed.exit_code == 0, claimed.output
     told(page)
     expect(marker).to_have_attribute("data-lf-agent-workflow", "working")
     expect(marker).to_have_attribute("data-lf-turn", "user")
-    assert _margin_entry_paint(marker) == on_user, (
+    assert _margin_entry_paint(marker) == questions, (
         "work on one thread hid the user's turn on another"
     )
 
     resized(page, 390, 760)
     expect(cluster).to_have_attribute("data-lf-place", "pin")
-    assert _margin_entry_paint(marker) == on_user, "the pin hid the user's turn"
+    assert _margin_entry_paint(marker) == questions, "the pin hid the user's turn"
     pin_contrast = marker.evaluate("""node => {
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 1;
@@ -207,7 +210,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
           (sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
       };
       const ground = luminance(getComputedStyle(node).backgroundColor);
-      const ink = luminance(getComputedStyle(node.querySelector('.lf-margin-entry-icon')).color);
+      const ink = luminance(getComputedStyle(node.querySelector('.lf-margin-entry-symbol')).color);
       return (Math.max(ground, ink) + .05) / (Math.min(ground, ink) + .05);
     }""")
     assert pin_contrast >= 3, f"the thread glyph lacks contrast: {pin_contrast}"
@@ -239,7 +242,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
 
 
 def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosure(
-    browser, serve, monkeypatch
+    browser, serve, _bun_leaf_host
 ):
     """A margin entry keeps the margin entry family visible without promising a press.
 
@@ -255,14 +258,18 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     leaves instead of restating widget state.
 
     The group is single-choice so the pick itself answers the question: a tick in a
-    group that waits for Done hands the agent nothing, so it has no receipt.
+    group that waits for Done hands the agent nothing, so it has no receipt. It is
+    served without `awaits.receipt`, as a widget that leaves its answer's receipt to the
+    margin declares itself.
     """
     single = QUESTION_PAGE.replace(
         '<lf-options id="jobs" multiple>', '<lf-options id="jobs">'
     )
-    url = live_url(serve(single))
+    options = json.loads((DEFAULT_PACKAGE / "registry.json").read_text())["lf-options"]
+    del options["awaits"]["receipt"]
+    url = live_url(serve(single, layer_registry={"lf-options": options}))
     page_dir = serve.page_dir
-    record_claim(page_dir)
+    claim_page(page_dir)
     page = open_page(browser, url)
     resized(page, 1440, 900)
     marker = page.locator('[data-lf-margin-for="jobs-decision"] > .lf-margin-marker')
@@ -271,7 +278,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
         page.locator("#job-mounts").click()
     logged_action = next(
         event
-        for event in reversed(events_model.read_events(page_dir))
+        for event in reversed(read_events(page_dir))
         if event.get("widget") == "jobs" and event.get("verb") == "choose"
     )
     marker.evaluate("node => { node.dataset.identityProbe = 'kept' }")
@@ -285,8 +292,8 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
                 offer: node.dataset.lfOffer,
                 behavior: node.dataset.lfBehavior,
                 role: node.getAttribute('role'),
-                icon: node.querySelector(':scope > .lf-margin-entry-icon')
-                  .dataset.lfIcon,
+                icon: node.querySelector(':scope > .lf-margin-entry-symbol')
+                  .dataset.lfSymbol,
                 tabIndex: node.tabIndex,
                 cursor: style.cursor,
                 background: style.backgroundColor,
@@ -295,7 +302,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
                 animation: style.animationName,
                 ink: style.color,
                 iconInk: getComputedStyle(
-                  node.querySelector(':scope > .lf-margin-entry-icon')
+                  node.querySelector(':scope > .lf-margin-entry-symbol')
                 ).color,
                 opacity: style.opacity,
                 width: style.width,
@@ -424,17 +431,11 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
         stops
     )
 
-    # Waiting is a server-folded phase now. Advance the threaded test server's clock,
+    # Waiting is a server-folded phase now. Advance the page server's clock,
     # then let the ordinary state read advance the retained margin entry in place.
     sent_at = datetime.fromisoformat(logged_action["ts"])
-    advanced = (sent_at + timedelta(minutes=3)).isoformat()
-
-    def advanced_now():
-        return advanced
-
-    for clock_owner in (served_context, events_model, service_model):
-        monkeypatch.setattr(clock_owner, "now_iso", advanced_now)
-    write_handover(page_dir)
+    hold_server_time(sent_at + timedelta(minutes=3))
+    append_carried_log_record(page_dir, {"kind": "handover", "author": "agent"})
     told(page)
     expect(marker).to_have_attribute(
         "aria-label", re.compile(r"^Still queued for Claude,")
@@ -442,9 +443,8 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     assert_status("Still queued for Claude")
 
     # Pickup belongs to an active agent turn; an unclaimed pickup is stale work.
-    record_claim(page_dir)
-    with transaction_model.PageTransaction(page_dir) as transaction:
-        delivery_model.record_pickup(transaction, [logged_action])
+    claim_page(page_dir)
+    _bun_leaf_host.pick_up(page_dir, logged_action["id"])
     told(page)
     assert_status("Delivered")
 
@@ -458,8 +458,8 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     expect(marker).to_be_hidden()
     expect(carrier).to_have_attribute("data-lf-agent-workflow", "delivered")
     expect(carrier).to_have_attribute("aria-description", "Delivered")
-    expect(carrier.locator(".lf-margin-entry-icon")).to_have_attribute(
-        "data-lf-icon", "edit"
+    expect(carrier.locator(".lf-margin-entry-symbol")).to_have_attribute(
+        "data-lf-symbol", "edit"
     )
     expect(
         page.locator('[data-lf-margin-for="jobs-decision"] .lf-margin-entry:visible')
@@ -469,32 +469,30 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     page.keyboard.press("Shift+p")
     mapped = page.locator('.lf-page-map-action[data-lf-agent-workflow="delivered"]')
     expect(mapped).to_have_count(1)
-    expect(mapped.locator(".lf-margin-kind")).to_have_attribute("data-lf-icon", "edit")
+    expect(mapped.locator(".lf-margin-kind")).to_have_attribute(
+        "data-lf-symbol", "edit"
+    )
     # The row is the carrier drawn again, so pickup inks its glyph as it inks the
     # carrier's: one rule set in base.css paints both.
     ink = "el => getComputedStyle(el).color"
     assert (
         mapped.locator(".lf-margin-kind").evaluate(ink)
-        == carrier.locator(".lf-margin-entry-icon").evaluate(ink)
+        == carrier.locator(".lf-margin-entry-symbol").evaluate(ink)
         != mapped.locator(".lf-page-map-action-label-word").evaluate(ink)
     )
     page.keyboard.press("Escape")
     contributions.withdraw(page, "workflow-primary-probe")
     expect(marker).to_be_visible()
 
-    claimed = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "task",
-            "status",
-            str(page_dir),
-            logged_action["id"],
-            "running",
-            "--text",
-            "checking the mounts",
-        ],
+    run_leaf(
+        "task",
+        "status",
+        page_dir,
+        logged_action["id"],
+        "running",
+        "--text",
+        "checking the mounts",
     )
-    assert claimed.exit_code == 0, claimed.output
     told(page)
 
     expect(marker).to_have_attribute("data-identity-probe", "kept")
@@ -518,11 +516,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     wait_for_revision(page, stamped["revision"])
     # A revision alone leaves the pick owed; the agent settles it by name.
     expect(page.locator('[data-lf-margin-for="jobs-decision"]')).to_have_count(1)
-    settled = CliRunner().invoke(
-        cli_model.cli,
-        ["task", "status", str(page_dir), logged_action["id"], "done"],
-    )
-    assert settled.exit_code == 0, settled.output
+    run_leaf("task", "status", page_dir, logged_action["id"], "done")
     told(page)
     expect(page.locator('[data-lf-margin-for="jobs-decision"]')).to_have_count(0)
     expect(page.locator("#job-mounts[selected]")).to_have_count(1)

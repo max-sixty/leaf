@@ -1,14 +1,14 @@
-# Watches agents use `leaf task plan` on a served page rather than describe it. The
-# live task lays out a job of four steps, one the user's pick, then reshapes it;
-# `resume` hands over a page whose remaining work is recorded only in an ended
-# session's plan. An agent can open tasks and write no plan, or write it after the
-# first step, passing its JSON as an argument with an unknown state; the instructions
-# say to plan before the first step, that the outline is read from stdin, and which
-# states a step takes.
+# Watches agents open a goal and its steps on a served page rather than describe them.
+# The live task lays out a job of four steps, one the user's pick, then reshapes it;
+# `resume` hands over a page whose remaining work is recorded only as tasks under an
+# ended session's goal. An agent can open tasks and give them no parent, or open the
+# goal after the first step; the instructions say to open the goal before the first step
+# and to name it as each step opens.
 description: Plan
 metadata:
-  purpose: Record the page's work as one plan before starting, keep it current as
-    steps finish and the user reshapes the job, and hand back a finished page.
+  purpose: Record the page's work as a goal and its steps before starting, keep them
+    current as steps finish and the user reshapes the job, and hand back a finished
+    page.
   tags:
     - workflow
   conditions:
@@ -19,5 +19,5 @@ variants:
   resume:
     metadata:
       scenario: plan-resume
-      purpose: Recover the remaining work from an ended session's plan, finish it,
-        and keep that plan current.
+      purpose: Recover the remaining work from an ended session's goal, finish it,
+        and end the goal and its steps.

@@ -15,7 +15,7 @@ import { Notifications } from "../../transport/notifications.js";
 import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import type { PendingCommand } from "../../../types/domain.js";
-import type { createCommandDispatch } from "../pending/dispatch.js";
+import type { createSender } from "../pending/dispatch.js";
 import type { createUndo } from "../undo.js";
 import type { OpenThread } from "./destination.js";
 import type { ThreadRegion } from "./placement.js";
@@ -26,7 +26,7 @@ import type { WidgetIdentity } from "../../state/widget-output.js";
 import type { Anchor } from "../../../types/domain.js";
 import { readAtom } from "../../base/state-atom.js";
 
-type Post = ReturnType<typeof createCommandDispatch>["post"];
+type Post = ReturnType<typeof createSender>["post"];
 type CommentInput<T> = T extends unknown
   ? Omit<T, "kind" | "revision"> & { revision?: number | null }
   : never;
@@ -198,7 +198,7 @@ export type PageThreadsReading = ThreadCollection & {
 
 export type RegionThreadsReading = ThreadCollection & {
   readonly places: ReadonlyMap<string, Element>;
-  readonly outdated: ReadonlySet<string>;
+  readonly datums: ReadonlyMap<string, string>;
   readonly composing: ActiveComposition | null;
   readonly commentable: boolean;
 };

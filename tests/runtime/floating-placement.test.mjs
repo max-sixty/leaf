@@ -62,7 +62,7 @@ test("a superseded answer leaves the newer placement's plane and spot", async ()
 });
 
 test("each scroll around what a box is watched against or stood beside solves it again, once", async () => {
-  const { getOverflowAncestors } = await floatingUi();
+  const { getOverflowAncestors } = floatingUi;
   const scroller = document.createElement("div");
   scroller.style.overflowY = "auto";
   const row = document.createElement("p");

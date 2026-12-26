@@ -31,6 +31,7 @@ import { getService } from "/runtime/base/document-context.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import "./first-answer.mjs";
 
 // The threads of `messages` about the element `section` names, as the publisher reads
 // them, the first resolved by the user where `resolved`.
@@ -220,7 +221,6 @@ test("a resolved thread in a widget's seat folds once its reply is put away", as
   const owner = seat.owner;
   const folded = () =>
     Boolean(owner.querySelector('[data-lf-thread="t1"]')?.closest("details"));
-  applicationState.setPhase("ready");
   const [open] = serveThreads(owner.id, [{ messages: [said("t1", owner.id)] }]);
   try {
     await turns();
@@ -243,7 +243,6 @@ test("a resolved thread in a widget's seat folds once its reply is put away", as
 test("a seat's Resolved disclosure opens for a resolved thread", async () => {
   const seat = await mountSeat("resolved-route-owner", surfaceCommands());
   const owner = seat.owner;
-  applicationState.setPhase("ready");
   const [resolved] = serveThreads(owner.id, [
     { messages: [said("t1", owner.id)], resolved: true },
   ]);
@@ -275,7 +274,6 @@ test("a thread a reply is being written in stays open while the seat holds its r
   const owner = seat.owner;
   const folded = () =>
     Boolean(owner.querySelector('[data-lf-thread="t1"]')?.closest("details"));
-  applicationState.setPhase("ready");
   const [open] = serveThreads(owner.id, [{ messages: [said("t1", owner.id)] }]);
   try {
     await turns();
@@ -303,7 +301,6 @@ test("held news survives an incidental focus return, and shows on an arrival", a
   const seat = await mountSeat("held-return-owner", surfaceCommands());
   const owner = seat.owner;
   const first = said("m1", owner.id);
-  applicationState.setPhase("ready");
   serveThreads(owner.id, [{ messages: [first] }]);
   const elsewhere = document.createElement("button");
   document.body.append(elsewhere);
@@ -349,7 +346,6 @@ test("a held reply a seat shows says its age as time passes", async (t) => {
   const first = said("m1", owner.id, {
     ts: new Date(now - 3 * 3600_000).toISOString(),
   });
-  applicationState.setPhase("ready");
   serveThreads(owner.id, [{ messages: [first] }]);
   const time = () =>
     owner.querySelector('[data-lf-message="m2"] .lf-msg-meta time')?.textContent ??
@@ -387,7 +383,6 @@ test("a held reply shown after its words changed shows them as they now stand", 
   const first = said("m1", owner.id);
   const reply = (text) =>
     said("m3", owner.id, { author: "agent", seq: 2, ts: first.ts, text });
-  applicationState.setPhase("ready");
   serveThreads(owner.id, [{ messages: [first] }]);
   const words = () =>
     owner.querySelector('[data-lf-message="m3"] .lf-msg-text')?.textContent.trim() ??

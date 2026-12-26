@@ -18,10 +18,11 @@ export default {
     // Bundled JavaScript keeps the compiler's layout and minification.
     "browser/vendor/",
     "packages/**/vendor/",
+    "server/vendor/",
     // Generated sources keep the bytes their producer writes and checks
     // (`build/styles.mjs`, `build/browser/build.mjs`, `build/browser/contract-types.mjs`).
     "browser/styles/vendor/",
-    "browser/types/contract.d.ts",
+    "browser/types/contract.ts",
     // Compiler paths keep the browser build's generated JSON layout.
     "browser/types/tsconfig.paths.json",
     // Padding the glossary's table cells would take the file past the harness's

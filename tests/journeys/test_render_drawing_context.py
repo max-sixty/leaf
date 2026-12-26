@@ -1,11 +1,20 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.test_render_drawing import trace
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def trace(page, points):
+    """Drag one stroke through viewport `points`, each at its nearest whole pixel."""
+    first, *rest = [(round(x), round(y)) for x, y in points]
+    page.mouse.move(*first)
+    page.mouse.down()
+    for point in rest:
+        page.mouse.move(*point, steps=6)
+    page.mouse.up()
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])

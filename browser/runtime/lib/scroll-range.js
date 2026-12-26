@@ -18,14 +18,19 @@
    shows on such an axis (`userScrolls`), which a press focuses (dom/focus.js), or down it
    (`userScrollsDown`), which the reading keys and the wheel move. */
 // The height of the window a page is laid out in, less an on-screen keyboard drawn over its
-// foot, as Safari draws one before iOS 27.3 (browser-support.md). That shrinks the visible
-// viewport at an unchanged scale, where pinch zoom changes the scale.
+// foot, as Safari draws one before iOS 27.3 (browser-support.md). That shortens the visible
+// viewport alone, where pinch zoom narrows it as much as it shortens it. Its `scale` can't
+// tell the two apart, since Safari's Page Zoom counts there.
 export const windowHeight = () => {
-  const { clientHeight } = document.documentElement;
-  const { height, scale } = window.visualViewport ?? { height: clientHeight, scale: 1 };
-  return Math.abs(scale - 1) < 0.01 && height < clientHeight - 1
-    ? height
-    : clientHeight;
+  const { clientHeight, clientWidth } = document.documentElement;
+  const { height, width } = window.visualViewport ?? {
+    height: clientHeight,
+    width: clientWidth,
+  };
+  const above = (height * clientWidth) / width;
+  // The layout's sizes come in whole pixels and the visible viewport's don't, so less than
+  // a hundredth of the height is their rounding.
+  return above < clientHeight * 0.99 ? above : clientHeight;
 };
 // The height `box` shows its content in: the page's stops above an on-screen keyboard, so
 // the page scrolls until its foot stands there.
@@ -61,7 +66,7 @@ export function scrollRange(box         )
 // starts follow its direction and wrap. No API reports a box's scroll range (Firefox's
 // own `scrollTopMin` aside), and a box standing at zero shows nothing of its side, so the
 // side is read from the style that decides it; Chromium and Firefox agree on every
-// combination of those (tests/browser/test_scroll_writes.py).
+// combination of those (tests/e2e/browser/scroll-writes.spec.ts).
 //
 // The page scrolls from its principal flow, which no flex flow of the root's reverses:
 // the root's writing mode and direction, or the body's where the page takes them from
@@ -112,17 +117,25 @@ export const scrollMoves = (
   );
 };
 
+// The style that says how `el` clips and scrolls what it holds: its own, but the root's
+// for a `body` whose overflow the browser hands to the window, which it does where the
+// root states none. That body still computes the overflow its author wrote.
+export const overflowStyle = (el         , style = getComputedStyle(el)) => {
+  const { body, documentElement } = el.ownerDocument;
+  const root = el === body ? getComputedStyle(documentElement) : null;
+  return root?.overflow === "visible" ? root : style;
+};
 // Whether the user can scroll along an axis whose computed overflow is `overflow`:
 // `auto` and `scroll`, not `hidden`, which only a script or a landing scrolls.
 export const userScrollport = (overflow        ) => /^(auto|scroll)$/.test(overflow);
 // Whether the user can scroll `box` down: it holds more than it shows there.
-export const userScrollsDown = (box         , { overflowY } = getComputedStyle(box)) =>
+export const userScrollsDown = (box         , { overflowY } = overflowStyle(box)) =>
   userScrollport(overflowY) && box.scrollHeight > box.clientHeight;
+// Whether the user can scroll `box` across.
+export const userScrollsAcross = (box         , { overflowX } = overflowStyle(box)) =>
+  userScrollport(overflowX) && box.scrollWidth > box.clientWidth;
 // Whether the user can scroll `box` along either axis.
 export function userScrolls(box         ) {
-  const style = getComputedStyle(box);
-  return (
-    (userScrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
-    userScrollsDown(box, style)
-  );
+  const style = overflowStyle(box);
+  return userScrollsAcross(box, style) || userScrollsDown(box, style);
 }

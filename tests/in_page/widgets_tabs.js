@@ -1,5 +1,5 @@
-/* Compiled from widgets_tabs.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/widgets/test_tabs.py reads inside the page, each reading taken in
-   one call so its boxes come from one layout. */
+/* Compiled from widgets_tabs.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/widgets/tabs.spec.ts reads inside the page, each reading taken
+   in one call so its boxes come from one layout. */
 import { shownTop, visibleBandTop } from "./shown_geometry.js";
 
 

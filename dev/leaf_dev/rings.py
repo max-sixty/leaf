@@ -9,17 +9,15 @@ the protocol does, so a test reading it in Firefox is skipped there (`devtools`)
 `ring_faults` puts a reading's faults in a failure's words.
 """
 
-import io
+import base64
 import re
-from typing import cast
 from weakref import WeakKeyDictionary
 
 import tinycss2
-from PIL import Image
 
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools, screenshot
 from leaf_dev.in_page import focus_rings
+from leaf_dev.render_probes import rendered
 
 # Which focus ring a box wears is which rule drew it, and the browser says so: the
 # DevTools protocol's matched styles for a node already resolve nesting, `@scope`,
@@ -43,14 +41,18 @@ from leaf_dev.in_page import focus_rings
 # 2px wide: the proxy ring, a comment's focus state, or a focused box wearing a mark.
 # Subordinate 1.5px bracketed Tier 2 reference marks are excluded (`isReferenceMark`,
 # in_page/focus_rings.ts). A contour written out as `2px solid var(--lf-accent)`, such
-# as an element mark's pointer feedback, paints the same pixels and is not one.
+# as an element mark's pointer feedback, paints the same pixels and is not one. A shape in
+# a drawing takes the ring as its stroke, in the ring's ink or its mark's
+# (`--lf-shape-ink`), since an outline would follow its bounding box.
 RING_CARRIERS = {
     "outline": ("outline", "outline-style"),
     "box-shadow": ("box-shadow",),
+    "stroke": ("stroke",),
 }
 RING_TOKEN = {
     "outline": re.compile(r"--lf-(?:focus-ring|band-ink)(?![\w-])"),
     "box-shadow": re.compile(r"--lf-focus-shadow(?![\w-])"),
+    "stroke": re.compile(r"--lf-(?:ok|shape-ink)(?![\w-])"),
 }
 _ring_sessions = WeakKeyDictionary()
 
@@ -114,7 +116,7 @@ def _read_ring_boxes(page, wants, *, geometry=False):
     selector of the rule that drew its ring with the ring's token, or "" where none did.
 
     `wants` holds one `(pseudo, carrier)` pair per box: the pseudo-element the ring is
-    on, if any, and whether it is an outline or a box shadow. With `geometry`, also
+    on, if any, and what draws it (`RING_CARRIERS`). With `geometry`, also
     return pseudo border rectangles from the browser's layout, aligned with `wants`."""
     if not wants:
         return []
@@ -207,7 +209,12 @@ def rings_drawn(page):
         geometry=True,
     )
     answers = focus_rings.rings_drawn(page, rectangles)
-    _read_ring_pixels(page, answers)
+    if answers is None:
+        answers = focus_rings.confirm_rings(
+            page,
+            base64.b64encode(screenshot(page)).decode("ascii"),
+            page.viewport_size["width"] if page.viewport_size else None,
+        )
     drawn = []
     for seen, rule in zip(answers, rules, strict=True):
         if seen.pop("mark") and not seen["focused"] and not rule:
@@ -215,77 +222,6 @@ def rings_drawn(page):
         seen["rule"] = rule
         drawn.append(seen)
     return drawn
-
-
-# The share of a run's samples the ring's colour must cover. A run hit testing found
-# clear but painted over, or never painted, reads near nought.
-RUN_DRAWN = 0.9
-# The fewest unpainted samples, 4px apart, that count: a neighbour's edge blending into
-# a short run's end sample is one.
-RUN_MISSED = 3
-# How far across its edge a whole run's band may stand from its rectangle. A sticky box of a
-# fractional height is painted from a whole pixel, so what stands in it is drawn up to a
-# pixel off. A cover over one pixel row of a band goes unreported.
-RUN_SNAP = (0, -1, 1)
-# How far a sample's channels may stray from the ring's, summed: a band on a fractional
-# edge blends a little of the ground into its middle pixel, and ground or text that
-# covers it differs by far more.
-RUN_INK = 90
-
-
-def _read_ring_pixels(page, answers):
-    """Add to each ring's `covers` the runs its colour is missing from in a screenshot,
-    at the samples `ringsDrawn` (in_page/focus_rings.ts) found nothing in front of that
-    takes hits. Confirm candidate covers at their sampled pixel too: an outline is not
-    a hit surface, so hit testing alone can mistake a box beneath it for a cover.
-    Drop the samples, ink and rectangle from each answer.
-
-    The screenshot is taken a round trip after the reading, so a caller reads a page at
-    rest (`rendered`); one still repainting can read a ring where it no longer is. It is
-    the whole window's, as every capture is (`browser.screenshot`)."""
-    if any(seen["runs"] or seen["coverPoints"] for seen in answers):
-        image = Image.open(io.BytesIO(screenshot(page))).convert("RGB")
-        scale = image.width / page.viewport_size["width"]
-    for seen in answers:
-        runs, ink, ring = seen.pop("runs"), seen.pop("ink"), seen.pop("ringAt")
-
-        def painted_at(point, ink=ink):
-            x, y = point
-            # An RGB image's pixel, which Pillow's mode-dependent return type can't say.
-            pixel = cast(
-                tuple[int, int, int],
-                image.getpixel(
-                    (
-                        min(max(int(x * scale), 0), image.width - 1),
-                        min(max(int(y * scale), 0), image.height - 1),
-                    ),
-                ),
-            )
-            return sum(abs(a - b) for a, b in zip(pixel, ink, strict=True)) < RUN_INK
-
-        visible = {
-            c["index"] for c in seen.pop("coverPoints") if painted_at(c["point"])
-        }
-        seen["covers"] = [c for i, c in enumerate(seen["covers"]) if i not in visible]
-        for run in runs:
-            level = run["side"] in ("top", "bottom")
-            painted = max(
-                (
-                    [
-                        painted_at((x, y + off) if level else (x + off, y))
-                        for x, y in run["points"]
-                    ]
-                    for off in RUN_SNAP
-                ),
-                key=sum,
-            )
-            share = sum(painted) / len(painted)
-            if share < RUN_DRAWN and painted.count(False) >= RUN_MISSED:
-                seen["covers"].append(
-                    f"its {run['side']} edge shows the ring at {share:.0%} of its "
-                    f"{len(painted)} samples where nothing in front takes hits: paint "
-                    f"hit testing can't see is over it, or it isn't painted (ring {ring})"
-                )
 
 
 def current_location_ring(page):
@@ -299,9 +235,4 @@ def ring_faults(drawn, where):
     Takes a reading rather than a page: a caller that also wants what the rings
     credit would otherwise sweep the page twice and describe two instants of it.
     """
-    return [
-        f"{where}, the ring on {seen['who']} is not all there: "
-        + "; ".join(seen["cuts"] + seen["covers"])
-        for seen in drawn
-        if seen["cuts"] or seen["covers"]
-    ]
+    return [f"{where}, {seen['fault']}" for seen in drawn if seen["fault"]]

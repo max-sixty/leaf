@@ -1,4 +1,4 @@
-/* What tests/browser/projection/test_reading_position.py does inside the page. */
+/* What tests/e2e/browser/projection/reading-position.spec.ts does inside the page. */
 import {
   type CapturedView,
   capturePlace,

@@ -2,29 +2,32 @@
    page's error channel to the agent.
 
    A document speaks the identity of the layer it was served under, and runs
-   the runtime of the Leaf that served it (`runtime_selection.py`), both of which its
-   server names in the document (`DELIVERY`). `admitResponse` observes the session
+   the runtime of the Leaf that served it (server/serving/runtime.ts), both of which its
+   server names in the document (`DocumentConfig`). `admitResponse` observes the session
    metadata of every answer from the page's server and checks every successful payload
    against the document's layer, runtime and website release, including a freshness
    token whose body has not changed: a server restarted under another runtime serves
-   state this code may not read. The state, drafts or data in a foreign answer are always
-   refused. A file under a revision's assets path is no such answer: the path is named
-   by the file's bytes (`http_assets.py`, `assets_path`), so the browser keeps the file for a
-   year, across leaf.page deploys that leave those bytes alone, with the headers of the
-   release it cached it from. Only leaf.page's
-   edge names a release (`worker/src/index.ts`), so another release means the edge has
-   moved on and has a newer document to give. Whether a foreign layer or runtime reloads
-   the page is the document source's to answer, through the same probe startup recovery
-   uses, because only a source that has moved on has a different document to give and a
-   page that reloads without one never stops. A forced
-   delivery reload waits while the user types or presses (`dom/focus.js`,
-   `typingOrPressing`), unless they take it from the floating panel, which says it waits
+   state this code may not read. What a foreign answer says of the page's state, its data
+   or another tab's draft is refused. A file under a revision's assets path is no such
+   answer: the path is named by the file's bytes (`executing` in
+   server/serving/runtime.ts), so the browser keeps the file for a year, across
+   leaf.page deploys that leave those bytes alone, with the headers of the release it
+   cached it from. Only leaf.page's edge names a release (`worker/src/index.ts`), so
+   another release means the edge has moved on and has a newer document to give. Whether
+   a foreign layer or runtime reloads the page is the document source's to answer,
+   through the same probe startup recovery uses, because only a source that has moved on
+   has a different document to give and a page that reloads without one never stops. A
+   forced delivery reload waits while the user types or presses, or has only just
+   stopped (`dom/focus.js`, `midUse`), unless they take it from the floating panel, which says it waits
    (`reloadOwedAtom`). It
    waits too while anything they did is still being sent, since the reload would drop it,
-   and runs once neither holds (`onceIdle`). A server updated under the page, or a package
-   installed under its server, still takes the page's gestures and pasted images. Its
-   answer still says what became of each, so that much is read whichever delivery it comes
-   from, and only the state beside a gesture's outcome is refused (`EventAnswer`). A
+   and runs once neither holds (`onceIdle`), if the server still has a document to give
+   (`documentServed`): where it has gone, the page stays as it is, offline, and owes the
+   reload again when another delivery next answers. A server updated under the page, or a package
+   installed under its server, still takes the page's gestures, draft writes and pasted
+   images. Its answer still says what became of each, so that much is read whichever
+   delivery it comes from, and the state beside a gesture's outcome (`EventAnswer`) and
+   the words another tab wrote are refused. A
    page's record survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one
    delivery interpret another's state. A refused key is read here too, for every
@@ -77,7 +80,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { Faults, unhandledRunner } from "../base/effect-runtime.js";
-import { typingOrPressing } from "../dom/focus.js";
+import { midUse } from "../dom/focus.js";
 import { exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic, type TrafficService } from "./traffic.js";
 import { InteractionLog, type InteractionLogService } from "./interaction-log.js";
@@ -116,13 +119,14 @@ type Held = {
 };
 
 // A state request names what the tab holds, and the answer leaves that out for its
-// reader to restore from the same holding (http.py, `sent`). An answer to a request
-// naming the reading the tab adopted, by its `browser.basis.key`, may carry only the
-// changes since that reading, each data source that changed among them, and the
-// events logged after it (`served_state/tail.py`). A whole answer at the data version
-// the tab names leaves out its sources, since data moves only when an agent sets it.
-// A newer reading can be adopted while a request is out, so its reader captures the
-// holding before asking and completes the answer from that.
+// reader to restore from the same holding (`Leaf-Held-Basis`,
+// server/serving/page-source.ts). An answer to a request naming the reading the tab
+// adopted, by its `browser.basis.key`, may carry only the changes since that reading,
+// each data source that changed among them, and the events logged after it
+// (server/serving/tail.ts). A whole answer at the data version the tab names leaves out
+// its sources, since data moves only when an agent sets it. A newer reading can be
+// adopted while a request is out, so its reader captures the holding before asking and
+// completes the answer from that.
 export const heldReading = (): Held => ({ data: runtime.data, state: runtime.state });
 export const heldHeaders = ({ data, state }: Held) => ({
   ...(data.version !== null && { "Leaf-Data-Version": data.version }),
@@ -134,7 +138,7 @@ type Container = Record<string, unknown> | unknown[];
 
 // The list a change names, from the held one: the items it sent and those it changed in
 // their places, those it moved or added after the item it pairs each with, in the
-// list's order, and the rest where they were (`served_state/tail.py`). A changed item
+// list's order, and the rest where they were (server/serving/tail.ts). A changed item
 // is the held one with its own changes applied, so what they leave alone in it, such
 // as each message of a thread one reply joined, keeps its identity too.
 function changedList(
@@ -278,10 +282,8 @@ const KEEPALIVE_BYTES = 60_000;
 const KEY_REFUSED = 401;
 
 // How long a request may go unanswered before it ends on time alone, where no failed news
-// stream ends it first. The page's first read sets the value: the interface is usable at
-// upgrade while it finishes, so its network slot is bounded outside the hosted deploy
-// gate's 120-second revision wait, rather than aborting a live container's answer while
-// the gate is still waiting for it.
+// stream ends it first. It is no shorter than the hosted deploy gate's 120-second
+// revision wait, so it never aborts a live container's answer the gate still waits for.
 const ANSWER_TIMEOUT_MS = 120_000;
 
 // What an answer to an event may say (`ServedEventResponse`). Something between the page
@@ -305,6 +307,7 @@ export type EventAnswer = Readonly<{
 export type ServerClientService = Readonly<{
   pageUrl: (path: string) => string;
   takeLeafUnload: () => boolean;
+  leafReloads: () => boolean;
   reloadDocument: () => void;
   deliveryReloading: () => boolean;
   takeReload: () => boolean;
@@ -321,7 +324,6 @@ export type ServerClientService = Readonly<{
   sessionIsActive: () => boolean;
   onSessionActive: (listener: () => void) => () => void;
   writeLaunchesAgent: () => boolean;
-  revealLayer: () => void;
   whileAnswering: <A, E, R>(
     request: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | RequestLost | Cause.TimeoutError, R>;
@@ -334,10 +336,12 @@ export type ServerClientService = Readonly<{
 }>;
 
 // The reload a forced delivery owes, or null where the page owes none: `waiting` for the
-// user to stop typing or pressing, until Open latest makes it `taken` (`takeReload`, which says
-// whether there was one to take), and either way for what they did to be answered
-// (`onceIdle`). The floating panel says that it waits (`reloadOwedAtom`).
+// user to be done (`midUse`), and while it is too soon after the last reload, until
+// Open latest makes it `taken` (`takeReload`, which says whether there was one to take),
+// and either way for what they did to be answered (`onceIdle`). The floating panel says
+// that it waits (`reloadOwedAtom`).
 const owedReload = createStateAtom<"waiting" | "taken" | null>(null);
+const tooSoon = createStateAtom(false);
 export const reloadOwedAtom: Atom.Atom<boolean> = Atom.make(
   (get) => get(owedReload.atom) !== null,
 );
@@ -364,7 +368,7 @@ function createServerClient({
   errors: ErrorsService;
   runProbe: (effect: Effect.Effect<void, never, never>) => void;
   runPromise: <A, E>(eff: Effect.Effect<A, E, never>) => Promise<A>;
-  onceIdle: (act: () => void) => void;
+  onceIdle: <A>(ask: Effect.Effect<A>, act: (answer: A) => void) => void;
   subscribeActive: (atom: Atom.Atom<boolean>, listener: () => void) => () => void;
   sessionActive: StateAtom<boolean>;
   onBroadcastActive?: () => void;
@@ -412,11 +416,9 @@ function createServerClient({
   });
 
   let unloadAsked = false;
+  let leafReloading = false;
   let layerReloading = false;
   let agentStopped = false;
-  const { promise: layerReady, resolve: layerRevealed }: PromiseWithResolvers<void> =
-    Promise.withResolvers();
-  let layerKnown = false;
   // Never opened: `release` ends the requests waiting on it as lost, and later ones wait
   // on it anew.
   const answersFail = Latch.makeUnsafe(false);
@@ -433,21 +435,37 @@ function createServerClient({
 
   function reloadDocumentFn() {
     unloadAsked = true;
+    leafReloading = true;
     location.reload();
   }
 
   // Say what is about to happen before it happens. The user is looking at a page whose
   // Leaf or packages have moved out from under it, and a tab that reloads itself with
   // nothing said is a page that appears to have lost their place for no reason.
-  function reloadNow() {
+  function reloadNow(wait = 0) {
     if (layerReloading) return;
     layerReloading = true;
     owedReload.set("waiting");
-    onceIdle(() => {
+    tooSoon.set(wait > 0);
+    if (wait > 0) setTimeout(() => tooSoon.set(false), wait);
+    onceIdle(documentServed, (served) => {
       owedReload.set(null);
-      notify("Leaf has been updated — reloading this page.");
+      // The next answer from another delivery owes the reload again.
+      layerReloading = served;
+      if (!served) return;
+      notify("Leaf updated — reloading");
       reloadDocumentFn();
     });
+  }
+
+  // How long before a document that came by a reload may reload onto another release.
+  // For up to a minute as leaf.page moves on, its old and new versions both answer, so
+  // each reload can meet the other one at once: a page reloaded 15 times in 7 seconds.
+  function sinceReload() {
+    const [arrival] = performance.getEntriesByType(
+      "navigation",
+    ) as PerformanceNavigationTiming[];
+    return arrival?.type === "reload" ? 10_000 - performance.now() : 0;
   }
 
   function reloadDelivery() {
@@ -460,7 +478,7 @@ function createServerClient({
           // The answers stay refused, which is the offline reading this page already knows
           // how to hold: authored content stays readable and the feed keeps asking, so
           // the page rejoins the log by itself once the server is back on this delivery.
-          holdWaiting("Waiting for Leaf to finish updating.");
+          holdWaiting("Leaf is updating");
           return;
         }
         reloadNow();
@@ -513,7 +531,7 @@ function createServerClient({
     // probe that would settle a layer is this release's own asset, gone once the edge
     // has moved on.
     if (!sameRelease(response)) {
-      reloadNow();
+      reloadNow(sinceReload());
       return false;
     }
     const identity = response.headers.get("Leaf-Layer");
@@ -598,6 +616,15 @@ function createServerClient({
         Effect.tryPromise({ try: () => read(response), catch: (error) => error }),
     ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
 
+  // Whether the server has a document to give in place of this one. A reload without one
+  // leaves the user the browser's own error page.
+  const documentServed = Effect.suspend(() =>
+    request(location.href, { cache: "no-store" }, async ({ ok }) => ok),
+  ).pipe(
+    whileAnsweringFn,
+    Effect.orElseSucceed(() => false),
+  );
+
   const requestJsonEffectFn = <T>(
     url: string,
     init: RequestInit,
@@ -637,7 +664,6 @@ function createServerClient({
           message: "no agent or server is available in an interactive export",
         });
       const held = heldReading();
-      if (!layerKnown) yield* Effect.promise(() => layerReady);
       return yield* Effect.acquireUseRelease(
         Effect.sync(() => {
           traffic.count("sends");
@@ -710,7 +736,6 @@ function createServerClient({
   const uploadMediaFn = async (file: Blob) => {
     if (config.offlineInteractive)
       throw new Error("no agent or server is available in an interactive export");
-    await layerReady;
     traffic.count("sends");
     const init = { method: "POST", headers: { "Content-Type": file.type }, body: file };
     try {
@@ -736,11 +761,14 @@ function createServerClient({
       if (config.offlineInteractive) return;
       if (reportedErrors.has(site) || reportedErrors.size >= 20) return;
       reportedErrors.add(site);
-      postEventFn({
-        kind: "error",
-        text,
-        ...(runtime.currentRevision != null && { revision: runtime.currentRevision }),
-      }).catch(() => {});
+      // Outside the document's scope, which a startup fault closes as it is reported.
+      Effect.runPromise(
+        postEventEffectFn({
+          kind: "error",
+          text,
+          ...(runtime.currentRevision != null && { revision: runtime.currentRevision }),
+        }),
+      ).catch(() => {});
     });
   }
 
@@ -761,6 +789,7 @@ function createServerClient({
         unloadAsked = false;
         return asked;
       },
+      leafReloads: () => leafReloading,
       reloadDocument: reloadDocumentFn,
       deliveryReloading: () => layerReloading,
       takeReload: () => {
@@ -778,10 +807,6 @@ function createServerClient({
       onSessionActive: (listener: () => void) =>
         subscribeActive(sessionActive.atom, listener),
       writeLaunchesAgent: () => agentStopped,
-      revealLayer: () => {
-        layerKnown = true;
-        layerRevealed();
-      },
       whileAnswering: whileAnsweringFn,
       abandonRequests: answersFail.release,
       postEvent: postEventFn,
@@ -815,7 +840,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       );
       const busy = Atom.make(
         (get) =>
-          (typingOrPressing(get) && get(owedReload.atom) !== "taken") ||
+          ((midUse(get) || get(tooSoon.atom)) && get(owedReload.atom) !== "taken") ||
           get(sendingAtom).length > 0,
       );
       const runPromise = yield* FiberSet.makeRuntimePromise();
@@ -841,16 +866,20 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
             onlyIfMissing: true,
           }),
         runPromise,
-        // Acts once the user isn't typing or pressing, or has taken the reload, and nothing they did is still being sent, or
-        // at once where neither holds, read as each move is delivered, once the script
-        // that made it has ended, so focus a script passes through on its way to another
-        // editor ends nothing.
-        onceIdle: (act) =>
+        // Acts once the user is done (`midUse`) and the last reload wasn't too
+        // recent, or they have taken the reload, and nothing they did is still being
+        // sent, or at once where none of these holds, read as each move is delivered,
+        // once the script that made it has ended, so focus a script passes through on
+        // its way to another editor ends nothing. It acts on what `ask` answers then,
+        // and asks again if the user went back to something meanwhile.
+        onceIdle: (ask, act) =>
           runOnceIdle(
             Atom.toStream(busy).pipe(
               Stream.filter(() => !registry.get(busy)),
-              Stream.runHead,
-              Effect.andThen(Effect.sync(act)),
+              Stream.mapEffect(() => ask),
+              Stream.filter(() => !registry.get(busy)),
+              Stream.take(1),
+              Stream.runForEach((answer) => Effect.sync(() => act(answer))),
               Effect.provideService(AtomRegistry.AtomRegistry, registry),
             ),
           ),
@@ -883,8 +912,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         // Chrome also puts ResizeObserver loop notices on window.error without an
         // exception. This one live page cannot tell an occasional scheduling notice
         // from a layout feedback loop, so it persists neither in the user's log. The
-        // render check and test navigation take one complete confirming reading and
-        // report a notice that recurs there.
+        // render check names a loop by what keeps moving.
         if (e.message?.startsWith("ResizeObserver loop")) return;
         // A parse error can have a stack containing only its name and message. The
         // browser's event still names its source, independently of those stack frames.

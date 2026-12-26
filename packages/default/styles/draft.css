@@ -12,6 +12,7 @@ lf-draft {
   padding: var(--lf-draft-pad-block) var(--lf-draft-inset);
   margin: 12px 0;
   background: var(--lf-card);
+  color: var(--lf-ink);
   font-size: max(var(--lf-entry-floor), 1em);
   /* The frame wears its editor's ring inside its edge
      (tokens.css, "Where it stands"). */
@@ -59,6 +60,12 @@ lf-draft .lf-markdown-body {
      rendered.css). */
   --lf-measure: none;
   --lf-draft-line: 1lh;
+  overflow-wrap: break-word;
+  /* The spaces its lines start with show, as in its field and in a message
+     (rendered.css, `.lf-msg-text > p`). */
+  & > p {
+    white-space: pre-wrap;
+  }
   & [data-lf-gap] {
     --lf-draft-gap: attr(data-lf-gap type(<integer>), 0);
     margin-block-start: calc(var(--lf-draft-gap) * var(--lf-draft-line)) !important;
@@ -129,7 +136,7 @@ lf-draft:not(:where([data-lf-exhibit], [data-lf-exhibit] *)) .lf-draft-body {
 /* The shared source primitive owns fallback presentation, which a draft's source
  * does not wear: it reads as prose lines. */
 lf-draft > pre {
-  white-space: pre-line;
+  white-space: pre-wrap;
   background: none;
   border: 0;
   border-radius: 0;
@@ -189,7 +196,10 @@ lf-draft > pre {
     cursor: progress;
   }
   lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
-    display: none;
+    /* Laid out in no room of their own, rather than `display: none`, so a comment on
+       these words keeps its mark beside them while the editor is open. */
+    visibility: hidden;
+    block-size: 0;
   }
   /* The toolbar is Leaf's mark toolbar (integration.css, `.lf-mark-bar`), in the seat
      every block's marks take, inside the top-right corner, and sticky along its
@@ -201,8 +211,8 @@ lf-draft > pre {
      height or script positioning. It covers the end of line 1 while it shows, so on a
      pointer it stays hidden until the pointer hovers the box, focus enters the toolbar,
      or a save fails. Typing puts it away at once (`data-lf-typing`, lf-draft.js) so it
-     never covers words while typing; it stays hidden until the pointer rests on the
-     corner (`lib/rest-arming.js`), focus enters the toolbar, or a save fails, so it never
+     never covers words while typing; it stays hidden until the pointer next moves over
+     the box (`lib/rest-arming.js`), focus enters the toolbar, or a save fails, so it never
      appears before it takes presses. Under a finger, the toolbar always shows on the
      bottom border, where its finger-wide reach stays clear of words. The maintainer chose
      this seat over a top bar or border straddle to avoid adding box height, shifting
@@ -238,10 +248,6 @@ lf-draft > pre {
   .lf-draft-tools {
     opacity: 0;
     transition: opacity var(--lf-motion-disclosure);
-  }
-  .lf-draft-discard {
-    padding: 0 var(--lf-sp-1);
-    font: var(--lf-font-fine);
   }
   .lf-draft-saved {
     display: grid;

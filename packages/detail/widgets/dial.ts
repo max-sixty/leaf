@@ -17,11 +17,11 @@
  *   authored-closed `<details>` receive `open=""`. While the reader points at another
  *   depth, the view marks what turning to it would hide (`data-lf-dial-ghost="goes"`)
  *   and where it would open more (`"comes"`).
- * - Depth persists via `Kept` (`kept: ["depth"]`). A turn or a gap's press is a target
- *   in the Model (`turn`) that `DialPage` follows: it reads the place being read and
- *   where each drawn block stands, and tells `update` to make the turn, which records
- *   it as `turned`. Once its args show the turn made, which the draw that commits it
- *   delivers, the Mount puts the place back (`holdPlace`) and glides the blocks.
+ * - The depth and the gaps opened at Skim persist via `Kept`. A turn or a gap's press is
+ *   a target in the Model (`turn`) that `DialPage` follows: it reads the place being
+ *   read and where each drawn block stands, and tells `update` to make the turn, which
+ *   records it as `turned`. Once its args show the turn made, which the draw that commits
+ *   it delivers, the Mount puts the place back (`holdPlace`) and glides the blocks.
  *
  * Rejected simpler alternatives (maintainer decision):
  * - Replacing the hanging miniature wireframe sheets with plain buttons, or dropping the
@@ -70,11 +70,6 @@ const Depth = Schema.Literals(["skim", "read", "all"]);
 type Depth = typeof Depth.Type;
 const DEPTHS = Depth.literals;
 const LABELS = { skim: "Skim", read: "Read", all: "Everything" };
-const PREVIEWS = {
-  skim: "The page's argument and what it asks of me",
-  read: "The page as written",
-  all: "With every closed detail open",
-};
 
 const FOLDED = "data-lf-dial-folded";
 const PARTIAL = "data-lf-partial";
@@ -181,13 +176,9 @@ function awaitingIn(get: typeof readAtom, key: DialKey) {
     ? (sourceById(get, key.id, key.scope || undefined) as SourceElement | undefined)
     : undefined;
   const regional = selfSource ? readWork(get, selfSource) : null;
-  const phase = regional?.phase ?? page.phase;
-  if (phase !== "ready")
-    return {
-      phase,
-      awaiting: regional?.asks ? collectAskingKeys(get, key.children) : [],
-    };
-  const awaiting = (regional?.unanswered ?? [])
+  if ((regional?.phase ?? page.phase) !== "ready")
+    return regional?.asks ? collectAskingKeys(get, key.children) : [];
+  return (regional?.unanswered ?? [])
     .map(({ source }) =>
       source.kind === "widget"
         ? source.id
@@ -196,11 +187,9 @@ function awaitingIn(get: typeof readAtom, key: DialKey) {
           : "",
     )
     .filter(Boolean);
-  return { phase, awaiting };
 }
 
 type DialReadingValue = Readonly<{
-  phase: string;
   awaiting: readonly string[];
   plan: SkimPlan;
   sizes: Sizes;
@@ -209,13 +198,13 @@ type DialReadingValue = Readonly<{
 export const DialReading = UiAtom.family(
   Atom.family((key: DialKey) =>
     Atom.make((get): DialReadingValue => {
-      const { phase, awaiting } = awaitingIn(get, key);
+      const awaiting = awaitingIn(get, key);
       const standing = planSkim(key.children, new Set(awaiting), key.id, get);
       const plan =
         key.skimAwaiting && !sameKeys(key.skimAwaiting, awaiting)
           ? planSkim(key.children, new Set(key.skimAwaiting), key.id, get)
           : standing;
-      return { phase, awaiting, plan, sizes: sizesOf(standing) };
+      return { awaiting, plan, sizes: sizesOf(standing) };
     }),
   ),
   { name: "Dial.reading" },
@@ -298,6 +287,8 @@ const outermostSourceHeadingNames = (
   return names;
 };
 
+/** A run is named by the first authored `id` among its blocks, so that the gap a reader
+ *  opened is known again on a reload; its place among the runs names one with none. */
 type SourceFoldRun = Readonly<{
   token: string;
   after: SourceElement | null;
@@ -399,11 +390,13 @@ export function planSkim(
     let foundSummary = false;
     for (let j = startAfter; j < preorderOpen.length; j++) {
       const candidate = preorderOpen[j]!;
-      if (openSummary.has(candidate)) {
-        foundSummary = true;
+      const summary = openSummary.has(candidate);
+      const within = preorderOpen.slice(j, summary ? endIndex.get(candidate) : j + 1);
+      if (within.some((at) => SOURCE_RANKED.has(at.tag) && sourceRank(at) <= own)) {
         break;
       }
-      if (SOURCE_RANKED.has(candidate.tag) && sourceRank(candidate) <= own) {
+      if (summary) {
+        foundSummary = true;
         break;
       }
     }
@@ -447,8 +440,9 @@ export function planSkim(
     const lastInFirstBox =
       current.blocks.findLast((b) => (parentOf.get(b) ?? null) === firstBox) ??
       current.blocks[0]!;
+    const id = current.blocks.find((block) => block.attrs.id)?.attrs.id;
     runs.push({
-      token: `${prefix}${runs.length}`,
+      token: `${prefix}${id ?? runs.length}`,
       after: current.after,
       lastInFirstBox,
       blocks: current.blocks,
@@ -636,8 +630,9 @@ function drawnBlocks(host: Element, layout: DialLayout): Map<string, Element> {
 
 // Reads what a turn moves while the page still stands as it was, and returns what puts
 // it back once the turn has drawn: the place being read, held with each folded block's
-// run standing for it (the kept block before the run, else the dial), and each block
-// gliding from where it stood. A gap's press moves focus to the gap's first block.
+// run standing for it (the kept block before the run, else the dial) and a `<details>`
+// that began above the window for the words it closes over, and each block gliding from
+// where it stood. A gap's press moves focus to the gap's first block.
 function prepareTurn(host: HTMLElement, layout: DialLayout, turn: Turn): () => void {
   const drawn = drawnBlocks(host, layout);
   const blocks = [...drawn.values()];
@@ -653,9 +648,15 @@ function prepareTurn(host: HTMLElement, layout: DialLayout, turn: Turn): () => v
   const standIns = new Map<string, Element>();
   for (const run of layout.runs)
     standIns.set(run.token, (run.after && drawn.get(run.after)) || host);
+  const { top } = shownWindow();
+  const cut = [...host.querySelectorAll("details")].filter(
+    (details) => details.getBoundingClientRect().top < top,
+  );
   const hold = holdPlace(host, (node) => {
     const token = node.closest(`[${FOLDED}]`)?.getAttribute(FOLDED);
-    return token ? standIns.get(token) : null;
+    return token
+      ? standIns.get(token)
+      : cut.find((details) => !details.open && details.contains(node));
   });
   return () => {
     hold();
@@ -677,7 +678,8 @@ type Turn = typeof Turn.Type;
 
 const DialMessage = UiSchema.TaggedEnum({
   Revised: {},
-  ReadingChanged: {},
+  // The page has drawn its folds, on arrival or for a revision.
+  Folded: {},
   Chosen: { depth: Depth },
   Turned: { seq: Schema.Number, depth: Depth },
   GapPressed: { gap: Schema.String },
@@ -692,6 +694,10 @@ const DialMessage = UiSchema.TaggedEnum({
 const Message = DialMessage;
 type Msg = typeof Message.Type;
 
+const TellFolded = Command.make("Dial.tellFolded", {}, () =>
+  Effect.succeed(Message.Folded()),
+);
+
 // How long a pointer holds still on a depth before its sheets hang, so one crossing the
 // depths hangs none.
 const SETTLE = 80;
@@ -703,6 +709,13 @@ const Hang = Command.make(
 );
 
 const isDepth = Schema.is(Depth);
+const isGaps = Schema.is(Schema.Array(Schema.String));
+
+const keep = (
+  { id, attrs, scope }: typeof Props.Type,
+  name: "depth" | "openGaps",
+  value: unknown,
+) => Kept.set({ id: id ?? attrs?.id ?? "", name, scope }, value);
 
 // ---------------------------------------------------------------------------
 // Mount: a turn's held place and glide, and a found fold opening its gap
@@ -715,6 +728,7 @@ const DialPage = Mount.makeStream(
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
+        send(Message.Folded());
         // Find-in-page, a fragment or travel to a comment opening one folded block
         // opens the whole gap holding it.
         const found = (event: Event) => {
@@ -906,10 +920,9 @@ const Dial = Html.component({
   model: Schema.Struct({
     depth: Depth,
     openGaps: Schema.Array(Schema.String),
-    // Snapshotted open-awaiting widget ids when Skim was settled, so answering a
-    // question while already at Skim keeps it visible until the reader turns the dial.
+    // The open questions as the page folded to Skim, so answering one there keeps it
+    // visible until the reader turns the dial.
     skimAwaiting: Schema.NullOr(Schema.Array(Schema.String)),
-    settledReady: Schema.Boolean,
     turn: Turn,
     // The `seq` of the last turn `update` made.
     turned: Schema.Number,
@@ -920,17 +933,16 @@ const Dial = Html.component({
     reading: {
       provider: DialReading,
       select: (model, props) => dialKeyFor(model, props),
-      onChange: () => Message.ReadingChanged(),
     },
   },
 }).make({
   init: ($) => {
-    const depth = isDepth($.props.kept?.depth) ? $.props.kept.depth : "read";
+    const { kept } = $.props;
+    const depth = isDepth(kept?.depth) ? kept.depth : "read";
     return {
       depth,
-      openGaps: [],
+      openGaps: isGaps(kept?.openGaps) ? kept.openGaps : [],
       skimAwaiting: null,
-      settledReady: false,
       turn: { _tag: "Depth", seq: 0, depth },
       turned: 0,
       preview: null,
@@ -947,57 +959,43 @@ const Dial = Html.component({
   ],
   update: {
     Revised: ($) =>
+      $.evolve({ openGaps: [], skimAwaiting: null }).run(
+        TellFolded.make(),
+        keep($.props, "openGaps", []),
+      ),
+    Folded: ($) =>
       $.evolve({
-        openGaps: [],
-        skimAwaiting: null,
-        settledReady: $.reads.reading.phase === "ready",
+        skimAwaiting: $.model.depth === "skim" ? [...$.reads.reading.awaiting] : null,
       }),
-    ReadingChanged: ($) => {
-      const reading = $.reads.reading;
-      // When the first server reading arrives on a page restored at Skim, settle folds
-      // against the now-known open questions; later answers while at Skim keep their
-      // snapshotted awaiting set until the reader turns the dial again.
-      if ($.model.settledReady || reading.phase !== "ready") return $;
-      return $.evolve({
-        settledReady: true,
-        skimAwaiting: $.model.depth === "skim" ? [...reading.awaiting] : null,
-        openGaps: [],
-      });
-    },
     Chosen: ($, { depth }) =>
       depth === $.model.depth && $.model.openGaps.length === 0
         ? $
         : $.evolve({ turn: { _tag: "Depth", seq: $.model.turn.seq + 1, depth } }),
     Turned: ($, { seq, depth }) => {
       const reading = $.reads.reading;
-      const id = $.props.id ?? $.props.attrs?.id ?? "";
       const { preview } = $.model;
       // The sheets follow the choice while they hang, as an arrow key moves it.
-      const next = $.evolve({
+      return $.evolve({
         depth,
         openGaps: [],
         skimAwaiting: depth === "skim" ? [...reading.awaiting] : null,
-        settledReady: reading.phase === "ready",
         turned: seq,
         preview: preview ? depth : null,
-      });
-      return id
-        ? next.run(Kept.set({ id, name: "depth", scope: $.props.scope }, depth))
-        : next;
+      }).run(keep($.props, "depth", depth), keep($.props, "openGaps", []));
     },
     GapPressed: ($, { gap }) =>
       $.evolve({ turn: { _tag: "Gap", seq: $.model.turn.seq + 1, gap } }),
-    GapFound: ($, { gap }) =>
-      $.model.openGaps.includes(gap)
-        ? $
-        : $.evolve({ openGaps: [...$.model.openGaps, gap] }),
-    GapOpened: ($, { seq, gap }) =>
-      $.evolve({
-        turned: seq,
-        ...(!$.model.openGaps.includes(gap) && {
-          openGaps: [...$.model.openGaps, gap],
-        }),
-      }),
+    GapFound: ($, { gap }) => {
+      if ($.model.openGaps.includes(gap)) return $;
+      const openGaps = [...$.model.openGaps, gap];
+      return $.evolve({ openGaps }).run(keep($.props, "openGaps", openGaps));
+    },
+    GapOpened: ($, { seq, gap }) => {
+      const openGaps = [...new Set([...$.model.openGaps, gap])];
+      return $.evolve({ turned: seq, openGaps }).run(
+        keep($.props, "openGaps", openGaps),
+      );
+    },
     // Once the sheets hang, the next depth's hang at once.
     Pointed: ($, { depth }) =>
       depth === $.model.preview
@@ -1064,7 +1062,6 @@ const Dial = Html.component({
             button
               .attr("data-lf-dial", name)
               .attr(PARTIAL, checked && partial ? "" : undefined)
-              .attr("aria-description", PREVIEWS[name])
               .on("pointermove", ({ pointerType }) =>
                 pointerType === "touch" ? undefined : Message.Pointed({ depth: name }),
               )

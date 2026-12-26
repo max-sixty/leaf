@@ -118,7 +118,7 @@ import { boundFile, focusDestination, onCurrentLocation } from "/runtime/widget-
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { createEditor, followKept, mergeFileText, type KeptFile } from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
@@ -985,8 +985,12 @@ const BindEditor = Mount.makeStream(
           editor.revealCaret();
         };
 
+        // Under a finger, focus in the words would raise the keyboard over the line the
+        // link names, so focus stays on `view` until the user taps to edit.
         const stopLanding = onCurrentLocation((at) => {
-          if (at && at === view) returnToEditor();
+          if (!at || at !== view) return;
+          if (matchMedia("(pointer: coarse)").matches) editor.revealCaret();
+          else returnToEditor();
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -1048,7 +1052,7 @@ const CompareVersions = Mount.make(
         filename,
         readOnly: true,
         label: "Compare versions",
-        description: "Read only. Removed text is on disk. Added text is the draft.",
+        description: "Read only. Removed: on disk. Added: draft.",
       });
       yield* Effect.addFinalizer(() => Effect.sync(editor.destroy));
       yield* Stream.runForEach(changes, (next) =>
@@ -1205,7 +1209,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
                     .on("focusout", Msg.LeftStatus())
                     .children(
                       failure ? "Not saved" : "Changed on disk",
-                      iconSvg(h, "down", "lf-file-editor-icon"),
+                      symbolSvg(h, "down", "lf-file-editor-symbol"),
                     ),
               ),
             ),
@@ -1272,7 +1276,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
           .children(
             h.p
               .class("lf-file-editor-legend")
-              .children("Removed text is on disk. Added text is the draft."),
+              .children("Removed: on disk · Added: draft"),
             comparing &&
               latest &&
               h.div

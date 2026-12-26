@@ -97,7 +97,7 @@ function boxed(holder         , tab        )                                 {
   }
   return lines.map((nodes) => {
     const box = document.createElement("span");
-    box.setAttribute(LINE, "boxed");
+    box.setAttribute(LINE, "");
     box.style.setProperty(
       "--lf-code-hang",
       String(hangColumns(nodes.map(textOf).join(""), tab)),
@@ -106,12 +106,9 @@ function boxed(holder         , tab        )                                 {
   });
 }
 
-// Box the lines of each code block in `root`, or holding it, that wears the face, and
-// unwrap any previously boxed `<pre>` whose code-block face was removed (for example
-// when a live update removes `reading-prose` from a retained parent), leaving any
-// widget-authored `data-lf-pre-line` wrappers intact. Every block is read before any is
-// mutated, and every change is placed in one move, so the pass costs one style
-// computation and one selection hold however many blocks it touches.
+// Box the lines of each code block in `root`, or holding it, that wears the face. Every
+// block is read before any is mutated, and every change is placed in one move, so the
+// pass costs one style computation and one selection hold however many blocks it touches.
 export function boxLines(root                                       ) {
   const blocks = [...root.querySelectorAll("pre")];
   if (root instanceof Element) {
@@ -119,34 +116,19 @@ export function boxLines(root                                       ) {
     if (holding) blocks.unshift(holding);
   }
   const toBox                      = [];
-  const toUnwrap                      = [];
   for (const pre of blocks) {
     if (pre.matches(DATA_BODY)) continue;
     const holder = holderOf(pre);
     if (!holder) continue;
-    if (wearsCodeFace(pre)) {
-      if (divides(holder)) {
-        // A length rather than a count of spaces names no column, so it reads as eight.
-        toBox.push([holder, Number(getComputedStyle(holder).tabSize) || 8]);
-      }
-    } else if (holder.querySelector(`:scope > [${LINE}="boxed"]`)) {
-      const unwrapped         = [];
-      for (let child = holder.firstChild; child; child = child.nextSibling) {
-        if (child instanceof Element && child.getAttribute(LINE) === "boxed") {
-          unwrapped.push(...child.childNodes);
-        } else {
-          unwrapped.push(child);
-        }
-      }
-      toUnwrap.push([holder, unwrapped]);
-    }
+    // A length rather than a count of spaces names no column, so it reads as eight.
+    if (wearsCodeFace(pre) && divides(holder))
+      toBox.push([holder, Number(getComputedStyle(holder).tabSize) || 8]);
   }
-  if (!toBox.length && !toUnwrap.length) return;
-  setChildLists([
-    ...toUnwrap,
-    ...toBox.flatMap(([holder, tab]) => {
+  if (!toBox.length) return;
+  setChildLists(
+    toBox.flatMap(([holder, tab]) => {
       const lines = boxed(holder, tab);
       return [[holder, lines.map(([box]) => box)]         , ...lines];
     }),
-  ]);
+  );
 }

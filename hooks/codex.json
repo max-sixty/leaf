@@ -65,7 +65,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$PLUGIN_ROOT/bin/leaf\" session-end || exit 1",
+            "command": "/bin/sh -c 'at=$(date +%s); input=$(cat); printf %s \"$input\" | \"$PLUGIN_ROOT/bin/leaf\" session-end --ended-at \"$at\" >/dev/null 2>&1 &'",
             "timeout": 3,
             "statusMessage": "Leaf: noting that this session ended"
           }

@@ -6,14 +6,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  builtIn,
   eachRenderedChild,
   eachRenderedElement,
+  isShadowRoot,
   renderedParent,
   composedParentNode,
   renderedUnder,
+  shadowHost,
   under,
   upFrom,
 } from "/runtime/lib/shadow-tree.js";
+import { scopesAround } from "/runtime/dom/keyboard/key-location.js";
 
 test("a climb crosses a shadow root to its host", () => {
   const host = document.createElement("div");
@@ -181,5 +185,39 @@ test("a walk of elements steps over the text a slot is assigned", () => {
     assert.deepEqual(elements, [item]);
   } finally {
     host.remove();
+  }
+});
+
+test("a form's fields don't stand in for its DOM properties", () => {
+  const form = document.createElement("form");
+  form.id = "ticket";
+  form.innerHTML = '<input name="id"><input name="children">';
+  for (const name of ["id", "children"])
+    Object.defineProperty(form, name, { get: () => form.elements.namedItem(name) });
+  document.body.append(form);
+  assert.equal(builtIn(form, "id"), "ticket");
+  assert.equal(builtIn(form, "children").length, 2);
+  form.remove();
+});
+
+test("a document naming a <form name='host'> stops every climb at the document", () => {
+  const form = document.createElement("form");
+  form.setAttribute("name", "host");
+  document.body.append(form);
+  Object.defineProperty(document, "host", {
+    value: form,
+    configurable: true,
+  });
+  try {
+    assert.equal(isShadowRoot(document), false);
+    assert.equal(shadowHost(document), null);
+    assert.equal(upFrom(document.documentElement), null);
+    assert.equal(renderedParent(document.documentElement), null);
+    assert.equal(composedParentNode(document), null);
+    assert.equal(under(form, document), true);
+    assert.deepEqual([...scopesAround(form)], []);
+  } finally {
+    delete document.host;
+    form.remove();
   }
 });

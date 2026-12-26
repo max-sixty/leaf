@@ -1,5 +1,6 @@
 /** Request routing for the public Leaf pages. */
 
+import { SAMPLE_POLICY, sampleCorsHeaders } from "../../server/serving/http-policy";
 import type { Env } from "./index";
 
 export const SESSION_COOKIE = "__Host-leaf-page";
@@ -11,7 +12,7 @@ const SESSION_ID = /^[0-9a-f]{32}$/;
 const SCOPE = /^\d{1,4}\.\d{1,4}$/;
 const SAMPLE_ROUTE = /^api\/samples\/[a-f0-9]{32}~([a-f0-9]{64})(?:\/|$)/;
 
-// The manifest `leaf-dev site build` writes beside the assets (`dev/leaf_dev/commands/site/_build.py`), which
+// The manifest `leaf-dev site build` writes beside the assets (`dev/ts/commands/_site/build.ts`), which
 // ships in the same release as this Worker. The build constructs each field: the asset
 // path from the release, the state from the page's current revision, the image from a
 // media file `check_links` proves resolves, and the title and description from the
@@ -54,8 +55,8 @@ export interface SiteManifest {
    * deploy that keeps both keeps a visitor's page, and one that moves either starts them
    * on the published page. Container replacement keeps the same record. */
   scope: string;
-  /** The `format` of the drafts record this release's Leaf keeps (`DRAFTS` in
-   * `src/leaf/serving/drafts.py`), which keys a page's drafts store (`storage.ts`). */
+  /** The `format` of the drafts record this release's Leaf keeps (`DRAFTS_RECORD` in
+   * `server/serving/drafts.ts`), which keys a page's drafts store (`storage.ts`). */
   drafts_format: string;
   routes: PageRoutes;
   /** Keyed by public root: `/` or `/segment(/segment)*`. */
@@ -144,12 +145,6 @@ export function sampleObjectId(inside: string): string | null {
   return SAMPLE_ROUTE.exec(inside)?.[1] ?? null;
 }
 
-/** `SAMPLE_POLICY` in `src/leaf/serving/http_security.py`: a sample keeps an origin of
- * its own however it is opened. */
-export const SAMPLE_POLICY =
-  "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox " +
-  "allow-modals allow-downloads allow-pointer-lock";
-
 const SAMPLE_ANSWER = new Set([
   "accept-ranges",
   "cache-control",
@@ -179,19 +174,6 @@ export function sampleHeaders(requestHeaders: Headers, answered: Headers): Heade
   return headers;
 }
 
-/** CORS headers allowing an opaque sample frame to read every HTTP result
- * (`sample_cors_headers` in `src/leaf/serving/http_security.py`). */
-export function sampleCorsHeaders(requestHeaders: Headers): Record<string, string> {
-  return {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
-    "Access-Control-Allow-Headers":
-      requestHeaders.get("Access-Control-Request-Headers") ?? "*",
-    "Access-Control-Expose-Headers": "*",
-    "Referrer-Policy": "no-referrer",
-  };
-}
-
 export const RECORD_SCOPE = "Leaf-Record-Scope";
 
 export function containerId(sessionId: string, scope: string): string {
@@ -199,7 +181,7 @@ export function containerId(sessionId: string, scope: string): string {
 }
 
 /** Ask a visitor's session object, naming the record scope its id begins with, so that
- * an object on a release with another scope can refuse (`LeafSession`). */
+ * an object on a release with another scope can refuse (`VisitorSession`). */
 export function askSession(
   env: Env,
   containerId: string,
@@ -266,11 +248,32 @@ export function sessionCookie(sessionId: string, secure: boolean): string {
   return `${name}=${sessionId}; Path=/${security}; HttpOnly; SameSite=Lax`;
 }
 
-export function activeCookie(secure: boolean, pageRoot: string, scope: string): string {
+/** How long a visitor's copy is kept after their last visit, in seconds. */
+export const COPY_KEPT = 7 * 24 * 60 * 60;
+
+/** The cookies that lead back to a visitor's own copy: their session, and the scope at
+ * which they made this page, and each other one marked in the `held` Cookie header, their
+ * own. Each answer from the copy renews them together, since one object holds all of the
+ * visitor's pages, and they end before it does (`VisitorSession.alarm`), so no request names
+ * a deleted copy. */
+export function copyCookies(
+  sessionId: string,
+  secure: boolean,
+  pageRoot: string,
+  scope: string,
+  held: string | null,
+): string[] {
   const prefix = secure ? ACTIVE_COOKIE_PREFIX : HTTP_ACTIVE_COOKIE_PREFIX;
-  const name = pageCookieName(prefix, pageRoot);
   const security = secure ? "; Secure" : "";
-  return `${name}=${scope}; Path=/${security}; HttpOnly; SameSite=Lax`;
+  const marks = (held ?? "")
+    .split(";")
+    .map((item) => item.trim())
+    .filter((item) => item.startsWith(`${prefix}-`) && item.endsWith(`=${scope}`));
+  const own = new Set([`${pageCookieName(prefix, pageRoot)}=${scope}`, ...marks]);
+  return [
+    sessionCookie(sessionId, secure),
+    ...[...own].map((mark) => `${mark}; Path=/${security}; HttpOnly; SameSite=Lax`),
+  ].map((cookie) => `${cookie}; Max-Age=${COPY_KEPT}`);
 }
 
 // The body as text, or null once it passes maxBytes, whether the client declared that

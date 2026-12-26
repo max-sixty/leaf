@@ -1,4 +1,4 @@
-/* What tests/browser/startup/test_projected_data.py does inside the page. */
+/* What tests/e2e/browser/startup/projected-data.spec.ts does inside the page. */
 import { getService, PageNavigation } from "/runtime/check-api.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";

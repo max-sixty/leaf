@@ -19,12 +19,12 @@ globalThis.fetch = async () => new Response(null, { status: 204 });
 
 await import("./boot.mjs");
 const { Atom, Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
-const { coveredBox, holdsDraft, publishInputHint, writesIn } =
+const { holdsDraft, publishInputHint, writesIn } =
   await import("/runtime/records/comment-field.js");
+const { coarsePointer } = await import("/runtime/base/pointer.js");
 const { clearDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { writeAttachedMedia } = await import("/runtime/records/media.js");
 const { Errors } = await import("/runtime/transport/errors.js");
-const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
@@ -139,41 +139,32 @@ test("each box's placeholder and Send follow where the user is and the errors ab
   assert.deepEqual(disabled(), ["false", "false", "false"]);
 });
 
-test("a box whose words cover its placeholder lends its own corner the key that enters them", async (t) => {
+test("a box whose words cover its placeholder says in its own corner the key that enters it", async (t) => {
+  t.after(() => publishInputHint(null));
   const draft = "field-covered";
   const field = box(t, draft, "Kept words");
   await drawn();
   const editor = field.editor();
-  const frame = field.box.querySelector("div.lf-compose-field");
-  assert.deepEqual(coveredBox(readAtom, editor), {
-    frame,
-    key: frame?.querySelector(":scope > .lf-compose-key"),
-  });
+  const key = () => field.box.querySelector(".lf-compose-key")?.textContent ?? "";
+  // A key that doesn't reach this box is no key of its.
+  assert.equal(key(), "");
+  publishInputHint({ box: editor, label: "c" });
+  await drawn();
+  assert.equal(key(), "c");
   // In the words, the key is a letter typed.
   focusDestination(editor, "move");
-  assert.equal(coveredBox(readAtom, editor), null);
-  editor.blur();
-  // An empty box says the key in its placeholder.
-  clearDraft(draft);
-  assert.equal(coveredBox(readAtom, editor), null);
-});
-
-test("a reading of a box's cover through get follows a draft it holds", async (t) => {
-  const draft = "field-cover-reading";
-  const field = box(t, draft);
   await drawn();
-  const editor = field.editor();
-  const cover = Atom.make((get) => coveredBox(get, editor)?.key ?? null);
-  t.after(documentRuntime.registry.mount(cover));
-  assert.equal(documentRuntime.registry.get(cover), null);
-  // A draft arriving while the user is elsewhere covers the placeholder.
+  assert.equal(key(), "");
+  editor.blur();
+  await drawn();
+  assert.equal(key(), "c");
+  // An empty box says the key in its placeholder, and a draft that arrives covers it.
+  clearDraft(draft);
+  await drawn();
+  assert.equal(key(), "");
   saveDraft(draft, "Kept words");
-  await Promise.resolve();
-  assert.equal(
-    documentRuntime.registry.get(cover),
-    coveredBox(readAtom, editor)?.key ?? null,
-  );
-  assert.notEqual(documentRuntime.registry.get(cover), null);
+  await drawn();
+  assert.equal(key(), "c");
 });
 
 test("dictation and send trade the same field seat as its draft changes", async (t) => {
@@ -234,11 +225,13 @@ test("a box's placeholder says its send key beside its words once the caret is i
 
 test("a press of the microphone, by pointer or by key, starts one dictation, and its key says it ran once", async (t) => {
   let started = 0;
+  let starting = Promise.withResolvers();
   offerDictation(
     t,
     class {
       start() {
         started += 1;
+        starting.resolve();
       }
       stop() {}
       abort() {}
@@ -255,16 +248,19 @@ test("a press of the microphone, by pointer or by key, starts one dictation, and
   const microphone = field.box.querySelector(".lf-compose-dictate");
   assert.equal(microphone.hidden, false);
   microphone.click();
+  await starting.promise;
   await drawn();
   assert.equal(started, 1);
   getService(EditorSessions).cancelDictation(draft);
   microphone.focus();
   await drawn();
+  starting = Promise.withResolvers();
   // The keyboard takes the key, so the microphone's own press doesn't start a second.
   assert.equal(
     handKey(new KeyboardEvent("keydown", { key: "Enter", cancelable: true })),
     true,
   );
+  await starting.promise;
   await drawn();
   assert.equal(started, 2);
   assert.deepEqual(
@@ -679,12 +675,29 @@ test("external field-end presses draw as their owner offers them and hide key ca
   window.dispatchEvent(new window.Event("blur"));
   await drawn();
   assert.equal(press(), null);
+
+  // What entering the box says goes with its key, which here enters another box, whether
+  // or not the window is focused. A finger, which is shown no key, is told it alone.
+  const word = () =>
+    field.editor().querySelector(".lf-compose-placeholder-enters")?.textContent ?? "";
+  field.setProps({ enters: "Comment…" });
+  await drawn();
+  assert.equal(word(), "");
+  windowFocused = true;
+  window.dispatchEvent(new window.Event("focus"));
+  await drawn();
+  assert.equal(word(), "");
+  Object.defineProperty(coarsePointer, "matches", { configurable: true, value: true });
+  t.after(() => delete coarsePointer.matches);
+  coarsePointer.dispatchEvent(new window.Event("change"));
+  await drawn();
+  assert.equal(word(), "Comment…");
+  assert.equal(field.editor().getAttribute("placeholder"), "Status · Comment…");
 });
 
 test("a press of Send made while a picture uploads sends the draft once, the picture with it, as the picture lands, unless the draft changes, the box is put away or the upload fails", async (t) => {
   const answer = globalThis.fetch;
   t.after(() => (globalThis.fetch = answer));
-  getService(ServerClient).revealLayer();
   const words = "See the gap";
   const picture = writeAttachedMedia(words, ["/media/gap.png"]);
   const pressed = async (t, name, props = {}) => {
@@ -695,9 +708,10 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
     const media = Promise.withResolvers();
     globalThis.fetch = async (url, options) =>
       String(url).endsWith("api/media") ? media.promise : answer(url, options);
-    const landed = getService(EditorSessions).upload(draft, [
-      new window.Blob(["gap"], { type: "image/png" }),
-    ]);
+    const landed = getService(EditorSessions).upload(
+      draft,
+      Effect.succeed([new window.Blob(["gap"], { type: "image/png" })]),
+    );
     await drawn();
     assert.equal(field.send().getAttribute("aria-disabled"), "false");
     const press = async (control) => {
@@ -760,9 +774,10 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
       const media = Promise.withResolvers();
       globalThis.fetch = async (url, options) =>
         String(url).endsWith("api/media") ? media.promise : answer(url, options);
-      const landed = getService(EditorSessions).upload(draft, [
-        new window.Blob(["gap"]),
-      ]);
+      const landed = getService(EditorSessions).upload(
+        draft,
+        Effect.succeed([new window.Blob(["gap"])]),
+      );
       const field = box(t, draft, words);
       await drawn();
       focusDestination(field.editor(), "move");

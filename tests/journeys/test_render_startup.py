@@ -2,16 +2,15 @@
 
 import json
 import re
-from datetime import datetime, timedelta
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import pytest
-from click.testing import CliRunner
 from in_page import render_startup
 from interact_support import (
     WIDGET_FIXTURES,
     wait_for,
 )
+from leaf_support import kernel_protocol, read_events, read_json, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import (
     live_url,
@@ -23,35 +22,21 @@ from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
     SHOW_AS,
-    ChromiumSays,
     _traffic,
-    allow_clipboard,
     consume_browser_errors,
-    copied_text,
-    holding,
     leaf_page,
     open_page,
     open_threads,
     page_comment,
     panel_control,
     panel_view,
-    refuse,
-    round_trip,
     select_words,
     sending,
     told,
-    watched,
+    wait_until_ready,
     write,
 )
 
-from leaf.base.state import kernel_protocol
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.serving import reader as reader_model
-from leaf.source.layer import running_leaf
-from leaf.source.page_inputs import page_reading, source_readings
-from leaf.source.render_probes import rendered, wait_until_ready
-from leaf.source.runtime_selection import serving_runtime
 from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -66,7 +51,7 @@ def test_the_gallery_embeds_an_ordinary_stamped_page(browser, serve):
     page.locator("#bg-durable-frame-open").click()
     frame = page.locator("#bg-durable-frame").element_handle().content_frame()
     wait_until_ready(frame)
-    assert urlparse(frame.url).path == "/versions/v2.html"
+    assert urlparse(frame.url).path.endswith("/versions/v2.html")
     expect(frame.locator("#bg-choice-ask h3")).to_have_text(
         "Which map should the sample team carry?"
     )
@@ -74,13 +59,15 @@ def test_the_gallery_embeds_an_ordinary_stamped_page(browser, serve):
     expect(frame.locator(panel_view("threads"))).to_be_visible()
     frame.goto(frame.url)
     wait_until_ready(frame)
-    assert urlparse(frame.url).path == "/versions/v2.html"
+    assert urlparse(frame.url).path.endswith("/versions/v2.html")
     expect(frame.locator("#bg-choice-ask h3")).to_have_text(
         "Which map should the sample team carry?"
     )
 
 
-def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
+def test_about_names_the_leaf_that_serves_the_page_and_a_preview_s_checkout(
+    browser, serve
+):
     preview = {
         "example": "triage-board",
         "checkout": "fb77",
@@ -88,83 +75,41 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
         "started": "2026-08-31T12:00:00+00:00",
         "input": {"source": "triage-board", "authored": "test"},
     }
-    context = allow_clipboard(
-        browser.new_context(
-            viewport={"width": 1200, "height": 900},
-        )
+    [(commit, committed)] = re.findall(
+        r"^leaf ([0-9a-f]{12})\+?, committed ([^\s,]+)", run_leaf("--version").stdout
     )
-    producer = {
-        "commit": "26499ea1abcd",
-        "dirty": True,
-        "committed": (datetime.now().astimezone() - timedelta(days=3)).isoformat(
-            timespec="seconds"
-        ),
-    }
+    row = "dt:text-is('Preview') + dd"
 
-    def provenance(route):
-        response = route.fetch()
-        reading = response.json()
-        reading["layer"]["producer"] = producer
-        route.fulfill(response=response, json=reading)
-
-    context.route("**/api/state*", provenance)
+    # Every state answer names the Leaf that composed it, the one the document carries
+    # included; this one names this checkout's commit alongside the preview metadata.
     page = open_page(
         browser,
         serve(leaf_page("Preview", "<h1>Preview</h1>"), preview=preview),
-        context=context,
     )
-    # About this page, a row of the Leaf menu, shows which preview serves the page,
-    # which page it is and which Leaf serves it, and copies each.
-    panel_control(page, "inspection").click()
+    panel_control(page, "about").click()
     about = page.get_by_role("dialog", name="About this page", exact=True)
-    details = about.get_by_role("region", name="Page details")
-    expect(details.locator("dt", has_text="Checkout").locator("+ dd")).to_have_text(
-        "fb77"
+    expect(about.locator(row)).to_have_text("triage-board, fb77, user")
+    committed_date = page.evaluate(
+        "at => new Date(at).toLocaleDateString('en-GB', { dateStyle: 'medium' })",
+        committed,
     )
-
-    def copied(about, block):
-        text = copied_text(
-            about.get_by_role("button", name=f"Copy {block}", exact=True)
-        )
-        assert text.startswith(f"{block}\n")
-        return text
-
-    shown = copied(about, "Preview")
-    assert "example: triage-board" in shown
-    assert "checkout: fb77" in shown
-    assert "interaction: user" in shown
-    shown = copied(about, "Leaf version")
-    assert "commit: 26499ea1abcd" in shown
-    assert "dirty: true" in shown
-    assert f"committed: {producer['committed']}" in shown
-    shown = copied(about, "Page version")
-    assert "revision: r1" in shown
-    assert f"protocol: {kernel_protocol()}" in shown
-    assert "?t=" not in shown
+    expect(about.locator("pre")).to_contain_text(
+        f"Leaf {commit}, {committed_date}, protocol {kernel_protocol()}\n"
+    )
     page.close()
 
-    context.unroute("**/api/state*", provenance)
-    ordinary = open_page(
-        browser,
-        serve(leaf_page("Ordinary", "<h1>Ordinary</h1>")),
-        context=context,
-    )
-    panel_control(ordinary, "inspection").click()
+    ordinary = open_page(browser, serve(leaf_page("Ordinary", "<h1>Ordinary</h1>")))
+    panel_control(ordinary, "about").click()
     about = ordinary.get_by_role("dialog", name="About this page", exact=True)
-    expect(about.get_by_label("Leaf version", exact=True)).to_be_visible()
-    expect(about.get_by_label("Preview", exact=True)).to_have_count(0)
-    shown = copied(about, "Leaf version")
-    assert f"runtime: {serving_runtime().identity}" in shown
-    for fact in ("commit", "committed"):
-        if fact in running_leaf():
-            assert f"{fact}: {running_leaf()[fact]}" in shown
+    expect(about.locator("pre")).to_contain_text(commit)
+    expect(about.locator(row)).to_have_count(0)
 
 
 def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, serve):
     """Live feeds leave HTTP slots available for startup, gestures and revisions.
 
     Each visible document holds one news stream, so six visible documents fill an
-    HTTP/1.1 origin's six connections, a cost `serving/news.py` accepts. Tabs of one
+    HTTP/1.1 origin's six connections, a cost `server/serving/sse.ts` accepts. Tabs of one
     window are hidden but for one, and a hidden tab holds no stream, so here every
     view but the one in front is hidden, as tabs the user opened one after another."""
     url = live_url(serve(LONG_PAGE))
@@ -180,7 +125,7 @@ def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, 
             last.locator(".lf-fp-field .lf-compose-submit").click()
         assert any(
             event.get("text") == "All eight views are live."
-            for event in events_model.read_events(serve.page_dir)
+            for event in read_events(serve.page_dir)
         )
         (serve.page_dir / "index.html").write_text(
             LONG_PAGE.replace(">Long<", ">Updated across tabs<")
@@ -192,103 +137,6 @@ def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, 
             told(page)
             expect(page.locator("#t")).to_have_text("Updated across tabs")
             last = page
-
-
-@pytest.mark.parametrize("answer", ["ready", "offline"])
-def test_slow_history_keeps_decisions_safe_and_status_honest(browser, serve, answer):
-    """Presentation is not a state answer; every Decision route needs the same reading."""
-    source = leaf_page(
-        "Slow decision",
-        '<h1>Slow decision</h1><lf-group id="decision" label="Proceed?"><h2 id="decision-h">Proceed?</h2>'
-        '<lf-options id="pick"><lf-option id="yes">Proceed</lf-option>'
-        '<lf-option id="no">Wait</lf-option></lf-options></lf-group>',
-    )
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    held = []
-    posts = []
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.on(
-        "request",
-        lambda request: (
-            posts.append(request.post_data_json)
-            if request.url.endswith("/api/event")
-            and request.post_data_json["kind"] == "action"
-            else None
-        ),
-    )
-    page.goto(serve(source), wait_until="load")
-    holding(page, held, 1, "the unanswered private-state read")
-    expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
-    # Cross ten seconds with a read still in flight: a presentation deadline there
-    # would invent an offline answer and release choices.
-    page.wait_for_function("performance.now() > 11_000")
-    expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", "Menu · Loading comments and choices…"
-    )
-    assert len(held) == 1
-    if answer == "ready":
-        # An ordinary error in a usable page must not start recovery that could
-        # reload the document and discard an early comment while history waits.
-        with page.expect_event("pageerror"):
-            page.evaluate(
-                "setTimeout(() => { throw new Error('post-upgrade fault'); })"
-            )
-        # The fault has met the page's error handlers, and what they decided is drawn.
-        rendered(page)
-        expect(page.locator("html")).not_to_have_attribute("data-lf-startup-error")
-        expect(page.get_by_text("Leaf couldn't start", exact=False)).to_have_count(0)
-        consume_browser_errors(page, "post-upgrade fault")
-    first = page.locator("#pick .lf-pick").first
-    second = page.locator("#pick .lf-pick").nth(1)
-    expect(first).to_have_attribute("aria-disabled", "true")
-    first.focus()
-    page.keyboard.press("Space")
-    second.dispatch_event("click")
-    page.keyboard.press("1")
-    expect(page.locator("#yes")).not_to_have_attribute("selected", "")
-    expect(page.locator("#no")).not_to_have_attribute("selected", "")
-    assert posts == []
-    page.unroute("**/api/state*")
-    if answer == "offline":
-        page.route("**/api/state*", refuse)
-        for route in held:
-            refuse(route)
-        expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-            "aria-label", re.compile("Lost the connection")
-        )
-        expect(first).to_have_attribute("aria-disabled", "true")
-        first.focus()
-        page.keyboard.press("1")
-        page.keyboard.press("Space")
-        second.dispatch_event("click")
-        expect(page.locator("#yes")).not_to_have_attribute("selected", "")
-        expect(page.locator("#no")).not_to_have_attribute("selected", "")
-        assert posts == []
-        page.unroute("**/api/state*")
-        wait_until_ready(page)
-        first.focus()
-        page.keyboard.press("1")
-    else:
-        for route in held:
-            route.continue_()
-        wait_until_ready(page)
-        first.focus()
-        page.keyboard.press("1")
-    expect(page.locator("#yes")).to_have_attribute("selected", "")
-    round_trip(page)
-    assert len(posts) == 1, "the digit should send exactly once"
-    first.focus()
-    page.keyboard.press("Space")
-    round_trip(page)
-    second.click()
-    round_trip(page)
-    assert [post["detail"] for post in posts] == [
-        {"value": ["yes"]},
-        {"value": []},
-        {"value": ["no"]},
-    ]
 
 
 def test_an_idle_page_keeps_its_dom_and_data_subscriptions_at_rest(browser, serve):
@@ -341,11 +189,7 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
     assert render_startup.healthy_drew(page) == 2
     assert _traffic(page).asked == asked
     consume_browser_errors(page, "read broke", "paint broke", "async broke")
-    errors = [
-        e["text"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "error"
-    ]
+    errors = [e["text"] for e in read_events(serve.page_dir) if e["kind"] == "error"]
     # Each failure is reported, through whichever route met it: the clock's tick, the
     # element's render boundary, or the page's error handler.
     assert {error.splitlines()[0].rsplit(": ", 1)[-1] for error in errors} == {
@@ -367,10 +211,13 @@ def test_reader_snapshot_follows_human_tabs_without_changing_the_page(browser, s
     url = serve(source)
     directory = serve.page_dir
 
+    def reader():
+        return next(map(read_json, directory.glob("reader@*.json")), None)
+
     context = browser.new_context(viewport={"width": 1024, "height": 768})
     first = open_page(browser, url, context=context)
     seen = wait_for(
-        lambda: reader_model.read_reader(directory),
+        reader,
         bool,
         failure="the human tab never reported its reader snapshot",
     )
@@ -378,14 +225,17 @@ def test_reader_snapshot_follows_human_tabs_without_changing_the_page(browser, s
     assert seen["color_scheme"] == "light"
     assert seen["user_agent"]
     assert isinstance(seen["viewed"], float)
-    file_reading = page_reading(directory)
-    source_reading = source_readings(directory)
+
+    def freshness():
+        return first.request.get(urljoin(url, "/api/state")).json()["reading"]
+
+    fresh = freshness()
     asked = _traffic(first).asked
 
     first.set_viewport_size({"width": 600, "height": 720})
     first.emulate_media(color_scheme="dark")
     changed = wait_for(
-        lambda: reader_model.read_reader(directory),
+        reader,
         lambda record: (
             record is not None
             and record["viewport"] == {"width": 600, "height": 720}
@@ -394,13 +244,11 @@ def test_reader_snapshot_follows_human_tabs_without_changing_the_page(browser, s
         failure="resizing and changing scheme did not update reader.json",
     )
     assert changed["viewed"] >= seen["viewed"]
-    assert page_reading(directory) == file_reading
-    assert source_readings(directory) == source_reading
+    assert freshness() == fresh
     assert _traffic(first).asked == asked
 
-    state = CliRunner().invoke(cli_model.cli, ["page", "state", str(directory)])
-    assert state.exit_code == 0, state.output
-    assert json.loads(state.output)["viewed"] == changed["viewed"]
+    state = run_leaf("page", "state", directory)
+    assert json.loads(state.stdout)["viewed"] == changed["viewed"]
 
 
 def test_bad_shadow_words_after_upgrade_keep_the_page_usable(browser, serve):
@@ -415,8 +263,6 @@ def test_bad_shadow_words_after_upgrade_keep_the_page_usable(browser, serve):
         "example": '<lf-probe id="probe"></lf-probe>',
     }
     page = browser.new_page(viewport={"width": 1200, "height": 900})
-    held = []
-    page.route("**/api/state*", lambda r: held.append(r))
     page.goto(
         serve(
             leaf_page(
@@ -436,123 +282,8 @@ def test_bad_shadow_words_after_upgrade_keep_the_page_usable(browser, serve):
         page.get_by_role("status").filter(has_text="Leaf couldn't start")
     ).to_have_count(0)
     consume_browser_errors(page, "staged bare text")
-    page.unroute("**/api/state*")
-    for r in held:
-        r.continue_()
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     select_words(page, "h1")
     page.keyboard.press("c")
     write(page_comment(page), "Still usable.")
     expect(page_comment(page)).to_have_js_property("value", "Still usable.")
-
-
-# Each answer and each focus once: which answer arrives and where focus stood are
-# independent facts, and the anchored comment box's keeping its words is one decision over both.
-@pytest.mark.parametrize("answer, focus", [("ready", "sample"), ("offline", "chrome")])
-def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, focus):
-    """Presentation applies saved facts without re-deciding the user's open anchored comment box."""
-    source = leaf_page(
-        "Uninterrupted draft",
-        '<h1>Uninterrupted draft</h1><p id="passage">The prototype needs a mobile check.</p>'
-        '<lf-sample id="practice" label="Practice" window>'
-        '<template id="practice-source" data-sample>'
-        '<h1>Practice</h1><button id="inspect">Inspect</button>'
-        "</template></lf-sample>",
-    )
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.goto(serve(source), wait_until="load")
-    expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
-    select_words(page, "#passage")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
-    page.keyboard.press("c")
-    field = page.locator(".lf-response-control")
-    expect(field).to_be_focused()
-    write(field, "Keep these words.")
-    field.evaluate("field => field.setSelectionRange(7, 7)")
-    if focus == "sample":
-        child = page.locator("#practice iframe").element_handle().content_frame()
-        child.locator("#inspect").click()
-    else:
-        page.locator(".lf-fp-leaf").focus()
-        page.evaluate("getSelection().removeAllRanges()")
-    expect(field).to_be_visible()
-    # The page's first state read and its sample's both wait for the answer, however
-    # soon the sample asks.
-    holding(page, held, 2, "the page's and its sample's first state reads")
-    page.unroute("**/api/state*")
-    for route in held:
-        if answer == "ready":
-            route.continue_()
-        else:
-            route.abort("internetdisconnected")
-    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    expect(field).to_be_visible()
-    expect(field).to_have_js_property("value", "Keep these words.")
-    assert field.evaluate("field => [field.selectionStart, field.selectionEnd]") == [
-        7,
-        7,
-    ]
-    expect(page.get_by_role("status").filter(has_text="Draft kept")).to_have_count(0)
-    if answer == "offline":
-        # Chromium says each read got no answer; Firefox says so only of the
-        # sample's, which crosses origins.
-        consume_browser_errors(
-            page,
-            ChromiumSays("net::ERR_INTERNET_DISCONNECTED"),
-            "CORS request did not succeed",
-        )
-
-
-def test_offline_reaction_waits_for_its_saved_state(browser, serve):
-    """An unknown saved state cannot invent an add; recovery toggles the actual saved event."""
-    source = leaf_page(
-        "Saved reaction", '<h1>Saved reaction</h1><button id="target">A target</button>'
-    )
-    saved = {
-        "id": "saved-reaction",
-        "kind": "comment",
-        "author": "user",
-        "revision": 1,
-        "emoji": "👍",
-        "anchor": {"element": "target"},
-    }
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    posts = []
-    page.on(
-        "request",
-        lambda request: (
-            posts.append(request.post_data_json)
-            if request.url.endswith("/api/event")
-            else None
-        ),
-    )
-    page.route("**/api/state*", refuse)
-    page.goto(serve(source, events=[saved]), wait_until="load")
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile("Lost the connection")
-    )
-    page.locator("#target").click()
-    page.keyboard.press("e")
-    page.keyboard.press("1")
-    assert posts == []
-    select_words(page, "#target")
-    page.keyboard.press("c")
-    page.keyboard.press("Tab")
-    chip = page.locator('.lf-response-options .lf-react[data-lf-emoji="👍"]')
-    expect(chip).to_have_attribute("aria-disabled", "true")
-    chip.dispatch_event("click")
-    chip.focus()
-    page.keyboard.press("Space")
-    assert posts == []
-    page.keyboard.press("Escape")
-    page.unroute("**/api/state*")
-    wait_until_ready(page)
-    page.locator("#target").click()
-    page.keyboard.press("e")
-    page.keyboard.press("1")
-    round_trip(page)
-    assert [(post["kind"], post.get("undoes")) for post in posts] == [
-        ("undo", "saved-reaction")
-    ]

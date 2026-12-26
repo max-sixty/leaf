@@ -92,7 +92,7 @@
     "example": "<lf-orders-shards id=\"shards-table\" source=\"orders\" log=\"slow-queries\"></lf-orders-shards>"
   },
   "lf-orders-log": {
-    "description": "The slow-query log: newest, longest or grouped by statement, filtered by client and shard, each row opening to its SQL, parameters and where it sits among every run of the same statement.",
+    "description": "The slow-query log: newest, longest or grouped by statement, filtered by client, shard and query, each row opening to its SQL, parameters and where it sits among every run of the same statement.",
     "attributes": {
       "properties": {
         "source": {

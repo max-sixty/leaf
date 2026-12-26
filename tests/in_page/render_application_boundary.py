@@ -5,8 +5,6 @@ from leaf_dev.in_page import InPage
 
 back_before_landing = InPage("tests/in_page/render_application_boundary.js", "backBeforeLanding")
 back_requested_at = InPage("tests/in_page/render_application_boundary.js", "backRequestedAt")
-count_moves = InPage("tests/in_page/render_application_boundary.js", "countMoves")
-standing = InPage("tests/in_page/render_application_boundary.js", "standing")
 action_refusal = InPage("tests/in_page/render_application_boundary.js", "actionRefusal")
 reading_refusal = InPage("tests/in_page/render_application_boundary.js", "readingRefusal")
 undo_targets = InPage("tests/in_page/render_application_boundary.js", "undoTargets")
@@ -15,8 +13,6 @@ asked_by_widget = InPage("tests/in_page/render_application_boundary.js", "askedB
 open_reply = InPage("tests/in_page/render_application_boundary.js", "openReply")
 reply_opened = InPage("tests/in_page/render_application_boundary.js", "replyOpened")
 reply_focused = InPage("tests/in_page/render_application_boundary.js", "replyFocused")
-open_message = InPage("tests/in_page/render_application_boundary.js", "openMessage")
-holds_focus_in = InPage("tests/in_page/render_application_boundary.js", "holdsFocusIn")
 replace_slotted_editor = InPage("tests/in_page/render_application_boundary.js", "replaceSlottedEditor")
 compose_on = InPage("tests/in_page/render_application_boundary.js", "composeOn")
 threads_held_once = InPage("tests/in_page/render_application_boundary.js", "threadsHeldOnce")

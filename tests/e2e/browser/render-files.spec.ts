@@ -1,0 +1,1437 @@
+/** File editing stays quiet while saves, external changes and conflicts preserve work. */
+import fs from "node:fs";
+import path from "node:path";
+import type { Browser, Locator, Page, Route } from "playwright/test";
+import type * as Aims from "../../in_page/aims.ts";
+import { openDevtools } from "../harness/actions.ts";
+import { expect, test } from "../harness/fixtures.ts";
+import { inPage } from "../harness/in-page.ts";
+import { tokenColour } from "../harness/rings.ts";
+import { leafPage, runLeaf, type ServeFixture } from "../harness/serve.ts";
+import {
+  HANDOVER_DEADLINE_MS,
+  type IsolatedSession,
+  REPO_ROOT,
+  SERVED_TIMEOUT_MS,
+} from "../harness/session.ts";
+import {
+  holdMatching,
+  holdRoutes,
+  oneFrame,
+  openPage,
+  panelMenu,
+  rendered,
+  waitUntilReady,
+} from "../harness/waits.ts";
+import {
+  confirmingResizeNotices,
+  consumeBrowserErrors,
+  httpErrorConsole,
+} from "../harness/watches.ts";
+import { press } from "./drafts/helpers.ts";
+import { expectClose } from "./threads/support.ts";
+
+const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
+const NO_ANSWER = {
+  chromiumOnly: true as const,
+  text: "Failed to load resource: net::ERR_FAILED",
+};
+const NOTES_BODY = '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>';
+const HEADED_NOTES = `<h1>Notes</h1>${NOTES_BODY}`;
+
+const readText = (f: string) => fs.readFileSync(f, "utf8");
+const writeText = (f: string, s: string) => fs.writeFileSync(f, s, "utf8");
+const bindFile = (dir: string, b: string, fp: string, env: NodeJS.ProcessEnv) =>
+  runLeaf(["file", "bind", dir, b, fp], env);
+
+function writeTmp(dir: string, rel: string, content: string): string {
+  const full = path.join(dir, rel);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  writeText(full, content);
+  return full;
+}
+
+interface BoundSetup {
+  title?: string;
+  body?: string;
+  head?: string;
+  packages?: readonly string[];
+  files: Readonly<Record<string, readonly [string, string]>>;
+  extraFiles?: Readonly<Record<string, string>>;
+}
+
+async function setupBound(serve: ServeFixture, ses: IsolatedSession, cfg: BoundSetup) {
+  for (const [rel, text] of Object.entries(cfg.extraFiles ?? {}))
+    writeTmp(ses.dir, rel, text);
+  const paths: Record<string, string> = {};
+  for (const [b, [rel, text]] of Object.entries(cfg.files))
+    paths[b] = writeTmp(ses.dir, rel, text);
+  const served = await serve(
+    leafPage(
+      cfg.title ?? "Notes",
+      cfg.body ?? NOTES_BODY,
+      cfg.head ? { head: cfg.head } : undefined,
+    ),
+    { packages: cfg.packages ?? ["file-editor"] },
+  );
+  for (const [b, full] of Object.entries(paths))
+    await bindFile(served.pageDir, b, full, ses.env);
+  return { served, paths };
+}
+
+const editorBox = (s: Page | Locator) =>
+  s.getByRole("textbox", { name: "File contents", exact: true });
+const retryBtn = (s: Page | Locator) =>
+  s.getByRole("button", { name: "Retry", exact: true });
+const failPost = (r: Route) =>
+  r.request().method() === "POST" ? r.abort() : r.continue();
+const postReceipt = (p: Page, b: string, text: string) =>
+  p.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      r.url().endsWith(`/api/files/${b}`) &&
+      r.status() === 200 &&
+      (r.request().postDataJSON() as { text?: string })?.text === text,
+  );
+const fileResp = (
+  p: Page,
+  b: string,
+  m: "GET" | "POST",
+  pred?: (d: string) => boolean,
+) =>
+  p.waitForResponse(
+    (r) =>
+      r.request().method() === m &&
+      r.url().includes(`/api/files/${b}`) &&
+      (!pred || pred(r.request().postData() ?? "")),
+  );
+const judgeWords = (p: Page) =>
+  p.evaluate(() =>
+    (window as Window & { lfWordsJudged?: () => Promise<void> }).lfWordsJudged?.(),
+  );
+const openPhone = async (b: Browser, url: string, width: number, height = 844) =>
+  openPage(await b.newPage({ viewport: { width, height } }), url);
+
+async function openNotes(
+  page: Page,
+  serve: ServeFixture,
+  ses: IsolatedSession,
+  text: string,
+  opts?: { body?: string; missing?: boolean },
+) {
+  const { served, paths } = await setupBound(serve, ses, {
+    ...(opts?.body ? { body: opts.body } : {}),
+    files: { notes: ["work/notes.md", text] },
+  });
+  const file = paths["notes"]!;
+  if (opts?.missing) fs.unlinkSync(file);
+  await openPage(page, served.baseUrl);
+  const widget = page.locator("lf-file-editor");
+  const retry = retryBtn(widget);
+  if (opts?.missing) await expect(retry).toBeVisible();
+  return { served, file, widget, editor: editorBox(widget), retry };
+}
+
+async function mergeValues(
+  page: Page,
+  editor: Locator,
+  file: string,
+  trigger?: () => Promise<void>,
+) {
+  const held = await holdMatching(
+    page,
+    (r) => r.method() === "POST",
+    "**/api/files/values",
+  );
+  try {
+    await editor.click();
+    await press(page, "ControlOrMeta+Home", "End", "Backspace");
+    await page.keyboard.insertText("4");
+    if (trigger) await trigger();
+    const firstPost = await held.next();
+    writeText(file, "replicas: 3\n\nautoscaling:\n  minReplicas: 4\n");
+    const merged = "replicas: 4\n\nautoscaling:\n  minReplicas: 4\n";
+    const saved = postReceipt(page, "values", merged);
+    await firstPost.continue();
+    await held.release();
+    await saved;
+    expect(readText(file)).toBe(merged);
+  } finally {
+    await held.release();
+  }
+}
+
+test("file editor page navigation preserves the caret position", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const lines = `${Array.from({ length: 300 }, (_, i) => `Line ${i + 1}`).join("\n")}\n`;
+  const { editor } = await openNotes(page, serve, ses, lines, { body: HEADED_NOTES });
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+Home");
+  for (let i = 0; i < 10; i += 1) await page.keyboard.press("ArrowDown");
+  await rendered(page);
+
+  const reading = () =>
+    editor.evaluate((el) => {
+      const root = el.getRootNode() as Document | ShadowRoot;
+      const port = root.querySelector(".cm-scroller")!;
+      const caret = root.querySelector(".cm-cursor-primary, .cm-cursor")!;
+      return {
+        scroll: port.scrollTop,
+        offset: caret.getBoundingClientRect().top - port.getBoundingClientRect().top,
+      };
+    });
+
+  const initial = await reading();
+  let previous = initial.scroll;
+  for (const [key, dir] of [
+    ["PageDown", 1],
+    ["PageUp", -1],
+  ] as const) {
+    for (let i = 0; i < 3; i += 1) {
+      await page.keyboard.press(key);
+      await rendered(page);
+      const current = await reading();
+      expectClose(current.offset, initial.offset, 1);
+      expect((current.scroll - previous) * dir).toBeGreaterThan(0);
+      previous = current.scroll;
+    }
+  }
+});
+
+test("a markdown preview draws the file's HTML and the pictures beside it", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const md =
+    '<!-- hidden note -->\n<a name="top"></a>\n' +
+    '<p align="center"><img src="assets/logo.svg" height="40" alt="Logo"></p>\n\n' +
+    "<details><summary>More</summary>\n\nInside the fold.\n\n</details>\n\n" +
+    '<script>window.ran = "script"</script><img src="assets/logo.svg" onload="window.ran = `handler`" alt="Again">\n\n' +
+    '<a href="javascript:window.ran = `link`">Bad</a> <a href="https://example.com/" rel="opener">Out</a> ' +
+    "[Guide](docs/guide.md) [Back to top](#top) [Follow](#stable)\n\n" +
+    '<h2 id="stable">New Title</h2>\n\n' +
+    '<div id="preview" class="note" style="color: teal" data-lf-said>Styled</div>\n\n' +
+    '<lf-options id="pick"><lf-option id="yes">Yes</lf-option></lf-options>\n\n' +
+    '<input type="text" value="typed">\n\n| Name | Size |\n| :-: | --: |\n| logo | 40 |\n\n' +
+    '<table><tr><td align="right">Sponsor</td></tr></table>\n\n- [x] Done\n';
+  const { served } = await setupBound(serve, ses, {
+    title: "Readme",
+    body:
+      '<p><a id="to-fold" href="#readme-file:readme:7">the fold</a></p>' +
+      '<lf-file-editor id="readme-file" source="readme"></lf-file-editor>' +
+      '<lf-text-document id="preview" for="readme-file" label="README.md" preview="markdown"></lf-text-document>' +
+      '<lf-text-document id="direct" source="readme" preview="markdown"></lf-text-document>',
+    extraFiles: {
+      "work/assets/logo.svg":
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="teal"/></svg>',
+      "work/docs/guide.md": "# Guide\n",
+    },
+    files: { readme: ["work/README.md", md] },
+  });
+  await openPage(page, served.baseUrl);
+  const directLogo = page
+    .locator("#direct .lf-text-document-preview")
+    .getByRole("img", { name: "Logo" });
+  await expect(directLogo).toHaveJSProperty("naturalWidth", 200);
+  const preview = page.locator("#preview .lf-text-document-preview");
+  const logo = preview.getByRole("img", { name: "Logo" });
+  await expect(logo).toHaveJSProperty("complete", true);
+  const logoInfo = await logo.evaluate((el) => {
+    const img = el as HTMLImageElement;
+    const [b, l] = [
+      img.getBoundingClientRect(),
+      img.parentElement!.getBoundingClientRect(),
+    ];
+    return [
+      img.naturalWidth,
+      b.height,
+      getComputedStyle(img).boxShadow,
+      Math.abs(b.x + b.width / 2 - (l.x + l.width / 2)) < 1,
+    ];
+  });
+  expect(logoInfo).toEqual([200, 40, "none", true]);
+  await expect(preview.getByRole("img", { name: "Again" })).toHaveJSProperty(
+    "complete",
+    true,
+  );
+  await expect(preview).not.toContainText("hidden note");
+  await expect(preview.getByRole("link", { name: "Out" })).toHaveAttribute(
+    "target",
+    "_blank",
+  );
+  const guide = preview.getByRole("link", { name: "Guide" });
+  await expect(guide).toHaveAttribute("target", "_blank");
+  const href = await guide.evaluate((l) => (l as HTMLAnchorElement).href);
+  expect(href).toContain("/api/files/readme/beside?path=docs%2Fguide.md");
+  const opened = await page.request.get(href);
+  expect(opened.ok()).toBe(true);
+  expect(await opened.text()).toBe("# Guide\n");
+  expect(opened.headers()["content-type"]).toMatch(/^text\/plain/);
+  expect(await preview.getByText("Bad").evaluate((l) => l.hasAttribute("href"))).toBe(
+    false,
+  );
+  const styled = preview.getByText("Styled");
+  const attrs = await styled.evaluate((d) =>
+    [...d.attributes].map((a) => `${a.name}=${a.value}`),
+  );
+  expect(attrs).toEqual([
+    "class=note",
+    "style=color: teal",
+    "data-lf-address=preview:preview",
+  ]);
+  await expect(styled).toHaveCSS("color", "rgb(0, 128, 128)");
+  await expect(page.locator("#preview")).toHaveCount(1);
+  await expect(preview.locator("lf-options, lf-option")).toHaveCount(0);
+  await preview.getByRole("link", { name: "Back to top" }).click();
+  const topAnchor = page.locator('#preview [data-lf-address="preview:top"]');
+  await expect(topAnchor).toHaveCount(1);
+  expect(await topAnchor.evaluate((el) => el.localName)).toBe("a");
+
+  const follow = preview.getByRole("link", { name: "Follow" });
+  await expect(follow).toHaveAttribute("href", "#preview:preview:new-title");
+  await follow.click();
+  await expect(preview.getByRole("heading", { name: "New Title" })).toBeFocused();
+  const aligns = await preview
+    .locator("td")
+    .evaluateAll((cs) =>
+      cs.map((c) => getComputedStyle(c).textAlign.replace(/^-(webkit|moz)-/, "")),
+    );
+  expect(aligns).toEqual(["center", "right", "right"]);
+  const fields = preview.locator("input");
+  await expect(fields).toHaveCount(2);
+  await expect(fields.nth(0)).toHaveValue("typed");
+  await expect(fields.nth(1)).toBeDisabled();
+  await expect(fields.nth(1)).toBeChecked();
+  expect(
+    await page.evaluate(() => (window as Window & { ran?: unknown }).ran ?? null),
+  ).toBeNull();
+
+  const fold = preview.locator("details");
+  await fold.locator("summary").click();
+  await expect(fold).toHaveAttribute("open", "");
+  await page.locator("#to-fold").click();
+  await expect(editorBox(page.locator("#readme-file"))).toBeFocused();
+  await page.keyboard.insertText("Typed here. ");
+  await expect(fold).toContainText("Typed here. Inside the fold.");
+  await expect(fold).toHaveAttribute("open", "");
+});
+
+test(
+  "a file link followed with a finger shows its line and leaves the keyboard down until a tap edits",
+  { tag: "@webkit" },
+  async ({ browser, isolatedSession: ses, serve }) => {
+    const { served } = await setupBound(serve, ses, {
+      body:
+        '<h1>Deploy</h1><p><a href="#config:alerts:22">alerts.yaml</a></p>' +
+        '<lf-file-editor id="config" source="values alerts"></lf-file-editor>',
+      files: {
+        values: ["values.yaml", "replicas: 3\n"],
+        alerts: [
+          "alerts.yaml",
+          Array.from({ length: 35 }, (_, i) => `rule_${i + 1}: on\n`).join(""),
+        ],
+      },
+    });
+    const page = await openPage(
+      await browser.newPage({
+        viewport: { width: 411, height: 806 },
+        hasTouch: true,
+        isMobile: true,
+      }),
+      served.baseUrl,
+    );
+    const widget = page.locator("#config");
+    const editor = editorBox(widget);
+    await page.getByRole("link", { name: "alerts.yaml" }).tap();
+    await expect(widget.locator(".lf-file-editor-view")).toBeFocused();
+    await expect(editor.locator(".cm-activeLine")).toHaveText("rule_22: on");
+    await expect(editor.locator(".cm-activeLine")).toBeInViewport({ ratio: 1 });
+
+    await editor.tap();
+    await expect(editor).toBeFocused();
+  },
+);
+
+test("paper keeps the file's words and drops the editor's controls", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { served } = await setupBound(serve, ses, {
+    title: "Printed files",
+    body: `<h1>Printed files</h1>${NOTES_BODY}<lf-file-editor id="missing-file" source="missing"></lf-file-editor>`,
+    files: { notes: ["work/notes.md", "Words worth printing.\n"] },
+  });
+  await openPage(page, served.baseUrl);
+  const bound = page.locator("#notes-file");
+  const retry = page.locator("#missing-file").getByRole("button", { name: "Retry" });
+  const words = bound.locator(".cm-line", { hasText: "Words worth printing." });
+  await expect(words).toBeVisible();
+  await expect(retry).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(retry).toBeHidden();
+  await expect(bound.getByText("notes.md", { exact: true })).toBeVisible();
+  await expect(words).toBeVisible();
+});
+
+test("file editor uses package typography and the inherited focus ring", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { served } = await setupBound(serve, ses, {
+    title: "Editor theme",
+    body: '<h1>Editor theme</h1><button id="change-theme">Change theme</button><lf-file-editor id="styled-file" source="style"></lf-file-editor>',
+    files: {
+      style: [
+        "work/style.markdown",
+        "# A real file\n\nEditable words and `literal` evidence.\n",
+      ],
+    },
+  });
+  await openPage(page, served.baseUrl);
+  const widget = page.locator("lf-file-editor");
+  const editor = editorBox(widget);
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
+  const heading = editor
+    .locator(".cm-line", { hasText: "A real file" })
+    .locator("span")
+    .first();
+  await expect(heading).toHaveCSS("color", await tokenColour(page, "--lf-syn-name"));
+  const fontSize = (l: Locator) =>
+    l.evaluate((n) => Number.parseFloat(getComputedStyle(n).fontSize));
+  expectClose(
+    await fontSize(editor),
+    (await fontSize(page.locator("html"))) * 0.84375,
+    0.01,
+  );
+
+  await page.evaluate(() =>
+    document.querySelector("#change-theme")!.addEventListener("click", () => {
+      const s = document.createElement("style");
+      s.textContent =
+        ":root { --lf-focus-ring: 7px dashed magenta; --lf-focus-ring-w: 7px; --lf-syn-string: rgb(0, 85, 102); } lf-file-editor { --lf-code-size: 30px; }";
+      document.head.append(s);
+    }),
+  );
+  const changeBtn = page.getByRole("button", { name: "Change theme", exact: true });
+  await changeBtn.click();
+  await expect(editor.getByText("`literal`", { exact: true })).toHaveCSS(
+    "color",
+    "rgb(0, 85, 102)",
+  );
+  await page.keyboard.press("Tab");
+  await editor.focus();
+  expect(await editor.evaluate((n) => n.matches(":focus-visible"))).toBe(true);
+  expect(await editor.evaluate((n) => getComputedStyle(n).fontSize)).toBe("30px");
+  const focusPaint = (n: Element) => {
+    const s = getComputedStyle(n.closest(".cm-editor")!, "::after");
+    const b = n.getBoundingClientRect();
+    return [
+      s.outlineWidth,
+      s.outlineStyle,
+      s.outlineColor,
+      getComputedStyle(n).outlineStyle,
+      b.width > 0 && b.height > 0,
+    ] as const;
+  };
+  const ring = await editor.evaluate(focusPaint);
+  expect(ring).toEqual(["7px", "dashed", "rgb(255, 0, 255)", "none", true]);
+  await changeBtn.focus();
+  await editor.click();
+  await expect(editor).toBeFocused();
+  expect(await editor.evaluate(focusPaint)).toEqual(ring);
+  expect(await widget.evaluate((n) => getComputedStyle(n).outlineStyle)).toBe("none");
+
+  const shot = (await widget.locator(".cm-editor").screenshot()).toString("base64");
+  const edgeCounts = await page.evaluate(async (b64: string) => {
+    const bmp = await createImageBitmap(
+      new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], {
+        type: "image/png",
+      }),
+    );
+    const ctx = Object.assign(document.createElement("canvas"), {
+      width: bmp.width,
+      height: bmp.height,
+    }).getContext("2d")!;
+    ctx.drawImage(bmp, 0, 0);
+    const { data, width: w, height: h } = ctx.getImageData(0, 0, bmp.width, bmp.height);
+    bmp.close();
+    const count = (x0: number, y0: number, x1: number, y1: number) => {
+      let n = 0;
+      for (let y = y0; y < y1; y += 1)
+        for (let x = x0; x < x1; x += 1) {
+          const i = (y * w + x) * 4;
+          if (data[i]! > 245 && data[i + 1]! < 10 && data[i + 2]! > 245) n += 1;
+        }
+      return n;
+    };
+    return [
+      count(0, 0, 7, h),
+      count(w - 7, 0, w, h),
+      count(0, 0, w, 7),
+      count(0, h - 7, w, h),
+    ];
+  }, shot);
+  for (const c of edgeCounts) expect(c).toBeGreaterThan(100);
+  await page.keyboard.insertText("Theme override works. ");
+  await expect(editor).toContainText("Theme override works.");
+});
+
+test(
+  "file editor keeps the user typing through a move",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ isolatedSession: ses, page, serve }) => {
+    const others = '<div id="one"></div><div id="two"></div><div id="three"></div>';
+    const { served, editor } = await openNotes(
+      page,
+      serve,
+      ses,
+      "First line.\nSecond line.\n",
+      {
+        body: `${HEADED_NOTES}${others}`,
+      },
+    );
+    await expect(editor).toHaveAttribute("aria-readonly", "false");
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type("Half");
+    await press(page, "ArrowLeft", "ArrowLeft");
+    await served.publish(
+      2,
+      leafPage("Notes", `<h1>Notes</h1>${others}${NOTES_BODY}`),
+      "moved",
+    );
+    await expect(page.locator("#three + lf-file-editor")).toHaveCount(1);
+    await rendered(page);
+    await expect(editor).toBeFocused();
+    await page.keyboard.type("XY");
+    await expect(editor).toHaveText("First line.Second line.HaXYlf");
+  },
+);
+
+test("a file tree opens each file the editor holds", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { served, paths } = await setupBound(serve, ses, {
+    title: "Deploy files",
+    body:
+      '<h1>Deploy files</h1><p><a id="to-line" href="#config:values:3">values</a></p>' +
+      '<lf-file-tree id="files" for="config"></lf-file-tree>' +
+      '<lf-file-editor id="config" source="values runbook notes"></lf-file-editor>',
+    packages: ["file-editor", "file-tree"],
+    files: {
+      values: [
+        "work/deploy/values.yaml",
+        "replicas: 3\n\nautoscaling:\n  minReplicas: 3\n",
+      ],
+      runbook: ["work/docs/runbook.md", "# Runbook\n"],
+    },
+  });
+  await bindFile(served.pageDir, "notes", paths["runbook"]!, ses.env);
+  await openPage(page, served.baseUrl);
+  const tree = page.locator("lf-file-tree");
+  const widget = page.locator("lf-file-editor");
+  const editor = editorBox(widget);
+  const name = widget.locator(".lf-file-editor-name");
+  const item = (label: string) => tree.getByRole("treeitem", { name: label });
+  await expect(editor).toContainText("replicas: 3");
+  await expect(name).toHaveText("deploy/values.yaml");
+  await expect(item("values.yaml")).toHaveAttribute("aria-selected", "true");
+  await expect(item("runbook.md")).toHaveCount(1);
+
+  await mergeValues(page, editor, paths["values"]!, () => item("runbook.md").click());
+  await expect(name).toHaveText("docs/runbook.md");
+  await expect(editor).toContainText("# Runbook");
+  await expect(item("runbook.md")).toHaveAttribute("aria-selected", "true");
+  expect(await page.evaluate(() => location.hash)).toBe("#config:runbook");
+
+  await item("values.yaml").click();
+  await expect(name).toHaveText("deploy/values.yaml");
+  await expect(editor).toHaveText("replicas: 4autoscaling:  minReplicas: 4");
+
+  await item("runbook.md").click();
+  await expect(name).toHaveText("docs/runbook.md");
+  await page.locator("#to-line").click();
+  await expect(name).toHaveText("deploy/values.yaml");
+  await expect(editor).toBeFocused();
+  await expect(editor.locator(".cm-activeLine")).toHaveText("autoscaling:");
+
+  await item("runbook.md").focus();
+  await page.keyboard.press("d");
+  await expect(tree.locator("input")).toHaveValue("d");
+  await consumeBrowserErrors(page, httpErrorConsole(409));
+});
+
+test("a short file tree keeps its height while it is searched", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const names = ["alpha", "beta", "config", "guide"] as const;
+  const { served } = await setupBound(serve, ses, {
+    title: "Short tree",
+    body: `<h1>Files</h1><lf-file-tree id="files" for="editor"></lf-file-tree><lf-file-editor id="editor" source="${names.join(" ")}"></lf-file-editor>`,
+    packages: ["file-editor", "file-tree"],
+    files: Object.fromEntries(
+      names.map((n) => [n, [`work/${n}.md`, `# ${n}\n`] as const]),
+    ),
+  });
+  await openPage(page, served.baseUrl);
+  const tree = page.locator("#files");
+  const row = tree.getByRole("treeitem", { name: "alpha.md" });
+  await expect(row).toBeVisible();
+  const stood = await tree.boundingBox();
+  expect(stood).not.toBeNull();
+  await row.focus();
+  await page.keyboard.press("c");
+  const field = tree.locator("input");
+  await expect(field).toHaveValue("c");
+  await expect(row).toHaveCount(0);
+  const found = await tree.getByRole("treeitem", { name: "config.md" }).boundingBox();
+  expect(found).not.toBeNull();
+  expect(found!.y + found!.height).toBeLessThanOrEqual(stood!.y + stood!.height);
+  expect(await tree.boundingBox()).toEqual(stood);
+  await page.keyboard.press("z");
+  await expect(tree.getByText("Nothing matches.")).toBeVisible();
+  await expect(field).toBeInViewport();
+  expect(await tree.boundingBox()).toEqual(stood);
+});
+
+test("design mode names the file tree row a press comments on", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { served } = await setupBound(serve, ses, {
+    title: "Design files",
+    body: '<h1 id="t">Files</h1><lf-file-tree id="files" for="config"></lf-file-tree><lf-file-editor id="config" source="runbook"></lf-file-editor>',
+    packages: ["file-editor", "file-tree"],
+    files: { runbook: ["work/runbook.md", "# Runbook\n"] },
+  });
+  await openPage(page, served.baseUrl);
+  const row = page
+    .locator("lf-file-tree")
+    .getByRole("treeitem", { name: "runbook.md" });
+  await expect(row).toHaveCount(1);
+  await page.keyboard.press("l");
+  await row.hover();
+  await expect(page.locator(".lf-inspect")).toHaveText(
+    "runbook.md · lf-file-tree · files",
+  );
+  await row.click();
+  await expect(page.locator("#lf-anchored-comment-box-quote")).toHaveText(
+    "design · runbook.md · lf-file-tree · files",
+  );
+});
+
+test("words typed after the tab returns twice reach the file", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { file, widget, editor } = await openNotes(page, serve, ses, "Notes.\n", {
+    body: HEADED_NOTES,
+  });
+  type VisWin = Window & { lfShown?: string };
+  await page.evaluate(() => {
+    const win = window as VisWin;
+    win.lfShown = "visible";
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => win.lfShown,
+    });
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => win.lfShown === "hidden",
+    });
+  });
+  await expect(editor).toContainText("Notes.");
+  await expect(widget.locator(".lf-file-editor-retry")).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await editor.click();
+  const flip = (state: "hidden" | "visible", ev: "blur" | "focus") =>
+    page.evaluate(
+      ([s, e]) => {
+        (window as VisWin).lfShown = s;
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event(e));
+      },
+      [state, ev] as const,
+    );
+  for (let i = 0; i < 2; i += 1) {
+    await flip("hidden", "blur");
+    const refreshed = fileResp(page, "notes", "GET");
+    await flip("visible", "focus");
+    await refreshed;
+    await expect(widget.locator(".lf-file-editor-retry")).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  }
+  await page.keyboard.type("DRAFT");
+  const shortcuts = await editor.getAttribute("aria-keyshortcuts");
+  expect(shortcuts).toBeTruthy();
+  await page.locator("h1").click();
+  await expect(editor).not.toHaveAttribute("aria-keyshortcuts", shortcuts!);
+  expect((await editor.textContent()) ?? "").toContain("DRAFT");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  const saved = fileResp(page, "notes", "POST", (d) => d.includes("!"));
+  await page.keyboard.type("!");
+  await saved;
+  expect(readText(file)).toContain("DRAFT");
+});
+
+test("a file reverted on disk after a save shows its earlier words", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { file, widget, editor } = await openNotes(page, serve, ses, "Notes.\n", {
+    body: HEADED_NOTES,
+  });
+  await expect(editor).toContainText("Notes.");
+  writeText(file, "Revised.\n");
+  await expect(editor).toContainText("Revised.");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  const saved = fileResp(page, "notes", "POST", (d) => d.includes("Draft."));
+  await page.keyboard.type("Draft.");
+  await saved;
+  expect(readText(file)).toBe("Revised.\nDraft.");
+  await expect(widget.locator(".lf-file-editor-retry")).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  writeText(file, "Revised.\n");
+  await expect(editor).not.toContainText("Draft.");
+  await expect(editor).toContainText("Revised.");
+  await consumeBrowserErrors(page, {
+    code: "words-left-screen",
+    words: "Revised.Draft.",
+  });
+});
+
+test("a file reads in the colours of a code block of it", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const yaml = "# Worker\nreplicas: 3\nenabled: true\nceiling: null\nowner: 'oncall'\n";
+  const markdown =
+    "# Runbook\n\nWhen **every** slot is busy, *only* then, [see](notes.md).\n";
+  const { served } = await setupBound(serve, ses, {
+    title: "Colours",
+    body:
+      '<h1>Colours</h1><p><a id="to-runbook" href="#config:runbook">runbook</a></p>' +
+      '<lf-file-editor id="config" source="values runbook"></lf-file-editor>' +
+      `<lf-code id="code-yaml"><pre><code class="language-yaml">${yaml}</code></pre></lf-code>` +
+      `<lf-code id="code-markdown"><pre><code class="language-markdown">${markdown}</code></pre></lf-code>`,
+    files: {
+      values: ["work/values.yaml", yaml],
+      runbook: ["work/runbook.md", markdown],
+    },
+  });
+  await openPage(page, served.baseUrl);
+  const editor = editorBox(page.locator("lf-file-editor"));
+  const readFaces = (words: readonly string[], lang: string) =>
+    page.evaluate(
+      ([ws, l]: readonly [readonly string[], string]) => {
+        const face = (root: Element) => {
+          const ink = getComputedStyle(root).color;
+          return Object.fromEntries(
+            ws.map((w) => {
+              const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+              for (
+                let t = tw.nextNode() as Text | null;
+                t;
+                t = tw.nextNode() as Text | null
+              ) {
+                if (t.data.trim() === w) {
+                  const s = getComputedStyle(t.parentElement!);
+                  return [
+                    w,
+                    [
+                      s.color === ink ? "ink" : s.color,
+                      s.fontStyle,
+                      s.fontWeight,
+                      s.textDecorationLine,
+                    ] as const,
+                  ];
+                }
+              }
+              return [w, null] as const;
+            }),
+          );
+        };
+        return [
+          face(document.querySelector("lf-file-editor .cm-content")!),
+          face(document.querySelector(`#code-${l} pre`)!),
+        ] as const;
+      },
+      [words, lang] as const,
+    );
+
+  let lastBlock: Record<string, readonly [string, string, string, string] | null> = {};
+  for (const [words, lang, shown] of [
+    [["# Worker", "replicas", "3", "true", "null", "'oncall'"], "yaml", "ceiling"],
+    [["# Runbook", "**every**", "*only*", "notes.md"], "markdown", "Runbook"],
+  ] as const) {
+    if (lang === "markdown") await page.locator("#to-runbook").click();
+    await expect(editor).toContainText(shown);
+    await page.waitForFunction(() =>
+      Boolean(document.querySelector("lf-file-editor .cm-content span[class]")),
+    );
+    const [inEditor, inBlock] = await readFaces(words, lang);
+    expect(Object.values(inBlock).every(Boolean)).toBe(true);
+    expect(inEditor).toEqual(inBlock);
+    lastBlock = inBlock;
+  }
+  const styles = Object.fromEntries(
+    Object.entries(lastBlock).map(([w, f]) => [w, f!.slice(1)]),
+  );
+  expect(styles).toEqual({
+    "# Runbook": ["normal", "700", "none"],
+    "**every**": ["normal", "700", "none"],
+    "*only*": ["italic", "400", "none"],
+    "notes.md": ["normal", "400", "underline"],
+  });
+});
+
+test("file editor takes in an outside write to other lines", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { served, paths } = await setupBound(serve, ses, {
+    title: "Values",
+    body: '<h1>Values</h1><lf-file-editor id="values-file" source="values"></lf-file-editor>',
+    files: {
+      values: ["work/values.yaml", "replicas: 3\n\nautoscaling:\n  minReplicas: 3\n"],
+    },
+  });
+  const file = paths["values"]!;
+  await openPage(page, served.baseUrl);
+  const widget = page.locator("lf-file-editor");
+  const editor = editorBox(widget);
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
+  await mergeValues(page, editor, file);
+  await expect(widget.locator(".lf-file-editor-status")).toHaveText("Auto-saves", {
+    useInnerText: true,
+  });
+  const written = editor.locator(".cm-line.lf-written");
+  await expect(written).toHaveText(["  minReplicas: 4"]);
+  // Replace atomically so the page does not read a truncated file and mark every line as written elsewhere.
+  fs.renameSync(
+    writeTmp(
+      ses.dir,
+      "work/later.yaml",
+      "replicas: 4\n\nautoscaling:\n  minReplicas: 2\n",
+    ),
+    file,
+  );
+  await expect(written).toHaveText(["  minReplicas: 2"]);
+  await written.click();
+  await page.keyboard.press("End");
+  await page.keyboard.insertText("0");
+  await expect(written).toHaveCount(0);
+  // Settle the words watch for the replaced outside line before consuming the expected error.
+  await judgeWords(page);
+  await consumeBrowserErrors(page, httpErrorConsole(409), {
+    code: "words-left-screen",
+    words: "replicas: 4autoscaling:  minReplicas: 3",
+  });
+});
+
+test("a reload that loses a save's answer keeps the typing after it", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { file, widget, editor } = await openNotes(page, serve, ses, "Original.\n");
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
+  const firstPost = Promise.withResolvers<Route>();
+  const hold = (r: Route) =>
+    r.request().method() === "POST" ? firstPost.resolve(r) : r.continue();
+  await page.route("**/api/files/notes", hold);
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("Draft.");
+  await (await firstPost.promise).fetch();
+  expect(readText(file)).toBe("Original.\nDraft.");
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press("Backspace");
+  await expect(editor).toHaveText("Original.");
+  await page.unroute("**/api/files/notes", hold);
+
+  const left: string[] = [];
+  page.on("dialog", async (d) => {
+    left.push(d.type());
+    await d.accept();
+  });
+  const savedOriginal = postReceipt(page, "notes", "Original.\n");
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(editor).toHaveText("Original.");
+  await savedOriginal;
+  expect(readText(file)).toBe("Original.\n");
+  expect(left).toEqual(["beforeunload"]);
+  await expect(widget.locator(".lf-file-editor-status")).toHaveText("Auto-saves", {
+    useInnerText: true,
+  });
+});
+
+test("a retry answered after the reader left Retry leaves them where they went", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const body = `<h1 id="title" tabindex="-1">Notes</h1>${NOTES_BODY}`;
+  const { file, widget, retry } = await openNotes(page, serve, ses, "Notes.\n", {
+    body,
+    missing: true,
+  });
+  await holdRoutes(page, "**/api/files/notes", async (held) => {
+    await retry.focus();
+    writeText(file, "Notes.\n");
+    await page.keyboard.press("Enter");
+    await held;
+    await page.locator("#title").click();
+  });
+  await expect(widget.locator(".cm-line", { hasText: "Notes." })).toBeVisible();
+  await expect(page.locator("#title")).toBeFocused();
+  await consumeBrowserErrors(page, httpErrorConsole(400));
+});
+
+test("a file back on disk returns a reader on Retry to the editor", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { file, widget, retry } = await openNotes(page, serve, ses, "Notes.\n", {
+    missing: true,
+  });
+  await retry.focus();
+  writeText(file, "Notes.\n");
+  await expect(widget.locator(".cm-line", { hasText: "Notes." })).toBeVisible();
+  await expect(editorBox(widget)).toBeFocused();
+  await consumeBrowserErrors(page, httpErrorConsole(400));
+});
+
+test("a retry while saves lose their answers keeps the typing after them", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { file, editor, retry } = await openNotes(page, serve, ses, "Notes.\n\nEnd.\n");
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
+  let landed = 0;
+  const secondLanded = Promise.withResolvers<void>();
+  const lose = async (r: Route) => {
+    if (r.request().method() !== "POST") return r.continue();
+    await r.fetch();
+    if (++landed >= 2) secondLanded.resolve();
+    await r.abort();
+  };
+  await page.route("**/api/files/notes", lose);
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("Draft.");
+  await expect(retry).toBeVisible();
+  expect(readText(file)).toBe("Notes.\n\nEnd.\nDraft.");
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press("Backspace");
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.insertText("Added.");
+  await page.keyboard.press("Enter");
+  const last = "Added.\nNotes.\n\nEnd.\n";
+  await retry.click();
+  await secondLanded.promise;
+  await expect(retry).not.toHaveAttribute("aria-disabled", "true");
+  await page.unroute("**/api/files/notes", lose);
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await expect(editor).toHaveText(last.replaceAll("\n", ""));
+  expect(readText(file)).toBe(last);
+  await consumeBrowserErrors(page, NO_ANSWER);
+});
+
+test("file editor adopted text starts undo history and save retries", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { file, widget, editor, retry } = await openNotes(
+    page,
+    serve,
+    ses,
+    "Baseline notes.\n",
+  );
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
+  await editor.focus();
+  await expect(editor).toHaveAttribute("aria-keyshortcuts", "Meta+s Control+s");
+  await (await panelMenu(page)).locator('.lf-fp-item[data-lf-row="keyboard"]').click();
+  await expect(
+    page.locator(".lf-command-reference [role=option]", { hasText: "Save" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.route("**/api/files/notes", failPost);
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("Draft.");
+  await expect(retry).toBeVisible();
+  await page.unroute("**/api/files/notes", failPost);
+
+  // Wait for the save's follow-up GET before writing again so the words watch does not blame Ctrl+S.
+  let savedDone = false;
+  const saved = postReceipt(page, "notes", "Baseline notes.\nDraft.").then(
+    (r) => ((savedDone = true), r),
+  );
+  const reread = fileResp(page, "notes", "GET", () => savedDone);
+  await page.keyboard.press("ControlOrMeta+s");
+  await Promise.all([saved, reread]);
+  await expect(widget.locator(".lf-file-editor-retry")).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await expect(retry).toBeHidden();
+
+  writeText(file, "Latest file version.\n");
+  await expect(editor).toContainText("Latest file version.");
+  // Judge the outside replacement before ⌘Z so the words watch does not attribute it to undo.
+  await judgeWords(page);
+  await consumeBrowserErrors(page, NO_ANSWER, {
+    code: "words-left-screen",
+    words: "Baseline notes.Draft.",
+  });
+  await page.keyboard.press("ControlOrMeta+z");
+  await rendered(page);
+  await expect(editor).toHaveText("Latest file version.");
+  expect(readText(file)).toBe("Latest file version.\n");
+
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("New draft.");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toHaveText("Latest file version.");
+  const redone = postReceipt(page, "notes", "Latest file version.\nNew draft.");
+  await press(page, "ControlOrMeta+Shift+z", "ControlOrMeta+s");
+  await redone;
+});
+
+for (const width of [320, 390] as const) {
+  test(`a phone shows a file's whole path in every status (${width}px)`, async ({
+    browser,
+    isolatedSession: ses,
+    serve,
+  }) => {
+    const rels: Record<string, string> = {
+      production: "services/receipts_worker/overlays/production/values.yaml",
+      staging: "services/receipts_worker/overlays/staging/values.yaml",
+      java: "src/main/java/com/acme/receipts/ReceiptsBacklogMonitor.java",
+      runbook: "runbook.md",
+    };
+    const links = Object.keys(rels)
+      .map((n) => `<a href="#config:${n}">${n}</a>`)
+      .join(" ");
+    const { served, paths } = await setupBound(serve, ses, {
+      title: "Deploy files",
+      body: `<p>${links}</p><lf-file-editor id="config" source="${Object.keys(rels).join(" ")}"></lf-file-editor>`,
+      files: Object.fromEntries(
+        Object.entries(rels).map(([k, p]) => [
+          k,
+          [`work/${p}`, "replicas: 3\n"] as const,
+        ]),
+      ),
+    });
+    const page = await openPhone(browser, served.baseUrl, width);
+    const widget = page.locator("lf-file-editor");
+    const head = widget.locator(".lf-file-editor-head");
+    const shown = () =>
+      head.evaluate((el) => {
+        const name = el.querySelector(".lf-file-editor-name")!;
+        const at = new Range();
+        const rows = (node: Element) => {
+          const tops = new Set<number>();
+          let text = "";
+          const tw = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+          for (
+            let t = tw.nextNode() as Text | null;
+            t;
+            t = tw.nextNode() as Text | null
+          ) {
+            for (let i = 0; i < t.data.length; i += 1) {
+              at.setStart(t, i);
+              at.setEnd(t, i + 1);
+              const { left, right, top, bottom } = at.getBoundingClientRect();
+              if (
+                name.contains(
+                  document.elementFromPoint((left + right) / 2, (top + bottom) / 2),
+                )
+              )
+                text += t.data[i];
+              tops.add(Math.round(top));
+            }
+          }
+          return { text, tops: [...tops] };
+        };
+        const own = rows(name.lastElementChild!);
+        const folders =
+          name.children.length > 1
+            ? rows(name.firstElementChild!)
+            : { text: "", tops: [] as number[] };
+        return {
+          path: folders.text + own.text,
+          alone: own.tops.length === 1 && !folders.tops.includes(own.tops[0]!),
+        };
+      });
+
+    for (const [binding, relPath] of Object.entries(rels)) {
+      await page.getByRole("link", { name: binding }).click();
+      await expect(widget.locator(".lf-file-editor-name")).toHaveText(relPath);
+      expect(await shown()).toEqual({ path: relPath, alone: true });
+    }
+
+    await page.getByRole("link", { name: "production" }).click();
+    await expect(widget.locator(".lf-file-editor-name")).toHaveText(
+      rels["production"]!,
+    );
+    const resting = (await head.boundingBox())!.height;
+    await page.route("**/api/files/production", failPost);
+    await editorBox(widget).click();
+    await page.keyboard.insertText("# draft");
+    const retry = retryBtn(widget);
+    await expect(retry).toBeVisible();
+    expect((await head.boundingBox())!.height).toBe(resting);
+    expect((await shown()).path).toBe(rels["production"]);
+    await page.unroute("**/api/files/production", failPost);
+    writeText(paths["production"]!, "# from elsewhere\n");
+    await retry.click();
+    await expect(widget.locator(".lf-file-editor-conflict")).toBeVisible();
+    expect((await head.boundingBox())!.height).toBe(resting);
+    expect((await shown()).path).toBe(rels["production"]);
+    await consumeBrowserErrors(page, NO_ANSWER, httpErrorConsole(409));
+  });
+}
+
+test("file editor long filename keeps the phone editable", async ({
+  browser,
+  isolatedSession: ses,
+  serve,
+}) => {
+  const filename = `${"research-notes-".repeat(16)}.md`;
+  const text = `Editable on a phone.\n    - ${"a long indented line that wraps onto rows of its own ".repeat(2)}\n`;
+  const { served } = await setupBound(serve, ses, {
+    files: { notes: [`work/${filename}`, text] },
+  });
+  const page = await openPhone(browser, served.baseUrl, 320, 740);
+  const widget = page.locator("lf-file-editor");
+  const editor = editorBox(widget);
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
+  await expect(widget.locator(".lf-file-editor-name")).toHaveText(filename);
+  const line = (await editor.locator(".cm-line").first().boundingBox())!.height;
+  expect(
+    (await widget.locator(".lf-file-editor-edit").boundingBox())!.height,
+  ).toBeGreaterThan(10 * line);
+  expect(
+    (await widget.locator(".lf-file-editor-head").boundingBox())!.width,
+  ).toBeLessThan(320);
+  const rows = await editor
+    .locator(".cm-line", { hasText: "a long indented line" })
+    .evaluate((el) => {
+      const starts = new Map<number, number>();
+      const at = document.createRange();
+      const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let t = tw.nextNode() as Text | null; t; t = tw.nextNode() as Text | null) {
+        for (let i = 0; i < t.data.length; i += 1) {
+          if (t.data[i] === " ") continue;
+          at.setStart(t, i);
+          at.setEnd(t, i + 1);
+          const { top, left } = at.getBoundingClientRect();
+          if (!starts.has(Math.round(top))) starts.set(Math.round(top), left);
+        }
+      }
+      return [...starts.values()];
+    });
+  expect(rows.length).toBeGreaterThan(2);
+  expect(rows.slice(1).every((s) => s > rows[0]!)).toBe(true);
+  await editor.click();
+  await expect(editor).toBeFocused();
+});
+
+test(
+  "a file editor wraps a long indented line inside it",
+  { tag: "@firefox" },
+  async ({ browserName, isolatedSession: ses, page, serve }) => {
+    test.skip(
+      browserName !== "firefox",
+      "exercises Firefox's wrapped hanging-indent measurement",
+    );
+    const { served } = await setupBound(serve, ses, {
+      body: '<div style="inline-size: 26rem"><lf-file-editor id="notes" source="notes"></lf-file-editor></div>',
+      files: {
+        notes: [
+          "work/notes.py",
+          `def describe():\n${" ".repeat(30)}value = "${"a long line ".repeat(12)}"\n`,
+        ],
+      },
+    });
+    await openPage(page, served.baseUrl);
+    const line = page.locator("#notes .cm-line", { hasText: "value =" });
+    await expect(line.locator("span", { hasText: "a long line" })).toBeVisible();
+    const box = await line.evaluate((el) => ({
+      rows: Math.round(
+        el.getBoundingClientRect().height /
+          Number.parseFloat(getComputedStyle(el).lineHeight),
+      ),
+      content: Math.round(el.closest(".cm-content")!.getBoundingClientRect().right),
+      scroller: Math.round(el.closest(".cm-scroller")!.getBoundingClientRect().right),
+    }));
+    expect(box.rows).toBeGreaterThan(2);
+    expect(box.content).toBeLessThanOrEqual(box.scroller);
+  },
+);
+
+test("file editor status controls take a finger on a phone", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { served, paths } = await setupBound(serve, ses, {
+    files: { notes: ["work/notes.md", "Original.\n"] },
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cdp = await openDevtools(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await openPage(page, served.baseUrl);
+
+  const widget = page.locator("lf-file-editor");
+  const editor = editorBox(widget);
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
+  const size = await editor.evaluate((n) =>
+    Number.parseFloat(getComputedStyle(n).fontSize),
+  );
+  expect(size).toBeGreaterThanOrEqual(16);
+
+  const css = readText(
+    path.join(REPO_ROOT, "browser", "styles", "components", "surfaces.css"),
+  ).replace(/\/\*[\s\S]*?\*\//g, "");
+  const aimRule =
+    "min-width: var(--lf-aim-floor); min-height: var(--lf-face-floor, var(--lf-aim-floor));";
+  const matched = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)]
+    .filter((m) => m[2]!.replace(/\s+/g, " ").trim() === aimRule)
+    .map((m) => m[1]!.replace(/\s+/g, " ").trim());
+  expect(matched).toHaveLength(1);
+  const selectors = matched[0]!;
+
+  const shortAims = async (control: string) => {
+    await expect(widget.locator(control)).toBeVisible();
+    return (
+      await aimsInPage.all("flooredAims", widget, {
+        selectors,
+        deadline: SERVED_TIMEOUT_MS,
+      })
+    ).short;
+  };
+  await page.route("**/api/files/notes", failPost);
+  await editor.click();
+  await page.keyboard.insertText("Draft.\n");
+  expect(await shortAims(".lf-file-editor-retry")).toEqual([]);
+  await page.unroute("**/api/files/notes", failPost);
+  writeText(paths["notes"]!, "Changed on disk.\n");
+  await retryBtn(widget).click();
+  expect(await shortAims(".lf-file-editor-conflict")).toEqual([]);
+  await consumeBrowserErrors(page, NO_ANSWER, httpErrorConsole(409));
+});
+
+test("an exported file editor stays unavailable without starting a read", async ({
+  page,
+  serve,
+}) => {
+  const html = leafPage(
+    "Captured file",
+    '<h1>File</h1><lf-file-editor id="file" source="notes"></lf-file-editor>',
+  );
+  await openPage(page, (await serve(html, { packages: ["file-editor"] })).url);
+  const editor = page.locator("lf-file-editor");
+  await expect(editor.locator(".lf-file-editor-status")).toContainText("Unavailable");
+  await expect(editorBox(editor)).toHaveAttribute("aria-readonly", "true");
+  await expect(editor.getByRole("button", { name: "Retry" })).toBeHidden();
+});
+
+test("a first read that waits a second says the file is loading", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { served } = await setupBound(serve, ses, {
+    body: '<p><a href="#notes-file:plan">Plan</a> <a href="#notes-file:todo">To do</a></p><lf-file-editor id="notes-file" source="notes plan todo"></lf-file-editor>',
+    files: {
+      notes: ["work/notes.md", "Notes.\n"],
+      plan: ["work/plan.md", "Plan.\n"],
+      todo: ["work/todo.md", "Todo.\n"],
+    },
+  });
+  await openPage(page, served.baseUrl);
+  const widget = page.locator("lf-file-editor");
+  const editor = editorBox(widget);
+  const placeholder = widget.locator(".cm-placeholder");
+  await expect(editor).toHaveText("Notes.");
+
+  const editorRoom = () =>
+    widget.evaluate((h) => {
+      const b = h.querySelector(".lf-file-editor-edit")!.getBoundingClientRect();
+      return [b.top - h.getBoundingClientRect().top, b.height] as const;
+    });
+  const room = await editorRoom();
+  await widget.evaluate((h) => {
+    const win = window as Window & { placeholdersShown?: string[] };
+    win.placeholdersShown = [];
+    new MutationObserver(() => {
+      const s = h.querySelector(".cm-placeholder");
+      if (s) win.placeholdersShown!.push(s.textContent ?? "");
+    }).observe(h, { childList: true, subtree: true });
+  });
+
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.getByRole("link", { name: "Plan" }).click();
+  await page.clock.runFor(100);
+  await expect(editor).toHaveText("Plan.");
+  expect(
+    await page.evaluate(
+      () => (window as Window & { placeholdersShown?: string[] }).placeholdersShown,
+    ),
+  ).toEqual([]);
+
+  const held = await holdMatching(page, () => true, "**/api/files/todo");
+  try {
+    await page.getByRole("link", { name: "To do" }).click();
+    const read = await held.next();
+    await page.clock.runFor(900);
+    await expect(placeholder).toHaveCount(0);
+    await page.clock.runFor(200);
+    await expect(placeholder).toHaveText("Loading file…");
+    expect(await editorRoom()).toEqual(room);
+    await read.continue();
+    await held.release();
+    await expect(editor).toHaveText("Todo.");
+    await expect(placeholder).toHaveCount(0);
+    expect(await editorRoom()).toEqual(room);
+  } finally {
+    await held.release();
+  }
+});
+
+test("a page presents without a file whose first read has waited a second", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { served } = await setupBound(serve, ses, {
+    files: { notes: ["work/notes.md", "Notes.\n"] },
+  });
+  const held = await holdMatching(page, () => true, "**/api/files/notes");
+  try {
+    await confirmingResizeNotices(page, async () => {
+      await page.goto(served.baseUrl, {
+        waitUntil: "load",
+        timeout: HANDOVER_DEADLINE_MS,
+      });
+      await page.waitForFunction(
+        () => document.querySelector(".lf-floating-panel") !== null,
+        undefined,
+        { timeout: HANDOVER_DEADLINE_MS },
+      );
+      await oneFrame(page);
+    });
+    const widget = page.locator("lf-file-editor");
+    const editor = editorBox(widget);
+    const placeholder = widget.locator(".cm-placeholder");
+    const numbers = widget.locator(".cm-lineNumbers");
+    await expect(page.locator("body[data-lf-presented]")).toHaveCount(1);
+    await expect(placeholder).toHaveText("Loading file…");
+    await expect(editor).toHaveAttribute("aria-readonly", "true");
+    await expect(numbers).toHaveCount(0);
+    await (await held.next()).continue();
+    await held.release();
+    await expect(editor).toHaveText("Notes.");
+    await expect(numbers).toBeVisible();
+    await expect(placeholder).toHaveCount(0);
+    await waitUntilReady(page);
+  } finally {
+    await held.release();
+  }
+});
+
+test("file tree and editor fill ordinary grid and flex containers without workspace", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const lines = `${Array.from({ length: 120 }, (_, i) => `line_${i} = ${i}`).join("\n")}\n`;
+  const { served } = await setupBound(serve, ses, {
+    title: "Grid and flex sizing",
+    packages: ["file-editor", "file-tree"],
+    body:
+      "<h1>Grid and flex sizing</h1>" +
+      '<div id="grid-tall" class="grid-box"><lf-file-tree id="tree-tall" for="ed-tall" label="Tall files"></lf-file-tree><lf-file-editor id="ed-tall" source="alpha beta"></lf-file-editor></div>' +
+      '<div id="grid-short" class="grid-box"><lf-file-tree id="tree-short" for="ed-short" label="Short files"></lf-file-tree><lf-file-editor id="ed-short" source="alpha beta"></lf-file-editor></div>' +
+      '<div id="flex-col" class="flex-box"><div class="bar">Header</div><lf-file-tree id="tree-flex" for="ed-tall" label="Flex files"></lf-file-tree></div>' +
+      '<lf-file-tree id="tree-flow" for="ed-tall" label="Flow files"></lf-file-tree><lf-file-editor id="ed-flow" source="alpha beta"></lf-file-editor>',
+    head: `<style>
+  .grid-box { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 8px; }
+  #grid-tall { height: 560px; } #grid-short { height: 210px; } .grid-box > * { margin: 0; }
+  .flex-box { display: flex; flex-direction: column; height: 480px; } .flex-box > .bar { height: 40px; flex: none; }
+  #tree-flex { flex: 1; margin: 0; } #tree-flow { --lf-file-tree-height: 260px; } #ed-flow { --lf-file-editor-height: 260px; }
+</style>`,
+    files: {
+      alpha: ["work/alpha.toml", `# alpha\n${lines}`],
+      beta: ["work/beta.toml", `# beta\n${lines}`],
+    },
+  });
+  await openPage(page, served.baseUrl);
+  await expect(editorBox(page.locator("#ed-tall"))).toContainText("# alpha");
+  await expect(
+    page.locator("#tree-tall").getByRole("treeitem", { name: "alpha.toml" }),
+  ).toBeVisible();
+
+  const m = await page.evaluate(() => {
+    const h = (id: string) =>
+      Math.round(document.getElementById(id)!.getBoundingClientRect().height);
+    const sc = (id: string) => {
+      const el = document.querySelector(`#${id} .cm-scroller`)!;
+      return el.scrollHeight > el.clientHeight;
+    };
+    const rows = [
+      ...document
+        .querySelector("#tree-flow .lf-file-tree-rows")!
+        .shadowRoot!.querySelectorAll('[role="treeitem"]'),
+    ].reduce((s, r) => s + r.getBoundingClientRect().height, 0);
+    return {
+      fullVar: getComputedStyle(document.getElementById("grid-tall")!)
+        .getPropertyValue("--lf-full-height")
+        .trim(),
+      pairs: [
+        [h("tree-tall"), 560],
+        [h("ed-tall"), 560],
+        [h("tree-short"), 210],
+        [h("ed-short"), 210],
+        [h("tree-flex"), 440],
+        [h("tree-flow"), rows],
+        [h("ed-flow"), 300],
+      ] as const,
+      scrolls: [sc("ed-tall"), sc("ed-short"), sc("ed-flow")] as const,
+    };
+  });
+  expect(m.fullVar).toBe("");
+  for (const [actual, expected] of m.pairs) expectClose(actual, expected, 1);
+  expect(m.scrolls).toEqual([true, true, true]);
+});

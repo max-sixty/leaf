@@ -2,7 +2,7 @@
    and on what words, which the Model owns while it does, what the toolbar draws from
    what the editor reports, and what a save asks of Leaf, with no page, element or Leaf
    behind it. The editor and the draft store are the browser suite's
-   (tests/browser/drafts). */
+   (tests/e2e/browser/drafts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
@@ -13,6 +13,7 @@ import {
   Draft,
   DraftName,
   FocusDraft,
+  mergeEdits,
   RestTyping,
 } from "../../packages/default/widgets/lf-draft.js";
 
@@ -24,8 +25,8 @@ const props = {
 const rest = {
   editing: false,
   text: null,
+  wrote: null,
   opened: null,
-  untouched: null,
   held: null,
   submitted: null,
   failed: false,
@@ -60,8 +61,13 @@ const opened = {
   editing: true,
   text: "Old words",
   opened: "Old words",
-  untouched: "Old words",
   held: "Old words",
+};
+
+/** What the Model holds of the edit, beside the saved words' reading. */
+const editing = (/** @type {any} */ s) => {
+  const { drawn: _, ...model } = s.model;
+  return model;
 };
 
 /** The user types `text`, which starts the rest timer. */
@@ -86,7 +92,7 @@ const save = (/** @type {any} */ s) =>
 test("a press opens the editor on the words the draft store holds, else the saved ones", () =>
   story((s) => {
     open(s);
-    assert.deepEqual(s.model, opened);
+    assert.deepEqual(editing(s), opened);
     s.send({ _tag: "ClosedEditor", focused: false, fold: null });
     // Words the store holds aren't the saved ones, so the caret pressed in the saved
     // words carries into none of them; the user arrives in the editor.
@@ -129,12 +135,27 @@ test("the Model follows the editor's words, and the editor keeps the words it op
 test("typing puts the toolbar away until the pointer rests on it", () =>
   story((s) => {
     type(open(s), "Old word");
-    assert.deepEqual(s.model, { ...opened, text: "Old word", typing: true });
+    assert.deepEqual(editing(s), {
+      ...opened,
+      wrote: "Old word",
+      text: "Old word",
+      typing: true,
+    });
     // Resting on the tools reveals and arms them, and gives the output the words typed.
     s.send({ _tag: "KeptTools" });
-    assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
+    assert.deepEqual(editing(s), {
+      ...opened,
+      wrote: "Old word",
+      text: "Old word",
+      held: "Old word",
+    });
     s.resolve(RestTyping, { _tag: "RestedTyping" });
-    assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
+    assert.deepEqual(editing(s), {
+      ...opened,
+      wrote: "Old word",
+      text: "Old word",
+      held: "Old word",
+    });
   }));
 
 test("leaving the editor gives the toolbar back once the window still has focus", () =>
@@ -152,9 +173,19 @@ test("leaving the editor gives the toolbar back once the window still has focus"
       (/** @type {any} */ { command }) => command.name === "LeaveDraftEditor",
     );
     s.resolve(leaveAgain.command, { _tag: "KeptTools" });
-    assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
+    assert.deepEqual(editing(s), {
+      ...opened,
+      wrote: "Old word",
+      text: "Old word",
+      held: "Old word",
+    });
     s.resolve(RestTyping, { _tag: "RestedTyping" });
-    assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
+    assert.deepEqual(editing(s), {
+      ...opened,
+      wrote: "Old word",
+      text: "Old word",
+      held: "Old word",
+    });
   }));
 
 // The words the `text` output holds while the editor stands.
@@ -168,7 +199,7 @@ test("the output holds the editor's words as it opens and as typing rests, until
     assert.equal(s.model.held, null);
     // A rest the closing overtook holds nothing.
     s.send({ _tag: "RestedTyping" });
-    assert.deepEqual(s.model, rest);
+    assert.deepEqual(editing(s), { ...rest, wrote: "Old wor" });
   }));
 
 test("the modifier held over the prose arms Edit, and leaving the prose disarms it", () =>
@@ -186,11 +217,11 @@ test("the modifier held over the prose arms Edit, and leaving the prose disarms 
 test("a save records the edit under the draft and holds its words until Leaf answers", () =>
   story((s) => {
     save(s);
-    assert.deepEqual(s.model, { ...rest, submitted: "New words", confirming: true });
+    assert.deepEqual(editing(s), { ...rest, submitted: "New words", confirming: true });
     s.resolve(RecordAction, "admitted");
-    assert.deepEqual(s.model, { ...rest, confirming: true });
+    assert.deepEqual(editing(s), { ...rest, confirming: true });
     s.resolve(ClearSaved, { _tag: "ClearedSaved" });
-    assert.deepEqual(s.model, rest);
+    assert.deepEqual(editing(s), rest);
   }));
 
 test("a press that would open the editor while a save travels says to wait", () =>
@@ -211,9 +242,9 @@ test("a press that would open the editor while a save travels says to wait", () 
 test("a refused save shows Retry on the reopened editor until the user types", () =>
   story((s) => {
     save(s).resolve(RecordAction, "refused");
-    assert.deepEqual(s.model, { ...rest, failed: true });
+    assert.deepEqual(editing(s), { ...rest, failed: true });
     s.send({ _tag: "ReturnedEdit", text: "New words", arrive: false });
-    assert.deepEqual(s.model, {
+    assert.deepEqual(editing(s), {
       ...rest,
       editing: true,
       text: "New words",
@@ -231,9 +262,9 @@ test("a refused save shows Retry on the reopened editor until the user types", (
 test("a save whose words another tab sent or discarded first leaves nothing to retry", () =>
   story((s) => {
     save(s).resolve(RecordAction, "unrecorded");
-    assert.deepEqual(s.model, { ...rest, confirming: true });
+    assert.deepEqual(editing(s), { ...rest, confirming: true });
     s.resolve(ClearSaved, { _tag: "ClearedSaved" });
-    assert.deepEqual(s.model, rest);
+    assert.deepEqual(editing(s), rest);
   }));
 
 test("the saved confirmation clears on reopen, refusal, or timer and skips unchanged closes", () =>
@@ -261,7 +292,7 @@ test("closing the editor gives the toolbar back at rest", () =>
     type(open(s), "Old word")
       .send({ _tag: "ClosedEditor", focused: false, fold: null })
       .resolve(RestTyping, { _tag: "RestedTyping" });
-    assert.deepEqual(s.model, rest);
+    assert.deepEqual(editing(s), { ...rest, wrote: "Old word" });
   }));
 
 test("closing the editor the user is in returns focus to the draft", () =>
@@ -299,10 +330,198 @@ test("a toolbar press acts once, while its mark is live", () =>
     // Discard by pointer says so, for the fold back from the editor's room.
     s.send({ _tag: "PressedTool", tool: "cancel", pointer: true });
     assert.deepEqual(asked(), [
-      [
-        "DiscardDraftEdit",
-        { id: "plan", saved: "Old words", text: "Old words", pointer: true },
-      ],
+      ["DiscardDraftEdit", { id: "plan", saved: "Old words", pointer: true }],
     ]);
     s.resolve(s.pending[0].command, Component.noop);
   }));
+
+test("a save keeps the words the user changed and takes the agent's other changes", () => {
+  const was = "Hi all,\n\nPrices go up. We put in a board.\n\nSee you soon.\n\nJo";
+  const change = (/** @type {string} */ from, /** @type {string} */ to) =>
+    was.replace(from, to);
+  for (const [name, own, now, merged] of [
+    [
+      "the user changed nothing",
+      was,
+      change("Prices", "Rents"),
+      change("Prices", "Rents"),
+    ],
+    ["the agent changed nothing", change("Jo", "Jo B"), was, change("Jo", "Jo B")],
+    ["both made one change", `${was}\n\nBye.`, `${was}\n\nBye.`, `${was}\n\nBye.`],
+    [
+      "different paragraphs",
+      change("Jo", "Jo B"),
+      change("See you soon.\n\n", ""),
+      "Hi all,\n\nPrices go up. We put in a board.\n\nJo B",
+    ],
+    [
+      "one paragraph",
+      change("Prices", "All prices"),
+      change("a board", "two boards").replace("soon", "Friday"),
+      change("Prices", "All prices")
+        .replace("a board", "two boards")
+        .replace("soon", "Friday"),
+    ],
+    [
+      "one sentence",
+      change("a board", "a board, by the gate"),
+      change("We put", "I put"),
+      change("We put in a board", "I put in a board, by the gate"),
+    ],
+    [
+      "one word of a sentence, and another sentence",
+      change("go up", "go down"),
+      change("go up", "rise").replace("a board", "two boards"),
+      change("go up", "go down").replace("a board", "two boards"),
+    ],
+    [
+      "both rewrote a sentence",
+      change("We put in a board.", "A board now stands by the gate."),
+      change("We put in a board.", "We put a sign in."),
+      change("We put in a board.", "A board now stands by the gate."),
+    ],
+    [
+      "a sentence each at the end of a paragraph",
+      change("a board.", "a board. Come and see it."),
+      change("a board.", "two boards. Ask Mel."),
+      change("a board.", "two boards. Come and see it. Ask Mel."),
+    ],
+    [
+      "the user's sentence, and one more",
+      change("a board.", "a board. Come and see it."),
+      change("a board.", "a board. Come and see it. Ask Mel."),
+      change("a board.", "a board. Come and see it. Ask Mel."),
+    ],
+    [
+      "a paragraph each, one starting as the other does",
+      `${was}\n\nMel`,
+      `${was}\n\nMelanie brings the cake.`,
+      `${was}\n\nMel\n\nMelanie brings the cake.`,
+    ],
+    [
+      "words side by side",
+      change("a board", "a board by the gate"),
+      change("a board", "two boards"),
+      change("a board", "a board by the gate"),
+    ],
+    [
+      "one word the same way, and another word",
+      change("Prices go", "Fees go"),
+      change("Prices go up", "Fees go right up"),
+      change("Prices go up", "Fees go right up"),
+    ],
+    [
+      "a word each of a short sentence",
+      change("Prices go up", "Rents go up"),
+      change("Prices go up", "Prices go down"),
+      change("Prices go up", "Rents go down"),
+    ],
+    [
+      "a paragraph each at the end",
+      `${was} Bloggs\n\nMine.`,
+      `${was}\n\nBye.`,
+      `${was} Bloggs\n\nMine.\n\nBye.`,
+    ],
+    [
+      "a blank line out beside a paragraph the agent joined",
+      change("board.\n\nSee", "board.\nSee"),
+      change("board.\n\nSee", "board. See"),
+      change("board.\n\nSee", "board.\nSee"),
+    ],
+  ])
+    assert.equal(mergeEdits(was, own, now), merged, name);
+});
+
+test("a save puts the agent's sentence in its own paragraph as the user adds and drops others", () => {
+  const [nine, elm, coat] = [
+    "We open at nine.",
+    "The door is on Elm Street.",
+    "Bring a coat.",
+  ];
+  const parking = "Parking is free.";
+  for (const [name, own, now, merged] of [
+    [
+      "one added before two the user changed",
+      [nine, parking, `${elm} It is green.`, `${coat} Wear boots.`],
+      [nine, `${elm} Ring twice.`, coat],
+      [nine, parking, `${elm} It is green. Ring twice.`, `${coat} Wear boots.`],
+    ],
+    [
+      "one taken out before two the user changed",
+      [`${elm} It is green.`, `${coat} Wear boots.`],
+      [nine, `${elm} Ring twice.`, coat],
+      [`${elm} It is green. Ring twice.`, `${coat} Wear boots.`],
+    ],
+    // The agent's sentence has no paragraph left to stand in.
+    [
+      "its own taken out",
+      [`${elm} It is green.`, `${coat} Wear boots.`],
+      [`${nine} Ring twice.`, elm, coat],
+      [`${elm} It is green.`, `${coat} Wear boots.`],
+    ],
+    [
+      "another put in the place of its own",
+      [nine, parking, coat],
+      [nine, `${elm} Ring twice.`, coat],
+      [nine, parking, coat],
+    ],
+  ]) {
+    const text = (/** @type {string[]} */ paragraphs) => paragraphs.join("\n\n");
+    assert.equal(
+      mergeEdits(text([nine, elm, coat]), text(own), text(now)),
+      text(merged),
+      name,
+    );
+  }
+});
+
+test("a save merges a paragraph written without spaces", () => {
+  const [was, own, now] = [
+    "学費は184ポンドです。小切手も使えます。",
+    "よろしく。",
+    "201",
+  ];
+  assert.equal(
+    mergeEdits(was, was + own, was.replace("184", now)),
+    was.replace("184", now) + own,
+  );
+});
+
+test("a save puts the user's words where the agent moved their paragraph", () => {
+  const [open, mine] = ["Prices go up in May. Nobody likes it.", "Prices rise in May."];
+  for (const [name, was, own, now, merged] of [
+    ["moved", [open, "B", "C"], [mine, "B", "C"], ["B", "D", open], ["B", "D", mine]],
+    [
+      "two moved",
+      ["A", "B", "C"],
+      ["A1", "B1", "C"],
+      ["B", "C", "A"],
+      ["B1", "C", "A1"],
+    ],
+    // The user's words stay where they typed them when the agent changed them too.
+    [
+      "one moved and another changed",
+      ["A", "B", "C", "D"],
+      ["A1", "B", "C", "D1"],
+      ["B", "C", "D2", "A"],
+      ["A1", "B", "C", "D1"],
+    ],
+    [
+      "one deleted and another changed",
+      ["A one", "B two", "C"],
+      ["A 1", "B 2", "C"],
+      ["B two three", "C"],
+      ["A 1", "B 2", "C"],
+    ],
+    [
+      "split in two by the user",
+      [open, "B", "C"],
+      [mine, "Nobody likes it.", "B", "C"],
+      ["B", open, "C"],
+      [mine, "Nobody likes it.", "B", open, "C"],
+    ],
+  ]) {
+    const text = (/** @type {string[]} */ paragraphs) => paragraphs.join("\n\n");
+    assert.equal(mergeEdits(text(was), text(own), text(now)), text(merged), name);
+  }
+});

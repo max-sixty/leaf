@@ -1,9 +1,9 @@
 /* Structured rendered-Markdown diffing over Source: two texts' readings
  * (`markdownSource`) go in, and the Source the widget draws (`drawSource`) comes out.
- * Blocks, table rows and cells match whole with Leaf's vendored jsdiff (`diffArrays`),
- * and between the matches each edited one pairs with its earlier version by the words
- * the two share (`alignRun`). A paired block's text diffs with Leaf's word-tokenized
- * `alignText` / sentence-first `alignInlineText`.
+ * Blocks, table rows and cells match whole with the default package's jsdiff
+ * (`diffArrays`), and between the matches each edited one pairs with its earlier
+ * version by the words the two share (`alignRun`). A paired block's text diffs with
+ * Leaf's word-tokenized `alignText` / sentence-first `alignInlineText`.
  *
  * Inline formatting stacks are rebuilt inside each `same`, `delete`, and `insert` run,
  * so overlapping tags such as `<em><strong>...</em></strong>` cannot be emitted.
@@ -19,7 +19,7 @@
  * reading's key (`markdownSource`), so an element keeps its node, and its focus, while
  * each new reading matches it. */
 
-import { diffArrays } from "/vendor/jsdiff.esm.js";
+import { diffArrays } from "/vendor/array-diff.esm.js";
 import {
   sourceText,
   type SourceElement,

@@ -1,4 +1,4 @@
-/* Compiled from startup_presentation.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/startup/test_presentation.py reads inside the page: where a
+/* Compiled from startup_presentation.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/startup/presentation.spec.ts reads inside the page: where a
    surface stands among the page's layers, and the page's reading regions
    (readings/reading-regions.ts). */
 import {

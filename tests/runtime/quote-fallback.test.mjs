@@ -9,7 +9,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 
-import { quoteRepeats, resolveAnchor } from "/runtime/readings/anchor-resolution.js";
+import {
+  anchorForRange,
+  quoteRepeats,
+  resolveAnchor,
+} from "/runtime/readings/anchor-resolution.js";
 import { registry } from "/runtime/state/registry.js";
 
 /** @param {string} markup @param {string} identity */
@@ -63,4 +67,95 @@ test("an agent's quote of words its section shows twice names neither copy", () 
   });
   assert.equal(selected?.kind, "passage");
   assert.equal(selected.segments[0]?.node.parentElement?.localName, "span");
+});
+
+test("a passage among padded emoji confirms its neighbours", () => {
+  const markers = "🔴🟢🟡🔵🟣🟤🟠🟥🟩🟦🔴🟢🟡🔵🟣🟤";
+  const pad = "   ";
+  assert.ok(
+    [...markers].every((c) => (c.codePointAt(0) ?? 0) > 0xffff),
+    "BMP markers will not reproduce UTF-16 vs code-point context drift",
+  );
+  assert.ok(pad.length === 3 || pad.length === 4);
+  const run = [...markers].map((m) => `${m}${pad}`).join("");
+  const phrase = "TARGET PHRASE";
+  page(
+    `<section id="astral">` +
+      `<p>Ordinary prose ahead of the first copy here. ${phrase} and a tail.</p>` +
+      `<p>A divider paragraph between the copies.</p>` +
+      `<p>${run}${phrase} and a tail.</p>` +
+      `</section>`,
+    "quote-fallback-astral",
+  );
+  const copy = /** @type {Text} */ (
+    document.querySelectorAll("#astral p")[2]?.firstChild
+  );
+  const at = copy.data.indexOf(phrase);
+  const range = document.createRange();
+  range.setStart(copy, at);
+  range.setEnd(copy, at + phrase.length);
+  const anchor = anchorForRange(range);
+  assert.ok(anchor);
+  const resolved = resolveAnchor(anchor);
+  assert.equal(resolved?.kind, "passage");
+  assert.equal(resolved.segments[0]?.node, copy);
+  assert.equal(resolved.segments[0]?.start, at);
+});
+
+test("a repeated passage at a section edge or document tail anchors where it was picked", () => {
+  const phrase = "the run is retried until it lands.";
+  const edge =
+    '<section id="edge">' +
+    "<p>First pass: when the deploy fails again in the night, the run is retried until it lands. Nothing else moves.</p>" +
+    "<p>Second pass: when the deploy fails again in the night, the run is retried until it lands.</p>" +
+    "</section>";
+  const tail =
+    '<section id="tail"><p>Rollout resumes once the queue drains completely.</p></section>';
+  for (const [label, markup, emptySuffix] of [
+    ["closes-its-section", `${edge}${tail}`, false],
+    ["ends-the-document", edge, true],
+  ]) {
+    page(/** @type {string} */ (markup), `quote-fallback-${label}`);
+    const closing = /** @type {Text} */ (
+      document.querySelectorAll("#edge p")[1]?.firstChild
+    );
+    const at = closing.data.indexOf(phrase);
+    const range = document.createRange();
+    range.setStart(closing, at);
+    range.setEnd(closing, at + phrase.length);
+    const anchor = anchorForRange(range);
+    assert.ok(anchor, String(label));
+    if (emptySuffix) assert.equal(anchor.suffix, "", String(label));
+    const resolved = resolveAnchor(anchor);
+    assert.equal(resolved?.kind, "passage", String(label));
+    assert.equal(resolved.segments[0]?.node, closing, String(label));
+    assert.equal(resolved.segments[0]?.start, at, String(label));
+  }
+});
+
+test("one neighbour is not enough to identify a revised comment", () => {
+  const phrase = "The version stamp never lands";
+  // No whitespace between <section id="thin"> and <p> so the opening copy stores an empty prefix.
+  page(
+    `<section id="thin"><p>${phrase}. Retries are capped at three.</p>` +
+      `<p>An unrelated middle paragraph.</p>` +
+      `<p>Queue drain runs first. ${phrase}. Retries are capped at three.</p>` +
+      `</section>`,
+    "quote-fallback-thin",
+  );
+  const first = /** @type {Text} */ (
+    document.querySelectorAll("#thin p")[0]?.firstChild
+  );
+  const range = document.createRange();
+  range.setStart(first, 0);
+  range.setEnd(first, phrase.length);
+  const anchor = anchorForRange(range);
+  assert.ok(anchor);
+  assert.equal(resolveAnchor(anchor)?.kind, "passage");
+  // Rewrite only the commented copy's trailing neighbour; the untouched copy must not steal it.
+  first.data = `${phrase}. Backoff is capped at three.`;
+  const revised = resolveAnchor(anchor);
+  assert.equal(revised?.kind, "element");
+  assert.equal(revised.status, "fallback");
+  assert.equal(revised.element, document.getElementById("thin"));
 });

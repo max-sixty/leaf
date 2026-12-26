@@ -27,8 +27,8 @@ export const threadsBySection = applicationState.select((thread) => {
   }
   return filed;
 }, threadPart);
-// Whether any thread stands open, which the `t` walk's readiness and a Resolve's next
-// step ask (records/thread/folding.js): the open threads' order is the walk's business, and
+// Whether any thread stands open, which a Resolve's next step asks
+// (records/thread/folding.js): the open threads' order is the walk's business, and
 // sorting them for a count cost a sort of every thread per input.
 export const anyOpenThread = (get: AtomRead) =>
   get(threadCollectionAtom).threads.some((thread) => !thread.resolved);

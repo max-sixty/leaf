@@ -26,7 +26,8 @@
 // with the input it reached, and prints `{"event", "result"}` once they resolve. An
 // `e` that is a list runs the event for each side by side, as Claude Code runs the
 // calls of one response, and `result` lists theirs; one with `after`, a path, starts once
-// that file exists. With `behind`, a prompt's id, the session goes on to that prompt as
+// that file exists. A Bash call with `runs` runs its command in a shell before the
+// bottom answers, in the environment Claude Code gives a tool's. With `behind`, a prompt's id, the session goes on to that prompt as
 // soon as the event's hooks have begun, and `prompt.submit` runs beside them, as Claude
 // Code submits a prompt queued behind a turn that ends. A
 // line `{"flush": true}` prints `{"flushed": true}` once the module has done what
@@ -40,11 +41,8 @@
 // request as `{"spawned": <request>}` and starts an agent whose id is `agent-<n>`,
 // counting from 1; a line emitting that agent's `turn.complete` ends it. A hook
 // registered with a `.catch` handler answers, where it throws, with that handler's
-// answer over the same input. A line `{"conversation": [<row id>,
-// ...]}` sets the rows of the main conversation, oldest first, which
-// `$.session.messages` reads: `last` the newest of them, `after` those after a row
-// it holds, and a deny for a row it doesn't, as for one a compaction dropped. Each
-// redraw the module asks for prints `{"band": {terminal, desktop}}`, the band above
+// answer over the same input. Each redraw the
+// module asks for prints `{"band": {terminal, desktop}}`, the band above
 // the prompt as its render hook draws it for each surface, each element `{tag,
 // props, children}`; a render hook of another component is raised as the event
 // `ui.render:<component>`. The
@@ -53,7 +51,9 @@
 // terminal's band last drawn; what a press copies prints as `{"copied": <text>}`,
 // and a toast as `{"toast": <text>}`.
 import { spawn } from "node:child_process";
+import { rmSync } from "node:fs";
 import * as fs from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
 import * as readline from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -65,10 +65,11 @@ const print = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
 let band = { terminal: null, desktop: null };
 // How many completions have answered as a provider's 429.
 let refused = 0;
-// The ids of the main conversation's rows, oldest first.
-let conversation = [];
 // Claude Code's environment as the module has set it.
-const environ = { ...options.env };
+// Its temporary directory is its own, since another run may drive a session of its name.
+const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "leaf-driver-"));
+process.on("exit", () => rmSync(temporary, { recursive: true, force: true }));
+const environ = { TMPDIR: temporary, ...options.env };
 // What cancels the events running (`{"cancel": true}`).
 let cancelling = new AbortController();
 // How far the driver's clock is ahead of the wall's, and each `$.process.run` still
@@ -173,19 +174,6 @@ const $ = {
       transcriptPath: "",
       ...(options.promptId === undefined ? {} : { promptId: options.promptId }),
     }),
-    messages: async ({ last, after }) => {
-      const rows = conversation.map((uuid) => ({
-        role: "user",
-        text: "",
-        toolUses: [],
-        uuid,
-      }));
-      if (after === undefined) return rows.slice(-last);
-      const at = conversation.indexOf(after);
-      return at === -1
-        ? { deny: `no row ${after} to read on from` }
-        : rows.slice(at + 1);
-    },
   },
   command: {
     run: async (input) => {
@@ -288,6 +276,7 @@ const $ = {
         ...(options?.resolve ? { realPath: await fs.realpath(target) } : {}),
       };
     },
+    remove: (file) => fs.unlink(file),
   },
   state: {
     get: async ({ plugin, key }) =>
@@ -359,9 +348,6 @@ function drawn(key, node = band.terminal) {
   }
 }
 
-// The events whose hooks stream, as Claude Code's declarations name them.
-const STREAMING = new Set(["turn.step"]);
-
 // The driver files a render hook under its component, `ui.render:<component>`, and
 // runs any other hook whose matcher, if it has one, matches the event's input as
 // Claude Code matches it: each named field equal to its value, or matching its
@@ -404,21 +390,8 @@ lines.on("line", (line) => {
   }
 });
 for await (const line of lines) {
-  const {
-    emit,
-    e,
-    behind,
-    flush,
-    press,
-    conversation: rows,
-    cancel,
-    elapse,
-  } = JSON.parse(line);
+  const { emit, e, behind, flush, press, cancel, elapse } = JSON.parse(line);
   if (cancel || elapse) continue;
-  if (rows) {
-    conversation = rows;
-    continue;
-  }
   if (press !== undefined) {
     drawn(press).props.onPress({ element: press, surface: "terminal" });
     continue;
@@ -428,19 +401,21 @@ for await (const line of lines) {
     print({ flushed: true });
     continue;
   }
-  // A streaming event's hook is an async generator over the stream beneath, here
-  // one that yields nothing and returns the input it reached.
-  const streams = STREAMING.has(emit);
   const chainOf = (event) =>
     (hooks.get(event) ?? []).reduceRight(
       (next, hook) => (input) =>
         hook($, input, Object.assign(next, { signal: cancelling.signal })),
-      STREAMING.has(event)
-        ? async function* (input) {
-            yield* [];
-            return input;
-          }
-        : async (input) => input,
+      async (input) => {
+        if (input.runs) {
+          const shell = ["/bin/sh", "-c", input.command];
+          await stream({
+            argv: shell,
+            cwd: ROOT,
+            env: { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PID: String(process.pid) },
+          }).result;
+        }
+        return input;
+      },
     );
   const chain = chainOf(emit);
   const started = async ({ after, ...input }) => {
@@ -454,16 +429,10 @@ for await (const line of lines) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     return chain(input);
   };
-  let result = Array.isArray(e) ? Promise.all(e.map(started)) : chain(e);
+  const result = Array.isArray(e) ? Promise.all(e.map(started)) : chain(e);
   if (behind) {
     options.promptId = behind;
     await chainOf("prompt.submit")({ text: "queued" });
-  }
-  if (streams) {
-    let step;
-    do step = await result.next();
-    while (!step.done);
-    result = step.value;
   }
   print({ event: emit, result: (await result) ?? null });
 }

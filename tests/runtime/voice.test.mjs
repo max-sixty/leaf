@@ -12,7 +12,7 @@ import {
   wordsText,
 } from "/runtime/base/voice.js";
 import { statusNodes } from "/runtime/panel/panel-helpers.js";
-import { StopPips } from "/runtime/records/walk-position.js";
+import { StopPips } from "/runtime/records/walk-pips.js";
 
 // A seat draws each word in its speaker's face, and one that holds a single face, such
 // as the field's native placeholder, takes the run's one voice or none.
@@ -20,7 +20,7 @@ test("words draw in their speakers' faces, and a run wears one voice only when a
   const run = [
     "Draw mode · ",
     agentSays("checking the roof"),
-    leafSays(" · New On Me"),
+    leafSays(" · New question"),
   ];
   const Seat = Html.component({
     name: "VoiceSeat",
@@ -47,10 +47,10 @@ test("words draw in their speakers' faces, and a run wears one voice only when a
     [
       ["Draw mode · ", null],
       ["checking the roof", "agent"],
-      [" · New On Me", "leaf"],
+      [" · New question", "leaf"],
     ],
   );
-  assert.equal(wordsText(run), "Draw mode · checking the roof · New On Me");
+  assert.equal(wordsText(run), "Draw mode · checking the roof · New question");
   assert.equal(voiceOf(run), null);
   assert.equal(voiceOf([leafSays("Stopped"), leafSays(" 3m ago")]), "leaf");
   assert.equal(voiceOf(agentSays("On it")), "agent");
@@ -89,6 +89,7 @@ test("an age in a run draws as Leaf's ticking age and stays out of its one line"
 
 test("a walk's pips draw a mark per stop, named by the walk's words", async (t) => {
   const pips = {
+    walk: "thread",
     stops: [
       { mark: "user", unread: true, working: false },
       { mark: "thread", unread: false, working: true },

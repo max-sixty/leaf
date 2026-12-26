@@ -118,7 +118,7 @@ For each experiment record initial state → input → expected relationship →
 result, with the evidence that decides the claim: focus, surface and owner identities
 and retained values where they matter, measured geometry for spatial claims, paired
 screenshots for hierarchy, spacing, and paint. For motion, capture the path as well as
-the endpoints (`tests/AGENTS.md`, "Frames, sequences, and instants"), using
+the endpoints, using
 `uv run leaf-dev probe --animations` alongside `--frames` or `--record` to log finite
 Web Animations, CSS transitions and animations (shadow roots included), and
 multi-frame smooth scrolls. Judge against `browser/AGENTS.md`, "Motion is brief and

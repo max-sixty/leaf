@@ -3,36 +3,23 @@
 # requires-python = ">=3.11"
 # dependencies = ["click>=8.2", "pillow>=12.1"]
 # ///
-"""Index an immutable Playwright format-9 or format-10 archive for Leaf's trace.
+"""Index a Playwright format-9 or format-10 trace archive for Leaf's trace widgets.
 
-The archive remains the evidence owner. This producer reads entries in memory,
-never extracts archive paths, and imports original raster bytes through the
-chosen Leaf launcher's page-media command (`--leaf`, defaulting to `LEAF_BIN`
-from `leaf package run`). Stdout is the complete manifest for `leaf data set`;
-diagnostics use stderr.
-Native methods and input events retain selector, key, pointer coordinates and the
-input snapshot's viewport for interaction review. Other API parameters remain in the archive and viewer, since
-a manifest reaches every page user and should not duplicate URLs or filled values.
-Input events have no native timestamp: action-phase times describe their captured
-snapshot, not a simultaneous measurement of pointer coordinates and image pixels.
-Native tracing-group ancestry prefixes child action titles; groups retain their
-own titles, and parents outside a stream supply no label. Both formats join their
-native callId references directly. Format 10 uses the former step identity as
-callId; this index neither rewrites format-9 identities nor compares streams by
-their separate stepId.
+Stdout is the complete manifest for `leaf data set`. The images go to the page's media
+through the Leaf launcher (`--leaf`, or `LEAF_BIN` from `leaf package run`).
 
-Each trace stream keeps its native monotonic clock. Capture records supply page
-identity; no nearest-frame heuristic associates page-less calls. Main-frame DOM
-snapshots supply phase times, PNG checkpoints supply image times, and ARIA JSON
-supplies separate tree times. Saved-tree paths identify nodes within that one
-phase, including duplicate names, rather than promising live DOM identity or
-exact correspondence between a tree box and pixels captured earlier.
+- Never extract the archive to disk by its own paths: entries are read in memory.
+- Of an action's `params`, the manifest keeps the selector and key alone. Every page user
+  receives the manifest, so don't add URLs or filled values to it.
+- Each stream keeps its own monotonic clock. Within a phase, the snapshot, the
+  screenshot and the accessibility tree are taken at separate moments, so each records
+  its time. Input events carry none.
+- A call without a page id takes the page of its own captures where they name one page,
+  and otherwise none. Don't guess a page from the nearest frame.
+- A tree node's path names the node within that phase only, not the live element.
 
-Other archive versions are refused: adapting Playwright's internal format is an
-explicit package change, rather than guessing at a newer or older producer. Within
-each supported format the archive is read as Playwright writes it, and a damaged
-one is not diagnosed here. All streams in one archive must name the same format,
-which the manifest retains alongside the unchanged archive's hash.
+Playwright's trace format is internal, so any other version is refused, and supporting
+one is a deliberate change here. A damaged archive isn't diagnosed.
 """
 
 import hashlib
@@ -56,7 +43,9 @@ def _digest(value):
 
 
 def _group_contexts(calls, stream_name):
-    """Resolve native parent edges, refusing cycles without inferring missing parents."""
+    """The titles of the tracing groups around each call, outermost first. A
+    group's list includes its own title, and a repeated title appears once. A parent
+    outside the stream adds no title. A cycle is refused."""
     contexts = {}
     for call_id in calls:
         chain, seen = [], set()
@@ -82,10 +71,11 @@ def _group_contexts(calls, stream_name):
 
 
 def _input(event, native_input, phases, viewport):
-    """Retain native input facts, without inferring gestures from display titles."""
+    """The selector, key, point and viewport of a call's input, or None for a call
+    without any."""
     if native_input is None:
-        # Complete action records can carry the input point/snapshot directly.
-        # Action-phase snapshots also establish native input capture.
+        # An `action` record can carry its input itself, and a call with an
+        # action-phase snapshot took input even where nothing records the point.
         if (
             event.get("point") is None
             and event.get("inputSnapshot") is None
@@ -101,11 +91,8 @@ def _input(event, native_input, phases, viewport):
 
 
 class _StreamCaptures:
-    """One native stream's page identities and captured call phases.
-
-    Keeping these together prevents a later stream's namespace from changing an
-    earlier stream's page or phase reading.
-    """
+    """One stream's pages and captured call phases. Page and call ids are unique only
+    within a stream, so each stream has its own."""
 
     def __init__(self, identity: str):
         self.identity = identity
@@ -133,7 +120,7 @@ class _StreamCaptures:
 
 
 def _nodes(tree):
-    """Pointable nodes named by their paths in the original ARIA JSON tree."""
+    """The nodes of an ARIA JSON tree, each named by its path there."""
     result = []
 
     def walk(children, prefix):
@@ -157,7 +144,8 @@ def _nodes(tree):
 
 
 def _media(page, launcher, images):
-    """Hand raster bytes to Leaf's canonical writer, preserving their original bytes."""
+    """The URLs of `images`, in order. `leaf page media` stores each with its original
+    bytes."""
     with tempfile.TemporaryDirectory(prefix="leaf-playwright-images-") as scratch:
         paths = []
         for index, (raw, suffix) in enumerate(images):
@@ -165,7 +153,7 @@ def _media(page, launcher, images):
             path.write_bytes(raw)
             paths.append(path)
         urls = []
-        # A trace may hold many images; bounded batches keep command arguments small.
+        # A trace may hold more images than one command line can name.
         for start in range(0, len(paths), 100):
             completed = subprocess.run(
                 [
@@ -190,7 +178,7 @@ def _media(page, launcher, images):
 def import_trace(
     trace: Path, *, page: Path, launcher: Path, viewer_url: str | None = None
 ) -> dict:
-    """Read native stream/action/image/tree facts, then import their original rasters."""
+    """The manifest of `trace`, whose images it stores as media of `page`."""
     archive_bytes = trace.read_bytes()
     archive_hash = hashlib.sha256(archive_bytes).hexdigest()
     prefix = f"trace-{archive_hash}"

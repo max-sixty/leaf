@@ -2,20 +2,55 @@
 
 import pytest
 from browser.drafts import choose_comment_target
-from browser.drafts.test_reading_place import (
-    GROW_ABOVE_AND_SCROLL,
-    READ_HEADING,
-    reading_section_page,
-)
 from browser.threads import SEAT_DIFF, SEAT_FILLER
+from leaf_support import set_data
 from playwright.sync_api import expect
-from render_harness import clocked, leaf_page, open_page, resized, scroll_settled
+from render_harness import (
+    clocked,
+    leaf_page,
+    one_frame,
+    open_page,
+    rendered,
+    resized,
+    scroll_settled,
+)
 
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import one_frame, rendered
 from leaf_dev.rings import current_location_ring, ring_faults
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def reading_section_page(title, before=""):
+    """A page whose `#read` section, a heading over forty paragraphs, stands below
+    thirty lead paragraphs, all long enough to rewrap at a phone's width."""
+    lead = "".join(
+        f"<p>Lead paragraph {n} has enough words to rewrap at a phone width and push"
+        " what follows further down the page.</p>"
+        for n in range(30)
+    )
+    body = "".join(
+        f"<p>Body paragraph {n} has enough words to rewrap at a phone width and push"
+        " what follows further down the page.</p>"
+        for n in range(40)
+    )
+    return leaf_page(
+        title,
+        f'{before}{lead}<section id="read"><h2>The section the reader reads</h2>'
+        f"{body}</section>",
+    )
+
+
+READ_HEADING = """() => document.querySelector('#read h2').getBoundingClientRect().top
+  - (parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop) || 0)"""
+
+GROW_ABOVE_AND_SCROLL = """() => new Promise(done => requestAnimationFrame(() => {
+  const late = document.createElement('div');
+  late.style.height = '300px';
+  const section = document.getElementById('read');
+  section.parentNode.insertBefore(late, section);
+  document.scrollingElement.scrollBy(0, 800);
+  done();
+}))"""
 
 
 def assert_keyboard_focus(page, control):
@@ -68,7 +103,7 @@ def test_a_comment_editor_seated_in_a_widget_stays_in_view_as_the_window_changes
             f'source="review-patch"></lf-diff>{SEAT_FILLER}',
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         {"files": [{"path": "app.py", "patch": SEAT_DIFF}]},
@@ -93,7 +128,10 @@ def test_a_comment_editor_seated_in_a_widget_stays_in_view_as_the_window_changes
     expect(seated).to_be_focused()
 
     # Native scrolling can leave the same editor focused. The next reflow must
-    # keep that newer reading instead of pulling the draft back into view.
+    # keep that newer reading instead of pulling the draft back into view. The pointer
+    # comes back into the narrowed window first: outside it, Chromium scrolls the page
+    # without sending it the wheel.
+    page.mouse.move(195, 300)
     page.mouse.wheel(0, -10000)
     page.wait_for_function("document.scrollingElement.scrollTop === 0")
     scroll_settled(page)

@@ -1,0 +1,49 @@
+{
+  "extends": ["../server/tsconfig.json", "../browser/types/tsconfig.paths.json"],
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "noImplicitReturns": false,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": {
+          "unstableApiUsage": "off",
+          "experimentalApiUsage": "off",
+          "globalDate": "error",
+          "globalDateInEffect": "error",
+          "globalTimers": "error",
+          "globalTimersInEffect": "error",
+          "nodeBuiltinImport": "off",
+          "processEnv": "error",
+          "processEnvInEffect": "error",
+          "runEffectInsideEffect": "error"
+        },
+        "overrides": [
+          {
+            "include": [
+              "../browser/**/*.ts",
+              "leaf_dev/in_page/*.ts",
+              "../build/**/*.mjs"
+            ],
+            "options": {
+              "diagnosticSeverity": {
+                "globalDate": "off",
+                "globalDateInEffect": "off",
+                "globalTimers": "off",
+                "globalTimersInEffect": "off",
+                "processEnv": "off",
+                "processEnvInEffect": "off",
+                "runEffectInsideEffect": "off",
+                "schemaNumber": "off",
+                "abortControllerInEffect": "off",
+                "globalErrorInEffectCatch": "off",
+                "unknownInEffectCatch": "off"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "include": ["../browser/types/*.ts", "ts/**/*.ts", "ts/dom-compat.d.ts"]
+}

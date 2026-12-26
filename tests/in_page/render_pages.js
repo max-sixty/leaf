@@ -1,4 +1,4 @@
-/* Compiled from render_pages.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_pages.py does inside the page. */
+/* Compiled from render_pages.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/pages/ does inside the page. */
 import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import {
   capturePlace,
@@ -6,7 +6,7 @@ import {
   readApplication,
   readingRegionFor,
 } from "/runtime/check-api.js";
-import { offerAction } from "/runtime/lib/controls.js";
+import { offerActionElement } from "/runtime/lib/controls.js";
 
 /** Stand one margin entry labelled `label` on `target`, as a package's contribution
  *  does, keyed `review-capture`. */
@@ -37,13 +37,13 @@ export function place()                                               {
 }
 
 /** The face of a word press Leaf builds by role, as a widget builds one
- *  (`offerAction`), added to `main`: its font family and size. */
+ *  (`offerActionElement`), added to `main`: its font family and size. */
 export function leafPressType()                   {
   const main = document.querySelector("main");
   if (!main) throw new Error("the page has no main");
-  const { fontFamily, fontSize } = getComputedStyle(
-    main.appendChild(offerAction("word", "", "Leaf")),
-  );
+  const press = offerActionElement(document.createElement("button"), "word");
+  press.textContent = "Leaf";
+  const { fontFamily, fontSize } = getComputedStyle(main.appendChild(press));
   return [fontFamily, fontSize];
 }
 

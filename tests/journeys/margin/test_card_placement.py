@@ -15,14 +15,14 @@ from render_harness import (
     open_page,
     panel_settled,
     regions_side_by_side,
+    rendered,
     resized,
     scroll_settled,
     told,
+    wait_for_probe,
     write,
 )
 
-from leaf.agents import thread as thread_model
-from leaf.source.render_probes import rendered, wait_for_probe
 from leaf_dev.browser import (
     text_field,
     ticked,
@@ -33,7 +33,9 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 @pytest.mark.watch_shifts
-def test_an_open_card_takes_news_without_moving_its_controls(browser, serve):
+def test_an_open_card_takes_news_without_moving_its_controls(
+    browser, serve, _bun_leaf_host
+):
     """The card keeps the width it opened at, so a longer step wraps inside it rather
     than carrying Resolve, Close and Send sideways. Read idle, a step shows at once and
     the card grows down past its reply row. While the user writes, a step and an
@@ -45,7 +47,7 @@ def test_an_open_card_takes_news_without_moving_its_controls(browser, serve):
         serve.page_dir, "Make the banner quieter", {"element": "h-how"}
     )
     address = {"parent": root, "responds": root}
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir, address, "Reading the banner's styles.", ephemeral=True
     )
     page = open_page(browser, url)
@@ -69,7 +71,7 @@ def test_an_open_card_takes_news_without_moving_its_controls(browser, serve):
         "Comparing the lighter weight against every banner the gallery shows, at each "
         "width the panel takes, before and after the change."
     )
-    thread_model.post_reply(serve.page_dir, address, long_step, ephemeral=True)
+    _bun_leaf_host.post_reply(serve.page_dir, address, long_step, ephemeral=True)
     told(page)
     expect(words).to_contain_text("before and after the change")
     rendered(page)
@@ -94,7 +96,7 @@ def test_an_open_card_takes_news_without_moving_its_controls(browser, serve):
     pinned["Send"] = send.bounding_box()
     pinned["editor"] = editor.bounding_box()
 
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir,
         address,
         "Measuring the status line's contrast in both schemes, against the paper and "
@@ -105,7 +107,7 @@ def test_an_open_card_takes_news_without_moving_its_controls(browser, serve):
     notice = preview.locator(".lf-thread-news")
     expect(notice).to_have_count(0)
     expect(words).to_contain_text("before and after the change")
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir,
         address,
         "Done: the banner's status line is one weight lighter, and its title sets in "
@@ -215,8 +217,8 @@ SWEEP_PAGES = {
             '<label><input type="radio" name="look" value="x" checked> X</label>'
             '<label><input type="radio" name="look" value="y"> Y</label>'
             "</fieldset><button>Use these settings</button></form>"
-            '<p>Stage</p><lf-playground-output>Use <output for="look"></output>.'
-            "</lf-playground-output></lf-playground></lf-group>"
+            '<p>Stage</p><output name="summary">Use <output for="look"></output>.'
+            "</output></lf-playground></lf-group>"
             f"{SWEEP_LEAD * 4}",
         ),
         ["para", "log-6", "note", "in-4", "tb-scen"],
@@ -423,7 +425,9 @@ SWEEP_AIM = """([id, where, outer]) => {
 
 @pytest.mark.parametrize("width", [1440, 1000])
 @pytest.mark.parametrize("kind", ["column", "workspace", "screenshot"])
-def test_every_card_keeps_the_placement_rules(browser, serve, kind, width):
+def test_every_card_keeps_the_placement_rules(
+    browser, serve, kind, width, _bun_leaf_host
+):
     """A sweep of the places a commented row stands in (the page's flow, a bounded log,
     a flowing pane, a log inside another, a workspace pane, a log inside one, a short
     pane beside a long one, a screenshot) at a wide window and at one just wide enough
@@ -444,7 +448,7 @@ def test_every_card_keeps_the_placement_rules(browser, serve, kind, width):
         roots[target] = panel_comment(
             serve.page_dir, f"Why {target}?", {"element": target}
         )
-        thread_model.post_reply(
+        _bun_leaf_host.post_reply(
             serve.page_dir,
             {"parent": roots[target], "responds": roots[target]},
             SWEEP_ANSWER,
@@ -555,7 +559,9 @@ def test_every_card_keeps_the_placement_rules(browser, serve, kind, width):
 
 
 @pytest.mark.watch_shifts
-def test_a_card_above_its_target_holds_news_it_would_grow_up_for(browser, serve):
+def test_a_card_above_its_target_holds_news_it_would_grow_up_for(
+    browser, serve, _bun_leaf_host
+):
     """A card standing above what it is about holds its foot, so a step grows it up
     past its head row and messages. With the user in its reply box, where a click's
     opening leaves the caret, or on the thread, where Escape from the box and a send
@@ -567,7 +573,7 @@ def test_a_card_above_its_target_holds_news_it_would_grow_up_for(browser, serve)
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Make the banner quieter", {"element": "m19"})
     address = {"parent": root, "responds": root}
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir, address, "Reading the banner's styles.", ephemeral=True
     )
     page = open_page(browser, url)
@@ -584,7 +590,7 @@ def test_a_card_above_its_target_holds_news_it_would_grow_up_for(browser, serve)
     page.wait_for_timeout(600)
     opened = preview.bounding_box()
     writing = box.bounding_box()
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir,
         address,
         "Comparing the lighter weight against every banner the gallery shows, at each "
@@ -606,7 +612,7 @@ def test_a_card_above_its_target_holds_news_it_would_grow_up_for(browser, serve)
     waiting = box.bounding_box()
     stood = preview.bounding_box()
     # Lines longer than the first step's, in any font, so the card grows.
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir,
         address,
         "Checking the lighter weight against every banner the gallery shows, in both "
@@ -627,7 +633,7 @@ def test_a_card_above_its_target_holds_news_it_would_grow_up_for(browser, serve)
     rendered(page)
     page.wait_for_timeout(600)
     reading = preview.bounding_box()
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir, address, "Measuring the banner's contrast.", ephemeral=True
     )
     told(page)
@@ -757,11 +763,11 @@ def test_the_shipped_long_thread_keeps_the_margin_and_its_height(browser, serve)
     resized_shell(page, 1920, 900)
 
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    # On Me opens in the panel over the page's foot, beside the card rather than in
+    page.keyboard.press("Shift+q")
+    # Questions opens in the panel over the page's foot, beside the card rather than in
     # its place, and the view's Escape puts it away to the page; the card's own
     # Escape follows.
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="work-list")
     expect(preview).to_be_visible()
     page.keyboard.press("Escape")
     panel_settled(page, open=False)

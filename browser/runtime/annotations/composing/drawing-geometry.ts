@@ -4,7 +4,7 @@
  * reflow as a transform. */
 import { elementFrame } from "../../dom/element-frame.js";
 import { leafSurface } from "../../readings/passages.js";
-import { shadowHost, under, upFrom } from "../../lib/shadow-tree.js";
+import { builtIn, shadowHost, under, upFrom } from "../../lib/shadow-tree.js";
 import { DRAWING } from "../../lib/shown-box.js";
 import { MAX_DRAWING_FRAME_DEPTH } from "./drawing-record.js";
 import type { Drawing, DrawingInk } from "./drawing-record.js";
@@ -15,7 +15,7 @@ import type { Drawing, DrawingInk } from "./drawing-record.js";
 // paragraph or widget can hold several drawings; its comment identity does not choose
 // one of their frames.
 const contentChildren = (root: ParentNode) =>
-  [...root.children].filter((child) => !leafSurface(child));
+  [...builtIn(root, "children")].filter((child) => !leafSurface(child));
 
 export function captureDrawingFrame(target: Element, hit: Element | null) {
   let source = hit;

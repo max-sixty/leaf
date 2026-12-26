@@ -1,4 +1,4 @@
-/* Compiled from navigation_go_to.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_go_to.py does inside the page. */
+/* Compiled from navigation_go_to.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/navigation/go-to.spec.ts does inside the page. */
 import { keyReading, readAtom } from "/runtime/check-api.js";
 import { shadowStage } from "/runtime/widget-api.js";
 import { record, said } from "./commands_ran.js";
@@ -14,8 +14,9 @@ export function stageLinkBeforeHost(href        , words        )       {
   main.append(host);
 }
 
-/** The single lowercase letters Go-to's named destinations bind, available here or
- *  not, which no generated hint may take. */
+/** The letters Go-to's named destinations bind, with Shift or without and available
+ *  here or not, which no generated hint may take: a user who lets go of Shift early on
+ *  the way to Questions types `g q`, which must not answer a question. */
 export function namedLetters()           {
   const scope = keyReading(readAtom)?.input.scopes.find(
     ({ scope }) => scope === "go-to",
@@ -24,7 +25,8 @@ export function namedLetters()           {
   const keys = scope.rows
     .filter(({ command }) => command !== "navigation.target")
     .flatMap(({ keys }) => keys);
-  return [...new Set(keys.filter((key) => /^[a-z]$/.test(key)))];
+  const letters = keys.map((key) => key.replace("Shift+", ""));
+  return [...new Set(letters.filter((key) => /^[a-z]$/.test(key)))];
 }
 
 let confirmations                          = null;

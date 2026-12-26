@@ -16,8 +16,13 @@
  * on the bottom border under a finger (draft.css): Edit (a pencil, whose tooltip names the ⌘-click
  * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
- * so a stray back swipe sends a turn as a stray tap does (Max's decision). Saving changed
- * words shows a brief green Save icon (`SAVED_MS`) in the corner — alone when the toolbar
+ * so a stray back swipe sends a turn as a stray tap does (Max's decision). The tick over
+ * an iPhone's keyboard is a press away too. All save only
+ * words the user typed on this visit (`wrote`). Words kept from an earlier one, over
+ * which the agent may have written since, stay in the open editor at a press away, for
+ * Save to send. Words an undo took back wait for Resume writing, and Edit opens on what
+ * the draft shows. Saving changed
+ * words shows a brief green Save symbol (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
  * (Max's decision). Discard has no key, and ⌘Z takes a discard back (records/undo.js). An
  * editor opened again on the words the last one closed on, as after a save, goes on with
@@ -35,7 +40,8 @@
  * or hovers are Subscriptions. One cohesive Mount on `<lf-draft>` (`HostDraft`) watches
  * the draft store, listens for prose/frame/editor events, keeps the closed editor's undo
  * history locally for reopening on the same words, folds back after a pointer
- * discard, and arms the corner toolbar once the pointer rests on it after typing. A
+ * discard, and brings the corner toolbar back once the pointer moves over the draft
+ * after typing. A
  * ref stays only where a Command looks one up.
  *
  * Rejected simpler alternatives (maintainer decision):
@@ -44,8 +50,8 @@
  *   document/window subscriptions (`keydown`, `keyup`, `blur`, `visibilitychange`) are
  *   required until CSS exposes modifier state.
  * - Dropping toolbar rest-arming (`lib/rest-arming.js`) or the pointer Discard height
- *   fold (~25 LOC) was rejected: the sticky toolbar sits inside line 1's corner, so
- *   hover dwell prevents clicks aimed at covered words from hitting Discard. Revisit
+ *   fold (~25 LOC) was rejected: the sticky toolbar sits inside line 1's corner, so the
+ *   dwell keeps a press made as the pointer starts to move from hitting Discard. Revisit
  *   rest-arming only if the toolbar moves outside the text box. */
 import {
   Atom,
@@ -64,13 +70,16 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { diffArrays } from "/vendor/array-diff.esm.js";
 import {
   aimedAt,
+  backgroundFlash,
   nameOf,
   motion,
   draft,
   focusDestination,
   scrollIntoView,
+  onPress,
   onPressAway,
   pageLinks,
   sourceById,
@@ -83,6 +92,7 @@ import {
   markdownSource,
   RecordAction,
 
+
   WidgetOutput,
   widgetProps,
 
@@ -90,7 +100,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   CODE_BLOCK_KEYS,
   COPY_KEY,
@@ -102,6 +112,7 @@ import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { inlineFromHtml, inlineText } from "/runtime/lib/inline.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
+import { sentenceUnits, textUnits } from "/runtime/lib/text-alignment.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import {
   markdownBodyFragment,
@@ -121,7 +132,7 @@ const Tool = Schema.Literals(["edit", "save", "cancel"]);
 // How long typing in the editor rests before the `text` output takes its words, in ms,
 // the pause a file editor waits before it saves.
 const PAUSE = 500;
-// How long the corner Save icon shows after a changed edit exits, in ms.
+// How long the corner Save symbol shows after a changed edit exits, in ms.
 const SAVED_MS = 1200;
 const EDIT_MOD_HINT = MAC ? "Or ⌘-click text" : "Or Ctrl-click text";
 const hasEditModifier = (event
@@ -139,18 +150,29 @@ const canTouchTap = (event            ) =>
   plainPress(event);
 
 const DraftProps = Schema.Struct(widgetProps);
+const DrawnWords = Schema.Struct({
+  saved: Schema.String,
+  nodes: Schema.declare((value)                                 =>
+    Array.isArray(value),
+  ),
+});
 const DraftModel = Schema.Struct({
+  // The saved Markdown and its reading as Source, continued from the one before, so a
+  // change to the words keeps the blocks it leaves (`markdownSource`).
+  drawn: DrawnWords,
   // The editor stands while the draft edits; `text` holds the words the Model owns
   // while it stands.
   editing: Schema.Boolean,
   text: Schema.NullOr(Schema.String),
+  // The unsaved words the user last typed on this visit, or null, so leaving the editor on
+  // them saves. A discard they take back is still theirs to save.
+  wrote: Schema.NullOr(Schema.String),
   // The words the editor opened on, which it takes as it stands. From then on it holds
   // its own words, and the Model follows them (`TypedInEditor`). A Model hears an input
   // after it happens, so drawing the editor from `text` would load a step's older words
   // into it when the next input came first, as Firefox's composition over a selection
   // sends two, and wipe its undo history.
   opened: Schema.NullOr(Schema.String),
-  untouched: Schema.NullOr(Schema.String),
   // The open editor's words as of its opening and its typing's last rest, which the
   // `text` output holds while it stands.
   held: Schema.NullOr(Schema.String),
@@ -198,10 +220,14 @@ const DraftMessage = UiSchema.TaggedEnum({
   HeldModifier: { held: Schema.Boolean },
   // A press on the draft's frame while it edits, which keeps the user in the editor.
   PressedFrame: {},
-  // A press away from the draft while it edits, which saves it.
+  // The draft's saved words are others than it drew.
+  ChangedWords: {},
+  // Leaving the draft while it edits: a press away from it, or Escape where the user
+  // typed nothing.
   PressedAway: {},
-  // The words the user saves and the generation of the draft that holds them
-  // (`attempt`), which the save sends; whether the user was in the draft.
+  PressedEscape: {},
+  // The words the save sends and the generation of the draft they come from
+  // (`attempt`); whether the user was in the draft.
   StartedSave: {
     text: Schema.String,
     attempt: Schema.optional(Schema.String),
@@ -234,7 +260,7 @@ function caretAt(
 )               {
   const pos = document.caretPositionFromPoint?.(x, y);
   if (!pos) return null;
-  const offset = markdownSourceOffset(body, source, pos.offsetNode, pos.offset, false);
+  const offset = markdownSourceOffset(body, source, pos.offsetNode, pos.offset);
   return offset === null ? null : [offset, offset];
 }
 
@@ -250,15 +276,8 @@ function selectionIn(body             , source        )               {
     source,
     range.startContainer,
     range.startOffset,
-    false,
   );
-  const end = markdownSourceOffset(
-    body,
-    source,
-    range.endContainer,
-    range.endOffset,
-    false,
-  );
+  const end = markdownSourceOffset(body, source, range.endContainer, range.endOffset);
   if (start === null || end === null) return null;
   return [start, end];
 }
@@ -282,11 +301,11 @@ export const DraftName = UiAtom.family(
   { name: "Draft.name" },
 );
 
-const TOOLS = [
-  ["edit", "mark"],
-  ["save", "mark"],
-  ["cancel", "inline"],
-]         ;
+const TOOLS                   = [
+  ["edit", "edit"],
+  ["save", "save"],
+  ["cancel", "discard"],
+];
 // The nodes the draft's Commands look up: its own element, the saved words' body, and
 // the open editor.
 const DraftRoot = Renderer.ref             ("Draft.root");
@@ -301,20 +320,25 @@ const TextField = Html.customElement({
   properties: { value: Schema.String, readOnly: Schema.Boolean },
 });
 
-// The saved Markdown, drawn as the page draws a Markdown body, and built again only
-// when the words change (`h.lazy`), so the draft's other redraws leave it alone. Its
 // Source's keys start from the draft's id, so a code block's Copy finds this draft's
 // block and no other draft's (readings/block-anchors.js, `blockAnchor`).
-const drawBody = (h                  , saved        , id        ) =>
+const drawnWords = (
+  saved        ,
+  from                                ,
+)                         => ({
+  saved,
+  nodes: markdownSource(markdownBodyFragment(saved, pageLinks), from),
+});
+// The saved Markdown, drawn as the page draws a Markdown body, and built again only
+// when the words change (`h.lazy`), so the draft's other redraws leave it alone.
+const drawBody = (h                  , { saved, nodes }                        ) =>
   h.div
     .key("body")
     .ref(BodyRef)
     .attr("data-lf-authored", "")
     .attr("data-lf-source-words", saved)
     .class("lf-draft-body lf-markdown-body")
-    .children(
-      drawSource(h, markdownSource(markdownBodyFragment(saved, pageLinks), `md:${id}`)),
-    );
+    .children(drawSource(h, nodes));
 
 // The draft's own element: one cohesive host Mount owning its DOM listeners, draft-store
 // watch, local editor undo history, and pointer-discard fold.
@@ -323,7 +347,10 @@ const drawBody = (h                  , saved        , id        ) =>
 //   hovering prose with the modifier arms Edit; links, controls and selections keep
 //   their own gestures (`aimedAt`).
 // - While editing, a press on the frame keeps focus in the editor, and the editor's
-//   `input` events save its words to the draft store and report them.
+//   `input` events save its words to the draft store and report them. The tick over an
+//   iPhone's keyboard sends no press, only the editor's focus going nowhere, which a
+//   press on the draft's own marks also does. Where focus went is read a task later, as
+//   Firefox names a frame that took it only then.
 // - One `draft(id, "edit").watch` switches between `{ resume }` at rest (reopening when
 //   a save in flight returns words, or via Resume writing) and `{ input: editor }` while
 //   editing (reporting `ClearedEdit` / `ChangedElsewhere`).
@@ -332,8 +359,9 @@ const drawBody = (h                  , saved        , id        ) =>
 //   any caret), while opening on other words starts afresh.
 // - A discard by pointer folds the draft back from its height with the editor (`fold`)
 //   to its height without it, measured as that draw commits (`beforeCommit`).
-// - While typing hides the toolbar, `restArming` reveals and arms it once the pointer
-//   rests on the corner, so clicks aimed at covered words reach the editor.
+// - Typing hides the toolbar, and `restArming` brings it back a moment after the pointer
+//   next moves over the draft, so a press where the pointer already stood, as over the
+//   mark that opened the editor, reaches the words.
 const HostDraft = Mount.makeStream(
   "HostDraft",
   {
@@ -354,6 +382,7 @@ const HostDraft = Mount.makeStream(
         const send = (message          ) => Queue.offerUnsafe(queue, message);
         let args = initial;
         let editor                = null;
+        let over = initial.saved;
         let history                 = null;
         let standing                      = null;
         let folding                   = null;
@@ -361,10 +390,9 @@ const HostDraft = Mount.makeStream(
         const controller = new AbortController();
         const { signal } = controller;
         const bodyOf = () => host.querySelector             (":scope > .lf-draft-body");
-        const arming = restArming(
-          () => host.querySelector(":scope > .lf-draft-tools"),
-          { arm: () => send(DraftMessage.KeptTools()) },
-        );
+        const arming = restArming(() => host, {
+          arm: () => send(DraftMessage.KeptTools()),
+        });
         const openAt = (
           event            ,
           body                    ,
@@ -461,11 +489,37 @@ const HostDraft = Mount.makeStream(
             arming.reset();
             if (!editor || event.target !== editor) return;
             const text = editor.value;
-            if (edit.read()?.text !== text) edit.save(text);
+            const kept = unsentEdit(args.id);
+            if (kept?.text !== text)
+              edit.save(text, { over: kept?.over ?? over, typed: true });
             send(DraftMessage.TypedInEditor({ text }));
           },
           { signal },
         );
+        let pressed = false;
+        const stopPresses = onPress(() => {
+          pressed = true;
+          return () => () => {
+            pressed = false;
+          };
+        });
+        host.addEventListener(
+          "focusout",
+          (event) => {
+            if (pressed || event.relatedTarget || event.target !== editor) return;
+            setTimeout(() => {
+              if (
+                host.isConnected &&
+                document.hasFocus() &&
+                document.activeElement === document.body
+              )
+                send(DraftMessage.PressedAway());
+            });
+          },
+          { signal },
+        );
+        const withdrawn = (text               ) =>
+          text !== null && !unsentEdit(args.id);
         const watch = (input               ) => {
           standing?.();
           standing = input
@@ -473,7 +527,7 @@ const HostDraft = Mount.makeStream(
                 (text) => {
                   // The editor's own words, as its saves above give back, are no news;
                   // another tab's go into the editor, which the Model then follows.
-                  if (text === input.value) return;
+                  if (text === input.value || withdrawn(text)) return;
                   if (text === null) {
                     send(
                       DraftMessage.ClearedEdit({
@@ -489,7 +543,8 @@ const HostDraft = Mount.makeStream(
               )
             : edit.watch(
                 (text) => {
-                  if (text === null || args.submitted === null) return;
+                  if (text === null || args.submitted === null || withdrawn(text))
+                    return;
                   const here = document.activeElement;
                   send(
                     DraftMessage.ReturnedEdit({
@@ -505,6 +560,7 @@ const HostDraft = Mount.makeStream(
                           where: host,
                           input: () => null,
                           open: () => {
+                            takeUpEdit(args.id);
                             send(
                               DraftMessage.AskedToOpen({
                                 at: null,
@@ -532,6 +588,17 @@ const HostDraft = Mount.makeStream(
             motionTime("--lf-motion-fold"),
           );
         };
+        // A save takes in what a version changed since the edit began, which the user
+        // hasn't seen, so the blocks of `now` that their own words don't hold take the
+        // tint a version's changes do.
+        const tintBeside = (own        , now        ) => {
+          const typed = [...markdownBodyFragment(own, pageLinks).children];
+          [...markdownBodyFragment(now, pageLinks).children].forEach((block, at) => {
+            const drawn = bodyOf()?.children[at];
+            if (drawn && !typed.some((one) => one.isEqualNode(block)))
+              backgroundFlash(drawn);
+          });
+        };
         const follow = (next                ) => {
           const was = args;
           args = next;
@@ -544,6 +611,7 @@ const HostDraft = Mount.makeStream(
               if (history?.text === nextEditor.value) nextEditor.adopt(history);
               history = null;
               editor = nextEditor;
+              over = next.saved;
               watch(editor);
             }
           } else {
@@ -553,11 +621,14 @@ const HostDraft = Mount.makeStream(
             }
             if (!standing || was.editing) watch(null);
             if (was.editing && next.fold !== null) fold(next.fold);
+            if (next.saved !== was.saved && next.saved === next.submitted && history)
+              tintBeside(history.text, next.saved);
           }
         };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
+            stopPresses();
             arming.reset();
             standing?.();
             folding?.cancel();
@@ -574,43 +645,203 @@ const HostDraft = Mount.makeStream(
 export const RestTyping = Command.make("RestDraftTyping", { mode: "switch" }, () =>
   Effect.sleep(PAUSE).pipe(Effect.as(DraftMessage.RestedTyping())),
 );
-// Clears the post-save corner icon after `SAVED_MS`; a newer save restarts the timer.
+// Clears the post-save corner symbol after `SAVED_MS`; a newer save restarts the timer.
 export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, () =>
   Effect.sleep(SAVED_MS).pipe(Effect.as(DraftMessage.ClearedSaved())),
 );
 
-// The unsent edit the draft store holds, which the editor opens on. An edit whose words
-// are the saved ones holds nothing unsent, so it goes, as a save of unchanged words
-// clears it. Such an edit stands here after another tab saves it, until this tab's
-// drafts read settles it, and an editor opened on it would close as that read arrives.
-const keptEdit = (id        , saved        ) => {
+// The unsent edit the draft store holds, with the words it began from (`over`), which an
+// undo names too. Words an undo took back aren't one until the user asks for them by
+// Resume writing (`takeUpEdit`): only then, or once typed or joined to words another
+// device typed, are they `typed`.
+const unsentEdit = (id        ) => {
+  const kept = draft(id, "edit").read();
+  const beside = kept?.payload                                               ;
+  return kept && beside?.typed ? { text: kept.text, over: beside.over } : null;
+};
+const takeUpEdit = (id        ) => {
   const edit = draft(id, "edit");
-  const kept = edit.read()?.text ?? null;
+  const kept = edit.read();
+  if (kept && !unsentEdit(id)) edit.save(kept.text, { ...kept.payload, typed: true });
+};
+const clearEdit = (id        ) => {
+  if (unsentEdit(id)) draft(id, "edit").clear();
+};
+
+// The unsent words the editor opens on. An edit whose words are the saved ones holds
+// nothing unsent, so it goes, as a save of unchanged words clears it. Such an edit stands
+// here after another tab saves it, until this tab's drafts read settles it, and an editor
+// opened on it would close as that read arrives.
+const keptEdit = (id        , saved        ) => {
+  const kept = unsentEdit(id)?.text ?? null;
   if (kept !== saved) return kept;
-  edit.clear();
+  clearEdit(id);
   return null;
+};
+
+/** `own`, which began as `was`, with what `now` changed in it, except where `own` changed
+ *  the same words. Where `now` holds each paragraph `own` changed word for word, they
+ *  stand where `now` moved them. */
+export function mergeEdits(was        , own        , now        ) {
+  const [base, edited, current] = [paragraphs(was), paragraphs(own), paragraphs(now)];
+  const keptOnce = (paragraph        ) =>
+    [base, current].every(
+      (text) => text.filter((part) => part === paragraph).length === 1,
+    );
+  if (
+    edited.length === base.length &&
+    base.every((part, at) => part === edited[at] || keptOnce(part))
+  )
+    return current.map((part) => edited[base.indexOf(part)] ?? part).join("");
+  return mergeBy([paragraphs, sentences, words], was, own, now);
+}
+
+
+const paragraphs        = (text) => text.split(/(\n\s*\n)/);
+// The space after a sentence is a part of its own, so a sentence keeps its words where
+// another comes after it.
+const sentences        = (text) =>
+  [...sentenceUnits.segment(text)].flatMap(({ segment }) =>
+    segment.split(/(\s+)$/).filter(Boolean),
+  );
+const words        = (text) =>
+  [...textUnits.segment(text)].map(({ segment }) => segment);
+
+// Parts of a text put in the place of those from `from` to `to`, or one that is `still`
+// the part it replaces, reworded.
+
+
+// `edit` with each part it only reworded an edit of its own. Two parts are one reworded
+// where most of the shorter one's words stand in both, those that share the most first.
+function paired(base          , { from, to, put }      )         {
+  const wordsIn = (part        ) => new Set(words(part).filter((word) => word.trim()));
+  const news = put.map(wordsIn);
+  const alike = base
+    .slice(from, to)
+    .map(wordsIn)
+    .flatMap((old, at) =>
+      news.map((now, i) => {
+        const shared = old.intersection(now).size;
+        const most = shared * 2 > Math.min(old.size, now.size);
+        return { at: from + at, i, shared: most ? shared : 0 };
+      }),
+    )
+    .sort((a, b) => b.shared - a.shared);
+  const pairs               = [];
+  for (const pair of alike)
+    if (pair.shared && pairs.every(({ at, i }) => (pair.at - at) * (pair.i - i) > 0))
+      pairs.push(pair);
+  const edits         = [];
+  let [start, next] = [from, 0];
+  for (const { at, i } of pairs.sort((a, b) => a.at - b.at)) {
+    edits.push(
+      { from: start, to: at, put: put.slice(next, i) },
+      { from: at, to: at + 1, put: [put[i] ], still: true },
+    );
+    [start, next] = [at + 1, i + 1];
+  }
+  return [...edits, { from: start, to, put: put.slice(next) }];
+}
+
+// The two edits of `was` together, part by part. A part both changed merges by its own
+// parts, down to the words of a sentence. Two rewrites of a sentence make no sense
+// interleaved, so one where both changed the same words, or words side by side, stays
+// the user's, as does a part that either of them took out or put another in place of.
+function mergeBy(
+  [split, ...finer]         ,
+  was        ,
+  own        ,
+  now        ,
+)         {
+  const base = split (was);
+  const editsIn = (text          ) => {
+    const edits         = [];
+    let at = 0;
+    for (const { added, removed, value } of diffArrays(base, text)) {
+      if (added || removed) {
+        let edit = edits.at(-1);
+        const between = base.slice(edit?.to, at);
+        // Space both texts hold doesn't say that the parts beside it are the same ones.
+        if (!edit || (finer.length ? between.join("").trim() : between.length))
+          edits.push((edit = { from: at, to: at, put: [] }));
+        else edit.put.push(...between);
+        if (added) edit.put.push(...value);
+        edit.to = removed ? at + value.length : at;
+      }
+      if (!added) at += value.length;
+    }
+    if (!finer.length) return edits;
+    return edits
+      .flatMap((edit) => paired(base, edit))
+      .filter(({ from, to, put }) => put.join("") !== base.slice(from, to).join(""));
+  };
+  const mine = editsIn(split (own));
+  const edits = [...mine];
+  for (const edit of editsIn(split (now))) {
+    const { from, to, put } = edit;
+    const same = mine.find((at) => at.from === from && at.to === to);
+    const apart = (end        , start        ) =>
+      finer.length ? end <= start : end < start;
+    if (!same && mine.every((at) => apart(at.to, from) || apart(to, at.from)))
+      edits.push(edit);
+    else if (same?.put.join() === put.join()) continue;
+    else if (!finer.length) return own;
+    else if (same?.still && edit.still)
+      same.put = [mergeBy(finer, base[from] , same.put[0] , put[0] )];
+    // Each part goes with the space beside it, and one both added stands once.
+    else if (same && from === to)
+      same.put = same.put.concat(
+        put.filter((part, at) => !same.put.includes(part.trim() ? part : put[at ^ 1] )),
+      );
+  }
+  for (const { from, to, put } of edits.sort((a, b) => b.from - a.from || b.to - a.to))
+    base.splice(from, to - from, ...put);
+  return base.join("");
+}
+
+// The words the open editor saves: those the user typed, with what changed in the saved
+// words since the ones the edit began from (`over`, kept beside it in the draft store).
+const wordsToSave = (id        , saved        ) => {
+  const kept = unsentEdit(id);
+  return kept ? mergeEdits(kept.over ?? saved, kept.text, saved) : saved;
 };
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.
 const SaveEdit = Command.make(
   "SaveDraftEdit",
-  { args: { id: Schema.String, saved: Schema.String, text: Schema.String } },
-  ({ id, saved, text }) =>
+  { args: { id: Schema.String, saved: Schema.String } },
+  ({ id, saved }) =>
     Effect.gen(function* () {
+      const text = wordsToSave(id, saved);
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const focused = Boolean(host?.contains(document.activeElement));
-      const edit = draft(id, "edit");
       if (text === saved) {
-        edit.clear();
+        clearEdit(id);
         return DraftMessage.ClosedEditor({ focused, fold: null });
       }
-      const attempt = edit.read()?.attempt;
+      const attempt = draft(id, "edit").read()?.attempt;
       return DraftMessage.StartedSave({
         text,
         focused,
         ...(attempt && { attempt }),
       });
+    }),
+);
+
+// Closes the editor the user typed nothing in, keeping any unsent words it opened on for
+// Edit. A press away (`away`) leaves it open on such words.
+const LeaveEdit = Command.make(
+  "LeaveDraftEdit",
+  { args: { id: Schema.String, saved: Schema.String, away: Schema.Boolean } },
+  ({ id, saved, away }) =>
+    Effect.gen(function* () {
+      const kept = keptEdit(id, saved);
+      if (away && kept !== null) return Component.noop;
+      const refs = yield* Renderer.Refs;
+      const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
+      const focused = Boolean(host?.contains(document.activeElement));
+      return DraftMessage.ClosedEditor({ focused, fold: null });
     }),
 );
 
@@ -623,18 +854,16 @@ const DiscardEdit = Command.make(
     args: {
       id: Schema.String,
       saved: Schema.String,
-      text: Schema.String,
       pointer: Schema.Boolean,
     },
   },
-  ({ id, saved, text, pointer }) =>
+  ({ id, saved, pointer }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const focused = Boolean(host?.contains(document.activeElement));
-      const edit = draft(id, "edit");
-      if (text === saved) edit.clear();
-      else edit.discard();
+      if (wordsToSave(id, saved) === saved) clearEdit(id);
+      else draft(id, "edit").discard();
       const fold = pointer && host ? host.getBoundingClientRect().height : null;
       return DraftMessage.ClosedEditor({ focused, fold });
     }),
@@ -726,7 +955,7 @@ const editModifierHeld = (key                 ) =>
   });
 
 // What the draft hears beyond its own nodes: while it edits, a press away from it
-// saves it, judged by whether its own element, by its id, stands on the press's path.
+// leaves it, judged by whether its own element, by its id, stands on the press's path.
 // While a pointer rests over its prose, the modifier's keys arm or disarm Edit, heard
 // before any field keeps its keys to itself, as Leaf's text field does, and the window
 // losing focus or the page going out of sight, as ⌘-Tab away does, disarms it.
@@ -782,7 +1011,13 @@ const live = (
     ? !editing && submitted === null && available
     : editing && (tool === "cancel" || available);
 const draftKeys = (
-  model                                                                 ,
+  model
+
+
+
+
+
+   ,
   available         ,
 )                      => ({
   title: "On a draft",
@@ -797,12 +1032,23 @@ const draftKeys = (
     },
     {
       id: "draft.save",
-      keys: ["Mod+s", "Mod+Enter", "Escape"],
+      keys: ["Mod+s", "Mod+Enter", ...(model.text === model.wrote ? ["Escape"] : [])],
       decision: true,
       title: model.failed ? "Retry" : "Save",
       when: live("save", model, available),
       message: DraftMessage.PressedTool({ tool: "save" }),
     },
+    ...(model.text === model.wrote
+      ? []
+      : [
+          {
+            id: "draft.leave",
+            keys: ["Escape"],
+            title: "Close",
+            when: model.editing,
+            message: DraftMessage.PressedEscape(),
+          },
+        ]),
     {
       id: "draft.cancel",
       decision: true,
@@ -832,17 +1078,14 @@ export const FocusDraft = Command.make("FocusDraft", {}, () =>
   }),
 );
 
-// What the question was answered with: the current words, read as the body draws
-// them, as a Markdown file.
+// What the question was answered with: the current words, read as the body draws them.
 function answerWords(value         ) {
   if (typeof value !== "string")
     throw new Error("A draft answer must be Markdown text");
-  return inlineFromHtml(renderMarkdown(value, {}, false)) || "Empty";
+  return inlineFromHtml(renderMarkdown(value, {})) || "Empty";
 }
 
 
-const wordsIn = ({ text, untouched }                        , saved        ) =>
-  text === null || text === untouched ? saved : text;
 // The editor closes, and the toolbar comes back at rest. A user who was in the draft
 // returns to the draft itself, where Enter copies and Tab reaches Edit without pinning
 // the toolbar over line 1.
@@ -855,7 +1098,6 @@ function closeEditor(
     editing: false,
     text: null,
     opened: null,
-    untouched: null,
     held: null,
     failed: false,
     typing: false,
@@ -905,14 +1147,14 @@ export const Draft = Html.component({
   // draws, so the first `text` the draft holds is already its words: the user typed
   // them and never got them sent, so they survive as the anchored comment box's drafts do.
   init: ($) => {
-    const pending = $.props.exhibit
-      ? null
-      : (draft($.props.id ?? "", "edit").read()?.text ?? null);
+    const id = $.props.id ?? "";
+    const pending = $.props.exhibit ? null : (unsentEdit(id)?.text ?? null);
     return {
+      drawn: drawnWords(readingOf($.props.state).saved, `md:${id}`),
       editing: pending !== null,
       text: pending,
+      wrote: null,
       opened: pending,
-      untouched: null,
       held: pending,
       submitted: null,
       failed: false,
@@ -923,27 +1165,29 @@ export const Draft = Html.component({
       fold: null,
     };
   },
+  onPropsChange: (props, previous) =>
+    readingOf(props.state).saved === readingOf(previous.state).saved
+      ? undefined
+      : DraftMessage.ChangedWords(),
   update: {
+    ChangedWords: ($) =>
+      $.evolve({
+        drawn: drawnWords(readingOf($.props.state).saved, $.model.drawn.nodes),
+      }),
     PressedTool: ($, { tool, pointer = false }) => {
       const { saved, available } = readingOf($.props.state);
       if (!live(tool, $.model, available)) return $;
       const id = $.props.id ?? "";
-      const text = wordsIn($.model, saved);
       if (tool === "edit") return $.run(OpenEdit.make({ id, saved }));
-      if (tool === "save") return $.run(SaveEdit.make({ id, saved, text }));
-      return $.run(DiscardEdit.make({ id, saved, text, pointer }));
+      if (tool === "save") return $.run(SaveEdit.make({ id, saved }));
+      return $.run(DiscardEdit.make({ id, saved, pointer }));
     },
     AskedToOpen: ($, { at, arrive, kept }) => {
       const { saved, available } = readingOf($.props.state);
       if ($.model.editing || !available) return $;
       if ($.model.submitted !== null) return $.run(SayWaitForSave.make());
       const text = kept ?? saved;
-      return openEditor(
-        $.evolve({ untouched: kept === null ? saved : null }),
-        text,
-        text === saved ? at : null,
-        arrive,
-      );
+      return openEditor($, text, text === saved ? at : null, arrive);
     },
     ReturnedEdit: ($, { text, arrive }) =>
       $.model.editing ? $ : openEditor($, text, null, arrive),
@@ -956,20 +1200,33 @@ export const Draft = Html.component({
     PressedAway: ($) => {
       if (!$.model.editing) return $;
       const { saved } = readingOf($.props.state);
+      const id = $.props.id ?? "";
       return $.run(
-        SaveEdit.make({ id: $.props.id ?? "", saved, text: wordsIn($.model, saved) }),
+        $.model.text === $.model.wrote
+          ? SaveEdit.make({ id, saved })
+          : LeaveEdit.make({ id, saved, away: true }),
       );
+    },
+    PressedEscape: ($) => {
+      if (!$.model.editing) return $;
+      const { saved } = readingOf($.props.state);
+      return $.run(LeaveEdit.make({ id: $.props.id ?? "", saved, away: false }));
     },
     TypedInEditor: ($, { text }) =>
       $.model.editing && text !== $.model.text
-        ? $.evolve({ text, typing: true, failed: false }).run(RestTyping.make())
+        ? $.evolve({
+            text,
+            wrote: text === readingOf($.props.state).saved ? null : text,
+            typing: true,
+            failed: false,
+          }).run(RestTyping.make())
         : $,
     RestedTyping: ($) =>
       $.model.editing && $.model.typing ? $.evolve({ held: $.model.text }) : $,
     LeftEditor: ($) => ($.model.editing ? $.run(LeaveEditor.make()) : $),
-    // The tools appear and take presses once the user leaves the editor or rests the
-    // pointer on them, by which time the typing has rested, so Copy takes every word
-    // typed.
+    // The tools appear and take presses once the user leaves the editor or moves the
+    // pointer over the draft, by which time the typing has rested, so Copy takes every
+    // word typed.
     KeptTools: ($) =>
       $.model.typing
         ? $.evolve({
@@ -987,7 +1244,7 @@ export const Draft = Html.component({
     },
     StartedSave: ($, { text, attempt, focused }) =>
       closeEditor(
-        $.evolve({ submitted: text, failed: false, confirming: true }),
+        $.evolve({ submitted: text, wrote: null, failed: false, confirming: true }),
         focused,
         null,
       ).run(
@@ -1014,7 +1271,7 @@ export const Draft = Html.component({
     props.exhibit ? [] : draftSubscriptions(model, props.id ?? ""),
   view: (h, model) => {
     const { saved, available } = readingOf(h.props.state);
-    const body = h.lazy(drawBody, saved, h.props.id ?? "");
+    const body = h.lazy(drawBody, model.drawn);
     // A quoted draft is an exhibit: the same formatted text, none of the doors: no
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
@@ -1043,16 +1300,16 @@ export const Draft = Html.component({
             )
             .children(
               body,
-              // The editor stands where the body did, and reads its words as the body
-              // does (`file`). The draft's keys work in it, ahead of the keys its text
-              // claims (`keys.field`).
+              // The editor stands where the body did, and wears its faces (`body`). The
+              // draft's keys work in it, ahead of the keys its text claims
+              // (`keys.field`).
               editing && opened !== null
                 ? TextField(h)
                     .ref(EditorRef)
                     .attrs(offerAttributes("leaf-text", "lf-draft-edit"))
                     .attr("data-lf-focus-face", "control")
                     .attr("data-lf-runtime", "")
-                    .attr("file", "")
+                    .attr("body", "")
                     .attr("aria-label", `Edit ${h.reads.name}`)
                     .attrs(keys.field)
                     // The words it opened on, which the field takes before it
@@ -1064,7 +1321,7 @@ export const Draft = Html.component({
                       within ? undefined : DraftMessage.LeftEditor(),
                     )
                 : null,
-              // A refused save's status (and brief saved icon while the toolbar shows)
+              // A refused save's status (and brief saved symbol while the toolbar shows)
               // stands in the toolbar, before its marks, so saying it moves no words.
               // Stands before the lone corner chip so `.lf-draft-tools:focus-within + .lf-draft-saved`
               // keeps the two mutually exclusive without `:has()` reading focus.
@@ -1077,32 +1334,28 @@ export const Draft = Html.component({
                   confirming
                     ? h.span
                         .attrs(offerAttributes("span", "lf-draft-saved"))
-                        .children(iconSvg(h, "save", "lf-action-icon"))
+                        .children(symbolSvg(h, "save", "lf-action-symbol"))
                     : null,
                   h.span
                     .attrs(offerAttributes("span", "lf-draft-status"))
                     .attr("role", "status")
                     .attr("hidden", failed ? undefined : "")
-                    .children(failed ? "Save failed. The edit is kept." : ""),
-                  TOOLS.map(([key, role]) =>
+                    .children(failed ? "Not saved; edit kept" : ""),
+                  TOOLS.map(([key, action]) =>
                     actionPress(
                       h,
-                      role,
-                      role === "inline" ? "lf-draft-discard" : "",
+                      "mark",
+                      "",
                       undefined,
                       {
                         key,
-                        ...(role === "mark" && {
-                          action: key === "save" && failed ? "retry" : key,
-                        }),
+                        action: key === "save" && failed ? "retry" : action,
                         detail: [key === "edit" && available && EDIT_MOD_HINT],
                       },
                       (press) =>
                         keys
                           .control(press, `draft.${key}`)
                           .attr("data-lf-draft-action", key)
-                          .attr("data-lf-hint", role === "inline" ? "" : undefined)
-                          .children(role === "inline" ? "Discard" : null)
                           // A click from the keyboard carries no pointer (`pointerId` -1).
                           .on("click", ({ pointerId }) =>
                             DraftMessage.PressedTool({
@@ -1140,7 +1393,7 @@ export const Draft = Html.component({
                 .attrs(offerAttributes("span", "lf-draft-saved lf-mark-bar"))
                 .attr("data-lf-runtime", "")
                 .attr("data-lf-shown", confirming ? "" : undefined)
-                .children(iconSvg(h, "save", "lf-action-icon")),
+                .children(symbolSvg(h, "save", "lf-action-symbol")),
             ),
         ),
       ),

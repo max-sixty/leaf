@@ -22,10 +22,17 @@ import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state
 const ROOT_HEADER = "data-lf-root-header";
 
 const rootHeaders = new Set         ();
-const paintRootHeaders = () => {
-  const height = [...rootHeaders]
+const standing = () =>
+  [...rootHeaders]
     .filter((header) => header.isConnected)
     .reduce((total, header) => total + header.getBoundingClientRect().height, 0);
+let painted = 0;
+/** How much taller the headers stand than the root says, until its next paint: a view
+ *  just shown or shut changes which of them stand. */
+export const unpaintedHeaders = () => standing() - painted;
+const paintRootHeaders = () => {
+  const height = standing();
+  painted = height;
   const root = document.documentElement;
   if (height) setRuntimeRootStyle(root, "--lf-root-headers", `${height}px`);
   else removeRuntimeRootStyle(root, "--lf-root-headers");

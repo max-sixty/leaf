@@ -1,32 +1,31 @@
 """Shared layout browser-integration cases and readings."""
 
 import hashlib
-import io
-import math
+import json
 import struct
 import zlib
 
 from axe_playwright_python.sync_playwright import Axe
 from in_page import restore_cases
 from interact_support import WIDGET_FIXTURES
-from model_folds import CELLS
-from PIL import Image
+from leaf_support import run_leaf
+from page_probes import collect_page_exceptions, console_finding, window_finding
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_harness import (
     LONG_PAGE,
+    RENDER_VIEWPORT,
+    PageNotReady,
+    install_window_errors,
     leaf_page,
     panel_settled,
     picture_flagged,
-    rgb_pixel,
+    rendered,
+    wait_for_probe,
+    wait_until_ready,
 )
 
-from leaf.pages.render_check import scheme as render_check_model
-from leaf.source import render_probes as render_probes_model
-from leaf.source import vocabulary as vocabulary_model
-from leaf.source.registry.contract import element_declarations
-from leaf.source.render_probes import rendered
-from leaf_dev.browser import open_on_me
+from leaf_dev.browser import open_questions
 
 CUSTOM_WIDGET_PAGE = leaf_page(
     "custom widget",
@@ -39,9 +38,6 @@ CUSTOM_WIDGET_PAGE = leaf_page(
 )
 
 
-RESIZE_LOOP_EVENT = """dispatchEvent(new ErrorEvent('error', {
-  message: 'ResizeObserver loop completed with undelivered notifications.'
-}));"""
 ARRIVAL_TRANSITIONS = """window.lfArrivalTransitions = [];
 const lfSeenTransitions = new Set();
 function lfArrivalTransition(target, pseudoElement, property) {
@@ -76,18 +72,6 @@ new MutationObserver((_, observer) => {
 });"""
 
 
-def resize_notice_after_last_probe(page):
-    """Schedule the notice for the rendering turn after the gate's last probe."""
-    evaluate = page.evaluate
-
-    def with_notice(expression, *args, **kwargs):
-        if "requestFrame()" in expression:
-            evaluate("() => requestAnimationFrame(() => {" + RESIZE_LOOP_EVENT + "})")
-        return evaluate(expression, *args, **kwargs)
-
-    page.evaluate = with_notice
-
-
 def arrival_transition_findings(page, arrival):
     return [
         f"[{arrival}] {transition['property']} transitioned on "
@@ -118,26 +102,24 @@ def arrival_findings(browser, url):
     a restore moves no box a first visit doesn't.
     """
 
-    page = browser.new_page(
-        viewport=render_probes_model.RENDER_VIEWPORT, color_scheme="light"
-    )
+    page = browser.new_page(viewport=RENDER_VIEWPORT, color_scheme="light")
     # A transition is transient, so preserve its own event through presentation.
     page.add_init_script(ARRIVAL_TRANSITIONS)
     errors = []
     notices = []
 
     def console_message(message):
-        found = render_check_model.console_finding(message, warnings=False)
+        found = console_finding(message, warnings=False)
         if found is not None:
             errors.append(found)
 
     def window_error(error):
-        found = render_check_model.window_finding(error)
+        found = window_finding(error)
         (notices if found.code == "resize-loop" else errors).append(found)
 
     page.on("console", console_message)
-    render_check_model.collect_page_exceptions(page, errors)
-    render_probes_model.install_window_errors(page, window_error)
+    collect_page_exceptions(page, errors)
+    install_window_errors(page, window_error)
     found = []
     # A first visit, from which to read the restore cases. Reported
     # rather than raised when it doesn't arrive: this is the reading that says what
@@ -151,8 +133,8 @@ def arrival_findings(browser, url):
         # above are already attached to. Network quiet can cost more than the load
         # event does over the five navigations here, and buys this nothing.
         page.goto(url, wait_until="load")
-        render_probes_model.wait_until_ready(page)
-    except (PlaywrightTimeout, render_probes_model.PageNotReady):
+        wait_until_ready(page)
+    except (PlaywrightTimeout, PageNotReady):
         return [
             "[arrivals] the page never came up unarranged, so nothing could be "
             "arranged — "
@@ -169,8 +151,8 @@ def arrival_findings(browser, url):
         notices.clear()
         try:
             page.reload(wait_until="load")
-            render_probes_model.wait_until_ready(page)
-        except (PlaywrightTimeout, render_probes_model.PageNotReady):
+            wait_until_ready(page)
+        except (PlaywrightTimeout, PageNotReady):
             found.append(
                 f"[{restored}] the page never finished coming up — "
                 + (
@@ -451,53 +433,13 @@ LOOSE_SCROLLER_PAGE = LONG_PAGE.replace(
     "<div style='width: 700px'>The same row, in a box that holds its own.</div></div>"
     "\n</main>",
 )
-# A box the page's own stylesheet makes scroll, standing in content the browser doesn't
-# draw until it is shown: a closed disclosure, and a tab not chosen (`hidden`). Each
-# record is the page and the press that shows the box.
-HIDDEN_SCROLLER_STYLE = """<style>
-#unfolded { width: 240px; overflow-x: auto; }
-.row { width: 700px; }
-</style>"""
-HIDDEN_SCROLLER_ROW = (
-    '<div id="unfolded" class="lf-scroll"><div class="row">A row wider than the box that scrolls it.'
-    "</div></div>"
-)
-HIDDEN_SCROLLERS = {
-    "disclosure": (
-        leaf_page(
-            "folded-scroller",
-            f"""
-<h1 id="t">Folded scroller</h1>
-<details id="folded"><summary>Folded</summary>
-{HIDDEN_SCROLLER_ROW}
-</details>
-""",
-            head=HIDDEN_SCROLLER_STYLE,
-        ),
-        lambda page: page.locator("#folded > summary").click(),
-    ),
-    "tab": (
-        leaf_page(
-            "tabbed-scroller",
-            f"""
-<h1 id="t">Tabbed scroller</h1>
-<lf-tabs id="views">
-  <lf-tab id="tab-first" label="First"><p id="p-first">The tab shown first.</p></lf-tab>
-  <lf-tab id="tab-wide" label="Wide">{HIDDEN_SCROLLER_ROW}</lf-tab>
-</lf-tabs>
-""",
-            head=HIDDEN_SCROLLER_STYLE,
-        ),
-        lambda page: page.get_by_role("tab", name="Wide", exact=True).click(),
-    ),
-}
 SCROLLED_CONTAINER = LONG_PAGE.replace(
     "</main>",
     "<div id='rolled' style='width: 300px; overflow-x: auto; padding-bottom: 15px'>"
     "<div id='riding' style='width: 900px'>Where the content of a scrolled box "
     "starts.</div></div>\n</main>",
 )
-# One question, so a page has something On Me.
+# One question, so a page has something in Questions.
 ONE_QUESTION = (
     '<lf-group id="go-decision" label="Ship it?"><h2 id="go-decision-h">Ship it?</h2>'
     '<lf-options id="go">'
@@ -507,88 +449,16 @@ ONE_QUESTION = (
 )
 
 
-def with_one_question(html):
-    """The page with `ONE_QUESTION` at the foot of its main, where it moves nothing above it."""
-    assert html.count("</main>") == 1, (
-        "the fixture has no single main to add the question to"
-    )
-    return html.replace("</main>", ONE_QUESTION + "</main>")
-
-
-def toggle_on_me(page, open=True):
-    """Open the panel's On Me view from the Leaf icon, or close it by its ✕, and wait
-    for it to stand or go."""
+def toggle_questions(page, open=True):
+    """Open the panel's Questions view from the icon, or close it by its ✕, and
+    wait for it to stand or go."""
     if open:
-        open_on_me(page)
+        open_questions(page)
     else:
         page.locator(".lf-fp-close").click()
-    panel_settled(page, open=open, view="on-list" if open else None)
+    panel_settled(page, open=open, view="work-list" if open else None)
 
 
-# Enough code for the colors to differ from each other and from the block: a comment, a
-# keyword, a string, a name, a number.
-CODE_BLOCK = """<pre id="snippet"><code class="language-python"># the ceiling doubles per approval
-def ceiling(limit, approvals):
-    return "over" if approvals > 12 else limit
-</code></pre>"""
-
-# A color that reads on the block and not on the tint one of its lines wears. The clean
-# line comes first on purpose: a gate that stopped at a color's first span would take that
-# line's reading, which clears the threshold, and never reach the one two lines down, and
-# a walkthrough's hi band is the surface where a code line is most often set on something
-# other than --lf-pre-bg.
-TINTED_CODE = """<lf-code id="tinted" hi="2"><pre><code class="language-python">
-first = "on the block's own colour"
-second = "on the band"
-</code></pre></lf-code>"""
-
-# The same reading, in the spans a diff draws. The fault page changes only its number
-# color, so that color's finding and the population assertion prove the probe read the
-# diff. The token is what goes back rather than a rule, which is also how a project's
-# own palette reaches the diff's spans, gate or no gate.
-CODE_DIFF_BODY = """<lf-diff id="{id}"><pre>
-diff --git a/gateway/limits.py b/gateway/limits.py
---- a/gateway/limits.py
-+++ b/gateway/limits.py
-@@ -1,2 +1,3 @@
- def ceiling(limit, approvals):
--    return limit
-+    # the ceiling doubles per approval
-+    return "over" if approvals > 12 else limit
-</pre></lf-diff>"""
-CODE_DIFF = CODE_DIFF_BODY.format(id="code-diff") + "\n</main>"
-
-# Palette overrides reach native theme spans and a diff's spans. A comment using
-# the surrounding ink is a valid theme choice; faint keywords, tinted strings and a
-# dark diff's numbers still need contrast findings. The later function name has the
-# same native style and background as its earlier readable control but inherits faint
-# ink. The media query keeps fixed fault colors out of the dark control half.
-CODE_FAULT_PAGE = LONG_PAGE.replace(
-    "</head>",
-    """<style>
-#code-diff { --lf-syn-number: #1c1b18; }
-@media (prefers-color-scheme: light) {
-  #snippet { --lf-syn-comment: var(--lf-code-ink); }
-  #snippet { --lf-syn-keyword: #8b8577; }
-  #snippet-faint-name { --lf-syn-name: #8b8577; }
-  #tinted { --lf-hi-tint: #6f6a60; }
-}
-</style>
-</head>""",
-).replace(
-    "</main>",
-    CODE_BLOCK
-    + CODE_BLOCK.replace('id="snippet"', 'id="snippet-faint-name"')
-    + TINTED_CODE
-    + CODE_DIFF_BODY.format(id="code-diff")
-    + "\n</main>",
-)
-
-# The shipped dark comment ink must clear the add-line tint behind it.
-CODE_CONTROL_PAGE = LONG_PAGE.replace(
-    "</main>",
-    CODE_BLOCK + CODE_DIFF_BODY.format(id="default-diff") + "\n</main>",
-)
 # Two sets, because pointing at a control and pressing it are different questions.
 #
 # What must hold still is everything a user aims at, however the widget that built
@@ -633,7 +503,7 @@ def unfolded_button(control):
 def page_at_rest(page):
     """Render the known edge, finish finite motion, then render its ending."""
     rendered(page)
-    render_probes_model.wait_for_probe(page, "pageSettled")
+    wait_for_probe(page, "pageSettled")
     rendered(page)
 
 
@@ -680,7 +550,8 @@ def aim_targets(page_dir):
     clicking its prose. The vocabulary is read from the page's own registry rather than
     listed, so the twelfth widget is swept by existing. Prose has no handler at all, so
     one press into it proves what fifty would."""
-    tags = ", ".join(element_declarations(vocabulary_model.load_registry(page_dir)))
+    registry = json.loads(run_leaf("page", "reference", page_dir).stdout)
+    tags = ", ".join(name for name in registry if name.startswith("lf-"))
     return f":is({PRESS}, {tags}):not(.lf-chrome *)"
 
 
@@ -769,98 +640,6 @@ FOCUS_IN_PAGE = """() => {
   const at = document.activeElement;
   return !!at && at !== document.body && !at.closest(".lf-chrome");
 }"""
-# Every legend box stands on its addressable element: same corner, one pixel out, for every element wholly
-# on screen. Items partly off it are clipped to the scroller (shownRect) and are not
-# compared, and items off it have no box shown at all. An item with no box of its own —
-# one a page styles display: contents — reads as what its contents paint, mirroring
-# shownRect's fallback: its host rect is 0×0 at the origin, which would otherwise count
-# as "wholly on screen" and fail every off-screen one for its rightly hidden box.
-LEGEND_TRUE = """() => [...document.querySelectorAll('.lf-legend-box')].every(b => {
-  const it = document.getElementById(b.dataset.lfFor);
-  let r = it.getBoundingClientRect();
-  if (!r.width && !r.height) {
-    const contents = document.createRange();
-    contents.selectNodeContents(it);
-    r = contents.getBoundingClientRect();
-  }
-  if (r.top < 0 || r.bottom > innerHeight) return true;
-  if (b.style.display === 'none') return false;
-  const bb = b.getBoundingClientRect();
-  return Math.abs(bb.left + 1 - r.left) < 1.5 && Math.abs(bb.top + 1 - r.top) < 1.5
-    && Math.abs(bb.width - 2 - r.width) < 1.5 && Math.abs(bb.height - 2 - r.height) < 1.5;
-})"""
-CORNER_PAGE = leaf_page(
-    "corner",
-    """
-<h1 id="t">Corner</h1>
-<section id="wrap"><p id="inner">The section's first block starts at its corner.</p></section>
-""",
-)
-AIM_PAINT_PAGE = leaf_page(
-    "aim paint",
-    """
-<h1 id="t">Aim paint</h1>
-<lf-group id="cards-decision" label="Which card?"><h2 id="cards-decision-h">Which card?</h2>
-<lf-options id="cards">
-  <lf-option id="card-plain" label="Plain"><strong>Plain</strong> The first card's argument.</lf-option>
-  <lf-option id="card-star" label="Starred" ><strong>Starred</strong> A border already the accent.</lf-option>
-</lf-options></lf-group>
-<lf-group id="rows-decision" label="Should we ship?"><h2 id="rows-decision-h">Should we ship?</h2>
-<lf-options id="rows">
-  <lf-option id="row-ship">Ship it as is</lf-option>
-  <lf-option id="row-hold">Hold for the backfill</lf-option>
-</lf-options></lf-group>
-""",
-)
-# Two items meeting at a seam the browser puts between two whole pixels, held there by a
-# fixed box rather than by flow, so the fraction is the stylesheet's number on every
-# machine instead of whatever the fonts above it came to. Here the seam falls at .31 of a
-# pixel, so a pointer just below it is over the lower item and rounds to a whole pixel
-# over the upper one, which is the disagreement AIM_SEAM below goes looking for.
-AIM_SEAM_PAGE = leaf_page(
-    "aim seam",
-    """
-<h1 id="t">Aim seam</h1>
-<div id="seam-stack">
-  <p id="seam-upper">The item above the seam.</p>
-  <p id="seam-lower">The item below the seam.</p>
-</div>
-""",
-    head="""<style>
-  #seam-stack { position: fixed; top: 300.3px; left: 40px; width: 220px; }
-  #seam-stack > p { margin: 0; height: 20px; }
-</style>""",
-)
-# Where the browser's own hit test stops answering the upper item and starts answering the
-# lower one, and a point beside that seam whose whole-pixel rounding lands on the other
-# side of it. The rounding is not this reading's invention: `mousemove` carries clientX and
-# clientY rounded to whole pixels, so a pointer record kept from one answers about a place
-# the pointer is not, while the press is dispatched against the position it was rounded
-# from. The seam is searched for rather than computed, because a box's hit region is not
-# always its border box — a neighbour's hairline border hit-tests as the cell below it.
-AIM_SEAM = """([above, below]) => {
-  const a = document.getElementById(above), b = document.getElementById(below);
-  const box = a.getBoundingClientRect();
-  const x = Math.round(box.left + box.width / 2) + 0.5;
-  const at = (y) => document.elementFromPoint(x, y)?.closest("[id]")?.id ?? null;
-  let lo = box.top + 1, hi = b.getBoundingClientRect().bottom - 1;
-  if (at(lo) !== above || at(hi) !== below) return null;
-  for (let i = 0; i < 40; i++) {
-    const mid = (lo + hi) / 2;
-    if (at(mid) === above) lo = mid; else hi = mid;
-  }
-  // Halfway between the seam and the whole-pixel boundary rounding turns at, which puts
-  // the point and its rounded twin on opposite sides of the seam. Which of them is over
-  // which item follows where in the pixel the seam fell: under .5 the point is over
-  // `below` and the twin over `above`, and from .5 up the two swap. So the caller reads
-  // the item to hold the aim to off `at` rather than naming one, and requires the pair to
-  // differ — a seam that landed on a whole pixel leaves the two agreeing and proves
-  // nothing.
-  const y = (hi + Math.floor(hi) + 0.5) / 2;
-  return { x, y, at: at(y), rounded: at(Math.round(y)) };
-}"""
-MARK_PAD = 6  # CSS px of ground kept around the element in the clip
-MARK_NEAR = 12  # per channel, wide enough for the stroke's antialiased shoulder only
 
 
 def token_colour(page, name):
@@ -898,170 +677,6 @@ def button_radius(page):
     )
 
 
-def glyph_action_face(control):
-    """What a user sees of a glyph action, as one reading both its tests share.
-
-    Send and Add option are the same face: a bare glyph in the action's own ink over a
-    disc that stays clear at rest and takes the action's tint under the pointer.
-    The press paints nothing of its own in either state, so `press` is the claim that
-    the disc is the whole of the paint. `discWidth` measures that face separately from
-    the hit box around it.
-    """
-    return control.evaluate(
-        """el => {
-             const press = getComputedStyle(el);
-             const disc = getComputedStyle(el, '::before');
-             return {
-               press: press.backgroundColor,
-               glyph: press.color,
-               disc: disc.backgroundColor,
-               discWidth: disc.width,
-               discRadius: disc.borderRadius,
-             };
-           }"""
-    )
-
-
-def mark_edges(page, ident, ink, outset=None):
-    """How wide the mark is painted on each side of an element, in device pixels.
-
-    `outset` names, in CSS px, how far out from the element's edge the mark's outer
-    edge stands on each side it doesn't start at the edge, as a region's ring does at
-    its room (base.css); each scan then starts there and counts in.
-
-    Geometry can't answer this and neither can the computed style: the mark is an
-    outline, so every rect is identical whether the stroke survived or something
-    painted over it, and `outlineWidth` is what was asked for rather than what
-    landed. Pixels are the only reading — the same recourse the draft's focus ring
-    needed, one screenshot up from a byte comparison because the four sides have to
-    be compared with each other rather than with an earlier frame.
-
-    Each scan starts at the element's own edge and stops at the first pixel that
-    isn't the mark's colour, because counting the first ink-coloured run *anywhere*
-    along the scanline reads an accent status dot sitting in the clip's own padding as
-    "mark" on a side the mark never reached, and a marked code block would count its
-    identifiers. What follows from that is the tolerance too — ±12 per channel admits
-    the stroke's antialiased shoulder and nothing else, where ±40 reaches both
-    --lf-accent and --lf-syn-name.
-
-    Three samples a side, returned as a set rather than a majority. A majority is a
-    vote for the mark being intact when part of the edge has been painted over, which
-    is the failure this exists to catch; a disagreement is the finding, so the caller
-    sees {1, 0} rather than 1.
-
-    The clip is squared off to whole CSS pixels first, and each side is then asked for
-    its own ground, because a leaf page's boxes do not land on whole pixels — 17px of
-    body serif at a line-height of 1.6 is 27.2px a line, so a widget's height is a stack
-    of fractions. A clip is asked for in CSS pixels and answered in device ones, and
-    Chrome truncates the rect to whole CSS pixels before it scales, taking the fraction
-    off the bottom, which can put the element's own edge two device pixels from where
-    MARK_PAD says it is — outside the window below — so a stroke painted whole on all
-    four sides would read as half of one along the bottom. Squaring the clip is what
-    makes that loss nothing to model rather than something to allow for.
-
-    The edge is then snapped in CSS space and scaled, in that order, because that is the
-    order Blink paints in: the painted edge lands at `floor(ground + 0.5) * scale`, and
-    multiplying first makes `round(gap * scale)` disagree with it — by a pixel the window
-    below covers, until a scale of 4 makes it two. The window is kept for a device
-    pixel of engine drift either side."""
-    outset = outset or {}
-    pad = MARK_PAD + max(outset.values(), default=0)
-    box = page.locator(f"#{ident}").bounding_box()
-    clip = {"x": math.floor(box["x"] - pad), "y": math.floor(box["y"] - pad)}
-    clip["width"] = math.ceil(box["x"] + box["width"] + pad) - clip["x"]
-    clip["height"] = math.ceil(box["y"] + box["height"] + pad) - clip["y"]
-    fits = page.evaluate(
-        """([x, y, w, h]) => x >= 0 && y >= 0
-             && x + w <= innerWidth && y + h <= innerHeight""",
-        [clip["x"], clip["y"], clip["width"], clip["height"]],
-    )
-    assert fits, (
-        f"#{ident} is not wholly on screen with the {pad}px around it this squares "
-        f"off, and a screenshot clip is the viewport's: scroll it in and size the "
-        f"viewport to it first, or the scans measure a truncated image"
-    )
-    image = Image.open(io.BytesIO(page.screenshot(clip=clip))).convert("RGB")
-    width, height = image.size
-    scale = page.evaluate("() => devicePixelRatio")
-    # The image is the squared clip and nothing else — asserted rather than assumed,
-    # because the trailing scans count in from the far edge, so a single row of slack
-    # there reads as a stroke a pixel thin and names the element rather than the shot.
-    assert (width, height) == (clip["width"] * scale, clip["height"] * scale), (
-        f"the clip asked for {clip['width']}x{clip['height']} CSS px at dpr {scale} and "
-        f"came back {width}x{height} device px: every scan below counts from an edge "
-        f"this arithmetic no longer locates"
-    )
-    # Each side's own ground, since squaring the clip is not symmetric: MARK_PAD plus
-    # whatever that side's rounding added. Snapped in CSS space and then scaled, per the
-    # docstring — and a trailing side counts in from the far end of a clip whose width is
-    # a whole number, which flips the half, so the two directions round opposite ways.
-    lead = {
-        "top": box["y"] - clip["y"] - outset.get("top", 0),
-        "left": box["x"] - clip["x"] - outset.get("left", 0),
-    }
-    trail = {
-        "bottom": clip["y"]
-        + clip["height"]
-        - box["y"]
-        - box["height"]
-        - outset.get("bottom", 0),
-        "right": clip["x"]
-        + clip["width"]
-        - box["x"]
-        - box["width"]
-        - outset.get("right", 0),
-    }
-    edge = {s: round(math.floor(g + 0.5) * scale) for s, g in lead.items()}
-    edge |= {s: round(math.ceil(g - 0.5) * scale) for s, g in trail.items()}
-
-    def stroke(scan, at):
-        """Mark-coloured pixels contiguous with the element's edge, and no others."""
-        inked = [
-            all(abs(a - b) <= MARK_NEAR for a, b in zip(pixel, ink, strict=True))
-            for pixel in scan
-        ]
-        start = next((i for i in range(at - 1, at + 2) if inked[i]), None)
-        if start is None:
-            return 0
-        seen = 0
-        while start + seen < len(inked) and inked[start + seen]:
-            seen += 1
-        return seen
-
-    def quarters(size):
-        return (size // 4, size // 2, 3 * size // 4)
-
-    columns = [
-        [rgb_pixel(image, (x, y)) for y in range(height)] for x in quarters(width)
-    ]
-    rows = [[rgb_pixel(image, (x, y)) for x in range(width)] for y in quarters(height)]
-    return {
-        "top": {stroke(c, edge["top"]) for c in columns},
-        "bottom": {stroke(c[::-1], edge["bottom"]) for c in columns},
-        "left": {stroke(r, edge["left"]) for r in rows},
-        "right": {stroke(r[::-1], edge["right"]) for r in rows},
-    }
-
-
-# Native values and prose paths must remain readable in a narrow column.
-UNBREAKABLE_PAGE = leaf_page(
-    "unbreakable",
-    """
-<h1 id="h">Nothing to break on</h1>
-<div class="cells" id="numbers">
-  <dl id="m-token" class="lf-metric"><dt>Bucket key</dt><dd><strong>a_very_long_unbroken_identifier</strong></dd></dl>
-</div>
-<p id="p-token">The one it fails on is
-gateway_middleware_authentication_token_bucket_refill_strategy.py, every time.</p>
-<pre id="tree">
-gateway/
-  middleware/
-    authentication/
-      token_bucket_refill_strategy.py    +6 -2
-</pre>
-""",
-    head=CELLS,
-)
 # One line past any phone column, so the box a diff renders in has to scroll and the
 # rule is the one on trial rather than the fit.
 WIDE_DIFF_PAGE = leaf_page(
@@ -1077,16 +692,6 @@ diff --git a/client/offline/merge.ts b/client/offline/merge.ts
 +  const clash = theirs.find((t) =&gt; t.field === edit.field &amp;&amp; t.at &gt; edit.at);
 </pre></lf-diff>
 """,
-)
-# The same diff, arriving the other way a widget reaches a user: on a reply, into a
-# column narrower than any page's. A message reads HTML by CommonMark's rules, so the
-# opening tag stands alone on its line to start a block that keeps the `<pre>` whole.
-PANEL_DIFF_MARKUP = WIDE_DIFF_PAGE[
-    WIDE_DIFF_PAGE.index("<lf-diff") : WIDE_DIFF_PAGE.index("</lf-diff>")
-    + len("</lf-diff>")
-].replace(
-    '<lf-diff id="wide-diff"><pre>',
-    '<lf-diff id="rp-diff">\n<pre>',
 )
 
 
@@ -1123,6 +728,7 @@ def serious_axe_violations(page, skipped_rules=()):
                 continue
             violations.append({**violation, "document": frame.url})
             for node in violation["nodes"]:
+                node["boxes"] = _axe_boxes(frame, node)
                 for selector in node["target"]:
                     element = frame.evaluate_handle(AXE_TARGET, selector).as_element()
                     if element is not None:
@@ -1134,15 +740,41 @@ def serious_axe_violations(page, skipped_rules=()):
     report = "\n\n".join(
         f"{violation['document']}: {violation['id']} ({violation['impact']}): {violation['help']}\n"
         + "\n".join(
-            "  {}: {}".format(
+            "  {}: {}\n{}".format(
                 ", ".join(axe_selector(sel) for sel in node["target"]),
                 node["failureSummary"],
+                node["boxes"],
             )
             for node in violation["nodes"]
         )
         for violation in violations
     )
     return violations, report
+
+
+def _axe_boxes(frame, node):
+    """Where a flagged node and each node axe relates to it (the neighbour or cover a
+    target-size finding measured, the background a contrast finding read) stand just
+    after axe runs. A finding that a passing state of the page caused, which the picture
+    taken later no longer shows, can then still be diagnosed from the report."""
+    related = {
+        axe_selector(sel): sel
+        for check in node["any"] + node["all"] + node["none"]
+        for related_node in check["relatedNodes"]
+        for sel in related_node["target"]
+    }
+    lines = []
+    for label, selectors in [("at", node["target"]), ("beside", related.values())]:
+        for sel in selectors:
+            box = frame.evaluate(
+                f"s => {{ const el = ({AXE_TARGET})(s); if (!el) return null;"
+                " const r = el.getBoundingClientRect();"
+                " return [r.left, r.top, r.width, r.height]; }",
+                sel,
+            )
+            where = "{:.1f},{:.1f} {:.1f}x{:.1f}px".format(*box) if box else "not found"
+            lines.append(f"    {label} {axe_selector(sel)}: {where}")
+    return "\n".join(lines)
 
 
 def axe_selector(selector):
@@ -1264,40 +896,10 @@ def overlapped_words(page):
     return unread
 
 
-# Chips whose words are a price and nothing else, which is two or three characters and
-# about 30px — and an inline suggestion swapping one letter for another, about the same.
-# Nothing else on the page is unusual, so these are the only things on it that a floor
-# written for widgets laying out a region could catch.
-SHORT_CHIP_PAGE = leaf_page(
-    "chips",
-    """
-<h1 id="t">Feeder extras</h1>
-<p id="p">The bracket order goes in on Friday and there is room in it. Change the
-rack flag from <lf-suggestion id="sug-flag"><lf-old>x</lf-old><lf-new>y</lf-new></lf-suggestion>
-before it ships.</p>
-<lf-group id="extras-decision" label="Which extras should we add?"><h2 id="extras-decision-h">Which extras should we add?</h2>
-<lf-options id="extras" multiple>
-<lf-option id="x-tray" label="Seed tray"><lf-gloss>£9<span popover>Price</span></lf-gloss> <strong>Seed tray</strong>
-Catches the spill under the south pair.
-</lf-option>
-<lf-option id="x-dome" label="Weather dome"><lf-gloss>£15<span popover>Price</span></lf-gloss> <strong>Weather dome</strong>
-Keeps the seed dry through a wet week.
-</lf-option>
-</lf-options></lf-group>
-""",
-)
-
-
-def solid_png(width: int, height: int, rgb: tuple, patch: tuple = ()) -> bytes:
+def solid_png(width: int, height: int, rgb: tuple) -> bytes:
     """A solid-colour PNG, written here rather than committed, so the pair a shot
-    test flips between is two files whose only difference is the one the test made.
-    `patch` is `(x, y, width, height, rgb)`, a rectangle painted in another colour."""
-    rows = [bytearray(bytes(rgb) * width) for _ in range(height)]
-    if patch:
-        x, y, w, h, colour = patch
-        for row in rows[y : y + h]:
-            row[x * 3 : (x + w) * 3] = bytes(colour) * w
-    raw = b"".join(b"\x00" + bytes(row) for row in rows)
+    test flips between is two files whose only difference is the one the test made."""
+    raw = (b"\x00" + bytes(rgb) * width) * height
 
     def chunk(tag, data):
         body = tag + data
@@ -1321,7 +923,7 @@ SHOT_SRC = {
 SHOT_PAGE = LONG_PAGE.replace(
     "</main>",
     f"""<p id="lede">What moved, in words, because the picture cannot say it.</p>
-<lf-shot id="shot-nav" alt="the navigation rail"
+<lf-shot id="shot-nav" view="slider" alt="the navigation rail"
          before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
 </main>""",
 )

@@ -20,7 +20,7 @@ from playwright.sync_api import Page
 
 from leaf_dev import ROOT
 from leaf_dev.arms import Arm, arm_commit
-from leaf_dev.browser import Window, launch, open_on_me
+from leaf_dev.browser import Window, launch, open_questions
 from leaf_dev.example_data import named_source
 from leaf_dev.states import (
     State,
@@ -152,9 +152,9 @@ VIEWS: tuple[View, ...] = (
     ),
     View(
         state=State(
-            "on-me-panel",
+            "questions-panel",
             "ship-review",
-            open_on_me,
+            open_questions,
             region=".lf-floating-panel",
         ),
         clip_pad=(48, 48, 48, 16),
@@ -171,12 +171,12 @@ VIEWS: tuple[View, ...] = (
             DiscoveryTask(
                 id="next-item",
                 ask="Step to the next item waiting for your input",
-                target="Next On Me",
+                target="Next question",
             ),
             DiscoveryTask(
                 id="arrange-items",
                 ask="Change how the items in this list are grouped or sorted",
-                target="Group On Me",
+                target="Group questions",
             ),
             DiscoveryTask(
                 id="view-threads",
@@ -214,9 +214,9 @@ VIEWS: tuple[View, ...] = (
                 target="Close search",
             ),
             DiscoveryTask(
-                id="page-menu",
-                ask="Open the menu",
-                target="Menu",
+                id="page-threads",
+                ask="Open the list of the page's comment threads",
+                target="Threads",
             ),
         ),
     ),
@@ -234,9 +234,9 @@ VIEWS: tuple[View, ...] = (
         ),
         tasks=(
             DiscoveryTask(
-                id="open-waiting",
-                ask="Open the panel showing items waiting on you",
-                target="On Me",
+                id="open-threads",
+                ask="Open the list of the page's comment threads",
+                target="Threads",
             ),
             DiscoveryTask(
                 id="open-comment",

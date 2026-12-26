@@ -1,13 +1,13 @@
 /* The comment box's reaction row and the reactions `e` raises in the margin.
 
    An open anchored comment box owns its general response disclosure: reactions only
-   contribute declared actions to it, and `e` opens that local group focused on its
-   first reaction. With no anchored comment box open, `e` raises the reactions on the
-   target the user has named in that target's existing margin cluster. In a thread, `e`
-   is the thread's: it opens the reactions of the agent's latest reply there
-   (records/thread/reaction-strips.ts). The box draws its chips from the reactions in
+   contribute declared actions to it, and `e` opens that local group focused on the
+   reactions, none of them chosen. With no anchored comment box open, `e` raises the
+   reactions on the target the user has named in that target's existing margin cluster.
+   In a thread, `e` is the thread's: it opens the reactions of the agent's latest reply
+   there (records/thread/reaction-strips.ts). The box draws its chips from the reactions in
    force on its target (composing/box-view.js, `boxChoices`) on a live page,
-   and a press of one reacts there (`reactOnBox`).
+   and a press of one reacts there (`reactHere`).
 
    The reactions in the margin are state the reactions alone write
    (margin-reactions.js), and everything else follows
@@ -28,7 +28,7 @@
    focused choice, digits are reaction accelerators in declaration order, and Escape
    or a printed key no row binds puts them away and keeps no other meaning. Focus
    entering a box that takes letters puts them away, as Go-to's does
-   (go-to-sequence.ts, `layer`). A control with an Escape step of its own
+   (go-to-sequence.ts). A control with an Escape step of its own
    leaves them standing: they stand over it, so Escape cancels them first and takes the
    control's step next (dom/keyboard/key-reading.ts, `PLACES`).
 
@@ -64,25 +64,19 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
-import { getService } from "../base/document-context.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { focused, onCurrentLocation, pressLed } from "../dom/focus.js";
 import { handBack } from "../dom/focus-layers.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
-import {
-  nativePress,
-  savedReadingSettled,
-  stepFocus,
-} from "../dom/keyboard/bindings.js";
+import { stepFocus } from "../dom/keyboard/bindings.js";
 import type { KeyRow, KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows, sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { pageModeStands } from "../dom/page-modes.js";
-import { onPressAway } from "../dom/press.js";
+import { onMenuPressAway } from "../dom/press.js";
 import { registerContribution } from "../features/contributions.js";
 import { contents, listenEvents, registered } from "../lib/effect-helpers.js";
-import { PRESS } from "../lib/keys.js";
 import { kindWord } from "../readings/addressable-names.js";
 import {
   anchoringIsReady,
@@ -94,7 +88,6 @@ import { spellingOf } from "../readings/quote-search.js";
 import { sameSegments, targetSegments } from "../readings/resolved-target.js";
 import { handOn } from "../records/dialog-opening.js";
 import { reactionAvailable, ThreadActions } from "../records/thread/actions.js";
-type Threads = Context.Service.Shape<typeof ThreadActions>["threadActions"];
 import type { Thread } from "../records/thread/placement.js";
 import { threadList, threadStateAtom } from "../records/thread/state.js";
 import { offlineInteractive, runtime } from "../state/context.js";
@@ -103,7 +96,7 @@ import { emojiChoices, reactionsAt } from "../state/thread/model.js";
 import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import type { Anchor } from "../../types/domain.js";
-import { boxAnchor, draftNow, openOptions } from "./composing/box.js";
+import { box, boxAnchor, CommentBox, targetAt } from "./composing/box.js";
 import {
   closeReactions,
   endReactions,
@@ -113,14 +106,18 @@ import {
   raiseReactions,
   standingReactions,
 } from "./margin-reactions.js";
-import { putAwayBox, targetAt } from "./composing/box-acts.js";
 import { commentTarget } from "./composing/comment-target.js";
 import {
   commentOnWords,
   holdsSelectedWords,
   raiseSelection,
 } from "./composing/page-selection.js";
-import { margin as marginNow } from "./overlay.js";
+import { Margin, type MarginService } from "./overlay.js";
+
+type Acting = {
+  readonly threads: Context.Service.Shape<typeof ThreadActions>["threadActions"];
+  readonly comment: Context.Service.Shape<typeof CommentBox>;
+};
 
 // Whether a thread stands on `anchor`, both read from the page as it stands. A quote
 // stands only on the words it resolves to, so an edit beside them, which changes the
@@ -169,7 +166,8 @@ let offered: ReturnType<typeof registerContribution> | null = null;
 export const marginReactionsLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const { threadActions } = yield* ThreadActions;
+    const { threadActions: threads } = yield* ThreadActions;
+    const acting = { threads, comment: yield* CommentBox };
     const stand = (raised: Raised | null) => {
       offered?.unregister();
       offered =
@@ -189,7 +187,7 @@ export const marginReactionsLayer = Layer.effectDiscard(
             })),
             readings: [],
           }),
-          activate: (emoji) => void reactHere(emoji, raised.anchor, threadActions),
+          activate: (emoji) => void reactHere(emoji, raised.anchor, acting),
         });
     };
     const stops = [
@@ -204,28 +202,14 @@ export const marginReactionsLayer = Layer.effectDiscard(
     );
   }),
 );
-// The choices the margin shows for the reactions, in the order Tab walks them.
-const shownChoices = () => {
-  const raised = readAtom(standingReactions);
-  return raised ? (marginNow.peek()?.marginEntryChoices(raised.target) ?? []) : [];
-};
-
 // The reactions' keys while they stand: digits choose, arrows and Tab move, Enter or
-// Space press the choice focus is on, and Escape and any key no row binds put them away.
+// Space press the choice focus is on, as the browser presses a button, and Escape and any
+// key no row binds, those two among them while none is chosen, put them away.
 const listKeys = Atom.make((get): KeyScope | null => {
   if (!get(standingReactions)) return null;
-  const settled = savedReadingSettled(get);
   const live = (available: boolean) =>
-    !settled
-      ? ("pending" as const)
-      : available
-        ? ("runs" as const)
-        : ("unavailable" as const);
+    available ? ("runs" as const) : ("unavailable" as const);
   const choices = Math.min(reactionEmoji().length, 9);
-  // Whether focus is on one of the choices, whose Enter and Space are the list's; on
-  // anything else they are that control's own. Read again as focus moves.
-  focused(get);
-  const onChoice = Boolean(offered?.hasCurrentLocation());
   const rows: KeyRow[] = [
     {
       command: "reaction.choose",
@@ -248,15 +232,6 @@ const listKeys = Atom.make((get): KeyScope | null => {
       title: "move",
       repeat: true,
       does: live(true),
-    },
-    // Leaf's own press, since a printed key the list doesn't take puts it away, Space
-    // among them (`reaction.cancel`).
-    {
-      command: "response.activate",
-      listed: "keys",
-      keys: PRESS,
-      title: "choose",
-      does: live(onChoice),
     },
     // A key no row binds puts the list away too, and a printed one runs nothing else,
     // as in Go-to and a reply's reactions.
@@ -289,26 +264,31 @@ export const RaisedReactions = UiAtom.share(
 );
 
 // A press of one of the reactions' keys, as their scope names it.
-const Press = Command.make(
-  "MarginReactions.press",
-  { args: { command: Schema.String, binding: Schema.NullOr(Schema.String) } },
-  ({ command, binding }) =>
-    Effect.sync(() => {
-      // The list stands whole around the ring, so the step says no position.
-      if (command === "reaction.move") stepFocus(shownChoices(), binding ?? "Tab");
-      else if (command === "reaction.cancel") putAwayReactions(true);
-      else if (command === "response.activate") {
-        // The choice focus is on, where it is one of the list's.
-        const at = focused(readAtom);
-        if (shownChoices().some((choice) => choice === at)) nativePress(at)?.();
-      } else if (command === "reaction.choose" && binding !== null) {
-        const ordinal = +binding - 1;
-        const emoji = reactionEmoji()[ordinal];
-        if (emoji)
-          offered?.activate(choiceKey(emoji, ordinal), { origin: focused(readAtom) });
-      }
-      return Component.noop;
-    }),
+class Press extends Command.Service<Press>()("MarginReactions.press", {
+  args: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
+}) {}
+const pressLayer = Press.toLayer(
+  Effect.gen(function* () {
+    const { marginEntryChoices } = yield* Margin;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    return ({ command, binding }) =>
+      Effect.sync(() => {
+        // The choices the margin shows for the reactions, in the order Tab walks them.
+        const raised = registry.get(standingReactions);
+        const choices = raised ? marginEntryChoices(raised.target) : [];
+        // The list stands whole around the ring, so the step says no position.
+        if (command === "reaction.move") stepFocus(choices, binding ?? "Tab");
+        else if (command === "reaction.cancel") putAwayReactions(true);
+        else if (command === "reaction.choose" && binding !== null) {
+          const ordinal = +binding - 1;
+          const emoji = reactionEmoji()[ordinal];
+          if (emoji)
+            offered?.activate(choiceKey(emoji, ordinal), {
+              origin: focused((atom) => registry.get(atom)),
+            });
+        }
+      });
+  }),
 );
 
 // End the reactions keyed `key`, which the draw that took them away has committed: handing
@@ -387,30 +367,30 @@ export const MarginReactions = Html.component({
 // The keys and the presses
 // ---------------------------------------------------------------------------
 
-/** A press of a reaction in the comment box, which reacts on the box's target while the
- *  page's reading has settled and reactions can be posted. An export posts nothing. */
-export function reactOnBox(emoji: string, threadActions: Threads) {
-  if (savedReadingSettled(readAtom))
-    void reactHere(emoji, draftNow()?.anchor ?? null, threadActions);
-}
 const anchorWord = (anchor: Anchor) => {
   if (anchor.quote) return "the selection";
   const addressable = elementById(anchor.element);
   if (anchor.part) return visualPartLabel(addressable, anchor.part) ?? anchor.part;
   return kindWord(addressable) || "the element";
 };
-async function reactHere(emoji: string, anchor: Anchor | null, threadActions: Threads) {
+/** A press of a reaction, in the margin or in the comment box, which reacts on `anchor`
+ *  while reactions can be posted. An export posts nothing. */
+export async function reactHere(
+  emoji: string,
+  anchor: Anchor | null,
+  { threads, comment }: Acting,
+) {
   const choice = anchorChoices(anchor).find((choice) => choice.emoji === emoji);
   const revision = runtime.currentRevision;
   if (!choice || !anchor || revision === null || offlineInteractive) return;
   const sent = choice.inForce
-    ? threadActions.withdraw(choice.inForce)
-    : threadActions.react(
+    ? threads.withdraw(choice.inForce)
+    : threads.react(
         {
           kind: "comment",
           revision,
           emoji,
-          anchor: structuredClone(anchor),
+          anchor: structuredClone(comment.shown(anchor)),
           ...(pageModeStands(readAtom, "design") && { about: "design" as const }),
         },
         anchorWord(anchor),
@@ -418,7 +398,7 @@ async function reactHere(emoji: string, anchor: Anchor | null, threadActions: Th
   // The box goes as a box put away does, handing a user in it back to its subject; the
   // margin's reactions go as Escape puts them away, handing a user in them back to the
   // control they stood in place of.
-  putAwayBox();
+  comment.putAway();
   putAwayReactions(true);
   getSelection()?.removeAllRanges();
   await sent;
@@ -427,24 +407,27 @@ async function reactHere(emoji: string, anchor: Anchor | null, threadActions: Th
 // Raise the reactions in the margin on the target the user has named, from where the user
 // stands, which their going may hand the user back to. The target's margin row may stand
 // where the target itself is off screen.
-function raise() {
-  const margin = marginNow.peek();
+function raise(
+  margin: MarginService,
+  errors: Context.Service.Shape<typeof Errors>,
+  notifications: Context.Service.Shape<typeof Notifications>,
+) {
   if (!reactionAvailable(readAtom) || readAtom(standingReactions)) return;
   const at = focused(readAtom);
   const anchor = commentTarget(readAtom)?.anchor;
-  const target = anchor && targetAt(anchor);
+  const target = anchor && targetAt(readAtom, anchor);
   // The card goes first, so the fold they give back is the one the user left.
-  margin?.closeCard();
-  if (target && margin)
+  margin.closeCard();
+  if (target)
     raiseReactions({ anchor, target, from: at === document.body ? null : at });
   // The margin shows them where their target has a cluster of its own or one their
   // contribution makes.
-  if (!margin?.reactionsShown()) {
+  if (!margin.reactionsShown()) {
     endReactions();
-    getService(Errors).raiseError("That reaction target is no longer available");
+    errors.raiseError("That reaction target is no longer available");
     return;
   }
-  getService(Notifications).announce((get) =>
+  notifications.announce((get) =>
     ["React", sayKeys(get, (to) => to.scope === "reactions")]
       .filter(Boolean)
       .join(" — "),
@@ -459,13 +442,14 @@ export function putAwayReactions(back: boolean) {
   const raised = marginReactions.peek();
   if (!raised || raised.closing) return;
   const { from } = raised;
+  const at = focused(readAtom);
   const owed =
     back &&
     (Boolean(offered?.hasCurrentLocation()) ||
-      (focused(readAtom) === document.body && !pressLed()));
+      Boolean(at?.matches(".lf-margin-options")) ||
+      (at === document.body && !pressLed()));
   const covered = owed && Boolean(from?.matches(".lf-margin-entry")) && !drawn(from);
-  closeReactions(owed && !covered);
-  if (covered) marginNow.peek()?.returnToCovered(raised.target, from!);
+  closeReactions({ back: owed && !covered, covered });
 }
 
 // `e` opens the list on the target the user has already named: the open box's, the current
@@ -475,12 +459,11 @@ export function putAwayReactions(back: boolean) {
 const openKeys = Atom.make((get): readonly KeyScope[] => {
   const named =
     boxAnchor(get) !== null || holdsSelectedWords(get) || commentTarget(get) !== null;
-  const does = !savedReadingSettled(get)
-    ? ("pending" as const)
-    : reactionAvailable(get) &&
-        reactionEmoji().length > 0 &&
-        named &&
-        (anchoringIsReady(get) || !holdsSelectedWords(get))
+  const does =
+    reactionAvailable(get) &&
+    reactionEmoji().length > 0 &&
+    named &&
+    (anchoringIsReady(get) || !holdsSelectedWords(get))
       ? ("runs" as const)
       : ("unavailable" as const);
   return [
@@ -492,7 +475,6 @@ const openKeys = Atom.make((get): readonly KeyScope[] => {
         {
           command: "reaction.open",
           keys: ["e"],
-          description: "On the selection or the focused item",
           title: "reactions",
           does,
         },
@@ -503,40 +485,46 @@ const openKeys = Atom.make((get): readonly KeyScope[] => {
 /** `e`, and the press away that puts the reactions away, for as long as the document's
  *  root stands. The press opens on the target as it stands then, which a key that lets go
  *  of a control the user scrolled away from moves (panel/page-keys/controller.ts). */
-export const reactionsLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    yield* registered(() =>
-      declareKeys(openKeys, (row, _scope, binding) => {
-        // A fast `e` may arrive before the queued step that raises a completed
-        // selection's box, so capture it now, or the command would advertise reactions
-        // while opening none.
-        const words = holdsSelectedWords(readAtom);
-        if (words && !draftNow()) raiseSelection();
-        // Where the selected words are offered to the panel's field rather than raised
-        // in a box beside them, as on a page that draws its own annotations, the press
-        // opens the box on them.
-        if (words && !draftNow()) commentOnWords();
-        if (draftNow()) openOptions({ focus: "reaction", method: "keyboard" });
-        else if (!words) raise();
-        sayRan(row, binding);
-      }),
-    );
-    yield* registered(() =>
-      onPressAway(
-        ([node]) => {
-          const raised = readAtom(standingReactions);
-          return Boolean(
-            raised &&
-            !marginNow
-              .peek()
-              ?.marginEntryContextContains(
+export const reactionsLayer = Layer.merge(
+  pressLayer,
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const margin = yield* Margin;
+      const comment = yield* CommentBox;
+      const errors = yield* Errors;
+      const notifications = yield* Notifications;
+      yield* registered(() =>
+        declareKeys(openKeys, (row, _scope, binding) => {
+          // A fast `e` may arrive before the queued step that raises a completed
+          // selection's box, so capture it now, or the command would advertise reactions
+          // while opening none.
+          const words = holdsSelectedWords(readAtom);
+          if (words && !box.peek().on) raiseSelection(comment);
+          // Where the selected words are offered to the panel's field rather than raised
+          // in a box beside them, as on a page that draws its own annotations, the press
+          // opens the box on them.
+          if (words && !box.peek().on) commentOnWords(comment);
+          if (box.peek().on)
+            comment.openOptions({ focus: "reaction", method: "keyboard" });
+          else if (!words) raise(margin, errors, notifications);
+          sayRan(row, binding);
+        }),
+      );
+      yield* registered(() =>
+        onMenuPressAway(
+          ([node]) => {
+            const raised = readAtom(standingReactions);
+            return Boolean(
+              raised &&
+              !margin.marginEntryContextContains(
                 raised.target,
                 node instanceof Element ? node : null,
               ),
-          );
-        },
-        () => putAwayReactions(true),
-      ),
-    );
-  }),
+            );
+          },
+          () => putAwayReactions(true),
+        ),
+      );
+    }),
+  ),
 );

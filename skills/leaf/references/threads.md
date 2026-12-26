@@ -8,19 +8,21 @@ with a thread as its subject moves on.
 ## Open a thread
 
 Open a thread to ask the user something or to tell them something about one place on the
-page. `--question` keeps it on their On Me list until they answer. Anchor it to a quoted
-passage, an element id or a visual part, or to nothing for a comment on the whole page:
+page. `--question` keeps it on their Questions list until they answer. Anchor it to a quoted
+passage, an element id or something a widget draws, or to nothing for a comment on the
+whole page:
 
 ```bash
 leaf thread create <page> --quote "<passage in the current page>" --title "…" --question --text "…?"
-leaf thread create <page> --element <visual-id> --part <part-id> --title "…" --text "…"
+leaf thread create <page> --element <widget-id> --part <part-id> --title "…" --text "…"
 ```
 
 Quote exact words that occur once in the active revision. Inside a widget, they must all
-fall within one of its parts. A visual is a widget whose `leaf page reference <page>`
-entry declares `visual`, and `leaf page state <page> <visual-id>` lists its part ids
-under `widget.parts`. To name a thread in a later command, give the id of any message in
-it.
+fall within one of its parts. `--part` takes what a user can point at in a widget: a part
+of a picture, or an item of the data it draws, such as a row or a diff's line.
+`leaf page state <page> <widget-id>` lists the ids of both under `widget.parts`, up to
+200; for an item past those, quote its words with `--element`. To name a thread in a
+later command, give the id of any message in it.
 
 Threads lists each thread by its title: the question it asks, or a few words naming its
 subject. Give one with `--title` when you open a thread with `leaf thread create`. When the user opens a
@@ -74,20 +76,21 @@ there in words rather than linking back to it; keep threads anchored where their
 remains useful. When a message rests on a source (a rule, file, or earlier message), quote
 the whole passage it turns on including conditions (collapsing long quotes in `<details>`).
 
-A formula goes in a `math` fence, or in `<code class="language-math">` within a sentence.
+A formula goes in a `math` fence, or within a sentence in a code span between dollars, as in
+``$`x^2`$``.
 An image is a Markdown image of the path `leaf page media <page> <file>` prints.
 
 ### Ask for a pick
 
 When a message asks the user to choose among answers you can list, such as which of two
 ways to proceed, whether to take an action or whether a step they took worked, send an
-asking widget such as `<lf-options id="…">` with `<lf-option id="…">` children instead of
-listing options in prose. A press answers faster than typing and waits on On Me by itself.
-Put the question, shared facts, and your reasoning in the message text, and each option's unique
-effects and costs inside its card (no `<lf-group>` or heading needed). Title options by
-what choosing them does, mark your advice with `recommended` (`authoring-on-me.md`, "What
-a question holds"), and write in your own voice (“I” = you, “you” = user: “Hold it until
-you've read it”):
+asking widget such as `<lf-options id="…">` with `<lf-option id="…">` children instead
+of listing options in prose. A press answers faster than typing, and the choice waits in
+Questions by itself. Put the question, shared facts, and your reasoning in the message
+text, and each option's unique effects and costs inside its card (no `<lf-group>` or
+heading needed). Title options by what choosing them does, mark your advice with
+`recommended` (`authoring-questions.md`, "What a question holds"), and write in your own
+voice (“I” = you, “you” = user: “Hold it until you've read it”):
 
 ```bash
 leaf thread reply <answer.ref> --question <<'EOF'
@@ -104,7 +107,7 @@ EOF
 
 Other asking widgets, such as `<lf-draft required>`, work the same way. Ask on the page
 instead, and link the question from the message, when the page should record the
-decision or its evidence needs the column's width (`authoring-on-me.md`).
+decision or its evidence needs the column's width (`authoring-questions.md`).
 
 ## Preserve revised anchors
 
@@ -145,7 +148,7 @@ keeps.
 Closing a thread is the user's to do, so leave it open once you have answered. Finishing
 the work doesn't show that they have nothing to add. Once every message of theirs in a
 thread is answered, you may resolve it where they asked you to, its `handling` says to,
-it was settled elsewhere (`conversation-loop.md`, "The On lists"), or no follow-up could
+it was settled elsewhere (`conversation-loop.md`, "Questions and Tasks"), or no follow-up could
 change the outcome:
 
 ```bash
@@ -176,7 +179,7 @@ Fold what compresses most: settled detail and finished exchanges whose outcome a
 sentences carry. Keep in full messages whose exact wording still matters to the current
 exchange (such as a question a kept answer replies to, or a framing opener), and every
 message that still asks the user something. Where a question no longer applies, retire it
-(`authoring-on-me.md`) before folding its message. A new summary replaces
+(`authoring-questions.md`) before folding its message. A new summary replaces
 each summary it overlaps in full. Messages left out of the replacement appear in
 full again. Separate summaries stay folded.
 

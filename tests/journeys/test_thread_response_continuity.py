@@ -2,8 +2,10 @@
 
 import pytest
 from in_page import thread_response_continuity
+from interact_support import append_event
+from leaf_support import read_events, set_data
 from playwright.sync_api import expect
-from render_cases_navigation import patch_value
+from render_cases_navigation import line_key
 from render_harness import (
     allow_clipboard,
     consume_browser_errors,
@@ -11,15 +13,13 @@ from render_harness import (
     hold_routes,
     leaf_page,
     open_page,
+    rendered,
     round_trip,
     shown,
     write,
     write_draft_elsewhere,
 )
 
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools
 
 EDITOR_INSPECTION = """(() => {
@@ -119,7 +119,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
         anchor = {"element": "plan"}
         selector = ".lf-margin-preview .lf-page-thread"
     url = serve(source)
-    parent = events_model.append_event(
+    parent = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -179,7 +179,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
             "text": "The release is ready.",
         }
     )
-    events_model.append_event(serve.page_dir, news)
+    append_event(serve.page_dir, news)
     told(page)
     rendered(page)
     if edit.startswith("resize"):
@@ -347,7 +347,7 @@ def test_a_draft_typed_in_another_tab_shows_whole(browser, serve):
     from render_harness import stored_draft_text, told
 
     url = serve(SEATED_QUESTION_PAGE)
-    parent = events_model.append_event(
+    parent = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -364,7 +364,7 @@ def test_a_draft_typed_in_another_tab_shows_whole(browser, serve):
     selector = "#jobs .lf-page-thread leaf-text"
     editor = page.locator(selector)
     write(editor, "First line\n\n\n\n")
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {
             "kind": "thread_title",
@@ -454,17 +454,20 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
                 + "</div></lf-pane>"
             )
         authored = leaf_page("Response continuity", contents)
-        anchor = {"element": "patch", "datum": '["app.py","new",1]', "source": "change"}
+        anchor = {
+            "element": "patch",
+            "datum": line_key("app.py", "new", 'return "new"'),
+            "source": "change",
+        }
         selector = "lf-diff .lf-page-thread"
     url = serve(authored)
     if place not in ("margin", "panel"):
-        page_data_model.cmd_data_set(
+        set_data(
             serve.page_dir,
             "change",
             'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-return "old"\n+return "new"\n',
         )
-        anchor["value"] = patch_value(serve.page_dir, "change")
-    parent = events_model.append_event(
+    parent = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -617,13 +620,11 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
         assert draft.evaluate("node => node.value") == words
         assert stored_draft_text(page, f"reply:{parent}") == words
         assert not [
-            event
-            for event in events_model.read_events(serve.page_dir)
-            if event["kind"] == "reply"
+            event for event in read_events(serve.page_dir) if event["kind"] == "reply"
         ]
         # The refusal covers the words it gave back in their box, wherever it stands. The
         # first Enter there only uncovers them, so nothing is sent unseen; the next sends.
-        cover = draft.locator("xpath=following-sibling::p[@class='lf-compose-error']")
+        cover = draft.locator("xpath=following-sibling::div[@class='lf-compose-error']")
         expect(cover).to_contain_text("refused before append")
         draft.focus()
         expect(draft).to_be_focused()
@@ -636,9 +637,7 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
         round_trip(page)
         rendered(page)
         replies = [
-            event
-            for event in events_model.read_events(serve.page_dir)
-            if event["kind"] == "reply"
+            event for event in read_events(serve.page_dir) if event["kind"] == "reply"
         ]
         assert len(replies) == 1
         assert (replies[0]["parent"], replies[0]["text"], replies[0]["attempt"]) == (

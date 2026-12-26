@@ -9,10 +9,11 @@ import type {
   ServedWorkflow,
 } from "../../../types/contract.js";
 
-/** A question on the user, which a widget or an agent's message asks (`questions.py`). */
+/** A question on the user, which a widget or an agent's message asks
+ * (server/records/questions.ts). */
 export type Question = ServedQuestion;
 /** A task on the agent, which an update opened or the agent opened itself
- * (`tasks.py`). */
+ * (server/records/tasks.ts). */
 export type Task = ServedTask;
 
 /** Whether a record is a task, on the agent's side, rather than a question
@@ -64,8 +65,8 @@ export const hasSource = <T extends Question | Task, K extends T["source"]["kind
  * its name among its `data-lf-key-scope` names: the widget's host, the margin's controls
  * the widget contributes (features/contribution-controls.ts), the group its author
  * declares round it (readings/authored-tree.ts), a drawing of the thread that asks it
- * (records/thread/thread-keys.ts, `askedQuestion`), On Me's card for it, and (not ideal,
- * but useful) a focused selected tab (dom/keyboard/key-location.ts,
+ * (records/thread/thread-keys.ts, `askedQuestion`), Questions' card for it, and (not
+ * ideal, but useful) a focused selected tab (dom/keyboard/key-location.ts,
  * `declareContainerScope`). */
 export const questionScope = (question: string) => `question:${question}`;
 

@@ -52,8 +52,8 @@
  * so neither find in page nor Leaf's travel to a passage reaches a previous revision's
  * words. Leaf's presentation waits on each open file while it renders, with a keyed
  * `Busy` of its own, so a file one cause opens never lands as another's. Rows
- * are keyed by their datum coordinate, so an unchanged line keeps its nodes, and a
- * selection or focus in it, across a revision or expansion. Line conversations follow
+ * are keyed by the names their comments keep them by (`lineNames`), so an unchanged line
+ * keeps its nodes, and a selection or focus in it, across a revision or expansion. Line conversations follow
  * the visible reader width while source lines may scroll sideways. Each source row owns
  * its gutter control; ordinary block flow places conversations and notes between rows.
  *
@@ -171,10 +171,11 @@ import {
   parsePatchFiles,
 } from "/vendor/pierre-parser.esm.js";
 import {
-  diffDatumKey,
+  diffFileKey as fileKey,
   diffLocationKey,
   findDiffFile,
   findDiffLine,
+  lineNames,
   readDiffCoordinate,
 } from "./diff-coordinates.js";
 
@@ -213,13 +214,8 @@ import { pierre } from "./pierre.js";
 
 
 
-/** What a file's rows show: the digest of its patch on each side, or of each of two
- *  compared texts, where a removed line shows `before`. A line's number names a place in
- *  that text alone, so a comment on it is held to the digest, which a poll that changes
- *  only other files leaves as it was. */
-
-/** A file of the source: what its rows show, and its parse, with the key its rendering
- *  goes by, or the error that refused it. */
+/** A file of the source: its parse, with the key its rendering goes by, or the error
+ *  that refused it. */
 
 
 
@@ -276,28 +272,20 @@ function recordFile(patch        , path        , before         ) {
 function sourceFiles(source            )               {
   if (typeof source === "object" && "after" in source) return comparedFiles(source);
   if (typeof source === "string")
-    return parsedFiles(source).map(({ file, text }) =>
-      keyed(file.name, file, patchShown(text)),
-    );
+    return parsedFiles(source).map(({ file, text }) => keyed(file.name, file, text));
   return source.files.map(({ path, patch, before }) => {
-    const shown = patchShown(before === undefined ? patch : [patch, before]);
     try {
-      return keyed(path, recordFile(patch, path, before), shown);
+      return keyed(path, recordFile(patch, path, before), [patch, before ?? null]);
     } catch (error) {
-      return { path, shown, error };
+      return { path, error };
     }
   });
 }
 
-const patchShown = (evidence         )        => {
-  const digest = valueDigest(evidence);
-  return { before: digest, after: digest };
-};
-
 // A file's rendering is keyed by what its rows show, so a revision that leaves a file's
 // text alone keeps its rows, and the key names the render a Subscription runs.
-function keyed(path        , file            , shown       )             {
-  return { path, shown, file, fileKey: `${shown.before}:${shown.after}:${path}` };
+function keyed(path        , file            , shown         )             {
+  return { path, file, fileKey: `${valueDigest(shown)}:${path}` };
 }
 
 // Two texts of one file compare with Git's three lines of context, and draw no file
@@ -328,13 +316,7 @@ function comparedFiles({ before, after }            )               {
     additions,
     deletions,
   };
-  return [
-    keyed(
-      name,
-      { ...file, record },
-      { before: valueDigest(oldText), after: valueDigest(newText) },
-    ),
-  ];
+  return [keyed(name, { ...file, record }, [oldText, newText])];
 }
 
 // The files each reading of a diff's source holds, parsed once for each: a patch under
@@ -503,7 +485,7 @@ function replacementFile(files                                        )         
 }
 
 // What the widget can present, which it alone judges: the diff package's
-// `patch_manifest.py` preserves the evidence, and an entry refused here reports when
+// `patch_manifest.ts` preserves the evidence, and an entry refused here reports when
 // its listing appears, even when its textual file stays closed.
 // `tests/diff_patch_cases.json` is the table of cases.
 function parsedFiles(source        )                                       {
@@ -585,8 +567,7 @@ function joinChangeRuns                            (file   )    {
 
 // Each line carries the index of the hunk it came out of. A hunk is the unit a reviewer
 // moves in — one `@@` header is one place the author changed something — and it is
-// knowable only here, where the parse is still grouped. `diffDatumKey` names only the
-// fields that make a comment's coordinate, so a row knowing its hunk changes no anchor.
+// knowable only here, where the parse is still grouped.
 function sourceLines(file                  )               {
   const lines               = [];
   for (const [hunk, chunk] of file.hunks.entries()) {
@@ -613,6 +594,62 @@ function sourceLines(file                  )               {
   return lines;
 }
 
+// Each side's lines by the names a comment keeps them by (`lineNames`): those of the
+// patch's hunks, or every line where the file came whole, so expanding hidden lines
+// renames none. Only a removed line goes by its name in the old text.
+
+
+
+
+const namesByFile = new WeakMap                       ();
+function namesOf(file            )            {
+  let found = namesByFile.get(file);
+  if (!found) {
+    const path = file.name;
+    const given = sourceLines(file);
+    const named = (side               , words                   ) => {
+      const numbers = file.isPartial
+        ? given.flatMap((line) => (side === "old" ? line.oldLine : line.newLine) ?? [])
+        : words.map((_, index) => index + 1);
+      return lineNames(
+        path,
+        side,
+        numbers.map((line, index) => [line, words[index] .replace(/\r?\n$/, "")]),
+      );
+    };
+    const removed = named("old", file.deletionLines);
+    const current = named("new", file.additionLines);
+    const old = new Map                ();
+    const lines = new Map                        ();
+    for (const [newLine, name] of current)
+      lines.set(name, { path, side: "new", newLine });
+    for (const line of given) {
+      const name =
+        line.side === "old" ? removed.get(line.oldLine )  : current.get(line.newLine ) ;
+      if (line.side === "old") old.set(line.oldLine , name);
+      lines.set(name, line);
+    }
+    found = { old, new: current, lines };
+    namesByFile.set(file, found);
+  }
+  return found;
+}
+
+const lineKey = (
+  file            ,
+  { side, oldLine, newLine }                                                      ,
+) =>
+  side === "old"
+    ? namesOf(file).old.get(oldLine ?? 0)
+    : namesOf(file).new.get(newLine ?? 0);
+
+/** `coordinate` by its line's number in `file`, which its text alone gives a line named
+ *  by its words, or null where the file no longer holds that line. */
+function numbered(file            , coordinate                )                        {
+  const { name } = coordinate;
+  return name === undefined ? coordinate : (namesOf(file).lines.get(name) ?? null);
+}
+
 // The first line of each hunk: the places `]` and `[` land, read off the parse, so a
 // file not yet drawn has them too.
 const heads = new WeakMap                      ();
@@ -621,7 +658,7 @@ const hunkHeads = (file            ) => {
   if (!found) {
     found = sourceLines(file)
       .filter((line, index, lines) => line.hunk !== lines[index - 1]?.hunk)
-      .map((line) => diffDatumKey(line));
+      .map((line) => lineKey(file, line) );
     heads.set(file, found);
   }
   return found;
@@ -642,28 +679,13 @@ const gutterLabel = (coordinate                ) =>
     : lineLabel(coordinate);
 
 const fileLabel = ({ path }                  ) => `${path || UNNAMED} · file`;
-const fileKey = (path        ) => diffDatumKey({ path, file: true });
 
-// A datum's label is its coordinate's, so a thread on a line of a file not yet drawn
-// is named as the drawn line will be: what Leaf calls the datum (`datumLabel`, an
-// option of `defineWidget`).
-const datumLabel = (key        ) => {
-  const coordinate = readDiffCoordinate(key);
-  if (!coordinate || coordinate.source) return null;
-  return coordinate.file ? fileLabel(coordinate) : lineLabel(coordinate);
-};
-
-// What the data a diff draws from holds for a key it hasn't drawn (`standIn`, an option
-// of `defineWidget`). A line of a file the data holds stands on the row drawn for it
-// under its own key where the key names it another way, as an old-side line names a
-// context row, and else on its file's head, as a folded file shows its head alone; so
-// does a line the file no longer holds, which the head's value then says is outdated,
-// and the file's own key. A file the data can't parse stands on the widget, and a key no
-// file of the data holds is gone. Whether the row or the head is drawn is the page's to
-// say. The data is parsed as the view's is (`recordsOf`).
-const standIn = (key        , data             ) => {
+// The file of the diff's data a key names something of, by the parse its view draws
+// from (`recordsOf`), and what the key names there: null while there is no data, and no
+// `entry` where the data holds no such file.
+function heldFor(key        , data             ) {
   const records = recordsOf(data);
-  if (!records || !("files" in records)) return [];
+  if (!records || !("files" in records)) return null;
   const coordinate = readDiffCoordinate(key);
   const entry = findDiffFile(
     records.files.map((source) => ({
@@ -673,15 +695,53 @@ const standIn = (key        , data             ) => {
     })),
     coordinate,
   );
-  if (!coordinate || !entry) return "gone";
-  const head = fileKey(entry.path);
+  return { coordinate, entry };
+}
+
+// What Leaf calls a datum (`datumLabel`, an option of `defineWidget`): a line by its
+// number, as its row's label does, whether or not the row is drawn, and one the data no
+// longer holds by its words.
+const datumLabel = (key        , data             ) => {
+  const coordinate = readDiffCoordinate(key);
+  if (!coordinate || coordinate.source) return null;
+  if (coordinate.file) return fileLabel(coordinate);
+  const file = heldFor(key, data)?.entry?.parsed;
+  const at = file && numbered(file, coordinate);
+  if (at) return lineLabel(at);
+  const { side, by } = coordinate;
+  const words = String(by).trim();
   const line =
-    !coordinate.file && entry.parsed
-      ? findDiffLine(sourceLines(entry.parsed), coordinate)
-      : null;
-  const own = line && diffDatumKey(line);
-  return own && own !== key ? [own, head] : [head];
+    typeof by === "number" ? `${side} line ${by}` : words ? `“${words}”` : "blank line";
+  return `${coordinate.path || UNNAMED} · ${line}`;
 };
+
+// Where a key the diff hasn't drawn stands (`standIn`, an option of `defineWidget`): on
+// its file's head, as a folded file shows its head alone, or, for an address by number
+// (`source`), on the row drawn for its line. A line the file no longer holds, such as a
+// removed line put back, is gone from there. A file the data can't parse keeps every line
+// it held.
+const standIn = (key        , data             ) => {
+  const held = heldFor(key, data);
+  if (!held) return [key];
+  const { coordinate, entry } = held;
+  if (!coordinate || !entry) return [];
+  const head = fileKey(entry.path);
+  if (!entry.parsed) return [key, head];
+  if (!coordinate.source)
+    return numbered(entry.parsed, coordinate) ? [key, head] : [head];
+  const line = findDiffLine(sourceLines(entry.parsed), coordinate);
+  return line ? [key, lineKey(entry.parsed, line) , head] : [key, head];
+};
+
+export function patchHolds(patch                               , key        )          {
+  const { coordinate, entry } = heldFor(key, { value: patch }) ?? {};
+  const file = entry?.parsed;
+  return Boolean(
+    file &&
+    coordinate &&
+    (findDiffLine(sourceLines(file), coordinate) ?? expansionForLine(file, coordinate)),
+  );
+}
 
 function operationWord(record             ) {
   return record.operation === "add"
@@ -868,17 +928,7 @@ export function expansionForLine(
     return null;
   for (const gap of fileGaps(file)) {
     let offset        ;
-    if (coordinate.side === "both") {
-      if (
-        coordinate.oldLine == null ||
-        coordinate.newLine == null ||
-        coordinate.oldLine < gap.oldStart ||
-        coordinate.oldLine > gap.oldEnd ||
-        coordinate.newLine - gap.newStart !== coordinate.oldLine - gap.oldStart
-      )
-        continue;
-      offset = coordinate.oldLine - gap.oldStart + 1;
-    } else if (coordinate.side === "old") {
+    if (coordinate.side === "old") {
       if (
         coordinate.oldLine == null ||
         coordinate.oldLine < gap.oldStart ||
@@ -943,7 +993,6 @@ export function expansionForLine(
 
 
 /** A file's drawn rows, and the parse and expansions they were drawn from. */
-
 
 
 
@@ -1033,11 +1082,7 @@ function markSyntax(nodes                        , foreground        )       {
 // re-slices the cached highlight synchronously without re-tokenizing.
 const prepared = new WeakMap                          ();
 
-function lineFromAttrs(
-  attrs            ,
-  path        ,
-)
-
+function lineFromAttrs(attrs            )
 
 
 
@@ -1051,7 +1096,6 @@ function lineFromAttrs(
       side: "old",
       oldLine: lineNum,
       newLine: null,
-      key: diffDatumKey({ path, side: "old", oldLine: lineNum }),
     };
   }
   if (lineType === "change-addition") {
@@ -1059,7 +1103,6 @@ function lineFromAttrs(
       side: "new",
       oldLine: null,
       newLine: lineNum,
-      key: diffDatumKey({ path, side: "new", newLine: lineNum }),
     };
   }
   const oldLine = altNum ?? lineNum;
@@ -1067,7 +1110,6 @@ function lineFromAttrs(
     side: "both",
     oldLine,
     newLine: lineNum,
-    key: diffDatumKey({ path, side: "both", oldLine, newLine: lineNum }),
   };
 }
 
@@ -1116,15 +1158,17 @@ function drawRows(
       throw new Error(`Pierre nested a line of ${file.name}`);
     const attrs = rowAttrs(node.properties, attributeFor);
     if ("data-line" in attrs) {
-      const line = lineFromAttrs(attrs, file.name);
-      const head = headSet.has(line.key);
+      const line = lineFromAttrs(attrs);
+      const key = lineKey(file, coordinateOf(file.name, line));
+      if (key === undefined) throw new Error(`Pierre drew no line of ${file.name}`);
+      const head = headSet.has(key);
       if (head) matchedHeads++;
       lineCount++;
       const text = hastText(node.children);
       markSyntax(node.children, foreground);
       rows.push({
         kind: "line",
-        key: line.key,
+        key,
         side: line.side,
         oldLine: line.oldLine,
         newLine: line.newLine,
@@ -1177,14 +1221,14 @@ function drawRows(
         `Pierre returned ${lineCount} source lines for ${file.name}; expected ${expected}`,
       );
   }
-  const { fileKey, shown } = source;
+  const { fileKey } = source;
   // Both backing arrays hold every line the file can ever show (hunk lines on a partial
   // patch; full sides once hydrated or compared), so expanding a hidden gap never adds a
   // second column and shifts the code.
   const columns        =
     file.deletionLines.length > 0 && file.additionLines.length > 0 ? 2 : 1;
   const expandedKey = fileExpandedKey(file, expanded);
-  return { fileKey, shown, expandedKey, digits, columns, rows, coloured };
+  return { fileKey, expandedKey, digits, columns, rows, coloured };
 }
 
 // Pierre owns parsing, highlighting and word differences. Leaf gives each source line
@@ -1479,7 +1523,7 @@ function coordinateExpansions(
     if (!coordinate || coordinate.file) continue;
     const owner = findDiffFile(files, coordinate);
     if (!owner) continue;
-    const found = expansionForLine(owner.file, coordinate);
+    const found = expansionForLine(owner.file, numbered(owner.file, coordinate));
     if (!found) continue;
     const ranges = map.get(owner.path) ?? [];
     ranges.push(found);
@@ -1731,11 +1775,10 @@ function placeWords(noun        , stops                    , stop         ) {
 
 // Arrival: scrolled to the band the document declares landable, which the pinned
 // header's own room has been added to, and then the focus without the browser
-// scrolling a second time. A row is not a tab stop — a patch is thousands of them — so
-// focus lends it one for the landing. The landing moves only vertically, in every box
-// that scrolls it, so neither the file nor a region around it loses its sideways
-// place. A file step aligns the file's box rather than its header: a header
-// pinned at the window's top is already where it is going.
+// scrolling a second time. The landing moves only vertically, in every box that
+// scrolls it, so neither the file nor a region around it loses its sideways place. A
+// file step aligns the file's box rather than its header: a header pinned at the
+// window's top is already where it is going.
 function land(box         , node         ) {
   scrollIntoView(box, { block: "start", sideways: false });
   focusDestination(node, "move");
@@ -1973,10 +2016,11 @@ const ConnectFile = Schema.Struct({
   loaded: Schema.Boolean,
   open: Schema.Boolean,
   expanded: Schema.String,
+  parse: Schema.NullOr(Schema.String),
 });
 
 
-// While a file's row cuts its path short, its `title` is the whole path, computed
+// While a file's row cuts its path short, its `title` is its whole text, computed
 // lazily on pointer entry; a path the row shows whole has none. A part is cut where
 // its words run past its box, measured by a Range to the layout unit (`scrollWidth`
 // rounds to whole pixels, while the ellipsis is drawn for a fraction of one).
@@ -1999,8 +2043,26 @@ const meetRow = (event       ) => {
   if (past > 0) scrollerFor(fold).scrollBy({ top: -past, behavior: "instant" });
 };
 
+const answering = ({ type, target }       ) => {
+  if (!(target instanceof Element)) return;
+  const outlet = target.closest(".lf-diff-file-thread-outlet");
+  const stuck = document.querySelector(".lf-diff-answering");
+  if (stuck !== outlet || (type === "pointerdown" && !stuck?.matches(":focus-within")))
+    stuck?.classList.remove("lf-diff-answering");
+  const writing = target.closest("[data-lf-anchored-comment-box-row]");
+  if (type !== "focusin" || !outlet || !writing) return;
+  const { top } = outlet.getBoundingClientRect();
+  const name = outlet.parentElement?.querySelector(".lf-diff-head");
+  const lines = top - (name?.getBoundingClientRect().bottom ?? top);
+  // A finger's keyboard covers the window's lower half. The box lies over the file's
+  // lines, so a file with few of them in view keeps it after the last.
+  const foot = matchMedia("(pointer: coarse)").matches ? innerHeight / 2 : innerHeight;
+  if (top > foot && lines > innerHeight / 4) outlet.classList.add("lf-diff-answering");
+};
+
 // What the files' box hears for as long as it stands: find-in-page reveals, presses on a
-// file's row, taps on a Comment that slid from under the finger and lazy path tooltips.
+// file's row or in its conversation, taps on a Comment that slid from under the finger and
+// lazy path tooltips.
 // What a datum is called and what stands for one not drawn are the module's
 // (`datumLabel`, `standIn`).
 //
@@ -2065,17 +2127,23 @@ const Connect = Mount.makeStream(
         body.addEventListener("beforematch", matched);
         body.addEventListener("touchend", lifted, { passive: false });
         body.addEventListener("click", meetRow);
+        body.addEventListener("focusin", answering);
+        body.addEventListener("pointerdown", answering);
         body.addEventListener("pointerenter", entered, {
           capture: true,
           passive: true,
         });
-        // The node the user stands on in a file, and the file's path.
+        // The node the user stands on in a file, and the file's path. Leaf carries them
+        // itself where they stand in a thread.
         let standing                                         = null;
         const stopStanding = onCurrentLocation((at, cause) => {
           if (cause === "drop") return;
           const file = at?.closest             (".lf-diff-file");
           standing =
-            at && file?.parentElement === body && file.dataset.lfPath !== undefined
+            at &&
+            file?.parentElement === body &&
+            file.dataset.lfPath !== undefined &&
+            !at.closest(".lf-diff-thread-outlet")
               ? { node: at, path: file.dataset.lfPath }
               : null;
         });
@@ -2106,6 +2174,8 @@ const Connect = Mount.makeStream(
             body.removeEventListener("beforematch", matched);
             body.removeEventListener("touchend", lifted);
             body.removeEventListener("click", meetRow);
+            body.removeEventListener("focusin", answering);
+            body.removeEventListener("pointerdown", answering);
             body.removeEventListener("pointerenter", entered, true);
           }),
         );
@@ -2153,17 +2223,20 @@ const Search = Mount.makeStream("SearchDiffFiles", {}, (box             ) =>
 
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
-// The files as they take room: those the filter shows, each with whether its rows stand
-// open and which expansion they show.
+// The files as threads stand in them: those the filter shows, each with whether its rows
+// stand open, which expansion they show, and its parse, which says what lines a file
+// holds that draws none of them.
 const seating = (files                        ) =>
   files
     .filter((file) => !file.filtered)
-    .map((file) => `${file.path}\t${file.open && file.loaded}\t${file.expanded}`)
+    .map(({ path, open, loaded, expanded, parse }) =>
+      [path, open && loaded, expanded, parse].join("\t"),
+    )
     .join("\n");
 // What Leaf hears off the element, `<lf-diff>`, once each draw has committed: that the
-// files first stood drawn (`drawn`), `lf-layout` as the shown files or their folds
-// change, and each new failure of a file as the element's `error`. A diff that can't be
-// read at all says so in its view (`ShowFailure`).
+// files first stood drawn (`drawn`), `lf-layout` as the shown files, their folds or
+// their patches change, and each new failure of a file as the element's `error`. A diff
+// that can't be read at all says so in its view (`ShowFailure`).
 const Tell = Mount.makeStream(
   "TellDiff",
   {
@@ -2199,42 +2272,46 @@ const Tell = Mount.makeStream(
 // The view
 // ---------------------------------------------------------------------------
 
-// A path separates ancestors, the immediate parent, and the basename. A narrow row
-// elides ancestors first so repeated basenames keep their distinguishing parent; a
-// rename shares the space between both basenames before folders (styles/diff-drawn.css).
+// A path separates its folders from the basename. A narrow row cuts folders first, from
+// their start, so repeated basenames keep the folders nearest them; a rename shares the
+// space between both basenames before folders (styles/diff-drawn.css).
 // Where a path wraps, as in a rename's row, it breaks after its slashes before
 // anywhere else: with no break in it but the one the stylesheet forces, a narrow row
 // cut names mid-word ("skills/wor|ktrunk", "preview.|rs"). A <wbr> adds only the
 // opportunity.
-function pathParts(h   , path        ) {
+function pathParts(h   , path        , cut                = "rtl") {
   const slash = () => h.wbr.class("lf-diff-break");
-  const parts = path.split("/");
-  const base = parts.pop() ?? "";
-  const parent = parts.pop();
+  const folders = path.split("/");
+  const base = folders.pop();
+  const dirs = folders.flatMap((folder) => [`${folder}/`, slash()]);
+  const whole = () => h.bdi.attr("dir", "ltr");
   return [
-    parts.length
-      ? h.span
-          .class("lf-diff-dir lf-diff-dir-ancestor")
-          .children(parts.flatMap((part) => [`${part}/`, slash()]))
+    dirs.length
+      ? h.span.class("lf-diff-dir").attr("dir", "rtl").children(whole().children(dirs))
       : null,
-    parent !== undefined
-      ? h.span.class("lf-diff-dir lf-diff-dir-parent").children(`${parent}/`)
+    base
+      ? h.span.class("lf-diff-base").attr("dir", cut).children(whole().children(base))
       : null,
-    parent !== undefined ? slash() : null,
-    h.span.class("lf-diff-base").children(h.bdi.attr("dir", "ltr").children(base)),
   ];
 }
 
+const basename = (path        ) => path.slice(path.lastIndexOf("/") + 1);
+
 function filePath(h   , { path, previousPath }             ) {
+  const [before, after] = [basename(previousPath ?? ""), basename(path)];
+  const moved = before === after && path.includes("/");
+  const source = (moved && previousPath?.slice(0, -after.length)) || previousPath;
+  const apart = [...before].findIndex((letter, at) => letter !== after[at]);
+  const cut = apart >= 0 && apart < before.length / 2 ? "ltr" : undefined;
   return h.span
     .key(JSON.stringify([path, previousPath ?? null]))
     .class("lf-diff-path")
     .children(
-      previousPath
+      source
         ? [
-            h.span.class("lf-diff-source-path").children(pathParts(h, previousPath)),
+            h.span.class("lf-diff-source-path").children(pathParts(h, source, cut)),
             h.span.class("lf-diff-arrow").children(" → "),
-            h.span.class("lf-diff-destination-path").children(pathParts(h, path)),
+            h.span.class("lf-diff-destination-path").children(pathParts(h, path, cut)),
           ]
         : pathParts(h, path || UNNAMED),
     );
@@ -2274,7 +2351,6 @@ function gutter(
     )
     .attr("tabindex", "-1")
     .attr("aria-label", `Comment on ${gutterLabel(coordinate)}`)
-    .attr("data-lf-line", row.key)
     .attr("data-lf-echo", "")
     .on(
       "click",
@@ -2283,26 +2359,30 @@ function gutter(
     .children(cells);
 }
 
+const coordinateOf = (
+  path        ,
+  { side, oldLine, newLine }                                               ,
+)                 => ({
+  path,
+  side,
+  ...(oldLine !== null && { oldLine }),
+  ...(newLine !== null && { newLine }),
+});
+
 // A source line's row: its numbers, and the line Pierre highlighted, which is the datum,
-// of the page source `source`, showing the text whose digest is `value`.
+// of the page source `source`.
 function lineRow(
   h   ,
   row         ,
   path        ,
   opener         ,
   source               ,
-  value        ,
   headId                    ,
   walk                      ,
   noteIds                    ,
   columns       ,
 ) {
-  const coordinate                 = {
-    path,
-    side: row.side,
-    ...(row.oldLine !== null && { oldLine: row.oldLine }),
-    ...(row.newLine !== null && { newLine: row.newLine }),
-  };
+  const coordinate = coordinateOf(path, row);
   return h.div
     .key(`row:${row.key}`)
     .class("lf-diff-line")
@@ -2315,12 +2395,12 @@ function lineRow(
         .attrs({
           ...row.attrs,
           style: `--lf-code-hang: ${row.hang}`,
-          "data-lf-line": row.key,
-          ...datumMarks(row.key, source === null ? null : { source, value }, {
+          ...datumMarks(row.key, source === null ? null : { source }, {
             label: lineLabel(coordinate),
           }),
           ...(row.head && { "data-lf-hunk-head": "" }),
           ...(headId && { id: headId }),
+          tabindex: "-1",
         })
         .prop("innerHTML", row.html)
         .pipe((line) => (walk ? line.onMount(WalkStop(placeOf(walk))) : line)),
@@ -2330,20 +2410,16 @@ function lineRow(
 // An outlet seating a datum's inline threads and comment box via `ThreadCards`
 // (`/runtime/threads.js`), rescuing any active anchored comment box or live reply synchronously
 // before DOM removal.
-function threadOutlet(h   , key        ) {
-  const file = readDiffCoordinate(key)?.file === true;
+function threadOutlet(h   , key        , about                ) {
   return h.section
     .key(`outlet:${key}`)
     .attr(
       "class",
-      `lf-diff-thread-outlet lf-ui${file ? " lf-diff-file-thread-outlet" : ""}`,
+      `lf-diff-thread-outlet lf-ui${about.file ? " lf-diff-file-thread-outlet" : ""}`,
     )
     .attr("data-lf-gen", "1")
     .attr("data-lf-thread-datum", key)
-    .attr(
-      "aria-label",
-      `Thread on ${datumLabel(key) ?? (file ? "the file" : "this diff line")}`,
-    )
+    .attr("aria-label", `Thread on ${about.file ? fileLabel(about) : lineLabel(about)}`)
     .children(ThreadCards(h, { key: `cards:${key}`, props: { datum: key } }));
 }
 
@@ -2381,7 +2457,8 @@ const listed = (text        ) => (text ? text.split("\n") : []);
 // An expandable separator bar between or around hunks, drawn with Leaf's native inline
 // controls rather than Pierre's stripped icon divs.
 function separatorRow(h   , row              , path        ) {
-  const count = `${row.lines} unmodified line${row.lines === 1 ? "" : "s"}`;
+  // An excerpt of a patch leaves out hunks too, so nothing says these lines are unchanged.
+  const count = `${row.lines} more line${row.lines === 1 ? "" : "s"}`;
   const expand = (
     direction                     ,
     start        ,
@@ -2467,7 +2544,7 @@ function fileRows(
   children                                   ,
   walk                 ,
 ) {
-  const { digits, columns, shown } = rendering;
+  const { digits, columns } = rendering;
   // While a hunk of this file holds the walk stop, the heads that bound its hunks bear
   // the ids its place names them by.
   const headId = (key        ) =>
@@ -2509,20 +2586,20 @@ function fileRows(
         path,
         opener,
         row.side === "old" ? origins.before : origins.after,
-        row.side === "old" ? shown.before : shown.after,
         headId(row.key),
         walk?.key === row.key ? walk : undefined,
         noteIds,
         columns,
       ),
       ...docked.map((node) => drawNote(h, node)),
-      seat ? threadOutlet(h, row.key) : null,
+      seat ? threadOutlet(h, row.key, coordinateOf(path, row)) : null,
     ];
   });
   // The block is its source's overlay focus face (surfaces.css, `data-lf-focus-face="over"`):
   // the ring stands over the rows the source scrolls, outside its scrollport.
   return h.pre
     .key("rows")
+    .class("lf-diff-code")
     .attr("data-lf-focus-face", "over")
     .children(
       h.code
@@ -2557,6 +2634,15 @@ function fileStat(h   , summary             ) {
     );
 }
 
+// How many notes the author left in the file. A closed file hides them, so without this
+// a reader opens every file to find the ones the author remarked on.
+function fileNoted(h   , count        ) {
+  return h.span
+    .class("lf-diff-noted")
+    .attr("data-lf-gen", "1")
+    .children(`${count} ${count === 1 ? "note" : "notes"}`);
+}
+
 // A file's entry: its row, a disclosure or a metadata line, beside its comment
 // control. The press cannot go inside the <summary>: a disclosure is itself a control,
 // and a control nested in one is announced as a single thing — the serious
@@ -2589,21 +2675,23 @@ function fileEntry(h   , props           ) {
   const { path } = source;
   const summary              = "file" in source ? source.file.record : { path };
   const verified = error === null;
-  const head = datumMarks(
-    fileKey(path),
-    after === null ? null : { source: after, value: source.shown.after },
-    { label: fileLabel({ path }) },
-  );
+  const head = datumMarks(fileKey(path), after === null ? null : { source: after }, {
+    label: fileLabel({ path }),
+  });
   const fileSeat = fileKey(path);
   const lineSeats = joined(listed(seats).filter((key) => key !== fileSeat));
   const counted = verified;
   const words = counted ? evidenceWords(summary) : "";
+  const noted = listed(lineNotes).length + listed(footNotes).length;
   const textual = !verified || "error" in source || summary.hunkCount !== 0;
   const fold = h.details.key("fold").class("lf-diff-fold");
   const body = textual
     ? fold
         .open(open)
-        .on("toggle", ({ open }) => DiffMessage.ToggledFile({ path, open }))
+        // The browser reports a fold the diff drew as it reports one the user pressed.
+        .on("toggle", ({ open: now }) =>
+          now === open ? undefined : DiffMessage.ToggledFile({ path, open: now }),
+        )
         .children(
           h.summary
             .key("head")
@@ -2611,6 +2699,7 @@ function fileEntry(h   , props           ) {
             .attrs(head)
             .children(
               filePath(h, counted ? summary : { path }),
+              noted > 0 ? fileNoted(h, noted) : null,
               counted ? fileStat(h, summary) : null,
             ),
           // Header counts and the short operation keep their columns. Longer mode and
@@ -2671,8 +2760,8 @@ function fileEntry(h   , props           ) {
       .attr("data-lf-gen", "1")
       .attr("data-lf-path", path)
       .attr("data-lf-address", fileSeat)
-      // Clicking a diff line enters this file and the diff's key scope without adding
-      // a Tab stop.
+      // Clicking between a file's lines enters this file and the diff's key scope without
+      // adding a Tab stop, as clicking a line does.
       .attr("tabindex", "-1")
       // A file the filter leaves out is hidden until found, so the browser's find and
       // Leaf's travel to a passage in it show it again (`beforematch`).
@@ -2695,7 +2784,9 @@ function fileEntry(h   , props           ) {
               : null,
           ),
         body,
-        listed(seats).includes(fileSeat) ? threadOutlet(h, fileSeat) : null,
+        listed(seats).includes(fileSeat)
+          ? threadOutlet(h, fileSeat, { path, file: true })
+          : null,
       )
       .pipe((file) => (walk?.key === "" ? file.onMount(WalkStop(placeOf(walk))) : file))
   );
@@ -2704,7 +2795,7 @@ function fileEntry(h   , props           ) {
 // The place a walk stop in the file holds, without where in the file it stands.
 const placeOf = ({ key: _, heads: __, ...place }          ) => place;
 
-// The filter and its count, and Expand all after the count: a quiet icon, since
+// The filter and its count, and Expand all after the count: a quiet symbol, since
 // opening every file is rare beside opening one (styles/diff-drawn.css). Filtering changes
 // the count inside its room, never its containing field. With no query, Escape in the
 // box, its Expand all included, hands the user back to the patch: the box's own keys,
@@ -3073,7 +3164,14 @@ function outputOf(props           , derived         )                      {
     ...(props.singleFile && derived.active !== null ? { current: derived.active } : {}),
     files: derived.entries.map(({ path, record }) => {
       const said = status(record.operation);
-      return { path, key: fileKey(path), ...(said ? { status: said } : {}) };
+      const { additions, deletions } = record;
+      return {
+        path,
+        key: fileKey(path),
+        ...(said && { status: said }),
+        ...(additions !== undefined && { additions }),
+        ...(deletions !== undefined && { deletions }),
+      };
     }),
   };
 }
@@ -3158,6 +3256,7 @@ function view(h   , props           , model           ) {
     // The expansion the drawn rows show, which can trail the Model's while the file
     // draws again.
     expanded: entry.rendering?.expandedKey ?? "",
+    parse: "file" in entry.source ? entry.source.fileKey : null,
   }));
   const body = h.div
     .key("body")
@@ -3385,7 +3484,13 @@ export function pressLanding(
 
 const parsedOf = ({ source }       ) => ("file" in source ? source.file : null);
 
-// The line of a file's current rows that a coordinate names.
+// What a coordinate names in a file as it is now parsed, by its line's number.
+const numberedIn = (entry       , coordinate                       ) => {
+  const file = parsedOf(entry);
+  return file && coordinate && numbered(file, coordinate);
+};
+
+// The line of a file's current rows that a numbered coordinate names.
 const lineOf = (entry       , coordinate                       ) =>
   entry.current && entry.rendering
     ? findDiffLine(
@@ -3408,9 +3513,10 @@ function shownFor(props           , model           ) {
   if (entry.filtered || (entry.textual && !entry.open)) return null;
   if (entry.wanted && !entry.current) return null;
   if (coordinate.file) return { id, at: fileKey(entry.path) };
-  const line = lineOf(entry, coordinate);
+  const at = numberedIn(entry, coordinate);
+  const line = lineOf(entry, at);
   if (line) return { id, at: line.key };
-  return expansionForLine(parsedOf(entry), coordinate) ? null : { id, at: null };
+  return expansionForLine(parsedOf(entry), at) ? null : { id, at: null };
 }
 
 
@@ -3506,6 +3612,7 @@ export const Diff = Html.component({
       // The file inventory, which a navigator beside the diff lists.
       report: (model, props) => ({
         files: filesOf(model, props),
+        patch: props.value?.value ?? null,
       }),
     },
     summaryHost: {
@@ -3622,9 +3729,8 @@ export const Diff = Html.component({
       const entry = findDiffFile(derive($.props, $.model).entries, coordinate);
       if (!entry) return $.evolve({ trip });
       const { path } = entry;
-      const gap = lineOf(entry, coordinate)
-        ? null
-        : expansionForLine(parsedOf(entry), coordinate);
+      const at = numberedIn(entry, coordinate);
+      const gap = lineOf(entry, at) ? null : expansionForLine(parsedOf(entry), at);
       return $.combine(
         ($) => $.evolve({ trip }),
         ($) => (entry.filtered ? revealFile($, path) : $),
@@ -3748,16 +3854,14 @@ const DiffThreads = UiAtom.family(
     return Atom.make((get)                 => {
       const scoped = readThreads(get, regionId);
       const commentable = Boolean(scoped.commentable);
-      const outdated = scoped.outdated;
       const composing = scoped.composing;
       const seatSet = new Set        ();
       const unresolvedSet = new Set        ();
       for (const thread of scoped.threads) {
-        const anchor = thread.anchor;
-        if (anchor?.element !== regionId || !anchor.datum || outdated.has(thread.id))
-          continue;
-        seatSet.add(anchor.datum);
-        if (!thread.resolved) unresolvedSet.add(anchor.datum);
+        const datum = scoped.datums.get(thread.id);
+        if (!datum) continue;
+        seatSet.add(datum);
+        if (!thread.resolved) unresolvedSet.add(datum);
       }
       if (
         composing &&

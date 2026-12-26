@@ -12,7 +12,7 @@ import {
 
 const props = () => ({
   threads: [],
-  lists: { "on-user": [], "on-agent": [], done: [] },
+  lists: { questions: [], tasks: [], done: [] },
   counts: "",
 });
 

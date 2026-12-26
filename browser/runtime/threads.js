@@ -8,7 +8,7 @@
    - `OpenThread`: Command service opening a thread, optionally at `"reply"` or at a
      specific `message` turn.
    - `ComposeThread`: element-bound Command service opening Leaf's comment box on this
-     widget or its unique projected `datum`.
+     widget, or on the row or the part of its picture that `datum` names.
    - `ThreadAction`: Command service for all five log mutations (`start`, `reply`, `edit`,
      `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
    - `ThreadCards`: an outlet in a widget's view, which offers it for the threads about the
@@ -26,7 +26,7 @@
 
    Leaf's margin stays in core. These names are public because packages draw their own
    markers beside threads and questions as the margin does, as `lf-toc`'s marks do
-   (`packages/default/widgets/toc-marks.ts`): here, `readThreads(get, document.body)`
+   (`packages/default/widgets/lf-toc.ts`): here, `readThreads(get, document.body)`
    (each thread's `id`, `title`, `resolved`, `unread` and `leading.next_actor`, and
    `places`) and `OpenThread`; in widget-api.js, `readWork(get, document.body)` (`user`
    and `places`) and `frameFor`; in effect-widget.js, `Navigate` to a question. Leaf
@@ -66,13 +66,13 @@ import {
 } from "./records/thread/actions.js";
 import { getService } from "./base/document-context.js";
 import {
-  openMarkOutletAtom,
   OutletReport,
   RegisterMark,
   THREAD_CARD,
   ThreadOutlets,
 } from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
+import { openMarkOutlet } from "./records/thread/destination.js";
 import { AnchoredCommentBox } from "./annotations/composing/box-view.js";
 import { CommentSeat } from "./annotations/composing/box.js";
 import { annotationInventory } from "./features/annotation-inventory.js";
@@ -111,10 +111,11 @@ export { ComposeThread, OpenThread, ThreadAction };
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.
- *  `composing`, `commentable`, `places` and `outdated` are lazy getters that read
+ *  `composing`, `commentable`, `places` and `datums` are lazy getters that read
  *  through the same `get` as they are read, so a widget's `inputs` follows only what it
  *  reads of them there, and moving the comment box does not invalidate thread-only
- *  readers. */
+ *  readers. `datums` names the datum each thread stands on, by the thread's id, but for a
+ *  thread on earlier data. */
 
 
 export function readThreads(
@@ -245,7 +246,9 @@ const WidgetCommentable = UiAtom.family(
   { name: "ThreadMark.commentable" },
 );
 const MarkedOutlets = UiAtom.share(markedOutletsAtom, { name: "ThreadMark.marks" });
-const OpenMarkOutlet = UiAtom.share(openMarkOutletAtom, { name: "ThreadMark.open" });
+const OpenMarkOutlet = UiAtom.share(Atom.make(openMarkOutlet), {
+  name: "ThreadMark.open",
+});
 const MarkMessage = UiSchema.TaggedEnum({ Pressed: {} });
 
 const ThreadMarkControl = Html.component({
@@ -285,10 +288,10 @@ const ThreadMarkControl = Html.component({
         ? "Draft"
         : null;
     // The face a margin entry for these threads wears (features/contribution-controls.js,
-    // `entryFace`): the thread's icon, its dot and its count.
+    // `entryFace`): the thread's symbol, its dot and its count.
     const entry = contributionEntry({
       key: "thread",
-      icon: KINDS.comment.icon,
+      symbol: KINDS.comment.symbol,
       label: name,
       behavior: "disclosure",
       count,

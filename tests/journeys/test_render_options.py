@@ -1,13 +1,10 @@
 """Options, samples, and decision presentation tests."""
 
+import json
 import re
 
 import pytest
-from interact_support import (
-    end_work_on,
-    record_claim,
-    working,
-)
+from leaf_support import claim_page, read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import (
     EXHIBIT_EXTENT,
@@ -20,20 +17,22 @@ from render_harness import (
     SAMPLE_PAGE,
     active_digit_bindings,
     available_commands,
+    expect_key_faces,
     leaf_page,
     open_page,
     open_views_holding,
+    rendered,
     resized,
     round_trip,
     sending,
     stamp_page,
+    start_near_work,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered, start_near_work, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -44,13 +43,13 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
 ):
     """The question owns its numbered actions wherever focus stands inside it.
 
-    Tab traverses the real controls without replacing that action map. Another option is
-    the next numbered route into its shared text box rather than an Enter alias on a mark.
+    Tab traverses the real controls without replacing that action map. The field is the
+    next numbered route rather than an Enter alias on a mark.
     """
     url = serve(QUESTION_WITH_CONTEXT_PAGE)
     page = open_page(browser, url)
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     mark = page.locator("#storage-evict .lf-pick")
     # The question's own numbered actions are what the keys reach, under the one context the
     # question owns, with Escape's way out of the current location beside them as it is
@@ -58,11 +57,11 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     assert active_digit_bindings(page) == "1–3"
     assert "Escape" in available_commands(page)["navigation.release"]
     option_hints = page.locator("#storage-options lf-option .lf-key-badge")
-    expect(option_hints).to_have_text(["1", "2"])
+    expect_key_faces(option_hints, "1", "2")
     expect(option_hints.first).to_be_visible()
-    write_hint = page.locator("#storage-options .lf-another > .lf-key-badge")
-    box = page.locator("#storage-options .lf-another leaf-text")
-    expect(write_hint).to_have_text("3")
+    write_hint = page.locator("#storage-options .lf-options-write > .lf-key-badge")
+    box = page.locator("#storage-options .lf-options-write leaf-text")
+    expect_key_faces(write_hint, "3")
     expect(write_hint).to_be_visible()
 
     # Enter has no invented meaning on the question or an option mark. Tab enters the real
@@ -75,16 +74,18 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     page.close()
 
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     mark = page.locator("#storage-evict .lf-pick")
-    box = page.locator("#storage-options .lf-another leaf-text")
+    box = page.locator("#storage-options .lf-options-write leaf-text")
     page.keyboard.press("Tab")
     expect(mark).to_be_focused()
     expect(mark).to_have_attribute("role", "checkbox")
     expect(mark).to_have_attribute("aria-checked", "false")
-    expect(
-        page.locator("#storage-options lf-option .lf-key-badge:not(:empty)")
-    ).to_have_text(["1", "2"])
+    expect_key_faces(
+        page.locator("#storage-options lf-option .lf-key-badge[data-lf-key-face]"),
+        "1",
+        "2",
+    )
     assert active_digit_bindings(page) == "1–3"
     assert "Escape" in available_commands(page)["navigation.release"]
     page.keyboard.press("Enter")
@@ -92,27 +93,22 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     expect(box).not_to_be_focused()
     expect(page.locator("#storage-options lf-option[selected]")).to_have_count(0)
 
-    # The controls remain in document order: the other mark, then the text box.
-    # An option title is one line: Shift+Enter leaves it intact; Enter submits it.
+    # The controls remain in document order: the other mark, then the text box, which
+    # Enter sends.
     page.keyboard.press("Tab")
     expect(page.locator("#storage-stop .lf-pick")).to_be_focused()
     page.keyboard.press("Tab")
     expect(box).to_be_focused()
     write(box, "Keep both layers")
-    expect(box).to_have_attribute("one-line", "")
-    page.keyboard.press("Shift+Enter")
-    expect(box).to_have_js_property("value", "Keep both layers")
     expect(box).to_have_attribute("aria-keyshortcuts", "Enter Meta+Enter Control+Enter")
-    expect(page.locator("#storage-options lf-option[data-lf-added]")).to_have_count(0)
+    own = page.locator("#storage-options lf-option[data-lf-gen]")
+    expect(own).to_have_count(0)
     page.keyboard.press("Enter")
-    added = page.locator("#storage-options lf-option[data-lf-added]")
-    expect(added).to_contain_text("Keep both layers")
-    expect(added.locator(".lf-option-words")).to_have_css("white-space", "normal")
-    expect(added.locator("br")).to_have_count(0)
+    expect(own).to_contain_text("Keep both layers")
     page.close()
 
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.keyboard.press("Tab")
     mark = page.locator("#storage-evict .lf-pick")
     expect(mark).to_be_focused()
@@ -124,7 +120,9 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     expect(mark).to_be_focused()
     expect(chosen).to_have_attribute("role", "checkbox")
     expect(chosen).to_have_attribute("aria-checked", "true")
-    expect(page.locator("#storage-options .lf-another leaf-text")).not_to_be_focused()
+    expect(
+        page.locator("#storage-options .lf-options-write leaf-text")
+    ).not_to_be_focused()
     page.close()
 
     # Native focus scrolling reads the floating panel as part of the root scrollport's
@@ -142,21 +140,21 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     resized(page, 390, 600)
     clearance = """() => document.querySelector('.lf-fp-card').getBoundingClientRect().top
-      - document.querySelector('#storage-options .lf-another')
+      - document.querySelector('#storage-options .lf-options-write')
         .getBoundingClientRect().bottom"""
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     covered = page.evaluate(clearance)
-    assert covered < 0, f"the arrival left the add field {covered}px clear of the panel"
+    assert covered < 0, f"the arrival left the field {covered}px clear of the panel"
     for _ in range(3):
         page.keyboard.press("Tab")
-    box = page.locator("#storage-options .lf-another leaf-text")
+    box = page.locator("#storage-options .lf-options-write leaf-text")
     expect(box).to_be_focused()
     # The browser's own reveal can leave the field under the panel; Leaf lands a Tab's
     # arrival above it at the next render (readings/landing-scroll.js, `landArrival`),
     # so the reading waits for that render rather than racing it.
     rendered(page)
     landed = page.evaluate(clearance)
-    assert landed >= 0, f"the panel covers the add field by {-landed}px"
+    assert landed >= 0, f"the panel covers the field by {-landed}px"
 
 
 def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
@@ -182,21 +180,24 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     url = serve(work_page)
     page = open_page(browser, live_url(url))
     d = serve.page_dir
-    record_claim(d)
+    claim_page(d)
 
-    def claim(subject, detail):
-        working(d, detail, subject=subject)
+    def start(line):
+        opened = run_leaf("task", "create", d, "card-migration", "--title", line)
+        task = json.loads(opened.stdout)["id"]
+        run_leaf("task", "status", d, task, "running", "--text", line)
         told(page)
+        return task
 
-    claim("card-migration", "checking the shard")
+    shard = start("checking the shard")
 
     card_button = page.locator(
         '[data-lf-margin-for="card-migration"] > .lf-margin-marker'
     )
     expect(card_button).to_have_attribute("data-lf-kinds", "activity")
     expect(card_button).to_be_visible()
-    expect(card_button.locator(".lf-margin-entry-icon")).to_have_attribute(
-        "data-lf-icon", "activity"
+    expect(card_button.locator(".lf-margin-entry-symbol")).to_have_attribute(
+        "data-lf-symbol", "activity"
     )
     expect(card_button).to_have_attribute(
         "aria-label", re.compile("checking the shard")
@@ -215,8 +216,8 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     expect(card_button).to_have_attribute("data-identity-probe", "kept")
 
     # A task opened on v2 belongs to v2 and does not appear in a pinned v1 page.
-    end_work_on(d, "card-migration")
-    claim("card-migration", "checking the fallback")
+    run_leaf("task", "status", d, shard, "done")
+    fallback = start("checking the fallback")
     expect(card_button).to_have_attribute(
         "aria-label", re.compile("checking the fallback")
     )
@@ -226,7 +227,7 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     ).to_have_count(0)
     pinned.close()
 
-    end_work_on(d, "card-migration")
+    run_leaf("task", "status", d, fallback, "done")
     stamp_page(d, work_page, "Local work complete")
     wait_for_revision(page, 3)
     expect(page.locator(".lf-msg-sending")).to_have_count(0)
@@ -284,9 +285,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     """Settling a page pick via `leaf task status … done` without echoing `selected`
     into markup keeps the pick in `<lf-options settled>`, `/versions/vN.html`, and
     `--export`, and lets ⌘Z withdraw the pick cleanly."""
-    from click.testing import CliRunner
-
-    from leaf.commands import cli as cli_model
+    from leaf_support import run_leaf
 
     source = leaf_page(
         "Rollout choice",
@@ -309,7 +308,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     round_trip(page)
     [pick] = [
         event
-        for event in events_model.read_events(d)
+        for event in read_events(d)
         if event["kind"] == "action" and event["widget"] == "rollout"
     ]
 
@@ -320,10 +319,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     )
     stamp_page(d, settled_source, "Applied backfill-first")
     wait_for_revision(page, 2)
-    done = CliRunner().invoke(
-        cli_model.cli, ["task", "status", str(d), pick["id"], "done"]
-    )
-    assert done.exit_code == 0, done.output
+    run_leaf("task", "status", d, pick["id"], "done")
     told(page)
 
     # Settled row reads the pick from the log, not from markup.
@@ -340,13 +336,10 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     pinned.close()
 
     exported = tmp_path / "rollout-choice.html"
-    res = CliRunner().invoke(
-        cli_model.cli, ["page", "export", str(d), "--runtime", "-o", str(exported)]
-    )
-    assert res.exit_code == 0, res.output
+    run_leaf("page", "export", d, "--runtime", "-o", exported)
     offline = browser.new_page()
     offline.goto(exported.as_uri(), wait_until="load")
-    wait_until_ready(offline, fixed_server=True)
+    wait_until_ready(offline)
     expect(offline.locator("#rollout .lf-settled")).to_contain_text(
         "Settled: Backfill first"
     )
@@ -357,7 +350,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     round_trip(page)
     assert any(
         event["kind"] == "undo" and event["undoes"] == pick["id"]
-        for event in events_model.read_events(d)
+        for event in read_events(d)
     )
     expect(settled_row).to_have_text("Settled")
     settled_row.click()

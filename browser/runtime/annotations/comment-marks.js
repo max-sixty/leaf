@@ -20,7 +20,7 @@
  * passage's inked words. A thread on an element draws nothing on the element at rest,
  * so the element takes no hand, preview or press for it. Its margin entry names and
  * opens the thread, and traces the element while pointed at (margin-projection.js,
- * `refreshHighlight`). The user asked for a smaller target than an element's box.
+ * `trace`). The user asked for a smaller target than an element's box.
  * Rejected: an element's mark found anywhere inside the element, which previewed a
  * section's thread wherever the pointer rested in the section's band, as wide as the
  * window, where nothing was drawn to show the thread, and opened the thread at a press
@@ -49,12 +49,19 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { darkPreference, otherGround } from "../base/color-scheme.js";
 import { ringBox } from "../dom/focus-box.js";
-import { focused, onCurrentLocation, onPressTurn, visibleFocus } from "../dom/focus.js";
-import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
+import {
+  focused,
+  documentHoldsKeysAtom,
+  onCurrentLocation,
+  shownFocusAtom,
+  visibleFocus,
+} from "../dom/focus.js";
 import { onPress } from "../dom/press.js";
 import { overCharacter } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { keeps } from "../lib/keeps.js";
 import {
   readingOrder,
   readingPlace,
@@ -82,7 +89,15 @@ import {
 import { pointedWords } from "./previews.js";
 import { closestAcross, holdingElement, shadowHost } from "../lib/shadow-tree.js";
 import { annotationsHiddenAtom } from "./annotation-layer.js";
-import {                readAtom } from "../base/state-atom.js";
+import { pageSourceDrawn } from "../state/page-source.js";
+import { afterScript } from "../base/rendering.js";
+import {
+
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../base/state-atom.js";
+import { LAYOUT } from "../lib/widget-events.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { eventSource, pointerAt, pressIsKeyboardActivation } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
@@ -90,10 +105,10 @@ import { ThreadActions } from "../records/thread/actions.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
-import { boxDraftAtom } from "./composing/box.js";
+import { boxDraftOnPage, CommentBox } from "./composing/box.js";
+import { inkStands } from "./composing/drawing-ink.js";
 import { standingReactions } from "./margin-reactions.js";
-import { margin } from "./overlay.js";
-import { commentOnTarget } from "./composing/box-acts.js";
+import { Margin } from "./overlay.js";
 import { clicksPage } from "./composing/page-selection.js";
 import { designStands, designTarget } from "./design-mode.js";
 import {
@@ -119,14 +134,12 @@ const LIT = "lf-mark-lit";
 
 
 
-
-
-
-
-/** What the page marks: each unresolved thread's passage, by thread in reading order; the
- *  element parts each thread on an element stands on, which wear a contour only for a
- *  moment (the pointer on its row in Threads, the user in it); the surface each such
- *  element draws its contour on; the comment box's draft, as words or as an element,
+/** What the page marks: each unresolved thread's passage, by thread in reading order
+ *  (readings/resolved-target.js, `readingOrder`), which names the thread a press on
+ *  overlapping passages opens and the order a mark's preview lists them in; the element
+ *  parts each thread on an element stands on, which wear a contour only for a moment
+ *  (the pointer on its row in Threads, the user in it); the surface each such element
+ *  draws its contour on; the comment box's draft, as words or as an element,
  *  unless it draws; the comment box's target; and whether the annotations are hidden. */
 
 
@@ -138,19 +151,21 @@ const LIT = "lf-mark-lit";
 
 
 // The parts an element target shows. One that shows none now, as one on a tab not
-// chosen, shows them once what hides it changes. The walk doesn't read every such
-// change (a tab's `hidden` is not among the attributes it reads), and it tells each
-// element holding a change it does read (`followDrawn`), so the reading follows every
-// holder of the target while it shows nothing, and reads again on any change the page
-// then makes.
+// chosen, shows them once what hides it changes. A widget says its layout changed before
+// its new view has drawn, so the reading asks again as that script ends (`laidOut`). The
+// walk tells each element holding a change it reads (`followDrawn`), so the reading
+// follows every holder of the target too while it shows nothing.
+const laidOut = invalidation();
 const shownTargetParts = (
   get          ,
   resolved                                   ,
 ) => {
   const parts = targetParts(resolved);
-  if (!parts.length)
+  if (!parts.length) {
+    get(laidOut);
     for (let at              = targetElement(resolved); at; at = readingParent(at))
       followDrawn(get, at);
+  }
   return parts;
 };
 
@@ -170,17 +185,15 @@ const markReadingAtom = Atom.make((get)              => {
   );
   const passages = new Map                 ();
   const parts = new Map                            ();
-  let order = 0;
   for (const { thread, placement } of inOrder) {
     if (placement.status === "outdated" || thread.resolved) continue;
-    const at = order++;
     if (targetElement(placement)) {
       remember(placement);
-      if (!thread.root.drawing) parts.set(thread.id, shownTargetParts(get, placement));
-    } else if (!thread.root.drawing && placement.kind === "passage")
+      if (!inkStands(get, thread))
+        parts.set(thread.id, shownTargetParts(get, placement));
+    } else if (!inkStands(get, thread) && placement.kind === "passage")
       passages.set(thread.id, {
         id: thread.id,
-        order: at,
         ranges: placement.ranges ?? [],
         segments: targetSegments(placement),
       });
@@ -189,7 +202,7 @@ const markReadingAtom = Atom.make((get)              => {
   // an anchor, unless the draft draws or its anchor stands on an outdated datum. The
   // draft says whether it stands, and placement where: placement reads it in a pass of
   // its own, so a draft the box let go of still has its last placement for a moment.
-  const draft = get(boxDraftAtom);
+  const draft = boxDraftOnPage(get);
   const resolved = draft?.anchor ? pendingPlacement(get) : null;
   if (resolved) remember(resolved);
   const drafted =
@@ -218,73 +231,21 @@ const markReadingAtom = Atom.make((get)              => {
 const MarkReadingShare = UiAtom.share(markReadingAtom, { name: "CommentMarkReading" });
 
 /** A thread's marks: its passage's ranges, or the element parts it stands on. */
-const marksOf = (
-  reading             ,
-  id               ,
-)                               =>
-  id === null ? [] : (reading.passages.get(id)?.ranges ?? reading.parts.get(id) ?? []);
+const marksOf = (reading             , id        )                               =>
+  reading.passages.get(id)?.ranges ?? reading.parts.get(id) ?? [];
+/** The same, read through `get`, which follows the marks only for a thread. */
+export const marksFor = (get          , id               ) =>
+  id === null ? [] : marksOf(get(markReadingAtom), id);
 
 // ---------- Where the pointer finds a mark ----------
-
-// A text node's pieces as a centred interval tree: each node holds the pieces covering
-// its centre character, sorted by start and by end, with those wholly before and after
-// it below. `piecesAt` finds every piece covering a character by one walk down, reading
-// only the pieces it finds beside the tree's depth, which grows with the logarithm of
-// the pieces the node holds; it is built in the order of the pieces times that.
-
-
-
-
-
-
-
-
-/** @param pieces sorted by start, none empty */
-function treeOf                (pieces              )                      {
-  const middle = pieces[pieces.length >> 1];
-  if (!middle) return null;
-  const centre = middle.start;
-  const before      = [];
-  const after      = [];
-  const here      = [];
-  for (const piece of pieces)
-    (piece.end <= centre ? before : piece.start > centre ? after : here).push(piece);
-  return {
-    centre,
-    byStart: here,
-    byEnd: [...here].sort((a, b) => b.end - a.end),
-    before: treeOf(before),
-    after: treeOf(after),
-  };
-}
-function piecesAt                (tree                     , at        ) {
-  const found      = [];
-  for (let node = tree; node;) {
-    if (at < node.centre) {
-      for (const piece of node.byStart) {
-        if (piece.start > at) break;
-        found.push(piece);
-      }
-      node = node.before;
-    } else {
-      for (const piece of node.byEnd) {
-        if (piece.end <= at) break;
-        found.push(piece);
-      }
-      node = node.after;
-    }
-  }
-  return found;
-}
-
 
 
 
 // Where the hit test finds each passage's mark: for each text node a passage's segments
-// stand in, the pieces they cover there and their tree, and the shadow trees holding a
+// stand in, the pieces they cover there, in reading order, and the shadow trees holding a
 // passage's text, every level of them, which the caret lookup must look into to land
-// inside them. Built once for each reading, as the hit test first asks: the atom is
-// lazy, and kept while the page lives, so a pointer frame reads the one built.
+// inside them. Built once for each reading, as the hit test first asks: the atom is lazy,
+// and kept while the page lives, so a pointer frame reads the one built.
 
 
 
@@ -294,13 +255,13 @@ const markIndexAtom = Atom.make((get)            => {
   const reading = get(markReadingAtom);
   const inText                      = new Map();
   const roots = new Set            ();
-  for (const { id, order, segments, ranges } of reading.passages.values())
+  for (const { id, segments, ranges } of reading.passages.values())
     segments.forEach((segment, at) => {
       const where = ranges[at];
       if (!where || segment.end <= segment.start) return;
-      const text = inText.get(segment.node) ?? { pieces: [], tree: null };
-      text.pieces.push({ id, where, order, start: segment.start, end: segment.end });
-      inText.set(segment.node, text);
+      const pieces = inText.get(segment.node) ?? [];
+      pieces.push({ id, where, start: segment.start, end: segment.end });
+      inText.set(segment.node, pieces);
       for (let root = segment.node.getRootNode(); root instanceof ShadowRoot;) {
         roots.add(root);
         root = shadowHost(root)?.getRootNode() ?? document;
@@ -316,16 +277,13 @@ const markIndexAtom = Atom.make((get)            => {
 // (`elementFromPointAcross`), so the chrome over the page's words holds no mark. A
 // passage's piece is found by the character under the point: the caret lookup names a
 // text node and an offset, one or two characters' boxes say whether the point is over
-// the one before or after it, and that text node's tree names the pieces covering that
+// the one before or after it, and that text node's pieces say which cover that
 // character, so a point past the end of a line's words is on none of them. So a pointer
-// move reads no mark's geometry, and what it reads besides grows only with the threads
-// it finds and the logarithm of the marks the page, a paragraph or one run of words
-// holds (root AGENTS.md, "Responsiveness"): reading the rects of the marks in the
-// element pointed at cost 512 reads at the last of 512 marks in one paragraph, and the
-// platform's own `highlightsFromPoint` walks every range a highlight holds
-// (browser/browser-support.md, "Highlight hit testing"). With the annotation layer
-// hidden there is no mark to be under: an unseen passage shows no hand and opens
-// nothing.
+// move reads no mark's geometry, and what it reads besides grows only with the marks in
+// that one text node (root AGENTS.md, "Responsiveness"), where the platform's own
+// `highlightsFromPoint` walks every range a highlight holds (browser/browser-support.md,
+// "Highlight hit testing"). With the annotation layer hidden there is no mark to be
+// under: an unseen passage shows no hand and opens nothing.
 function markHit(
   { hidden, inText, roots }           ,
   x        ,
@@ -334,18 +292,13 @@ function markHit(
 )             {
   if (hidden || !under || !pageWords(under) || !inText.size) return null;
   const caret = document.caretPositionFromPoint?.(x, y, { shadowRoots: roots });
-  const text = caret && inText.get(caret.offsetNode);
-  if (!caret || !text) return null;
-  text.tree ??= treeOf([...text.pieces].sort((a, b) => a.start - b.start));
+  const pieces = caret && inText.get(caret.offsetNode);
+  if (!caret || !pieces) return null;
   for (const at of [caret.offset, caret.offset - 1]) {
     if (at < 0 || !overCharacter(caret.offsetNode, at, x, y)) continue;
-    const alike = piecesAt(text.tree, at);
-    const hit = alike.reduce(
-      (least                 , mark) =>
-        !least || mark.order < least.order ? mark : least,
-      null,
-    );
-    return hit && { id: hit.id, where: hit.where, alike };
+    const alike = pieces.filter(({ start, end }) => start <= at && at < end);
+    const [first] = alike;
+    return first ? { id: first.id, where: first.where, alike } : null;
   }
   return null;
 }
@@ -407,8 +360,6 @@ const LocatedSchema = Schema.Struct({
 
 
 
-
-
 /** The marks' reach into the page, the highlight registry and the pointer, which the
  *  application provides (`commentMarksLayer`). */
 export class CommentMarkSurface extends Context.Service                             ()(
@@ -431,15 +382,15 @@ const threadRow = (id        ) => {
     ? document.querySelector(`${THREAD_ROW}[data-lf-key="${CSS.escape(key)}"]`)
     : null;
 };
-// The thread the row or the margin control holding an element opens.
-const handleThread = (under                ) =>
-  rowThread(under) ?? margin.peek()?.marginThread(under) ?? null;
-
 const surfaceLayer = Layer.effect(
   CommentMarkSurface,
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const margin = yield* Margin;
     const reading = () => registry.get(markReadingAtom);
+    // The thread the row or the margin control holding an element opens.
+    const handleThread = (under                ) =>
+      rowThread(under) ?? margin.marginThread(under);
     // The marks' highlights, under the syntax colours a token wears (-1) where a mark
     // only washes, and over them where it inks (lib/syntax-tokens.js).
     const highlights                              = {
@@ -474,12 +425,25 @@ const surfaceLayer = Layer.effect(
     // inheritance (browser/browser-support.md, "Highlight style inheritance"). The
     // element is the words' parent in their own tree, the light parent of slotted
     // words, which is the one element whose rule paints them in Firefox, or the host
-    // of a shadow tree holding them directly (`holdersOf`).
-    const holds                   = (element) =>
-      Effect.acquireRelease(
-        Effect.sync(() => element.toggleAttribute(MARKED_WORDS, true)),
-        () => Effect.sync(() => element.removeAttribute(MARKED_WORDS)),
+    // of a shadow tree holding them directly (`holdersOf`). Its ground is read again as
+    // each revision is drawn, since one that keeps the element may recolour what it
+    // stands on.
+    const holds                   = (element) => {
+      const name = () => keeps(element, MARKED_WORDS, otherGround(element) ?? "");
+      return Effect.acquireRelease(
+        Effect.sync(() => {
+          name();
+          darkPreference.addEventListener("change", name);
+          return registry.subscribe(pageSourceDrawn.atom, name);
+        }),
+        (unfollow) =>
+          Effect.sync(() => {
+            unfollow();
+            darkPreference.removeEventListener("change", name);
+            element.removeAttribute(MARKED_WORDS);
+          }),
       );
+    };
 
     // An element's moments draw its contour: a draft, an action, the pointer on the
     // thread's row in Threads, the thread the user is in, and the focus the page shows
@@ -504,7 +468,7 @@ const surfaceLayer = Layer.effect(
     // observer does not hear (base/page-paint.js) and whose cursor reaches only what it
     // holds. A class on `body` ran a margin pass at each change and restyled the whole
     // body. It stands only where a press opens the thread: a control or editing region
-    // keeps its own press there (composing/box-acts.js, the page's click), and so its
+    // keeps its own press there (composing/box.js, the page's click), and so its
     // own cursor.
     const hand                  = (element) =>
       Effect.acquireRelease(
@@ -576,9 +540,7 @@ const surfaceLayer = Layer.effect(
         if (!line) return;
         told = new Set(hit.alike.map((mark) => mark.id));
         pointedWords({
-          threads: [...hit.alike]
-            .sort((a, b) => a.order - b.order)
-            .map((mark) => mark.id),
+          threads: hit.alike.map((mark) => mark.id),
           at: { x: line.x, y: line.y, width: line.width, height: line.height },
         });
       };
@@ -668,10 +630,13 @@ const surfaceLayer = Layer.effect(
         passive: true,
         signal,
       });
+      document.addEventListener(LAYOUT, () => afterScript(() => invalidate(laidOut)), {
+        signal,
+      });
       const stops = [
         onCurrentLocation(ask),
-        onDocumentKeyboardFocus(ask),
-        onPressTurn(ask),
+        registry.subscribe(shownFocusAtom, ask),
+        registry.subscribe(documentHoldsKeysAtom, ask),
         onPress(() => () => () => ask()),
       ];
       rereads.add(ask);
@@ -684,8 +649,8 @@ const surfaceLayer = Layer.effect(
       };
     });
 
-    // The page's click, which means what it lands on (`pageClick`, which answers
-    // Design mode's itself): a plain press on marked words opens their thread, the
+    // The page's click, which means what it lands on (`click`, which answers Design
+    // mode's itself): a plain press on marked words opens their thread, the
     // first of them in reading order (`markHit`), where the user is, without travel.
     // Marked words may stand in a working control or editing region, whose native
     // click keeps its meaning over the mark. So does a click a widget took, which it
@@ -703,11 +668,12 @@ const surfaceLayer = Layer.effect(
     // come with), and the record would answer for wherever the pointer is parked, so that
     // one reads the event.
     const { threadActions } = yield* ThreadActions;
+    const comment = yield* CommentBox;
     const click = (event            ) => {
       if (!clicksPage(event)) return;
       if (designStands()) {
-        const target = designTarget(eventSource(event));
-        if (target) commentOnTarget(target);
+        const target = designTarget(eventSource(event), margin);
+        if (target) comment.commentOn(target);
         return;
       }
       const target = eventSource(event);
@@ -740,7 +706,6 @@ const surfaceLayer = Layer.effect(
       reread: () => {
         for (const ask of rereads) ask();
       },
-      marksFor: (id) => marksOf(reading(), id),
     });
   }),
 );

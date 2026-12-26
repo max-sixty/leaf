@@ -31,9 +31,6 @@ lf-metric[view="spark"] {
 :is(.lf-metric-value, lf-metric > lf-age)[data-lf-tone="danger"] {
   color: var(--lf-danger-ink);
 }
-.lf-metric-value {
-  unicode-bidi: plaintext;
-}
 .lf-metric-value[data-lf-none] {
   white-space: nowrap;
   color: var(--lf-muted);

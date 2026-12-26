@@ -1,4 +1,4 @@
-/* Floating UI for the page's floating surfaces: the comment box (annotations/composing/box-acts.js)
+/* Floating UI for the page's floating surfaces: the comment box (annotations/composing/box.js)
    and the inline thread card (margin-card.js).
 
    Each places a box beside something on the page, and each leaves the browser's
@@ -61,10 +61,9 @@
    way for a frame, until the placement that follows the resize carried it back. A `hold`
    that carries an inline offset names that axis's edge too (`inline`).
 
-   Neither surface stands before the user acts, so the bundle stays off the presentation
-   path and loads as soon as the page has presented, as an arrival the page answers for.
-   A surface's first placement then lands in the frame that asks for it rather than
-   after a fetch.
+   A surface takes the user's keys once it is placed, so Floating UI loads with the page,
+   before it presents, and a surface's first placement lands in the frame that asks for
+   it.
 
    The root's scroll padding keeps a landing clear of the chrome (base.css). Chromium
    and WebKit apply it to a caret reveal in an editor these surfaces hold too, carrying
@@ -75,12 +74,14 @@
    root is the scroller the padding belongs to; a `:has()` on it matches its argument
    against the whole document at each write. */
 
-import { afterPresentation } from "../../readings/presentation.js";
+import * as floatingUi from "/vendor/floating-ui.esm.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { keeps, layoutPx as px, atLayoutPrecision } from "../../lib/keeps.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { readAtom } from "../../base/state-atom.js";
+import { registered } from "../../lib/effect-helpers.js";
+import { Layer } from "/vendor/effect-ui.js";
 import { watchCovers } from "../../dom/geometry.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {
@@ -95,6 +96,7 @@ import type {
   ComputePositionReturn,
   Middleware,
   MiddlewareState,
+  Platform,
   ReferenceElement,
   Side,
   VirtualElement,
@@ -132,11 +134,7 @@ type Held = { x: "left" | "right"; y: "top" | "bottom" };
 type HeldData = { edges: Held; width: number; height: number };
 type AnchorAtData = { offset: Point | null; scale: Point };
 
-let floatingUiModule: Promise<typeof import("/vendor/floating-ui.esm.js")> | null =
-  null;
-export const floatingUi = () =>
-  (floatingUiModule ??= import("/vendor/floating-ui.esm.js"));
-afterPresentation(floatingUi);
+export { floatingUi };
 
 // Ask the solver's platform how one positioning pixel reaches the viewport. A Window
 // offset parent can still be scaled by CSS zoom; getScale(Window) cannot describe it.
@@ -145,9 +143,11 @@ export async function positioningScale({
   platform,
   strategy,
 }: Pick<MiddlewareState, "elements" | "platform" | "strategy">) {
-  const unit = await platform.convertOffsetParentRelativeRectToViewportRelativeRect({
+  // Floating UI's types omit the Window its own `getOffsetParent` returns.
+  const dom = platform as Platform;
+  const unit = await dom.convertOffsetParentRelativeRectToViewportRelativeRect({
     elements,
-    offsetParent: await platform.getOffsetParent(elements.floating),
+    offsetParent: (await dom.getOffsetParent(elements.floating)) as Element,
     strategy,
     rect: { x: 0, y: 0, width: 1, height: 1 },
   });
@@ -163,7 +163,7 @@ const anchorAt = (reference: ReferenceElement): Middleware => ({
   name: "anchorAt",
   async fn(state) {
     const { rects, elements, platform } = state;
-    if ((await platform.getOffsetParent(elements.floating)) !== window)
+    if ((await platform.getOffsetParent?.(elements.floating)) !== window)
       return { data: { offset: null } };
     const client = reference.getBoundingClientRect();
     const scale = await positioningScale(state);
@@ -231,7 +231,9 @@ function readFloatingEditor() {
     editing ? "" : null,
   );
 }
-onCurrentLocation(readFloatingEditor);
+export const floatingEditorFollows = Layer.effectDiscard(
+  registered(() => onCurrentLocation(readFloatingEditor)),
+);
 
 // A surface anchors to `context` (dom/css-anchors.js, `anchorFor`). A presenter can retain
 // this reading beside its reference rectangle before a module load: the anchor boxes
@@ -443,8 +445,6 @@ export function floatingPlacement({
       const client = reference.getBoundingClientRect();
       const geometry = reference.geometry ?? floatingGeometry([context]);
       const anchorStood = geometry.anchors.get(anchor);
-      const { getOverflowAncestors } = await floatingUi();
-      if (placement !== epoch) return null;
       // Solver coordinates and the anchor's box are one reading. Capturing it before
       // asynchronous solving keeps the placement consistent, regardless of when the
       // solver reads. Retain the synthetic rectangle itself: placement middleware can
@@ -478,7 +478,7 @@ export function floatingPlacement({
       };
       keeps(floating, "data-lf-plane", plane);
       readFloatingEditor();
-      hearScrolls(context, getOverflowAncestors);
+      hearScrolls(context, floatingUi.getOverflowAncestors);
       stand = frameAnchor ? anchoredAt(frameAnchor, at!) : placedAt;
       // anchorAt proves the solver's containing block is the window. Other
       // containing blocks have no declared prediction in this selection.

@@ -16,6 +16,8 @@ from render_cases_navigation import (
     compose,
 )
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     LONG_PAGE,
     heard_draft,
     holding,
@@ -35,12 +37,10 @@ from render_harness import (
     told,
     until_draft_settled,
     wait_for_revision,
+    wait_until_ready,
     write,
     write_draft_elsewhere,
 )
-
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -49,6 +49,7 @@ from browser.drafts import (
     editing_reply_page,
     replace_editing_document,
 )
+from leaf_support import read_events
 
 
 def test_one_draft_edit_is_what_every_tab_of_the_page_shows(browser, serve, one_user):
@@ -97,9 +98,7 @@ def test_one_draft_edit_is_what_every_tab_of_the_page_shows(browser, serve, one_
     expect(second_draft.locator("leaf-text")).to_have_js_property("value", edited)
 
     events = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "action"
+        event for event in read_events(serve.page_dir) if event["kind"] == "action"
     ]
     assert [event["detail"]["value"] for event in events] == [edited]
 
@@ -113,11 +112,7 @@ def test_a_comment_being_typed_reaches_the_pages_other_tabs(browser, serve, one_
     is words arriving dead. Each box is the panel's field: the page comment where no
     view is open, the thread's reply where its view is."""
     url = serve(LONG_PAGE, comments=1)
-    [root] = [
-        e["id"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "comment"
-    ]
+    [root] = [e["id"] for e in read_events(serve.page_dir) if e["kind"] == "comment"]
     first = open_page(browser, url, context=one_user)
     second = open_page(browser, url, context=one_user)
     general = '.lf-fp-field leaf-text[name="comment"]'
@@ -165,7 +160,7 @@ def test_a_comment_being_typed_reaches_the_pages_other_tabs(browser, serve, one_
     round_trip(first)
     expect(second.locator(general)).to_have_js_property("value", "")
     expect(second.locator(send)).to_have_attribute("aria-disabled", "true")
-    said = [e["text"] for e in events_model.read_events(serve.page_dir) if "text" in e]
+    said = [e["text"] for e in read_events(serve.page_dir) if "text" in e]
     assert said[-2:] == [reply, typed]
 
 
@@ -209,9 +204,7 @@ def test_a_failed_concurrent_question_send_keeps_the_accepted_attempt(
     # a notice saying so beside them would be the same acknowledgement twice.
     expect(first.locator("#jobs .lf-page-thread")).to_contain_text(raw.strip())
     replies = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "reply"
+        event for event in read_events(serve.page_dir) if event["kind"] == "reply"
     ]
     assert [event["text"] for event in replies] == [raw]
     # Asked of the words rather than of the box: a reply box stays after every send,
@@ -311,7 +304,7 @@ def test_an_empty_draft_survives_reload_and_a_live_revision(browser, serve):
     wait_for_revision(page, 2)
     expect(page.locator("#draft-ops .lf-draft-body")).to_have_text("")
     until_draft_settled(page, "widget:edit:draft-ops")
-    events = [e for e in events_model.read_events(d) if e["kind"] == "action"]
+    events = [e for e in read_events(d) if e["kind"] == "action"]
     assert events[-1]["verb"] == "edit"
     assert events[-1]["detail"] == {"value": ""}
 
@@ -326,7 +319,8 @@ def test_resume_writing_keeps_editor_identity_caret_and_sent_conversation(
             leaf_page(
                 "Resume writing",
                 '<h1>Resume writing</h1><p id="subject">A passage worth discussing.</p>'
-                '<lf-draft id="editable"><pre>Original page text</pre></lf-draft>',
+                '<lf-draft id="editable"><pre>Original page text</pre></lf-draft>'
+                + HELD_WIDGET,
             )
         ),
     )
@@ -350,14 +344,16 @@ def test_resume_writing_keeps_editor_identity_caret_and_sent_conversation(
     expect(box).to_have_js_property("value", "Mygi original comment")
     page.keyboard.press("Escape")
     held = []
-    page.route("**/api/state", lambda route: held.append(route))
-    page.reload()
-    holding(page, held, 1, "the reloaded page's initial state")
+    page.route(HELD_WIDGET_MODULE, lambda route: held.append(route))
+    page.reload(wait_until="commit")
+    holding(page, held, 1, "the reloaded page's widget module")
     # A user gesture while presentation waits supersedes automatic draft recovery.
     # It must not later steal focus and turn the page shortcut into typed letters.
+    # A key counts once the page shows.
+    expect(page.locator("#subject")).to_be_visible()
     page.keyboard.press("Escape")
     held[0].continue_()
-    page.unroute("**/api/state")
+    page.unroute(HELD_WIDGET_MODULE)
     wait_until_ready(page)
     # The anchored comment box stays shut, so its box is not on the page to hold focus.
     expect(page.locator("leaf-text:focus")).to_have_count(0)

@@ -1,18 +1,14 @@
-/* What tests/browser/test_render_application_boundary.py and its journeys namesake do
-   inside the page. */
+/* What tests/e2e/browser/application-boundary/ and
+   tests/journeys/test_render_application_boundary.py do inside the page. */
 import {
-  applicationPresented,
   dispatchWidget,
   getService,
   holdFocus,
-  readApplication,
-  readApplicationPresentation,
   readAtom,
   readingRegionFor,
   readWidget,
   ThreadActions,
   watchPresentation,
-  watchSemantic,
 } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
 import { readWork, scrollerFor } from "/runtime/widget-api.js";
@@ -34,35 +30,6 @@ export function backBeforeLanding(): void {
 /** Where the window stood as `backBeforeLanding` went back, or null before it has. */
 export function backRequestedAt(): number | null {
   return requestedAt;
-}
-
-let moves = 0;
-
-/** Count each move of the page's semantic reading from now (`watchSemantic`), for
- *  `standing`. */
-export function countMoves(): void {
-  moves = 0;
-  watchSemantic(() => {
-    moves += 1;
-  });
-}
-
-/** Where the page's application stands: its reading's phase, how often the reading
- *  has moved since `countMoves`, the regions it has yet to present, and whether it
- *  stands presented. */
-export function standing(): {
-  phase: string;
-  moves: number;
-  pending: string[];
-  presented: boolean;
-} {
-  const { pending } = readApplicationPresentation();
-  return {
-    phase: readApplication().phase,
-    moves,
-    pending: [...pending],
-    presented: applicationPresented(),
-  };
 }
 
 const refusal = (attempt: () => unknown): string | null => {
@@ -145,25 +112,6 @@ export function replyFocused(): boolean {
   let active = document.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
   return active !== null && active === destination;
-}
-
-/** Open the thread `id` at its message `message`, both by id, as a widget's link to
- *  the message does (`threadActions.open`): whether it arrived anywhere. */
-export async function openMessage(id: string, message: string): Promise<boolean> {
-  const thread = readThreads(readAtom).threads.find((one) => one.id === id);
-  const key = thread?.msgs.find((one) => one.id === message)?.key;
-  if (!thread || !key) throw new Error(`the page holds no message ${message} in ${id}`);
-  return (
-    (await getService(ThreadActions).threadActions.open(thread.key, {
-      message: key,
-    })) !== null
-  );
-}
-
-/** Whether Leaf holds the focus within `scope` across a change to it (`holdFocus`),
- *  handing back the call that restores it. */
-export function holdsFocusIn(scope: Element): boolean {
-  return typeof holdFocus(scope) === "function";
 }
 
 /** Replace the keyed row of `list`'s shadow tree and the editor slotted into it with

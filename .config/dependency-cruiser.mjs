@@ -58,19 +58,21 @@ const exactClosures = {
   "features/margin-model.js": [
     "base/contribution-model.js",
     "records/thread/workflow.js",
+    "base/sample-port.js",
     "base/voice.js",
   ],
   "features/margin-map-model.js": [
     "features/margin-model.js",
     "base/contribution-model.js",
     "records/thread/workflow.js",
+    "base/sample-port.js",
     "base/voice.js",
   ],
   "state/projection/model.js": [],
   "records/projection/state.js": applicationState,
   "state/thread/model.js": ["base/anchor-coordinate.js", "state/thread/identity.js"],
   "records/thread/state.js": applicationState,
-  "records/thread/workflow.js": ["base/voice.js"],
+  "records/thread/workflow.js": ["base/sample-port.js", "base/voice.js"],
   "state/pending/model.js": ["state/thread/identity.js", "state/kernel-facts.js"],
   "records/pending/state.js": applicationState,
 };

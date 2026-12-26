@@ -32,6 +32,8 @@ export {
   aimTargets,
   aimTargetAt,
   captured,
+  visualAt,
+  drawnItems,
   visualParts,
 } from "./readings/anchor-resolution.js";
 // What a trip to a widget's place comes to, as travel asks it (`revealAddressed`).
@@ -99,13 +101,9 @@ export {
   spanIn,
   settledAway,
   textNodesUnder,
-  readingParts,
 } from "./readings/passages.js";
 export { pageMatches } from "./readings/passage-search.js";
 export { shallowSigs } from "./records/projection/presentation.js";
-// What the page's kept reading says of an element, beside the registry a test adopts
-// anew to make the same reading afresh.
-export { elementReading } from "./readings/passages.js";
 export { addressableLabel } from "./readings/addressable-names.js";
 export { adoptRegistry } from "./state/registry.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";
@@ -138,7 +136,7 @@ export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 export { pageScroller } from "./dom/scrolling.js";
 export {
   readingBlock,
-  blocksOnScreen,
+  sectionsInView,
   capturePlace,
   placeNode,
   restorePlace,
@@ -173,7 +171,8 @@ export { pendingRestoration, reloadAt } from "./records/history.js";
 // The hold of the user's place, over a reading region the suite stands itself.
 export { holdUserPlace } from "./readings/user-place.js";
 export { registerReadingRegion } from "./readings/reading-regions.js";
-export { walkOrigin, heldQuestion, placeOf } from "./records/current-target.js";
+export { heldQuestion, placeOf } from "./records/current-target.js";
+export { walkOrigin } from "./records/walks.js";
 export { walkPosition, widgetPlace } from "./records/walk-position.js";
 export { threadCounts } from "./state/thread/model.js";
 // Where placement puts a thread: the part of the page over an element, and the open
@@ -183,12 +182,7 @@ export { conversationsAbout, partOver } from "./records/thread/placement.js";
 export { placeAgain } from "./records/thread/anchor-placement.js";
 export { closeNativeLayer, nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
 export { elementFrame } from "./dom/element-frame.js";
-export {
-  carriedBox,
-  elementBorderFrame,
-  innerBox,
-  scrollAxes,
-} from "./dom/element-axes.js";
+export { elementBorderFrame, innerBox, scrollAxes } from "./dom/element-axes.js";
 export { fitsWhole, alreadyShown } from "./readings/landing-scroll.js";
 export { scrolling, setScroll, watchScrollEnds } from "./dom/arrivals.js";
 export {
@@ -200,14 +194,14 @@ export {
 export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry
 // that sets them.
-export { agentLayout, chosenGrouping } from "./panel/on-list-walk.js";
+export { chosenGrouping } from "./panel/question-groups.js";
 export { documentRuntime } from "./base/effect-runtime.js";
 export {
   frameVisibility,
   onFrameVisibility,
   readSampleVisibility,
 } from "./base/frame-visibility.js";
-export { releaseReachStop } from "./dom/focus.js";
+export { releaseReachStop } from "./dom/focus-targets.js";
 export { reveal, dragHeld } from "./dom/widget-elements.js";
 export { replyIsEditing } from "./records/thread/replies.js";
 export { THREAD, SAY_BOX } from "./records/thread/selectors.js";

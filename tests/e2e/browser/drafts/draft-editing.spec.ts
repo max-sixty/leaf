@@ -2542,6 +2542,42 @@ test(
   },
 );
 
+const HUNG = "He hung there with his mouth open.";
+const SINNERS =
+  "The sinners came crawling up in their thousands and climbed busily up the shining thread.";
+const THREAD = "He must do something at once or the thread would break.";
+for (const [label, revised] of [
+  [
+    "the last two",
+    `${HUNG} As the sinners climbed up in their thousands, he must do something at once or the thread would break.`,
+  ],
+  [
+    "all three",
+    "He hung there while the sinners came crawling up in their thousands and climbed the shining thread, and he must do something at once or it would break.",
+  ],
+] as const)
+  test(
+    `a save keeps the box's sentences once as the agent joins ${label}`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const story = (words: string) =>
+        leafPage("Story", oneDraft("Story", "story", words));
+      const served = await serve(story(`${HUNG} ${SINNERS} ${THREAD}`));
+      await openPage(page, served.baseUrl);
+      const editor = await openEdit(page, "story");
+      const own = `${HUNG} ${SINNERS} Something had to be done, and done now, or the thread would go.`;
+      await writeField(editor, own);
+      await served.publish(2, story(revised), "Tighten");
+      await waitForRevision(page, 2);
+      await expectVal(editor, own);
+      await page.locator("h1").click();
+      await expect(editor).toHaveCount(0);
+      await roundTrip(page);
+      expect(await actionValues(served)).toEqual([own]);
+      await expect(page.locator("#story .lf-draft-body")).toHaveText(own);
+    },
+  );
+
 test("a change to one paragraph keeps the others", async ({ page, serve }) => {
   const served = await serve(emailPage(PRICE_EMAIL));
   await openPage(page, served.baseUrl);

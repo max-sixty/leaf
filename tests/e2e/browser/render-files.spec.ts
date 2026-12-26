@@ -1107,7 +1107,7 @@ for (const width of [320, 390] as const) {
     expect((await head.boundingBox())!.height).toBe(resting);
     expect((await shown()).path).toBe(rels["production"]);
     await page.unroute("**/api/files/production", failPost);
-    writeText(paths["production"]!, "# from elsewhere\n");
+    writeText(paths["production"]!, "replicas: 3\n# from elsewhere\n");
     await expect(widget.locator(".lf-file-editor-conflict")).toBeVisible();
     expect((await head.boundingBox())!.height).toBe(resting);
     expect((await shown()).path).toBe(rels["production"]);
@@ -1239,7 +1239,7 @@ test("file editor status controls take a finger on a phone", async ({
   await page.keyboard.insertText("Draft.\n");
   expect(await shortAims(".lf-file-editor-retry")).toEqual([]);
   await page.unroute("**/api/files/notes", failPost);
-  writeText(paths["notes"]!, "Changed on disk.\n");
+  writeText(paths["notes"]!, "Original.\nChanged on disk.\n");
   expect(await shortAims(".lf-file-editor-conflict")).toEqual([]);
   await consumeBrowserErrors(page, NO_ANSWER, httpErrorConsole(409));
 });

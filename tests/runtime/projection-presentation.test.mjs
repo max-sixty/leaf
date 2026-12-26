@@ -57,7 +57,6 @@ const reading = (events, restated = [], { inForce = true } = {}) => {
                 rank: null,
                 in_force: inForce,
               })),
-              actions: current.filter((e) => e.kind === "action").map((e) => e.id),
               desired: current.slice(-1).map((e) => e.id),
             },
           },

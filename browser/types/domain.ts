@@ -173,7 +173,6 @@ export interface ProjectionEntry {
 }
 export interface ProjectionInput {
   entries?: readonly ProjectionEntry[];
-  actionIds?: string[];
   desiredIds?: string[];
   pendingEntries?: readonly ProjectionEntry[];
   undone?: ReadonlyMap<string, unknown>;
@@ -235,7 +234,6 @@ type VerbState = ActionVerbState | UnitVerbState | PositionVerbState;
 export type WidgetState = Immutable<Partial<Record<string, VerbState>>>;
 
 export interface Projection {
-  actions: ReadonlyMap<string, ProjectionEntry>;
   desired: ReadonlyMap<string, ProjectionEntry>;
   classified: ReadonlyMap<string, ProjectionEntry>;
   pendingWithdrawals: ReadonlyMap<string, ProjectionEntry>;

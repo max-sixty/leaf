@@ -263,10 +263,6 @@ const originPresentation = (
 
 
 
-
-
-
-
 // Mark the slots a widget's decision retired declaratively on `Source`, so every mounted
 // copy of it commits its host `data-lf-state` and its retired slots' `data-lf-retired` in
 // one Effect UI pass, with no page-wide DOM sweep.
@@ -412,14 +408,12 @@ const seatExternalAtom = Atom.family(
       return Object.freeze({
         node,
         scope,
-        outputScope,
         scopeKey,
         authoredChildren: applyRetiredChildren(node.children, settlement?.retires),
         state,
         recorded: recordedAttrsFor(tag, state),
         settlement: settlement?.outcome ?? null,
         activeView,
-        inputProps: Object.freeze(inputProps),
         data: Object.freeze({ id, scope: scopeKey, ...inputProps }),
         standIn: meta?.standIn,
         inputFailed,

@@ -247,19 +247,15 @@ const originPresentation = (
 type DerivedExternal = Readonly<{
   node: SourceElement;
   scope: OutputScope;
-  outputScope: OutputScope;
   scopeKey: string;
   authoredChildren: readonly SourceNode[];
   state: WidgetState | undefined;
   recorded: Readonly<Record<string, string | undefined>> | null;
   settlement: string | null;
   activeView: string | null | undefined;
-  // Each input's reading, its value and where the value came from, under its property,
-  // and the authored body's words under `value` where no input supplies it.
-  inputProps: Readonly<Record<string, unknown>>;
-  // The widget's id, scope and input readings, as its props carry them, from which its
-  // module says what its data holds for a key it hasn't drawn (`standIn`,
-  // state/widget-output.js, `StandIn`).
+  // The widget's id, scope and input readings, as its props carry them, with the authored
+  // body's words under `value` where no input supplies it. From these its module says what
+  // its data holds for a key it hasn't drawn (`standIn`, state/widget-output.js, `StandIn`).
   data: Readonly<Record<string, unknown>>;
   standIn: StandIn | undefined;
   inputFailed: boolean;
@@ -412,14 +408,12 @@ const seatExternalAtom = Atom.family(
       return Object.freeze({
         node,
         scope,
-        outputScope,
         scopeKey,
         authoredChildren: applyRetiredChildren(node.children, settlement?.retires),
         state,
         recorded: recordedAttrsFor(tag, state),
         settlement: settlement?.outcome ?? null,
         activeView,
-        inputProps: Object.freeze(inputProps),
         data: Object.freeze({ id, scope: scopeKey, ...inputProps }),
         standIn: meta?.standIn,
         inputFailed,

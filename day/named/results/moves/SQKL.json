@@ -1,0 +1,2077 @@
+{
+ "code": "SQKL",
+ "settings": [
+  {
+   "at": 0,
+   "kind": "number",
+   "label": "Drafting, words a day, typed",
+   "name": "INPUTDrafting, words a day, typed",
+   "to": "2350",
+   "says": "2350",
+   "how": "set",
+   "gone": [
+    "Tue 9 March",
+    "2 weeks late, −⁠£204.80",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "3 weeks late, −⁠£307.20",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "Drafting 1,800 and revising 6,000 a day, due 26 February.",
+    "Tue 9 Mar",
+    "Mon 15 Mar",
+    "Tue 2 Mar",
+    "Mon 8 Mar",
+    "Wed 3 Mar",
+    "Sat 20 Feb",
+    "31 drafting days"
+   ],
+   "new": [
+    "Fri 26 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Thu 4 March",
+    "Finish 4 working days sooner to be on time",
+    "£5,787.60 for both jobs",
+    "Drafting 2,350 and revising 6,000 a day, due 26 February.",
+    "Thu 4 Mar",
+    "Fri 19 Feb",
+    "Fri 12 Feb",
+    "On time, 7 days spare",
+    "Tue 23 Feb",
+    "On time, 3 days spare",
+    "On time, 12 days spare",
+    "Wed 17 Feb",
+    "On time, 8 days spare",
+    "24 drafting days"
+   ]
+  },
+  {
+   "at": 0,
+   "kind": "number",
+   "label": "Drafting, words a day, typed",
+   "name": "INPUTDrafting, words a day, typed",
+   "to": "1260",
+   "says": "1260",
+   "how": "set",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "Drafting 1,800 and revising 6,000 a day, due 26 February.",
+    "Tue 9 Mar",
+    "Mon 15 Mar",
+    "Tue 2 Mar",
+    "1 week late, −⁠£102.40",
+    "Fri 26 Feb",
+    "On time, no day spare",
+    "Wed 3 Mar",
+    "Sat 20 Feb",
+    "On time, 5 days spare",
+    "Thu 25 Feb",
+    "On time, 1 day spare",
+    "31 drafting days"
+   ],
+   "new": [
+    "Fri 26 March",
+    "4 weeks late, −⁠£409.60",
+    "Finish 5 working days sooner to save £102.40",
+    "£4,710.40 for the novel",
+    "Thu 1 April",
+    "5 weeks late, −⁠£512",
+    "Finish 4 working days sooner to save £102.40",
+    "£5,378 for both jobs",
+    "Drafting 1,260 and revising 6,000 a day, due 26 February.",
+    "Fri 26 Mar",
+    "Thu 1 Apr",
+    "Fri 19 Mar",
+    "Thu 25 Mar",
+    "Sat 13 Mar",
+    "Thu 18 Mar",
+    "Fri 12 Mar",
+    "44 drafting days",
+    "1 Apr"
+   ]
+  },
+  {
+   "at": 1,
+   "kind": "range",
+   "label": "Drafting, words a day",
+   "name": "INPUTDrafting, words a day",
+   "to": "2350",
+   "says": "2350",
+   "how": "set",
+   "gone": [
+    "Tue 9 March",
+    "2 weeks late, −⁠£204.80",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "3 weeks late, −⁠£307.20",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "Drafting 1,800 and revising 6,000 a day, due 26 February.",
+    "Tue 9 Mar",
+    "Mon 15 Mar",
+    "Tue 2 Mar",
+    "Mon 8 Mar",
+    "Wed 3 Mar",
+    "Sat 20 Feb",
+    "31 drafting days"
+   ],
+   "new": [
+    "Fri 26 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Thu 4 March",
+    "Finish 4 working days sooner to be on time",
+    "£5,787.60 for both jobs",
+    "Drafting 2,350 and revising 6,000 a day, due 26 February.",
+    "Thu 4 Mar",
+    "Fri 19 Feb",
+    "Fri 12 Feb",
+    "On time, 7 days spare",
+    "Tue 23 Feb",
+    "On time, 3 days spare",
+    "On time, 12 days spare",
+    "Wed 17 Feb",
+    "On time, 8 days spare",
+    "24 drafting days"
+   ]
+  },
+  {
+   "at": 1,
+   "kind": "range",
+   "label": "Drafting, words a day",
+   "name": "INPUTDrafting, words a day",
+   "to": "1260",
+   "says": "1260",
+   "how": "set",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "Drafting 1,800 and revising 6,000 a day, due 26 February.",
+    "Tue 9 Mar",
+    "Mon 15 Mar",
+    "Tue 2 Mar",
+    "1 week late, −⁠£102.40",
+    "Fri 26 Feb",
+    "On time, no day spare",
+    "Wed 3 Mar",
+    "Sat 20 Feb",
+    "On time, 5 days spare",
+    "Thu 25 Feb",
+    "On time, 1 day spare",
+    "31 drafting days"
+   ],
+   "new": [
+    "Fri 26 March",
+    "4 weeks late, −⁠£409.60",
+    "Finish 5 working days sooner to save £102.40",
+    "£4,710.40 for the novel",
+    "Thu 1 April",
+    "5 weeks late, −⁠£512",
+    "Finish 4 working days sooner to save £102.40",
+    "£5,378 for both jobs",
+    "Drafting 1,260 and revising 6,000 a day, due 26 February.",
+    "Fri 26 Mar",
+    "Thu 1 Apr",
+    "Fri 19 Mar",
+    "Thu 25 Mar",
+    "Sat 13 Mar",
+    "Thu 18 Mar",
+    "Fri 12 Mar",
+    "44 drafting days",
+    "1 Apr"
+   ]
+  },
+  {
+   "at": 2,
+   "kind": "number",
+   "label": "Revising, words a day, typed",
+   "name": "INPUTRevising, words a day, typed",
+   "to": "7900",
+   "says": "7900",
+   "how": "set",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "3 weeks late, −⁠£307.20",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "Drafting 1,800 and revising 6,000 a day, due 26 February.",
+    "Tue 9 Mar",
+    "On time from 2,280 a day",
+    "Mon 15 Mar",
+    "On time from 2,730 a day",
+    "Tue 2 Mar",
+    "Mon 8 Mar",
+    "On time from 2,180 a day",
+    "Wed 3 Mar",
+    "Sat 20 Feb",
+    "On time, 5 days spare",
+    "On time from 1,520 a day",
+    "Thu 25 Feb",
+    "On time, 1 day spare",
+    "On time from 1,710 a day",
+    "11 revising days"
+   ],
+   "new": [
+    "Fri 5 March",
+    "Finish 5 working days sooner to be on time",
+    "£5,017.60 for the novel",
+    "Thu 11 March",
+    "Finish 4 working days sooner to save £102.40",
+    "£5,685.20 for both jobs",
+    "Drafting 1,800 and revising 7,900 a day, due 26 February.",
+    "Fri 5 Mar",
+    "On time from 2,100 a day",
+    "Thu 11 Mar",
+    "On time from 2,480 a day",
+    "Thu 4 Mar",
+    "Wed 24 Feb",
+    "On time, 2 days spare",
+    "On time from 1,660 a day",
+    "Mon 1 Mar",
+    "Thu 18 Feb",
+    "On time, 7 days spare",
+    "On time from 1,440 a day",
+    "Tue 23 Feb",
+    "On time, 3 days spare",
+    "On time from 1,610 a day",
+    "9 revising days"
+   ]
+  },
+  {
+   "at": 2,
+   "kind": "number",
+   "label": "Revising, words a day, typed",
+   "name": "INPUTRevising, words a day, typed",
+   "to": "4200",
+   "says": "4200",
+   "how": "set",
+   "gone": [
+    "Tue 9 March",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "£5,582.80 for both jobs",
+    "Drafting 1,800 and revising 6,000 a day, due 26 February.",
+    "Tue 2 Mar",
+    "On time from 1,880 a day",
+    "Mon 8 Mar",
+    "On time from 2,180 a day",
+    "Sat 20 Feb",
+    "On time, 5 days spare",
+    "On time from 1,520 a day",
+    "Thu 25 Feb",
+    "On time, 1 day spare",
+    "On time from 1,710 a day",
+    "11 revising days"
+   ],
+   "new": [
+    "Tue 16 March",
+    "£4,812.80 for the novel",
+    "Mon 22 March",
+    "4 weeks late, −⁠£409.60",
+    "£5,480.40 for both jobs",
+    "Drafting 1,800 and revising 4,200 a day, due 26 February.",
+    "Tue 16 Mar",
+    "On time from 2,870 a day",
+    "Mon 22 Mar",
+    "On time from 3,640 a day",
+    "Thu 4 Mar",
+    "On time from 2,100 a day",
+    "On time from 2,480 a day",
+    "16 revising days"
+   ]
+  },
+  {
+   "at": 3,
+   "kind": "range",
+   "label": "Revising, words a day",
+   "name": "INPUTRevising, words a day",
+   "to": "7900",
+   "says": "7900",
+   "how": "set",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "3 weeks late, −⁠£307.20",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "Drafting 1,800 and revising 6,000 a day, due 26 February.",
+    "Tue 9 Mar",
+    "On time from 2,280 a day",
+    "Mon 15 Mar",
+    "On time from 2,730 a day",
+    "Tue 2 Mar",
+    "Mon 8 Mar",
+    "On time from 2,180 a day",
+    "Wed 3 Mar",
+    "Sat 20 Feb",
+    "On time, 5 days spare",
+    "On time from 1,520 a day",
+    "Thu 25 Feb",
+    "On time, 1 day spare",
+    "On time from 1,710 a day",
+    "11 revising days"
+   ],
+   "new": [
+    "Fri 5 March",
+    "Finish 5 working days sooner to be on time",
+    "£5,017.60 for the novel",
+    "Thu 11 March",
+    "Finish 4 working days sooner to save £102.40",
+    "£5,685.20 for both jobs",
+    "Drafting 1,800 and revising 7,900 a day, due 26 February.",
+    "Fri 5 Mar",
+    "On time from 2,100 a day",
+    "Thu 11 Mar",
+    "On time from 2,480 a day",
+    "Thu 4 Mar",
+    "Wed 24 Feb",
+    "On time, 2 days spare",
+    "On time from 1,660 a day",
+    "Mon 1 Mar",
+    "Thu 18 Feb",
+    "On time, 7 days spare",
+    "On time from 1,440 a day",
+    "Tue 23 Feb",
+    "On time, 3 days spare",
+    "On time from 1,610 a day",
+    "9 revising days"
+   ]
+  },
+  {
+   "at": 3,
+   "kind": "range",
+   "label": "Revising, words a day",
+   "name": "INPUTRevising, words a day",
+   "to": "4200",
+   "says": "4200",
+   "how": "set",
+   "gone": [
+    "Tue 9 March",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "£5,582.80 for both jobs",
+    "Drafting 1,800 and revising 6,000 a day, due 26 February.",
+    "Tue 2 Mar",
+    "On time from 1,880 a day",
+    "Mon 8 Mar",
+    "On time from 2,180 a day",
+    "Sat 20 Feb",
+    "On time, 5 days spare",
+    "On time from 1,520 a day",
+    "Thu 25 Feb",
+    "On time, 1 day spare",
+    "On time from 1,710 a day",
+    "11 revising days"
+   ],
+   "new": [
+    "Tue 16 March",
+    "£4,812.80 for the novel",
+    "Mon 22 March",
+    "4 weeks late, −⁠£409.60",
+    "£5,480.40 for both jobs",
+    "Drafting 1,800 and revising 4,200 a day, due 26 February.",
+    "Tue 16 Mar",
+    "On time from 2,870 a day",
+    "Mon 22 Mar",
+    "On time from 3,640 a day",
+    "Thu 4 Mar",
+    "On time from 2,100 a day",
+    "On time from 2,480 a day",
+    "16 revising days"
+   ]
+  },
+  {
+   "at": 4,
+   "kind": "checkbox",
+   "label": "Work Saturdays",
+   "name": "INPUTWork Saturdays",
+   "to": true,
+   "says": "on",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs"
+   ],
+   "new": [
+    "my change",
+    "Fri 26 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Wed 3 March",
+    "Finish 4 working days sooner to be on time",
+    "£5,787.60 for both jobs"
+   ]
+  },
+  {
+   "at": 5,
+   "kind": "checkbox",
+   "label": "Take 15–19 February off",
+   "name": "INPUTTake 0–0 February off",
+   "to": false,
+   "says": "off",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "off"
+   ],
+   "new": [
+    "my change",
+    "Sat 20 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Thu 25 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later."
+   ]
+  },
+  {
+   "at": 6,
+   "kind": "date",
+   "label": "Novel delivery date",
+   "name": "INPUTNovel delivery date",
+   "to": "2027-03-19",
+   "says": "2027-03-19",
+   "how": "set",
+   "gone": [
+    "Tue 9 March",
+    "2 weeks late, −⁠£204.80",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "3 weeks late, −⁠£307.20",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Drafting 1,800 and revising 6,000 a day, due 26 February.",
+    "On time from 2,280 a day",
+    "On time from 2,730 a day",
+    "1 week late, −⁠£102.40",
+    "On time from 1,880 a day",
+    "On time from 2,180 a day",
+    "On time, no day spare",
+    "On time from 1,760 a day",
+    "On time from 2,020 a day",
+    "On time, 5 days spare",
+    "On time from 1,520 a day",
+    "On time, 1 day spare",
+    "On time from 1,710 a day",
+    "off"
+   ],
+   "new": [
+    "my change",
+    "Sat 20 February",
+    "On time, 23 days spare",
+    "Due Fri 19 March",
+    "£5,120 for the novel",
+    "Thu 25 February",
+    "On time, 19 days spare",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Drafting 1,800 and revising 6,000 a day, due 19 March.",
+    "On time, 8 days spare",
+    "On time from 1,400 a day",
+    "On time, 4 days spare",
+    "On time from 1,560 a day",
+    "On time, 13 days spare",
+    "On time from 1,240 a day",
+    "On time, 9 days spare",
+    "On time from 1,370 a day",
+    "On time, 18 days spare",
+    "On time from 1,120 a day",
+    "On time, 14 days spare",
+    "On time from 1,220 a day",
+    "On time from 1,010 a day",
+    "On time from 1,090 a day"
+   ]
+  },
+  {
+   "at": 6,
+   "kind": "date",
+   "label": "Novel delivery date",
+   "name": "INPUTNovel delivery date",
+   "to": "2027-02-05",
+   "says": "2027-02-05",
+   "how": "set",
+   "gone": [
+    "Tue 9 March",
+    "2 weeks late, −⁠£204.80",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Drafting 1,800 and revising 6,000 a day, due 26 February.",
+    "On time from 2,280 a day",
+    "On time from 2,730 a day",
+    "1 week late, −⁠£102.40",
+    "On time from 1,880 a day",
+    "On time from 2,180 a day",
+    "On time, no day spare",
+    "On time from 1,760 a day",
+    "On time from 2,020 a day",
+    "On time, 5 days spare",
+    "On time from 1,520 a day",
+    "On time, 1 day spare",
+    "On time from 1,710 a day",
+    "off"
+   ],
+   "new": [
+    "my change",
+    "Sat 20 February",
+    "£4,812.80 for the novel",
+    "Thu 25 February",
+    "Finish 5 working days sooner to save £102.40",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Drafting 1,800 and revising 6,000 a day, due 5 February.",
+    "5 weeks late, −⁠£512",
+    "On time from 3,900 a day",
+    "6 weeks late, −⁠£614.40",
+    "On time from 5,450 a day",
+    "4 weeks late, −⁠£409.60",
+    "On time from 3,030 a day"
+   ]
+  },
+  {
+   "at": 8,
+   "kind": "radio",
+   "label": "No brochure Tue 9 March 2 weeks late, −⁠£204.80 Finish 2 wor",
+   "name": "INPUTNo brochure Tue 0 March 0 weeks late, −⁠£0.0 Finish 0 wor",
+   "to": true,
+   "says": "No brochure Tue 9 March 2 weeks late, −⁠£204.80 Finish 2 wor",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure",
+    "off"
+   ],
+   "new": [
+    "my change",
+    "Sat 20 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Thu 25 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 10,
+   "kind": "button",
+   "label": "Tue 9 Mar 2 weeks late, −⁠£204.80 On time from 2,280 a day",
+   "name": "BUTTONTue 0 Mar 0 weeks late, −⁠£0.0 On time from 0,0 a day",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 12,
+   "kind": "button",
+   "label": "Tue 2 Mar 1 week late, −⁠£102.40 On time from 1,880 a day",
+   "name": "BUTTONTue 0 Mar 0 week late, −⁠£0.0 On time from 0,0 a day",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "£5,582.80 for both jobs",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure",
+    "off"
+   ],
+   "new": [
+    "my change",
+    "Tue 2 March",
+    "Finish 2 working days sooner to be on time",
+    "£5,017.60 for the novel",
+    "Mon 8 March",
+    "£5,685.20 for both jobs",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 13,
+   "kind": "button",
+   "label": "Mon 8 Mar 2 weeks late, −⁠£204.80 On time from 2,180 a day",
+   "name": "BUTTONMon 0 Mar 0 weeks late, −⁠£0.0 On time from 0,0 a day",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "£5,582.80 for both jobs",
+    "off"
+   ],
+   "new": [
+    "my change",
+    "Tue 2 March",
+    "Finish 2 working days sooner to be on time",
+    "£5,017.60 for the novel",
+    "Mon 8 March",
+    "£5,685.20 for both jobs"
+   ]
+  },
+  {
+   "at": 14,
+   "kind": "button",
+   "label": "Fri 26 Feb On time, no day spare On time from 1,760 a day",
+   "name": "BUTTONFri 0 Feb On time, no day spare On time from 0,0 a day",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure",
+    "due"
+   ],
+   "new": [
+    "my change",
+    "Fri 26 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Wed 3 March",
+    "Finish 4 working days sooner to be on time",
+    "£5,787.60 for both jobs",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 15,
+   "kind": "button",
+   "label": "Wed 3 Mar 1 week late, −⁠£102.40 On time from 2,020 a day",
+   "name": "BUTTONWed 0 Mar 0 week late, −⁠£0.0 On time from 0,0 a day",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs"
+   ],
+   "new": [
+    "my change",
+    "Fri 26 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Wed 3 March",
+    "Finish 4 working days sooner to be on time",
+    "£5,787.60 for both jobs"
+   ]
+  },
+  {
+   "at": 16,
+   "kind": "button",
+   "label": "Sat 20 Feb On time, 5 days spare On time from 1,520 a day",
+   "name": "BUTTONSat 0 Feb On time, 0 days spare On time from 0,0 a day",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure",
+    "off"
+   ],
+   "new": [
+    "my change",
+    "Sat 20 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Thu 25 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 17,
+   "kind": "button",
+   "label": "Thu 25 Feb On time, 1 day spare On time from 1,710 a day",
+   "name": "BUTTONThu 0 Feb On time, 0 day spare On time from 0,0 a day",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "off"
+   ],
+   "new": [
+    "my change",
+    "Sat 20 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Thu 25 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later."
+   ]
+  },
+  {
+   "at": 23,
+   "kind": "button",
+   "label": "Saturday 9 January: not working",
+   "name": "BUTTONSaturday 0 January: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Mon 22 February",
+    "On time, 4 days spare",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Fri 26 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 29,
+   "kind": "button",
+   "label": "Saturday 16 January: not working",
+   "name": "BUTTONSaturday 0 January: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Mon 22 February",
+    "On time, 4 days spare",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Fri 26 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 35,
+   "kind": "button",
+   "label": "Saturday 23 January: not working",
+   "name": "BUTTONSaturday 0 January: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Mon 22 February",
+    "On time, 4 days spare",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Fri 26 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 41,
+   "kind": "button",
+   "label": "Saturday 30 January: not working",
+   "name": "BUTTONSaturday 0 January: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Mon 22 February",
+    "On time, 4 days spare",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Fri 26 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 47,
+   "kind": "button",
+   "label": "Saturday 6 February: not working",
+   "name": "BUTTONSaturday 0 February: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Mon 22 February",
+    "On time, 4 days spare",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Fri 26 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 53,
+   "kind": "button",
+   "label": "Saturday 13 February: not working",
+   "name": "BUTTONSaturday 0 February: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Mon 22 February",
+    "On time, 4 days spare",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Fri 26 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 54,
+   "kind": "button",
+   "label": "Monday 15 February: not working",
+   "name": "BUTTONMonday 0 February: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Mon 22 February",
+    "On time, 4 days spare",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Fri 26 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 55,
+   "kind": "button",
+   "label": "Tuesday 16 February: not working",
+   "name": "BUTTONTuesday 0 February: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Mon 22 February",
+    "On time, 4 days spare",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Fri 26 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 56,
+   "kind": "button",
+   "label": "Wednesday 17 February: not working",
+   "name": "BUTTONWednesday 0 February: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Mon 22 February",
+    "On time, 4 days spare",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Fri 26 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 57,
+   "kind": "button",
+   "label": "Thursday 18 February: not working",
+   "name": "BUTTONThursday 0 February: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Mon 22 February",
+    "On time, 4 days spare",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Fri 26 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 58,
+   "kind": "button",
+   "label": "Friday 19 February: not working",
+   "name": "BUTTONFriday 0 February: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Mon 22 February",
+    "On time, 4 days spare",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Fri 26 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 59,
+   "kind": "button",
+   "label": "Saturday 20 February: not working",
+   "name": "BUTTONSaturday 0 February: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Mon 22 February",
+    "On time, 4 days spare",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Fri 26 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 71,
+   "kind": "button",
+   "label": "Saturday 6 March: not working",
+   "name": "BUTTONSaturday 0 March: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Sat 20 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Thu 25 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 77,
+   "kind": "button",
+   "label": "Saturday 13 March: not working",
+   "name": "BUTTONSaturday 0 March: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Sat 20 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Thu 25 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 83,
+   "kind": "button",
+   "label": "Saturday 20 March: not working",
+   "name": "BUTTONSaturday 0 March: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Sat 20 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Thu 25 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 89,
+   "kind": "button",
+   "label": "Saturday 27 March: not working",
+   "name": "BUTTONSaturday 0 March: not working",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Sat 20 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Thu 25 February",
+    "£5,890 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later.",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 8,
+   "kind": "radio",
+   "label": "No brochure Fri 26 February On time, no day spare Due Fri 26",
+   "name": "INPUTNo brochure Fri 0 February On time, no day spare Due Fri 0",
+   "to": true,
+   "says": "No brochure Fri 26 February On time, no day spare Due Fri 26",
+   "after": {
+    "at": 4,
+    "kind": "checkbox",
+    "label": "Work Saturdays",
+    "name": "INPUTWork Saturdays",
+    "to": true,
+    "says": "on"
+   },
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "£5,582.80 for both jobs",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure",
+    "off"
+   ],
+   "new": [
+    "my change",
+    "Tue 2 March",
+    "Finish 2 working days sooner to be on time",
+    "£5,017.60 for the novel",
+    "Mon 8 March",
+    "£5,685.20 for both jobs",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 8,
+   "kind": "radio",
+   "label": "No brochure Sat 20 February On time, 5 days spare Due Fri 26",
+   "name": "INPUTNo brochure Sat 0 February On time, 0 days spare Due Fri 0",
+   "to": true,
+   "says": "No brochure Sat 20 February On time, 5 days spare Due Fri 26",
+   "after": {
+    "at": 5,
+    "kind": "checkbox",
+    "label": "Take 15–19 February off",
+    "name": "INPUTTake 0–0 February off",
+    "to": false,
+    "says": "off"
+   },
+   "how": "pressed",
+   "gone": [
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure"
+   ],
+   "new": [
+    "my change",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 9,
+   "kind": "radio",
+   "label": "With brochure Thu 25 February On time, 1 day spare Due Fri 2",
+   "name": "INPUTWith brochure Thu 0 February On time, 0 day spare Due Fri 0",
+   "to": true,
+   "says": "With brochure Thu 25 February On time, 1 day spare Due Fri 2",
+   "after": {
+    "at": 8,
+    "kind": "radio",
+    "label": "No brochure Tue 9 March 2 weeks late, −⁠£204.80 Finish 2 wor",
+    "name": "INPUTNo brochure Tue 0 March 0 weeks late, −⁠£0.0 Finish 0 wor",
+    "to": true,
+    "says": "No brochure Tue 9 March 2 weeks late, −⁠£204.80 Finish 2 wor"
+   },
+   "how": "pressed",
+   "gone": [],
+   "new": [
+    "my change"
+   ]
+  },
+  {
+   "at": 9,
+   "kind": "radio",
+   "label": "With brochure Mon 8 March 2 weeks late, −⁠£204.80 Finish 1 w",
+   "name": "INPUTWith brochure Mon 0 March 0 weeks late, −⁠£0.0 Finish 0 w",
+   "to": true,
+   "says": "With brochure Mon 8 March 2 weeks late, −⁠£204.80 Finish 1 w",
+   "after": {
+    "at": 12,
+    "kind": "button",
+    "label": "Tue 2 Mar 1 week late, −⁠£102.40 On time from 1,880 a day",
+    "name": "BUTTONTue 0 Mar 0 week late, −⁠£0.0 On time from 0,0 a day",
+    "to": true,
+    "says": "pressed"
+   },
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "£5,582.80 for both jobs",
+    "off"
+   ],
+   "new": [
+    "my change",
+    "Tue 2 March",
+    "Finish 2 working days sooner to be on time",
+    "£5,017.60 for the novel",
+    "Mon 8 March",
+    "£5,685.20 for both jobs"
+   ]
+  },
+  {
+   "at": 8,
+   "kind": "radio",
+   "label": "No brochure Tue 2 March 1 week late, −⁠£102.40 Finish 2 work",
+   "name": "INPUTNo brochure Tue 0 March 0 week late, −⁠£0.0 Finish 0 work",
+   "to": true,
+   "says": "No brochure Tue 2 March 1 week late, −⁠£102.40 Finish 2 work",
+   "after": {
+    "at": 13,
+    "kind": "button",
+    "label": "Mon 8 Mar 2 weeks late, −⁠£204.80 On time from 2,180 a day",
+    "name": "BUTTONMon 0 Mar 0 weeks late, −⁠£0.0 On time from 0,0 a day",
+    "to": true,
+    "says": "pressed"
+   },
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "£5,582.80 for both jobs",
+    "Your days with the brochure",
+    "4 brochure days",
+    "brochure",
+    "off"
+   ],
+   "new": [
+    "my change",
+    "Tue 2 March",
+    "Finish 2 working days sooner to be on time",
+    "£5,017.60 for the novel",
+    "Mon 8 March",
+    "£5,685.20 for both jobs",
+    "Your days without the brochure"
+   ]
+  },
+  {
+   "at": 9,
+   "kind": "radio",
+   "label": "With brochure Wed 3 March 1 week late, −⁠£102.40 Finish 4 wo",
+   "name": "INPUTWith brochure Wed 0 March 0 week late, −⁠£0.0 Finish 0 wo",
+   "to": true,
+   "says": "With brochure Wed 3 March 1 week late, −⁠£102.40 Finish 4 wo",
+   "after": {
+    "at": 14,
+    "kind": "button",
+    "label": "Fri 26 Feb On time, no day spare On time from 1,760 a day",
+    "name": "BUTTONFri 0 Feb On time, no day spare On time from 0,0 a day",
+    "to": true,
+    "says": "pressed"
+   },
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs"
+   ],
+   "new": [
+    "my change",
+    "Fri 26 February",
+    "Due Fri 26 February",
+    "£5,120 for the novel",
+    "Wed 3 March",
+    "Finish 4 working days sooner to be on time",
+    "£5,787.60 for both jobs"
+   ]
+  },
+  {
+   "at": 9,
+   "kind": "radio",
+   "label": "With brochure Fri 26 February On time, no day spare Due Fri ",
+   "name": "INPUTWith brochure Fri 0 February On time, no day spare Due Fri ",
+   "to": true,
+   "says": "With brochure Fri 26 February On time, no day spare Due Fri",
+   "after": {
+    "at": 23,
+    "kind": "button",
+    "label": "Saturday 9 January: not working",
+    "name": "BUTTONSaturday 0 January: not working",
+    "to": true,
+    "says": "pressed"
+   },
+   "how": "pressed",
+   "gone": [
+    "Tue 9 March",
+    "Finish 2 working days sooner to save £102.40",
+    "£4,915.20 for the novel",
+    "Mon 15 March",
+    "Finish 1 working day sooner to save £102.40",
+    "£5,582.80 for both jobs",
+    "The brochure earns you £667.60 more overall and finishes the novel 4 working days later."
+   ],
+   "new": [
+    "my change",
+    "Sat 27 February",
+    "Finish 1 working day sooner to be on time",
+    "£5,017.60 for the novel",
+    "Thu 4 March",
+    "Finish 5 working days sooner to be on time",
+    "£5,787.60 for both jobs",
+    "The brochure earns you £770 more overall and finishes the novel 4 working days later."
+   ]
+  }
+ ],
+ "moved something": 43,
+ "opening": [
+  "Should you say yes to the brochure?",
+  "The novel is already late without it.",
+  "On the plan you described, drafting takes 31 working days and revising another 11.",
+  "With 15–19 February off, you have 35 before the deadline.",
+  "So you’d finish on Tuesday 9 March, or on Monday 15 March with the brochure.",
+  "I’d say yes if the publisher will take the novel on 15 March.",
+  "If they won’t move, yes still leaves you £667.60 better off after the extra deduction.",
+  "But to do both and deliver by 26 February, you’d have to work 15–19 February and six of the seven Saturdays before then.",
+  "Your plan",
+  "Drafting, words a day",
+  "Revising, words a day",
+  "Work Saturdays",
+  "Take 15–19 February off",
+  "For any other day, press it in the calendar to take it off or work it.",
+  "Novel delivery date",
+  "Back to your original plan",
+  "When you’d finish the novel",
+  "No brochure",
+  "Tue 9 March",
+  "2 weeks late, −⁠£204.80",
+  "Finish 2 working days sooner to save £102.40",
+  "£4,915.20 for the novel",
+  "With brochure",
+  "Mon 15 March",
+  "3 weeks late, −⁠£307.20",
+  "Finish 1 working day sooner to save £102.40",
+  "£5,582.80 for both jobs",
+  "The brochure earns you £667.60 more overall and finishes the novel 4 working days later.",
+  "The brochure is done by Thursday 7 January.",
+  "What could give",
+  "Drafting 1,800 and revising 6,000 a day, due 26 February.",
+  "Press a result to try it.",
+  "“On time from” is the slowest drafting speed that would do.",
+  "Days you work No brochure With brochure",
+  "Week off kept, no Saturdays",
+  "Tue 9 Mar",
+  "On time from 2,280 a day",
+  "Mon 15 Mar",
+  "On time from 2,730 a day",
+  "Work 15–19 February",
+  "Tue 2 Mar",
+  "1 week late, −⁠£102.40",
+  "On time from 1,880 a day",
+  "Mon 8 Mar",
+  "On time from 2,180 a day",
+  "Fri 26 Feb",
+  "On time, no day spare",
+  "On time from 1,760 a day",
+  "Wed 3 Mar",
+  "On time from 2,020 a day",
+  "Work both",
+  "Sat 20 Feb",
+  "On time, 5 days spare",
+  "On time from 1,520 a day",
+  "Thu 25 Feb",
+  "On time, 1 day spare",
+  "On time from 1,710 a day",
+  "Your days with the brochure",
+  "4 brochure days",
+  "31 drafting days",
+  "11 revising days",
+  "Mon",
+  "Tue",
+  "Wed",
+  "Thu",
+  "Fri",
+  "Sat",
+  "S",
+  "4 Jan",
+  "brochure",
+  "5",
+  "6",
+  "7",
+  "8",
+  "draft",
+  "9",
+  "10",
+  "11",
+  "12",
+  "13",
+  "14",
+  "15",
+  "16",
+  "17",
+  "18",
+  "19",
+  "20",
+  "21",
+  "22",
+  "23",
+  "24",
+  "25",
+  "26",
+  "27",
+  "28",
+  "29",
+  "30",
+  "31",
+  "1 Feb",
+  "2",
+  "3",
+  "4",
+  "off",
+  "due",
+  "1 Mar",
+  "revise",
+  "finish",
+  "How this counts your days",
+  "Whole days only.",
+  "The brochure’s 3½ days take four, and revising starts the working day after the draft ends.",
+  "If you’d carry straight on instead, your original plan finishes a working day sooner: Monday 8 March, or Friday 12 March with the brochure.",
+  "That Friday would save you £102.40.",
+  "The brochure goes first, from Monday 4 January.",
+  "Doing it later in January gives the novel the same finish date.",
+  "Each week late, or part of one, costs £102.40, which is 2% of £5,120.",
+  "I’ve assumed there is no upper limit, so check the contract.",
+  "“Work Saturdays” includes 13 and 20 February, either side of your week off.",
+  "Press either one in the calendar to keep it free.",
+  "Nothing is set aside for illness or slow days.",
+  "A finish on the delivery date has no room for either."
+ ],
+ "never changed": [
+  {
+   "words": "The novel is already late without it.",
+   "tells": [
+    "verdict"
+   ]
+  },
+  {
+   "words": "On the plan you described, drafting takes 31 working days and revising another 11.",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "With 15–19 February off, you have 35 before the deadline.",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "So you’d finish on Tuesday 9 March, or on Monday 15 March with the brochure.",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "I’d say yes if the publisher will take the novel on 15 March.",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "If they won’t move, yes still leaves you £667.60 better off after the extra deduction.",
+   "tells": [
+    "figure",
+    "verdict"
+   ]
+  },
+  {
+   "words": "But to do both and deliver by 26 February, you’d have to work 15–19 February and six of the seven Saturdays before then.",
+   "tells": [
+    "figure",
+    "date",
+    "verdict"
+   ]
+  },
+  {
+   "words": "Work Saturdays",
+   "tells": [
+    "verdict"
+   ]
+  },
+  {
+   "words": "Take 15–19 February off",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "For any other day, press it in the calendar to take it off or work it.",
+   "tells": [
+    "verdict"
+   ]
+  },
+  {
+   "words": "No brochure",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "The brochure is done by Thursday 7 January.",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "Days you work No brochure With brochure",
+   "tells": [
+    "figure",
+    "verdict"
+   ]
+  },
+  {
+   "words": "Week off kept, no Saturdays",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "Work 15–19 February",
+   "tells": [
+    "figure",
+    "date",
+    "verdict"
+   ]
+  },
+  {
+   "words": "Work both",
+   "tells": [
+    "figure",
+    "verdict"
+   ]
+  },
+  {
+   "words": "Mon",
+   "tells": [
+    "date"
+   ]
+  },
+  {
+   "words": "Tue",
+   "tells": [
+    "date"
+   ]
+  },
+  {
+   "words": "Wed",
+   "tells": [
+    "date"
+   ]
+  },
+  {
+   "words": "Thu",
+   "tells": [
+    "date"
+   ]
+  },
+  {
+   "words": "Fri",
+   "tells": [
+    "date"
+   ]
+  },
+  {
+   "words": "Sat",
+   "tells": [
+    "date"
+   ]
+  },
+  {
+   "words": "4 Jan",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "5",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "6",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "7",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "8",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "9",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "10",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "11",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "12",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "13",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "14",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "15",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "16",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "17",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "18",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "19",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "20",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "21",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "22",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "23",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "24",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "25",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "26",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "27",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "28",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "29",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "30",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "31",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "1 Feb",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "2",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "3",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "4",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "1 Mar",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "Whole days only.",
+   "tells": [
+    "verdict"
+   ]
+  },
+  {
+   "words": "The brochure’s 3½ days take four, and revising starts the working day after the draft ends.",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "If you’d carry straight on instead, your original plan finishes a working day sooner: Monday 8 March, or Friday 12 March with the brochure.",
+   "tells": [
+    "figure",
+    "date",
+    "verdict"
+   ]
+  },
+  {
+   "words": "That Friday would save you £102.40.",
+   "tells": [
+    "figure",
+    "date",
+    "verdict"
+   ]
+  },
+  {
+   "words": "The brochure goes first, from Monday 4 January.",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "Doing it later in January gives the novel the same finish date.",
+   "tells": [
+    "date",
+    "verdict"
+   ]
+  },
+  {
+   "words": "Each week late, or part of one, costs £102.40, which is 2% of £5,120.",
+   "tells": [
+    "figure",
+    "verdict"
+   ]
+  },
+  {
+   "words": "I’ve assumed there is no upper limit, so check the contract.",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "“Work Saturdays” includes 13 and 20 February, either side of your week off.",
+   "tells": [
+    "figure",
+    "date",
+    "verdict"
+   ]
+  },
+  {
+   "words": "Press either one in the calendar to keep it free.",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "A finish on the delivery date has no room for either.",
+   "tells": [
+    "figure"
+   ]
+  }
+ ],
+ "never changed, nothing told": [
+  "Should you say yes to the brochure?",
+  "Your plan",
+  "Drafting, words a day",
+  "Revising, words a day",
+  "Novel delivery date",
+  "Back to your original plan",
+  "When you’d finish the novel",
+  "With brochure",
+  "What could give",
+  "Press a result to try it.",
+  "“On time from” is the slowest drafting speed that would do.",
+  "S",
+  "draft",
+  "revise",
+  "finish",
+  "How this counts your days",
+  "Nothing is set aside for illness or slow days."
+ ]
+}

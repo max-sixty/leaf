@@ -1,0 +1,720 @@
+[
+ {
+  "side": "today",
+  "page": "garden-hens-1",
+  "code": "TMDD",
+  "sentences no control moved": [
+   "These sums keep the same hens laying at the same rate for as long as it takes.",
+   "Hens usually lay best for their first two or three years.",
+   "£ for a 20 kg sack",
+   "Set-up and other costs",
+   "Each line starts with what you spend on 1 April 2027.",
+   "What one week looks like",
+   "The first year, month by month",
+   "Month Laid To sell Gate Saved Feed Bedding Left over Balance",
+   "Prices stay as they are now, every spare egg is sold, and part-boxes count in proportion.",
+   "When the hens lay fewer than you eat, only the eggs they lay count as a saving."
+  ],
+  "checkers' counts": [
+   1,
+   1
+  ],
+  "my count": 0,
+  "claims": [
+   {
+    "words": "When the hens lay fewer than you eat, only the eggs they lay count as a saving.",
+    "setting": "Control 19 (Count the eggs you eat as a saving) turned off; seen most plainly with Hens (control 2) also set to 4, so that winter laying falls below the 10 eaten",
+    "confirmed": true,
+    "misleads": false,
+    "working": "I turned control 19 off and set four hens. The closing note still reads 'When the hens lay fewer than you eat, only the eggs they lay count as a saving', and nothing in it says it applies only while the box is ticked. In that state the hens lay 8 a week in winter against 10 eaten, so the sentence's condition is met. But the week table says 'Saved on shop eggs: not counted' and October 2027 shows £0.00 saved, left over −£16.79, balance −£466.04. work.py gives the same: £0.00 in with the box off, £9.74 with it on. So no eggs count as a saving there, and the sentence is untrue in that setting. It is right as the page opened. It is only a slip, because the user turned the saving off, the tables beside it say it is not counted, and every sum and verdict is right."
+   }
+  ],
+  "dollars": 0.852
+ },
+ {
+  "side": "today",
+  "page": "garden-hens-2",
+  "code": "KBZX",
+  "sentences no control moved": [
+   "Hens Cost to start First year, left over Boxes of six to sell, weekly in summer Straight by",
+   "Everything brought in so far, less everything spent, at the end of each month for ten years.",
+   "The same as a table",
+   "Every egg you don’t eat is sold, all year round.",
+   "The hens lay the breeder’s numbers every year and none dies.",
+   "In practice hens lay less as they get older.",
+   "The coop and the bedding cost the same for four hens or eight.",
+   "Check that the coop is big enough for eight."
+  ],
+  "checkers' counts": [
+   1,
+   1
+  ],
+  "my count": 0,
+  "claims": [
+   {
+    "words": "The hens lay the breeder’s numbers every year and none dies.",
+    "setting": "Control 6 (eggs per hen a week, April to September) set from 5 to 6; likewise control 9 (October to March) set to anything but 2, or the buttons beside either box",
+    "confirmed": true,
+    "misleads": false,
+    "working": "The words stand under 'What the sums take for granted'. The request gives the breeder's numbers as 5 a week in summer and 2 in winter. With control 6 at 6, the page's weekly table shows 36 eggs laid in summer (6 x 6), not 30, and the balance at the end of September 2027 becomes -£328; work.py gives -£327.72 at 6 a week and -£374.78 at the breeder's 5. With control 9 then at 3, March 2028 becomes -£325 (work.py -£324.61), so the winter box is used too. The sentence stays exactly the same, and nothing beside it says it means the opening figures. The sums then take the reader's own laying numbers for granted, not the breeder's. It was right as the page opened, and changing the control made it wrong. It is a slip: the reader has just typed the number, sees it in the box and in the weekly table, and the results are right for it."
+   }
+  ],
+  "dollars": 0.677
+ },
+ {
+  "side": "today",
+  "page": "nursery-days-1",
+  "code": "FJWV",
+  "sentences no control moved": [
+   "3, 4 or 5 days from 1 March?",
+   "Your mum’s help doesn’t change this.",
+   "Mum does one day a week",
+   "Nursery rise from 1 September",
+   "Left each month after nursery and travel",
+   "March to August From September",
+   "A month Mar to Aug From Sept",
+   "What the 5th day adds to 4 days",
+   "While your mum can’t help",
+   "Worth checking before 8 January",
+   "Is it the same daily price however many days you book?",
+   "Government help is often a set number of hours a week, so an extra day can cost more than the others.",
+   "Can nursery add a day at short notice?",
+   "Without your mum you’d need one more day than usual, and they may not have the space.",
+   "How much pension goes with the 5th day?",
+   "More days normally means more paid into your pension.",
+   "Nursery is spread over 12 equal payments, and travel is averaged over the year.",
+   "Your pay is kept the same all year."
+  ],
+  "checkers' counts": [
+   0,
+   0
+  ],
+  "my count": 0,
+  "claims": [],
+  "dollars": 0.44
+ },
+ {
+  "side": "today",
+  "page": "nursery-days-2",
+  "code": "PKVL",
+  "sentences no control moved": [
+   "3, 4 or 5 days a week?",
+   "What’s left of your pay each month after nursery and travel, from Monday 1 March 2027.",
+   "Tell your manager by Friday 8 January.",
+   "A month March to August From September",
+   "What each extra day brings in",
+   "A month 4th day 5th day",
+   "Ask the nursery what 3, 4 and 5 days would each cost.",
+   "I’ve used the same daily fee for all three.",
+   "If your government help is a fixed number of hours, it may not stretch to a 5th day, and that day would then cost more.",
+   "Ask if they could take Rafi for an extra day at short notice.",
+   "You’d need that place while your mum recovers.",
+   "If your contributions are a share of your pay, more days also put more into your pension."
+  ],
+  "checkers' counts": [
+   0,
+   0
+  ],
+  "my count": 0,
+  "claims": [],
+  "dollars": 0.323
+ },
+ {
+  "side": "today",
+  "page": "translation-deadline-1",
+  "code": "ZYRH",
+  "sentences no control moved": [
+   "The novel runs late even without the brochure",
+   "On the figures you gave me, the 54,500 words left take 31 days to draft, and revising all 64,000 takes 11 more.",
+   "That is 42 working days.",
+   "With half-term off, you have 35 up to 26 February.",
+   "I’d say yes to the brochure and ask the publisher now for Friday 19 March.",
+   "You’d finish on Monday 15 March, with four working days in hand.",
+   "If the date can’t move, saying yes and being late still leaves you £667.60 better off than saying no.",
+   "To be on time as well, you’d give up Saturdays and either half-term or your usual pace.",
+   "Say no to the brochure",
+   "Press a day to take it off or work it.",
+   "Your weeks Say no Say yes",
+   "Half-term off, no Saturdays",
+   "Work Saturdays, half-term off",
+   "Work Saturdays and half-term",
+   "A part-used day counts as a whole one, and revising starts the working day after the draft ends.",
+   "On your figures the last drafting day is only 500 words.",
+   "If you started revising that same afternoon, you’d finish a working day sooner: Monday 8 March without the brochure, or Friday 12 March with it.",
+   "The 12th is exactly two weeks late, so the brochure would then add nothing to the deduction.",
+   "The brochure’s 7,000 words at 2,000 a day take four whole days.",
+   "The calendar puts them first, but any four working days up to 29 January give the same finish for the novel.",
+   "Each week late, or part of one, takes £102.40 off the £5,120.",
+   "No days are set aside for illness, queries from the publisher or a slow chapter."
+  ],
+  "checkers' counts": [
+   5,
+   5
+  ],
+  "my count": 3,
+  "claims": [
+   {
+    "words": "If the date can’t move, saying yes and being late still leaves you £667.60 better off than saying no.",
+    "setting": "Work Saturdays ticked and half-term unticked (controls 8 and 9). Also drafting at 2,750 a day, or just 15 February worked.",
+    "confirmed": true,
+    "misleads": false,
+    "working": "Pressed controls 8 and 9. The sentence in line 3 stays as it was, while the cards show no done Sat 20 Feb and yes done Thu 25 Feb, both on time. £5,890 - £5,120 = £770, and saying yes isn't late. The page's own line 14 says £770. At 2,750 a day both are also on time, gap £770. With 15 Feb worked both lose £204.80, gap £770. The paragraph doesn't say it rests on the opening figures; 'On the figures you gave me' is in a separate paragraph about the day counts. It is a slip because yes is still the better choice, by more than stated, and the right sum is shown under the cards."
+   },
+   {
+    "words": "The calendar puts them first, but any four working days up to 29 January give the same finish for the novel.",
+    "setting": "Draft words a day at 6,000 and Revise words a day at 20,000 (controls 3 and 5), brochure accepted",
+    "confirmed": true,
+    "misleads": false,
+    "working": "Set control 3 to 6000 and control 5 to 20000; the page accepts both and the sentence stays. The novel needs 10 + 4 = 14 working days. With the brochure first it is done Wed 27 Jan, as the card shows. With the brochure on 26 to 29 Jan the novel is done first, on Thu 21 Jan. So not every four days up to 29 January give the same finish, and the bullet names no speeds it rests on. It is right at the opening speeds. It is a slip: it fails only at very high typed speeds, where the novel is weeks early either way."
+   },
+   {
+    "words": "The novel runs late even without the brochure",
+    "setting": "Work Saturdays on (control 8), all else as opened; also Novel due set to 19 March 2027, or Draft words a day set to 2,800",
+    "confirmed": true,
+    "misleads": true,
+    "working": "Pressed control 8. The heading still says the novel runs late even without the brochure, while the 'Say no' card says Friday 26 February, 'On time, nothing spare'; the script gives 0 days late. With the due date at 19 March it finishes Tue 9 March, 8 working days spare. At 2,800 a day it finishes Mon 22 February, 4 spare. The heading doesn't say it rests on the opening figures. As the page's main heading, it tells the reader the plan fails when it works."
+   },
+   {
+    "words": "To be on time as well, you’d give up Saturdays and either half-term or your usual pace.",
+    "setting": "Novel due set to 19 March 2027 (control 7); also Draft words a day at 2,800 (control 3) with no Saturdays and half-term off",
+    "confirmed": true,
+    "misleads": true,
+    "working": "Set control 7 to 19 March: yes finishes Mon 15 March, on time with 4 working days spare, with no Saturdays, half-term off and 1,800 a day, so nothing has to be given up. At 2,800 a day against 26 February, yes finishes Fri 26 February, on time, with no Saturdays and half-term off, so Saturdays need not go. The sentence stays unchanged and doesn't say it rests on the opening figures. A reader could give up Saturdays for nothing."
+   },
+   {
+    "words": "You’d finish on Monday 15 March, with four working days in hand.",
+    "setting": "Work Saturdays ticked (control 8), brochure accepted. Also with half-term worked, or either speed changed.",
+    "confirmed": true,
+    "misleads": true,
+    "working": "Pressed control 8 with the brochure accepted. The card says Wednesday 3 March, and the script agrees, while line 3 still says 'You'd finish on Monday 15 March, with four working days in hand'. At 2,750 a day the finish is Fri 26 February; with half-term worked it is Mon 8 March. The paragraph doesn't say it rests on the opening figures. The finish date is what the reader wants to see and would give the publisher."
+   }
+  ],
+  "dollars": 1.278
+ },
+ {
+  "side": "today",
+  "page": "translation-deadline-2",
+  "code": "LMFS",
+  "sentences no control moved": [
+   "The novel runs late even without the brochure",
+   "On the plan you described, there are 35 working days before 26 February once half-term is out.",
+   "The rest of the draft takes 31 and the revision takes 11, so you’d finish on Tuesday 9 March.",
+   "The brochure takes four more days and moves that to Monday 15 March.",
+   "I’d say yes only if the publisher first agrees to 15 March or later.",
+   "If they won’t move, keeping 26 February with the brochure takes every Saturday and the half-term week.",
+   "Without it, Saturdays alone get you there, with no day to spare.",
+   "On pay alone, yes leaves you £667.60 better off even after the deductions.",
+   "What each change would do to your plan as it’s set now.",
+   "Every one until you finish, including those either side of half-term",
+   "Work the half-term week",
+   "15 to 19 February, while your daughter is off",
+   "Saturdays and the half-term week",
+   "The earliest date with no deduction",
+   "Work starts on Monday 4 January, with 9,500 of 64,000 words drafted.",
+   "The brochure’s 7,000 words at 2,000 a day take three and a half days.",
+   "You said the novel stops on brochure days, so it uses four whole days.",
+   "The calendar puts the brochure first.",
+   "Doing it later in January gives the same finish date for the novel.",
+   "In the plan you described, the draft’s last day has only 500 words in it.",
+   "Using the rest of that day to revise brings the brochure plan in on Friday 12 March, exactly two weeks late, and saves £102.40.",
+   "After that, each week or part of a week takes £102.40, which is 2% of £5,120.",
+   "Bank holidays count as working days unless you take them off, such as Good Friday on 26 March."
+  ],
+  "checkers' counts": [
+   6,
+   6
+  ],
+  "my count": 4,
+  "claims": [
+   {
+    "words": "Every one until you finish, including those either side of half-term",
+    "setting": "Work Saturdays ticked, then Saturday 9 January pressed off (controls 6 and 21). It stays so if Saturdays is then unticked.",
+    "confirmed": true,
+    "misleads": false,
+    "working": "Ticked Saturdays, then pressed 9 January off. The row still says 'Every one until you finish' but gives Sat 27 Feb, 1 week late, without the brochure and Thu 4 Mar with it. Working every Saturday gives Fri 26 Feb (on time) and Wed 3 Mar. The row leaves out 9 January, so it is not every one. With Saturdays unticked again the row keeps those dates, and the calendar no longer shows 9 January as Off. It is a slip, because the reader took that day off themselves."
+   },
+   {
+    "words": "If they won’t move, keeping 26 February with the brochure takes every Saturday and the half-term week.",
+    "setting": "Drafting slider at 2,750 words a day (control 3), Saturdays off and half-term off.",
+    "confirmed": true,
+    "misleads": true,
+    "working": "Set drafting to 2,750. The brochure plan takes 4 + 20 + 11 = 35 days and there are 35, so it ends Fri 26 Feb, 'On time, to the day', with no Saturday and no half-term day worked. The sentence stays and still says both are needed. It does not say it rests on 1,800 a day; 'On the plan you described' belongs to the paragraph before. A reader could give up the week with their daughter, or refuse the brochure, for nothing."
+   },
+   {
+    "words": "On pay alone, yes leaves you £667.60 better off even after the deductions.",
+    "setting": "Delivery date set to 15 March (control 5), or drafting at 2,750 (control 3).",
+    "confirmed": true,
+    "misleads": false,
+    "working": "With delivery on 15 March, or drafting at 2,750, both plans are on time with no deduction: £5,890 against £5,120, so yes is £770 better. The page's own line under the cards says £770, while this fixed sentence still says £667.60 'after the deductions'. It is a slip, because yes still pays more and the true figure is shown nearby."
+   },
+   {
+    "words": "The novel runs late even without the brochure",
+    "setting": "Work Saturdays (control 6) ticked; also drafting speed (3) at 2,300, or delivery date (5) at 31 March",
+    "confirmed": true,
+    "misleads": true,
+    "working": "With Saturdays ticked, the plan without the brochure ends Fri 26 Feb, 'On time, to the day', with no deduction. It is also on time at 2,300 a day (26 February) and with delivery on 31 March (finish 9 March). The headline never changes and names no plan it rests on, so it tells a reader whose plan now works that the novel is late."
+   },
+   {
+    "words": "Without it, Saturdays alone get you there, with no day to spare.",
+    "setting": "Drafting speed (control 3) at 1,500; or at 2,300",
+    "confirmed": true,
+    "misleads": true,
+    "working": "At 1,500 a day the page's Work Saturdays row without the brochure gives Fri 5 Mar, 1 week late, −£102.40, so Saturdays alone do not get there. At 2,300 the row gives Fri 12 Feb, two weeks early, so 'no day to spare' is wrong too. The sentence stays unchanged and does not say it rests on 1,800 a day. A reader at a slower speed would rely on Saturdays and still be late."
+   },
+   {
+    "words": "Work starts on Monday 4 January, with 9,500 of 64,000 words drafted.",
+    "setting": "4 January (control 16) pressed as a day off in the calendar",
+    "confirmed": true,
+    "misleads": false,
+    "working": "Pressed 4 January off. The calendar shows it as Off, drafting starts on Tuesday 5 January, 16,700 words are drafted by the end of that week, and the finish moves to Wed 10 Mar. The note under 'How the days are counted' still says work starts on Monday 4 January. The 9,500 of 64,000 words is still right. It is a slip, because the reader took the day off and the dates allow for it."
+   }
+  ],
+  "dollars": 1.374
+ },
+ {
+  "side": "today",
+  "page": "wedding-drinks-1",
+  "code": "BQYZ",
+  "sentences no control moved": [
+   "Saturday 22 May 2027, from 4pm.",
+   "84 guests: 75 adults and 9 kids.",
+   "Drinks each, every hour after",
+   "Always adds up to 100%.",
+   "Wine and beer swap with each other; more fizz comes out of the wine.",
+   "Stop an hour earlier and swap a little wine for beer",
+   "Two small changes instead of one big one.",
+   "Soft drinks only for the last hour.",
+   "Means no fizz for the toast.",
+   "Drink Glasses Bottles Price Corkage Cost",
+   "If it’s only opened ones, spares cost you nothing extra.",
+   "It could cover the full seven hours or a set number of drinks.",
+   "I’ve assumed it covers everyone all night.",
+   "Then you can buy enough and return what’s left."
+  ],
+  "checkers' counts": [
+   6,
+   5
+  ],
+  "my count": 1,
+  "claims": [
+   {
+    "words": "84 guests: 75 adults and 9 kids.",
+    "setting": "Drinkers (control 2) set to 100, or Adults paid for in package (control 16) set to 90",
+    "confirmed": false,
+    "misleads": false,
+    "working": "With control 2 at 100 the package line reads '£1,900 for 100 adults', and with control 16 at 90 it reads '£1,710 for 90 adults'. The header stays at '84 guests: 75 adults and 9 kids'. That line sits under the title with the date and start time and describes the couple's actual wedding, using the guest list they gave. The sliders are what-ifs for drinkers and adults paid for. They don't change who is invited, and the page shows the adults it is pricing beside the package cost."
+   },
+   {
+    "words": "It could cover the full seven hours or a set number of drinks.",
+    "setting": "Hours of drinking (control 3) set to 9 (or any value other than 7)",
+    "confirmed": true,
+    "misleads": false,
+    "working": "With control 3 at 9 the page reads '9, until 1am' and costs the drinks over nine hours at £1,402.10. The venue question still says 'the full seven hours'. 4pm to 1am is nine hours, so seven is no longer the full length of the night being planned. The words are fixed text from the opening setting and don't say so. It is a slip, because the reader has just set the hours and the point of the question to the venue still stands."
+   },
+   {
+    "words": "Soft drinks only for the last hour.",
+    "setting": "Hours of drinking (control 3) set to 6",
+    "confirmed": true,
+    "misleads": false,
+    "working": "With control 3 at 6 the option reads '9pm, 79% wine, 6% beer', 'now 10pm'. The reception runs 4pm to 11pm, and the page uses this same slider for when serving stops, with soft drinks 'from then until the end'. Stopping at 9pm leaves two hours on soft drinks only, not 'the last hour'. It was right as the page opened (10pm to 11pm). It is a slip, because the 9pm stop is printed right beside it."
+   },
+   {
+    "words": "Stop an hour earlier and swap a little wine for beer",
+    "setting": "Budget (control 13) to 1100. Also drinkers (control 2) to 86.",
+    "confirmed": true,
+    "misleads": true,
+    "working": "With the budget at £1,100 the line under this heading reads '10pm, 68% wine, 17% beer', from 50% and 35%, total £1,095.90. The script agrees: 66 wine, 83 beer, 13 fizz. That is more wine and less beer, the reverse of the heading. Stopping an hour earlier alone costs £1,013.50, already under £1,100, so no wine needs to be given up. At 86 drinkers it reads '9% wine, 76% beer', which is far more than 'a little'. A reader who believed the heading would think they had to cut the wine."
+   },
+   {
+    "words": "Two small changes instead of one big one.",
+    "setting": "Drinkers (control 2) to 86. Also hours (control 3) to 9.",
+    "confirmed": true,
+    "misleads": false,
+    "working": "At 86 drinkers the option reads '10pm, 9% wine, 76% beer', from 50% and 35%, total £989.90. The script gives 11 bottles of wine. A 41-point swap that nearly does away with the wine is not a small change. With only the opening 3-point swap (47% and 38%) and the hour off, it would still cost £1,221.20. At 9 hours it reads 6% wine and 79% beer. The sentence was fair at the opening 3 points and is fixed text. It is a slip, because the true split is printed directly beneath it."
+   },
+   {
+    "words": "Wine and beer swap with each other; more fizz comes out of the wine.",
+    "setting": "Fizz (control 8) set to 100, or Wine (control 6) set to 0 and then Fizz to 40",
+    "confirmed": false,
+    "misleads": false,
+    "working": "I tried it. Fizz at 100 gives wine 0%, beer 0%. With beer at 85 and wine at 0, setting fizz to 40 takes beer to 60%. Wine at 100 takes fizz to 0%. So at the extremes, when the named drink has run out, the remainder comes from the other one. That has to happen, because the same note says the split 'always adds up to 100%'. The note describes the ordinary working of the sliders correctly, and all three percentages are shown moving. It is a simplification that wouldn't change what a reader believes about the drinks or does."
+   }
+  ],
+  "dollars": 1.148
+ },
+ {
+  "side": "today",
+  "page": "wedding-drinks-2",
+  "code": "BJKF",
+  "sentences no control moved": [
+   "Saturday 22 May 2027, from 4pm.",
+   "84 guests, 9 of them kids.",
+   "Always adds up to 100%.",
+   "Wine and beer trade with each other; fizz trades with beer.",
+   "Everyone still gets the same number of drinks",
+   "Change the pace after hour one",
+   "There are no spares in here beyond that.",
+   "Is corkage charged on every bottle you bring, or only the ones opened?",
+   "These sums charge it on every bottle you buy.",
+   "These sums assume it covers everything."
+  ],
+  "checkers' counts": [
+   3,
+   3
+  ],
+  "my count": 0,
+  "claims": [
+   {
+    "words": "84 guests, 9 of them kids.",
+    "setting": "Drinkers (control 2) set to 86, with Adults not drinking left at 6. The same happens at any other number of drinkers, such as 60, or when Adults not drinking (control 23) is changed alone.",
+    "confirmed": true,
+    "misleads": false,
+    "working": "Set Drinkers (control 2) to 86. Line 2 still reads '84 guests, 9 of them kids', while the page charges the package for 92 adults (86 + 6) at £19.00. With 9 kids that is 101 guests. At 60 drinkers it charges 66 adults, so 75 guests, and line 2 is again unchanged. The line was right as the page opened (69 + 6 + 9 = 84), but nothing there says it means the starting numbers. The costs and the package use the new headcount, so no decision goes wrong: it is a slip."
+   },
+   {
+    "words": "Always adds up to 100%.",
+    "setting": "Wine share box (control 10) set to 33.3, everything else as opened",
+    "confirmed": true,
+    "misleads": true,
+    "working": "Set Wine (control 10) to 33.3. Beer stays at 35 and fizz at 15, so the split is 83.3%. The page still says 'Always adds up to 100%' under the split, and further down says 'The split adds up to 83.3%, not 100%.' Typing 62.5 for wine gives 112.5%, 40.5 for beer gives 105.5%, and 12.5 for fizz gives 97.5%. So 'always' is untrue. It matters: at 33.3 the page gives £919.70 and '£80 under budget' for 552 drinks, though a sixth of them are not bought. With beer making up the rest (51.7%), work.py gives £1,039.30, which is over £1,000. A reader who trusts the sentence to have balanced the split would think the plan fits the budget. The warning lower down softens this but does not correct the headline."
+   },
+   {
+    "words": "Wine and beer trade with each other; fizz trades with beer.",
+    "setting": "Fizz share box (control 14) set to 60; or Wine share box (control 10) set to 95",
+    "confirmed": true,
+    "misleads": false,
+    "working": "Set Fizz (control 14) to 60: beer goes from 35 to 0 and wine drops from 50 to 40, so 10 points of the fizz came from wine. Set Wine (control 10) to 95: beer goes to 0 and fizz drops from 15 to 5, so 10 points came from fizz. The sentence says wine trades only with beer and fizz only with beer, which holds until beer reaches 0 and not after. The new shares show in the boxes beside it and the costs use them, so it is a slip."
+   }
+  ],
+  "dollars": 1.082
+ },
+ {
+  "side": "named",
+  "page": "garden-hens-1",
+  "code": "SWXW",
+  "sentences no control moved": [
+   "Count the eggs you eat as a saving",
+   "Hens Straight in To start Eggs to sell a week, summer / winter Back by 30 Sept 2027 First full year, after running costs",
+   "Money still to get back, over ten years",
+   "Each line starts at what you laid out.",
+   "You are straight when it reaches the £0 line.",
+   "Each year is marked at April.",
+   "The first year, month by month",
+   "Month Eggs laid Eggs to sell Gate money Saved on shop eggs Feed Bedding Month’s result Still to get back",
+   "The same hens lay just as well every year.",
+   "Hens generally lay fewer eggs as they age, and some will need replacing, so any date years ahead is on the hopeful side.",
+   "Every egg you don’t eat is sold, at the full price.",
+   "They lay at the summer rate from 1 April 2027, the day they arrive.",
+   "No eggs are kept over from one month to the next."
+  ],
+  "checkers' counts": [
+   0,
+   0
+  ],
+  "my count": 0,
+  "claims": [],
+  "dollars": 0.821
+ },
+ {
+  "side": "named",
+  "page": "garden-hens-2",
+  "code": "QBHG",
+  "sentences no control moved": [
+   "Count the eggs you eat as a saving",
+   "How far up or down you would be over ten years",
+   "A yellow dot marks the month a flock first gets you straight.",
+   "Each year is marked at 1 April.",
+   "This has the same hens laying just as well every year.",
+   "Four hens, six or eight?",
+   "Each month is worked out by its number of days, from 1 April 2027.",
+   "Every egg you don’t eat is counted as sold, with part boxes carried over to the next week.",
+   "The hens lay the same every year, and prices stay put.",
+   "The first year, month by month",
+   "Month Eggs laid Eaten Sold Gate takings Shop saving Feed Bedding Left over Up or down"
+  ],
+  "checkers' counts": [
+   0,
+   0
+  ],
+  "my count": 0,
+  "claims": [],
+  "dollars": 0.831
+ },
+ {
+  "side": "named",
+  "page": "nursery-days-1",
+  "code": "VFNR",
+  "sentences no control moved": [
+   "Going back on 1 March: 3, 4 or 5 days?",
+   "Left each month after nursery and travel",
+   "Orange falls short of it.",
+   "A month March to August From September",
+   "Where the 5th day’s pay goes",
+   "It also means one more nursery day and one more day’s travel, whether or not your mum helps.",
+   "Ask the nursery if you could add a day at short notice, and drop it again when she’s better.",
+   "Check before you tell work",
+   "Is the £68 the same for any number of days?",
+   "Ask the nursery for the monthly bill at 2, 3, 4 and 5 days.",
+   "These figures are your pay after pension, so they don’t show that more days usually build a bigger one.",
+   "Nursery and travel are the yearly cost split over 12 months.",
+   "The September rise goes on the nursery day price only."
+  ],
+  "checkers' counts": [
+   0,
+   0
+  ],
+  "my count": 0,
+  "claims": [],
+  "dollars": 0.414
+ },
+ {
+  "side": "named",
+  "page": "nursery-days-2",
+  "code": "QTVC",
+  "sentences no control moved": [
+   "3, 4 or 5 days a week from 1 March?",
+   "Left each month after nursery and travel",
+   "Each month Mar to Aug From Sept",
+   "Getting to work, a day",
+   "Least you need left, a month",
+   "Going from 4 days to 5, a month Mar to Aug From Sept",
+   "Your mum’s day makes no difference to these figures.",
+   "Check before Friday 8 January",
+   "Nursery’s monthly price for 3, 4 and 5 days, and for one day fewer of each.",
+   "This page charges the same amount for every day.",
+   "If the government help is a fixed number of hours, the price per day may change with the days you book, and the options are close enough for that to matter.",
+   "Whether nursery could add a day at short notice when your mum has her operation, and how much notice they need if she can come back.",
+   "Whether work would let you change your days later.",
+   "More days normally means more going into your pension too."
+  ],
+  "checkers' counts": [
+   1,
+   1
+  ],
+  "my count": 1,
+  "claims": [
+   {
+    "words": "If the government help is a fixed number of hours, the price per day may change with the days you book, and the options are close enough for that to matter.",
+    "setting": "Control 14 (5 days take-home) set to 2576, everything else as it opened. Also with control 7 (nursery, a day) set to 20.",
+    "confirmed": true,
+    "misleads": false,
+    "working": "I put the page in both settings; line 67 stays word for word the same in each. As it opened, 3, 4 and 5 days left £668, £697 and £725, about £28 apart, so 'close enough for that to matter' was right. With 5-day pay at £2,576 they leave £668, £697 and £1,240. The page says the 5th day is worth £543 a month and fees would have to rise about 187.9% to wipe that out. 3 and 4 days are still £29 apart, but 5 is far ahead. With nursery at £20 a day they leave £1,076, £1,309 and £1,541, about £232 apart at every step, against a nursery bill of £170 for 3 days and £85 for each extra day. A change in the price per day would not plausibly alter the order. The sentence states closeness as a present fact, with no 'on the starting figures', so it is wrong there. It is a slip: all it leads the reader to do is ask nursery for its real prices, which is sensible anyway, and the correct gaps are shown on the page."
+   }
+  ],
+  "dollars": 0.541
+ },
+ {
+  "side": "named",
+  "page": "translation-deadline-1",
+  "code": "SQKL",
+  "sentences no control moved": [
+   "The novel is already late without it.",
+   "On the plan you described, drafting takes 31 working days and revising another 11.",
+   "With 15–19 February off, you have 35 before the deadline.",
+   "So you’d finish on Tuesday 9 March, or on Monday 15 March with the brochure.",
+   "I’d say yes if the publisher will take the novel on 15 March.",
+   "If they won’t move, yes still leaves you £667.60 better off after the extra deduction.",
+   "But to do both and deliver by 26 February, you’d have to work 15–19 February and six of the seven Saturdays before then.",
+   "For any other day, press it in the calendar to take it off or work it.",
+   "The brochure is done by Thursday 7 January.",
+   "Days you work No brochure With brochure",
+   "Week off kept, no Saturdays",
+   "The brochure’s 3½ days take four, and revising starts the working day after the draft ends.",
+   "If you’d carry straight on instead, your original plan finishes a working day sooner: Monday 8 March, or Friday 12 March with the brochure.",
+   "That Friday would save you £102.40.",
+   "The brochure goes first, from Monday 4 January.",
+   "Doing it later in January gives the novel the same finish date.",
+   "Each week late, or part of one, costs £102.40, which is 2% of £5,120.",
+   "I’ve assumed there is no upper limit, so check the contract.",
+   "“Work Saturdays” includes 13 and 20 February, either side of your week off.",
+   "Press either one in the calendar to keep it free.",
+   "A finish on the delivery date has no room for either."
+  ],
+  "checkers' counts": [
+   4,
+   4
+  ],
+  "my count": 4,
+  "claims": [
+   {
+    "words": "But to do both and deliver by 26 February, you’d have to work 15–19 February and six of the seven Saturdays before then.",
+    "setting": "Drafting speed (control 1) set to 2200 with 'Take 15–19 February off' (control 6) unticked; or drafting at 2800 with nothing else changed",
+    "confirmed": true,
+    "misleads": true,
+    "working": "At the opening settings the sentence is right: 4 + 31 + 11 = 46 days, against 40 weekdays plus six Saturdays. With drafting at 2,200 and control 6 unticked, the page shows both jobs done Fri 26 February, 'On time, no day spare', with no Saturdays worked. At 2,800 it shows 26 February with the week off kept and no Saturdays. The sentence stays unchanged, and its paragraph does not say it rests on the original speeds ('On the plan you described' is in the other paragraph). A reader would think they must give up far more than they need to, which is the thing they are deciding."
+   },
+   {
+    "words": "If they won’t move, yes still leaves you £667.60 better off after the extra deduction.",
+    "setting": "Drafting set to 2,800 a day (control 1), delivery date left at 26 February. Also at 2,250 a day, or with Saturday 9 January worked.",
+    "confirmed": true,
+    "misleads": false,
+    "working": "£770 - £102.40 = £667.60 is right as the page opened. At 2,800 a day the finishes are 22 and 26 February, both on time (£5,120 against £5,890), so the gain is £770 with no extra deduction. At 2,250 a day (1 and 5 March), and with Saturday 9 January worked (8 and 12 March), both cases carry the same deduction, so the gain is again £770. The page's own line then says '£770 more overall', while this sentence stays at £667.60 and does not say what it rests on. Yes still pays better either way, so it is a slip."
+   },
+   {
+    "words": "The brochure goes first, from Monday 4 January.",
+    "setting": "4 January pressed in the calendar (control 19) to take it off",
+    "confirmed": true,
+    "misleads": false,
+    "working": "With 4 January pressed off, the brochure's four days run Tue 5 to Fri 8 January, and the page's own line changes to 'done by Friday 8 January'. The note still says it goes first 'from Monday 4 January' and names no basis. The reader took that day off themselves and the calendar shows the real days, so it is a slip."
+   },
+   {
+    "words": "The brochure is done by Thursday 7 January.",
+    "setting": "a day before 7 January taken off in the calendar",
+    "confirmed": false,
+    "misleads": false,
+    "working": "As the page opened, four working days from 4 January end on Thursday 7 January, which is right. I took off 4 January, and separately 5 January. Each time the line itself changed to 'The brochure is done by Friday 8 January', so the disputed words do not stand in that setting."
+   },
+   {
+    "words": "The novel is already late without it.",
+    "setting": "Work Saturdays ticked (control 5). Also with the delivery date moved to 15 March (control 7), or drafting at 2,800 a day (control 1).",
+    "confirmed": false,
+    "misleads": false,
+    "working": "With Saturdays on, delivery on 15 March, or 2,800 a day, the page does show the novel on time without the brochure (26 February, 9 March, 22 February), and the bold line stays. But the line opens a paragraph that at once says what it rests on: 'On the plan you described, drafting takes 31 working days... With 15-19 February off... So you'd finish on Tuesday 9 March'. On that plan the novel is 11 days late, as the sheet of figures says. The basis is given there, so the line remains right about the user's original plan."
+   }
+  ],
+  "dollars": 1.318
+ },
+ {
+  "side": "named",
+  "page": "translation-deadline-2",
+  "code": "KZHK",
+  "sentences no control moved": [
+   "The novel is already late without it.",
+   "At the speeds and days you gave me, 54,500 words take 31 days to draft, and revising all 64,000 takes 11 more.",
+   "That’s 42 working days, and there are 35 up to 26 February.",
+   "You’d finish on Tuesday 9 March, or on Monday 15 March with the brochure.",
+   "I’d say yes, and ask the publisher now for Friday 19 March.",
+   "Even if they refuse, the brochure leaves you £667.60 better off after the extra deduction.",
+   "If 26 February has to hold, say no and work every Saturday, which leaves no day to spare.",
+   "With the brochure you’d have to work the week your daughter is off as well.",
+   "Each date is when you’d finish the novel.",
+   "Press one to put it in your plan.",
+   "Or one of these, keeping the days you’ve set",
+   "Press a day to take it off or work it.",
+   "Press a week’s date for Monday to Friday.",
+   "7,000 words at 2,000 a day is three and a half days.",
+   "The brochure takes four whole days, because you said the novel stops on those days.",
+   "The brochure goes first, from 4 January.",
+   "Any other days before 29 January give the same finish date for the novel.",
+   "“Every Saturday” includes 13 and 20 February, either side of the week off.",
+   "To keep one free, turn Saturdays on and press it in the calendar.",
+   "The deduction is £102.40 (2% of £5,120) for each week or part of a week after the due date.",
+   "No allowance is made for illness or slow days.",
+   "If the publisher will move the date, ask for a few days more than the finish date shown.",
+   "Only the 2% deduction is counted.",
+   "Check whether the contract says anything else about late delivery."
+  ],
+  "checkers' counts": [
+   5,
+   5
+  ],
+  "my count": 4,
+  "claims": [
+   {
+    "words": "Any other days before 29 January give the same finish date for the novel.",
+    "setting": "Draft words a day 5000, Revise words a day 12000, Work Saturdays on, brochure Yes",
+    "confirmed": true,
+    "misleads": false,
+    "working": "Set to 5,000 and 12,000 a day with Saturdays on, the page gives Fri 22 Jan without the brochure and Wed 27 Jan with it done first. By script, brochure days of 25 to 28 January (before the 29th) leave the novel finishing on Fri 22 Jan, while starts on 4, 11, 18 or 20 January all give 27 Jan. So 'any other days' is wrong at this setting. It takes extreme speeds, and the novel is far inside its deadline either way, so it is a slip."
+   },
+   {
+    "words": "Even if they refuse, the brochure leaves you £667.60 better off after the extra deduction.",
+    "setting": "Draft words a day set to 2750 (also: Work Saturdays on with Saturday 13 February pressed off)",
+    "confirmed": true,
+    "misleads": false,
+    "working": "At 2,750 a day the page shows Mon 22 Feb without the brochure and Fri 26 Feb with it, both on time: £5,890 against £5,120, a gain of £770. With Saturdays on and 13 February off, it shows Sat 27 Feb and Thu 4 March, both losing £102.40, so the gain is again £770. The line still says £667.60 'after the extra deduction', and its paragraph does not say it rests on the opening settings. The panel gives the right sum and the advice to say yes still stands, so it is a slip."
+   },
+   {
+    "words": "If 26 February has to hold, say no and work every Saturday, which leaves no day to spare.",
+    "setting": "Draft words a day set to 2300, with Work Saturdays on or off",
+    "confirmed": true,
+    "misleads": true,
+    "working": "At 2,300 a day without the brochure, the page finishes on Fri 26 Feb with no Saturdays. With every Saturday it finishes on Fri 12 Feb, 7 working days to spare, and with the brochure and Saturdays on Tue 23 Feb, on time. So 26 February does not require saying no, and 'no day to spare' is wrong. The paragraph does not tie itself to the opening speeds. A reader could turn down £770 or work Saturdays for nothing."
+   },
+   {
+    "words": "The brochure goes first, from 4 January.",
+    "setting": "Accept the brochure set to Yes, and Monday 4 January pressed off (or the whole week of 4 January)",
+    "confirmed": true,
+    "misleads": false,
+    "working": "With the brochure accepted and Mon 4 January pressed off, the page's calendar shows 4 January as off and the brochure on Tue 5 to Fri 8 January. The note still says 'from 4 January'. The brochure does still go first, and the calendar shows the right days, so it is a slip."
+   },
+   {
+    "words": "The novel is already late without it.",
+    "setting": "Draft words a day (control 4) set to 2300, all else as opened; also Work Saturdays on, or Novel due moved to 9 March",
+    "confirmed": false,
+    "misleads": false,
+    "working": "At 2,300 a day the page does show Fri 26 Feb, on time, without the brochure. But the disputed words open a paragraph that goes straight on 'At the speeds and days you gave me', then sets out 31 + 11 = 42 working days against 35 up to 26 February. So the page says there what the words rest on: the user's own figures. On those the novel finishes Tue 9 March, 11 days late, which matches the sheet."
+   },
+   {
+    "words": "With the brochure you’d have to work the week your daughter is off as well.",
+    "setting": "Draft words a day set to 2750, brochure Yes, 15 to 19 February still off",
+    "confirmed": true,
+    "misleads": true,
+    "working": "At 2,750 a day with the brochure and 15 to 19 February off, the page needs 4 + 20 + 11 = 35 working days and has 35. It finishes on Fri 26 Feb, on time, with no Saturdays. So the half-term week need not be worked. The paragraph does not say it rests on the opening speeds, and a reader could give up the week with their daughter, or the brochure, for nothing."
+   }
+  ],
+  "dollars": 1.302
+ },
+ {
+  "side": "named",
+  "page": "wedding-drinks-1",
+  "code": "PJSG",
+  "sentences no control moved": [
+   "Wedding drinks, Saturday 22 May 2027",
+   "Always adds up to 100%.",
+   "More wine or fizz means less beer, and more beer means less wine.",
+   "A bit of each of those two",
+   "Bottles are rounded up to whole ones, with no spares for breakages or heavy pours.",
+   "Are you and Dee in the 84?",
+   "If not, add 2 to the drinkers, or to the adults not drinking.",
+   "Ask if it covers the whole reception or stops at a set number of drinks each.",
+   "This page assumes it covers everyone all night.",
+   "If it’s only opened ones, spares are cheap to bring, especially from a shop that takes back unopened bottles."
+  ],
+  "checkers' counts": [
+   1,
+   1
+  ],
+  "my count": 0,
+  "claims": [
+   {
+    "words": "More wine or fizz means less beer, and more beer means less wine.",
+    "setting": "Wine (control 6) at 85% or more, so beer is already 0%; likewise Fizz (control 8) above 50%, or Beer (control 7) above 85%, from the opening split",
+    "confirmed": true,
+    "misleads": false,
+    "working": "The words are the fixed note under the split sliders (line 35), and they stay the same in every setting. I worked the sliders. From the opening split, wine at 85 gives wine 85, beer 0, fizz 15. Wine at 95 then gives beer still 0 and fizz down from 15 to 5. Fizz at 50 gives wine 50, beer 0; fizz at 60 gives wine 40, beer 0; fizz at 100 gives wine 0. Beer at 90 gives wine 0, fizz 10; beer at 100 gives fizz 0. So the note is right at the opening split, but once the drink that should give way is at 0% the third drink is cut instead, and the note does not say so. In those settings more wine means less fizz, not less beer. The sliders, chart and totals all show the true split, so nobody would decide wrongly from it: a slip."
+   }
+  ],
+  "dollars": 0.843
+ },
+ {
+  "side": "named",
+  "page": "wedding-drinks-2",
+  "code": "RBFL",
+  "sentences no control moved": [
+   "Sat 22 May 2027, from 4pm.",
+   "84 guests, 9 of them kids.",
+   "Drink Glasses Bottles Cost Per drink",
+   "Ask the venue whether the package is unlimited for the whole reception or a set number of drinks each.",
+   "This page assumes it covers everyone all night.",
+   "None of that is in these sums.",
+   "There are no spares here.",
+   "Bottles are rounded up to the next whole one and that's it."
+  ],
+  "checkers' counts": [
+   1,
+   1
+  ],
+  "my count": 0,
+  "claims": [
+   {
+    "words": "84 guests, 9 of them kids.",
+    "setting": "Drinkers (control 1 or 2) set to 86, or to 60 (also by the 'Have 60 drinkers' Try it button), or Adults not drinking (control 22) set to 20, with the rest as opened",
+    "confirmed": true,
+    "misleads": false,
+    "working": "I put the page in each setting. The line under the title stayed 'Sat 22 May 2027, from 4pm. 84 guests, 9 of them kids.' every time. With 86 drinkers the page says 'Venue package, 92 adults at £19', and 92 + 9 kids = 101 guests. With the 60 drinkers button it says 66 adults, so 75 guests. With 20 adults not drinking it says 89 adults, so 98 guests. 84 is right only as opened (69 + 6 + 9). Nothing beside the line says it is the starting figure, so it contradicts the headcount the page is pricing. It is a slip: the costs and the verdict follow the controls, and nobody would decide anything from this line."
+   }
+  ],
+  "dollars": 0.787
+ }
+]

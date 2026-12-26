@@ -1,0 +1,3183 @@
+{
+ "code": "ZYRH",
+ "settings": [
+  {
+   "at": 0,
+   "kind": "radio",
+   "label": "Say no to the brochure Tuesday 9 March 11 days late, lose £2",
+   "name": "INPUTSay no to the brochure Tuesday 0 March 0 days late, lose £0",
+   "to": true,
+   "says": "Say no to the brochure Tuesday 9 March 11 days late, lose £2",
+   "how": "pressed",
+   "gone": [
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Your days, without the brochure",
+    "Drafting ends Mon 22 February; revising starts Tue 23 February."
+   ]
+  },
+  {
+   "at": 2,
+   "kind": "number",
+   "label": "Draft words a day",
+   "name": "INPUTDraft words a day",
+   "to": "2341",
+   "says": "2341",
+   "how": "set",
+   "gone": [
+    "Tuesday 9 March",
+    "11 days late, lose £204.80",
+    "Needs 42 working days, has 35",
+    "£4,915.20 in all",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "due",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Tue 9 March",
+    "On time if you draft 2,280 a day",
+    "Mon 15 March",
+    "£5,582.80 in all",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "£5,017.60 in all",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "£5,685.20 in all",
+    "On time if you draft 2,180 a day",
+    "Wed 3 March",
+    "5 days late, lose £102.40",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February"
+   ],
+   "new": [
+    "my change",
+    "Friday 26 February",
+    "Needs 35 working days, has 35",
+    "Thursday 4 March",
+    "6 days late, lose £102.40",
+    "Needs 39 working days, has 35",
+    "£5,787.60 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Thu 4 February; revising starts Fri 5 February.",
+    "Thu 4 March",
+    "Fri 19 February",
+    "Fri 12 February",
+    "On time, 7 working days spare",
+    "Tue 23 February",
+    "On time, 3 working days spare",
+    "On time, 12 working days spare",
+    "Wed 17 February",
+    "On time, 8 working days spare"
+   ]
+  },
+  {
+   "at": 2,
+   "kind": "number",
+   "label": "Draft words a day",
+   "name": "INPUTDraft words a day",
+   "to": "1260",
+   "says": "1260",
+   "how": "set",
+   "gone": [
+    "Tuesday 9 March",
+    "11 days late, lose £204.80",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Tue 9 March",
+    "Mon 15 March",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "£5,017.60 in all",
+    "Fri 26 February",
+    "On time, nothing spare",
+    "£5,120 in all",
+    "Wed 3 March",
+    "5 days late, lose £102.40",
+    "£5,787.60 in all",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare",
+    "£5,890 in all"
+   ],
+   "new": [
+    "my change",
+    "Friday 26 March",
+    "28 days late, lose £409.60",
+    "Needs 55 working days, has 35",
+    "£4,710.40 in all",
+    "Thursday 1 April",
+    "34 days late, lose £512",
+    "Needs 59 working days, has 35",
+    "£5,378 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Thu 11 March; revising starts Fri 12 March.",
+    "Fri 26 March",
+    "Thu 1 April",
+    "£5,378 in all",
+    "Fri 19 March",
+    "21 days late, lose £307.20",
+    "£4,812.80 in all",
+    "Thu 25 March",
+    "27 days late, lose £409.60",
+    "£5,480.40 in all",
+    "Sat 13 March",
+    "15 days late, lose £307.20",
+    "On time if you draft 1,760 a day",
+    "Thu 18 March",
+    "20 days late, lose £307.20",
+    "On time if you draft 1,520 a day",
+    "Fri 12 March",
+    "14 days late, lose £204.80",
+    "On time if you draft 1,710 a day"
+   ]
+  },
+  {
+   "at": 3,
+   "kind": "range",
+   "label": "Drafting speed",
+   "name": "INPUTDrafting speed",
+   "to": "2400",
+   "says": "2400",
+   "how": "set",
+   "gone": [
+    "Tuesday 9 March",
+    "11 days late, lose £204.80",
+    "Needs 42 working days, has 35",
+    "£4,915.20 in all",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Tue 9 March",
+    "On time if you draft 2,280 a day",
+    "Mon 15 March",
+    "£5,582.80 in all",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "£5,017.60 in all",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "£5,685.20 in all",
+    "On time if you draft 2,180 a day",
+    "Fri 26 February",
+    "On time, nothing spare",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare"
+   ],
+   "new": [
+    "my change",
+    "Thursday 25 February",
+    "Needs 34 working days, has 35",
+    "Wednesday 3 March",
+    "Needs 38 working days, has 35",
+    "£5,787.60 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Wed 3 February; revising starts Thu 4 February.",
+    "Thu 18 February",
+    "On time, 6 working days spare",
+    "Wed 24 February",
+    "On time, 2 working days spare",
+    "Thu 11 February",
+    "On time, 8 working days spare",
+    "Mon 22 February",
+    "On time, 4 working days spare",
+    "On time, 13 working days spare",
+    "Tue 16 February",
+    "On time, 9 working days spare"
+   ]
+  },
+  {
+   "at": 3,
+   "kind": "range",
+   "label": "Drafting speed",
+   "name": "INPUTDrafting speed",
+   "to": "1250",
+   "says": "1250",
+   "how": "set",
+   "gone": [
+    "Tuesday 9 March",
+    "11 days late, lose £204.80",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Tue 9 March",
+    "Mon 15 March",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "£5,017.60 in all",
+    "Fri 26 February",
+    "On time, nothing spare",
+    "£5,120 in all",
+    "Wed 3 March",
+    "5 days late, lose £102.40",
+    "£5,787.60 in all",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare",
+    "£5,890 in all"
+   ],
+   "new": [
+    "my change",
+    "Friday 26 March",
+    "28 days late, lose £409.60",
+    "Needs 55 working days, has 35",
+    "£4,710.40 in all",
+    "Thursday 1 April",
+    "34 days late, lose £512",
+    "Needs 59 working days, has 35",
+    "£5,378 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Thu 11 March; revising starts Fri 12 March.",
+    "Fri 26 March",
+    "Thu 1 April",
+    "£5,378 in all",
+    "Fri 19 March",
+    "21 days late, lose £307.20",
+    "£4,812.80 in all",
+    "Thu 25 March",
+    "27 days late, lose £409.60",
+    "£5,480.40 in all",
+    "Sat 13 March",
+    "15 days late, lose £307.20",
+    "On time if you draft 1,760 a day",
+    "Thu 18 March",
+    "20 days late, lose £307.20",
+    "On time if you draft 1,520 a day",
+    "Fri 12 March",
+    "14 days late, lose £204.80",
+    "On time if you draft 1,710 a day"
+   ]
+  },
+  {
+   "at": 4,
+   "kind": "number",
+   "label": "Revise words a day",
+   "name": "INPUTRevise words a day",
+   "to": "7801",
+   "says": "7801",
+   "how": "set",
+   "gone": [
+    "Tuesday 9 March",
+    "11 days late, lose £204.80",
+    "Needs 42 working days, has 35",
+    "£4,915.20 in all",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Tue 9 March",
+    "On time if you draft 2,280 a day",
+    "Mon 15 March",
+    "£5,582.80 in all",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "Wed 3 March",
+    "5 days late, lose £102.40",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Friday 5 March",
+    "7 days late, lose £102.40",
+    "Needs 40 working days, has 35",
+    "Thursday 11 March",
+    "13 days late, lose £204.80",
+    "Needs 44 working days, has 35",
+    "£5,685.20 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Mon 22 February; revising starts Tue 23 February.",
+    "Fri 5 March",
+    "On time if you draft 2,100 a day",
+    "Thu 11 March",
+    "On time if you draft 2,480 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "Wed 24 February",
+    "On time, 2 working days spare",
+    "Mon 1 March",
+    "3 days late, lose £102.40",
+    "Thu 18 February",
+    "On time, 7 working days spare",
+    "Tue 23 February",
+    "On time, 3 working days spare"
+   ]
+  },
+  {
+   "at": 4,
+   "kind": "number",
+   "label": "Revise words a day",
+   "name": "INPUTRevise words a day",
+   "to": "4200",
+   "says": "4200",
+   "how": "set",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare",
+    "£5,890 in all"
+   ],
+   "new": [
+    "my change",
+    "Tuesday 16 March",
+    "18 days late, lose £307.20",
+    "Needs 47 working days, has 35",
+    "£4,812.80 in all",
+    "Monday 22 March",
+    "24 days late, lose £409.60",
+    "Needs 51 working days, has 35",
+    "£5,480.40 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Mon 22 February; revising starts Tue 23 February.",
+    "Tue 16 March",
+    "On time if you draft 2,870 a day",
+    "Mon 22 March",
+    "£5,480.40 in all",
+    "On time if you draft 3,640 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "On time if you draft 2,480 a day"
+   ]
+  },
+  {
+   "at": 5,
+   "kind": "range",
+   "label": "Revising speed",
+   "name": "INPUTRevising speed",
+   "to": "8000",
+   "says": "8000",
+   "how": "set",
+   "gone": [
+    "Tuesday 9 March",
+    "11 days late, lose £204.80",
+    "Needs 42 working days, has 35",
+    "£4,915.20 in all",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Tue 9 March",
+    "On time if you draft 2,280 a day",
+    "Mon 15 March",
+    "£5,582.80 in all",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "Fri 26 February",
+    "On time, nothing spare",
+    "Sat 20 February",
+    "On time, 5 working days spare"
+   ],
+   "new": [
+    "my change",
+    "Thursday 4 March",
+    "6 days late, lose £102.40",
+    "Needs 39 working days, has 35",
+    "Wednesday 10 March",
+    "12 days late, lose £204.80",
+    "Needs 43 working days, has 35",
+    "£5,685.20 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Mon 22 February; revising starts Tue 23 February.",
+    "Thu 4 March",
+    "Wed 10 March",
+    "On time if you draft 2,370 a day",
+    "On time if you draft 1,950 a day",
+    "Tue 23 February",
+    "On time, 3 working days spare",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Wed 17 February",
+    "On time, 8 working days spare",
+    "Mon 22 February",
+    "On time, 4 working days spare"
+   ]
+  },
+  {
+   "at": 5,
+   "kind": "range",
+   "label": "Revising speed",
+   "name": "INPUTRevising speed",
+   "to": "4250",
+   "says": "4250",
+   "how": "set",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare",
+    "£5,890 in all"
+   ],
+   "new": [
+    "my change",
+    "Tuesday 16 March",
+    "18 days late, lose £307.20",
+    "Needs 47 working days, has 35",
+    "£4,812.80 in all",
+    "Monday 22 March",
+    "24 days late, lose £409.60",
+    "Needs 51 working days, has 35",
+    "£5,480.40 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Mon 22 February; revising starts Tue 23 February.",
+    "Tue 16 March",
+    "On time if you draft 2,870 a day",
+    "Mon 22 March",
+    "£5,480.40 in all",
+    "On time if you draft 3,640 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "On time if you draft 2,480 a day"
+   ]
+  },
+  {
+   "at": 6,
+   "kind": "date",
+   "label": "Novel due",
+   "name": "INPUTNovel due",
+   "to": "2027-03-19",
+   "says": "2027-03-19",
+   "how": "set",
+   "gone": [
+    "11 days late, lose £204.80",
+    "Needs 42 working days, has 35",
+    "£4,915.20 in all",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "On time if you draft 2,280 a day",
+    "£5,582.80 in all",
+    "On time if you draft 2,730 a day",
+    "4 days late, lose £102.40",
+    "£5,017.60 in all",
+    "On time if you draft 1,880 a day",
+    "10 days late, lose £204.80",
+    "£5,685.20 in all",
+    "On time if you draft 2,180 a day",
+    "On time, nothing spare",
+    "5 days late, lose £102.40",
+    "£5,787.60 in all",
+    "On time if you draft 2,020 a day",
+    "On time, 5 working days spare",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "On time, 8 working days spare",
+    "Needs 42 working days, has 50",
+    "On time, 4 working days spare",
+    "Needs 46 working days, has 50",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 22 February; revising starts Tue 23 February.",
+    "On time, 13 working days spare",
+    "On time, 9 working days spare",
+    "On time, 18 working days spare",
+    "On time, 14 working days spare",
+    "On time, 23 working days spare",
+    "On time, 19 working days spare"
+   ]
+  },
+  {
+   "at": 6,
+   "kind": "date",
+   "label": "Novel due",
+   "name": "INPUTNovel due",
+   "to": "2027-02-05",
+   "says": "2027-02-05",
+   "how": "set",
+   "gone": [
+    "11 days late, lose £204.80",
+    "Needs 42 working days, has 35",
+    "£4,915.20 in all",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "On time if you draft 2,280 a day",
+    "On time if you draft 2,730 a day",
+    "4 days late, lose £102.40",
+    "£5,017.60 in all",
+    "On time if you draft 1,880 a day",
+    "10 days late, lose £204.80",
+    "£5,685.20 in all",
+    "On time if you draft 2,180 a day",
+    "On time, nothing spare",
+    "£5,120 in all",
+    "5 days late, lose £102.40",
+    "£5,787.60 in all",
+    "On time if you draft 2,020 a day",
+    "On time, 5 working days spare",
+    "On time, 1 working day spare",
+    "£5,890 in all"
+   ],
+   "new": [
+    "my change",
+    "32 days late, lose £512",
+    "Needs 42 working days, has 25",
+    "£4,608 in all",
+    "38 days late, lose £614.40",
+    "Needs 46 working days, has 25",
+    "£5,275.60 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Mon 22 February; revising starts Tue 23 February.",
+    "On time if you draft 3,900 a day",
+    "£5,275.60 in all",
+    "On time if you draft 5,450 a day",
+    "25 days late, lose £409.60",
+    "£4,710.40 in all",
+    "31 days late, lose £512",
+    "£5,378 in all",
+    "21 days late, lose £307.20",
+    "£4,812.80 in all",
+    "On time if you draft 3,030 a day",
+    "26 days late, lose £409.60",
+    "£5,480.40 in all",
+    "15 days late, lose £307.20",
+    "20 days late, lose £307.20"
+   ]
+  },
+  {
+   "at": 7,
+   "kind": "checkbox",
+   "label": "Work Saturdays",
+   "name": "INPUTWork Saturdays",
+   "to": true,
+   "says": "on",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "due",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Friday 26 February",
+    "Needs 42 working days, has 42",
+    "Wednesday 3 March",
+    "Needs 46 working days, has 42",
+    "£5,787.60 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 8,
+   "kind": "checkbox",
+   "label": "Take half-term off, 15–19 Feb",
+   "name": "INPUTTake half-term off, 0–0 Feb",
+   "to": false,
+   "says": "off",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "off",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 9,
+   "kind": "button",
+   "label": "Back to your figures",
+   "name": "BUTTONBack to your figures",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [],
+   "new": [
+    "my change"
+   ]
+  },
+  {
+   "at": 10,
+   "kind": "button",
+   "label": "Monday 4 January: brochure",
+   "name": "BUTTONMonday 0 January: brochure",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Monday 22 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Friday 26 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Tue 9 February; revising starts Wed 10 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February"
+   ]
+  },
+  {
+   "at": 11,
+   "kind": "button",
+   "label": "Tuesday 5 January: brochure",
+   "name": "BUTTONTuesday 0 January: brochure",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Monday 22 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Friday 26 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Tue 9 February; revising starts Wed 10 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February"
+   ]
+  },
+  {
+   "at": 12,
+   "kind": "button",
+   "label": "Wednesday 6 January: brochure",
+   "name": "BUTTONWednesday 0 January: brochure",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Monday 22 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Friday 26 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Tue 9 February; revising starts Wed 10 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February"
+   ]
+  },
+  {
+   "at": 13,
+   "kind": "button",
+   "label": "Thursday 7 January: brochure",
+   "name": "BUTTONThursday 0 January: brochure",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Monday 22 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Friday 26 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Tue 9 February; revising starts Wed 10 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February"
+   ]
+  },
+  {
+   "at": 14,
+   "kind": "button",
+   "label": "Friday 8 January: drafting",
+   "name": "BUTTONFriday 0 January: drafting",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Monday 22 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Friday 26 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Tue 9 February; revising starts Wed 10 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February"
+   ]
+  },
+  {
+   "at": 16,
+   "kind": "button",
+   "label": "Monday 11 January: drafting",
+   "name": "BUTTONMonday 0 January: drafting",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Monday 22 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Friday 26 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Tue 9 February; revising starts Wed 10 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February"
+   ]
+  },
+  {
+   "at": 17,
+   "kind": "button",
+   "label": "Tuesday 12 January: drafting",
+   "name": "BUTTONTuesday 0 January: drafting",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Monday 22 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Friday 26 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Tue 9 February; revising starts Wed 10 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February"
+   ]
+  },
+  {
+   "at": 18,
+   "kind": "button",
+   "label": "Wednesday 13 January: drafting",
+   "name": "BUTTONWednesday 0 January: drafting",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Monday 22 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Friday 26 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Tue 9 February; revising starts Wed 10 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February"
+   ]
+  },
+  {
+   "at": 19,
+   "kind": "button",
+   "label": "Thursday 14 January: drafting",
+   "name": "BUTTONThursday 0 January: drafting",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Monday 22 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Friday 26 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Tue 9 February; revising starts Wed 10 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February"
+   ]
+  },
+  {
+   "at": 20,
+   "kind": "button",
+   "label": "Friday 15 January: drafting",
+   "name": "BUTTONFriday 0 January: drafting",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Monday 22 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Friday 26 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Tue 9 February; revising starts Wed 10 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February"
+   ]
+  },
+  {
+   "at": 22,
+   "kind": "button",
+   "label": "Monday 18 January: drafting",
+   "name": "BUTTONMonday 0 January: drafting",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Monday 22 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Friday 26 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Tue 9 February; revising starts Wed 10 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February"
+   ]
+  },
+  {
+   "at": 23,
+   "kind": "button",
+   "label": "Tuesday 19 January: drafting",
+   "name": "BUTTONTuesday 0 January: drafting",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Monday 22 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Friday 26 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Tue 9 February; revising starts Wed 10 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February"
+   ]
+  },
+  {
+   "at": 56,
+   "kind": "button",
+   "label": "Friday 26 February: drafting, novel due",
+   "name": "BUTTONFriday 0 February: drafting, novel due",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "off",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "Fri 26 February",
+    "On time if you draft 2,020 a day",
+    "On time, 5 working days spare",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "On time, 4 working days spare",
+    "Needs 42 working days, has 46",
+    "Thursday 25 February",
+    "Needs 46 working days, has 46",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day"
+   ]
+  },
+  {
+   "at": 58,
+   "kind": "button",
+   "label": "Monday 1 March: revising",
+   "name": "BUTTONMonday 0 March: revising",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "Mon 8 March",
+    "10 days late, lose £204.80"
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "Thu 4 March",
+    "6 days late, lose £102.40"
+   ]
+  },
+  {
+   "at": 59,
+   "kind": "button",
+   "label": "Tuesday 2 March: revising",
+   "name": "BUTTONTuesday 0 March: revising",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "Mon 8 March",
+    "10 days late, lose £204.80"
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "Thu 4 March",
+    "6 days late, lose £102.40"
+   ]
+  },
+  {
+   "at": 60,
+   "kind": "button",
+   "label": "Wednesday 3 March: revising",
+   "name": "BUTTONWednesday 0 March: revising",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "Wed 3 March",
+    "5 days late, lose £102.40"
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "Tue 16 March",
+    "18 days late, lose £307.20",
+    "Thu 4 March",
+    "6 days late, lose £102.40"
+   ]
+  },
+  {
+   "at": 61,
+   "kind": "button",
+   "label": "Thursday 4 March: revising",
+   "name": "BUTTONThursday 0 March: revising",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "Mon 8 March",
+    "10 days late, lose £204.80"
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "Tue 16 March",
+    "18 days late, lose £307.20"
+   ]
+  },
+  {
+   "at": 62,
+   "kind": "button",
+   "label": "Friday 5 March: revising",
+   "name": "BUTTONFriday 0 March: revising",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "Mon 8 March",
+    "10 days late, lose £204.80"
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "Tue 16 March",
+    "18 days late, lose £307.20"
+   ]
+  },
+  {
+   "at": 64,
+   "kind": "button",
+   "label": "Monday 8 March: revising",
+   "name": "BUTTONMonday 0 March: revising",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "Mon 8 March",
+    "10 days late, lose £204.80"
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "Tue 16 March",
+    "18 days late, lose £307.20"
+   ]
+  },
+  {
+   "at": 65,
+   "kind": "button",
+   "label": "Tuesday 9 March: revising",
+   "name": "BUTTONTuesday 0 March: revising",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "11 days late, lose £204.80",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Tue 9 March",
+    "Mon 15 March"
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February.",
+    "Wed 10 March",
+    "12 days late, lose £204.80",
+    "Tue 16 March",
+    "18 days late, lose £307.20"
+   ]
+  },
+  {
+   "at": 66,
+   "kind": "button",
+   "label": "Wednesday 10 March: revising",
+   "name": "BUTTONWednesday 0 March: revising",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March"
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February.",
+    "Tue 16 March",
+    "18 days late, lose £307.20"
+   ]
+  },
+  {
+   "at": 70,
+   "kind": "button",
+   "label": "Monday 15 March: revising, novel finished",
+   "name": "BUTTONMonday 0 March: revising, novel finished",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March"
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February.",
+    "Tue 16 March",
+    "18 days late, lose £307.20"
+   ]
+  },
+  {
+   "at": 71,
+   "kind": "button",
+   "label": "Tuesday 16 March: nothing planned",
+   "name": "BUTTONTuesday 0 March: nothing planned",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 72,
+   "kind": "button",
+   "label": "Wednesday 17 March: nothing planned",
+   "name": "BUTTONWednesday 0 March: nothing planned",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 73,
+   "kind": "button",
+   "label": "Thursday 18 March: nothing planned",
+   "name": "BUTTONThursday 0 March: nothing planned",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 74,
+   "kind": "button",
+   "label": "Friday 19 March: nothing planned",
+   "name": "BUTTONFriday 0 March: nothing planned",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 76,
+   "kind": "button",
+   "label": "Monday 22 March: nothing planned",
+   "name": "BUTTONMonday 0 March: nothing planned",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 77,
+   "kind": "button",
+   "label": "Tuesday 23 March: nothing planned",
+   "name": "BUTTONTuesday 0 March: nothing planned",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 78,
+   "kind": "button",
+   "label": "Wednesday 24 March: nothing planned",
+   "name": "BUTTONWednesday 0 March: nothing planned",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 79,
+   "kind": "button",
+   "label": "Thursday 25 March: nothing planned",
+   "name": "BUTTONThursday 0 March: nothing planned",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 82,
+   "kind": "button",
+   "label": "Half-term off, no Saturdays, say no: Tue 9 March. 11 days la",
+   "name": "BUTTONHalf-term off, no Saturdays, say no: Tue 0 March. 0 days la",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Your days, with the brochure",
+    "broch.",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Your days, without the brochure",
+    "Drafting ends Mon 22 February; revising starts Tue 23 February."
+   ]
+  },
+  {
+   "at": 84,
+   "kind": "button",
+   "label": "Work half-term, say no: Tue 2 March. 4 days late, lose £102.",
+   "name": "BUTTONWork half-term, say no: Tue 0 March. 0 days late, lose £0.",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "off",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Tuesday 2 March",
+    "Needs 42 working days, has 40",
+    "Monday 8 March",
+    "Needs 46 working days, has 40",
+    "£5,685.20 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Mon 15 February; revising starts Tue 16 February."
+   ]
+  },
+  {
+   "at": 85,
+   "kind": "button",
+   "label": "Work half-term, say yes: Mon 8 March. 10 days late, lose £20",
+   "name": "BUTTONWork half-term, say yes: Mon 0 March. 0 days late, lose £0",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "off",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Tuesday 2 March",
+    "Needs 42 working days, has 40",
+    "Monday 8 March",
+    "Needs 46 working days, has 40",
+    "£5,685.20 in all, with the brochure’s £770",
+    "Drafting ends Fri 19 February; revising starts Mon 22 February."
+   ]
+  },
+  {
+   "at": 86,
+   "kind": "button",
+   "label": "Work Saturdays, half-term off, say no: Fri 26 February. On t",
+   "name": "BUTTONWork Saturdays, half-term off, say no: Fri 0 February. On t",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "due",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Friday 26 February",
+    "Needs 42 working days, has 42",
+    "Wednesday 3 March",
+    "Needs 46 working days, has 42",
+    "£5,787.60 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 87,
+   "kind": "button",
+   "label": "Work Saturdays, half-term off, say yes: Wed 3 March. 5 days ",
+   "name": "BUTTONWork Saturdays, half-term off, say yes: Wed 0 March. 0 days ",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Friday 26 February",
+    "Needs 42 working days, has 42",
+    "Wednesday 3 March",
+    "Needs 46 working days, has 42",
+    "£5,787.60 in all, with the brochure’s £770",
+    "Drafting ends Fri 12 February; revising starts Sat 13 February."
+   ]
+  },
+  {
+   "at": 88,
+   "kind": "button",
+   "label": "Work Saturdays and half-term, say no: Sat 20 February. On ti",
+   "name": "BUTTONWork Saturdays and half-term, say no: Sat 0 February. On ti",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "off",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 89,
+   "kind": "button",
+   "label": "Work Saturdays and half-term, say yes: Thu 25 February. On t",
+   "name": "BUTTONWork Saturdays and half-term, say yes: Thu 0 February. On t",
+   "to": true,
+   "says": "pressed",
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "off",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Drafting ends Fri 12 February; revising starts Sat 13 February."
+   ]
+  },
+  {
+   "at": 1,
+   "kind": "radio",
+   "label": "Say yes to the brochure Wednesday 3 March 5 days late, lose ",
+   "name": "INPUTSay yes to the brochure Wednesday 0 March 0 days late, lose ",
+   "to": true,
+   "says": "Say yes to the brochure Wednesday 3 March 5 days late, lose",
+   "after": {
+    "at": 7,
+    "kind": "checkbox",
+    "label": "Work Saturdays",
+    "name": "INPUTWork Saturdays",
+    "to": true,
+    "says": "on"
+   },
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "off",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Tuesday 2 March",
+    "Needs 42 working days, has 40",
+    "Monday 8 March",
+    "Needs 46 working days, has 40",
+    "£5,685.20 in all, with the brochure’s £770",
+    "Drafting ends Fri 19 February; revising starts Mon 22 February."
+   ]
+  },
+  {
+   "at": 1,
+   "kind": "radio",
+   "label": "Say yes to the brochure Thursday 25 February On time, 1 work",
+   "name": "INPUTSay yes to the brochure Thursday 0 February On time, 0 work",
+   "to": true,
+   "says": "Say yes to the brochure Thursday 25 February On time, 1 work",
+   "after": {
+    "at": 8,
+    "kind": "checkbox",
+    "label": "Take half-term off, 15–19 Feb",
+    "name": "INPUTTake half-term off, 0–0 Feb",
+    "to": false,
+    "says": "off"
+   },
+   "how": "pressed",
+   "gone": [],
+   "new": [
+    "my change"
+   ]
+  },
+  {
+   "at": 1,
+   "kind": "radio",
+   "label": "Say yes to the brochure Friday 26 February On time, nothing ",
+   "name": "INPUTSay yes to the brochure Friday 0 February On time, nothing ",
+   "to": true,
+   "says": "Say yes to the brochure Friday 26 February On time, nothing",
+   "after": {
+    "at": 10,
+    "kind": "button",
+    "label": "Monday 4 January: brochure",
+    "name": "BUTTONMonday 0 January: brochure",
+    "to": true,
+    "says": "pressed"
+   },
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "On time if you draft 2,020 a day",
+    "Sat 20 February",
+    "On time, 5 working days spare",
+    "Thu 25 February",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Wednesday 10 March",
+    "12 days late, lose £204.80",
+    "Needs 42 working days, has 34",
+    "Tuesday 16 March",
+    "18 days late, lose £307.20",
+    "Needs 46 working days, has 34",
+    "Drafting ends Mon 1 March; revising starts Tue 2 March.",
+    "Wed 10 March",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "Mon 22 February",
+    "On time, 4 working days spare"
+   ]
+  },
+  {
+   "at": 1,
+   "kind": "radio",
+   "label": "Say yes to the brochure Thursday 25 February On time, nothin",
+   "name": "INPUTSay yes to the brochure Thursday 0 February On time, nothin",
+   "to": true,
+   "says": "Say yes to the brochure Thursday 25 February On time, nothin",
+   "after": {
+    "at": 56,
+    "kind": "button",
+    "label": "Friday 26 February: drafting, novel due",
+    "name": "BUTTONFriday 0 February: drafting, novel due",
+    "to": true,
+    "says": "pressed"
+   },
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "17 days late, lose £307.20",
+    "Needs 46 working days, has 35",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+    "Mon 15 March",
+    "On time if you draft 2,730 a day",
+    "Tue 2 March",
+    "4 days late, lose £102.40",
+    "On time if you draft 1,880 a day",
+    "Mon 8 March",
+    "10 days late, lose £204.80",
+    "On time if you draft 2,180 a day",
+    "Fri 26 February",
+    "On time if you draft 2,020 a day",
+    "On time, 5 working days spare",
+    "On time, 1 working day spare"
+   ],
+   "new": [
+    "my change",
+    "Wednesday 10 March",
+    "12 days late, lose £204.80",
+    "Needs 42 working days, has 34",
+    "Tuesday 16 March",
+    "18 days late, lose £307.20",
+    "Needs 46 working days, has 34",
+    "Drafting ends Mon 1 March; revising starts Tue 2 March.",
+    "Wed 10 March",
+    "On time if you draft 2,370 a day",
+    "Tue 16 March",
+    "On time if you draft 2,870 a day",
+    "On time if you draft 1,950 a day",
+    "Sat 27 February",
+    "1 day late, lose £102.40",
+    "On time if you draft 1,820 a day",
+    "Thu 4 March",
+    "6 days late, lose £102.40",
+    "On time if you draft 2,100 a day",
+    "On time, 4 working days spare"
+   ]
+  },
+  {
+   "at": 1,
+   "kind": "radio",
+   "label": "Say yes to the brochure Monday 8 March 10 days late, lose £2",
+   "name": "INPUTSay yes to the brochure Monday 0 March 0 days late, lose £0",
+   "to": true,
+   "says": "Say yes to the brochure Monday 8 March 10 days late, lose £2",
+   "after": {
+    "at": 84,
+    "kind": "button",
+    "label": "Work half-term, say no: Tue 2 March. 4 days late, lose £102.",
+    "name": "BUTTONWork half-term, say no: Tue 0 March. 0 days late, lose £0.",
+    "to": true,
+    "says": "pressed"
+   },
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "off",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Tuesday 2 March",
+    "Needs 42 working days, has 40",
+    "Monday 8 March",
+    "Needs 46 working days, has 40",
+    "£5,685.20 in all, with the brochure’s £770",
+    "Drafting ends Fri 19 February; revising starts Mon 22 February."
+   ]
+  },
+  {
+   "at": 0,
+   "kind": "radio",
+   "label": "Say no to the brochure Friday 26 February On time, nothing s",
+   "name": "INPUTSay no to the brochure Friday 0 February On time, nothing s",
+   "to": true,
+   "says": "Say no to the brochure Friday 26 February On time, nothing s",
+   "after": {
+    "at": 87,
+    "kind": "button",
+    "label": "Work Saturdays, half-term off, say yes: Wed 3 March. 5 days ",
+    "name": "BUTTONWork Saturdays, half-term off, say yes: Wed 0 March. 0 days ",
+    "to": true,
+    "says": "pressed"
+   },
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Your days, with the brochure",
+    "broch.",
+    "due",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Friday 26 February",
+    "Needs 42 working days, has 42",
+    "Wednesday 3 March",
+    "Needs 46 working days, has 42",
+    "£5,787.60 in all, with the brochure’s £770",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  },
+  {
+   "at": 0,
+   "kind": "radio",
+   "label": "Say no to the brochure Saturday 20 February On time, 5 worki",
+   "name": "INPUTSay no to the brochure Saturday 0 February On time, 0 worki",
+   "to": true,
+   "says": "Say no to the brochure Saturday 20 February On time, 5 worki",
+   "after": {
+    "at": 89,
+    "kind": "button",
+    "label": "Work Saturdays and half-term, say yes: Thu 25 February. On t",
+    "name": "BUTTONWork Saturdays and half-term, say yes: Thu 0 February. On t",
+    "to": true,
+    "says": "pressed"
+   },
+   "how": "pressed",
+   "gone": [
+    "Tuesday 9 March",
+    "Needs 42 working days, has 35",
+    "Monday 15 March",
+    "Needs 46 working days, has 35",
+    "£5,582.80 in all, with the brochure’s £770",
+    "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+    "Your days, with the brochure",
+    "broch.",
+    "off",
+    "Drafting ends Fri 26 February; revising starts Mon 1 March."
+   ],
+   "new": [
+    "my change",
+    "Saturday 20 February",
+    "Needs 42 working days, has 47",
+    "Thursday 25 February",
+    "Needs 46 working days, has 47",
+    "£5,890 in all, with the brochure’s £770",
+    "Saying yes leaves you £770 better off for four days’ work, with no extra deduction from the novel.",
+    "Your days, without the brochure",
+    "Drafting ends Mon 8 February; revising starts Tue 9 February."
+   ]
+  }
+ ],
+ "moved something": 58,
+ "opening": [
+  "The novel runs late even without the brochure",
+  "On the figures you gave me, the 54,500 words left take 31 days to draft, and revising all 64,000 takes 11 more.",
+  "That is 42 working days.",
+  "With half-term off, you have 35 up to 26 February.",
+  "I’d say yes to the brochure and ask the publisher now for Friday 19 March.",
+  "You’d finish on Monday 15 March, with four working days in hand.",
+  "If the date can’t move, saying yes and being late still leaves you £667.60 better off than saying no.",
+  "To be on time as well, you’d give up Saturdays and either half-term or your usual pace.",
+  "Say no to the brochure",
+  "Tuesday 9 March",
+  "11 days late, lose £204.80",
+  "Needs 42 working days, has 35",
+  "£4,915.20 in all",
+  "Say yes to the brochure",
+  "Monday 15 March",
+  "17 days late, lose £307.20",
+  "Needs 46 working days, has 35",
+  "£5,582.80 in all, with the brochure’s £770",
+  "Saying yes leaves you £667.60 better off for four days’ work, after £102.40 more in lateness.",
+  "Draft words a day",
+  "Revise words a day",
+  "Novel due",
+  "Work Saturdays",
+  "Take half-term off, 15–19 Feb",
+  "For any other day off, press it in the calendar.",
+  "Back to your figures",
+  "Your days, with the brochure",
+  "Draft",
+  "Revise",
+  "Brochure",
+  "Day off",
+  "After the due date",
+  "Mon",
+  "Tue",
+  "Wed",
+  "Thu",
+  "Fri",
+  "Sat",
+  "4 Jan",
+  "4",
+  "broch.",
+  "5",
+  "6",
+  "7",
+  "8",
+  "draft",
+  "9",
+  "11 Jan",
+  "11",
+  "12",
+  "13",
+  "14",
+  "15",
+  "16",
+  "18 Jan",
+  "18",
+  "19",
+  "20",
+  "21",
+  "22",
+  "23",
+  "25 Jan",
+  "25",
+  "26",
+  "27",
+  "28",
+  "29",
+  "30",
+  "1 Feb",
+  "1",
+  "2",
+  "3",
+  "8 Feb",
+  "10",
+  "15 Feb",
+  "off",
+  "17",
+  "22 Feb",
+  "24",
+  "due",
+  "1 Mar",
+  "revise",
+  "8 Mar",
+  "15 Mar",
+  "done",
+  "22 Mar",
+  "Press a day to take it off or work it.",
+  "Drafting ends Fri 26 February; revising starts Mon 1 March.",
+  "The outlined day is the due date.",
+  "What has to give",
+  "At your current speeds and due date.",
+  "Press a result to load it into the calendar.",
+  "Your weeks Say no Say yes",
+  "Half-term off, no Saturdays",
+  "Tue 9 March",
+  "On time if you draft 2,280 a day",
+  "Mon 15 March",
+  "£5,582.80 in all",
+  "On time if you draft 2,730 a day",
+  "Work half-term",
+  "Tue 2 March",
+  "4 days late, lose £102.40",
+  "£5,017.60 in all",
+  "On time if you draft 1,880 a day",
+  "Mon 8 March",
+  "10 days late, lose £204.80",
+  "£5,685.20 in all",
+  "On time if you draft 2,180 a day",
+  "Work Saturdays, half-term off",
+  "Fri 26 February",
+  "On time, nothing spare",
+  "£5,120 in all",
+  "Wed 3 March",
+  "5 days late, lose £102.40",
+  "£5,787.60 in all",
+  "On time if you draft 2,020 a day",
+  "Work Saturdays and half-term",
+  "Sat 20 February",
+  "On time, 5 working days spare",
+  "Thu 25 February",
+  "On time, 1 working day spare",
+  "£5,890 in all",
+  "How the days are counted",
+  "A part-used day counts as a whole one, and revising starts the working day after the draft ends.",
+  "On your figures the last drafting day is only 500 words.",
+  "If you started revising that same afternoon, you’d finish a working day sooner: Monday 8 March without the brochure, or Friday 12 March with it.",
+  "The 12th is exactly two weeks late, so the brochure would then add nothing to the deduction.",
+  "The brochure’s 7,000 words at 2,000 a day take four whole days.",
+  "The calendar puts them first, but any four working days up to 29 January give the same finish for the novel.",
+  "You deliver on the day you finish.",
+  "Each week late, or part of one, takes £102.40 off the £5,120.",
+  "No days are set aside for illness, queries from the publisher or a slow chapter."
+ ],
+ "never changed": [
+  {
+   "words": "The novel runs late even without the brochure",
+   "tells": [
+    "verdict"
+   ]
+  },
+  {
+   "words": "On the figures you gave me, the 54,500 words left take 31 days to draft, and revising all 64,000 takes 11 more.",
+   "tells": [
+    "figure",
+    "verdict"
+   ]
+  },
+  {
+   "words": "That is 42 working days.",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "With half-term off, you have 35 up to 26 February.",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "I’d say yes to the brochure and ask the publisher now for Friday 19 March.",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "You’d finish on Monday 15 March, with four working days in hand.",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "If the date can’t move, saying yes and being late still leaves you £667.60 better off than saying no.",
+   "tells": [
+    "figure",
+    "verdict"
+   ]
+  },
+  {
+   "words": "To be on time as well, you’d give up Saturdays and either half-term or your usual pace.",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "Say no to the brochure",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "Work Saturdays",
+   "tells": [
+    "verdict"
+   ]
+  },
+  {
+   "words": "Take half-term off, 15–19 Feb",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "Mon",
+   "tells": [
+    "date"
+   ]
+  },
+  {
+   "words": "Tue",
+   "tells": [
+    "date"
+   ]
+  },
+  {
+   "words": "Wed",
+   "tells": [
+    "date"
+   ]
+  },
+  {
+   "words": "Thu",
+   "tells": [
+    "date"
+   ]
+  },
+  {
+   "words": "Fri",
+   "tells": [
+    "date"
+   ]
+  },
+  {
+   "words": "Sat",
+   "tells": [
+    "date"
+   ]
+  },
+  {
+   "words": "4 Jan",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "4",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "5",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "6",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "7",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "8",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "9",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "11 Jan",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "11",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "12",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "13",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "14",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "15",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "16",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "18 Jan",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "18",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "19",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "20",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "21",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "22",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "23",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "25 Jan",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "25",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "26",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "27",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "28",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "29",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "30",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "1 Feb",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "1",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "2",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "3",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "8 Feb",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "10",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "15 Feb",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "17",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "22 Feb",
+   "tells": [
+    "figure",
+    "date"
+   ]
+  },
+  {
+   "words": "24",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "1 Mar",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "8 Mar",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "15 Mar",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "22 Mar",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "Press a day to take it off or work it.",
+   "tells": [
+    "verdict"
+   ]
+  },
+  {
+   "words": "Your weeks Say no Say yes",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "Half-term off, no Saturdays",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "Work half-term",
+   "tells": [
+    "figure",
+    "verdict"
+   ]
+  },
+  {
+   "words": "Work Saturdays, half-term off",
+   "tells": [
+    "figure",
+    "verdict"
+   ]
+  },
+  {
+   "words": "Work Saturdays and half-term",
+   "tells": [
+    "figure",
+    "verdict"
+   ]
+  },
+  {
+   "words": "A part-used day counts as a whole one, and revising starts the working day after the draft ends.",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "On your figures the last drafting day is only 500 words.",
+   "tells": [
+    "figure",
+    "verdict"
+   ]
+  },
+  {
+   "words": "If you started revising that same afternoon, you’d finish a working day sooner: Monday 8 March without the brochure, or Friday 12 March with it.",
+   "tells": [
+    "figure",
+    "date",
+    "verdict"
+   ]
+  },
+  {
+   "words": "The 12th is exactly two weeks late, so the brochure would then add nothing to the deduction.",
+   "tells": [
+    "figure",
+    "verdict"
+   ]
+  },
+  {
+   "words": "The brochure’s 7,000 words at 2,000 a day take four whole days.",
+   "tells": [
+    "figure"
+   ]
+  },
+  {
+   "words": "The calendar puts them first, but any four working days up to 29 January give the same finish for the novel.",
+   "tells": [
+    "figure",
+    "date",
+    "verdict"
+   ]
+  },
+  {
+   "words": "Each week late, or part of one, takes £102.40 off the £5,120.",
+   "tells": [
+    "figure",
+    "verdict"
+   ]
+  },
+  {
+   "words": "No days are set aside for illness, queries from the publisher or a slow chapter.",
+   "tells": [
+    "figure"
+   ]
+  }
+ ],
+ "never changed, nothing told": [
+  "Say yes to the brochure",
+  "Draft words a day",
+  "Revise words a day",
+  "Novel due",
+  "For any other day off, press it in the calendar.",
+  "Back to your figures",
+  "Draft",
+  "Revise",
+  "Brochure",
+  "Day off",
+  "After the due date",
+  "draft",
+  "revise",
+  "done",
+  "The outlined day is the due date.",
+  "What has to give",
+  "At your current speeds and due date.",
+  "Press a result to load it into the calendar.",
+  "How the days are counted",
+  "You deliver on the day you finish."
+ ]
+}

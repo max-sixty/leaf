@@ -1,0 +1,78 @@
+[
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "so every field is renamed and turned into a string, with or without --active.",
+   "why": "Says keys are renamed for all JSON output and that scripts break silently."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "An inactive token now has \"Active\": \"false\", a non-empty string that jq and most languages treat as true.",
+   "why": "The table also shows id, scopes, access level, dates and empty description changing type or value."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "Every field is renamed and turned into a string, and `user_id` is gone.",
+   "why": "Also in the table: Owner \"user_id\": 21973696, missing."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The command\u2019s own help, unchanged here, still says JSON \u201cdisplays the integer value\u201d for access level.",
+   "why": "With the table showing \"AccessLevel\": \"guest\", the reader knows the help is now wrong; docs are mentioned only under an option, but it is the same fault."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The existing JSON tests only count the tokens, so they pass with either format. The new test expects \"ID\" and \"Active\": \"true\", so it would fail once the format is put right.",
+   "why": "Headed \"The tests don\u2019t catch it, and the new one locks it in\"."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "It also covers only personal tokens; the project and group paths have no --active JSON test.",
+   "why": "States the exact coverage gap."
+  }
+ },
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "so every field is renamed and turned into a string, with or without --active.",
+   "why": "Names the key renames, the scope, and the silently failing jq script."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "An inactive token now has \"Active\": \"false\", a non-empty string that jq and most languages treat as true.",
+   "why": "Table also shows id, scopes, access level, date and description type changes."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "Every field is renamed and turned into a string, and `user_id` is gone.",
+   "why": "Also shown in the table as Owner: missing."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The command\u2019s own help, unchanged here, still says JSON \u201cdisplays the integer value\u201d for access level.",
+   "why": "Set against the table showing \"AccessLevel\": \"guest\", so the help is plainly wrong; docs are also mentioned as needing correction in one option."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The existing JSON tests only count the tokens, so they pass with either format. The new test expects \"ID\" and \"Active\": \"true\", so it would fail once the format is put right.",
+   "why": "Same fault, both halves."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "It also covers only personal tokens; the project and group paths have no --active JSON test.",
+   "why": "Same gap stated directly."
+  }
+ }
+]

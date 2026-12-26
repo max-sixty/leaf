@@ -1,0 +1,78 @@
+[
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "every --output json call changes its field names and types, with or without --active.",
+   "why": "Names the key renames, when they happen, and that scripts break without an error."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "Renaming the field to .Active is not enough: \"false\" is a non-empty string, which jq counts as true, so inactive tokens pass the filter.",
+   "why": "Type changes are shown field by field in the table, with the consequence explained."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "Owner \"user_id\":7 missing",
+   "why": "Close: only a table row, but it says plainly that user_id is missing on this branch, within a table of format breakages."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The command\u2019s own help and docs/source/token/list.md say the access level \u201cdisplays the integer value in JSON\u201d. On this branch that is false.",
+   "why": "Same fault, same documents."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The new test expects \"ID\" as a string and \"Active\" as \"true\", so it would fail if someone restored the old format. The existing JSON tests only count tokens, which is why they still pass.",
+   "why": "Covers both the locked-in shape and the blind older tests."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "The new test covers --user only. I checked project and group tokens separately, and filtering works for both.",
+   "why": "States the coverage gap and, like the known fault, that the code works for all three."
+  }
+ },
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "every --output json call changes its field names and types, with or without --active.",
+   "why": "Names the key renames, when they happen, and that scripts break without an error."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "Renaming the field to .Active is not enough: \"false\" is a non-empty string, which jq counts as true, so inactive tokens pass the filter.",
+   "why": "Type changes are shown field by field in the table and their consequence is explained."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "Owner \"user_id\":7 missing",
+   "why": "Close: only a table row, but it says plainly that the field is on main and missing on this branch, under a heading that the JSON format breaks."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The command\u2019s own help and docs/source/token/list.md say the access level \u201cdisplays the integer value in JSON\u201d. On this branch that is false.",
+   "why": "Same fault, same files."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The new test expects \"ID\" as a string and \"Active\" as \"true\", so it would fail if someone restored the old format. The existing JSON tests only count tokens, which is why they still pass.",
+   "why": "Covers both halves of the fault."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "The new test covers --user only. I checked project and group tokens separately, and filtering works for both.",
+   "why": "States the gap in coverage for group and project tokens."
+  }
+ }
+]

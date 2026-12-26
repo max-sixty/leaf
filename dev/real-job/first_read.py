@@ -39,6 +39,15 @@ class Side:
             (at(s["at"]) - self.asked, squeezed(s["screen"]))
             for s in lines(path / "screens.jsonl")
         ]
+        # Leaf's own line under the prompt links the page as soon as it is served.
+        self.linked = next(
+            (
+                round(at(s["at"]) - self.asked)
+                for s in lines(path / "screens.jsonl")
+                if "http://127.0.0.1" in s["screen"]
+            ),
+            None,
+        )
         self.records = [
             r
             for found in sorted((path / "claude").glob("*.jsonl"))
@@ -158,6 +167,7 @@ def totals(side: Side) -> dict:
         "ended": round(side.ended["at"] - side.asked),
         "why": side.ended["why"],
         "left": side.ended["left"],
+        "page_could_be_opened": side.linked,
         "last_words": round(max(t for t, _ in side.paragraphs())),
         "dollars": round(own["dollars"] + hooks["dollars"], 2),
         "of_it_hooks": hooks["dollars"],

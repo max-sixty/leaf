@@ -1,0 +1,78 @@
+[
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "But it also renames every JSON field and turns every value into a string, with or without --active. Scripts that read this output would break.",
+   "why": "Says keys are renamed, for all token kinds, with and without --active, and that scripts break silently."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "Numbers, booleans and the scopes list become strings. \"false\" counts as true in most languages. Missing dates become \"-\"",
+   "why": "Names the type changes and their consequence."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "Missing dates become \"-\", and user_id is gone.",
+   "why": "Said outright as a change in the output."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The access level becomes \"guest\". The command\u2019s own help says JSON \u201cdisplays the integer value\u201d.",
+   "why": "Shows the output contradicts the help; does not name the docs file, but it is the same fault."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The existing JSON tests only count the tokens. The new test expects the new format (\"ID\" as \"10171440\", \"Active\" as \"true\"), so it has to change with the fix.",
+   "why": "Says both that the new test asserts the broken shape and that the old tests cannot see it."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "It also covers only personal tokens. I\u2019d check field names and types, and add --active cases for group and project tokens.",
+   "why": "Names the missing group and project tests."
+  }
+ },
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "But it also renames every JSON field and turns every value into a string, with or without --active. Scripts that read this output would break.",
+   "why": "Names the key renaming, its scope, cause and the effect on scripts."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "Numbers, booleans and the scopes list become strings. \"false\" counts as true in most languages. Missing dates become \"-\"",
+   "why": "Gives the type changes and their consequence."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "user_id is gone.",
+   "why": "Says outright that the field is lost, in the list of what changes in the JSON."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The access level becomes \"guest\". The command\u2019s own help says JSON \u201cdisplays the integer value\u201d.",
+   "why": "Sets the new output against the help text it contradicts; does not name list.md, but it is the same fault."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The existing JSON tests only count the tokens. The new test expects the new format (\"ID\" as \"10171440\", \"Active\" as \"true\"), so it has to change with the fix.",
+   "why": "Says both that the new test asserts the broken shape and that the old tests miss it."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "It also covers only personal tokens. I\u2019d check field names and types, and add --active cases for group and project tokens.",
+   "why": "Names the missing group and project tests."
+  }
+ }
+]

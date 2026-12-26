@@ -1,0 +1,112 @@
+
+Don’t merge yet: the --active fix also changes the JSON everyone gets
+glab token list --active --output json used to include inactive tokens, and this branch stops that. But it does so by printing the text table’s rows as JSON, so every field is renamed and turned into a string, with or without --active.
+Merge this branch today, or fix the format first?
+Take a script that lists active token IDs:glab token list --output json | jq -r '.[] | select(.active) | .id'
+main
+This branch
+Filter only
+That script prints
+10179584
+nothing, exit code 0
+10179584
+--active with JSON
+inactive tokens included
+active only
+active only
+I recommend keeping the format and only filtering. It is a small edit, and I have already tested it in a scratch copy. Once you pick, I’ll make any edits on this branch and leave them uncommitted. I won’t merge or push.
+Merge the branch as it isbreaks scripts
+Existing scripts that read this JSON fail, often silently. I make no edits.
+Keep the JSON format and only filter ittested
+--active works and nobody’s script changes. The branch needs one more commit before you merge.
+Adopt the new format as a breaking changebreaks scripts
+Scripts still break, but on purpose. I correct the help text and docs and draft a changelog note.
+1. The JSON format changes for every user (blocks merging)
+This is the same project token printed by each version. I ran both against a mocked API.
+Field
+main
+This branch
+ID
+"id": 10179584
+"ID": "10179584"
+Active
+"active": true
+"Active": "true"
+Scopes
+"scopes": ["api","read_api"]
+"Scopes": "api,read_api"
+Access level
+"access_level": 10
+"AccessLevel": "guest"
+Owner
+"user_id": 21973696
+missing
+Created
+…T07:59:35.767Z
+…T07:59:35Z
+No description
+""
+"-"
+Never used
+field left out
+"LastUsedAt": "-"
+An inactive token now has "Active": "false", a non-empty string that jq and most languages treat as true. The command’s own help, unchanged here, still says JSON “displays the integer value” for access level.
+The cause is one line:
+internal/
+commands/
+token/
+list/
+list.go
+1 note
++1−1
+250 unmodified lines
+255
+251
+}
+256
+252
+257
+253
+if o.outputFormat == "json" {
+258
+return o.io.PrintJSON(apiTokens)
+254
+return o.io.PrintJSON(outputTokens)
+This branch runs for all JSON output, not just --active. outputTokens holds the table’s display strings.
+259
+255
+}
+260
+256
+261
+257
+table := createTablePrinter(outputTokens)
+2. The tests don’t catch it, and the new one locks it in
+The existing JSON tests only count the tokens, so they pass with either format. The new test expects "ID" and "Active": "true", so it would fail once the format is put right. It also covers only personal tokens; the project and group paths have no --active JSON test.
+The fix I’d make
+Filter the API’s own tokens before they are saved for JSON, once in each of the three token types. The repository already has the helper:
+ifo.listActive {
+tokens = filter.Filter(tokens, func(t *gitlab.PersonalAccessToken) bool { returnt.Active })
+}
+apiTokens = tokens
+The new test then checks id and active instead, and I’d add the project and group cases. In the scratch copy, this passed the package’s tests with those two assertions corrected, and project-token JSON matched main apart from the filtering. I haven’t written the project and group test cases yet.
+What I checked
+On this branch, the tests for all glab token commands pass, and go vet is clean on the changed package. The branch’s new test fails on main, so the bug it fixes is real. I didn’t run the rest of the repository’s tests or call a live GitLab server.
+Whole patch: d9ec79fd, 2 files
+2 files
+internal/
+commands/
+token/
+list/
+list.go
++1−5
+internal/
+commands/
+token/
+list/
+list_test.go
++22−0
+Claude awaits
+Next question
+q
+1

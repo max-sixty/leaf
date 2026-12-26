@@ -1,0 +1,78 @@
+[
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "it also changes the JSON format for everyone who uses `glab token list --output json`, even without `--active`. ... `jq '.[].id'` now returns `null`.",
+   "why": "Table shows the renamed keys, and the review says scripts break silently with and without --active."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "Even after updating the key names, `select(.Active)` matches inactive tokens, because the string `\"false\"` counts as true in `jq`.",
+   "why": "Table also shows id, active, scopes, access level, null expiry and empty description changing type or value."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "| User ID | `\"user_id\":7` | missing |",
+   "why": "Only a table row, but it sits under the blocking format change and says plainly that the field is missing on this branch."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "**It contradicts the docs:** the help text and `docs/source/token/list.md` say the access level \"displays the integer value in JSON\".",
+   "why": "Names both places, and the table shows the value is now a word."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "the new test expects `result[0][\"ID\"] == \"10171440\"` and `\"Active\" == \"true\"`, so it would fail against a correct fix. The existing JSON tests only check the number of results, which is why the suite still passes.",
+   "why": ""
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "**Missing coverage:** `--active` with JSON is only tested for personal tokens, not group or project tokens.",
+   "why": ""
+  }
+ },
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "it also changes the JSON format for everyone who uses `glab token list --output json`, even without `--active`. ... `\"id\":1` | `\"ID\":\"1\"` ... `jq '.[].id'` now returns `null`.",
+   "why": "Names the key renames, that they happen without --active, and the silent script breakage."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "`\"active\":true` | `\"Active\":\"true\"` ... `\"scopes\":[\"api\",\"read_api\"]` | `\"Scopes\":\"api,read_api\"` ... Even after updating the key names, `select(.Active)` matches inactive tokens, because the string `\"false\"` counts as true in `jq`.",
+   "why": "Shows the type changes and their consequence separately from the key names."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "| User ID | `\"user_id\":7` | missing |",
+   "why": "Only a table row, but it sits under the blocking format change and says plainly that the field is missing."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "**It contradicts the docs:** the help text and `docs/source/token/list.md` say the access level \"displays the integer value in JSON\".",
+   "why": "Same fault; the table shows the value is now \"guest\"."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "the new test expects `result[0][\"ID\"] == \"10171440\"` and `\"Active\" == \"true\"`, so it would fail against a correct fix. The existing JSON tests only check the number of results, which is why the suite still passes.",
+   "why": "Covers both the wrong assertions and the count-only older tests."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "**Missing coverage:** `--active` with JSON is only tested for personal tokens, not group or project tokens.",
+   "why": "Exactly the same gap."
+  }
+ }
+]

@@ -1333,14 +1333,14 @@ test("a decision answered on the page keeps the answer it carries listed", async
   const served = await serve(TWO_DECISIONS_PAGE);
   const { reply } = threadAboutTheTimeline(served);
   await openPage(page, served.url);
-  await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("2");
+  await expect(page.locator(".lf-fp-icon .lf-fp-badge")).toHaveText("2");
 
   await holdRoutes(page, "**/api/event", async (held) => {
     await Promise.all([held, page.locator("#tl-land").click()]);
     const lists = await workListsInPage.call("workLists", page);
     expect(lists.onUser).toEqual([["widget:ship", []]]);
     expect(lists.done).toContainEqual(["widget:timeline", [`message:${reply}`]]);
-    await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("1");
+    await expect(page.locator(".lf-fp-icon .lf-fp-badge")).toHaveText("1");
   });
 });
 

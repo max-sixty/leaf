@@ -40,7 +40,7 @@ const Gallery = Html.component({
               entries: [
                 {
                   key: "inspect-projection",
-                  icon: "inbox",
+                  symbol: "inbox",
                   label: "Inspect projection",
                   context: "Compact face · full row",
                   behavior: "disclosure",

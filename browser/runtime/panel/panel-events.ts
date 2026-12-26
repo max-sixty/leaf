@@ -20,7 +20,7 @@ export const PANEL_EVENTS = {
   ToggledExpand: {},
   UpdatedQuery: { value: Schema.String },
   PressedExit: {},
-  PressedLeaf: {},
+  PressedIcon: {},
   // One of the panel's keys that stand outside its view's own (keys.js).
   PressedKey: { command: Schema.String },
   PressedMinimize: {},
@@ -63,7 +63,7 @@ export const PANEL_EVENTS = {
   PressedUndo: { key: Schema.String },
   PressedChoice: { key: Schema.String, choiceKey: Schema.String },
   // The page's box: its words changed, a send, and its save key; the press at the
-  // field's end, one on the notice at the folded Leaf icon, and Open latest on the line
+  // field's end, one on the notice at the folded icon, and Open latest on the line
   // over the row; and the open thread's reply box: a send, which the panel lands, and ↑
   // to the user's message `id`.
   PageEdited: { value: Schema.String },

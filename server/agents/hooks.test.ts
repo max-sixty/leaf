@@ -929,6 +929,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       );
       const codex = pathService.join(dir, "codex");
       const queued = pathService.join(dir, "queued");
+      yield* fs.writeFileString(queued, "");
       yield* fs.writeFileString(
         codex,
         `#!/bin/sh\n[ "$2" = --thread ] && echo "$3" >> "${queued}"\nexit 0\n`,
@@ -985,7 +986,8 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             text: "Why thistle?",
           }),
         );
-        while (!(yield* fs.exists(queued))) yield* Effect.sleep("20 millis");
+        while ((yield* fs.readFileString(queued)) === "")
+          yield* Effect.sleep("20 millis");
         assert.strictEqual(yield* fs.readFileString(queued), "cx-idle\n");
         yield* Fiber.interrupt(adapter);
       }).pipe(

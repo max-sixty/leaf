@@ -18,13 +18,12 @@ import {
 } from "../readings/authored-tree.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import {
-  indexSourceById,
+  indexSource,
   PAGE_OUTPUT_SCOPE,
   pageScriptsRan,
   pageSourceAtom,
   pageSourceDrawn,
   sealed,
-  sourceKeysOf,
 
 
 } from "../state/page-source.js";
@@ -76,7 +75,7 @@ export function planRevision(
   roots       ,
 ) {
   const nodes = reviseSource(currentNodes, nextNodes, roots);
-  const drawnByKey = sourceKeysOf(indexSourceById(nodes));
+  const drawnByKey = indexSource(nodes).byKey;
   // The nearest element at or over `node` that Source drew, out through shadow roots.
   const drawnOver = (node      ) => {
     for (let at              = node; at; at = composedParentNode(at)) {

@@ -58,8 +58,7 @@ function widgetStatic<N extends "answerWords" | "answered">(
 } | null {
   const registered = get(widgetMetaAtom(tag))?.[name];
   if (typeof registered !== "function") return null;
-  const source =
-    (sourceNodeById(get, id) as SourceElement | undefined) ?? addressableAt(id);
+  const source = sourceNodeById(get, id) ?? addressableAt(id);
   return {
     call: registered as NonNullable<WidgetMeta[N]>,
     source,

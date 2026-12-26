@@ -69,8 +69,7 @@ import { drawnFrom, MESSAGE_BODY } from "../../base/ui-marks.js";
 import { elementById, elementByIdWith } from "../../readings/passages.js";
 import {
   PAGE_OUTPUT_SCOPE,
-  sourceKeysOf,
-  sourceParentsOf,
+
 
 } from "../../state/page-source.js";
 import {
@@ -266,10 +265,8 @@ export const subjectPlace = (subject               , get           ) =>
 // Questions here also keeps its rows' questions in order (`rows`) and those a message's
 // widget stands for (`inMessages`), so a region's reading walks Questions no further.
 const filedOnPage = Atom.make((get) => {
-  const sourceIndex = readPageSourceIndex(get);
-  const sourceParents = sourceParentsOf(sourceIndex);
-  const sourceOf = (id        ) =>
-    (sourceIndex.get(id)                             ) ?? null;
+  const { byId, parents: sourceParents } = readPageSourceIndex(get);
+  const sourceOf = (id        ) => byId.get(id) ?? null;
   const widgets = filedForRegions(
     get(workAtom).liveWidgets.onPage,
     () => null,
@@ -342,10 +339,8 @@ const regionKey = (
   if (!source) return null;
   const index = readSourceIndex(get, source.scope ?? PAGE_OUTPUT_SCOPE);
   return (
-    sourceKeysOf(index).get(source.key) ??
-    (source.attrs.id
-      ? (index.get(source.attrs.id)                             )
-      : undefined) ??
+    index.byKey.get(source.key) ??
+    (source.attrs.id ? index.byId.get(source.attrs.id) : undefined) ??
     source
   );
 };
@@ -384,15 +379,10 @@ function drawnInMessages   (
   if (key === null)
     return items.filter((item) => messageElementIn(ids.widget(item), region));
   const inSource = (
-    index                              ,
+    { byId, parents }             ,
     id                    ,
   )          => {
-    const parents = sourceParentsOf(index);
-    for (
-      let at = id ? (index.get(id)                             ) : undefined;
-      at;
-      at = parents.get(at)
-    )
+    for (let at = id ? byId.get(id) : undefined; at; at = parents.get(at))
       if (typeof key === "string" ? at.attrs.id === key : at === key) return true;
     return false;
   };
@@ -506,12 +496,12 @@ function heldBy(
 // `askingWidgets`).
 const askingAtom = selectPart((root) => root.effective.asking).atom;
 const askingOnPage = Atom.make((get) => {
-  const sourceIndex = readPageSourceIndex(get);
+  const { byId, parents } = readPageSourceIndex(get);
   return filedForRegions(
     get(askingAtom).onPage,
     () => null,
-    (id) => (sourceIndex.get(id)                             ) ?? null,
-    sourceParentsOf(sourceIndex),
+    (id) => byId.get(id) ?? null,
+    parents,
   );
 }).pipe(Atom.keepAlive);
 

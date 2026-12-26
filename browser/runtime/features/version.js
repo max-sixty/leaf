@@ -92,7 +92,6 @@ import {
   pageSourceAtom,
   pageSourceDrawn,
   sealed,
-  sourceParentsOf,
 
 
 } from "../state/page-source.js";
@@ -746,12 +745,9 @@ export function comparisonChanges(
 )                    {
   const changes = get(comparisonChangesAtom);
   if (!owner || !changes.length) return changes;
-  const src =
-    typeof owner === "string"
-      ? (sourceNodeById(get, owner)                             )
-      : owner;
+  const src = typeof owner === "string" ? sourceNodeById(get, owner) : owner;
   if (!src) return [];
-  const parents = sourceParentsOf(readPageSourceIndex(get));
+  const { parents } = readPageSourceIndex(get);
   const hasNode = (el         ) => underSource(drawnFrom(el), src, parents, true);
   return changes.flatMap((change) => {
     if (!change.blocks.length) {

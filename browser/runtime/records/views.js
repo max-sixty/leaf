@@ -57,7 +57,7 @@ import { tabValue } from "../state/storage.js";
 import { authoredHolder } from "../base/widget-roots.js";
 import { isWidgetHost } from "../base/ui-marks.js";
 import {
-  indexSourceById,
+  indexSource,
 
 
 } from "../state/page-source.js";
@@ -155,7 +155,7 @@ const firstSourceId = (ids                                    )                =
 /** The canonical id of a `SourceElement` view member: its own `id`, else the first
  *  descendant `id` inside its subtree, as the store keeps it (`memberIdOf`). */
 export const sourceViewMemberId = (node               )                =>
-  node.attrs.id || firstSourceId(indexSourceById([node]));
+  node.attrs.id || firstSourceId(indexSource([node]).byId);
 
 /** The member id a views widget opens on, of its `children`, which its seat passes as
  *  `activeView` before the widget mounts (`openingOf`). */
@@ -168,7 +168,7 @@ export function activeViewId(
     .filter(
       (child)                         => typeof child !== "string" && !!child.view,
     )
-    .map((entry) => indexSourceById([entry]));
+    .map((entry) => indexSource([entry]).byId);
   const last = holderId ? get(lastShownAtom(holderId)) : null;
   const saved = holderId ? get(openedIn(holderId)) : undefined;
   const member = openingOf(last, saved, members, (ids, id) => ids.has(id));

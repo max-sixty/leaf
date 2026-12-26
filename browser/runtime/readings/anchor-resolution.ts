@@ -13,11 +13,7 @@
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  pageScriptsRan,
-  type SourceElement,
-} from "../state/page-source.js";
+import { PAGE_OUTPUT_SCOPE, pageScriptsRan } from "../state/page-source.js";
 import { sourceNodeById, widgetMetaAtom } from "../state/widget-output.js";
 import {
   resolvedElement,
@@ -221,9 +217,7 @@ export const projectedDatum = (source: Element | null, key: string) => {
 // where a change to its data moves one, and else each draw.
 export function datumLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   if (!anchor?.datum) return "";
-  const widget = anchor.element
-    ? (sourceNodeById(get, anchor.element) as SourceElement | undefined)
-    : undefined;
+  const widget = anchor.element ? sourceNodeById(get, anchor.element) : undefined;
   const named = widget && get(widgetMetaAtom(widget.tag))?.datumLabel;
   if (anchor.element) followId(get, anchor.element);
   const source = elementOf(anchor);

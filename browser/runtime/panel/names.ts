@@ -51,10 +51,7 @@ export function nameOf(
 ): Inline {
   if (!thing) return "";
   if (typeof thing === "string") {
-    return addressableLabelWith(
-      get,
-      sourceNodeById(get, thing) as SourceElement | undefined,
-    );
+    return addressableLabelWith(get, sourceNodeById(get, thing));
   }
   if ("tag" in thing && "attrs" in thing && !("nodeType" in thing))
     return addressableLabelWith(get, thing);

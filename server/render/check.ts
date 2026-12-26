@@ -12,7 +12,7 @@ import { pageOrigin } from "../serving/service-record";
 import { isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { makeFinding, type RenderFinding } from "./findings";
-import { PlaywrightOpError, type Viewport } from "./probes";
+import { PlaywrightOpError, SERVED_TIMEOUT_MS, type Viewport } from "./probes";
 import {
   outOfReachOnAPhone,
   type SavedScreens,
@@ -78,6 +78,9 @@ export const runBrowserPageCheck = (
         viewport: desktop,
         scheme: request.scheme,
         servedTimeoutMs: request.servedTimeoutMs,
+        // An agent runs this check after each edit, so a page that has stopped is
+        // reported in half the time the render check gives it.
+        stallTimeoutMs: request.servedTimeoutMs ?? SERVED_TIMEOUT_MS,
         liveOrigins,
         pageCode: errors,
         codeOnly,

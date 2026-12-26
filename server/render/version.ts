@@ -79,6 +79,8 @@ export interface RenderReading {
 export interface RenderPageOptions<T = void> {
   readonly viewport?: Viewport | undefined;
   readonly servedTimeoutMs?: number | undefined;
+  /** How long the page may go without progress towards ready (`waitUntilReady`). */
+  readonly stallTimeoutMs?: number | undefined;
   readonly scheme?: "light" | "dark" | undefined;
   readonly liveOrigins?: ReadonlyArray<string> | undefined;
   readonly pageCode?: Array<RenderFinding> | undefined;
@@ -150,6 +152,7 @@ export const renderPage = <T = void>(
       const pageCode = options?.pageCode;
       const waitReady = options?.hooks?.waitUntilReady ?? waitUntilReady;
       const waitProbe = options?.hooks?.waitForProbe ?? waitForProbe;
+      const readyOptions = { fixedServer: true, timeoutMs: options?.stallTimeoutMs };
 
       const page = yield* scopedRenderPage(browser, {
         viewport,
@@ -217,7 +220,11 @@ export const renderPage = <T = void>(
         );
         const refused = unserved(response);
         if (refused !== undefined) return { _tag: "refused" as const, refused };
-        yield* waitProbe(page, "runtimeStarted", [], { fixedServer: true });
+        // Reading the page's code alone leaves this and the upgrade to the wait for the
+        // whole page, which follows a page that reloads or goes elsewhere.
+        if (options?.codeOnly === undefined) {
+          yield* waitProbe(page, "runtimeStarted", [], { fixedServer: true });
+        }
         return { _tag: "started" as const };
       }).pipe(Effect.result);
 
@@ -235,15 +242,17 @@ export const renderPage = <T = void>(
         return done([]);
       }
 
-      const upgradedOutcome = yield* waitReady(page, undefined, {
-        through: "upgraded",
-        fixedServer: true,
-      }).pipe(Effect.result);
+      if (options?.codeOnly === undefined) {
+        const upgradedOutcome = yield* waitReady(page, undefined, {
+          ...readyOptions,
+          through: "upgraded",
+        }).pipe(Effect.result);
 
-      if (upgradedOutcome._tag === "Failure") {
-        const err = upgradedOutcome.failure;
-        if (err._tag === "PageNotReadyError") return yield* neverReady(err);
-        return probeFailure(err.message);
+        if (upgradedOutcome._tag === "Failure") {
+          const err = upgradedOutcome.failure;
+          if (err._tag === "PageNotReadyError") return yield* neverReady(err);
+          return probeFailure(err.message);
+        }
       }
 
       const docsOutcome = yield* Effect.gen(function* () {
@@ -254,10 +263,15 @@ export const renderPage = <T = void>(
           servedTimeoutMs,
         );
         const declarations = elementDeclarations(registry);
-        const visualProviderProblems = yield* evaluateProbe<
-          ReadonlyArray<Readonly<Record<string, unknown>>>
-        >(page, "invalidVisualProviders", declarations);
-        if (visualProviderProblems.length > 0 && options?.codeOnly === undefined) {
+        const visualProviderProblems =
+          options?.codeOnly === undefined
+            ? yield* evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(
+                page,
+                "invalidVisualProviders",
+                declarations,
+              )
+            : [];
+        if (visualProviderProblems.length > 0) {
           return {
             _tag: "invalidVisuals" as const,
             findings: [
@@ -302,8 +316,8 @@ export const renderPage = <T = void>(
 
       let unready: PageNotReadyError | undefined;
       const readyStateOutcome = yield* Effect.gen(function* () {
-        yield* waitReady(page, state, { fixedServer: true });
-        yield* startNearWork(page, state, { fixedServer: true });
+        yield* waitReady(page, state, readyOptions);
+        yield* startNearWork(page, state, readyOptions);
       }).pipe(Effect.result);
 
       if (readyStateOutcome._tag === "Failure") {
@@ -324,6 +338,7 @@ export const renderPage = <T = void>(
           yield* options.codeOnly(page, registry);
           return done([], true);
         }
+        code.stop();
         for (let i = errors.length - 1; i >= 0; i--) {
           if (saysAgain(errors[i]!, pageCode)) {
             errors.splice(i, 1);

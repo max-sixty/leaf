@@ -7,6 +7,7 @@ import { Effect, FileSystem, Path } from "effect";
 import { launchBrowser } from "../platform/playwright";
 import { pluginRoot } from "../storage/files";
 import { standInOtherPages, withHoldingPresses } from "./console";
+import type { RenderFinding } from "./findings";
 import {
   PageNotReadyError,
   ProbeTimeoutError,
@@ -693,6 +694,45 @@ describe("render/check end-to-end (real Chromium)", () => {
               "preview sweep must not click visibility:hidden control",
             );
             assert.deepStrictEqual(postedEvents, []);
+
+            // 6. A read of the page's code alone still hears a script that throws after
+            // the page is ready, while the last look at it runs.
+            const pageCode: Array<RenderFinding> = [];
+            yield* renderPage(browser, pageUrl, {
+              pageCode,
+              codeOnly: (page) =>
+                tryPlaywright(() =>
+                  page.evaluate(
+                    `new Promise((resolve) => setTimeout(() => {
+                      setTimeout(resolve);
+                      throw new Error("thrown late");
+                    }))`,
+                  ),
+                ),
+            });
+            assert.deepStrictEqual(
+              pageCode.map((finding) => finding.code),
+              ["page-report"],
+            );
+
+            // 7. It gives up on a page that makes no progress after `stallTimeoutMs`.
+            const stalled: Array<RenderFinding> = [];
+            const reading = yield* renderPage(browser, pageUrl, {
+              pageCode: stalled,
+              stallTimeoutMs: 1_000,
+              hooks: {
+                onPage: (page) =>
+                  tryPlaywright(() =>
+                    page.addInitScript("requestAnimationFrame = () => 0"),
+                  ),
+              },
+              codeOnly: () => Effect.void,
+            });
+            assert.isFalse(reading.complete);
+            assert.deepStrictEqual(
+              stalled.map((finding) => finding.code),
+              ["not-ready"],
+            );
           }).pipe(
             Effect.ensuring(
               runLeaf(root, ["server", "stop", pageDir], { env }).pipe(Effect.ignore),

@@ -200,8 +200,8 @@ const MENUS_PAGE = leafPage(
 <lf-group id="q"><h2 id="q-h">Which way?</h2><lf-options id="ways">
 <lf-option id="yes" label="Yes">Yes, go</lf-option>
 <lf-option id="no" label="No">No, wait</lf-option></lf-options></lf-group>
-<p><input id="field" type="text"></p>
 <p id="passage">A commented passage that says something here.</p>
+<p><input id="field" type="text"></p>
 <p><button id="own-open" popovertarget="own">Own</button></p>
 <div id="own" popover="auto" style="inset: auto auto 10px 10px; margin: 0">Own words</div>
 <lf-filter id="reading" by="Kind"><p data-kind="a">Notes</p>

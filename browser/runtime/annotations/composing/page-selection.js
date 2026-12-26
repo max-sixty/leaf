@@ -31,7 +31,12 @@ import {
   selectionBackward,
   userCaret,
 } from "../../dom/native-selection.js";
-import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
+import {
+  onMenuPressAway,
+  onPress,
+  onPressAway,
+  pressRecords,
+} from "../../dom/press.js";
 import { nativeLayers } from "../../dom/layer-stack.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { retainUserIntent,                 } from "../../dom/user-intent.js";
@@ -66,6 +71,7 @@ import {
   CommentBox,
   HOME,
   passedOver,
+  responseOffer,
   takingFocus,
 } from "./box.js";
 import {
@@ -476,6 +482,16 @@ export const selectionLayer = Layer.effectDiscard(
     });
     document.addEventListener("click", letGoAtClick, { signal });
     document.addEventListener("keyup", (ev) => keyReleased(comment, ev), { signal });
+    // The kit closes the box's other responses, which stand in the box rather than in a
+    // layer of the browser's (dom/layer-stack.js), and the box stays.
+    yield* registered(() =>
+      onMenuPressAway(
+        ([origin]) =>
+          responseOffer(readAtom).open !== null &&
+          !(origin instanceof Element && origin.closest(".lf-anchored-comment-box")),
+        null,
+      ),
+    );
     yield* registered(() => onPressAway(pressedAway, comment.standDown));
   }),
 );

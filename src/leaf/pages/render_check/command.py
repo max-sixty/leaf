@@ -277,9 +277,9 @@ class BrowserCheck:
             reading["screens"] = {
                 **_screens_json(self.screens),
                 "next": (
-                    'before handover, follow page-checkpoints.md, "Pre-handover review"'
+                    'follow page-checkpoints.md, "The longer review"'
                     if "render check" in self.gates
-                    else "look at it as the page's reader would before you serve the page"
+                    else "look at it as the page's reader would"
                 ),
             }
         return reading

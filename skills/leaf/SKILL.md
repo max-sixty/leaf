@@ -158,9 +158,8 @@ know it. Then write the page, which shows the figures and reasons behind it.
 A review of code gives the user the change to read while you work out what you think of
 it, since the project's own checks take minutes. First put the change itself on the
 page: what it sets out to do, its diff with the parts that matter first, and which checks
-your verdict waits for. Say that you have no verdict yet. Run `leaf page check`, serve
-the page, send its URL in one short line ("Hand over the page") and open a task for the
-checks. Then, in the same turn, read and test as you would have anyway. When a check ends
+your verdict waits for. Say that you have no verdict yet. Serve the page and open a task
+for the checks. Then, in the same turn, read and test as you would have anyway. When a check ends
 or you've confirmed a finding, put it on the page before you start on the next; a check
 that you stopped early confirms no pass. Give your verdict, and ask for any decision it
 leaves to the user, once the last result is in.
@@ -175,9 +174,10 @@ integrate the returned files.
 
 ## Check and review
 
-Before the first handoff, run `leaf page check <page>`, fix every failure, and open the
-picture it saves (`browser.screens`): the page as it opens in the user's window. Fix what
-they would notice there, such as an empty chart or a decision pushed out of view. A fix to
+Once you have written the whole page, serve it and send its URL in one short line ("Hand
+over the page"), so that the user reads while you check it. Then run `leaf page check
+<page>`, fix every failure, and open the picture it saves (`browser.screens`): the page as
+it opens in the user's window. Fix what they would notice there, such as an empty chart or a decision pushed out of view. A fix to
 wording or spacing needs no second check, and neither does a revision that answers a
 message, unless its `handling` asks for one: it would delay the user, and `leaf server
 start` and a reply check the saved source. For a message in chat, `leaf page state <page>`
@@ -185,15 +185,14 @@ prints an error in it as `source.error`. Check again after a revision that adds 
 a browser can fail to draw, such as a chart or a script.
 
 Leaf records what your own browser presses on the page as the user's, and pressing it
-back doesn't take it out. So try its controls on a copy of the page's directory, made
-before you serve the page: `leaf server start <copy> --lifetime persistent`, then
-`leaf server stop <copy>`.
+back doesn't take it out. So try its controls on a copy of the page's directory, at a port
+of its own: `leaf server start <copy> --port <port> --lifetime persistent`, then `leaf
+server stop <copy>`.
 
 A page the user will rely on for long, that holds much or whose layout is mostly your own
-gets one review more, before its first handoff (`references/page-checkpoints.md`,
-"Pre-handover review"). It finds what markup checks can't, such as unreadable tables and
-broken phone layouts, and takes minutes, so a quick page that the user reacts to once gets
-none. A record, which is a page used beyond this conversation, always gets one, and a
+gets one review more (`references/page-checkpoints.md`, "The longer review"). It finds
+what markup checks can't, such as unreadable tables and broken phone layouts, and takes
+minutes, so a quick page that the user reacts to once gets none. A record, which is a page used beyond this conversation, always gets one, and a
 version note after it ("Stamp checkpoints" there).
 
 ## Hand over the page
@@ -319,8 +318,7 @@ a compaction, doesn't carry its rules.
 - `references/harnesses.md`: when a sandbox blocks `leaf`, or before handing a thread
   message or page work to a subagent.
 - `references/threads.md`: before opening, editing, summarizing or resolving a thread.
-- `references/page-checkpoints.md`: before a pre-handover review, stamping,
-  or ending a page.
+- `references/page-checkpoints.md`: before the longer review, stamping, or ending a page.
 
 ### Serve or extend a page
 

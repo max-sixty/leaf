@@ -233,6 +233,11 @@ import { pierre } from "./pierre.js";
 // What a file with no name is called.
 const UNNAMED = "(unnamed file)";
 
+// Pierre splits a change whose deleted and added line counts differ into pieces, so its
+// most similar lines pair up in a split view, which Leaf never draws. In the unified view
+// that would interleave a rewrite's deleted lines among its added ones.
+const PARSE = { disableLineMatching: true };
+
 const hunkCounts = (hunks                           ) =>
   hunks.reduce(
     (counts, hunk) => ({
@@ -299,13 +304,11 @@ function comparedFiles({ before, after }            )               {
   if (oldText === newText) return [];
   const named = [after, before].find((side) => typeof side === "object");
   const name = (typeof named === "object" && named.name) || UNNAMED;
-  const file = joinChangeRuns(
-    parseDiffFromFile(
-      { name, contents: oldText },
-      { name, contents: newText },
-      { context: 3, preferredDiffLib: "jsdiff" },
-      true,
-    ),
+  const file = parseDiffFromFile(
+    { name, contents: oldText },
+    { name, contents: newText },
+    { ...PARSE, context: 3, preferredDiffLib: "jsdiff" },
+    true,
   );
   const { additions, deletions } = hunkCounts(file.hunks);
   const record             = {
@@ -458,6 +461,7 @@ function replacementFile(files                                        )         
   // when both carry identical text. jsdiff's comparator keeps that meaning. Pierre
   // passes it on to jsdiff, though its options type lists only @pierre/patches' keys.
   const everyLineChanges                                                    = {
+    ...PARSE,
     preferredDiffLib: "jsdiff",
     comparator: () => false,
   };
@@ -489,7 +493,7 @@ function replacementFile(files                                        )         
 // its listing appears, even when its textual file stays closed.
 // `tests/diff_patch_cases.json` is the table of cases.
 function parsedFiles(source        )                                       {
-  const files = parsePatchFiles(source, { throwOnError: true }).flatMap(
+  const files = parsePatchFiles(source, { ...PARSE, throwOnError: true }).flatMap(
     (patch) => patch.files,
   );
   const sections = source
@@ -517,39 +521,9 @@ function parsedFiles(source        )                                       {
   }
   if (!parsed.next().done) throw alignmentError();
   return [...owners.values()].map(({ files, text }) => ({
-    file: joinChangeRuns(files.length === 1 ? files[0] : replacementFile(files)),
+    file: files.length === 1 ? files[0] : replacementFile(files),
     text,
   }));
-}
-
-// Pierre splits a change whose deleted and added line counts differ into pieces, so
-// its most similar lines pair up (`realignChangeContentBySimilarity`, run by
-// `parsePatchFiles` since @pierre/diffs 1.3.0). That serves a split view, which Leaf
-// never draws. In the unified view it interleaves a rewrite's deleted lines among its
-// added ones, cutting the new code apart and painting the text it paired as changed
-// words. Leaf joins the pieces back into the one
-// change git wrote, its deletions above its additions. A git patch never puts two
-// changes side by side without context, so a one-sided change beside another is always
-// such a piece. The rows, line numbers and comment coordinates are the same either way.
-function joinChangeRuns                            (file   )    {
-  for (const hunk of file.hunks) {
-    const content                                                   = [];
-    for (const part of hunk.hunkContent) {
-      const last = content.at(-1);
-      if (
-        part.type !== "change" ||
-        last?.type !== "change" ||
-        ![part, last].some((change) => !change.deletions || !change.additions)
-      ) {
-        content.push({ ...part });
-        continue;
-      }
-      last.deletions += part.deletions;
-      last.additions += part.additions;
-    }
-    hunk.hunkContent = content;
-  }
-  return file;
 }
 
 // ---------------------------------------------------------------------------
@@ -784,73 +758,57 @@ const EXPAND_CHUNK = 20;
 
 const EMPTY_EXPANSION                = Object.freeze([]);
 
+/** A run of lines a file hides: before the hunk `hunkIndex`, or after the last one. */
+
+
+
+
+
+
+
+
+
+
+
 // Pierre's hunk boundary convention: a pure-insertion or pure-deletion side with count 0
 // anchors at `start`, while a non-empty side begins at `start - 1`.
 const hunkBoundary = (start        , count        ) =>
   count === 0 ? start : start - 1;
 
-function gapKeyOf(file                  , hunkIndex        )         {
-  const hunk = file.hunks[hunkIndex];
-  if (!hunk) return "tail";
-  return `before:${hunkBoundary(hunk.deletionStart, hunk.deletionCount) + 1}`;
+function fileGaps({ isPartial, hunks, deletionLines }                  )        {
+  const tail = hunks.at(-1);
+  if (isPartial || !tail) return [];
+  const gap = (hunkIndex        , oldEnd        , newEnd        , size        ) => ({
+    hunkIndex,
+    key: hunkIndex < hunks.length ? `before:${oldEnd + 1}` : "tail",
+    oldStart: oldEnd - size + 1,
+    newStart: newEnd - size + 1,
+    oldEnd,
+    size,
+    last: hunkIndex === hunks.length,
+  });
+  const oldEnd =
+    hunkBoundary(tail.deletionStart, tail.deletionCount) + tail.deletionCount;
+  const newEnd =
+    hunkBoundary(tail.additionStart, tail.additionCount) + tail.additionCount;
+  const after = deletionLines.length - oldEnd;
+  return [
+    ...hunks.map((hunk, index) =>
+      gap(
+        index,
+        hunkBoundary(hunk.deletionStart, hunk.deletionCount),
+        hunkBoundary(hunk.additionStart, hunk.additionCount),
+        hunk.collapsedBefore,
+      ),
+    ),
+    gap(hunks.length, oldEnd + after, newEnd + after, after),
+  ].filter(({ size }) => size > 0);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-function fileGaps(file                  )        {
-  if (file.isPartial || !file.hunks.length) return [];
-  const gaps        = [];
-  let prevOldEnd = 0;
-  let prevNewEnd = 0;
-  const push = (
-    hunkIndex        ,
-    oldStart        ,
-    oldEnd        ,
-    newStart        ,
-    newEnd        ,
-    first         ,
-    last         ,
-  ) => {
-    const size = Math.min(oldEnd - oldStart + 1, newEnd - newStart + 1);
-    if (size > 0)
-      gaps.push({
-        hunkIndex,
-        oldStart,
-        oldEnd: oldStart + size - 1,
-        newStart,
-        newEnd: newStart + size - 1,
-        size,
-        first,
-        last,
-      });
-  };
-  for (const [index, hunk] of file.hunks.entries()) {
-    const oldEnd = hunkBoundary(hunk.deletionStart, hunk.deletionCount);
-    const newEnd = hunkBoundary(hunk.additionStart, hunk.additionCount);
-    push(index, prevOldEnd + 1, oldEnd, prevNewEnd + 1, newEnd, index === 0, false);
-    prevOldEnd = oldEnd + hunk.deletionCount;
-    prevNewEnd = newEnd + hunk.additionCount;
-  }
-  push(
-    file.hunks.length,
-    prevOldEnd + 1,
-    file.deletionLines.length,
-    prevNewEnd + 1,
-    file.additionLines.length,
-    false,
-    true,
-  );
-  return gaps;
-}
+// Whether base lines `start` to `end` of a gap show down from its top rather than up from
+// its foot: from the end nearer to them, or the one a hunk stands at.
+const fromTop = (gap     , start        , end        ) =>
+  gap.last || (gap.hunkIndex > 0 && end - gap.oldStart <= gap.oldEnd - start);
 
 // The Model keeps each file's expanded 1-based base-file line ranges, so Story tests see
 // every expansion and revisions inserting hunks keep the same lines open; the file's
@@ -893,13 +851,7 @@ export function toExpandedMap(
       const s = Math.max(start, gap.oldStart);
       const e = Math.min(end, gap.oldEnd);
       if (s > e) continue;
-      if (gap.first) fromEnd = Math.max(fromEnd, gap.oldEnd - s + 1);
-      else if (gap.last) fromStart = Math.max(fromStart, e - gap.oldStart + 1);
-      else if (s === gap.oldStart)
-        fromStart = Math.max(fromStart, e - gap.oldStart + 1);
-      else if (e === gap.oldEnd) fromEnd = Math.max(fromEnd, gap.oldEnd - s + 1);
-      else if (e - gap.oldStart <= gap.oldEnd - s)
-        fromStart = Math.max(fromStart, e - gap.oldStart + 1);
+      if (fromTop(gap, s, e)) fromStart = Math.max(fromStart, e - gap.oldStart + 1);
       else fromEnd = Math.max(fromEnd, gap.oldEnd - s + 1);
     }
     if (fromStart > 0 || fromEnd > 0) map.set(gap.hunkIndex, { fromStart, fromEnd });
@@ -911,11 +863,12 @@ function fileExpandedKey(
   file                         ,
   expanded                           ,
 )         {
-  if (!file || !expanded?.length) return "";
-  const parts           = [];
-  for (const [index, { fromStart, fromEnd }] of toExpandedMap(file, expanded))
-    parts.push(`${index}:${fromStart},${fromEnd}`);
-  return parts.join(";");
+  return file
+    ? Array.from(
+        toExpandedMap(file, expanded),
+        ([index, { fromStart, fromEnd }]) => `${index}:${fromStart},${fromEnd}`,
+      ).join(";")
+    : "";
 }
 
 /** The 1-based base-file line range that brings a collapsed `coordinate` into view with
@@ -924,37 +877,18 @@ export function expansionForLine(
   file                                     ,
   coordinate                                   ,
 )                   {
-  if (!file || file.isPartial || !file.hunks.length || !coordinate || coordinate.file)
-    return null;
+  if (!file || !coordinate || coordinate.side === "both") return null;
+  const old = coordinate.side === "old";
+  const line = (old ? coordinate.oldLine : coordinate.newLine) ?? 0;
   for (const gap of fileGaps(file)) {
-    let offset        ;
-    if (coordinate.side === "old") {
-      if (
-        coordinate.oldLine == null ||
-        coordinate.oldLine < gap.oldStart ||
-        coordinate.oldLine > gap.oldEnd
-      )
-        continue;
-      offset = coordinate.oldLine - gap.oldStart + 1;
-    } else if (coordinate.side === "new") {
-      if (
-        coordinate.newLine == null ||
-        coordinate.newLine < gap.newStart ||
-        coordinate.newLine > gap.newEnd
-      )
-        continue;
-      offset = coordinate.newLine - gap.newStart + 1;
-    } else {
-      return null;
-    }
+    const at = line - (old ? gap.oldStart : gap.newStart);
+    if (at < 0 || at >= gap.size) continue;
+    const base = gap.oldStart + at;
     const pad = 2;
-    const line = gap.oldStart + offset - 1;
-    if (gap.first)
-      return { start: Math.max(gap.oldStart, line - pad), end: gap.oldEnd };
-    if (gap.last) return { start: gap.oldStart, end: Math.min(gap.oldEnd, line + pad) };
-    return offset <= gap.size / 2
-      ? { start: gap.oldStart, end: Math.min(gap.oldEnd, line + pad) }
-      : { start: Math.max(gap.oldStart, line - pad), end: gap.oldEnd };
+    // The line at a gap's middle shows from its foot.
+    return fromTop(gap, base, base + 1)
+      ? { start: gap.oldStart, end: Math.min(gap.oldEnd, base + pad) }
+      : { start: Math.max(gap.oldStart, base - pad), end: gap.oldEnd };
   }
   return null;
 }
@@ -1183,17 +1117,15 @@ function drawRows(
     }
     if ("data-separator" in attrs) {
       const hunk = unifiedHunks[sepIndex++];
-      if (hunk?.expandable) {
+      const gap = hunk && gapsByHunk.get(hunk.hunkIndex);
+      if (hunk?.expandable && gap) {
         delete attrs["data-expand-index"];
-        const gap = gapsByHunk.get(hunk.hunkIndex);
         const region = expandedMap.get(hunk.hunkIndex);
-        const start = (gap?.oldStart ?? 1) + (region?.fromStart ?? 0);
-        const end = (gap?.oldEnd ?? start + hunk.lines - 1) - (region?.fromEnd ?? 0);
         rows.push({
           kind: "separator",
-          gapKey: gapKeyOf(file, hunk.hunkIndex),
-          start,
-          end,
+          gapKey: gap.key,
+          start: gap.oldStart + (region?.fromStart ?? 0),
+          end: gap.oldEnd - (region?.fromEnd ?? 0),
           lines: hunk.lines,
           up: hunk.expandable.up,
           down: hunk.expandable.down,

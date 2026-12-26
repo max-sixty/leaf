@@ -1,0 +1,523 @@
+Let a list keep rejected and discarded senders out of its nonmembers
+
+A spammer posts to a list that discards mail from nonmembers. The post is thrown away, but their address stays in the list's nonmembers for an owner to delete. Mailman adds the address before it decides what to do with the post. The plan is a new setting for each list, off by default. On a list that turns it on, Mailman decides first and adds the address only if the post wasn't rejected or discarded.
+
+Step 1 of 6 is built and uncommitted. It only reorders the rule, so every list still behaves as in the left column below. Work stops here for now, and steps 2 to 6 haven't been started.
+
+Setting off: every list at first, same as today
+Spam arrives from …@…
+Every sender address is added to nonmembers
+Mailman picks the action: discard
+The post is discarded
+
+The owner finds a new nonmember to clear.
+
+Setting on
+Spam arrives from …@…
+Mailman picks the action: discard
+Discard or reject: nobody is added
+The post is discarded
+
+The nonmembers stay as they were.
+
+What you decided
+Only automatic rejects and discards count. A post held for a moderator still adds its sender, as now, whatever the moderator does with it later.
+Each list has its own setting, off until its owner turns it on. This replaces your earlier decision that every list should behave the same way. Your colleague's script reads the nonmembers of lists that reject, and would break if this applied everywhere.
+People already in the nonmembers stay there. Nothing cleans them out, whether during an upgrade, when they next post or when an owner turns the setting on.
+The setting is called skip_rejected_nonmembers. It covers discards too, which its description will say.
+Which rejects and discards count: only automatic ones
+my change
+Settled: Only automatic rejects and discards
+Step 1: what changed
+
+Only src/mailman/rules/moderation.py changed. No tests were edited, and nothing in the code mentions the setting yet.
+
+The order. The rule used to add the senders and then choose the action. Now it chooses first and then adds them, still for every post.
+Two helpers. _register_nonmembers holds the adding code, moved as it was. _get_nonmember_action holds the choosing code, which now returns its answer instead of acting on it. _do_action was no longer needed and is gone.
+Senders with no entry. The rule now chooses before a new sender has an entry, so it treats them like an entry with no action of its own. The assertion that every sender has an entry is gone.
+Check	Result
+Existing tests with “moderation” in their name, unedited	All 95 pass
+Existing tests for the incoming runner, chains and REST membership	123 run with no failures: 1 skipped, 1 marked in the code as an expected failure
+Old and new rule on the same post, across default actions, kinds of sender, a second sender and Usenet	Same outcome, recorded reason and nonmembers in all 1,050 combinations
+
+The first two rows overlap, so don't add them up. The comparison was a throwaway script, not part of the change. I didn't run the full suite, which is step 6, and the style checker flake8 isn't installed here.
+
+src/mailman/rules/
+moderation.py
++85 −87
+99 more lines
+Show 20 ↑
+Show all
+100
+100
+        return False
+101
+101
+102
+102
+103
+def _do_action(msgdata, action, sender):
+104
+    if action is Action.defer:
+105
+        # The regular moderation rules apply.
+106
+        return False
+107
+    else:
+108
+        # We must stringify the moderation action so that it can be
+109
+        # stored in the pending request table.
+110
+        with _.defer_translation():
+111
+            # This will be translated at the point of use.
+112
+            reason = _('The message is not from a list member')
+113
+        _record_action(msgdata, action.name, sender, reason)
+114
+        return True
+115
+116
+117
+103
+def _record_action(msgdata, action, sender, reason):
+118
+104
+    msgdata['member_moderation_action'] = action
+119
+105
+    msgdata['moderation_sender'] = sender
+12 more lines
+Show all
+132
+118
+    def check(self, mlist, msg, msgdata):
+133
+119
+        """See `IRule`."""
+134
+120
+        ban_manager = IBanManager(mlist)
+135
+        user_manager = getUtility(IUserManager)
+136
+121
+        # The NonmemberModeration rule misses unconditionally if any of the
+137
+122
+        # senders are banned.
+138
+123
+        for sender in msg.senders:
+6 more lines
+Show all
+145
+130
+            _record_action(
+146
+131
+                msgdata, mlist.default_nonmember_action, 'No sender', reason)
+147
+132
+            return True
+148
+        # Every sender email must be a member or nonmember directly.  If it is
+149
+        # neither, make the email a nonmembers.
+150
+        for sender in msg.senders:
+151
+            if (mlist.members.get_member(sender) is None
+152
+                    and mlist.nonmembers.get_member(sender) is None):   # noqa
+153
+                # The email must already be registered, since this happens in
+154
+                # the incoming runner itself.
+155
+                address = user_manager.get_address(sender)
+156
+                assert address is not None, (
+157
+                    'Posting address is not registered: {}'.format(sender))
+158
+                with suppress(InvalidEmailAddressError):
+159
+                    # This might be a list posting address in Reply-To: or
+160
+                    # some other invalid address.  In any case, ignore it.
+161
+                    mlist.subscribe(address, MemberRole.nonmember)
+162
+        # If this message is gated from usenet the rule misses.
+163
+        if msgdata.get('fromusenet', False):
+133
+        # If this message is gated from usenet, or any of the sender emails is
+134
+        # already a member, then this rule misses.
+135
+        if (msgdata.get('fromusenet', False)
+136
+                or _find_sender_member(mlist, msg) is not None):
+137
+            _register_nonmembers(mlist, msg.senders)
+164
+138
+            return False
+165
+        # Check to see if any of the sender emails is already a member.  If
+166
+        # so, then this rule misses.
+167
+        member = _find_sender_member(mlist, msg)
+168
+        if member is not None:
+139
+        # Decide what to do with the message before registering its senders.
+140
+        action, sender, reason = _get_nonmember_action(mlist, msg.senders)
+141
+        _register_nonmembers(mlist, msg.senders)
+142
+        if action is Action.defer:
+143
+            # The regular moderation rules apply.
+169
+144
+            return False
+170
+        # Do nonmember moderation check.
+171
+        for sender in msg.senders:
+172
+            nonmember = mlist.nonmembers.get_member(sender)
+173
+            assert nonmember is not None, (
+174
+                "sender {} didn't get subscribed as a nonmember".format(sender)
+175
+                )
+176
+            action = nonmember.moderation_action
+177
+            if action is not None:
+178
+                # Do this first so a specific nonmember.moderation_action
+179
+                # trumps the legacy settings.
+180
+                return _do_action(msgdata, action, sender)
+181
+            # nonmember has no moderation action so check the
+182
+            # '*_these_nonmembers' properties.  XXX These are
+183
+            # legacy attributes from MM2.1; their database type is 'pickle' and
+184
+            # they should eventually get replaced.
+185
+            for action_name in ('accept', 'hold', 'reject', 'discard'):
+186
+                legacy_attribute_name = '{}_these_nonmembers'.format(
+187
+                    action_name)
+188
+                checklist = getattr(mlist, legacy_attribute_name)
+189
+                for addr in checklist:
+190
+                    try:
+191
+                        if (
+192
+                            (
+193
+                                addr.startswith('^')
+194
+                                and re.match(addr, sender, re.IGNORECASE)
+195
+                            )
+196
+                            or _at_list(mlist, action_name, addr, sender)
+197
+                            or addr.lower() == sender
+198
+                        ):
+199
+                            # accept_these_nonmembers should 'defer'.
+200
+                            if action_name == 'accept':
+201
+                                return False
+202
+                            with _.defer_translation():
+203
+                                # This will be translated at the point of use.
+204
+                                reason = (_(
+205
+                                    'The sender is in the nonmember {} list'
+206
+                                    ), action_name)
+207
+                            _record_action(msgdata,
+208
+                                           action_name, sender, reason)
+209
+                            return True
+210
+                    except re.error as error:
+211
+                        # The pattern is a malformed regular expression.
+212
+                        # Log and continue with the next pattern.
+213
+                        log.error("Invalid regexp '{}' in "
+214
+                                  '{}_these_nonmembers for {}: {}'
+215
+                                  .format(addr, action_name, mlist.list_id,
+216
+                                          error.msg))
+217
+                        continue
+218
+            # No nonmember.moderation.action and no legacy hits for this
+219
+            # sender - continue
+220
+        action = mlist.default_nonmember_action
+221
+        return _do_action(msgdata, action, sender)
+145
+        # We must stringify the moderation action so that it can be stored in
+146
+        # the pending request table.
+147
+        _record_action(msgdata, action.name, sender, reason)
+148
+        return True
+149
+150
+151
+def _register_nonmembers(mlist, senders):
+152
+    # Every sender email must be a member or nonmember directly.  If it is
+153
+    # neither, make the email a nonmember.
+154
+    user_manager = getUtility(IUserManager)
+155
+    for sender in senders:
+156
+        if (mlist.members.get_member(sender) is None
+157
+                and mlist.nonmembers.get_member(sender) is None):   # noqa
+158
+            # The email must already be registered, since this happens in
+159
+            # the incoming runner itself.
+160
+            address = user_manager.get_address(sender)
+161
+            assert address is not None, (
+162
+                'Posting address is not registered: {}'.format(sender))
+163
+            with suppress(InvalidEmailAddressError):
+164
+                # This might be a list posting address in Reply-To: or
+165
+                # some other invalid address.  In any case, ignore it.
+166
+                mlist.subscribe(address, MemberRole.nonmember)
+167
+168
+169
+def _get_nonmember_action(mlist, senders):
+170
+    # Return the action to take on a message from these nonmember senders, the
+171
+    # sender which determined it, and the reason.  This has no side effects.
+172
+    with _.defer_translation():
+173
+        # This will be translated at the point of use.
+174
+        reason = _('The message is not from a list member')
+175
+    for sender in senders:
+176
+        nonmember = mlist.nonmembers.get_member(sender)
+177
+        # A sender who isn't a nonmember yet has no moderation action.
+178
+        if nonmember is not None and nonmember.moderation_action is not None:
+179
+            # Do this first so a specific nonmember.moderation_action
+180
+            # trumps the legacy settings.
+181
+            return nonmember.moderation_action, sender, reason
+182
+        # nonmember has no moderation action so check the
+183
+        # '*_these_nonmembers' properties.  XXX These are
+184
+        # legacy attributes from MM2.1; their database type is 'pickle' and
+185
+        # they should eventually get replaced.
+186
+        for action_name in ('accept', 'hold', 'reject', 'discard'):
+187
+            legacy_attribute_name = '{}_these_nonmembers'.format(
+188
+                action_name)
+189
+            checklist = getattr(mlist, legacy_attribute_name)
+190
+            for addr in checklist:
+191
+                try:
+192
+                    if (
+193
+                        (
+194
+                            addr.startswith('^')
+195
+                            and re.match(addr, sender, re.IGNORECASE)
+196
+                        )
+197
+                        or _at_list(mlist, action_name, addr, sender)
+198
+                        or addr.lower() == sender
+199
+                    ):
+200
+                        # accept_these_nonmembers should 'defer'.
+201
+                        if action_name == 'accept':
+202
+                            return Action.defer, sender, None
+203
+                        with _.defer_translation():
+204
+                            # This will be translated at the point of use.
+205
+                            legacy_reason = (_(
+206
+                                'The sender is in the nonmember {} list'
+207
+                                ), action_name)
+208
+                        return Action[action_name], sender, legacy_reason
+209
+                except re.error as error:
+210
+                    # The pattern is a malformed regular expression.
+211
+                    # Log and continue with the next pattern.
+212
+                    log.error("Invalid regexp '{}' in "
+213
+                              '{}_these_nonmembers for {}: {}'
+214
+                              .format(addr, action_name, mlist.list_id,
+215
+                                      error.msg))
+216
+                    continue
+217
+        # No nonmember.moderation.action and no legacy hits for this
+218
+        # sender - continue
+219
+    return mlist.default_nonmember_action, sender, reason
+222
+220
+223
+221
+224
+222
+def _at_list(mlist, action_name, addr, sender):
+23 more lines
+Show 20 ↓
+Show all
+Steps 2 to 6 are on hold
+
+Step 1 is safe to leave as it is, since it changes nothing for any list. The setting doesn't exist until the remaining steps are built.
+
+my change
+Stop at step 1 for now
+Build steps 2 to 6, uncommitted
+
+I've stopped. Step 1 stays uncommitted in your working tree. To carry on later, pick the other option or name a single step in the field. I'll build on step 1, not replace it.
+
+Who gets added
+
+“Added” means the address goes into the nonmembers if it isn't already on the list.
+
+What happens to the post	Setting off (as today)	Setting on
+Rejected or discarded by the list's default for nonmembers	Added	Not added
+Rejected or discarded because the sender matches reject_these_nonmembers or discard_these_nonmembers, even on a list that holds by default	Added	Not added
+Rejected or discarded, with a second address in Reply-To or Sender	Both added	Neither added
+Held for a moderator, accepted or passed on to the later checks	Added	Added
+Sent by a subscriber from another address that is linked to their Mailman account	Added, and the post goes through	The same
+Sent by a subscriber from another address that isn't linked, on a list that rejects or discards	Added	Not added
+Sent from a subscribed address, with an unknown address in Reply-To or Sender	Unknown address added	The same
+Gated from Usenet	Added	Added
+
+Mailman recognises a subscriber's other address only if it is linked to their account. Otherwise it treats the post as a stranger's. The linked and subscribed-address rows assume the usual setting for members, which passes their posts to the later checks. If the list or the subscriber has a specific action set, such as accept or hold, that applies first and nobody is added, with the setting on or off.
+
+I ran one post with an unknown Reply-To through the incoming runner for each default action. Today all five (hold, reject, discard, accept, defer) add both addresses. I also ran posts from linked and unlinked second addresses. I read the pattern, subscribed-address and Usenet rows from the code.
+
+What this could cost
+The script still loses senders on any list that turns the setting on. It won't fail, but newly rejected senders will be missing from what it reads. Turning the setting off again adds later senders, not the ones skipped meanwhile. The setting's description will warn about this, and your colleague should know before one of their lists switches.
+List owners will need the web interface to offer this setting. Step 4 adds it to Mailman's REST API, which is for site administrators and tools like Postorius, the web interface. Postorius is a separate project and will need its own change. Until then, a site administrator has to turn the setting on for an owner.
+Nothing improves until someone turns it on. After the upgrade, spammers keep collecting on every list whose setting is off.
+With the setting on, a real person whose post is discarded is harder to notice. The discard appears only in Mailman's vette log, which still names the sender. They can still be let in by adding the address to accept_these_nonmembers, or by adding them as a nonmember through the REST API.
+A mistake in the reordering could discard good mail on any list, even with the setting off. A discarded post can't be recovered. That is why step 1 was built and checked by itself.
+The steps, in build order
+
+Step 1 is done. Each remaining step ends with its own tests passing. The setting can't be switched on over REST until the behaviour behind it works.
+
+Reorder the rule without changing what it does. Done and uncommitted: see what changed.
+Store the setting, off by default. Add a true/false column in model/mailinglist.py, describe it in interfaces/mailinglist.py, and set it to off for new lists in styles/base.py. Add a database migration after the latest one, bf4cf66cf589, that sets it to off on every existing list. A list with no value counts as off.
+Check: a new list has it off, and a list that existed before the migration has it off afterwards.
+Make the rule follow the setting. Skip adding senders only when the setting is on and the action is reject or discard. Posts from members and Usenet still add senders either way.
+Check: the tests below, with the setting on and off.
+Make it readable and changeable over REST. Add it to the list configuration in rest/listconf.py. A PUT of the whole configuration must normally include every setting, so existing tools that do that would start failing. I'll make this one optional there: leaving it out keeps the list's current value.
+Check: it can be read, turned on and turned off, and a full PUT without it still works and leaves it alone.
+Update the documentation. Show both states in rules/docs/moderation.rst, and add the setting to rest/docs/listconf.rst. In NEWS.rst it goes under New Features for 3.3.11 instead of bug fixes, with no issue number, as you chose.
+Check: the examples in these documents run as tests.
+Run the full test suite. It hasn't been run to the end yet, including on step 1.
+Sketch of the end of check after step 3 (not run)
+
+Step 1 came from the early build I had taken out of the repository, saved as files/early-build.patch in this page's folder. Step 3 can reuse its nine tests once they turn the setting on.
+
+Tests for the rule
+
+These go in rules/tests/test_moderation.py with step 3.
+
+Setting off
+Rejected and discarded senders are still added, by the list's default and by pattern, along with any Reply-To address. This is what the script relies on.
+Setting on
+With the default set to reject, then discard, neither the sender nor the Reply-To address is added, and the post still gets the right action and reason.
+On a list that holds by default, a sender matching a reject or discard pattern isn't added.
+Hold, accept and defer still add the sender. So does a sender in accept_these_nonmembers on a list that discards.
+A nonmember whose own action is discard keeps their entry and setting, and an unknown Reply-To on their post isn't added.
+On a list that discards, a post whose second sender is an accepted nonmember still gets through, and its first sender is added.
+On a list that discards, a post from a subscriber's linked address still gets through and the address is added. One from an unlinked address is discarded and isn't added.
+A discarded post sent through the incoming runner leaves the nonmembers empty.
+With one list on and another off, the same sender is added only to the one that's off.
+What else stays as it is
+Owners' existing backlog. Since nobody already there is removed, owners who want old spammers gone still delete them by hand.
+The site-wide address record. The incoming runner stores every sender's address before moderation. It doesn't put anyone in a list's nonmembers.
+Claude awaits
+1 comment

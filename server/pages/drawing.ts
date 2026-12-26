@@ -60,7 +60,7 @@ const NATIVE_CONTROLS = new Set(["input", "select", "textarea", "output"]);
  * page widget's own code, a data body such as a chart's or a diagram's, page media, or
  * native controls. Every other message posts without waiting on a browser.
  */
-const placesJudgedWidget = (
+export const placesJudgedWidget = (
   document: SourceDocument,
   registry: ComposedRegistry,
 ): boolean => {
@@ -178,7 +178,7 @@ export const drawVisuals = Effect.fn("drawing.drawVisuals")(function* (
     Effect.gen(function* () {
       const preview = yield* startPageServer({
         mode: "preview",
-        snapshot: snapshot.sourceInput,
+        snapshot: snapshot.source,
         host: "127.0.0.1",
         port: 0,
       });
@@ -196,7 +196,7 @@ export const drawVisuals = Effect.fn("drawing.drawVisuals")(function* (
   yield* writeVisuals(
     canonicalDir,
     snapshot.candidate.artifact.digest,
-    snapshot.sourceInput.data.version,
+    snapshot.data.version,
     visuals,
   );
   return visuals;

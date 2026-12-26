@@ -10,17 +10,17 @@
    (`test_a_press_wears_its_role_s_face_alone`); the class a widget writes beside the
    role places the press, and the widget sets its type and density.
 
-   - `symbol`: a press drawn as one of Leaf's icons, named by its tooltip and
+   - `symbol`: a press drawn as one of Leaf's symbols, named by its tooltip and
      accessible name (browser/AGENTS.md): quiet at rest, with the library's fill under
      a hovering pointer, and the chip while what it opens shows (`aria-expanded`). One
-     that carries badges (`.lf-badges`), as the Leaf icon does, draws no ground in
+     that carries badges (`.lf-badges`), as the icon does, draws no ground in
      any state, since its badges stand over its top edge. One that commits what it stands in, as Send and a rewrite's Save do, is in the
      accent (`data-lf-tone="accent"`). A disc (`data-lf-disc`) is drawn in its
      action's own ink (`data-lf-tone`: `accent`, `ink`, `positive` or `negative`) and
      shows its state on a disc behind the glyph rather than a chip, as the anchored comment box's
      Send and Dictate and a thread's Resolve and Reopen do. One seated inside a
-     page-owned box (`data-lf-seated`), as the Leaf icon is inside
-     `<lf-leaf-icon>`, inherits its seat's corner radius so its focus ring follows
+     page-owned box (`data-lf-seated`), as the icon is inside
+     `<lf-icon>`, inherits its seat's corner radius so its focus ring follows
      the seat's shape.
    - `word`: a press that says what it does in words, quiet as a symbol is. A toggle
      is a word whose `aria-pressed` the theme draws as selected. A selection the page
@@ -48,7 +48,7 @@
      button face that stays strictly within one line height so swapping occupants never
      resizes the row. One whose look is drawn by what it stands in or holds
      (`data-lf-bare`), as a clickable walk pip (records/walk-pips.js) and the notice at
-     the folded Leaf icon (panel/panel-view.js) are, is a transparent target. One that opens the
+     the folded icon (panel/panel-view.js) are, is a transparent target. One that opens the
      item its words name elsewhere (`data-lf-link`), as an own task's word opens its row
      in Tasks (records/thread/messages.js), is underlined at rest as a link is.
    - `row`: one row of a list or menu, whose words are what the reader scans, so they
@@ -117,7 +117,7 @@
    lists drew their rows six ways, and the floating panel drew its own face for every
    control in it, before each merged. */
 const ACTION_FACES = {
-  symbol: "lf-icon-action",
+  symbol: "lf-symbol-action",
   word: "lf-btn",
   commit: "lf-btn lf-commit",
   mark: "lf-mark-action",

@@ -45,7 +45,7 @@ ONE_QUESTION = (
 
 
 def toggle_questions(page, open=True):
-    """Open the panel's Questions view from the Leaf icon, or close it by its ✕, and
+    """Open the panel's Questions view from the icon, or close it by its ✕, and
     wait for it to stand or go."""
     if open:
         open_questions(page)

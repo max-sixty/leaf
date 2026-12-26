@@ -550,7 +550,7 @@ const comparisonLoad = ({
         Effect.sync(() => {
           // A notice about the comparison, which the page field's standing words say as it
           // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
-          // they don't, as on the folded Leaf icon, and while this comparison stands.
+          // they don't, as on the folded icon, and while this comparison stands.
           notifications.notice(
             n
               ? `${counted(n, "change")} since ${base.name}`

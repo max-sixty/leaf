@@ -20,7 +20,7 @@
  *
  * An `exit` row is the way out of the mode the user is in, such as page search or
  * Draw mode (panel/page-keys/touch-controls.js), which stands in the panel's row before the
- * Leaf icon as a ✕. No other row stands in the panel's row: what a gesture does next, a
+ * icon as a ✕. No other row stands in the panel's row: what a gesture does next, a
  * finger does on what the gesture acts on (dom/keyboard/AGENTS.md, "Touch routes").
  *
  * Each field may be a value or a function `(get: AtomRead) => T` read when the rows are

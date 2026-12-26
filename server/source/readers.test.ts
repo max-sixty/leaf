@@ -186,6 +186,17 @@ describe("source/html (parse5)", () => {
     assert.strictEqual(delivered.length, 5);
   });
 
+  it("titles a page by its first HTML <title>, passing over templates and SVG", () => {
+    const { title } = parseSourceDocument(
+      "<!doctype html><html><head>" +
+        "<template><title>Template Title</title></template>" +
+        "<svg><title>SVG Title</title></svg>" +
+        "<title>  Hello\n\t\f\r  World  </title><title>Second Title</title>" +
+        "</head><body></body></html>",
+    );
+    assert.strictEqual(title, "Hello World");
+  });
+
   it("names an element's own line below a line that ends in a bare ampersand", () => {
     const html =
       "<p title='c &\n d'>a &\r\nb</p>\n<style>i { color: red }</style>\n<p style='x: y'>";

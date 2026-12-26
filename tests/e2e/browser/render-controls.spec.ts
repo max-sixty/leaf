@@ -129,9 +129,9 @@ test("a control's badges stand apart whichever show", async ({ browser, serve })
 
       await resized(page, 1440, 900);
       await raisedErrors.call("raiseAll", page, ["Not saved", "Not sent"]);
-      const leaf = page.locator(".lf-fp-leaf > .lf-badges");
+      const icon = page.locator(".lf-fp-icon > .lf-badges");
       const marks = [".lf-fp-badge", ".lf-fp-news-dot", ".lf-fp-error-dot"].map((s) =>
-        leaf.locator(s),
+        icon.locator(s),
       );
       for (const rest of ["row", "mark"] as const) {
         if (rest === "mark") await page.keyboard.press(".");
@@ -161,7 +161,7 @@ test("a control's badges stand apart whichever show", async ({ browser, serve })
           const centres: number[] = [];
           for (const sel of [".lf-fp-badge", ".lf-fp-news-dot", ".lf-fp-error-dot"]) {
             const b = document
-              .querySelector(`.lf-fp-leaf > .lf-badges ${sel}`)!
+              .querySelector(`.lf-fp-icon > .lf-badges ${sel}`)!
               .getBoundingClientRect();
             clear.push(
               Math.min(
@@ -232,20 +232,20 @@ test("a control's dot keeps its corner whether a count shows", async ({
     await resized(page, 1440, 900);
     await panelSettled(page, false);
     // The button in the row draws no box, so the dot stands on the leaf's own corner.
-    const leaf = (await page.locator(".lf-fp-leaf svg").boundingBox())!;
-    const news = (await page.locator(".lf-fp-leaf .lf-fp-news-dot").boundingBox())!;
-    expect(Math.abs(news.x + news.width / 2 - leaf.x)).toBeLessThan(news.width / 2);
-    expect(Math.abs(news.y + news.height / 2 - leaf.y)).toBeLessThan(news.height / 2);
+    const icon = (await page.locator(".lf-fp-icon svg").boundingBox())!;
+    const news = (await page.locator(".lf-fp-icon .lf-fp-news-dot").boundingBox())!;
+    expect(Math.abs(news.x + news.width / 2 - icon.x)).toBeLessThan(news.width / 2);
+    expect(Math.abs(news.y + news.height / 2 - icon.y)).toBeLessThan(news.height / 2);
     await page.keyboard.press(".");
     await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
       "data-lf-rest",
       "mark",
     );
     await panelSettled(page, false);
-    await expect(page.locator(".lf-fp-leaf .lf-fp-badge:visible")).toHaveCount(
+    await expect(page.locator(".lf-fp-icon .lf-fp-badge:visible")).toHaveCount(
       counted ? 1 : 0,
     );
-    places["leaf"] = await readOffset(".lf-fp-leaf > .lf-badges", ".lf-fp-news-dot");
+    places["leaf"] = await readOffset(".lf-fp-icon > .lf-badges", ".lf-fp-news-dot");
     return places;
   };
 
@@ -291,17 +291,17 @@ test("thread count badges wear their turn colour on the same corner", async ({
   await openPage(page, served.url);
   await renderControls.call("contributeCountedBatch", page);
 
-  const leafCount = page.locator(".lf-fp-leaf .lf-fp-badge");
-  const leafDot = page.locator(".lf-fp-leaf .lf-fp-news-dot");
+  const iconCount = page.locator(".lf-fp-icon .lf-fp-badge");
+  const iconDot = page.locator(".lf-fp-icon .lf-fp-news-dot");
   const customFace = page.locator(
     '[data-lf-margin-for="custom"] [data-lf-margin-entry-key="batch"]',
   );
   const customCount = customFace.locator("> .lf-badges > .lf-badge-count");
-  await expect(leafCount).toBeVisible();
-  await expect(leafDot).toBeVisible();
+  await expect(iconCount).toBeVisible();
+  await expect(iconDot).toBeVisible();
   await expect(customCount).toHaveText("2");
-  expect((await leafCount.boundingBox())!.x).toBeGreaterThan(
-    (await leafDot.boundingBox())!.x,
+  expect((await iconCount.boundingBox())!.x).toBeGreaterThan(
+    (await iconDot.boundingBox())!.x,
   );
 
   for (const [width, place] of [
@@ -339,7 +339,7 @@ test("thread count badges wear their turn colour on the same corner", async ({
         tokenColour(page, "--lf-ok-ink"),
         tokenColour(page, "--lf-ink"),
       ]);
-      await expect(leafCount).toHaveCSS("background-color", okInk);
+      await expect(iconCount).toHaveCSS("background-color", okInk);
       await expect(
         page.locator('[data-lf-margin-for="fyi"] .lf-badge-count'),
       ).toHaveCSS("background-color", accent);

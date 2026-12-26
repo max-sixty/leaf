@@ -89,7 +89,7 @@ lf-work-plan button.lf-plan-line {
   border: 1px solid var(--lf-border);
   border-radius: 50%;
 }
-.lf-plan-icon {
+.lf-plan-symbol {
   inline-size: 16px;
   block-size: 16px;
   stroke: currentColor;

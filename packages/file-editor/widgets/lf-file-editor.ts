@@ -576,12 +576,14 @@ function ended(
       }),
     };
   }
-  // An owed read has priority over another save, provided the draft isn't held by
-  // a conflict or failure. The delay for later typing is still independent.
-  const held = settled.failure && (unsettled(settled) || !settled.owed);
-  const follow = held
-    ? { model: updated, commands: [] }
-    : begin(updated, settled, props, settled.owed ? "read" : "save");
+  // An owed read has priority over another save, provided the draft isn't held by a
+  // conflict. It settles a failure too, so a save that landed without its answer isn't
+  // left reading "Not saved". The delay for later typing is still independent.
+  const follow = settled.owed
+    ? begin(updated, settled, props, "read", { retry: !settled.latest })
+    : settled.failure
+      ? { model: updated, commands: [] }
+      : begin(updated, settled, props, "save");
   return $.set(follow.model).run(
     ...commands,
     ...follow.commands,

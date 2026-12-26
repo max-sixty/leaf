@@ -68,7 +68,6 @@ export const ACTION_ON_QUESTION = {
       origin: "lf-options",
       unit: "widget",
       record: { kind: "attribute", attr: "selected" },
-      creates: null,
       decides: false,
       detail: {
         type: "object",

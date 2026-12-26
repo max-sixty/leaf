@@ -1,7 +1,7 @@
 /* Words this document holds that the page's server never took, met by another tab's
    or device's generation of their draft there (`adopt`, runtime/records/drafts.js). The server
-   below answers each draft write as `drafts.py` does: it takes the write only over a
-   generation the write names or over none, and answers with what it holds. */
+   below answers each draft write as `server/serving/drafts.ts` does: it takes the write
+   only over a generation the write names or over none, and answers with what it holds. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -151,6 +151,20 @@ test("words one copy already holds don't come twice", async () => {
   assert.equal(
     server.get("reply:longer-there")?.attempt,
     "elsewhere-reply:longer-there",
+  );
+
+  writtenElsewhere("reply:space-here", "Fit the bracket.");
+  const spaced = told("reply:space-here");
+  saveDraft("reply:space-here", "Fit the bracket. ");
+  assert.equal((await spaced).value, "Fit the bracket. ");
+
+  // As two devices join the same words, each puts its own last.
+  writtenElsewhere("reply:both", "Fit the bracket.\n\nMeasure it.\n\nThen the cable.");
+  const joined = told("reply:both");
+  saveDraft("reply:both", "Then the cable.\n\nFit the bracket. Twice.");
+  assert.equal(
+    (await joined).value,
+    "Measure it.\n\nThen the cable.\n\nFit the bracket. Twice.",
   );
 });
 

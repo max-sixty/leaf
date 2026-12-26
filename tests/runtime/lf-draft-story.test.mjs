@@ -399,6 +399,12 @@ test("a save keeps the words the user changed and takes the agent's other change
       `${was}\n\nMel\n\nMelanie brings the cake.`,
     ],
     [
+      "a sentence the user wrote on from as another device saved it",
+      change("a board.", "a board. We meet at six."),
+      change("a board.", "a board. We meet at "),
+      change("a board.", "a board. We meet at six."),
+    ],
+    [
       "words side by side",
       change("a board", "a board by the gate"),
       change("a board", "two boards"),

@@ -602,3 +602,116 @@ test(
     expect(events.filter(({ kind }) => kind === "resolve")).toHaveLength(1);
   },
 );
+
+test(
+  "a double click on a widget's toggle is one press",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Toggles",
+        '<lf-group id="old-ask"><h1>Which branches should I delete?</h1>' +
+          '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead>' +
+          '<tbody><tr id="old"><td>old</td></tr></tbody></table></lf-table></lf-group>' +
+          '<lf-group id="roof-ask"><h2>What does the roof need?</h2><lf-options id="roof" multiple>' +
+          '<lf-option id="felt" label="Felt">Felt, tacked down</lf-option></lf-options></lf-group>',
+      ),
+      { packages: ["default", "table"] },
+    );
+    await openPage(page, served.url);
+    const keep = page.getByRole("radio", { name: "Keep: old" });
+    await keep.dblclick();
+    await expect(keep).toHaveAttribute("aria-checked", "true");
+    await page.locator("#felt .lf-pick").dblclick();
+    for (const widget of ["#branches", "#roof"]) {
+      const done = page
+        .locator(widget)
+        .getByRole("button", { name: "Done", exact: true });
+      await done.dblclick();
+      await expect(done).toHaveAttribute("aria-pressed", "true");
+    }
+    await told(page);
+    const acts = (await served.readEvents()).flatMap((event) =>
+      event.kind === "action" ? [[event.widget, event.verb]] : [],
+    );
+    expect(acts).toEqual([
+      ["branches", "answer"],
+      ["roof", "choose"],
+      ["branches", "done"],
+      ["roof", "answer"],
+    ]);
+  },
+);
+
+test(
+  "Enter held down a table's rows doesn't go on to press Done",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Rows",
+        '<lf-group id="ask"><h1>Which branches should I delete?</h1>' +
+          '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead><tbody>' +
+          '<tr id="old" data-answer="Delete"><td>old</td></tr></tbody></table></lf-table></lf-group>',
+      ),
+      { packages: ["default", "table"] },
+    );
+    await openPage(page, served.url);
+    const done = page.getByRole("button", { name: "Done", exact: true });
+    await page.locator("#old").focus();
+    await page.keyboard.down("Enter");
+    await expect(done).toBeFocused();
+    for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(done).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press("Enter");
+    await expect(done).toHaveAttribute("aria-pressed", "true");
+  },
+);
+
+test(
+  "the second tap on a board's button leaves the card that comes under the finger",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const cards = ["one", "two", "three"].map(
+      (id) => `<lf-card id="${id}"><strong>${id}</strong><p>Work to do.</p></lf-card>`,
+    );
+    const served = await serve(
+      leafPage(
+        "Board",
+        `<h1>Board</h1><lf-board id="board"><lf-column id="open" label="Open">${cards.join("")}</lf-column>` +
+          '<lf-column id="next" label="Next"></lf-column></lf-board>',
+      ),
+    );
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    await openPage(page, served.url);
+    const button = page.locator('#one [data-lf-board-target="next"]');
+    const at = (await button.boundingBox())!;
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+    await page.mouse.click(x, y);
+    await expect(page.locator("#next > #one")).toBeVisible();
+    const under = () =>
+      page.evaluate(
+        ([left, top]) =>
+          document
+            .elementFromPoint(left!, top!)
+            ?.closest("[data-lf-board-target]")
+            ?.closest("lf-card")?.id,
+        [x, y],
+      );
+    await expect.poll(under).toBe("two");
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await told(page);
+    const moves = (await served.readEvents()).filter(({ verb }) => verb === "move");
+    expect(moves).toHaveLength(1);
+
+    // The page's own words still take a double click.
+    await page.locator("#three p").dblclick({ position: { x: 10, y: 8 } });
+    expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe("Work");
+  },
+);

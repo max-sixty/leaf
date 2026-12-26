@@ -531,7 +531,8 @@ const dispatch = async (
         loadArm<typeof FileLockMod>(arm, "platform/file-lock.ts"),
       ]);
       const discoverMedia: typeof RevisionsMod.discoverCandidateMedia =
-        revisionsMod.discoverCandidateMedia;
+        revisionsMod.discoverCandidateMedia ??
+        (await import("../../server/source/revisions.ts")).discoverCandidateMedia;
       const layer = Layer.provideMerge(fileLockMod.FileLock.layer, BunServices.layer);
       return Effect.runPromise(
         Effect.gen(function* () {

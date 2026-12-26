@@ -286,6 +286,7 @@ def import_referenced_media(
     run_leaf: LeafRunner,
     *,
     source: Path,
+    runtime: Path = ROOT,
     assets: Path | None = None,
     env: dict[str, str] | None = None,
 ) -> None:
@@ -317,7 +318,7 @@ def import_referenced_media(
         }
 
     for name in run_server_bridge(
-        ROOT, "media-refs", str(page), input_data=documents, env=env
+        runtime, "media-refs", str(page), input_data=documents, env=env
     ):
         if not (page / MEDIA_DIR / name).is_file() and (
             candidate := selected_media().get(name)
@@ -445,6 +446,7 @@ def prepare_page(
         list(markup.values()),
         run_leaf,
         source=fixture.source,
+        runtime=fixture.runtime,
         assets=assets,
         env=fixture.env,
     )

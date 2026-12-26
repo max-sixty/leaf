@@ -8,8 +8,10 @@ WORDS = "amber basil cedar delta ember fjord grove hazel iris jade kelp lotus".s
 SCRIPT = """<script>
   const form = document.querySelector("#play form");
   form.addEventListener("change", ({ target }) => {
-    if (target.name === "dust" && target.value === "take") form.words.value = "Hang a sheet.";
-    if (target.name === "dust" && target.value === "refuse") form.words.value = "Leave it be.";
+    // Leaf fires these again as it fills the form in, so words of the person's stay.
+    const own = ["Keep it down.", "Hang a sheet.", "Leave it be.", "Nine sheets."].includes(form.words.value);
+    if (own && target.name === "dust" && target.value === "take") form.words.value = "Hang a sheet.";
+    if (own && target.name === "dust" && target.value === "refuse") form.words.value = "Leave it be.";
     if (target.name === "thanks") form.close.value = target.checked ? "With thanks" : "";
   });
   document.getElementById("preset").addEventListener("click", () => {

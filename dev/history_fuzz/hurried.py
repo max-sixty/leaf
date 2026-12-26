@@ -1102,6 +1102,35 @@ class Hurried:
         self.pump(p.of([0, 0, 20, 150, 700]))
         self.leave(tab, p, p.of(["reload", "close", "close at once"]))
 
+    def step_back(self, p):
+        """After a reload, or from a second device, undo what stood before it, with words
+        begun somewhere, and redo nothing."""
+        self.start_round("back")
+        tab = self.tabs[0]
+        for _ in range(1 + p.below(3)):
+            self.act(tab, p)
+            self.pump(p.of([0, 100, 700]))
+        self.check()
+        how = p.of(["reload", "reload", "new tab", "stay"])
+        self.say("then", how)
+        if how == "reload":
+            tab.page.reload()
+            tab.page.wait_for_function("document.body?.hasAttribute('data-lf-presented')", timeout=30000)
+        elif how == "new tab":
+            tab.page.close()
+            tab.open()
+        self.settle()
+        tab.js("() => { fz.said.length = 0; fz.pressed.length = 0; }")
+        if p.chance(30):
+            p.of([self.act_reply, self.act_own, self.act_comment])(tab, p, send=False)
+        self.network(tab, p, ("pass", "slow", "hold", "offline", "deaf"))
+        gap = p.of([0, 0, 40, 120, 400])
+        presses = min(1 + p.below(4), len(self.stack))
+        for _ in range(presses):
+            self.undo(tab)
+            self.pump(gap)
+        self.check([tab] if presses else [])
+
     def step_race(self, p):
         """A press just before, during or just after a new version."""
         self.start_round("race")
@@ -1338,7 +1367,7 @@ class Hurried:
         self.w.close()
 
 
-STEPS = {"undo": 40, "leave": 16, "race": 18, "devices": 12, "wander": 12, "form": 12, "settled": 6}
+STEPS = {"undo": 34, "back": 10, "leave": 16, "race": 18, "devices": 12, "wander": 12, "form": 12, "settled": 6}
 
 
 def generate(seed, engine, only=None):

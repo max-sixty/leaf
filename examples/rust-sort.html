@@ -105,6 +105,11 @@
         text-align: right;
         font-variant-numeric: tabular-nums;
       }
+      @media (pointer: coarse) {
+        lf-sort-film .sort-moment-hint {
+          display: none;
+        }
+      }
       lf-sort-film .sort-narration[data-phase="insert"] > strong {
         color: var(--lf-warn-ink);
       }

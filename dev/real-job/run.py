@@ -7,6 +7,7 @@ says what each part is and what a run leaves.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -370,6 +371,22 @@ def ask_until_idle(side: "Side", asked: str, limit: float = 2400) -> None:
     (side.out / "quiz-at.txt").write_text(str(time.time()))
 
 
+def last_call_done(side: "Side", limit: float = 60) -> None:
+    """Wait for what Leaf still asks the model as a turn ends: a question that the last
+    message left is put on the page several seconds after the session goes idle."""
+    limit, still = time.monotonic() + limit, 0
+    while time.monotonic() < limit and still < 10:
+        calls = {"sent": 0, "came": 0}
+        for path in side.root.glob("home/.claude/projects/**/calls.jsonl.record"):
+            for line in path.read_text().splitlines():
+                with contextlib.suppress(ValueError):
+                    told = json.loads(line).get("attachment") or {}
+                    for each in calls:
+                        calls[each] += each in told
+        still = still + 1 if calls["came"] >= calls["sent"] else 0
+        time.sleep(0.5)
+
+
 def as_left(side: "Side") -> None:
     """Keep what a page and its server stand on as the first handoff left it, while the
     session is still open, so `page.py` can serve copies of it afterwards."""
@@ -615,6 +632,7 @@ def main() -> int:
                     sides,
                 ))  # fmt: skip
             for side in sides:
+                last_call_done(side)
                 as_left(side)
             return 0
         if alone:

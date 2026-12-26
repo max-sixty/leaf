@@ -1,6 +1,5 @@
 """Parity and regression checks for `leaf_dev.page_io` against the Bun server."""
 
-import fcntl
 import gzip
 import json
 import os
@@ -15,9 +14,8 @@ from leaf_dev.page_fixtures import copy_page_logs
 from leaf_dev.page_io import (
     IDENTITY_VARIABLES,
     OBSERVATIONS_ARCHIVE_DIR,
-    WAITER_LOCK,
     append_observations,
-    kernel_protocol,
+    hold_wait_lease,
     launcher,
     now_iso,
     page_claim,
@@ -181,7 +179,7 @@ def test_page_claim_reads_real_server_claim_and_turn_state(tmp_path):
 
 
 def test_waiter_lock_is_observed_by_real_server(tmp_path):
-    """Holding `page / WAITER_LOCK` is observed as `here / running` by `leaf page state`."""
+    """Holding `hold_wait_lease(page)` is observed as `here / running` by `leaf page state`."""
     state_root = tmp_path / "state"
     env = _clean_leaf_env(state_root)
     page = tmp_path / "page"
@@ -210,16 +208,8 @@ def test_waiter_lock_is_observed_by_real_server(tmp_path):
         env=env,
     )
 
-    with open(page / WAITER_LOCK, "w+b") as lease:
-        fcntl.flock(lease.fileno(), fcntl.LOCK_EX)
-        lease.write(str(kernel_protocol()).encode("utf-8"))
-        lease.flush()
-        try:
-            held_state = json.loads(
-                _run_leaf("page", "state", str(page), env=env).stdout
-            )
-        finally:
-            fcntl.flock(lease.fileno(), fcntl.LOCK_UN)
+    with hold_wait_lease(page):
+        held_state = json.loads(_run_leaf("page", "state", str(page), env=env).stdout)
 
     assert held_state["activity"]["presence"] == "here"
     assert held_state["activity"]["state"] == "running"
@@ -233,4 +223,26 @@ def test_take_session_lane_supersedes_live_holder(tmp_path):
     state_home = tmp_path / "state" / "leaf"
     with take_session_lane("lane-session", state_home=state_home):
         with take_session_lane("lane-session", state_home=state_home) as second:
-            assert second.read_text(encoding="utf-8") == str(kernel_protocol())
+            assert second.read_text(encoding="utf-8").strip().isdigit()
+
+
+def test_media_refs_discovers_assets_from_unlinked_page_css(tmp_path):
+    """`media-refs` shares `captureCandidateArtifact`'s walk, including unlinked `page/*.css`."""
+    state_root = tmp_path / "state"
+    env = _clean_leaf_env(state_root)
+    page = tmp_path / "page"
+    _run_leaf("page", "init", "--no-packages", str(page), env=env)
+    (page / "page").mkdir(exist_ok=True)
+    asset_name = "0123456789abcdef.png"
+    (page / "page" / "extra.css").write_text(
+        f".hero {{ background-image: url(../media/{asset_name}); }}\n",
+        encoding="utf-8",
+    )
+    html = (
+        "<!doctype html><html><head><title>Check</title></head>"
+        "<body><main><h1 id='h'>Check</h1></main></body></html>"
+    )
+    (page / "index.html").write_text(html, encoding="utf-8")
+
+    found = run_server_bridge(ROOT, "media-refs", str(page), input_data=[html], env=env)
+    assert found == [asset_name]

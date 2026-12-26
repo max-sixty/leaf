@@ -128,7 +128,7 @@ const normalizeSummaryInstant = (value: unknown): string | null => {
 const idleHasActiveChild = (summary: SummaryRow | null): boolean =>
   summary !== null && summary.notFullyIdle && summary.hasActiveChild;
 
-const summaryBusy = (summary: SummaryRow | null): boolean | null => {
+export const summaryBusy = (summary: SummaryRow | null): boolean | null => {
   if (summary === null) return null;
   if (summary.status === "CASCADE_RUN_STATUS_CANCELING") return false;
   if (
@@ -142,6 +142,70 @@ const summaryBusy = (summary: SummaryRow | null): boolean | null => {
   }
   return null;
 };
+
+export const readSummaryRow = Effect.fn("antigravity.readSummaryRow")(function* (
+  sessionId: string,
+  appData: string,
+): Effect.fn.Return<SummaryRow | null, never, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const dbPath = pathService.resolve(appData, "conversation_summaries.db");
+  if (!(yield* isRegularFile(fs, dbPath))) return null;
+  const hasWal = yield* fs
+    .exists(`${dbPath}-wal`)
+    .pipe(Effect.orElseSucceed(() => false));
+  return yield* Effect.acquireUseRelease(
+    Effect.try(() =>
+      hasWal
+        ? new Database(dbPath, { readonly: true })
+        : new Database(
+            `${Bun.pathToFileURL(dbPath).href}?immutable=1`,
+            constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI,
+          ),
+    ),
+    (db) =>
+      Effect.try(() => {
+        const row = db
+          .query<
+            {
+              status: unknown;
+              not_fully_idle: unknown;
+              last_modified_time: unknown;
+              title: unknown;
+              has_active_child: unknown;
+            },
+            [string, string]
+          >(
+            "SELECT status, not_fully_idle, last_modified_time, title, " +
+              "CASE WHEN not_fully_idle != 0 THEN EXISTS(" +
+              "SELECT 1 FROM conversation_summaries " +
+              "WHERE parent_conversation_id = ? AND not_fully_idle != 0" +
+              ") ELSE 0 END AS has_active_child " +
+              "FROM conversation_summaries WHERE conversation_id = ?",
+          )
+          .get(sessionId, sessionId);
+        if (row === null) return null;
+        const rawNotIdle = row.not_fully_idle;
+        const notFullyIdle =
+          typeof rawNotIdle === "number" || typeof rawNotIdle === "boolean"
+            ? Boolean(rawNotIdle)
+            : ["1", "true"].includes(String(rawNotIdle).trim().toLowerCase());
+        const rawTitle = row.title;
+        const title =
+          typeof rawTitle === "string" && rawTitle.trim().length > 0
+            ? rawTitle.trim()
+            : null;
+        return {
+          status: typeof row.status === "string" ? row.status : "",
+          notFullyIdle,
+          hasActiveChild: Boolean(row.has_active_child),
+          updated: normalizeSummaryInstant(row.last_modified_time),
+          title,
+        } satisfies SummaryRow;
+      }),
+    (db) => Effect.sync(() => db.close()),
+  ).pipe(Effect.orElseSucceed(() => null));
+});
 
 export interface AntigravityDeps {
   readonly fs: FileSystem.FileSystem;
@@ -241,69 +305,6 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         ),
     });
 
-    const readSummaryRow = (
-      sessionId: string,
-      appData: string,
-    ): Effect.Effect<SummaryRow | null> =>
-      Effect.gen(function* () {
-        const dbPath = pathService.resolve(appData, "conversation_summaries.db");
-        if (!(yield* isRegularFile(fs, dbPath))) return null;
-        const hasWal = yield* fs
-          .exists(`${dbPath}-wal`)
-          .pipe(Effect.orElseSucceed(() => false));
-        return yield* Effect.acquireUseRelease(
-          Effect.try(() =>
-            hasWal
-              ? new Database(dbPath, { readonly: true })
-              : new Database(
-                  `${Bun.pathToFileURL(dbPath).href}?immutable=1`,
-                  constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI,
-                ),
-          ),
-          (db) =>
-            Effect.try(() => {
-              const row = db
-                .query<
-                  {
-                    status: unknown;
-                    not_fully_idle: unknown;
-                    last_modified_time: unknown;
-                    title: unknown;
-                    has_active_child: unknown;
-                  },
-                  [string, string]
-                >(
-                  "SELECT status, not_fully_idle, last_modified_time, title, " +
-                    "CASE WHEN not_fully_idle != 0 THEN EXISTS(" +
-                    "SELECT 1 FROM conversation_summaries " +
-                    "WHERE parent_conversation_id = ? AND not_fully_idle != 0" +
-                    ") ELSE 0 END AS has_active_child " +
-                    "FROM conversation_summaries WHERE conversation_id = ?",
-                )
-                .get(sessionId, sessionId);
-              if (row === null) return null;
-              const rawNotIdle = row.not_fully_idle;
-              const notFullyIdle =
-                typeof rawNotIdle === "number" || typeof rawNotIdle === "boolean"
-                  ? Boolean(rawNotIdle)
-                  : ["1", "true"].includes(String(rawNotIdle).trim().toLowerCase());
-              const rawTitle = row.title;
-              const title =
-                typeof rawTitle === "string" && rawTitle.trim().length > 0
-                  ? rawTitle.trim()
-                  : null;
-              return {
-                status: typeof row.status === "string" ? row.status : "",
-                notFullyIdle,
-                hasActiveChild: Boolean(row.has_active_child),
-                updated: normalizeSummaryInstant(row.last_modified_time),
-                title,
-              } satisfies SummaryRow;
-            }),
-          (db) => Effect.sync(() => db.close()),
-        ).pipe(Effect.orElseSucceed(() => null));
-      });
-
     const summaryCache = yield* Cache.make({
       capacity: 128,
       timeToLive: HARNESS_CACHE_TTL,
@@ -311,7 +312,10 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         readEndpoint(sessionId).pipe(
           Effect.flatMap((endpoint) =>
             endpoint?.appData
-              ? readSummaryRow(sessionId, endpoint.appData)
+              ? readSummaryRow(sessionId, endpoint.appData).pipe(
+                  Effect.provideService(FileSystem.FileSystem, fs),
+                  Effect.provideService(Path.Path, pathService),
+                )
               : Effect.succeed(null),
           ),
         ),

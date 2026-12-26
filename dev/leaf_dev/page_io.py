@@ -41,17 +41,8 @@ LAYER_FILE = "layer.json"
 PACKAGES_DIR = "package-copies"
 OBSERVATIONS_FILE = "observations.jsonl"
 OBSERVATIONS_ARCHIVE_DIR = "observations"
-DATA_DIR = "data"
 MEDIA_DIR = "media"
 MEDIA_DIGEST = 16
-WAITER_LOCK = "waiter.lock"
-SERVER_LOCK = "server.lock"
-DATA_SOURCE_SINCE = 16
-READER_SINCE = 1
-SERVICE_SINCE = 15
-CLAIM_SINCE = 68
-SESSION_SINCE = 70
-COMPLETION_SINCE = 43
 MEDIA_TYPES: dict[str, str] = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -178,11 +169,6 @@ def leaf_state_home() -> Path:
     except FileNotFoundError:
         home.mkdir(mode=0o700, parents=True, exist_ok=True)
     return home
-
-
-def session_key(session_id: str) -> str:
-    """Stable filesystem-safe prefix for state-home files belonging to `session_id`."""
-    return hashlib.sha256(session_id.encode()).hexdigest()[:32]
 
 
 def record_name(name: str) -> str:
@@ -564,66 +550,37 @@ def require_media_type(path: Path) -> None:
         )
 
 
-def kernel_protocol() -> int:
-    """The current `$events.protocol` integer from `kernel-registry.json`."""
-    return int(kernel_registry()["$events"]["protocol"])
+def _state_home_env(state_home: Path | None) -> dict[str, str] | None:
+    if state_home is None:
+        return None
+    if state_home.name != "leaf":
+        raise ValueError(f"state_home must end in 'leaf', got {state_home}")
+    return {**os.environ, "XDG_STATE_HOME": str(state_home.parent)}
 
 
-def page_key(page_dir: Path) -> str:
-    """Stable filesystem-safe prefix for state-home files naming `page_dir`."""
-    return hashlib.sha256(str(page_dir.resolve()).encode()).hexdigest()
-
-
-def data_publication_path(page_dir: Path, source: str) -> Path:
+def data_publication_path(
+    page_dir: Path, source: str, *, arm: Path = PLUGIN_ROOT
+) -> Path:
     """On-disk shaped path of `source`'s published data record."""
-    return page_dir / DATA_DIR / f"{source}@{DATA_SOURCE_SINCE}.json"
+    return Path(run_server_bridge(arm, "data-publication-path", str(page_dir), source))
 
 
-def _read_shaped_json(path: Path, kind: str, since: int) -> dict | None:
-    try:
-        parsed = json.loads(path.read_text(encoding="utf-8"))
-    except (FileNotFoundError, OSError, ValueError):
-        return None
-    if not isinstance(parsed, dict) or parsed.get("format") != f"leaf-{kind}/{since}":
-        return None
-    return parsed
-
-
-def read_reader(page_dir: Path) -> dict | None:
+def read_reader(page_dir: Path, *, arm: Path = PLUGIN_ROOT) -> dict | None:
     """The last human browser that showed `page_dir`, or None if none has."""
-    return _read_shaped_json(
-        page_dir / f"reader@{READER_SINCE}.json", "reader", READER_SINCE
-    )
+    return run_server_bridge(arm, "read-reader", str(page_dir))
 
 
-def session_record(session_id: str, *, state_home: Path | None = None) -> dict | None:
-    """Read `session_id`'s `@70` lifecycle record from `state_home`, or None,
-    with its `turn` object flattened to `turn` (id or None) and `turn_closed`."""
-    home = state_home or leaf_state_home()
-    record = _read_shaped_json(
-        home / "sessions" / f"{session_key(session_id)}@{SESSION_SINCE}.lifecycle",
-        "session",
-        SESSION_SINCE,
+def session_record(
+    session_id: str,
+    *,
+    state_home: Path | None = None,
+    arm: Path = PLUGIN_ROOT,
+) -> dict | None:
+    """Read `session_id`'s lifecycle record via `arm`'s server, flattened to `ended`,
+    `turn`, and `turn_closed`, or None."""
+    return run_server_bridge(
+        arm, "session-record", session_id, env=_state_home_env(state_home)
     )
-    if record is None:
-        return None
-    turn = record.get("turn")
-    turn_id = (
-        turn.get("id")
-        if isinstance(turn, dict) and turn.get("kind") in ("open", "closed")
-        else None
-    )
-    turn_closed_at = (
-        turn.get("closedAt")
-        if isinstance(turn, dict) and turn.get("kind") == "closed"
-        else None
-    )
-    return {
-        **record,
-        "ended": record.get("endedAt"),
-        "turn": turn_id,
-        "turn_closed": turn_closed_at,
-    }
 
 
 def turn_open(record: Mapping[str, object] | None) -> bool:
@@ -638,85 +595,107 @@ def turn_closed(record: Mapping[str, object] | None) -> bool:
     return bool(record and record.get("turn_closed") is not None)
 
 
-def page_claim(page_dir: Path, *, state_home: Path | None = None) -> dict | None:
-    """Read `page_dir`'s claim (`@68`) joined with its claimant's session (`@70`),
-    exposing flattened `turn` and `turn_closed` fields."""
-    home = state_home or leaf_state_home()
-    claim = _read_shaped_json(
-        home / "claims" / f"{page_key(page_dir)}@{CLAIM_SINCE}.json",
-        "claim",
-        CLAIM_SINCE,
+def page_claim(
+    page_dir: Path,
+    *,
+    state_home: Path | None = None,
+    arm: Path = PLUGIN_ROOT,
+) -> dict | None:
+    """Read `page_dir`'s claim joined with its claimant's session via `arm`'s server."""
+    return run_server_bridge(
+        arm, "page-claim", str(page_dir), env=_state_home_env(state_home)
     )
-    if claim is None:
-        return None
-    session = session_record(claim["id"], state_home=home)
-    return {
-        **claim,
-        "turn": session["turn"] if session is not None else None,
-        "turn_closed": session["turn_closed"] if session is not None else None,
-        "ended": session["ended"] if session is not None else None,
-    }
+
+
+def list_completions(
+    session_id: str,
+    *,
+    state_home: Path | None = None,
+    arm: Path = PLUGIN_ROOT,
+) -> list[dict]:
+    """List pending completion instructions for `session_id` via `arm`'s server."""
+    return run_server_bridge(
+        arm, "list-completions", session_id, env=_state_home_env(state_home)
+    )
+
+
+class _HeldLease:
+    """A lease held by `dev/ts/server-bridge.ts` until closed or context-exited."""
+
+    def __init__(self, proc: subprocess.Popen[str], path: Path) -> None:
+        self._proc = proc
+        self.path = path
+
+    def close(self) -> None:
+        if self._proc.stdin is not None and not self._proc.stdin.closed:
+            self._proc.stdin.close()
+        try:
+            self._proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self._proc.terminate()
+            self._proc.wait(timeout=5)
+
+    def __enter__(self) -> Path:
+        return self.path
+
+    def __exit__(self, *args) -> None:
+        self.close()
+
+
+def _hold_lease(
+    kind: str,
+    target: str,
+    *,
+    state_home: Path | None = None,
+    arm: Path = PLUGIN_ROOT,
+) -> _HeldLease:
+    command = [
+        *bun_command(arm),
+        str(PLUGIN_ROOT / "dev" / "ts" / "server-bridge.ts"),
+        "hold-lease",
+        str(arm),
+        kind,
+        target,
+    ]
+    proc = subprocess.Popen(
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=_state_home_env(state_home),
+    )
+    assert proc.stdout is not None and proc.stderr is not None
+    line = proc.stdout.readline()
+    if not line:
+        detail = proc.stderr.read().strip()
+        proc.wait(timeout=5)
+        raise RuntimeError(f"server-bridge hold-lease {kind} failed: {detail}")
+    return _HeldLease(proc, Path(json.loads(line)["path"]))
 
 
 @contextlib.contextmanager
-def take_session_lane(session_id: str, *, state_home: Path | None = None):
-    """Take `session_id`'s `fork-lane` lease, superseding any earlier holder."""
-    home = state_home or leaf_state_home()
-    sessions_dir = home / "sessions"
-    sessions_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = sessions_dir / f"{session_key(session_id)}.fork-lane"
-    fd, staged_name = tempfile.mkstemp(dir=sessions_dir, prefix=f"{path.name}.")
-    staged = Path(staged_name)
-    lease = os.fdopen(fd, "w+b")
-    try:
-        fcntl.flock(lease.fileno(), fcntl.LOCK_EX)
-        lease.write(str(kernel_protocol()).encode("utf-8"))
-        lease.flush()
-        os.replace(staged, path)
-    except BaseException:
-        lease.close()
-        staged.unlink(missing_ok=True)
-        raise
-    try:
-        yield path
-    finally:
-        fcntl.flock(lease.fileno(), fcntl.LOCK_UN)
-        lease.close()
+def take_session_lane(
+    session_id: str,
+    *,
+    state_home: Path | None = None,
+    arm: Path = PLUGIN_ROOT,
+):
+    """Take `session_id`'s `fork-lane` lease via `arm`'s server, superseding any earlier holder."""
+    with _hold_lease(
+        "fork-lane", session_id, state_home=state_home, arm=arm
+    ) as lease_path:
+        yield lease_path
 
 
-def _lock_is_held(path: Path) -> bool:
-    try:
-        fd = os.open(path, os.O_RDONLY)
-    except FileNotFoundError:
-        return False
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return True
-    else:
-        fcntl.flock(fd, fcntl.LOCK_UN)
-        return False
-    finally:
-        os.close(fd)
+def hold_wait_lease(page_dir: Path, *, arm: Path = PLUGIN_ROOT) -> _HeldLease:
+    """Hold `page_dir`'s page-local wait lease via `arm`'s server until closed."""
+    return _hold_lease("wait", str(page_dir), arm=arm)
 
 
-def running_server(page_dir: Path) -> dict | None:
-    """Return `page_dir`'s active service record while its incarnation holds `server.lock`."""
-    lock_path = page_dir / SERVER_LOCK
-    if not _lock_is_held(lock_path):
-        return None
-    service = _read_shaped_json(
-        page_dir / f"service@{SERVICE_SINCE}.json", "service", SERVICE_SINCE
-    )
-    if not service or not service.get("enabled") or not service.get("server_id"):
-        return None
-    try:
-        held = lock_path.read_bytes()
-    except FileNotFoundError:
-        return None
-    if held != str(service["server_id"]).encode("utf-8"):
-        return None
-    return service
+def running_server(page_dir: Path, *, arm: Path = PLUGIN_ROOT) -> dict | None:
+    """Return `page_dir`'s active service record via `arm`'s server, or None."""
+    return run_server_bridge(arm, "running-server", str(page_dir))
 
 
 def successful_replies(events: list[dict], responds: str) -> list[dict]:

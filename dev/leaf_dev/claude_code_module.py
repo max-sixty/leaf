@@ -1,20 +1,19 @@
 """Stand-ins for the follower and the hooks module or extension that answer a
 session's completions (`hooks/claude-code.ts`, `hooks/pi.ts`), for sessions no module
-or extension serves: the suite's sessions (the demo recording runs its own in
-`dev/ts/commands/_site/demo.ts`)."""
+or extension serves: the suite's sessions, and the demo recording's own."""
 
 import json
+import os
 import subprocess
 import threading
-import time
 from collections.abc import Callable
 from contextlib import contextmanager
+from pathlib import Path
 
 from leaf_dev.page_io import (
-    COMPLETION_SINCE,
     launcher,
     leaf_state_home,
-    session_key,
+    list_completions,
     take_session_lane,
 )
 
@@ -33,37 +32,21 @@ _PI_USAGE = {
 }
 
 
-def _pending_completions(session: str) -> list[dict]:
-    """Read pending `@43` completion requests for `session` from the state home."""
-    sessions_dir = leaf_state_home() / "sessions"
+def _completion_snapshot(sessions_dir: Path) -> tuple[tuple[str, int, int], ...]:
+    """Cheap directory snapshot of any `.completion*` files to avoid idle bridge spawns."""
     if not sessions_dir.is_dir():
-        return []
-    prefix = f"{session_key(session)}.completion@{COMPLETION_SINCE}."
-    now = time.time()
-    instructions: list[dict] = []
-    for path in sorted(sessions_dir.glob(f"{prefix}*")):
+        return ()
+    entries: list[tuple[str, int, int]] = []
+    for entry in os.scandir(sessions_dir):
+        if ".completion" not in entry.name:
+            continue
         try:
-            asked = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            st = entry.stat()
+        except OSError:
             continue
-        if (
-            not isinstance(asked, dict)
-            or asked.get("format") != f"leaf-completion/{COMPLETION_SINCE}"
-            or "reply" in asked
-            or not isinstance(asked.get("deadline"), int | float)
-            or asked["deadline"] <= now
-        ):
-            continue
-        completion_id = path.name.removeprefix(prefix)
-        instructions.append(
-            {
-                "id": f"complete:{completion_id}",
-                "do": "complete",
-                "request": asked["request"],
-                "basis": {"kind": "completion", "completion": completion_id},
-            }
-        )
-    return instructions
+        entries.append((entry.name, st.st_mtime_ns, st.st_size))
+    entries.sort()
+    return tuple(entries)
 
 
 def _report_fork(payload: dict) -> None:
@@ -88,34 +71,44 @@ def _follower(
 ):
     asked = []
     done = threading.Event()
+    sessions_dir = leaf_state_home() / "sessions"
     with take_session_lane(session):
 
         def answer() -> None:
+            last_snapshot: tuple[tuple[str, int, int], ...] = ()
             while not done.is_set():
-                for instruction in _pending_completions(session):
-                    asked.append(
-                        {
-                            "id": instruction["basis"]["completion"],
-                            "request": instruction["request"],
-                        }
-                    )
-                    result = reply() if callable(reply) else reply
-                    answered = (
-                        result
-                        if isinstance(result, dict)
-                        else {"text": result, **({"model": model} if model else {})}
-                    )
-                    _report_fork(
-                        {
-                            "session_id": session,
-                            "done": instruction["id"],
-                            "do": instruction["do"],
-                            "basis": instruction["basis"],
-                            "usage": usage,
-                            "elapsed_ms": elapsed_ms,
-                            **answered,
-                        }
-                    )
+                snapshot = _completion_snapshot(sessions_dir)
+                if not snapshot:
+                    last_snapshot = ()
+                elif snapshot != last_snapshot:
+                    last_snapshot = snapshot
+                    for instruction in list_completions(session):
+                        asked.append(
+                            {
+                                "id": instruction["basis"]["completion"],
+                                "request": instruction["request"],
+                            }
+                        )
+                        result = reply() if callable(reply) else reply
+                        answered = (
+                            result
+                            if isinstance(result, dict)
+                            else {
+                                "text": result,
+                                **({"model": model} if model else {}),
+                            }
+                        )
+                        _report_fork(
+                            {
+                                "session_id": session,
+                                "done": instruction["id"],
+                                "do": instruction["do"],
+                                "basis": instruction["basis"],
+                                "usage": usage,
+                                "elapsed_ms": elapsed_ms,
+                                **answered,
+                            }
+                        )
                 done.wait(0.05)
 
         worker = threading.Thread(target=answer, daemon=True)

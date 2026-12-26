@@ -20,7 +20,6 @@ does on the iOS simulator, whose Safari takes none, and one ending on a hover do
 under a finger (`rest_past_dwell`).
 """
 
-import fcntl
 import json
 import re
 from collections.abc import Callable
@@ -46,7 +45,7 @@ from leaf_dev.browser import (
 )
 from leaf_dev.example_data import authored_sources
 from leaf_dev.in_page import raised_errors, state_drives, threads_in_panel
-from leaf_dev.page_io import WAITER_LOCK, kernel_protocol
+from leaf_dev.page_io import hold_wait_lease
 from leaf_dev.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
 from leaf_dev.serving import PageClient, served_page
 
@@ -2116,11 +2115,7 @@ def watched() -> PageClient:
     reads a start as standing (`activity.canonical_activity`), and the served page has
     no session."""
     served = served_page.get()
-    lease = open(served.directory / WAITER_LOCK, "w+b")
-    fcntl.flock(lease.fileno(), fcntl.LOCK_EX)
-    lease.write(str(kernel_protocol()).encode())
-    lease.flush()
-    _watching.append(lease)
+    _watching.append(hold_wait_lease(served.directory))
     return PageClient(served.address)
 
 

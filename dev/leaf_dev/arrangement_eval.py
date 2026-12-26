@@ -187,7 +187,7 @@ def open_as_user(run: Run, url: str) -> None:
     with headless_shell() as browser, tab(browser, run.journey_window) as view:
         load(view, url)
         deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-        while read_reader(run.authored_page) is None:
+        while read_reader(run.authored_page, arm=run.payload) is None:
             if time.monotonic() > deadline:
                 raise RuntimeError(f"the page recorded no view of {url}")
             view.wait_for_timeout(250)

@@ -30,6 +30,7 @@ silently. The edits splice into the authored source at the parser's own spans, s
 byte outside a slot is published as written.
 """
 
+import functools
 import html
 import json
 import re
@@ -46,6 +47,7 @@ from leaf_dev.page_io import (
     MEDIA_DIR,
     is_element_name,
     media_name,
+    run_server_bridge,
 )
 
 DOCS = ROOT / PRODUCT_DOCS
@@ -111,11 +113,11 @@ def site_nav(current: str) -> list[str]:
 
 
 def markup_record(verb_state: dict) -> str:
-    """What a verb's current state reads as in markup."""
+    """What a verb's current state reads as in markup, from a completed declaration."""
     shape = verb_state.get("record")
     if shape is None:
         return "none"
-    kind = shape.get("kind", "value")
+    kind = shape["kind"]
     if kind == "position":
         return f"position in an <code>{shape['within']}</code>"
     if kind == "body":
@@ -129,23 +131,23 @@ def registries() -> list[Path]:
     return [ASSETS / "registry.json", *sorted(BUNDLED_PACKAGES.glob("*/registry.json"))]
 
 
+@functools.cache
+def _completed_registries(paths: tuple[Path, ...]) -> list[dict]:
+    raw = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+    return run_server_bridge(ROOT, "complete-declarations", input_data=raw)
+
+
 def verb_rows() -> list[str]:
-    """A row for each verb, read as composition completes its declaration, so a verb
-    that names no `unit` shows the one its record decides."""
+    """A row for each verb, read as composition completes its declaration
+    (`server/source/registry.ts:completeDeclarations`), so a verb that names no `unit`
+    shows the one its record decides."""
     rows = []
-    for path in registries():
-        declared = json.loads(path.read_text(encoding="utf-8"))
+    for declared in _completed_registries(tuple(registries())):
         for tag, element in declared.items():
             if not is_element_name(tag):
                 continue
             for verb, verb_state in element.get("verbs", {}).items():
-                record = verb_state.get("record")
-                unit = verb_state.get(
-                    "unit",
-                    "unit"
-                    if isinstance(record, dict) and record.get("kind") == "position"
-                    else "widget",
-                )
+                unit = verb_state["unit"]
                 cells = (
                     f"<code>{tag}</code>",
                     f"<code>{verb}</code>",

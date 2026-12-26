@@ -287,10 +287,12 @@ def import_referenced_media(
     *,
     source: Path,
     assets: Path | None = None,
+    env: dict[str, str] | None = None,
 ) -> None:
     """Materialize authored media addresses from the source checkout's asset tree.
 
-    Revision capture discovers the inputs, including CSS and live samples; asset
+    Revision capture's shared resource walk (`discoverCandidateMedia`) discovers the
+    inputs, including CSS, live samples, `page/` files, and `page/` `$modules`; asset
     filenames do not select page content. Local media already copied into the page
     wins. A build may supply unpublished assets explicitly, so draft markup is
     validated against its own bytes rather than the ordinary pin. Unresolved
@@ -314,7 +316,9 @@ def import_referenced_media(
             if candidate.is_file() and candidate.suffix.lower() in MEDIA_TYPES
         }
 
-    for name in run_server_bridge(ROOT, "media-refs", str(page), input_data=documents):
+    for name in run_server_bridge(
+        ROOT, "media-refs", str(page), input_data=documents, env=env
+    ):
         if not (page / MEDIA_DIR / name).is_file() and (
             candidate := selected_media().get(name)
         ):
@@ -442,6 +446,7 @@ def prepare_page(
         run_leaf,
         source=fixture.source,
         assets=assets,
+        env=fixture.env,
     )
     _seed_data(fixture, page, run_leaf)
     seed = seed_log and fixture.seed is not None

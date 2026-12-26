@@ -1,50 +1,50 @@
 /**
  * Small Bun CLI bridge letting Python `leaf_dev` modules cross the selected arm's
  * live TypeScript `server/` boundaries (transaction admission, delivery/thread
- * actions, fork prompts, anchor capture, sample event selection, media-ref discovery,
- * and working data readings) without importing `src/leaf/`.
+ * actions, fork prompts, record/lease/completion readings, Antigravity summary
+ * readings, declaration completion, anchor capture, sample event selection,
+ * canonical candidate media discovery, and working data readings) without
+ * importing `src/leaf/` or duplicating server rules.
  */
-import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer, Result, type Scope } from "effect";
+import { DateTime, Effect, Layer, Option, Path, Result, type Scope } from "effect";
 import type * as ClaimsMod from "../../server/agents/claims.ts";
+import type * as CompletionsMod from "../../server/agents/completions.ts";
 import type * as DeliveryMod from "../../server/agents/delivery.ts";
 import type * as ForksMod from "../../server/agents/forks.ts";
+import type * as AntigravityMod from "../../server/agents/harnesses/antigravity.ts";
 import type * as InferenceTypesMod from "../../server/agents/inference/types.ts";
 import type * as LiveLayerMod from "../../server/agents/live-layer.ts";
 import type * as PageRepairMod from "../../server/agents/page-repair.ts";
 import type * as PresenceMod from "../../server/agents/presence.ts";
+import type * as SchemasMod from "../../server/agents/schemas.ts";
+import type * as SessionsMod from "../../server/agents/sessions.ts";
 import type * as SummaryForkMod from "../../server/agents/summary-fork.ts";
 import type * as ThreadTitlesMod from "../../server/agents/thread-titles.ts";
 import type * as ThreadMod from "../../server/agents/thread.ts";
 import type * as TurnEndCheckMod from "../../server/agents/turn-end-check.ts";
 import type * as FileLockMod from "../../server/platform/file-lock.ts";
+import type * as LeasesMod from "../../server/platform/leases.ts";
 import type * as EventsMod from "../../server/records/events.ts";
 import type * as PageDataMod from "../../server/records/page-data.ts";
+import type * as ReaderMod from "../../server/records/reader.ts";
 import type * as ThreadsMod from "../../server/records/threads.ts";
 import type * as TransactionMod from "../../server/records/transaction.ts";
 import type * as EventEndpointMod from "../../server/serving/event-endpoint.ts";
+import type * as ServiceRecordMod from "../../server/serving/service-record.ts";
 import type * as ServicesMod from "../../server/serving/services.ts";
 import type * as AnchorCaptureMod from "../../server/source/anchor-capture.ts";
-import type * as CssMod from "../../server/source/css.ts";
 import type * as DataMod from "../../server/source/data.ts";
 import type * as HtmlMod from "../../server/source/html.ts";
 import type * as LayerMod from "../../server/source/layer.ts";
 import type * as RegistryMod from "../../server/source/registry.ts";
 import type * as RevisionsMod from "../../server/source/revisions.ts";
-import type * as UrlsMod from "../../server/source/urls.ts";
+import type * as FilesMod from "../../server/storage/files.ts";
+import type * as StateHomeMod from "../../server/storage/state-home.ts";
 
 const readStdinJson = async <T>(): Promise<T> =>
   JSON.parse(await Bun.stdin.text()) as T;
-
-const isFile = (filePath: string): boolean => {
-  try {
-    return statSync(filePath).isFile();
-  } catch {
-    return false;
-  }
-};
 
 const loadArm = <T>(arm: string, rel: string): Promise<T> =>
   import(path.join(arm, "server", rel)) as Promise<T>;
@@ -62,6 +62,16 @@ const runWithAgents = async <A, E>(
   const layer = Layer.provideMerge(liveLayerMod.LiveAgentsLayer, BunServices.layer);
   return Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(layer)));
 };
+
+const flattenSession = (session: SchemasMod.SessionLifecycle) => ({
+  id: session.id,
+  generation: session.generation,
+  revision: session.revision,
+  ended: session.endedAt === null ? null : DateTime.formatIso(session.endedAt),
+  turn: session.turn.kind === "unstarted" ? null : session.turn.id,
+  turn_closed:
+    session.turn.kind === "closed" ? DateTime.formatIso(session.turn.closedAt) : null,
+});
 
 const dispatch = async (
   action: string,
@@ -303,6 +313,178 @@ const dispatch = async (
       );
     }
 
+    case "session-record": {
+      const [sessionId] = rest;
+      if (!sessionId) throw new Error("session-record requires <sessionId>");
+      const sessionsMod = await loadArm<typeof SessionsMod>(arm, "agents/sessions.ts");
+      return runWithAgents(
+        arm,
+        Effect.gen(function* () {
+          const sessions = yield* sessionsMod.Sessions;
+          const record = yield* sessions.readLifecycle(sessionId);
+          return record === null ? null : flattenSession(record);
+        }),
+      );
+    }
+
+    case "page-claim": {
+      const [pageDir] = rest;
+      if (!pageDir) throw new Error("page-claim requires <pageDir>");
+      const claimsMod = await loadArm<typeof ClaimsMod>(arm, "agents/claims.ts");
+      return runWithAgents(
+        arm,
+        Effect.gen(function* () {
+          const claims = yield* claimsMod.Claims;
+          const resolved = yield* claims.read(pageDir);
+          if (resolved === null) return null;
+          const { claim, session } = resolved;
+          return {
+            page: claim.page,
+            ts: DateTime.formatIso(claim.ts),
+            id: claim.id,
+            generation: claim.generation,
+            acquisition: claim.acquisition,
+            harness: claim.harness,
+            agent: claim.agent,
+            cwd: claim.cwd,
+            ended:
+              session === null || session.endedAt === null
+                ? null
+                : DateTime.formatIso(session.endedAt),
+            turn:
+              session === null || session.turn.kind === "unstarted"
+                ? null
+                : session.turn.id,
+            turn_closed:
+              session !== null && session.turn.kind === "closed"
+                ? DateTime.formatIso(session.turn.closedAt)
+                : null,
+          };
+        }),
+      );
+    }
+
+    case "running-server": {
+      const [pageDir] = rest;
+      if (!pageDir) throw new Error("running-server requires <pageDir>");
+      const [serviceRecordMod, filesMod] = await Promise.all([
+        loadArm<typeof ServiceRecordMod>(arm, "serving/service-record.ts"),
+        loadArm<typeof FilesMod>(arm, "storage/files.ts"),
+      ]);
+      return runWithAgents(
+        arm,
+        Effect.gen(function* () {
+          const services = yield* serviceRecordMod.PageServices;
+          const canonical = yield* filesMod.canonicalPath(pageDir);
+          return (yield* services.runningServer(canonical)) ?? null;
+        }),
+      );
+    }
+
+    case "read-reader": {
+      const [pageDir] = rest;
+      if (!pageDir) throw new Error("read-reader requires <pageDir>");
+      const readerMod = await loadArm<typeof ReaderMod>(arm, "records/reader.ts");
+      return Effect.runPromise(
+        readerMod.readReader(pageDir).pipe(Effect.provide(BunServices.layer)),
+      );
+    }
+
+    case "data-publication-path": {
+      const [pageDir, source] = rest;
+      if (!pageDir || !source) {
+        throw new Error("data-publication-path requires <pageDir> <source>");
+      }
+      const [dataMod, filesMod] = await Promise.all([
+        loadArm<typeof DataMod>(arm, "source/data.ts"),
+        loadArm<typeof FilesMod>(arm, "storage/files.ts"),
+      ]);
+      return Effect.runPromise(
+        Effect.gen(function* () {
+          const pathService = yield* Path.Path;
+          return dataMod.DATA_SOURCE_RECORD.file(
+            pathService.join(pageDir, filesMod.DATA_DIR, `${source}.json`),
+            pathService,
+          );
+        }).pipe(Effect.provide(BunServices.layer)),
+      );
+    }
+
+    case "list-completions": {
+      const [sessionId] = rest;
+      if (!sessionId) throw new Error("list-completions requires <sessionId>");
+      const completionsMod = await loadArm<typeof CompletionsMod>(
+        arm,
+        "agents/completions.ts",
+      );
+      return runWithAgents(
+        arm,
+        Effect.gen(function* () {
+          const completions = yield* completionsMod.Completions;
+          return yield* completions.listed(sessionId);
+        }),
+      );
+    }
+
+    case "hold-lease": {
+      const [kind, target] = rest;
+      if (!kind || !target) throw new Error("hold-lease requires <kind> <target>");
+      const [leasesMod, stateHomeMod] = await Promise.all([
+        loadArm<typeof LeasesMod>(arm, "platform/leases.ts"),
+        loadArm<typeof StateHomeMod>(arm, "storage/state-home.ts"),
+      ]);
+      await runWithAgents(
+        arm,
+        Effect.gen(function* () {
+          const leases = yield* leasesMod.Leases;
+          const home = yield* stateHomeMod.StateHome;
+          const leasePath =
+            kind === "fork-lane"
+              ? home.sessionLeasePath(target, "fork-lane")
+              : kind === "wait"
+                ? path.join(target, leasesMod.WAITER_LOCK)
+                : yield* Effect.die(new Error(`unknown lease kind: ${kind}`));
+          const held = yield* leases.takeLease(leasePath, {
+            supersede: kind === "fork-lane",
+          });
+          if (Option.isNone(held)) {
+            throw new Error(`lease ${leasePath} is already held`);
+          }
+          process.stdout.write(`${JSON.stringify({ path: leasePath })}\n`);
+          yield* Effect.promise(() => Bun.stdin.text());
+        }),
+      );
+      return undefined;
+    }
+
+    case "antigravity-summary-busy": {
+      const [sessionId, appData] = rest;
+      if (!sessionId || !appData) {
+        throw new Error("antigravity-summary-busy requires <sessionId> <appData>");
+      }
+      const antigravityMod = await loadArm<typeof AntigravityMod>(
+        arm,
+        "agents/harnesses/antigravity.ts",
+      );
+      const readSummary: typeof AntigravityMod.readSummaryRow =
+        antigravityMod.readSummaryRow;
+      const isBusy: typeof AntigravityMod.summaryBusy = antigravityMod.summaryBusy;
+      return Effect.runPromise(
+        readSummary(sessionId, appData).pipe(
+          Effect.map((row) => isBusy(row)),
+          Effect.provide(BunServices.layer),
+        ),
+      );
+    }
+
+    case "complete-declarations": {
+      const rawRegistries = await readStdinJson<Array<Record<string, unknown>>>();
+      const registryMod = await loadArm<typeof RegistryMod>(arm, "source/registry.ts");
+      const complete: typeof RegistryMod.completeDeclarations =
+        registryMod.completeDeclarations;
+      return rawRegistries.map((reg) => complete(structuredClone(reg)));
+    }
+
     case "read-data": {
       const [pageDir] = rest;
       if (!pageDir) throw new Error("read-data requires <pageDir>");
@@ -342,57 +524,25 @@ const dispatch = async (
       const [pageDir] = rest;
       if (!pageDir) throw new Error("media-refs requires <pageDir>");
       const documents = await readStdinJson<Array<string>>();
-      const [htmlMod, cssMod, urlsMod] = await Promise.all([
+      const [htmlMod, layerMod, revisionsMod, fileLockMod] = await Promise.all([
         loadArm<typeof HtmlMod>(arm, "source/html.ts"),
-        loadArm<typeof CssMod>(arm, "source/css.ts"),
-        loadArm<typeof UrlsMod>(arm, "source/urls.ts"),
+        loadArm<typeof LayerMod>(arm, "source/layer.ts"),
+        loadArm<typeof RevisionsMod>(arm, "source/revisions.ts"),
+        loadArm<typeof FileLockMod>(arm, "platform/file-lock.ts"),
       ]);
-      const emptyPublic: ReadonlySet<string> = new Set();
-      const mediaRefs = new Set<string>();
-      const visitedSheets = new Set<string>();
-      const queue: Array<string> = [];
-      const recordTarget = (specifier: string, base: string): void => {
-        const resolved = urlsMod.resolveDependency(specifier, base, emptyPublic);
-        if (Result.isFailure(resolved) || resolved.success === null) return;
-        if (resolved.success.startsWith(`/${urlsMod.MEDIA_DIR}/`)) {
-          mediaRefs.add(resolved.success.slice(urlsMod.MEDIA_DIR.length + 2));
-        } else if (
-          resolved.success.startsWith("/page/") &&
-          resolved.success.endsWith(".css") &&
-          !visitedSheets.has(resolved.success)
-        ) {
-          queue.push(resolved.success);
-        }
-      };
-      const visitDoc = (doc: HtmlMod.SourceDocument): void => {
-        for (const sample of doc.samples) visitDoc(sample.document);
-        for (const ref of doc.resourceRefs) recordTarget(ref, "/index.html");
-        for (const link of htmlMod.linksWithRel(doc.links, "stylesheet")) {
-          if (link.attrs.href) recordTarget(link.attrs.href, "/index.html");
-        }
-        for (const sheet of doc.deliveredSheets()) {
-          for (const ref of cssMod.analyzeCss(
-            sheet.css,
-            sheet.sheet,
-            sheet.declarations,
-          ).references) {
-            recordTarget(ref, "/index.html");
+      const discoverMedia: typeof RevisionsMod.discoverCandidateMedia =
+        revisionsMod.discoverCandidateMedia;
+      const layer = Layer.provideMerge(fileLockMod.FileLock.layer, BunServices.layer);
+      return Effect.runPromise(
+        Effect.gen(function* () {
+          const composed = yield* layerMod.readPageCandidate(pageDir);
+          if (composed === null) {
+            throw new Error(`page candidate layer missing in ${pageDir}`);
           }
-        }
-      };
-      for (const html of documents) visitDoc(htmlMod.parseSourceDocument(html));
-      while (queue.length > 0) {
-        const logical = queue.pop()!;
-        if (visitedSheets.has(logical)) continue;
-        visitedSheets.add(logical);
-        const full = path.join(pageDir, logical.slice(1));
-        if (!isFile(full)) continue;
-        for (const ref of cssMod.analyzeCss(readFileSync(full, "utf8"), logical, false)
-          .references) {
-          recordTarget(ref, logical);
-        }
-      }
-      return [...mediaRefs].sort();
+          const parsed = documents.map((html) => htmlMod.parseSourceDocument(html));
+          return yield* discoverMedia(pageDir, parsed, composed);
+        }).pipe(Effect.scoped, Effect.provide(layer)),
+      );
     }
 
     case "capture-anchor": {
@@ -582,7 +732,9 @@ if (!action || !arm) {
 
 try {
   const result = await dispatch(action, arm, rest);
-  process.stdout.write(`${JSON.stringify(result)}\n`);
+  if (result !== undefined) {
+    process.stdout.write(`${JSON.stringify(result)}\n`);
+  }
 } catch (error) {
   process.stderr.write(`${conciseError(error)}\n`);
   process.exit(1);

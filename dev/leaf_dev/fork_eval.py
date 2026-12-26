@@ -343,7 +343,9 @@ class Leaf:
     @contextmanager
     def lane(self):
         """Hold the session's forks lane, as its pages follower does."""
-        with take_session_lane(self.session, state_home=self.state / "leaf"):
+        with take_session_lane(
+            self.session, state_home=self.state / "leaf", arm=self.payload
+        ):
             yield
 
 

@@ -4,7 +4,7 @@
    draft follows. What editing it keeps besides lives in its session: the field that
    presents it, whose words, caret and undo history (`LeafText.held`) the next field to
    present the session takes up where it shows the same words; whether the user is in
-   that field, or was as a draw took it away (`userIn`), which tells the next field's
+   that field, or was as a draw took it away (`userInAtom`), which tells the next field's
    owner to put them back in it; an image upload, whose pictures each field presenting
    the session shows from the paste, and which lands in whichever one presents it when
    the server has their bytes, with a press of Send made meanwhile, unless the draft
@@ -159,6 +159,10 @@ export const sessionAtom = Atom.family((_key        ) =>
   ),
 );
 
+const inside = Atom.family((_key        ) => Atom.make(false).pipe(Atom.keepAlive));
+/** Whether the user is in the field of the session `key`, or was as a draw took it away. */
+export const userInAtom                                          = inside;
+
 /** The attribute naming the session a box, or a control that settles it, belongs to. */
 export const SESSION = "data-lf-session";
 /** The session the node stands in, by the box or control naming it (`SESSION`). */
@@ -170,9 +174,6 @@ export const sessionAt = (node                         ) =>
 const NONE_ENGAGED                      = new Set        ();
 const engagements = Atom.make                     (NONE_ENGAGED).pipe(Atom.keepAlive);
 export const engagedAtom                                 = engagements;
-
-
-
 
 
 
@@ -276,7 +277,6 @@ export class EditorSessions extends Context.Service
                 key,
                 fields: [],
                 last: null,
-                in: false,
                 released: false,
                 steps: [],
                 keeps: 0,
@@ -299,6 +299,7 @@ export class EditorSessions extends Context.Service
                 cancelDictation(session);
                 live.delete(session.key);
                 registry.set(sessionAtom(session.key), IDLE_SESSION);
+                registry.set(inside(session.key), false);
               }),
           ),
       });
@@ -384,7 +385,7 @@ export class EditorSessions extends Context.Service
                   (event) => {
                     if (event.target !== field.field) return;
                     present(session, field);
-                    session.in = true;
+                    registry.set(inside(key), true);
                   },
                   { signal },
                 );
@@ -395,7 +396,7 @@ export class EditorSessions extends Context.Service
                   () =>
                     queueMicrotask(() => {
                       if (presenting(session) === field && drawn(field.field))
-                        session.in = false;
+                        registry.set(inside(key), false);
                     }),
                   { signal },
                 );
@@ -532,6 +533,13 @@ export class EditorSessions extends Context.Service
         runUpload(
           holding(key, (session) =>
             Effect.gen(function* () {
+              // The picture in the shelf is the act's result, so only a listener is told
+              // the upload began.
+              notifications.announce(
+                images.length === 1
+                  ? "Adding image…"
+                  : `Adding ${images.length} images…`,
+              );
               yield* rendering;
               const files = yield* Effect.acquireRelease(
                 Effect.sync(() => images.map((image) => URL.createObjectURL(image))),
@@ -807,11 +815,7 @@ export class EditorSessions extends Context.Service
             ? ((presenting(session) ?? session.last)?.field ?? null)
             : null;
         },
-        userIn: (key) => Boolean(live.get(key)?.in),
-        leave: (key) => {
-          const session = live.get(key);
-          if (session) session.in = false;
-        },
+        leave: (key) => registry.set(inside(key), false),
         release: (key, field) => {
           const session = live.get(key);
           if (session && (presenting(session) ?? session.last)?.field === field)

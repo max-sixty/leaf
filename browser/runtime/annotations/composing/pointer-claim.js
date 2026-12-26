@@ -37,7 +37,7 @@ import { offlineInteractive } from "../../state/context.js";
 import { setRuntimeRootAttribute } from "../../state/root-state.js";
 import { designStands } from "../design-mode.js";
 import { Aim, pointerMoved } from "./aim.js";
-import { resumeLanding } from "./box-acts.js";
+import { box, CommentBox } from "./box.js";
 import { Draw } from "./drawing.js";
 import { onMarkedMatch, PageFinder } from "./page-search.js";
 
@@ -118,6 +118,7 @@ export const pointerClaimLayer = Layer.effect(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const aim = yield* Aim;
+    const comment = yield* CommentBox;
     const draw = yield* Draw;
     const finder = yield* PageFinder;
     const area = yield* PubSub.unbounded             ();
@@ -219,7 +220,8 @@ export const pointerClaimLayer = Layer.effect(
         // It is no press away from the box its first press opened, and no newer input
         // than the one taking the user there.
         claimReleaseClick();
-        resumeLanding();
+        const at = registry.get(box.atom);
+        if (at.on && at.arriving) comment.enter();
       }
       if (press && (event.type === "click" || event.type === "auxclick"))
         press.done = true;

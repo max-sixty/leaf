@@ -204,11 +204,12 @@ async function revise(
   mark: string,
 ): Promise<void> {
   const birth = await page.evaluate(() => performance.timeOrigin);
+  const reloaded = page.waitForFunction((was) => performance.timeOrigin !== was, birth);
   await served.publish(version, executableRevision(source, mark), `Revise: ${mark}`);
   await told(page);
-  if ((await page.evaluate(() => performance.timeOrigin)) === birth) {
-    await versionPicker.call("openLatest", page);
-  }
+  // The page may reload by itself as this asks it to, which ends the asking.
+  await Promise.any([reloaded, versionPicker.call("openLatest", page)]);
+  await reloaded;
 }
 
 test("a reload keeps a thread in the reader it showed", async ({ page, serve }) => {

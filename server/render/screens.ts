@@ -6,23 +6,19 @@ import { Data, Effect, FileSystem, Path, type PlatformError, type Scope } from "
 import type * as Playwright from "playwright-core";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { collectPageErrors, standInOtherPages, unreadyFinding } from "./console";
+import { unreadyFinding } from "./console";
 import { hasFinding, readProbeFinding, type RenderFinding } from "./findings";
+import { openReady } from "./open-ready";
 import { saysAgain } from "./page-code";
 import {
-  askedAgain,
   evaluateProbe,
   PageNotReadyError,
   type PlaywrightOpError,
   type ProbeTimeoutError,
   RENDER_VIEWPORT,
   rendered,
-  scopedRenderContext,
-  scopedRenderPage,
-  startNearWork,
   tryPlaywright,
   type Viewport,
-  waitUntilReady,
 } from "./probes";
 import {
   type ArrangementChange,
@@ -277,41 +273,31 @@ const openScreenPage = (
   Effect.gen(function* () {
     const phone = options?.phone ?? false;
     const known = options?.known ?? [];
-    const context = yield* scopedRenderContext(browser, {
+    const { page, reported } = yield* openReady(browser, url, {
       viewport,
       colorScheme: scheme,
       isMobile: phone,
       hasTouch: phone,
       reducedMotion: "reduce",
-    });
-    const page = yield* scopedRenderPage(context);
-    yield* standInOtherPages(page, options?.liveOrigins ?? []);
-    const errors: Array<RenderFinding> = [];
-    collectPageErrors(page, errors, false);
-    yield* tryPlaywright(() => page.goto(askedAgain(url)));
-    const readyOutcome = yield* Effect.gen(function* () {
-      yield* waitUntilReady(page, undefined, { fixedServer: true });
-      yield* startNearWork(page, undefined, { fixedServer: true });
-    }).pipe(Effect.result);
+      liveOrigins: options?.liveOrigins,
+    }).pipe(
+      Effect.catchTag("PageNotReadyError", ({ stage, message }) =>
+        Effect.fail(
+          new ScreenFailedError({
+            findings: [
+              unreadyFinding(
+                new PageNotReadyError({
+                  stage,
+                  message: `opened for the ${which}, ${message}`,
+                }),
+              ),
+            ],
+          }),
+        ),
+      ),
+    );
 
-    if (readyOutcome._tag === "Failure") {
-      if (readyOutcome.failure._tag === "PageNotReadyError") {
-        const err = readyOutcome.failure;
-        return yield* new ScreenFailedError({
-          findings: [
-            unreadyFinding(
-              new PageNotReadyError({
-                stage: err.stage,
-                message: `opened for the ${which}, ${err.message}`,
-              }),
-            ),
-          ],
-        });
-      }
-      return yield* readyOutcome.failure;
-    }
-
-    const freshErrors = errors.filter(
+    const freshErrors = reported.filter(
       (error) => !hasFinding(known, error) && !saysAgain(error, known),
     );
     if (freshErrors.length > 0) {

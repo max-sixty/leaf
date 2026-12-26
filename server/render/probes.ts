@@ -205,27 +205,13 @@ const closeRenderPage = (page: Playwright.Page): Effect.Effect<void> =>
     }
   });
 
-export const scopedRenderContext = (
-  browser: Playwright.Browser,
-  options?: Playwright.BrowserContextOptions,
-): Effect.Effect<Playwright.BrowserContext, PlaywrightOpError, Scope.Scope> =>
-  Effect.acquireRelease(
-    tryPlaywright(async () => {
-      const context = await browser.newContext(options);
-      context.setDefaultTimeout(SERVED_TIMEOUT_MS);
-      return context;
-    }),
-    (context) => Effect.promise(() => context.close().catch(() => undefined)),
-  );
-
 export const scopedRenderPage = (
-  opener: Playwright.Browser | Playwright.BrowserContext,
+  browser: Playwright.Browser,
   options?: Playwright.BrowserContextOptions,
 ): Effect.Effect<Playwright.Page, PlaywrightOpError, Scope.Scope> =>
   Effect.acquireRelease(
     tryPlaywright(async () => {
-      const page =
-        "newContext" in opener ? await opener.newPage(options) : await opener.newPage();
+      const page = await browser.newPage(options);
       page.context().setDefaultTimeout(SERVED_TIMEOUT_MS);
       return page;
     }),

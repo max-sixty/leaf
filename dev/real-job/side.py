@@ -36,6 +36,7 @@ from leaf_dev.serving import STOP_SIGNALS, terminated
 
 REAL_HOME = Path.home()
 BROWSERS = os.environ.get("REAL_JOB_BROWSERS", "/opt/pw-browsers")
+HIDDEN = os.environ.get("REAL_JOB_HIDDEN", "")
 # What would publish to, or message, the account this machine is signed in to.
 DENIED = ["Artifact", "RemoteTrigger", "SendToProject", "PushNotification"]
 
@@ -117,7 +118,9 @@ class Desk(ClaudeCode):
 def sealed(root: Path) -> list[str]:
     """`root` alone under an empty `/tmp`, without this checkout or this machine's own
     Claude Code sessions, which hold what is known of the change."""
-    hidden = [Path("/tmp"), ROOT.parent, *REAL_HOME.glob(".claude/projects")]
+    # REAL_JOB_HIDDEN names this machine's own places that hold later history.
+    here = map(Path, filter(None, HIDDEN.split(":")))
+    hidden = [Path("/tmp"), ROOT.parent, *here, *REAL_HOME.glob(".claude/projects")]
     return [
         "bwrap", "--die-with-parent", "--dev-bind", "/", "/",
         *(arg for path in hidden for arg in ("--tmpfs", str(path))),

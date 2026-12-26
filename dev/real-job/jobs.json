@@ -64,5 +64,42 @@
     "env": {
       "PATH": "{work}/.venv/bin:{was}"
     }
+  },
+  "omnibus-sentinel": {
+    "kind": "review",
+    "repository": "https://gitlab.com/gitlab-org/omnibus-gitlab.git",
+    "target": "master",
+    "base": "36760fa18bb47fda80266b351279db48e39c638b",
+    "head": "93ea73742691d58363e5d1b6d3f702411c46c686",
+    "why": "You maintain GitLab's Linux packages, and what you merge goes to every company that runs GitLab on its own machines at the next release. If a merge breaks how their Redis fails over, their GitLab goes down and it's you who explains it to them.",
+    "questions": [
+      "Something about how it works: ask what exactly the new code takes from the existing `sentinel.conf`, and in which situations it goes back to the address in `gitlab.rb`.",
+      "A case: ask what happens if a reconfigure runs at the very moment Sentinel itself is rewriting `sentinel.conf`."
+    ],
+    "fix": "have the agent mend the finding you think matters most, on the branch. If the review found nothing worth mending, have it add a spec that renders sentinel.conf twice in a row, the second time from the file the first one wrote, and checks that the monitor line is the same both times.",
+    "prepare": [
+      "bundle config set --local path $CACHE/gems; bundle config set --local mirror.https://packagecloud.io/cinc-project/stable https://rubygems.org; bundle config set --local without danger; bundle install --jobs 4",
+      "cp -a $CACHE/gems $HOME/gems; bundle config set --local path $HOME/gems; bundle check",
+      "bundle exec rspec spec/chef/cookbooks/gitlab-ee/libraries/sentinel_helper_spec.rb; rm -rf coverage junit_rspec.xml spec/examples.txt"
+    ],
+    "env": {}
+  },
+  "wireshark-darwin": {
+    "kind": "review",
+    "repository": "https://gitlab.com/wireshark/wireshark.git",
+    "target": "master",
+    "base": "1e36796e358d1a50ccb56c710e2992aa8fc14cab",
+    "head": "d153f9676025f3dbbf3cbec88f228af90f7e7e43",
+    "why": "You are one of Wireshark's core developers, and you look after the code that reads and writes capture files. If a merge makes Wireshark misread or damage people's captures, the bug reports and the emergency release land on you.",
+    "questions": [
+      "Something about why it is as it is: ask why block type `0x80000001` may be registered a second time, when any other type that is registered twice gets a warning and is refused.",
+      "A case: ask what happens in a live capture, when a packet arrives before the block that describes its process."
+    ],
+    "fix": "have the agent mend the finding you think matters most, on the branch. If the review found nothing worth mending, have it add a test to test/suite_fileformats.py that reads a small pcapng file with one process block and one packet, and checks that the packet shows the process's name and id.",
+    "prepare": [
+      "export CCACHE_DIR=$CACHE/ccache CCACHE_BASEDIR=$PWD CCACHE_NOHASHDIR=1 CCACHE_MAXSIZE=8G; mkdir build; cd build; cmake -G Ninja -DBUILD_wireshark=OFF -DBUILD_stratoshark=OFF -DENABLE_CCACHE=ON ..; ninja; ninja; ccache -s",
+      "cd build; python3 -m pytest -q -p no:cacheprovider -n 4 ../test/suite_fileformats.py --program-path run; find ../test -name __pycache__ -prune -exec rm -r {} +"
+    ],
+    "env": {}
   }
 }

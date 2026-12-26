@@ -314,9 +314,7 @@ function readingRecord(
     title:
       choice?.kind === "comment" || choice?.kind === "draft"
         ? markerName(entry, null)
-        : choice?.kind === "question"
-          ? face.label
-          : null,
+        : face.label,
     // A lone receipt's label is its workflow's word, said by whoever says it; a group's
     // is its kind's name.
     voice: face.voice ?? null,

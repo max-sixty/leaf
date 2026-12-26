@@ -97,7 +97,7 @@ import {
   recordedOwner,
 } from "./projection";
 import { actionAnswers, questionsInWords } from "./questions";
-import { isOpen } from "./standing";
+import { type DistributiveOmit, isOpen } from "./standing";
 import {
   type TaskReading,
   WorkReading,
@@ -107,7 +107,7 @@ import {
   pageWork,
   parentTaskError,
   readContractError,
-  startReading,
+  startedItem,
 } from "./tasks-workflows";
 import {
   ACTION_FIELDS,
@@ -129,9 +129,6 @@ import {
 // Narrowed command union derived from `EventMap` (`browser/types/contract.ts`)
 // ============================================================================
 
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
-  ? Omit<T, K>
-  : never;
 type DerivedEventFields = "seq" | "attention" | "facts" | "meaning";
 
 type AdmittableCommandMap = {
@@ -1247,8 +1244,8 @@ const taskError = (
   event: AdmittableCommand,
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  const start = startReading(event);
-  if (start === null) {
+  const started = startedItem(event);
+  if (started === undefined) {
     if (event.kind === "reply") {
       return event.task?.gates !== undefined
         ? gatesError(event.task.gates, readings.work)
@@ -1258,21 +1255,20 @@ const taskError = (
   }
 
   const work = readings.work;
-  if (start === null && event.kind === "task") {
+  if (event.kind === "task") {
     if (event.subject.kind === "thread" && !work.threads.has(event.subject.id)) {
       return makeFinding("missing-thread", { thread: event.subject.id });
     }
     return gatesError(event.gates, work);
   }
 
-  const identity =
-    start !== null ? start.item : (event as AdmittableCommandMap["task_status"]).item;
+  const identity = started ?? (event as AdmittableCommandMap["task_status"]).item;
   const named = { task: identity };
   const ownTask = work.log.ownTasks.find((each) => each.id === identity);
   if (ownTask !== undefined && !isOpen(ownTask)) {
     return makeFinding("ended-task", { ...named, state: ownTask.outcome });
   }
-  if (start !== null) {
+  if (started !== undefined) {
     if (ownTask !== undefined || agentInputs(work).has(identity)) return null;
     return makeFinding("unowed-start", { item: identity });
   }

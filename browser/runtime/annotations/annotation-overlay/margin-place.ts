@@ -61,6 +61,8 @@ export type CardIntent = {
   readonly accompanies: boolean;
   readonly disclosed: boolean;
   readonly origin: CardOrigin | null;
+  /** Whether opening may scroll the page to make the card room (`makeRoom`). */
+  readonly scroll: boolean;
   readonly route: string | null;
 };
 
@@ -177,6 +179,7 @@ export function advanceCardIntent(
       accompanies: prev.accompanies,
       disclosed: prev.disclosed,
       origin: null,
+      scroll: true,
       route: null,
     };
   }
@@ -193,6 +196,7 @@ export function advanceCardIntent(
     accompanies: true,
     disclosed: false,
     origin: null,
+    scroll: true,
     route: null,
   };
 }

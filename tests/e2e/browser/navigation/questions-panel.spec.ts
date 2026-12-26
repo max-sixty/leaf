@@ -442,6 +442,43 @@ test(
   },
 );
 
+for (const count of [12, 20])
+  test(
+    `a phone's bar says the agent's status whole beside ${count} questions`,
+    { tag: "@webkit" },
+    async ({ browser, browserName, serve }) => {
+      test.skip(
+        browserName === "firefox",
+        "iPhone viewport uses mobile touch emulation",
+      );
+      const asks = Array.from(
+        { length: count },
+        (_, n) =>
+          `<lf-group id="gap-${n}"><h2>Who covers gap ${n}?</h2><lf-options id="who-${n}">` +
+          `<lf-option id="mei-${n}">Mei</lf-option><lf-option id="dean-${n}">Dean</lf-option></lf-options></lf-group>`,
+      ).join("");
+      const { url } = await serve(leafPage("Rota", `<h1>Rota</h1>${asks}`));
+      const page = await openPage(
+        await browser.newPage(devices["iPhone 15 Pro Max"]),
+        url,
+      );
+      await fieldPress(page).tap();
+      const field = page.locator(".lf-floating-panel .lf-fp-field");
+      await expect(field.locator(".lf-stops")).toHaveAttribute(
+        "aria-label",
+        `Question 1 of ${count}`,
+      );
+      await expect
+        .poll(() =>
+          field
+            .locator(".lf-compose-placeholder-words")
+            .evaluate((words) => words.scrollWidth - words.clientWidth),
+        )
+        .toBe(0);
+      await page.close();
+    },
+  );
+
 test("travel puts away a panel view standing over where it lands", async ({
   page,
   serve,

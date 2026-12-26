@@ -306,7 +306,10 @@ export interface SessionsService {
   readonly endSession: (sessionId: string) => Effect.Effect<void, LockedRecordError>;
   readonly endHarnessInstance: (
     sessionId: string,
-    options?: { readonly endedAt?: DateTime.Utc | undefined },
+    options?: {
+      readonly endedAt?: DateTime.Utc | undefined;
+      readonly owner?: SessionOwner | undefined;
+    },
   ) => Effect.Effect<void, LockedRecordError>;
   readonly takeUp: (
     over: SessionLifecycle,
@@ -795,7 +798,10 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const endHarnessInstance = Effect.fn("Sessions.endHarnessInstance")(function* (
         sessionId: string,
-        options?: { readonly endedAt?: DateTime.Utc | undefined },
+        options?: {
+          readonly endedAt?: DateTime.Utc | undefined;
+          readonly owner?: SessionOwner | undefined;
+        },
       ): Effect.fn.Return<void, LockedRecordError> {
         if (!sessionId || (yield* sessionEntries(sessionId)).length === 0) {
           return;
@@ -804,6 +810,14 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           Effect.gen(function* () {
             const record = yield* readLifecycle(sessionId);
             if (record !== null && record.owner.kind === "app-server") {
+              return;
+            }
+            // Another process has resumed the session, as in a second terminal.
+            if (
+              options?.owner?.kind === "pid" &&
+              record?.owner.kind === "pid" &&
+              record.owner.pid !== options.owner.pid
+            ) {
               return;
             }
             if (
@@ -839,17 +853,24 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         return yield* withSessionLock(over.id, () =>
           Effect.gen(function* () {
             const current = yield* readLifecycle(over.id);
-            if (!sameSessionStamp(current, over)) return null;
+            // The process before may have written its end since `over` was read.
+            if (
+              current?.generation !== over.generation ||
+              !Equal.equals(current.owner, over.owner)
+            ) {
+              return null;
+            }
             const now = yield* DateTime.now;
             return yield* writeLifecycleLocked({
-              ...over,
+              ...current,
               owner,
               endedAt: null,
               beganAt: now,
               turn: {
                 kind: "closed",
                 id: null,
-                openedAt: over.turn.kind === "unstarted" ? null : over.turn.openedAt,
+                openedAt:
+                  current.turn.kind === "unstarted" ? null : current.turn.openedAt,
                 closedAt: now,
               },
             });

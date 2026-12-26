@@ -998,7 +998,11 @@ export function createMarginProjection({
       accompanies = false,
       card: asked = false,
       reader,
+      scroll,
     }
+
+
+
 
       = {},
   ) {
@@ -1022,6 +1026,7 @@ export function createMarginProjection({
       accompanies,
       disclosed,
       reader,
+      scroll,
       // A disclosed card unfolds the options to show the control it hangs from; a user
       // standing on the card's last opener is carried to it once the rail draws it.
       prepare: (carry) => {
@@ -1380,6 +1385,7 @@ export function createMarginProjection({
       unfold = true,
       card: asked = false,
       reader,
+      scroll,
     }
 
 
@@ -1395,6 +1401,7 @@ export function createMarginProjection({
       accompanies: !unfold,
       card: asked,
       reader,
+      scroll,
     });
     return positioned ? { presented: positioned } : null;
   }

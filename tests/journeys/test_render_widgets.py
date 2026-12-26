@@ -502,6 +502,26 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     expect(page.locator("#code-comparison-ask")).to_be_visible()
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_code_comparison_shows_touch_guide_on_coarse_pointers(request, serve, engine):
+    """Coarse-pointer readers see the Leaf-menu route to Design mode instead of keyboard shortcuts."""
+    eng = request.getfixturevalue(engine)
+    url = serve(named_source("code-comparison"))
+    desktop = open_page(eng, url)
+    desktop.get_by_role("tab", name="Comment on the code").click()
+    expect(desktop.locator("#code-reader-feedback-guide .by-mouse")).to_be_visible()
+    expect(desktop.locator("#code-reader-feedback-guide .by-touch")).to_be_hidden()
+
+    touch = open_page(
+        eng,
+        url,
+        context=eng.new_context(viewport={"width": 402, "height": 714}, has_touch=True),
+    )
+    touch.get_by_role("tab", name="Comment on the code").click()
+    expect(touch.locator("#code-reader-feedback-guide .by-touch")).to_be_visible()
+    expect(touch.locator("#code-reader-feedback-guide .by-mouse")).to_be_hidden()
+
+
 def test_a_decision_travels_between_tabs_and_the_log_has_the_last_word(browser, serve):
     """Two windows on one page are two views of one log, not two documents. A
     decision taken in either arrives in the other by the same replay that keeps a
@@ -1336,6 +1356,48 @@ def test_planet_explorer_table_keeps_planet_names_under_zoom(request, serve, eng
     ), measured
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_planet_explorer_phone_pins_column_names_and_fades_overflowing_chips(
+    request, serve, engine
+):
+    """On a phone, scrolling into the planet table keeps the column names pinned below
+    the summary bar, and overflowing filter chips wear Leaf's horizontal scroll fade."""
+    eng = request.getfixturevalue(engine)
+    page = open_page(
+        eng,
+        serve(named_source("data-explorer")),
+        context=eng.new_context(viewport={"width": 402, "height": 714}, has_touch=True),
+    )
+    page.locator("#planets .table .row:not(.names)").nth(
+        24
+    ).scroll_into_view_if_needed()
+    rendered(page)
+    table = page.evaluate(
+        """() => {
+          const summary = document.querySelector('#planets .summary').getBoundingClientRect();
+          const names = document.querySelector('#planets .row.names');
+          const box = names.getBoundingClientRect();
+          return {
+            summaryBottom: Math.round(summary.bottom),
+            namesTop: Math.round(box.top),
+            namesBottom: Math.round(box.bottom),
+            position: getComputedStyle(names).position,
+          };
+        }"""
+    )
+    assert table["position"] == "sticky", table
+    assert table["namesTop"] >= table["summaryBottom"] - 1, table
+    assert table["namesBottom"] > table["summaryBottom"], table
+
+    page.evaluate("() => window.scrollTo(0, 0)")
+    page.locator("#explorer-lede a", has_text="Twelve").click()
+    # Narrower than its two chips together.
+    resized(page, 320, 714)
+    chips = page.locator("#planets .chips")
+    expect(chips).to_have_attribute("data-lf-more-after", "")
+    assert chips.evaluate("el => el.scrollWidth > el.clientWidth + 1")
+
+
 def reset_drawn(playground):
     """Press a playground's Reset and return once the first frame after the press has
     begun, by which Leaf draws a reset (`lf-playground.ts`, `nextRender`)."""
@@ -1661,13 +1723,15 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     playground = page.locator("#ring-playground")
     child_button = page.frame_locator("#ring-sample iframe").locator("#child-button")
     focused = "button => button.matches(':focus') && document.hasFocus()"
+    # Presses go to the labels, since a radio itself is an invisible 2px box at its corner.
+    thin_label, thick_label = page.locator("#ring-thin"), page.locator("#ring-thick")
 
     def values():
         return _field_values(playground)
 
     child_button.focus()
     assert child_button.evaluate(focused)
-    page.get_by_role("radio", name="Thick", exact=True).click()
+    thick_label.click()
     assert values()["ring"] == "thick"
     assert child_button.evaluate(focused)
 
@@ -1687,7 +1751,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     # The same holds in the preview's own light DOM.
     preview_button = page.locator("#preview-button")
     preview_button.focus()
-    page.get_by_role("radio", name="Thick", exact=True).click()
+    thick_label.click()
     expect(preview_button).to_be_focused()
 
     # A text control is operated from focus, so a press there takes it.
@@ -1698,7 +1762,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     # From outside the preview, a click takes the user to the control, and the next
     # key acts there.
     thin = page.get_by_role("radio", name="Thin", exact=True)
-    thin.click()
+    thin_label.click()
     expect(thin).to_be_focused()
     page.keyboard.press("ArrowRight")
     assert values()["ring"] == "thick"
@@ -1712,12 +1776,12 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
         "The page the candidate"
     )
     sample_text.click()
-    thin.click()
+    thin_label.click()
     expect(thin).to_be_focused()
     child_button.click()
     assert child_button.evaluate(focused)
     sample_text.click()
-    thin.click()
+    thin_label.click()
     expect(thin).to_be_focused()
 
 

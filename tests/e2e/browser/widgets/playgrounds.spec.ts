@@ -567,11 +567,15 @@ test(
     };
 
     await test.step("typing in the preview leaves the settings behind the keyboard", async () => {
-      const settings = async () => [await box("> form"), await box("footer")];
-      const before = await settings();
+      const boxes = async () => [
+        await box("#try"),
+        await box("> form"),
+        await box("footer"),
+      ];
+      const before = await boxes();
       await page.locator("#try").tap();
       await cover(330);
-      expect(await settings()).toEqual(before);
+      expect(await boxes()).toEqual(before);
       await cover(0);
     });
 
@@ -2483,10 +2487,18 @@ test(
   async ({ page, serve }) => {
     await openExample(serve, page, "alert-thresholds");
     const totals = page.locator(".alert-totals");
+    const budgetOut = page.locator("#alert-budget output");
+    await expect(budgetOut).toHaveText("10");
+    await page.locator("#alert-budget input").evaluate((el: HTMLInputElement) => {
+      el.value = "15";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await expect(budgetOut).toHaveText("15");
 
     for (const [width, height] of [
       [1440, 900],
       [690, 686],
+      [402, 714],
     ] as const) {
       await resized(page, width, height);
       await page.locator("#alert-webhooks").scrollIntoViewIfNeeded();

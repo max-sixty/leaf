@@ -65,7 +65,7 @@ import { Sessions, isTurnOpen, pointedPages, turnIdOf } from "./sessions";
 
 const CONFIRM_WITHIN_SECONDS = HOOK_TIMEOUT_SECONDS / 2;
 const CONFIRM_WITHIN_MS = CONFIRM_WITHIN_SECONDS * 1000;
-const ATTENTION_OPENING = "Leaf needs attention:";
+export const ATTENTION_OPENING = "Leaf needs attention:";
 
 const utf8Encoder = new TextEncoder();
 
@@ -90,7 +90,7 @@ export interface PagePlan {
 const taskItemIds = (task: OwnTaskRecord): ReadonlySet<string> => new Set([task.id]);
 
 /**
- * Whether a Stop hook should continue the turn (`hook_transport.stop_continues`).
+ * Whether a Stop hook should continue the turn.
  */
 export const stopContinues = (
   plans: ReadonlyArray<PagePlan>,

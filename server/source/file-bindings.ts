@@ -130,7 +130,7 @@ const commonParentDir = (paths: ReadonlyArray<string>): string => {
 };
 
 /**
- * Compute each bound file's browser-visible label (`file_bindings.labels`):
+ * Compute each bound file's browser-visible label:
  * relative path below the deepest common folder holding all bound files, or
  * minimal unique trailing path segments when their only common ancestor is `/`.
  */
@@ -232,7 +232,7 @@ export const namedBindings = Effect.fn("fileBindings.namedBindings")(function* (
   return out;
 });
 
-/** Each granted binding's resolved path, in sorted binding order (`file_bindings.bound_paths`). */
+/** Each granted binding's resolved path, in sorted binding order. */
 export const boundPaths = Effect.fn("fileBindings.boundPaths")(function* (
   pageDir: string,
 ): Effect.fn.Return<
@@ -282,7 +282,7 @@ export const grantedFiles = Effect.fn("fileBindings.grantedFiles")(function* (
 
 /**
  * Validate raw bytes of a bound text file and build its `{ label, text, revision }`
- * snapshot (`file_bindings._snapshot`).
+ * snapshot.
  */
 export const buildFileSnapshot = (
   canonicalPageDir: string,
@@ -341,7 +341,7 @@ export const buildFileSnapshot = (
 
 /**
  * Read one granted bound file without following symlinks and validate its text
- * and line endings (`file_bindings.read_bound`).
+ * and line endings.
  */
 export const readBound = Effect.fn("fileBindings.readBound")(function* (
   pageDir: string,
@@ -429,7 +429,7 @@ const targetForBinding = Effect.fnUntraced(function* (
   return [filePath, shown.get(binding)!] as const;
 });
 
-/** Read one granted bound file under the page lock, or `null` when unbound (`file_bindings.read_file`). */
+/** Read one granted bound file under the page lock, or `null` when unbound. */
 export const readFile = Effect.fn("fileBindings.readFile")(function* (
   pageDir: string,
   binding: string,
@@ -482,7 +482,7 @@ const pathLockFile = Effect.fnUntraced(function* (filePath: string) {
 
 /**
  * Compare revision and atomically replace one bound text file, preserving
- * LF/CRLF line endings and file permissions (`file_bindings.save_file`).
+ * LF/CRLF line endings and file permissions.
  */
 export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
   pageDir: string,
@@ -799,9 +799,9 @@ export const clearBindings = Effect.fn("fileBindings.clearBindings")(function* (
 });
 
 /**
- * Stat-plus-symlink observation of a bound file without reading its bytes
- * (`file_bindings.observed`), including sub-millisecond `ctimeMs` so
- * same-millisecond or mtime-restored rewrites move the page's reading.
+ * Stat-plus-symlink observation of a bound file without reading its bytes, including
+ * sub-millisecond `ctimeMs` so same-millisecond or mtime-restored rewrites move the
+ * page's reading.
  */
 export const observedFile = Effect.fnUntraced(function* (
   filePath: string,

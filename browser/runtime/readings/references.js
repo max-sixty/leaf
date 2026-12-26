@@ -13,11 +13,7 @@ import {
   sourceNodeById,
 
 } from "../state/widget-output.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  sourceKeysOf,
-
-} from "../state/page-source.js";
+import { PAGE_OUTPUT_SCOPE,                  } from "../state/page-source.js";
 import { authoredScope, elementById, pageDocument, pageQueryAll } from "./passages.js";
 
 // Package code names in `Navigate` the `refers` attribute to follow, so an
@@ -80,8 +76,6 @@ export function widgetAround(
   };
 }
 
-
-
 /** The widget `attribute` on the widget `caller` names, read from `Source` (by scoped
  *  `id`, or by Seat `key` for un-id'd widgets): in the caller's own drawing where the
  *  caller's message holds the id, and otherwise on the page. */
@@ -90,19 +84,19 @@ export function referencedWidget(
   attribute        ,
 )                                              {
   const own = readSourceIndex(readAtom, caller.scope);
-  const source = (
-    caller.id
-      ? sourceNodeById(readAtom, caller.id, caller.scope)
-      : caller.key
-        ? sourceKeysOf(own).get(caller.key)
-        : undefined
-  )                               ;
+  const source = caller.id
+    ? sourceNodeById(readAtom, caller.id, caller.scope)
+    : caller.key
+      ? own.byKey.get(caller.key)
+      : undefined;
   const id = source?.attrs[attribute];
   if (!id) return null;
   return {
     id,
     scope:
-      caller.scope.kind === "message" && own.has(id) ? caller.scope : PAGE_OUTPUT_SCOPE,
+      caller.scope.kind === "message" && own.byId.has(id)
+        ? caller.scope
+        : PAGE_OUTPUT_SCOPE,
   };
 }
 

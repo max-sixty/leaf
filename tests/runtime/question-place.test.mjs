@@ -330,7 +330,7 @@ test("a region's reading through get follows a revision that moves a widget to a
 test("a live DOM element's region reading follows revisions before lfDrawn updates and stays inside its scope", async () => {
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
   const { reviseSource } = await import("/runtime/records/source-revision.js");
-  const { EMPTY_SOURCE, indexSourceById, pageSourceAtom } =
+  const { EMPTY_SOURCE, indexSource, pageSourceAtom } =
     await import("/runtime/state/page-source.js");
   const { dropSourceIndex, setSourceIndex } =
     await import("/runtime/state/widget-output.js");
@@ -384,7 +384,6 @@ test("a live DOM element's region reading follows revisions before lfDrawn updat
     assert.deepEqual(latest, want);
     assert.deepEqual(scopesOf(registry.get(keyLocation)), want);
   };
-  let msgToken;
   try {
     tab.focus();
     expectScope("question:widget:q1");
@@ -443,17 +442,16 @@ test("a live DOM element's region reading follows revisions before lfDrawn updat
       parse('<section id="panel"><div id="q-msg"></div></section>', msgScope),
       roots,
     );
-    msgToken = setSourceIndex(msgScope, indexSourceById(msgV2));
+    setSourceIndex(msgScope, indexSource(msgV2));
     assert.deepEqual(msgHeld(), ["widget:q-msg"]);
-    dropSourceIndex(msgScope, msgToken);
-    msgToken = undefined;
+    dropSourceIndex(msgScope);
     assert.deepEqual(msgHeld(), []);
 
     // Removing the panel clears the scope.
     registry.set(pageSourceAtom, parse("<section></section>"));
     expectScope(null);
   } finally {
-    if (msgToken) dropSourceIndex(msgScope, msgToken);
+    dropSourceIndex(msgScope);
     stop();
     declareContainerScope(() => null);
     registry.set(pageSourceAtom, EMPTY_SOURCE);
@@ -1183,7 +1181,7 @@ test("readThreads(region) and readWork(region).places share canonical resolved t
 
 test("Source-region readWork and readThreads file once in O(1) and preserve exact quote placement", async () => {
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
-  const { EMPTY_SOURCE, indexSourceById, pageSourceAtom } =
+  const { EMPTY_SOURCE, indexSource, pageSourceAtom } =
     await import("/runtime/state/page-source.js");
   // Source-region reads share one page filing across 8 and 64 regions (O(1) per region):
   // counted in the ids the reads look up on the page and the Questions rows they visit,
@@ -1199,7 +1197,7 @@ test("Source-region readWork and readThreads file once in O(1) and preserve exac
     const tpl = document.createElement("template");
     tpl.innerHTML = html;
     const nodes = walkSource(tpl.content);
-    const byId = indexSourceById(nodes);
+    const { byId } = indexSource(nodes);
     for (const [id, src] of byId) {
       const el = document.getElementById(id);
       if (el) el.lfDrawn = { source: src };

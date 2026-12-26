@@ -78,7 +78,7 @@ import {
 import { walkSource } from "../../readings/authored-tree.js";
 import { markdownBody } from "../leaf-root.js";
 import {
-  indexSourceById,
+  indexSource,
 
 
 
@@ -728,7 +728,6 @@ export const draftWords = (draft             , get          )         => {
 
 
 
-
 /** Each message → its prepared wordings by the Markdown each was prepared from. */
 const authoredMessages = new Map                                              ();
 /** Each message → the wording adopted in the current semantic reading. */
@@ -762,21 +761,17 @@ export function authoredChange(entries                               ) {
     commit() {
       for (const [key, prior, prepared] of changed) {
         if (prior) {
-          for (const id of prior.sourceIndex.keys())
+          for (const id of prior.sourceIndex.byId.keys())
             dropMessageElement(id, prior.sourceBox);
-          if (prior.indexToken) {
-            dropSourceIndex(prior.scope, prior.indexToken);
-            prior.indexToken = null;
-          }
+          dropSourceIndex(prior.scope);
         }
         if (!prepared) {
           adoptedMessages.delete(key);
           continue;
         }
         adoptedMessages.set(key, prepared);
-        if (!prepared.indexToken)
-          prepared.indexToken = setSourceIndex(prepared.scope, prepared.sourceIndex);
-        for (const id of prepared.sourceIndex.keys())
+        setSourceIndex(prepared.scope, prepared.sourceIndex);
+        for (const id of prepared.sourceIndex.byId.keys())
           keepMessageElement(id, prepared.sourceBox, prepared.body.document);
       }
     },
@@ -865,8 +860,7 @@ export function prepareAuthoredMessage(
         const href = link.getAttribute("href");
         return pageLink(href) ? [href] : [];
       }),
-      sourceIndex: indexSourceById(sourceNodes),
-      indexToken: null,
+      sourceIndex: indexSource(sourceNodes),
     };
     wordings.set(source, prepared);
   }
@@ -1060,7 +1054,7 @@ function coordinatePlace(
   if (anchor?.quote || !anchor?.element) return "";
   // The section's word and name are what its Source says, in the page or the message
   // that holds it; a section only the page draws is read as the page draws it.
-  const source = sourceNodeById(get, anchor.element)                             ;
+  const source = sourceNodeById(get, anchor.element);
   const absent = gone || anchor.element;
   if (anchor.part) {
     // A picture's part is named as its drawing registers it. Once the picture has gone,

@@ -153,7 +153,6 @@ import { ServerClient } from "../transport/server-client.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { MESSAGE_KINDS } from "../state/kernel-facts.js";
 import { sourceNodeById } from "../state/widget-output.js";
-
 import {
   Atom,
   AtomRegistry,
@@ -312,7 +311,7 @@ import {
 
 
 const widgetNode = (get          , id        ) =>
-  (sourceNodeById(get, id)                             ) ?? elementByIdWith(get, id);
+  sourceNodeById(get, id) ?? elementByIdWith(get, id);
 // A widget as the chrome names it, on the page or in a message, drawn here or not, since
 // the user may have acted on another device; else the word for its kind.
 function widgetNamed(get          , id                           )         {

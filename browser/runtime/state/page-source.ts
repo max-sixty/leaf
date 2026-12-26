@@ -91,33 +91,26 @@ export function sourceElements(
 
 export const EMPTY_SOURCE: readonly SourceNode[] = sealed([]);
 
-const indexParents = new WeakMap<
-  ReadonlyMap<string, unknown>,
-  ReadonlyMap<SourceElement, SourceElement>
->();
-const indexKeys = new WeakMap<
-  ReadonlyMap<string, unknown>,
-  ReadonlyMap<string, SourceElement>
->();
-const indexLabels = new WeakMap<
-  ReadonlyMap<string, unknown>,
-  ReadonlyMap<string, SourceElement>
->();
+/** What `indexSource` finds in a source tree: each element with an `id`, by it; every
+ *  element, by its stable Seat key (`node.key`); each element's parent; and for each id a
+ *  `<label for>` names, the first such label. */
+export type SourceIndex = Readonly<{
+  byId: ReadonlyMap<string, SourceElement>;
+  byKey: ReadonlyMap<string, SourceElement>;
+  parents: ReadonlyMap<SourceElement, SourceElement>;
+  labels: ReadonlyMap<string, SourceElement>;
+}>;
 
-/** Index every authored element carrying an `id` in `nodes` (skipping `<template>` and
- *  opaque custom-element interiors) and record each element's parent `SourceElement`,
- *  its stable Seat key (`node.key`) and, for each id a `<label for>` names, the first
- *  such label, for O(1) lookups without extra tree scans. */
-export function indexSourceById(
-  nodes: readonly SourceNode[],
-): Map<string, SourceElement> {
-  const map = new Map<string, SourceElement>();
-  const parents = new Map<SourceElement, SourceElement>();
+/** Indexes every authored element in `nodes`, skipping `<template>` and opaque
+ *  custom-element interiors. */
+export function indexSource(nodes: readonly SourceNode[]): SourceIndex {
+  const byId = new Map<string, SourceElement>();
   const byKey = new Map<string, SourceElement>();
+  const parents = new Map<SourceElement, SourceElement>();
   const labels = new Map<string, SourceElement>();
   const visit = (node: SourceElement, parent: SourceElement | null) => {
     if (parent) parents.set(node, parent);
-    if (node.attrs.id) map.set(node.attrs.id, node);
+    if (node.attrs.id) byId.set(node.attrs.id, node);
     byKey.set(node.key, node);
     const named = node.tag === "label" ? node.attrs.for : undefined;
     if (named && !labels.has(named)) labels.set(named, node);
@@ -126,27 +119,8 @@ export function indexSourceById(
       if (typeof child !== "string") visit(child, node);
   };
   for (const node of nodes) if (typeof node !== "string") visit(node, null);
-  indexParents.set(map, parents);
-  indexKeys.set(map, byKey);
-  indexLabels.set(map, labels);
-  return map;
+  return { byId, byKey, parents, labels };
 }
-
-const NO_PARENTS: ReadonlyMap<SourceElement, SourceElement> = new Map();
-const NO_KEYS: ReadonlyMap<string, SourceElement> = new Map();
-
-export const sourceParentsOf = (
-  index: ReadonlyMap<string, unknown>,
-): ReadonlyMap<SourceElement, SourceElement> => indexParents.get(index) ?? NO_PARENTS;
-
-export const sourceKeysOf = (
-  index: ReadonlyMap<string, unknown>,
-): ReadonlyMap<string, SourceElement> => indexKeys.get(index) ?? NO_KEYS;
-
-/** The first `<label>` whose `for` names each id. */
-export const sourceLabelsOf = (
-  index: ReadonlyMap<string, unknown>,
-): ReadonlyMap<string, SourceElement> => indexLabels.get(index) ?? NO_KEYS;
 
 /** The live page's `SourceNode[]` tree, kept alive for the document's life. */
 export const pageSourceAtom = Atom.make<readonly SourceNode[]>(EMPTY_SOURCE).pipe(
@@ -197,9 +171,11 @@ export const authoredRootAtom = Atom.make<AuthoredRoot>(deliveredRoot).pipe(
  *  "this page's title" reads, whatever the tab shows in front of it. */
 export const authoredTitleAtom = Atom.map(authoredRootAtom, ({ title }) => title);
 
-/** Active `"page"` `SourceElement` index map derived directly from `pageSourceAtom`. */
-export const pageSourceIndexAtom: Atom.Atom<ReadonlyMap<string, SourceElement>> =
-  Atom.map(pageSourceAtom, indexSourceById).pipe(Atom.keepAlive);
+/** The index of the page's source. */
+export const pageSourceIndexAtom: Atom.Atom<SourceIndex> = Atom.map(
+  pageSourceAtom,
+  indexSource,
+).pipe(Atom.keepAlive);
 
 /** The current page's live `SourceNode[]` tree, read reactively through `get`. */
 export const readPageSource = (get: AtomRead): readonly SourceNode[] =>

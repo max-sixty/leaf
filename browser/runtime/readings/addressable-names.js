@@ -45,11 +45,7 @@ import {
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
 import { excerptInline, inlineText, joinInline,             } from "../lib/inline.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  sourceLabelsOf,
-  sourceParentsOf,
-} from "../state/page-source.js";
+import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { addressableWord } from "../lib/element-word.js";
 import { builtIn, upFrom } from "../lib/shadow-tree.js";
@@ -273,10 +269,9 @@ function accessibleNaming(get          , node          )                        
 function labelOf(get          , node          )                  {
   if (drawn(node)) return (node                             ).labels?.[0] ?? null;
   if (!labelable(node)) return null;
-  const index = readSourceIndex(get, node.scope ?? PAGE_OUTPUT_SCOPE);
-  const forIt = node.attrs.id ? sourceLabelsOf(index).get(node.attrs.id) : undefined;
+  const { labels, parents } = readSourceIndex(get, node.scope ?? PAGE_OUTPUT_SCOPE);
+  const forIt = node.attrs.id ? labels.get(node.attrs.id) : undefined;
   if (forIt) return forIt;
-  const parents = sourceParentsOf(index);
   for (let at = parents.get(node); at; at = parents.get(at))
     if (at.tag === "label")
       return !Object.hasOwn(at.attrs, "for") && firstControlIn(at) === node ? at : null;
@@ -394,9 +389,7 @@ function* holdersOf(get          , node          )                      {
       yield at;
     return;
   }
-  const parents = sourceParentsOf(
-    readSourceIndex(get, node.scope ?? PAGE_OUTPUT_SCOPE),
-  );
+  const { parents } = readSourceIndex(get, node.scope ?? PAGE_OUTPUT_SCOPE);
   for (
     let at = parents.get(node);
     at && !(at.tag === "main" && !parents.has(at));

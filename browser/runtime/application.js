@@ -167,7 +167,6 @@ import { PageModes } from "./dom/page-modes.js";
 import { registered } from "./lib/effect-helpers.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex } from "./state/widget-output.js";
-import { sourceParentsOf,                    } from "./state/page-source.js";
 import { ServerClient } from "./transport/server-client.js";
 import { Application } from "./page-startup.js";
 
@@ -209,13 +208,8 @@ const sourceSectionInRegion = (
   } else {
     return region instanceof Element && region.id === section;
   }
-  const index = readPageSourceIndex(get);
-  const parents = sourceParentsOf(index);
-  for (
-    let cur = index.get(section)                             ;
-    cur;
-    cur = parents.get(cur)
-  ) {
+  const { byId, parents } = readPageSourceIndex(get);
+  for (let cur = byId.get(section); cur; cur = parents.get(cur)) {
     if (typeof region === "string" ? cur.attrs.id === region : cur === region)
       return true;
   }
@@ -300,7 +294,7 @@ function readThreadsWithComposing(get          , region               ) {
       return readActiveComposition(get, region);
     },
     get commentable() {
-      return !offlineInteractive && readPageSourceIndex(get).has(regionId);
+      return !offlineInteractive && readPageSourceIndex(get).byId.has(regionId);
     },
   })                               ;
 }

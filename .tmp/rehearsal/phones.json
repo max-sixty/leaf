@@ -1,0 +1,20 @@
+[
+  {"id": "p01", "page": "plan", "browser": "iphone", "read": 34, "words": "31 times last month", "in": "plan-current", "text": "Why not just fix the script? 31 a month doesn't sound like enough to build all this.", "then": {"reply": "ok fair. can you add that reason to the plan"}},
+  {"id": "p04", "page": "plan", "browser": "iphone", "read": 52, "tap": "plan-invoices", "text": "Is seven years right for the EU?", "then": {"reply": "Can you say in the plan which countries this covers"}},
+  {"id": "p06", "page": "plan", "browser": "iphone", "read": 47, "words": "Deleted user", "in": "plan-comments", "text": "If two deleted people were in the same thread, how would you tell them apart?", "then": {"reply": "Yes do that, number them"}},
+  {"id": "p09", "page": "plan", "browser": "iphone", "read": 60, "words": "behind a flag", "in": "plan-close", "text": "What is the flag called, and who can turn it on?", "then": {"reply": "call it account_deletion"}},
+  {"id": "p11", "page": "plan", "browser": "iphone", "read": 28, "words": "One nightly job", "in": "plan-result", "text": "what happens if this job fails three nights in a row", "then": {"reply": "add an alert for that"}},
+  {"id": "s01", "page": "shadow", "browser": "iphone", "read": 14, "text": "Make the overlay shadow much softer, it looks like 2010", "then": {"reply": "a bit lighter still"}, "bubble": true},
+  {"id": "s04", "page": "shadow", "browser": "iphone", "read": 22, "tap": "shadow-ask", "text": "Can I see these cards on a dark background?", "then": {"reply": "and which one is easiest to see there"}},
+  {"id": "s08", "page": "shadow", "browser": "iphone", "read": 9, "text": "what am I looking at?", "then": {"reply": "ok so can you make all three flat"}, "bubble": true},
+  {"id": "s12", "page": "shadow", "browser": "iphone", "read": 13, "field": true, "text": "make the cards rounder too", "then": {"reply": "more"}},
+  {"id": "p01b", "page": "plan", "browser": "iphone", "read": 34, "words": "31 times last month", "in": "plan-current", "text": "Why not just fix the script? 31 a month doesn't sound like enough to build all this.", "then": {"reply": "ok fair. can you add that reason to the plan"}},
+  {"id": "p04b", "page": "plan", "browser": "iphone", "read": 52, "tap": "plan-invoices", "text": "Is seven years right for the EU?", "then": {"reply": "Can you say in the plan which countries this covers"}},
+  {"id": "p06b", "page": "plan", "browser": "iphone", "read": 47, "words": "Deleted user", "in": "plan-comments", "text": "If two deleted people were in the same thread, how would you tell them apart?", "then": {"reply": "Yes do that, number them"}},
+  {"id": "p09b", "page": "plan", "browser": "iphone", "read": 60, "words": "behind a flag", "in": "plan-close", "text": "What is the flag called, and who can turn it on?", "then": {"reply": "call it account_deletion"}},
+  {"id": "p11b", "page": "plan", "browser": "iphone", "read": 28, "words": "One nightly job", "in": "plan-result", "text": "what happens if this job fails three nights in a row", "then": {"reply": "add an alert for that"}},
+  {"id": "s01b", "page": "shadow", "browser": "iphone", "read": 14, "text": "Make the overlay shadow much softer, it looks like 2010", "then": {"reply": "a bit lighter still"}, "bubble": true},
+  {"id": "s04b", "page": "shadow", "browser": "iphone", "read": 22, "tap": "shadow-ask", "text": "Can I see these cards on a dark background?", "then": {"reply": "and which one is easiest to see there"}},
+  {"id": "s08b", "page": "shadow", "browser": "iphone", "read": 9, "text": "what am I looking at?", "then": {"reply": "ok so can you make all three flat"}, "bubble": true},
+  {"id": "s12b", "page": "shadow", "browser": "iphone", "read": 13, "field": true, "text": "make the cards rounder too", "then": {"reply": "more"}}
+]

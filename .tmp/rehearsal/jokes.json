@@ -1,0 +1,8 @@
+[
+  {"id": "j01", "page": "plan", "browser": "iphone", "read": 12, "field": true, "text": "haha this is great, thanks!", "then": {"reply": "my cat approves of this plan"}},
+  {"id": "j02", "page": "shadow", "browser": "chromium", "read": 12, "bubble": true, "text": "Nice, that's a neat trick", "then": {"reply": "thank you"}},
+  {"id": "j03", "page": "plan", "browser": "firefox", "read": 9, "field": true, "text": "thanks, this is really clear", "then": {"reply": "👍"}},
+  {"id": "j04", "page": "shadow", "browser": "iphone", "read": 8, "field": true, "text": "ok boomer", "then": {"reply": "just kidding, love it"}},
+  {"id": "j05", "page": "plan", "browser": "chromium", "read": 10, "words": "in case they change their mind", "in": "plan-lede", "text": "like me with every gym membership lol", "then": {"reply": "cool, thanks for playing along"}},
+  {"id": "j06", "page": "shadow", "browser": "firefox", "read": 8, "bubble": true, "text": "wow", "then": {"reply": "great work"}}
+]

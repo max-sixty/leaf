@@ -1,0 +1,38 @@
+name: offload
+on:
+  push:
+    branches: ["offload/**"]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    # Playwright's own image, so a machine is ready in a minute or two rather than ten.
+    container: mcr.microsoft.com/playwright/python:v1.66.1-noble
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [0]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get ready
+        run: git config --system --add safe.directory "$GITHUB_WORKSPACE" && python3 -m pip install -q --break-system-packages playwright==1.66.1
+      - name: Command
+        shell: bash
+        env:
+          MACHINE: ${{ matrix.machine }}
+          MACHINES: 1
+          RUN_NAME: across1
+        run: |
+          export HOME=/root OFFLOAD_OUT="$GITHUB_WORKSPACE/offload-out"
+          mkdir -p "$OFFLOAD_OUT"
+          set +e
+          bash .offload-command.sh > >(tee "$OFFLOAD_OUT/output.log") 2>&1
+          echo $? > "$OFFLOAD_OUT/status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: machine-${{ matrix.machine }}
+          path: offload-out
+          retention-days: 1

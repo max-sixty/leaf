@@ -113,9 +113,11 @@
    own, the log can't say which field holds words, so the tab gives back the draft it
    sent the action from. From another tab they stay in the log alone. Rejected: a
    declaration of `words` on such a verb, which loses them wherever an author doesn't
-   know to make it. Resume writing goes to them. Words a widget set from a press, as a
-   template's, come back too: nothing kept says whether an action's words were typed,
-   and a draft the user can discard costs less than typed words dropped. Rejected:
+   know to make it. Resume writing goes to them, and the undo's notice offers it, since
+   no box may show them. That notice has no other press for it to displace. Words a
+   widget set from a press, as a template's, come back too: nothing kept says whether an
+   action's words were typed, and a draft the user can discard costs less than typed
+   words dropped. Rejected:
    giving words back only where a box watches the verb's draft at the undo, which
    dropped them after a revision or in a message not shown. A comment whose thread goes
    with it brings the words of that thread's reply box along, after its own, so nothing
@@ -220,6 +222,8 @@ import {
   fromDraft,
   PAGE_DRAFT,
   replyContext,
+  RESUME_WRITING,
+  resumeWritingPlace,
   saveDraft,
   takeSending,
   rewriteContext,
@@ -1033,10 +1037,13 @@ export function createUndo({
     const given = boxes.map(activeDraftRecord);
     // Words given back are no longer their send's, which a refusal would give back again.
     if (event.attempt && given[0]) takeSending(event.attempt);
+    const gave = given[0] && given[0].attempt !== held[0]?.attempt;
+    const resumes = gave && resumeWritingPlace()?.context === ctx;
     const notice = (words: Inline) =>
       notify(inlineWords(words), {
         holds: true,
         about,
+        press: resumes ? RESUME_WRITING : null,
         stands: (get) => !inForce(get, event),
       });
     notice(undone.plain);

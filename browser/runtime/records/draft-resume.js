@@ -3,7 +3,8 @@
 
    Resume writing is a row of the page's, reached through Go-to (`through`,
    dom/keyboard/key-reading.ts) and by a finger from the menu, which runs while a writing
-   place stands.
+   place stands. It goes to the newest place holding unsent words, so a comment sent since
+   doesn't draw it to the empty box under that comment (`resumeWritingPlace`, drafts.ts).
 
    Each draft's owner registers a `DraftHost` for its prefix (`registerDraftHost`) or
    supplies `resume` through `watchDraft`; any other draft is held by a live editor
@@ -22,7 +23,6 @@ import { getService } from "../base/document-context.js";
 import {
   PAGE_DRAFT,
   atEnd,
-  currentWritingPlace,
   draftHoldsWork,
   dropWritingPlace,
   hasWritingPlaceAtom,
@@ -32,6 +32,7 @@ import {
   moveDraft,
   noticeDraftKept,
   pageDraftContext,
+  resumeWritingPlace,
   saveDraft,
   savedWritingSelection,
 } from "./drafts.js";
@@ -171,7 +172,7 @@ export function createWritingResume({
     getService(Errors).raiseError("No draft here");
   };
   const resume = () => {
-    const place = currentWritingPlace();
+    const place = resumeWritingPlace();
     return place ? resumeDraft(place.context) : Promise.resolve();
   };
   // A route that names the caret, as a return to an entry the user left writing does
@@ -229,7 +230,7 @@ export function createWritingResume({
     // the active document moves the words to the page.
     if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
       getService(Notifications).notice("Draft moved to the page's comment box");
-      return resume();
+      return resumeDraft(PAGE_DRAFT);
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating
     // panel, is no fault of the revision shown.

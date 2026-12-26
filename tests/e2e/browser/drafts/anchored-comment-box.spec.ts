@@ -31,6 +31,7 @@ import {
   refuse,
   rendered,
   resized,
+  roundTrip,
   scrollSettled,
   sending,
   waitUntilReady,
@@ -773,6 +774,63 @@ test("resume writing does not steal go-to hint addresses", async ({ page, serve 
   const box = page.locator('.lf-fp-field leaf-text[name="comment"]');
   await expect(box).toBeFocused();
   await expect(box).toHaveJSProperty("value", "A page-wide draft");
+});
+
+test("resume writing returns to half a comment put away before another was sent", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  const field = page.locator(BOX);
+  await composeWith(page, "#p3", "The caption runs");
+  await press(page, "Escape", "Escape");
+  await expectPanelSays(page, "Draft kept");
+
+  await composeWith(page, "#p5", "This line is good.");
+  const held = await holdMatching(page, () => true);
+  await press(page, "Enter");
+  await expect(field).toHaveCount(0);
+  for (const answered of [false, true]) {
+    if (answered) {
+      await held.release();
+      await roundTrip(page);
+    }
+    await press(page, "Escape", "Escape", "g", "i");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveJSProperty("value", "The caption runs");
+  }
+  await page.keyboard.type(" too long.");
+  await sending(page, "the comment", () => press(page, "Enter"));
+  expect(
+    (await served.readEvents())
+      .filter(({ kind }) => kind === "comment" || kind === "reply")
+      .map((event) => [
+        event.kind,
+        event["text"],
+        (event["anchor"] as { element?: string } | undefined)?.element,
+      ]),
+  ).toEqual([
+    ["comment", "This line is good.", "p5"],
+    ["comment", "The caption runs too long.", "p3"],
+  ]);
+});
+
+test("resume writing keeps to the comment on its way while no other words wait", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  await composeWith(page, "#p5", "This line is good.");
+  const held = await holdMatching(page, () => true);
+  await press(page, "Enter");
+  await press(page, "Escape", "Escape", "g", "i");
+  const reply = page.locator("leaf-text:focus");
+  await expect(reply).toHaveAttribute("aria-label", /Reply/);
+  await expect(reply).toHaveJSProperty("value", "");
+  await held.release();
+  await roundTrip(page);
 });
 
 test("resume writing is available as a touch action under Navigate", async ({

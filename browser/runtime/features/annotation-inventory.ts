@@ -30,8 +30,8 @@
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
 import { Atom, Equal, Option } from "/vendor/effect-ui.js";
 import type { PageModesService } from "../dom/page-modes.js";
+import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
-import { engagedAtom } from "../records/editor-sessions.js";
 import { KINDS } from "../base/contribution-model.js";
 import {
   inlineText,
@@ -204,7 +204,7 @@ export type PageMapCommands = {
 };
 
 /** What a collection draws on of Leaf's state, read through `get`: the threads, the
- * replies being written in them, by which a resolved one keeps its row, and those a
+ * replies a resolved one keeps its row for (`standingRepliesAtom`), and those a
  * widget seats; the drafts, and those the user put away, which the margin marks; the
  * questions and tasks; the projection and its derived provenance
  * origins; the workflows, those in progress, and the revision shown; what the page
@@ -216,7 +216,7 @@ export const inventoryReading = (get: AtomRead) => {
   const putAway = get(putAwayDraftsAtom);
   return {
     threads,
-    replies: get(engagedAtom),
+    replies: get(standingRepliesAtom),
     seated: get(seatedThreadsAtom),
     marked: get(markedThreadsAtom),
     markedDrafts: get(markedDraftsAtom),
@@ -528,7 +528,7 @@ export function createAnnotationInventory({
   //
   // The threads standing on the page (`standsOnPage`) are filed under the element
   // placement put each at, which is Leaf's own state: filed once for every reader, read
-  // through `get`, which follows the threads, the replies being written, the drafts and
+  // through `get`, which follows the threads, the replies one stands for, the drafts and
   // placement. It stays alive once read, since a reading made once, as a press makes,
   // would otherwise file every thread again at each read. A reading of the threads at a
   // node climbs from the place it stands for through the page as it stands now, so a
@@ -537,7 +537,7 @@ export function createAnnotationInventory({
   const threadsByPlace = Atom.make((get) => {
     const byPlace = new Map<Element, Filed[]>();
     const state = get(threadStateAtom);
-    const replies = get(engagedAtom);
+    const replies = get(standingRepliesAtom);
     const drafted = draftedThreads(get(draftsAtom), state);
     for (const thread of state.collection.threads) {
       if (!standsOnPage(thread, replies, drafted)) continue;

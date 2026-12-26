@@ -58,16 +58,25 @@ export function resetScrollStill(): void {
   scrollHeld = null;
 }
 
-/** Whether the document scroller has held one vertical offset for 3 animation frames. */
-export function scrollStill(): boolean {
-  const box = document.scrollingElement;
+/** Whether `selector` (or the document scroller) has held one scroll offset on `axis`
+ *  for 3 animation frames. */
+export function scrollStill(
+  selector: string | null = null,
+  axis: "x" | "y" = "y",
+): boolean {
+  const box = selector ? document.querySelector(selector) : document.scrollingElement;
   if (!box) return false;
-  const at = box.scrollTop;
+  const at = axis === "x" ? box.scrollLeft : box.scrollTop;
   scrollHeld =
     scrollHeld && scrollHeld.at === at
       ? { at, frames: scrollHeld.frames + 1 }
       : { at, frames: 0 };
   return scrollHeld.frames >= 3;
+}
+
+/** Last scroll-stability reading held by `scrollStill`, for timeout diagnostics. */
+export function scrollStillState(): { at: number; frames: number } | null {
+  return scrollHeld;
 }
 
 /** Wait two animation frames. */

@@ -5,34 +5,28 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Cause, Duration, Effect, Exit, Option, Stream } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import { type CliError, Flag } from "effect/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright-core";
-import { ensureTypescriptOutputs } from "../../../../build/typescript.mjs";
-import { SCRUBBED_IDENTITY_OVERLAY } from "../../../../server/agents/harnesses/types.ts";
-import {
-  firstLine,
-  type HeldServerState,
-  scopedRenderPage,
-  SERVED_TIMEOUT_MS,
-} from "../../../../server/render/probes.ts";
+import { firstLine, scopedRenderPage } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
-import { BROWSER_PROBES, callInPage, ENGINES } from "../../lib/browser.ts";
-import { asUserError, tryAsync, tryUser, userError } from "../../lib/cli.ts";
+import {
+  type Arm,
+  armEntries,
+  type Arms,
+  chooseArms,
+  optionalBaseFlag as baseFlag,
+  runArmLeaf,
+  spawnTempServer,
+} from "../../lib/arms.ts";
+import { browserProbes, ENGINES } from "../../lib/browser.ts";
+import { asUserError, tryUser, userError } from "../../lib/cli.ts";
+import { PageClient } from "../../lib/page-client.ts";
 import { packageSelectionArgs } from "../../lib/page-fixtures.ts";
-import { mergeBase, runChecked, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import type { Box } from "./pin-cases.ts";
 
-export interface Arm {
-  readonly directory: string;
-  readonly commit: string;
-}
-export interface Arms {
-  readonly base?: Arm;
-  readonly head: Arm;
-}
+export { type Arm, armEntries, type Arms, baseFlag, chooseArms };
 export type Rect = readonly [left: number, top: number, right: number, bottom: number];
 interface PngEdit {
   readonly color?: readonly [number, number, number];
@@ -46,24 +40,6 @@ export type PngEditor = (
   opts: PngEdit,
 ) => Effect.Effect<Uint8Array, CliError.UserError>;
 
-export const armEntries = (
-  arms: Arms,
-): ReadonlyArray<readonly ["base" | "head", Arm]> =>
-  arms.base
-    ? [
-        ["base", arms.base],
-        ["head", arms.head],
-      ]
-    : [["head", arms.head]];
-
-export const baseFlag = Flag.String("base").pipe(
-  Flag.withMetavar("REF"),
-  Flag.withOptionalValue(""),
-  Flag.optional,
-  Flag.withDescription(
-    "Also run the merge base with origin/main, or REF (pass --base=REF).",
-  ),
-);
 export const browserFlag = Flag.Literals("browser", ENGINES).pipe(
   Flag.withDefault("chromium" as const),
   Flag.withDescription(
@@ -114,113 +90,7 @@ export const galleryPage = (
   `<meta name="description" content="${escapeHtml(description)}">\n${opts?.head ?? ""}\n</head>\n` +
   `<body>\n<main class="${opts?.layout ?? "layout-column"}">\n${body}\n</main>\n</body>\n</html>\n`;
 
-// --- Arms and page serving ---
-
-const runArmLeaf = (armDir: string, stateDir: string, args: ReadonlyArray<string>) =>
-  runProcess(path.join(armDir, "bin", "leaf"), args, {
-    cwd: REPO_ROOT,
-    env: { ...SCRUBBED_IDENTITY_OVERLAY, XDG_STATE_HOME: stateDir },
-    extendEnv: true,
-  }).pipe(
-    Effect.flatMap((r) => {
-      if (r.exitCode === 0) return Effect.succeed(r.stdout);
-      const output = `${r.stdout}\n${r.stderr}`.trim();
-      const last = output
-        .split("\n")
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0)
-        .at(-1);
-      const head =
-        last !== undefined
-          ? `${last} (leaf ${args.join(" ")} exited ${r.exitCode})`
-          : `leaf ${args.join(" ")} exited ${r.exitCode}`;
-      return Effect.fail(
-        userError(output.includes("\n") ? `${head}\n${output}` : head),
-      );
-    }),
-  );
-
-export const chooseArms = Effect.fn(function* (
-  baseOption: Option.Option<string>,
-  scratch: string,
-) {
-  const baseRef = Option.getOrUndefined(baseOption);
-  const headCommit = (yield* runChecked("git", [
-    "-C",
-    REPO_ROOT,
-    "rev-parse",
-    "HEAD^{commit}",
-  ])).trim();
-  const baseCommit =
-    baseRef === undefined
-      ? undefined
-      : baseRef === ""
-        ? yield* mergeBase(REPO_ROOT)
-        : (yield* runChecked("git", [
-            "-C",
-            REPO_ROOT,
-            "rev-parse",
-            "--verify",
-            "-q",
-            `${baseRef}^{commit}`,
-          ]).pipe(
-            Effect.mapError(() => userError(`no commit ${JSON.stringify(baseRef)}`)),
-          )).trim();
-
-  const headDir = path.join(scratch, "arms", "head");
-  const listed = yield* runChecked("git", [
-    "-C",
-    REPO_ROOT,
-    "ls-files",
-    "-z",
-    "--cached",
-    "--others",
-    "--exclude-standard",
-    "--",
-    ".",
-  ]);
-  yield* tryUser(() => {
-    for (const rel of new Set(listed.split("\0"))) {
-      if (!rel) continue;
-      const src = path.join(REPO_ROOT, rel);
-      let stat: fs.Stats;
-      try {
-        stat = fs.lstatSync(src);
-      } catch {
-        continue;
-      }
-      if (!stat.isFile() && !stat.isSymbolicLink()) continue;
-      const dst = path.join(headDir, rel);
-      fs.mkdirSync(path.dirname(dst), { recursive: true });
-      if (stat.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(src), dst);
-      else {
-        fs.copyFileSync(src, dst);
-        fs.chmodSync(dst, stat.mode);
-      }
-    }
-  });
-  yield* tryAsync(() => ensureTypescriptOutputs(headDir));
-  yield* runArmLeaf(headDir, path.join(scratch, "check-head"), ["--root"]);
-  const head: Arm = { directory: headDir, commit: headCommit };
-  if (baseCommit === undefined) return { head } as Arms;
-
-  const baseDir = path.join(scratch, "arms", "base");
-  fs.mkdirSync(baseDir, { recursive: true });
-  const tar = path.join(scratch, "base.tar");
-  yield* runChecked("git", [
-    "-C",
-    REPO_ROOT,
-    "archive",
-    "--worktree-attributes",
-    "-o",
-    tar,
-    baseCommit,
-    ".",
-  ]);
-  yield* runChecked("tar", ["-x", "-f", tar, "-C", baseDir]);
-  yield* runArmLeaf(baseDir, path.join(scratch, "check-base"), ["--root"]);
-  return { base: { directory: baseDir, commit: baseCommit }, head } as Arms;
-});
+// --- Page serving ---
 
 const DEFAULT_PACKAGES = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
@@ -250,75 +120,16 @@ export const serveArmPage = Effect.fn(function* (
     "Draft as authored",
   ]);
 
-  const server = yield* (yield* ChildProcessSpawner.ChildProcessSpawner)
-    .spawn(
-      ChildProcess.make(
-        path.join(arm.directory, "bin", "leaf"),
-        ["server", "run", "--lifetime", "temporary", pageDir],
-        {
-          cwd: REPO_ROOT,
-          env: { ...SCRUBBED_IDENTITY_OVERLAY, XDG_STATE_HOME: stateDir },
-          extendEnv: true,
-          stdin: "ignore",
-          stderr: "ignore",
-          forceKillAfter: Duration.seconds(5),
-        },
-      ),
-    )
-    .pipe(Effect.mapError((err) => userError(`server start: ${String(err)}`, err)));
-
-  const first = yield* server.stdout.pipe(
-    Stream.decodeText(),
-    Stream.splitLines,
-    Stream.runHead,
-    Effect.timeoutOrElse({
-      duration: Duration.millis(SERVED_TIMEOUT_MS),
-      orElse: () => Effect.fail(userError("leaf server run did not print its URL")),
-    }),
-    Effect.mapError((err) =>
-      err._tag === "UserError"
-        ? err
-        : userError(`reading server URL: ${String(err)}`, err),
-    ),
-  );
-  const raw = Option.isSome(first) ? first.value.trim() : "";
-  const url = raw ? (JSON.parse(raw) as { readonly url?: unknown }).url : undefined;
-  if (typeof url !== "string" || !url)
-    return yield* userError(`missing url in server record: ${raw}`);
-
-  const parsed = new URL(url);
-  const token = encodeURIComponent(parsed.searchParams.get("t") ?? "");
-  const getState = tryAsync(async () => {
-    const res = await fetch(`${parsed.origin}/api/state?t=${token}`);
-    if (!res.ok) throw new Error(`GET /api/state: HTTP ${res.status}`);
-    return (await res.json()) as HeldServerState & {
-      readonly active?: { readonly revision?: number };
-    };
-  });
+  const url = yield* spawnTempServer(arm.directory, stateDir, pageDir);
+  const client = new PageClient(url);
 
   return {
     pageDir,
     url,
     leaf: (args: ReadonlyArray<string>) => runArmLeaf(arm.directory, stateDir, args),
-    getState,
+    getState: client.state(),
     postEvent: (event: Readonly<Record<string, unknown>>) =>
-      Effect.gen(function* () {
-        const payload = {
-          ...event,
-          revision: event["revision"] ?? (yield* getState).active?.revision ?? 1,
-        };
-        return yield* tryAsync(async () => {
-          const res = await fetch(`${parsed.origin}/api/event?t=${token}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          });
-          if (!res.ok)
-            throw new Error(
-              `posting ${JSON.stringify(payload)}: HTTP ${res.status} ${await res.text()}`,
-            );
-        });
-      }),
+      client.post(event).pipe(Effect.asVoid),
   };
 });
 export type ServedArmPage = Effect.Success<ReturnType<typeof serveArmPage>>;
@@ -328,15 +139,17 @@ export type ServedArmPage = Effect.Success<ReturnType<typeof serveArmPage>>;
 export const openPngEditor = Effect.fn(function* (browser: Playwright.Browser) {
   const page = yield* scopedRenderPage(browser).pipe(Effect.mapError(asUserError));
   const edit: PngEditor = (data, opts) =>
-    callInPage<string>(page, BROWSER_PROBES, "editPngInCanvas", {
-      b64: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString(
-        "base64",
-      ),
-      ...opts,
-    }).pipe(
-      Effect.map((out) => new Uint8Array(Buffer.from(out, "base64"))),
-      Effect.mapError((err) => userError(`marking PNG: ${err.message}`, err)),
-    );
+    browserProbes
+      .call("editPngInCanvas", page, {
+        b64: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString(
+          "base64",
+        ),
+        ...opts,
+      })
+      .pipe(
+        Effect.map((out) => new Uint8Array(Buffer.from(out, "base64"))),
+        Effect.mapError((err) => userError(`marking PNG: ${err.message}`, err)),
+      );
   return edit;
 });
 

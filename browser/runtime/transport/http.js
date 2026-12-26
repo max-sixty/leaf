@@ -41,9 +41,8 @@ export const pageFetch = (
  *  fetch wrappers inspect paths as with native `fetch`) without trace-header injection. */
 export const leafHttpLayer = Layer.mergeAll(
   FetchHttpClient.layer,
-  Layer.succeed(FetchHttpClient.Fetch, (input, init) =>
-    pageFetch(input instanceof URL ? input.href : input, init),
-  ),
+  Layer.succeed(FetchHttpClient.Fetch, ((input, init) =>
+    pageFetch(input instanceof URL ? input.href : input, init))                ),
   Layer.succeed(HttpClient.TracerPropagationEnabled, false),
 );
 

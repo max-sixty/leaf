@@ -974,6 +974,21 @@ const readStoredManifest = Effect.fnUntraced(function* (
   return { manifestRecord: decodedManifest.success, manifestBytes };
 });
 
+/** The HTML of the revision `events` activated last, or null where they activated none.
+ *  Reads neither the files the revision captured nor its packages. */
+export const readLatestHtml = Effect.fn("revisions.readLatestHtml")(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+) {
+  const pathService = yield* Path.Path;
+  const revision = latestRevision(events);
+  if (revision === null) return null;
+  const activation = revisionEvents(events).get(revision)!.activation!;
+  const { manifestRecord } = yield* readStoredManifest(pageDir, activation);
+  const file = storedPath(pathService, pageDir, manifestRecord.html, "index.html");
+  return new TextDecoder().decode(yield* readStoredBytes(pageDir, activation, file));
+});
+
 const readRevisionArtifactByActivation = Effect.fnUntraced(function* (
   pageDir: string,
   activationName: string,
@@ -1119,7 +1134,6 @@ const composeVocabulary = Effect.fn("revisions.composeVocabulary")(function* (
     pageRegistryPath: "page/registry.json",
     pageWidgets: JSON.parse(key.widgets) as ReadonlyArray<string>,
     layerPath: LAYER_FILE,
-    validateLayer: false,
   }).pipe(orLayerUnavailable);
 });
 

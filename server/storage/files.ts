@@ -103,12 +103,8 @@ export const recordSince = (name: string): number | undefined => {
   return match === null ? undefined : Number.parseInt(match[2]!, 10);
 };
 
-/**
- * Filenames in a page directory owned solely by Leaf.
- * A symbolic link under any of these names (including shaped `@<since>` forms)
- * is refused so Leaf never writes outside the page directory.
- */
-export const PAGE_WRITTEN: ReadonlySet<string> = new Set([
+/** State and lock filenames Leaf writes in a page directory (`schema.PAGE_STATE_FILES`). */
+export const PAGE_STATE_FILES: ReadonlySet<string> = new Set([
   "layer.json",
   EVENTS_FILE,
   OBSERVATIONS_FILE,
@@ -121,9 +117,18 @@ export const PAGE_WRITTEN: ReadonlySet<string> = new Set([
   "service.json",
   "server.lock",
   "preview.json",
+]);
+
+/**
+ * Filenames in a page directory owned solely by Leaf.
+ * A symbolic link under any of these names (including shaped `@<since>` forms)
+ * is refused so Leaf never writes outside the page directory.
+ */
+export const PAGE_WRITTEN: ReadonlySet<string> = new Set([
+  ...PAGE_STATE_FILES,
   "revisions",
   "media",
-  "data",
+  DATA_DIR,
   "package-copies",
   OBSERVATIONS_ARCHIVE_DIR,
 ]);

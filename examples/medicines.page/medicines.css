@@ -118,7 +118,7 @@ lf-medicine-week .top {
   font: 700 28px/1.15 var(--lf-sans);
   letter-spacing: -0.015em;
 }
-#bar lf-leaf-icon {
+#bar lf-icon {
   width: 44px;
   height: 44px;
   pointer-events: auto;
@@ -1826,7 +1826,7 @@ lf-medicine-week .one-label.here .label {
     --lf-top: calc(var(--top-outer) + 48px);
     isolation: isolate;
   }
-  #bar lf-leaf-icon {
+  #bar lf-icon {
     margin-inline-end: -10px;
   }
   #bar a {

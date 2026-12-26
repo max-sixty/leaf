@@ -1,10 +1,10 @@
 /**
- * Shared no-op `WakeNotifier` / `HandoverRunner` layers and SSE stream helpers
+ * Shared no-op `WakeNotifier` layers and SSE stream helpers
  * for live `PageServer` tests (excluded from plugin archive).
  */
 import { Duration, Effect, Layer, Option } from "effect";
 import { expect } from "vitest";
-import { HandoverRunner, WakeNotifier, type WakeNotifierService } from "./services";
+import { WakeNotifier, type WakeNotifierService } from "./services";
 
 const noopWake: WakeNotifierService = {
   wakePage: () => Effect.void,
@@ -18,17 +18,6 @@ export const NoopWakeLayer = Layer.succeed(WakeNotifier, noopWake);
 
 export const noopWakeLayer = (overrides: Partial<WakeNotifierService>) =>
   Layer.succeed(WakeNotifier, { ...noopWake, ...overrides });
-
-export const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
 
 export interface SseEventFrame {
   readonly event: string;

@@ -20,7 +20,7 @@ import { cmdStamp } from "../records/stamping";
 import { unleasedPageReadingMeta } from "../serving/page-inputs";
 import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { WakeNotifier } from "../serving/services";
 import { FILE_BINDINGS_FILE, canonicalPath, fileStamp } from "../storage/files";
 import { sha256Hex, stateHomeRoot } from "../storage/state-home";
 import { readData, readSource, writeData } from "./data";
@@ -61,23 +61,10 @@ const NoopWakeLayer = Layer.succeed(WakeNotifier, {
   titleUntitledThreads: () => Effect.succeed(false),
 });
 
-const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
-
 const baseLayer = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
-const serverLayer = Layer.mergeAll(
-  ServingRuntime.layer,
-  NoopWakeLayer,
-  UnreadHandoverLayer,
-).pipe(Layer.provideMerge(baseLayer));
+const serverLayer = Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+  Layer.provideMerge(baseLayer),
+);
 
 const readText = (res: Response) => Effect.promise(() => res.text());
 const readJson = <A>(res: Response) => Effect.promise(() => res.json() as Promise<A>);
@@ -901,7 +888,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           { url: "/", process: false },
         );
         yield* withServer(
-          startPageServer({ mode: "preview", snapshot: snapshot.sourceInput }),
+          startPageServer({ mode: "preview", snapshot: snapshot.source }),
           ({ ask }) =>
             Effect.gen(function* () {
               assert.strictEqual((yield* ask("/files.json")).status, 404);

@@ -702,8 +702,8 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
 
   it("faceOverrides accepts role rules and surface density while refusing every press restyle", () => {
     const homeCss = [
-      ".lf-icon-action { color: var(--lf-muted); font: var(--lf-font-ui); }",
-      ".lf-icon-action[data-lf-disc]::before { background: var(--lf-chip); }",
+      ".lf-symbol-action { color: var(--lf-muted); font: var(--lf-font-ui); }",
+      ".lf-symbol-action[data-lf-disc]::before { background: var(--lf-chip); }",
       ":is(.lf-row, .lf-btn):hover { background: var(--lf-chip); }",
       '[data-lf-place="pin"]:hover > .lf-btn { border-color: var(--lf-accent); }',
       ":is(summary, .lf-dial-depth)::before { mask: url(a.svg); background: currentColor; }",
@@ -720,7 +720,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
       ".lf-dial-depth:is(a, .lf-btn) { color: var(--lf-ink); }",
       ".lf-dial > .lf-btn:hover { box-shadow: none; }",
       '[class~="lf-btn"] { background: var(--lf-chip); }',
-      ".lf-icon-action::before { mask: none; background: currentColor; }",
+      ".lf-symbol-action::before { mask: none; background: currentColor; }",
     ].join("\n");
 
     const refused = faceOverrides(
@@ -728,7 +728,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
         { name: "controls.css", label: "controls.css", css: homeCss },
         { name: "widget.css", label: "widget.css", css: awayCss },
       ],
-      new Set(["lf-icon-action", "lf-btn", "lf-row"]),
+      new Set(["lf-symbol-action", "lf-btn", "lf-row"]),
       new Set(["lf-dial-depth"]),
       new Set(["controls.css"]),
     );
@@ -764,7 +764,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           '[class~="lf-btn"]',
           "away from its role's rules, by a name of its own",
         ],
-        ["widget.css", ".lf-icon-action::before", "away from its role's rules"],
+        ["widget.css", ".lf-symbol-action::before", "away from its role's rules"],
       ],
     );
   });
@@ -899,7 +899,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
             }
           }
         }
-        for (const expectedFace of ["lf-icon-action", "lf-btn", "lf-row"]) {
+        for (const expectedFace of ["lf-symbol-action", "lf-btn", "lf-row"]) {
           assert.isTrue(faces.has(expectedFace), expectedFace);
         }
         for (const expectedPlaced of ["lf-compose-dictate", "lf-fp-tab"]) {

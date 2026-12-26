@@ -1676,7 +1676,7 @@ test("a gesture's frame unsettles the rendering until it lands", async ({
     (await serve(leafPage("Settled", '<h1 id="h">Settled</h1><p id="p">Words.</p>')))
       .url,
   );
-  const toggle = page.locator(".lf-fp-leaf");
+  const toggle = page.locator(".lf-fp-icon");
   await toggle.hover();
   await rendered(page);
   expect(await widgetPreparation.call("renderingSettled", page)).toBe(true);
@@ -1736,7 +1736,7 @@ for (const viewport of [null, "width=device-width, initial-scale=1"] as const) {
         "Comment on “Paragraph one”",
       );
       await expect(page.locator(PANEL)).not.toHaveAttribute("data-lf-open", /.+/);
-      await expect(page.locator(".lf-fp-leaf")).toBeVisible();
+      await expect(page.locator(".lf-fp-icon")).toBeVisible();
       const box = (await comment.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(
         await page.evaluate(() => innerWidth),
@@ -2252,7 +2252,7 @@ test(
       leafPage(
         "Phone",
         `<h1>Phone</h1>${"<p>One line.</p>".repeat(40)}
-<footer style="position: sticky; bottom: 0"><lf-leaf-icon></lf-leaf-icon></footer>`,
+<footer style="position: sticky; bottom: 0"><lf-icon></lf-icon></footer>`,
       ),
     );
     const root = appendComment(served, "Which run was that?");
@@ -2897,7 +2897,7 @@ test(
       expect(reading.sendHit, JSON.stringify(reading)).toBe(true);
     };
 
-    await page.locator(".lf-fp-leaf").tap();
+    await page.locator(".lf-fp-icon").tap();
     await page.locator(".lf-fp-tab", { hasText: "Menu" }).tap();
     await page
       .locator(".lf-fp-view .lf-fp-item", { hasText: "Comment on the page" })
@@ -2966,7 +2966,7 @@ test(
     const viewHeight = () => view.evaluate((el) => el.getBoundingClientRect().height);
 
     await test.step("turning sideways to upright expands Questions and keeps its scroll place", async () => {
-      await page.locator(".lf-fp-leaf").tap();
+      await page.locator(".lf-fp-icon").tap();
       await page.locator('.lf-fp-tab[data-lf-tab="user"]').tap();
       await panelSettled(page, true, "work-list");
       expect(await viewHeight()).toBeLessThan(180);
@@ -3003,7 +3003,7 @@ test(
     await test.step("width changes refit wrapped cards when rotating upright and shrink blank room when widened", async () => {
       await resized(page, 754, 276);
       await openPage(page, shortServed.url);
-      await page.locator(".lf-fp-leaf").tap();
+      await page.locator(".lf-fp-icon").tap();
       await page.locator('.lf-fp-tab[data-lf-tab="user"]').tap();
       await panelSettled(page, true, "work-list");
       expect(await viewHeight()).toBeLessThan(180);

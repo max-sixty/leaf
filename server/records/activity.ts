@@ -669,6 +669,9 @@ export const canonicalActivity = (
       ) {
         item.state = "waiting";
         item.reason = TERMINAL;
+      } else if (item.state === "running" && !inHandStarts.has(item.id)) {
+        // Running by a progress line alone, which no start gives a turn.
+        item.reason = TERMINAL;
       }
     }
   }

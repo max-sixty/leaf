@@ -37,7 +37,7 @@ export function offerDetails()       {
     entries: [
       {
         key: "details",
-        icon: "comment",
+        symbol: "comment",
         label: "Rail details",
         behavior: "disclosure",
         rank: "reading",

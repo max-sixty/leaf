@@ -28,7 +28,7 @@ test("a wheel over an open view scrolls the view and not the page", async ({
   const before = await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
 
   await rendered(page);
-  await page.locator(".lf-fp-leaf").click();
+  await page.locator(".lf-fp-icon").click();
   await panelMotion.waitFor("settled", page, [true, "threads"], {
     polling: PROBE_POLL_MS,
   });

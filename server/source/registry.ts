@@ -1978,7 +1978,6 @@ export const composeRegistry = (options: {
   readonly packageNames: ReadonlyArray<string>;
   readonly widgetPaths: Iterable<string>;
   readonly source: string;
-  readonly validateLayer?: boolean | undefined;
 }): Result.Result<PageRegistry, ReadonlyArray<RegistryFinding>> => {
   const pageDeclarations = options.pageDeclarations ?? {};
   if (Object.hasOwn(pageDeclarations, "$layer")) {
@@ -1995,33 +1994,9 @@ export const composeRegistry = (options: {
     "widgets",
   ]);
   completeDeclarations(merged);
-  if (options.validateLayer === false) {
-    const rawTones = Predicate.isObject(merged["$tones"])
-      ? merged["$tones"]["names"]
-      : undefined;
-    const tones = Array.isArray(rawTones) ? rawTones.filter(Predicate.isString) : [];
-    const { declarations, findings: schemaFindings } = decodeWidgetSchemas(
-      elementDeclarations(merged),
-      options.source,
-    );
-    if (schemaFindings.length > 0) return Result.fail(schemaFindings);
-    const stamped = stampAttributeConstraints(merged, declarations, tones);
-    for (const [tag, decl] of Object.entries(stamped)) {
-      const problem = validateWidgetRelationsEntry(
-        tag,
-        decl,
-        merged,
-        stamped,
-        options.source,
-      );
-      if (problem !== null) return Result.fail([problem]);
-    }
-    stampDerivedStates(merged, stamped);
-  } else {
-    const validated = validateRegistry(merged, options.source);
-    if (Result.isFailure(validated)) return Result.fail(validated.failure);
-    stampDerivedStates(merged, validated.success);
-  }
+  const validated = validateRegistry(merged, options.source);
+  if (Result.isFailure(validated)) return Result.fail(validated.failure);
+  stampDerivedStates(merged, validated.success);
 
   const ordered: RegistryObject = {};
   for (const key of layerKeys) ordered[key] = merged[key];

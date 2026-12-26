@@ -145,7 +145,7 @@ import {
 } from "./annotations/page-geometry.js";
 import {                    noMarginChrome } from "./annotations/margin-chrome.js";
 import { Margin } from "./annotations/overlay.js";
-import { hiddenLeafIconLayer } from "./readings/authored-tree.js";
+import { hiddenIconLayer } from "./readings/authored-tree.js";
 
 import { createPanel } from "./panel/panel.js";
 import { PanelActs, viewChannel } from "./panel/panel-events.js";
@@ -741,11 +741,11 @@ export function applicationLayer({
         overlay ? overlay.chrome : noMarginChrome
       )                                                    ;
       // An export has no panel for Leaf's icon to open, so it draws the icon hidden; else
-      // the icon draws the panel's reading and presses the panel's Leaf icon
+      // the seat draws the panel's reading and presses its icon
       // (panel/panel.js, `features`).
       const icon = (
-        offlineInteractive ? hiddenLeafIconLayer : floatingPanel.features.icon
-      )                                                       ;
+        offlineInteractive ? hiddenIconLayer : floatingPanel.features.icon
+      )                                                   ;
       // The views the root draws from Features: the widgets' seats, the margin's chrome,
       // the floating panel and Leaf's icon, which draw threads, the comment box and
       // widgets, and so need the owners above. A Feature's Subscriptions, Mounts and

@@ -48,7 +48,7 @@ import { withPageTransaction } from "../records/transaction";
 import { judgePage, startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
-import { NoopWakeLayer, UnreadHandoverLayer } from "../serving/serving-test-helpers";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import {
   LAYER_FILE,
@@ -91,7 +91,7 @@ const makePagesLayer = (env?: Readonly<Record<string, string>>) => {
       : agents.pipe(
           Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
         );
-  return Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+  return Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
     Layer.provideMerge(base),
   );
 };
@@ -807,7 +807,7 @@ describe("server/pages/hosting", () => {
           Effect.gen(function* () {
             const srv = yield* startPageServer({
               mode: "preview",
-              snapshot: snap.sourceInput,
+              snapshot: snap.source,
             });
             expect(srv.url.startsWith("http://127.0.0.1:")).toBe(true);
           }),
@@ -866,7 +866,7 @@ describe("server/pages/hosting", () => {
             file: "registry.json",
             contents: '{".note": {"description": "A note."}}\n',
             named: "names no widget",
-            readable: true,
+            readable: false,
           },
           {
             id: "awaits",
@@ -938,6 +938,9 @@ describe("server/pages/hosting", () => {
             expect("active" in state && state.active?.revision).toBe(1);
           } else {
             expect(ctx).toContain(`${canonP}: Leaf can't read the page`);
+            const stateErr = yield* cmdPageState(p).pipe(Effect.flip);
+            expect(stateErr._tag).toBe("RefusedError");
+            expect(stateErr.message).toContain(testCase.named);
           }
 
           // `page check` refuses with `layer-unavailable` naming the error and repair command.

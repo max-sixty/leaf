@@ -56,7 +56,7 @@ import type { KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { contents, noop } from "../../lib/effect-helpers.js";
-import { actionSvg } from "../../lib/icon-paths.js";
+import { actionSvg } from "../../lib/symbols.js";
 import { drawInline, inlineText } from "../../lib/inline.js";
 import { PRESS } from "../../lib/keys.js";
 import { TitleWhereCut } from "../../lib/tooltip.js";
@@ -293,7 +293,7 @@ type Face = { action?: string; glyph?: string; label: string };
 // height and floating elevation, without claiming to be target-margin entries, so Suggest
 // and the reactions change vocabulary without each inventing a button shape
 // (lib/control-faces.js, `response`). A reaction shows its emoji, and Leaf's own actions
-// their symbol (icon-paths.js, `ACTIONS`); its label is its accessible name and tooltip.
+// their symbol (symbols.js, `ACTIONS`); its label is its accessible name and tooltip.
 const responsePress = (h: H, cls: string, { action, glyph, label }: Face) =>
   h.button
     .attrs(pressAttributes("response", `${cls} lf-response-action`))
@@ -302,7 +302,7 @@ const responsePress = (h: H, cls: string, { action, glyph, label }: Face) =>
     .attr("title", label)
     .children(
       action
-        ? actionSvg(h, action, "lf-action-icon")
+        ? actionSvg(h, action, "lf-action-symbol")
         : h.span
             .class("lf-response-action-glyph")
             .attr("aria-hidden", "true")

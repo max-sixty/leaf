@@ -159,7 +159,7 @@ export const foldReading = (
     const admitted = admitEvent(view, log, stamped, { now: FOLD_NOW });
     if (Result.isFailure(admitted)) {
       throw new Error(
-        `Command ${i + 1} (${kind}) refused [${admitted.failure.finding.code}]: ${admitted.failure.finding.text}`,
+        `Command ${i + 1} (${kind}) refused [${admitted.failure.findings?.[0]?.code ?? "refused"}]: ${admitted.failure.findings?.[0]?.text ?? admitted.failure.message}`,
       );
     }
     log.push(admitted.success);

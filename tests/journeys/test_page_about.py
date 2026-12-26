@@ -45,5 +45,5 @@ def test_about_in_a_sample_keeps_the_words_a_refused_copy_leaves(
     assert "protocol" in child.evaluate("getSelection().toString()")
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)
-    expect(child.locator(".lf-fp-leaf")).to_be_focused()
+    expect(child.locator(".lf-fp-icon")).to_be_focused()
     assert page.evaluate("scrollY") == before

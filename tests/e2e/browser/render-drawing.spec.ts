@@ -910,7 +910,7 @@ test("Draw mode leaves chrome controls usable and keeps Design mode separate", a
   await page.keyboard.press("w");
   const exit = modeExit(page);
   await expect(exit).toBeVisible();
-  await page.locator(".lf-fp-leaf").click();
+  await page.locator(".lf-fp-icon").click();
   await panelSettled(page, true, "threads");
   await expectDrawMode(page, false);
   await expect(page.locator(MARK)).toHaveCount(0);

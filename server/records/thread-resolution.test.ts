@@ -221,7 +221,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
             responds: "question",
           });
 
-          let threads = buildThreads(yield* readEvents(pageDir), new Map());
+          let threads = buildThreads(yield* readEvents(pageDir), { within: new Map() });
           expect(threads.get("question")!.resolved).not.toBeNull();
 
           const answer = yield* thread.postReply(
@@ -232,7 +232,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
           expect(answer.kind === "reply" && answer.responds).toBe("question");
 
           const eventsAfterAnswer = yield* readEvents(pageDir);
-          threads = buildThreads(eventsAfterAnswer, new Map());
+          threads = buildThreads(eventsAfterAnswer, { within: new Map() });
           expect(threads.get("question")!.resolved).toBeNull();
           expect(updatesToAnswer(threads.get("question")!)).toEqual([]);
           const workAfterAnswer = yield* presence.readWork(pageDir, eventsAfterAnswer);
@@ -248,7 +248,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
           });
 
           const eventsAfterCorrection = yield* readEvents(pageDir);
-          threads = buildThreads(eventsAfterCorrection, new Map());
+          threads = buildThreads(eventsAfterCorrection, { within: new Map() });
           expect(threads.get("question")!.resolved).toBeNull();
           const workAfterCorrection = yield* presence.readWork(
             pageDir,
@@ -263,7 +263,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
           });
 
           const closed = yield* thread.cmdResolve(pageDir, "question");
-          threads = buildThreads(yield* readEvents(pageDir), new Map());
+          threads = buildThreads(yield* readEvents(pageDir), { within: new Map() });
           expect(threads.get("question")!.resolved?.id).toBe(closed.id);
         }),
       { stamp: true },
@@ -296,7 +296,9 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
             emoji: "👍",
           });
 
-          const threads = buildThreads(yield* readEvents(pageDir), new Map());
+          const threads = buildThreads(yield* readEvents(pageDir), {
+            within: new Map(),
+          });
           expect(threads.get("question")!.resolved).not.toBeNull();
           expect(updatesToAnswer(threads.get("question")!)).toEqual([]);
         }),
@@ -364,7 +366,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
           expect(answer.kind === "reply" && answer.responds).toBe(choice.id);
 
           const eventsAfter = yield* readEvents(pageDir);
-          const threads = buildThreads(eventsAfter, new Map());
+          const threads = buildThreads(eventsAfter, { within: new Map() });
           expect(threads.get(question.id)!.resolved).toBeNull();
           const workAfter = yield* presence.readWork(pageDir, eventsAfter);
           expect(workAfter.work.answerByInput.size).toBe(0);
@@ -456,7 +458,9 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
           parseSourceDocument(html),
           candidate!.registry,
         ).spoken;
-        let threads = buildThreads(yield* readEvents(pageDir), enclosingOf(spk));
+        let threads = buildThreads(yield* readEvents(pageDir), {
+          within: enclosingOf(spk),
+        });
         expect(threads.get("c1")!.resolved?.id).toBe("a1");
 
         yield* appendCarriedLogRecord(pageDir, {
@@ -464,7 +468,9 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
           author: "user",
           undoes: "a1",
         });
-        threads = buildThreads(yield* readEvents(pageDir), enclosingOf(spk));
+        threads = buildThreads(yield* readEvents(pageDir), {
+          within: enclosingOf(spk),
+        });
         expect(threads.get("c1")!.resolved).toBeNull();
       }),
     ),
@@ -542,7 +548,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
             const folds = [enclosingOf(spk), enclosingIds(document)];
             let events = yield* readEvents(pageDir);
             for (const within of folds) {
-              const resolved = buildThreads(events, within).get("c1")!.resolved;
+              const resolved = buildThreads(events, { within }).get("c1")!.resolved;
               expect(resolved?.kind === "action" ? resolved.detail : null).toEqual({
                 outcome: "accept",
               });
@@ -559,7 +565,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
             });
             events = yield* readEvents(pageDir);
             for (const within of folds) {
-              expect(buildThreads(events, within).get("c1")!.resolved).toBeNull();
+              expect(buildThreads(events, { within }).get("c1")!.resolved).toBeNull();
             }
           }),
         { html: SUGGESTION_HOLDING_A_NAMESAKE },
@@ -664,10 +670,9 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
           ).toEqual([]);
         }
 
-        let result = buildThreads(
-          yield* readEvents(pageDir),
-          enclosingIds(parseSourceDocument(source)),
-        );
+        let result = buildThreads(yield* readEvents(pageDir), {
+          within: enclosingIds(parseSourceDocument(source)),
+        });
         expect(result.get("c1")!.resolved?.id).toBe(accepted.id);
 
         const retired = source.replace(
@@ -677,10 +682,9 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
         yield* fs.writeFileString(pathService.join(pageDir, "index.html"), retired);
         yield* cmdStamp(pageDir, "v2");
 
-        result = buildThreads(
-          yield* readEvents(pageDir),
-          enclosingIds(parseSourceDocument(retired)),
-        );
+        result = buildThreads(yield* readEvents(pageDir), {
+          within: enclosingIds(parseSourceDocument(retired)),
+        });
         expect(result.get("c1")!.resolved?.id).toBe(accepted.id);
 
         // The immutable old command document still admits a reject, reopening the thread.
@@ -690,10 +694,9 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
           "rejected-proposal",
         );
         expect(rejected.kind === "action" && rejected.meaning.answer).toBeNull();
-        result = buildThreads(
-          yield* readEvents(pageDir),
-          enclosingIds(parseSourceDocument(retired)),
-        );
+        result = buildThreads(yield* readEvents(pageDir), {
+          within: enclosingIds(parseSourceDocument(retired)),
+        });
         expect(result.get("c1")!.resolved).toBeNull();
       }),
     ),
@@ -745,7 +748,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
     );
     expect(winner?.event.id).toBe("accept1");
 
-    const threads = buildThreads(events, page.within);
+    const threads = buildThreads(events, page);
     expect(threads.get("c1")!.resolved?.id).toBe("accept1");
 
     const memberships = threadMemberships(
@@ -911,7 +914,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
     );
 
     const resolved = (events: ReadonlyArray<EventRecord>) => {
-      const folded = buildThreads(events, within);
+      const folded = buildThreads(events, { within });
       return new Map(
         [...folded.entries()].map(([tid, thread]) => [
           tid,

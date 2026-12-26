@@ -17,6 +17,7 @@ import {
   Cause,
   type Duration,
   Effect,
+  type FileSystem,
   Option,
   type Path,
   type PlatformError,
@@ -28,6 +29,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { StartLock } from "./file-lock";
 import { closeFd, openFileDescriptor, writeRawFd } from "./fs-ops";
 import { errorMessage } from "./refusals";
+import { sandboxRefusal } from "./sandbox";
 
 export const DETACHED_ANSWER_FD = 3;
 export const DETACHED_LOCK_FD = 4;
@@ -210,7 +212,7 @@ export const withAnswering = <A, E, R>(
   use: (
     ready: (answer: Readonly<Record<string, unknown>>) => Effect.Effect<void>,
   ) => Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
+): Effect.Effect<A, E, R | FileSystem.FileSystem | Path.Path> =>
   Effect.suspend(() => {
     let answered = false;
 
@@ -233,7 +235,10 @@ export const withAnswering = <A, E, R>(
         Effect.suspend(() => {
           if (answered) return Effect.void;
           answered = true;
-          return tell({ error: formatFailureReason(cause) }).pipe(
+          return sandboxRefusal(Cause.squash(cause)).pipe(
+            Effect.flatMap((sandboxed) =>
+              tell({ error: sandboxed ?? formatFailureReason(cause) }),
+            ),
             Effect.andThen(closeFd(lockFd)),
           );
         }),

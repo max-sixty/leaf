@@ -301,96 +301,7 @@ const rebaseModule = (data: Uint8Array, base: string, address: Address): Uint8Ar
   return edits.length === 0 ? data : textEncoder.encode(spliceText(source, edits));
 };
 
-// --- Selector matching (respecting nested parentheses/brackets/quotes) ---
-
-const splitTopLevelCommas = (selector: string): Array<string> => {
-  const parts: Array<string> = [];
-  let parenDepth = 0;
-  let bracketDepth = 0;
-  let quote: string | null = null;
-  let start = 0;
-  for (let i = 0; i < selector.length; i++) {
-    const ch = selector[i]!;
-    if (quote !== null) {
-      if (ch === "\\") i++;
-      else if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") quote = ch;
-    else if (ch === "(") parenDepth++;
-    else if (ch === ")" && parenDepth > 0) parenDepth--;
-    else if (ch === "[") bracketDepth++;
-    else if (ch === "]" && bracketDepth > 0) bracketDepth--;
-    else if (ch === "," && parenDepth === 0 && bracketDepth === 0) {
-      parts.push(selector.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  parts.push(selector.slice(start).trim());
-  return parts.filter((part) => part.length > 0);
-};
-
-const matchesCompoundSelector = (element: HtmlElement, selector: string): boolean => {
-  const trimmed = selector.trim();
-  if (!trimmed) return false;
-  if (trimmed === "*") return true;
-
-  const attrs = elementAttrs(element);
-  let i = 0;
-  while (i < trimmed.length) {
-    const ch = trimmed[i]!;
-    if (ch === ".") {
-      let end = i + 1;
-      while (end < trimmed.length && !/[.[:#]/.test(trimmed[end]!)) end++;
-      const className = trimmed.slice(i + 1, end);
-      if (!(attrs.class ?? "").split(/\s+/).includes(className)) return false;
-      i = end;
-    } else if (ch === "[") {
-      const close = trimmed.indexOf("]", i + 1);
-      if (close < 0) return false;
-      const inner = trimmed.slice(i + 1, close).trim();
-      const eq = inner.indexOf("=");
-      if (eq < 0) {
-        if (!(inner in attrs)) return false;
-      } else {
-        const attrName = inner.slice(0, eq).trim();
-        const expected = inner
-          .slice(eq + 1)
-          .trim()
-          .replace(/^["']|["']$/g, "");
-        if (attrs[attrName] !== expected) return false;
-      }
-      i = close + 1;
-    } else if (trimmed.startsWith(":not(", i)) {
-      let depth = 1;
-      let end = i + 5;
-      while (end < trimmed.length && depth > 0) {
-        if (trimmed[end] === "(") depth++;
-        else if (trimmed[end] === ")") depth--;
-        end++;
-      }
-      const inner = trimmed.slice(i + 5, end - 1);
-      if (
-        splitTopLevelCommas(inner).some((part) =>
-          matchesCompoundSelector(element, part),
-        )
-      ) {
-        return false;
-      }
-      i = end;
-    } else {
-      let end = i;
-      while (end < trimmed.length && !/[.[:#]/.test(trimmed[end]!)) end++;
-      const tag = trimmed.slice(i, end).toLowerCase();
-      if (tag !== "*" && element.tagName !== tag) return false;
-      i = end;
-    }
-  }
-  return true;
-};
-
-const matchesSelectorList = (element: HtmlElement, selector: string): boolean =>
-  splitTopLevelCommas(selector).some((part) => matchesCompoundSelector(element, part));
+// --- The page Layouts repeated on the root for its first paint ---
 
 const shownElementChildren = (parent: HtmlElement): ReadonlyArray<HtmlElement> =>
   parent.childNodes.filter(
@@ -405,6 +316,7 @@ const layoutNames = (element: HtmlElement): ReadonlyArray<string> =>
     .map((token) => token.slice("layout-".length))
     .filter((name) => LAYOUTS.has(name));
 
+/** The Layouts of `main`, or of its children and what a `views` holder shows one at a time. */
 const computePageLayout = (
   body: HtmlElement | undefined,
   registry: RegistryObject,
@@ -422,15 +334,8 @@ const computePageLayout = (
     boxes = shownElementChildren(main).filter((child) => layoutNames(child).length > 0);
     for (const holder of shownElementChildren(main)) {
       const entry = registry[holder.tagName];
-      const members =
-        Predicate.isObject(entry) &&
-        Predicate.isObject(entry.views) &&
-        typeof entry.views.members === "string"
-          ? entry.views.members
-          : undefined;
-      if (members === undefined) continue;
+      if (!Predicate.isObject(entry) || !Predicate.isObject(entry["views"])) continue;
       for (const view of shownElementChildren(holder)) {
-        if (!matchesSelectorList(view, members)) continue;
         for (const box of shownElementChildren(view)) {
           if (layoutNames(box).length > 0) boxes.push(box);
         }

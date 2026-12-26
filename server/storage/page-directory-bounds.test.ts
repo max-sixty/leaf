@@ -192,8 +192,7 @@ describe("storage/page-directory-bounds", () => {
           assert.strictEqual(new TextDecoder().decode(artifact.html), SIMPLE_PAGE);
         }).pipe(
           Effect.scoped,
-          Effect.provide(RevisionCache.layer),
-          Effect.provide(BunServices.layer),
+          Effect.provide(Layer.mergeAll(RevisionCache.layer, BunServices.layer)),
         ),
     );
   }

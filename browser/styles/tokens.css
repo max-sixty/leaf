@@ -367,7 +367,8 @@
      (surfaces.css). */
   --lf-thread-pad: 6px;
   --lf-thread-frame: calc(var(--lf-thread-pad) + 1px);
-  /* The document Layouts' prose measure and outer gutter. */
+  /* The document Layouts' prose measure and outer gutter, which is smaller on a phone
+     (base.css). */
   --lf-col: 720px;
   --lf-col-pad: 24px;
   /* The room a page Layout leaves above its first block and below its last, the latter

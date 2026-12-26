@@ -16,6 +16,7 @@ from render_cases_interaction import QUESTION_PAGE, live_url
 from render_cases_layout import MARK, token_colour
 from render_cases_navigation import go_to_address
 from render_harness import (
+    hold_server_time,
     open_page,
     preview_parts,
     rendered,
@@ -27,10 +28,8 @@ from render_harness import (
 )
 
 from leaf.agents import delivery as delivery_model
-from leaf.base import service as service_model
 from leaf.commands import cli as cli_model
 from leaf.records import transaction as transaction_model
-from leaf.serving.served_state import context as served_context
 from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -441,16 +440,10 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
         stops
     )
 
-    # Waiting is a server-folded phase now. Advance the threaded test server's clock,
+    # Waiting is a server-folded phase now. Advance the page server's clock,
     # then let the ordinary state read advance the retained margin entry in place.
     sent_at = datetime.fromisoformat(logged_action["ts"])
-    advanced = (sent_at + timedelta(minutes=3)).isoformat()
-
-    def advanced_now():
-        return advanced
-
-    for clock_owner in (served_context, service_model):
-        monkeypatch.setattr(clock_owner, "now_iso", advanced_now)
+    hold_server_time(monkeypatch, sent_at + timedelta(minutes=3))
     write_handover(page_dir)
     told(page)
     expect(marker).to_have_attribute(

@@ -121,6 +121,7 @@ describe("platform/playwright", () => {
         error.hint,
         "LEAF_BROWSER_EXECUTABLE named /nonexistent/leaf-missing-browser.",
       );
+      assert.isTrue(error.message.startsWith("no browser launched: "), error.message);
       assert.include(error.message, error.hint);
     }).pipe(Effect.provide(BunServices.layer)),
   );

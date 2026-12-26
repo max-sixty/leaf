@@ -29,6 +29,7 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
+import type { ServedReading } from "../../browser/types/contract";
 import { FileLock } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { readEvents } from "../records/events";
@@ -570,6 +571,7 @@ export interface StartPageServerOptions {
   readonly token?: string | undefined;
   readonly serverId?: string | undefined;
   readonly preview?: PreviewRecord | undefined;
+  readonly publication?: ServedReading["publication"] | undefined;
 }
 
 export interface PageServerHandle {
@@ -662,6 +664,7 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
     yield* judgePage(canonicalDir);
     source = yield* makeLivePageSource(canonicalDir, {
       preview: options.preview,
+      publication: options.publication,
     });
   }
 

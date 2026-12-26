@@ -23,9 +23,17 @@ export type HostOperation =
       readonly args: readonly string[];
       readonly env: HostSessionEnv;
     }
-  | { readonly op: "serve"; readonly pageDir: string; readonly env: HostSessionEnv }
+  | {
+      readonly op: "serve";
+      readonly pageDir: string;
+      readonly env: HostSessionEnv;
+      readonly token?: string | undefined;
+      readonly port?: number | undefined;
+      readonly publication?: Readonly<{ readonly agent: string }> | undefined;
+    }
   | { readonly op: "events"; readonly pageDir: string; readonly env: HostSessionEnv }
   | { readonly op: "stop"; readonly url: string }
+  | { readonly op: "setClock"; readonly timeMs: number | null }
   | {
       readonly op: "postReply";
       readonly pageDir: string;

@@ -16,6 +16,7 @@ import { Reconnect } from "./agents/reconnect";
 import { ServerControl } from "./agents/server-control";
 import { Leases } from "./platform/leases";
 import { PageServices } from "./serving/service-record";
+import { StateHome } from "./storage/state-home";
 
 const LazyServerControlLayer: Layer.Layer<
   ServerControl,
@@ -25,6 +26,7 @@ const LazyServerControlLayer: Layer.Layer<
   | Leases
   | PageServices
   | Claims
+  | StateHome
   | ChildProcessSpawner.ChildProcessSpawner
 > = Layer.effect(
   ServerControl,
@@ -35,6 +37,7 @@ const LazyServerControlLayer: Layer.Layer<
       | Leases
       | PageServices
       | Claims
+      | StateHome
       | ChildProcessSpawner.ChildProcessSpawner
     >();
     const provide = Effect.provideContext(deps);

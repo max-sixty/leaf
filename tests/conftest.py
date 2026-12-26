@@ -49,12 +49,9 @@ from leaf_dev.page_fixtures import leaf_in_process, package_selection_args
 
 __all__ = ["LEAF_COMMAND"]
 
-# The Python-interpreter command for subprocess tests that target this checkout's
-# Python entry point directly (process tests and the remaining lifecycle/hook/adapter
-# journey tests not yet moved onto `leaf_support.run_leaf`). Migrated browser and
-# journey tests call `leaf_support.run_leaf` (`bin/leaf`) so they cross to Bun
-# automatically; launcher and installed-harness tests invoke their target payload's
-# own `bin/leaf`.
+# This checkout's Bun launcher (`bin/leaf`), shared by subprocess tests and
+# `leaf_dev` tooling; installed-harness tests invoke their target payload's own
+# `bin/leaf`.
 LEAF_COMMAND = list(SOURCE_LEAF_COMMAND)
 
 # A `claude`, a `codex`, a `pi` and an `agy` that fail at once. Page servers ask the claimant's
@@ -93,7 +90,12 @@ def pytest_configure(config):
     """
     run = pytest.MonkeyPatch()
     config.add_cleanup(run.undo)
-    run.setenv("PATH", f"{FAILING_HARNESS_PROGRAMS}{os.pathsep}{os.environ['PATH']}")
+    path_entries = [str(FAILING_HARNESS_PROGRAMS), os.environ["PATH"]]
+    # Preserve the host's bun install directory across tests that monkeypatch HOME.
+    bun_bin = Path.home() / ".bun" / "bin"
+    if bun_bin.is_dir() and str(bun_bin) not in os.environ["PATH"].split(os.pathsep):
+        path_entries.append(str(bun_bin))
+    run.setenv("PATH", os.pathsep.join(path_entries))
     run.setenv(browser_model.VARIABLE, shell_executable(installed=False))
     for name, value in linux_font_environment().items():
         run.setenv(name, value)

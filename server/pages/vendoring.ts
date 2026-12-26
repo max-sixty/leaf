@@ -42,6 +42,7 @@ import { withPageTransaction } from "../records/transaction";
 import { clearConnections } from "../serving/connections";
 import { PageServices } from "../serving/service-record";
 import { clearBindings } from "../source/file-bindings";
+import { StateHome } from "../storage/state-home";
 import {
   type PackageSnapshot,
   isShippedPackage,
@@ -470,6 +471,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   | Claims
   | Harnesses
   | PageServices
+  | StateHome
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const fs = yield* FileSystem.FileSystem;

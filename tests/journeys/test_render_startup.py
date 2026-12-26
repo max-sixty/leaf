@@ -37,7 +37,6 @@ from render_harness import (
 )
 
 from leaf.serving import reader as reader_model
-from leaf.serving.served_state import service as served_state_service
 from leaf.source.layer import running_leaf
 from leaf.source.page_inputs import page_reading, source_readings
 from leaf_dev.browser import ticked
@@ -69,7 +68,7 @@ def test_the_gallery_embeds_an_ordinary_stamped_page(browser, serve):
 
 
 def test_about_names_the_leaf_that_serves_the_page_and_a_preview_s_checkout(
-    browser, serve, monkeypatch
+    browser, serve
 ):
     preview = {
         "example": "triage-board",
@@ -78,33 +77,32 @@ def test_about_names_the_leaf_that_serves_the_page_and_a_preview_s_checkout(
         "started": "2026-08-31T12:00:00+00:00",
         "input": {"source": "triage-board", "authored": "test"},
     }
-    producer = {
-        "commit": "26499ea1abcd7788",
-        "dirty": True,
-        "committed": "2026-08-29T12:00:00+00:00",
-    }
+    producer = running_leaf()
+    assert producer.get("commit") and producer.get("committed"), producer
     row = "dt:text-is('Preview') + dd"
 
     # Every state answer names the Leaf that composed it, the one the document carries
-    # included; this one names a checkout's commit as a preview's Leaf would.
-    with monkeypatch.context() as patched:
-        patched.setattr(served_state_service, "running_leaf", lambda: producer)
-        page = open_page(
-            browser,
-            serve(leaf_page("Preview", "<h1>Preview</h1>"), preview=preview),
-        )
-        panel_control(page, "about").click()
-        about = page.get_by_role("dialog", name="About this page", exact=True)
-        expect(about.locator(row)).to_have_text("triage-board, fb77, user")
-        expect(about.locator("pre")).to_contain_text(
-            f"Leaf 26499ea1abcd, 29 Aug 2026, protocol {kernel_protocol()}\n"
-        )
-        page.close()
+    # included; this one names this checkout's commit alongside the preview metadata.
+    page = open_page(
+        browser,
+        serve(leaf_page("Preview", "<h1>Preview</h1>"), preview=preview),
+    )
+    panel_control(page, "about").click()
+    about = page.get_by_role("dialog", name="About this page", exact=True)
+    expect(about.locator(row)).to_have_text("triage-board, fb77, user")
+    committed_date = page.evaluate(
+        "at => new Date(at).toLocaleDateString('en-GB', { dateStyle: 'medium' })",
+        producer["committed"],
+    )
+    expect(about.locator("pre")).to_contain_text(
+        f"Leaf {producer['commit'][:12]}, {committed_date}, protocol {kernel_protocol()}\n"
+    )
+    page.close()
 
     ordinary = open_page(browser, serve(leaf_page("Ordinary", "<h1>Ordinary</h1>")))
     panel_control(ordinary, "about").click()
     about = ordinary.get_by_role("dialog", name="About this page", exact=True)
-    expect(about.locator("pre")).to_contain_text(running_leaf().get("commit", "Leaf"))
+    expect(about.locator("pre")).to_contain_text(producer["commit"][:12])
     expect(about.locator(row)).to_have_count(0)
 
 

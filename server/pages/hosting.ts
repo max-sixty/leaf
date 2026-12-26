@@ -18,6 +18,7 @@ import {
   Scope,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
+import type { ServedReading } from "../../browser/types/contract";
 import { Claims, claimantMatches } from "../agents/claims";
 import { preparingAdapter } from "../agents/codex-adapter";
 import { Delivery } from "../agents/delivery";
@@ -846,9 +847,13 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
 ): Effect.fn.Return<
   string,
   RefusedError | StillStartingError | PlatformError.PlatformError,
-  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+  | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
+  | Path.Path
+  | StateHome
 > {
   const pathService = yield* Path.Path;
+  const home = yield* StateHome;
   const canonicalDir = yield* canonicalPath(pageDir);
   const rootDir = yield* pluginRoot();
   const spec = leafServerSpawnSpec(rootDir, pathService, [
@@ -860,7 +865,7 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   const answer = yield* startDetached({
     command: spec.command,
     args: spec.args,
-    cwd: canonicalDir,
+    cwd: home.root,
     env: SCRUBBED_IDENTITY_OVERLAY,
     what: `the server for ${canonicalDir}`,
     lock: servingLock,
@@ -1082,6 +1087,7 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
   | Leases
   | PageServices
   | Claims
+  | StateHome
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const leases = yield* Leases;
@@ -1145,6 +1151,7 @@ export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   | FileSystem.FileSystem
   | Path.Path
   | PageServices
+  | StateHome
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const pageServices = yield* PageServices;
@@ -1192,6 +1199,7 @@ export const withRestartingServer = <A, E, R>(
   | FileLock
   | PageServices
   | Claims
+  | StateHome
   | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -1275,6 +1283,7 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       readonly host?: string | undefined;
       readonly port?: number | undefined;
       readonly token?: string | undefined;
+      readonly publication?: ServedReading["publication"] | undefined;
       readonly watchCaller?: boolean | undefined;
     },
   ): Effect.fn.Return<
@@ -1305,6 +1314,7 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       bindHost: "127.0.0.1",
       port: options?.port ?? 0,
       token: options?.token,
+      publication: options?.publication,
     }).pipe(
       Effect.mapError((err) =>
         err._tag === "ServeError"

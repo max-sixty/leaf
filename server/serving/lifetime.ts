@@ -124,6 +124,7 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
     const pollMs = options?.pollMs ?? 1_000;
     const orphanGraceMs = options?.orphanGraceMs ?? ORPHAN_GRACE_MS;
 
+    const servingLockPath = pathService.join(canonicalDir, SERVING_LOCK);
     let orphanedAtMs: number | null = null;
     let lastError: string | null = null;
 
@@ -149,11 +150,14 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
         }
         const nowMs = yield* Clock.currentTimeMillis;
         if (orphanedAtMs === null) {
+          // A start holding `serving.lock` has yet to publish the claim this server is for.
+          if (yield* fileLock.probeHeld(servingLockPath)) {
+            return null;
+          }
           orphanedAtMs = nowMs;
           return null;
         }
         if (nowMs - orphanedAtMs >= orphanGraceMs) {
-          const servingLockPath = pathService.join(canonicalDir, SERVING_LOCK);
           // Hold `serving.lock` into the server's Scope once orphan status is confirmed,
           // so no start reads the server as running before it stops naming itself.
           const lockScope = yield* Scope.make();

@@ -12,12 +12,15 @@
  * environment instead, so a test of one gives its page a persistent lifetime, whose
  * server is a process of its own.
  *
- * `tests/e2e/harness/leaf-host.ts` is the other end. Requests and answers are messages
- * on Node's IPC channel, and the process ends when the channel closes.
+ * `tests/e2e/harness/leaf-host.ts` is the TypeScript end (Node IPC channel), and
+ * `tests/render_harness.py` is the Python end (NDJSON on stdin + `--reply-fd`). The
+ * process ends when its channel or stdin closes.
  */
+import readline from "node:readline";
 import { BunServices } from "@effect/platform-bun";
 import {
   Cause,
+  Clock,
   ConfigProvider,
   DateTime,
   Effect,
@@ -38,6 +41,7 @@ import { LiveLayer } from "../../../server/live-layer.ts";
 import { startTemporaryPageServer } from "../../../server/pages/hosting.ts";
 import { renewForCommand } from "../../../server/pages/renewal.ts";
 import { runLeafCommand } from "../../../server/platform/cli-presenter.ts";
+import { writeRawFd } from "../../../server/platform/fs-ops.ts";
 import { Leases } from "../../../server/platform/leases.ts";
 import { SignalExit } from "../../../server/platform/run-main.ts";
 import { randomHex } from "../../../server/platform/util.ts";
@@ -64,6 +68,27 @@ const shared = await Effect.runPromise(
   ),
 );
 
+const liveClock = Clock.Clock.defaultValue();
+let fixedClockMs: number | null = null;
+const hostClock: Clock.Clock = {
+  currentTimeMillisUnsafe: () => fixedClockMs ?? liveClock.currentTimeMillisUnsafe(),
+  currentTimeMillis: Effect.sync(
+    () => fixedClockMs ?? liveClock.currentTimeMillisUnsafe(),
+  ),
+  currentTimeNanosUnsafe: () =>
+    fixedClockMs !== null
+      ? BigInt(fixedClockMs) * 1_000_000n
+      : liveClock.currentTimeNanosUnsafe(),
+  currentTimeNanos: Effect.sync(() =>
+    fixedClockMs !== null
+      ? BigInt(fixedClockMs) * 1_000_000n
+      : liveClock.currentTimeNanosUnsafe(),
+  ),
+  monotonicTimeNanosUnsafe: () => liveClock.monotonicTimeNanosUnsafe(),
+  monotonicTimeNanos: liveClock.monotonicTimeNanos,
+  sleep: (duration) => liveClock.sleep(duration),
+};
+
 /** Runs `effect` as a `leaf` process with `env` would, over the shared copy of Leaf. */
 const inSession = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
@@ -74,6 +99,7 @@ const inSession = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>)
       ConfigProvider.ConfigProvider,
       ConfigProvider.fromEnvRecord(env),
     ),
+    Effect.provideService(Clock.Clock, hostClock),
     Effect.provideContext(shared),
   );
 
@@ -115,7 +141,13 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
     case "serve": {
       const scope = Scope.makeUnsafe();
       const start = renewForCommand(request.pageDir).pipe(
-        Effect.andThen(startTemporaryPageServer(request.pageDir)),
+        Effect.andThen(
+          startTemporaryPageServer(request.pageDir, {
+            token: request.token,
+            port: request.port,
+            publication: request.publication,
+          }),
+        ),
       );
       // The page's services live in its server's scope, since a running page works on in
       // theirs, as when Leaf names a thread.
@@ -129,8 +161,18 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
         }),
       );
     }
-    case "stop":
-      return Scope.close(servers.get(request.url)!, Exit.void).pipe(Effect.as(""));
+    case "stop": {
+      const scope = servers.get(request.url);
+      servers.delete(request.url);
+      return scope !== undefined
+        ? Scope.close(scope, Exit.void).pipe(Effect.as(""))
+        : Effect.succeed("");
+    }
+    case "setClock":
+      return Effect.sync(() => {
+        fixedClockMs = request.timeMs;
+        return "";
+      });
     case "postReply":
       return withLive(
         request.env,
@@ -203,13 +245,40 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
   }
 };
 
-process.on("disconnect", () => process.exit());
-process.on("message", (request: HostRequest) => {
-  void Effect.runPromiseExit(answer(request)).then((exit) =>
-    process.send!(
-      (Exit.isSuccess(exit)
-        ? { id: request.id, value: exit.value }
-        : { id: request.id, error: Cause.pretty(exit.cause) }) satisfies HostAnswer,
-    ),
-  );
-});
+const toAnswer = (id: number, exit: Exit.Exit<string, unknown>): HostAnswer =>
+  Exit.isSuccess(exit)
+    ? { id, value: exit.value }
+    : { id, error: Cause.pretty(exit.cause) };
+
+if (typeof process.send === "function") {
+  process.on("disconnect", () => process.exit());
+  process.on("message", (request: HostRequest) => {
+    void Effect.runPromiseExit(answer(request)).then((exit) =>
+      process.send!(toAnswer(request.id, exit)),
+    );
+  });
+} else {
+  const fdFlag = process.argv.indexOf("--reply-fd");
+  const replyFd = fdFlag !== -1 ? Number(process.argv[fdFlag + 1]) : 1;
+  const encoder = new TextEncoder();
+  const rl = readline.createInterface({
+    input: process.stdin,
+    crlfDelay: Infinity,
+  });
+  rl.on("line", (line) => {
+    if (!line.trim()) return;
+    const request = JSON.parse(line) as HostRequest;
+    void Effect.runPromise(
+      Effect.exit(answer(request)).pipe(
+        Effect.flatMap((exit) =>
+          writeRawFd(
+            replyFd,
+            encoder.encode(`${JSON.stringify(toAnswer(request.id, exit))}\n`),
+          ),
+        ),
+        Effect.ignore,
+      ),
+    );
+  });
+  rl.on("close", () => process.exit());
+}

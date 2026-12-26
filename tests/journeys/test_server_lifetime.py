@@ -258,7 +258,6 @@ import http.client
 import shutil
 
 from interact_support import (
-    PLUGIN_ROOT,
     command_findings,
     record_claim,
 )
@@ -728,14 +727,13 @@ def test_a_server_exits_when_its_session_is_hard_killed(
 @pytest.mark.parametrize(
     "command",
     [
-        pytest.param(LEAF_COMMAND, id="module"),
-        pytest.param([str(PLUGIN_ROOT / "bin" / "leaf")], id="launcher"),
+        pytest.param(LEAF_COMMAND, id="launcher"),
         pytest.param(
             [
                 "sandbox-exec",
                 "-p",
                 PROCESS_LISTING_REFUSED,
-                str(PLUGIN_ROOT / "bin" / "leaf"),
+                *LEAF_COMMAND,
             ],
             id="sandboxed launcher",
             marks=pytest.mark.skipif(
@@ -749,10 +747,9 @@ def test_a_temporary_server_ends_when_the_process_that_ran_it_exits(
 ):
     """A temporary server leaves nothing `server stop` could reach, so a caller
     that dies without stopping it, as a killed test does, must not leave it serving.
-    The caller here is a shell that starts it in the background and exits. Through
-    the launcher, the server's own parent is the `uv run` that `bin/leaf` execs,
-    which waits on it and so outlives the caller. Codex's macOS sandbox refuses a
-    listing of every process, so finding that caller must not take one."""
+    The caller here is a shell that starts it in the background and exits. Codex's
+    macOS sandbox refuses a listing of every process, so finding that caller must
+    not take one."""
     # The caller hands its stdout and stderr to the server and closes its own, so
     # they reach their end when the server exits, whether it served or failed.
     caller = spawn(

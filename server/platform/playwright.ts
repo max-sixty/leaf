@@ -238,15 +238,16 @@ const launchChromium = Effect.fn("playwright.launchChromium")(function* (
 > {
   const failWithHint = (err: LaunchAttemptError) =>
     browserHint().pipe(
-      Effect.flatMap((hint) =>
-        Effect.fail(
+      Effect.flatMap((hint) => {
+        const detail = firstErrorLine(err.cause).replace(/\.$/, "");
+        return Effect.fail(
           new BrowserLaunchError({
-            message: `${firstErrorLine(err.cause)} (${hint})`,
+            message: `no browser launched: ${detail}. ${hint}`,
             hint,
             cause: err.cause,
           }),
-        ),
-      ),
+        );
+      }),
     );
 
   const named = yield* namedExecutable;

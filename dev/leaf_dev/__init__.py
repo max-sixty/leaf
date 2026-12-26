@@ -7,13 +7,12 @@ the root dev group installs (`dev/pyproject.toml`).
 
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 # The checkout this package was installed from.
 ROOT = Path(__file__).resolve().parents[2]
-# Children of this environment reuse its interpreter; another checkout uses its launcher.
-LEAF_COMMAND = (sys.executable, "-m", "leaf")
+# This checkout's Bun launcher, shared by tests and leaf-dev tooling.
+LEAF_COMMAND = (str(ROOT / "bin" / "leaf"),)
 # The TypeScript build every helper below runs: this checkout's, whose dependencies
 # its `node_modules` holds, unless the `leaf-dev` that started this process handed
 # down its own. A preview worker runs another checkout's `leaf_dev`, which may have

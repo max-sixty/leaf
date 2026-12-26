@@ -1689,6 +1689,35 @@ const decodeWidgetSchemas = (
   return { declarations: decoded, findings };
 };
 
+const missingModuleFinding = (
+  tag: string,
+  decl: ElementDeclaration,
+  registry: RegistryObject,
+  source: string,
+): RegistryFinding | null => {
+  const needsModule: Array<string> = [];
+  if (decl.verbs !== undefined) needsModule.push("verbs");
+  if (decl.verbatim === true) needsModule.push("verbatim");
+  if (decl.shadow === true) needsModule.push("shadow");
+  if (
+    decl.inputs !== undefined &&
+    Object.values(decl.inputs).some((spec) => spec.property !== undefined)
+  ) {
+    needsModule.push("inputs");
+  }
+  if (
+    needsModule.length > 0 &&
+    Object.hasOwn(registry, MODULES) &&
+    !upgraded(registry, tag)
+  ) {
+    return declaredRefusal(source, tag)("needs-module", {
+      keys: needsModule,
+      module: `widgets/${tag}.js`,
+    });
+  }
+  return null;
+};
+
 const validateWidgetRelationsEntry = (
   tag: string,
   decl: ElementDeclaration,
@@ -1785,23 +1814,8 @@ const validateWidgetRelationsEntry = (
   ) {
     return fail("awaits-blanket", { outcome: decl.awaits.all });
   }
-  const needsModule: Array<string> = [];
-  if (decl.verbs !== undefined) needsModule.push("verbs");
-  if (decl.verbatim === true) needsModule.push("verbatim");
-  if (decl.shadow === true) needsModule.push("shadow");
-  if (
-    decl.inputs !== undefined &&
-    Object.values(decl.inputs).some((spec) => spec.property !== undefined)
-  ) {
-    needsModule.push("inputs");
-  }
-  if (
-    needsModule.length > 0 &&
-    Object.hasOwn(registry, MODULES) &&
-    !upgraded(registry, tag)
-  ) {
-    return fail("needs-module", { keys: needsModule, module: `widgets/${tag}.js` });
-  }
+  const missingModule = missingModuleFinding(tag, decl, registry, source);
+  if (missingModule !== null) return missingModule;
 
   // State slot uniqueness
   const physicalSlots = new Map<string, string>();
@@ -1982,6 +1996,7 @@ export const composeRegistry = (options: {
   readonly packageNames: ReadonlyArray<string>;
   readonly widgetPaths: Iterable<string>;
   readonly source: string;
+  readonly validateLayer?: boolean | undefined;
 }): Result.Result<PageRegistry, ReadonlyArray<RegistryFinding>> => {
   const pageDeclarations = options.pageDeclarations ?? {};
   if (Object.hasOwn(pageDeclarations, "$layer")) {
@@ -1998,9 +2013,32 @@ export const composeRegistry = (options: {
     "widgets",
   ]);
   completeDeclarations(merged);
-  const validated = validateRegistry(merged, options.source);
-  if (Result.isFailure(validated)) return Result.fail(validated.failure);
-  stampDerivedStates(merged, validated.success);
+  if (options.validateLayer === false && Object.keys(pageDeclarations).length === 0) {
+    // The selected layer is validated where a Leaf composes its files (`checkLayer`,
+    // `readPageCandidate`), so reading an already-captured revision declaring nothing
+    // over the layer checks only missing modules and stamps its vocabulary.
+    const tonesRaw = merged["$tones"];
+    const toneNames =
+      Predicate.isObject(tonesRaw) && Array.isArray(tonesRaw["names"])
+        ? tonesRaw["names"].filter(Predicate.isString)
+        : [];
+    const decoded: Record<string, ElementDeclaration> = {};
+    const moduleFindings: Array<RegistryFinding> = [];
+    for (const [tag, entry] of Object.entries(elementDeclarations(merged))) {
+      const result = decodeElementDeclaration(entry);
+      if (Result.isFailure(result)) continue;
+      decoded[tag] = result.success;
+      const missing = missingModuleFinding(tag, result.success, merged, options.source);
+      if (missing !== null) moduleFindings.push(missing);
+    }
+    if (moduleFindings.length > 0) return Result.fail(moduleFindings);
+    const stamped = stampAttributeConstraints(merged, decoded, toneNames);
+    stampDerivedStates(merged, stamped);
+  } else {
+    const validated = validateRegistry(merged, options.source);
+    if (Result.isFailure(validated)) return Result.fail(validated.failure);
+    stampDerivedStates(merged, validated.success);
+  }
 
   const ordered: RegistryObject = {};
   for (const key of layerKeys) ordered[key] = merged[key];

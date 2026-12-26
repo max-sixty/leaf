@@ -1298,5 +1298,47 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
       }
     });
+
+    it("skips package declaration re-validation on captured revisions while keeping module checks", () => {
+      const brokenPackage: RegistryObject = {
+        ".note": { description: "Invalid selector idiom." },
+      };
+      // Default validation refuses the invalid package idiom.
+      expectFindingCode(
+        composeRegistry({
+          layerDeclarations: [...BASE_LAYER_DECLARATIONS, brokenPackage],
+          packageNames: ["default", "./package-copies/notes"],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "layer.json",
+        }),
+        "layer-idiom",
+      );
+      // Reading an already-captured revision (`validateLayer: false`, empty page
+      // declarations) succeeds without re-validating package idioms.
+      const read = expectOk(
+        composeRegistry({
+          layerDeclarations: [...BASE_LAYER_DECLARATIONS, brokenPackage],
+          packageNames: ["default", "./package-copies/notes"],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "layer.json",
+          validateLayer: false,
+        }),
+      );
+      assert.isDefined(read.registry["$states"]);
+      // A missing widget module is still refused even when `validateLayer: false`.
+      expectFindingCode(
+        composeRegistry({
+          layerDeclarations: [
+            ...BASE_LAYER_DECLARATIONS,
+            { "lf-missing": { description: "Missing module.", verbatim: true } },
+          ],
+          packageNames: ["default", "./package-copies/notes"],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "layer.json",
+          validateLayer: false,
+        }),
+        "needs-module",
+      );
+    });
   });
 });

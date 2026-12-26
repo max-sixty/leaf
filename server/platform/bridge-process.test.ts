@@ -48,8 +48,11 @@ const bridged = Effect.fn("test.bridged")(function* (state: {
   });
   assert.strictEqual(started.exitCode, 0, started.stderr);
   const bridge = yield* BRIDGE_ADDRESS.read(`${leafHome}/bridge/claude-code.json`);
+  assert.isDefined(bridge, "bridge never published its address");
   yield* Effect.addFinalizer(() =>
-    Effect.sync(() => process.kill(bridge!.pid, "SIGTERM")),
+    Effect.sync(() => {
+      if (bridge != null) process.kill(bridge.pid, "SIGTERM");
+    }),
   );
 
   const env = { ...session, SANDBOX_RUNTIME: "1" };

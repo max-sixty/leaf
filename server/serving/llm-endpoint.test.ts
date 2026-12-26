@@ -7,7 +7,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Deferred, Effect, FileSystem, Layer } from "effect";
 import { Claims } from "../agents/claims";
-import { Completions } from "../agents/completions";
+import { Completions, CompletionTimeoutError } from "../agents/completions";
 import { jsonBlock } from "../agents/delivery";
 import { Inference } from "../agents/inference/index";
 import { Sessions } from "../agents/sessions";
@@ -38,7 +38,9 @@ const saying = (headline: string): Reply => ({
 });
 
 /** A server whose harness answers each completion with `reply`, and what it was asked. */
-const answering = (reply: Reply | (() => Effect.Effect<Reply>)) => {
+const answering = (
+  reply: Reply | (() => Effect.Effect<Reply, CompletionTimeoutError>),
+) => {
   const asked: Array<Record<string, unknown>> = [];
   const heard = Layer.effect(
     Completions,
@@ -183,19 +185,40 @@ describe("server/serving /api/llm", () => {
     );
   });
 
-  it.live("a failure isn't retried", () => {
-    const error = "The login needs refreshing";
-    const { asked, layer } = answering({ failed: "error", error });
-    return inDirectory(layer, (dir) =>
-      Effect.gen(function* () {
-        const { post } = yield* servePage(yield* claimedPage(dir));
-        const [status, answer] = yield* post("api/llm", REQUEST);
-        assert.strictEqual(status, 502);
-        assert.include(answer["error"], error);
-        assert.strictEqual(asked.length, 1);
-      }),
-    );
-  });
+  it.live("a failure isn't retried", () =>
+    Effect.gen(function* () {
+      const error = "The login needs refreshing";
+      const cases = [
+        {
+          reply: { failed: "error", error } as Reply,
+          expected: error,
+        },
+        {
+          reply: () =>
+            Effect.fail(
+              new CompletionTimeoutError({
+                sessionId: "s1",
+                timeoutSeconds: 30,
+                message: "the session replied to no completion within 30 s",
+              }),
+            ),
+          expected: "replied to no completion",
+        },
+      ] as const;
+      for (const { reply, expected } of cases) {
+        const { asked, layer } = answering(reply);
+        yield* inDirectory(layer, (dir) =>
+          Effect.gen(function* () {
+            const { post } = yield* servePage(yield* claimedPage(dir));
+            const [status, answer] = yield* post("api/llm", REQUEST);
+            assert.strictEqual(status, 502);
+            assert.include(answer["error"], expected);
+            assert.strictEqual(asked.length, 1);
+          }),
+        );
+      }
+    }),
+  );
 
   it.live(
     "requires a supported active claim and routes Codex claims through App Server",

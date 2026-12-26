@@ -52,6 +52,7 @@ import { ServingRuntime } from "./runtime";
 import { noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
 import { HandoverRunner, WakeNotifier } from "./services";
+import { NoopWakeLayer, noopWakeLayer } from "./serving-test-helpers";
 import { REMEMBERED, type TailPatchOp, makeTailStore } from "./tail";
 
 const BaseDeps = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
@@ -330,13 +331,9 @@ describe("server/serving/handover", () => {
           findingCodes: ["layout-fault"],
         }),
     });
-    const wakeLayer = Layer.succeed(WakeNotifier, {
+    const wakeLayer = noopWakeLayer({
       wakePage: (_dir, ev) =>
         Ref.update(wakes, (list) => [...list, `${ev.kind}:${ev.id}`]),
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
     });
 
     await Effect.runPromise(
@@ -410,13 +407,6 @@ describe("server/serving/handover", () => {
           findingCodes: [],
         }),
     });
-    const noopWake = Layer.succeed(WakeNotifier, {
-      wakePage: () => Effect.void,
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
-    });
 
     await Effect.runPromise(
       Effect.scoped(
@@ -439,21 +429,14 @@ describe("server/serving/handover", () => {
           const obs = yield* readObservations(pageDir, { types: ["render_pass"] });
           expect(obs).toHaveLength(0);
         }),
-      ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, delegatedRunner, noopWake))),
+      ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, delegatedRunner, NoopWakeLayer))),
     );
   });
 });
 
 describe("server/serving/listing-publisher & lifetime", () => {
   it("publishes page listings, verifies server.lock for neighbors, cleans dead listings, and detects service stop/replace", async () => {
-    const noopWakeLayer = Layer.succeed(WakeNotifier, {
-      wakePage: () => Effect.void,
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
-    });
-    const layer = noopWakeLayer.pipe(Layer.provideMerge(BaseDeps));
+    const layer = NoopWakeLayer.pipe(Layer.provideMerge(BaseDeps));
 
     await Effect.runPromise(
       Effect.scoped(
@@ -581,11 +564,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
   it("names a page's threads once its session can, though no file of the page changed", async () => {
     const named = Deferred.makeUnsafe<void>();
     let asked = 0;
-    const wakeLayer = Layer.succeed(WakeNotifier, {
-      wakePage: () => Effect.void,
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
+    const wakeLayer = noopWakeLayer({
       titleUntitledThreads: () =>
         Effect.suspend(() => {
           asked += 1;
@@ -634,8 +613,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
     const sentAgain = Deferred.makeUnsafe<void>();
     let asked = 0;
     let sent = 0;
-    const wakeLayer = Layer.succeed(WakeNotifier, {
-      wakePage: () => Effect.void,
+    const wakeLayer = noopWakeLayer({
       wakeInterrupted: () =>
         Effect.suspend(() => {
           sent += 1;
@@ -645,7 +623,6 @@ describe("server/serving/listing-publisher & lifetime", () => {
         }),
       // The harness tells of the failure once the look that sent the wake is over.
       wakeRetryAt: () => Effect.sync(() => (asked++ === 0 ? null : 0)),
-      nameAdmittedThread: () => Effect.void,
       titleUntitledThreads: () => Effect.succeed(true),
     });
     const pages = Layer.mergeAll(ServingRuntime.layer, wakeLayer).pipe(
@@ -808,18 +785,15 @@ describe("server/serving/listing-publisher & lifetime", () => {
 
   it("fires acceptEvent onAppended immediately after commit, before wakePage and nameAdmittedThread", async () => {
     const order: Array<string> = [];
-    const wakeLayer = Layer.succeed(WakeNotifier, {
+    const wakeLayer = noopWakeLayer({
       wakePage: () =>
         Effect.sync(() => {
           order.push("wakePage");
         }),
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
       nameAdmittedThread: () =>
         Effect.sync(() => {
           order.push("nameAdmittedThread");
         }),
-      titleUntitledThreads: () => Effect.succeed(false),
     });
     await Effect.runPromise(
       Effect.scoped(

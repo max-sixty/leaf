@@ -4,7 +4,7 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Path, type PlatformError } from "effect";
+import { Effect, FileSystem, Layer, Path, type PlatformError } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState } from "../commands/page-state";
 import { cmdInit, renewPage } from "../pages/vendoring";

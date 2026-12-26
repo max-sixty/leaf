@@ -30,6 +30,7 @@ import { inChrome } from "../../base/ui-marks.js";
 import { PRESSES } from "../../dom/control-selectors.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { claimReleaseClick, onPress, pressHolds, pressing } from "../../dom/press.js";
+import { hearInputs } from "../../dom/user-inputs.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
@@ -165,9 +166,9 @@ export const pointerClaimLayer = Layer.effect(
     let first: Element | string | null = null;
     let finger = false;
     let tapped: MouseEvent | null = null;
-    // Whether a press is a later one of a double click. A finger's is told by the click
-    // before it, not by its count: Safari leaves out the first tap's click when the
-    // second comes fast, or sends it after the second's.
+    // Whether a press is a later one of a double click. A finger's is told by its click
+    // before it, with no key between, not by its count: Safari leaves out the first tap's
+    // click when the second comes fast, or sends it after the second's.
     const later = (event: MouseEvent) =>
       finger
         ? tapped !== null &&
@@ -257,7 +258,7 @@ export const pointerClaimLayer = Layer.effect(
         const at = registry.get(box.atom);
         if (at.on && at.arriving) comment.enter();
       }
-      if (event.type === "click") tapped = event;
+      if (event.type === "click") tapped = finger ? event : null;
       if (press && (event.type === "click" || event.type === "auxclick"))
         press.done = true;
       const modes = standing === "capture-area" || (standing && event.type === "click");
@@ -295,6 +296,7 @@ export const pointerClaimLayer = Layer.effect(
       document.addEventListener(type, pointer, { capture: true, signal });
     for (const type of MOUSE_EVENTS)
       document.addEventListener(type, mouse, { capture: true, signal });
+    hearInputs(() => (tapped = null), signal, ["keydown"]);
     // The root says which mode stands, for its touch-action. A touch listener that may
     // cancel holds every scroll for the main thread, so it listens only while one does.
     const root = document.documentElement;

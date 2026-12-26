@@ -1237,7 +1237,8 @@ export const actionsInForce = (
 /**
  * What the user changed through widgets on the page or in threads since `toldSeq`: each
  * standing non-unsent non-exhibit action that differs from `toldSeq`, plus the `undo` of
- * each action standing at `toldSeq` that was undone.
+ * each action standing at `toldSeq` that was undone. An action with `attention` is none
+ * once `toldSeq` passes it, since it went as input of its own.
  */
 export const changesSince = (
   events: ReadonlyArray<EventRecord>,
@@ -1282,7 +1283,13 @@ export const changesSince = (
   const now = standingThrough(events[events.length - 1]!.seq);
   const out: Array<EventRecord> = [];
   for (const [coord, action] of now) {
-    if (action.id !== then.get(coord)?.id && tells.has(action.id)) out.push(action);
+    if (
+      action.id !== then.get(coord)?.id &&
+      tells.has(action.id) &&
+      (action.seq > toldSeq || !action.attention)
+    ) {
+      out.push(action);
+    }
   }
   for (const action of then.values()) {
     const undo = undos.get(action.id);

@@ -794,6 +794,9 @@ for (const surface of ["panel", "seat", "card", "feed", "shelf"] as const) {
     );
     const shown = await messageAsDrawn(thread, message);
     expect(new Set(shown.words.map(([, , top]) => top)).size).toBeGreaterThanOrEqual(2);
+    // A route turns off the browser's cache, and Chromium 161 then fetches a picture
+    // it already shows again for the editor that takes its place.
+    await page.unrouteAll();
     await message.locator(".lf-msg-text").dblclick();
     await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
     await rendered(page);

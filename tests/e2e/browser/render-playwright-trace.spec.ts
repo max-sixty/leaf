@@ -1077,72 +1077,79 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
   const lastFrame = rec.images.filter((i) => i.kind === "frame").at(-1)!;
   const target = part(rec, "image", lastFrame.id);
   const served = await serveGallery(serve);
-  let armed = false;
-  const held = await holdMatching(
-    page,
-    (r) => armed && r.url().endsWith(lastFrame.url),
-    "**/media/**",
-  );
-  try {
-    await openPage(page, served.url);
-    const widget = page.locator("lf-trace");
-    const picture = loc(widget, "picture");
-    const images = loc(widget, "images");
-    const position = loc(widget, "position");
-    await press(widget, "Image at 100%");
-    await loc(widget, "image-viewport").press("ArrowUp");
-    const before = await picture.getAttribute("data-lf-datum");
-    expect(before).not.toBeNull();
-    const view = await imageView(widget);
-    type FrameWin = Window & { shown?: string[]; watching?: boolean };
-    await page.evaluate(() => {
-      const win = window as FrameWin;
-      win.shown = [];
-      win.watching = true;
-      const sample = () => {
-        const host = document.querySelector(".lf-trace-images")!;
-        const live = [...host.querySelectorAll<HTMLImageElement>("img")]
-          .filter((i) => i.complete && i.getBoundingClientRect().width > 0)
-          .map((i) => i.dataset["lfDatum"]);
-        win.shown!.push([host.getBoundingClientRect().height, ...live].join());
-        if (win.watching) requestAnimationFrame(sample);
-      };
-      sample();
-    });
-    armed = true;
-    await momentRow(widget, "Last filmstrip image").click();
-    const heldRoute = await held.next();
-    await expect(images).toHaveAttribute("aria-busy", "true");
-    const there = said(rec, lastFrame.timestamp);
-    await expect(position).toHaveText(there);
-    const details = widget.getByRole("group", { name: "Selected point details" });
-    await details.scrollIntoViewIfNeeded();
-    await details.hover();
-    await page.mouse.wheel(0, 100);
-    await details.press("End");
-    await press(widget, "Zoom in");
-    await expect(position).toHaveText(there);
-    await expect(picture).toHaveAttribute("data-lf-datum", before!);
-    await press(widget, "Previous capture");
-    await expect(images).not.toHaveAttribute("aria-busy", "true");
-    armed = false;
-    await heldRoute.continue();
-    await held.release();
-    await rendered(page);
-    await expect(picture).not.toHaveAttribute("data-lf-datum", target);
-    await momentRow(widget, "Last filmstrip image").click();
-    await expect(picture).toHaveAttribute("data-lf-datum", target);
-    await rendered(page);
-    nearObj(await imageView(widget), view);
-    const shown = await page.evaluate(() => {
-      const win = window as FrameWin;
-      win.watching = false;
-      return win.shown ?? [];
-    });
-    expect(shown.length).toBeGreaterThanOrEqual(2);
-    expect(shown.every((f) => f.split(",").length - 1 === 1)).toBe(true);
-    expect(new Set(shown.map((f) => f.split(",")[0])).size).toBe(1);
-  } finally {
-    await held.release();
-  }
+  await openPage(page, served.url);
+  const widget = page.locator("lf-trace");
+  const picture = loc(widget, "picture");
+  const images = loc(widget, "images");
+  const position = loc(widget, "position");
+  await press(widget, "Image at 100%");
+  await loc(widget, "image-viewport").press("ArrowUp");
+  const before = await picture.getAttribute("data-lf-datum");
+  expect(before).not.toBeNull();
+  const view = await imageView(widget);
+  type FrameWin = Window & {
+    shown?: string[];
+    watching?: boolean;
+    decoding?: PromiseWithResolvers<void>;
+    decodes?: PromiseWithResolvers<void>;
+  };
+  await page.evaluate(() => {
+    const win = window as FrameWin;
+    win.shown = [];
+    win.watching = true;
+    const sample = () => {
+      const host = document.querySelector(".lf-trace-images")!;
+      const live = [...host.querySelectorAll<HTMLImageElement>("img")]
+        .filter((i) => i.complete && i.getBoundingClientRect().width > 0)
+        .map((i) => i.dataset["lfDatum"]);
+      win.shown!.push([host.getBoundingClientRect().height, ...live].join());
+      if (win.watching) requestAnimationFrame(sample);
+    };
+    sample();
+  });
+  // Hold the capture's decode inside the page. A route would turn off the browser's
+  // cache, and Chromium 161 then fetches a picture it has decoded again to draw it.
+  await page.evaluate((url) => {
+    const win = window as FrameWin;
+    const decoding = (win.decoding = Promise.withResolvers<void>());
+    const decodes = (win.decodes = Promise.withResolvers<void>());
+    const { decode } = HTMLImageElement.prototype;
+    HTMLImageElement.prototype.decode = async function () {
+      if (this.src.endsWith(url)) {
+        decoding.resolve();
+        await decodes.promise;
+      }
+      return decode.call(this);
+    };
+  }, lastFrame.url);
+  await momentRow(widget, "Last filmstrip image").click();
+  await page.evaluate(() => (window as FrameWin).decoding!.promise);
+  await expect(images).toHaveAttribute("aria-busy", "true");
+  const there = said(rec, lastFrame.timestamp);
+  await expect(position).toHaveText(there);
+  const details = widget.getByRole("group", { name: "Selected point details" });
+  await details.scrollIntoViewIfNeeded();
+  await details.hover();
+  await page.mouse.wheel(0, 100);
+  await details.press("End");
+  await press(widget, "Zoom in");
+  await expect(position).toHaveText(there);
+  await expect(picture).toHaveAttribute("data-lf-datum", before!);
+  await press(widget, "Previous capture");
+  await expect(images).not.toHaveAttribute("aria-busy", "true");
+  await page.evaluate(() => (window as FrameWin).decodes!.resolve());
+  await rendered(page);
+  await expect(picture).not.toHaveAttribute("data-lf-datum", target);
+  await momentRow(widget, "Last filmstrip image").click();
+  await expect(picture).toHaveAttribute("data-lf-datum", target);
+  await rendered(page);
+  nearObj(await imageView(widget), view);
+  const shown = await page.evaluate(() => {
+    const win = window as FrameWin;
+    win.watching = false;
+    return win.shown ?? [];
+  });
+  expect(shown.length).toBeGreaterThanOrEqual(2);
+  expect(shown.every((f) => f.split(",").length - 1 === 1)).toBe(true);
+  expect(new Set(shown.map((f) => f.split(",")[0])).size).toBe(1);
 });

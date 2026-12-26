@@ -2289,6 +2289,9 @@ def test_a_full_card_s_draft_keeps_its_first_line_as_lines_and_a_picture_come_an
             assert now[edge] == pytest.approx(full[edge], abs=0.5), (edge, full, now)
     # The suite's paste reaches Chromium's editor alone.
     if engine == "browser":
+        # A page route turns the browser's cache off, and Chromium 161 then fetches a
+        # picture again that it has already decoded, drawing it a frame late.
+        page.unroute_all()
         paste_image(editor, (example_media() / "051bee487bfb5d13.png").read_bytes())
         expect(preview.locator(".lf-compose-media img")).to_have_count(1)
         rendered(page)

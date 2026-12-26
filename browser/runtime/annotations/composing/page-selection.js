@@ -29,6 +29,7 @@ import {
   selectEnds,
   selectionAtom,
   selectionBackward,
+  userCaret,
 } from "../../dom/native-selection.js";
 import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
 import { nativeLayers } from "../../dom/layer-stack.js";
@@ -37,7 +38,12 @@ import { retainUserIntent,                 } from "../../dom/user-intent.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { plainPress } from "../../lib/keys.js";
-import { closestAcross, isElement, renderedParent } from "../../lib/shadow-tree.js";
+import {
+  closestAcross,
+  isElement,
+  renderedParent,
+  under,
+} from "../../lib/shadow-tree.js";
 import {
   anchoringIsReady,
 
@@ -192,10 +198,14 @@ export const barePassage = (get          ) => {
   return anchor?.quote && !boxHoldsUser(get) && !boxHoldsWork(get) ? anchor : null;
 };
 // Other words selected, or none, end a bare passage. A box that takes the selection, as
-// page search's does, ends it too, however soon focus leaves the box again.
-const retireBarePassage = () => {
-  const passage = barePassage(readAtom);
+// page search's does, ends it too, however soon focus leaves the box again. The passage's
+// own field took them if the caret is in it, though the browser can say so only once the
+// user has left it.
+const retireBarePassage = (get          ) => {
+  const passage = barePassage(get);
   if (!passage || (pageSelection() && !anchoringIsReady())) return;
+  const box = get(stood.atom)?.element;
+  if (box && under(userCaret()?.element ?? null, box)) return;
   if (!sameAnchor(selectedWords(), passage)) putAwayBox();
 };
 /** The box, or the offer, for the words selected now, as a completed gesture leaves them.
@@ -365,7 +375,7 @@ function selectionChanged() {
     const selection = pageSelection();
     if (coarsePointer.matches && selection && !automatic) rememberPassage(selection);
   }
-  retireBarePassage();
+  retireBarePassage(readAtom);
 }
 // Selections made from the keyboard (shift-arrows, ⌘A) deserve the same box. Typing in a
 // box never does, whatever is selected elsewhere.

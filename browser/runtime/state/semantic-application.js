@@ -759,6 +759,9 @@ export function createSemanticApplication({
 
 
 
+
+
+
   const inputs             = {
     document: {
       revision: null,
@@ -771,6 +774,7 @@ export function createSemanticApplication({
     settled: [],
     markingRead: [],
     reach: { reach: "unreachable" },
+    missed: false,
     hostAvailable: true,
   };
   const initial = {
@@ -797,6 +801,7 @@ export function createSemanticApplication({
     settled,
     markingRead,
     reach,
+    missed,
     hostAvailable,
   }            ) {
     const events = state?.events ?? [];
@@ -971,7 +976,9 @@ export function createSemanticApplication({
         started_by: [],
         launching: entry.launching,
         unheld,
-        unsent: reach.reach === "unreachable" && SENDING.has(entry.state),
+        unsent:
+          SENDING.has(entry.state) &&
+          (reach.reach !== "reached" || (missed && !entry.launching)),
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
@@ -1399,8 +1406,13 @@ export function createSemanticApplication({
       const { unresolved, left } = transition("accept", new Map([[attempt, accepted]]));
       publishFold({
         unresolved,
+        missed: false,
         ...(left.length && { settled: [...publisher.peek().settled, ...left] }),
       });
+    },
+    // A POST came back with its gesture neither logged nor refused.
+    miss() {
+      publishFold({ missed: true });
     },
     // The POST refused `attempt`, or it can no longer be sent. It and every gesture
     // naming it by its pending id (`namesEvent`) — and so on down, since a rewrite over
@@ -1431,6 +1443,8 @@ export function createSemanticApplication({
       const unresolved = ledger.filter((item) => !dropped.has(item.event.attempt));
       publishFold({
         unresolved,
+        // A refusal says nothing of whether the next send gets through.
+        missed: prior.missed && unresolved.some((item) => SENDING.has(item.state)),
         settled: [...prior.settled, ...left],
       });
       return dependents;

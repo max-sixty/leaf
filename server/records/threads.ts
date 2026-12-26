@@ -152,7 +152,7 @@ const standingWithdrawn = (
     } else if (
       event.kind === "reply" &&
       !event.no_reply &&
-      (!withdrawn.has(event.id) || standing.has(event.id))
+      (standing.has(event.id) || (!withdrawn.has(event.id) && !event.ephemeral))
     ) {
       standing.add(event.parent);
     }

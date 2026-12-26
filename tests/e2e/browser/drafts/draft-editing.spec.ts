@@ -1949,7 +1949,7 @@ test("switching tabs while typing leaves the toolbar away", async ({
   );
 });
 
-test("typing puts the toolbar away until the pointer comes to it", async ({
+test("typing puts the toolbar away until the pointer moves over the draft", async ({
   page,
   serve,
 }) => {
@@ -1973,13 +1973,11 @@ test("typing puts the toolbar away until the pointer comes to it", async ({
   await expect(editor).toBeFocused();
   await expectVal(editor, "Keep this source editable. Now");
 
-  const words = await boxOf(page.locator("#note"));
-  await page.mouse.move(words.x + 30, words.y + words.height / 2);
-  expect(await tools.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
   await rendered(page);
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 1000);
-  await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2);
+  const words = await boxOf(page.locator("#note"));
+  await page.mouse.move(words.x + 30, words.y + words.height / 2);
   await page.clock.runFor(50);
   expect(await tools.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
   expect(await tools.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");

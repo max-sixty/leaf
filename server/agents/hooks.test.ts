@@ -2,47 +2,44 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
   Clock,
-  ConfigProvider,
   DateTime,
   Deferred,
   Duration,
   Effect,
   Fiber,
   FileSystem,
-  Layer,
   Path,
 } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
 import { TestClock } from "effect/testing";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
 import { openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
-import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
+import {
+  canonicalPath,
+  EVENTS_FILE,
+  KERNEL_PROTOCOL,
+  OBSERVATIONS_FILE,
+} from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queueAgentLines } from "./agent-queue";
-import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken, waitingDelivery } from "./codex";
 import { runAdapter } from "./codex-adapter";
-import { Completions } from "./completions";
 import { Delivery, inlineDelivery, pointedDeliveryId } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { HookTransport, stopContinues } from "./hook-transport";
 import { Hooks } from "./hooks";
+import { makeHooksLayer } from "./hooks-test-helpers";
 import { readEvents } from "../records/events";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import type { SessionLifecycle } from "./schemas";
-import { ServerControl } from "./server-control";
 import { isTurnClosed, Sessions } from "./sessions";
-import { Thread } from "./thread";
-import { Wake } from "./wake";
 import {
   checkServerState,
   laterTurnWakes,
@@ -52,64 +49,6 @@ import {
   watchBetweenTurns,
   type WatchGateConfig,
 } from "./watch";
-
-const NoopServerControlLayer = Layer.succeed(
-  ServerControl,
-  ServerControl.of({
-    revive: () => Effect.undefined,
-    moveServer: () => Effect.void,
-  }),
-);
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
-
-const makeHooksLayer = (env: Record<string, string | undefined>) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    NoopServerControlLayer,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
-  const claimsEtc = Layer.mergeAll(
-    Claims.layer,
-    SandboxBridge.layer,
-    Completions.layer,
-  ).pipe(Layer.provideMerge(harnessesLayer));
-  const presenceLayer = Presence.layer.pipe(Layer.provideMerge(claimsEtc));
-  const deliveryLayer = Delivery.layer.pipe(Layer.provideMerge(presenceLayer));
-  const opsLayer = Layer.mergeAll(
-    Wake.layer,
-    Thread.layer,
-    Reconnect.layer,
-    HookTransport.layer,
-  ).pipe(Layer.provideMerge(deliveryLayer));
-  return Hooks.layer.pipe(
-    Layer.provideMerge(opsLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
 
 describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
   it("evaluates WatchGate (shouldWake, laterTurnWakes) and stopContinues accurately", () => {
@@ -232,7 +171,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hooks-test-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-hooks-test-",
+        });
         const stateHome = pathService.join(dir, "state");
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
@@ -550,7 +491,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-holds-jkl-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-holds-jkl-",
+        });
         const stateHome = pathService.join(dir, "state");
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
@@ -873,7 +816,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const stateHome = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-resume-" });
+        const stateHome = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-resume-",
+        });
 
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
@@ -1076,5 +1021,66 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           ),
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("hands over a comment while something else holds the page's trace", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-trace-held-" });
+
+      yield* Effect.gen(function* () {
+        const harness = (yield* (yield* Harnesses).fromEnv)!;
+        const claims = yield* Claims;
+        const hooks = yield* Hooks;
+        const locks = yield* FileLock;
+        const pageDir = pathService.join(dir, "page");
+        yield* cmdInit(pageDir, { selected: [] });
+        const page = yield* canonicalPath(pageDir);
+        yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
+        yield* fs.writeFileString(
+          pathService.join(page, "index.html"),
+          "<!doctype html><html><head><title>Birds</title></head><body><p>Seed</p></body></html>",
+        );
+        yield* withActivatedPage(page, () => Effect.void);
+        yield* withPageTransaction(page, {}, (txn) =>
+          txn.appendAdmitted({
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Feed the birds at noon",
+          }),
+        );
+
+        const said: Array<string> = [];
+        yield* locks.withLock(pathService.join(page, OBSERVATIONS_FILE), () =>
+          hooks.dispatchHook(
+            "claude-code",
+            {
+              session_id: harness.session,
+              hook_event_name: "UserPromptSubmit",
+              prompt_id: "p-1",
+              cwd: dir,
+            },
+            {
+              emitStdout: (line) =>
+                Effect.sync(() => {
+                  said.push(line);
+                }),
+            },
+          ),
+        );
+        assert.include(said.join("\n"), "Feed the birds at noon");
+      }).pipe(
+        Effect.provide(
+          makeHooksLayer({
+            XDG_STATE_HOME: pathService.join(dir, "state"),
+            CLAUDE_CODE_SESSION_ID: "sess-trace-held",
+            CLAUDE_PID: String(process.pid),
+            LEAF_DELIVERS: String(process.pid),
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

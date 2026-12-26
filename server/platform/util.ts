@@ -107,6 +107,21 @@ export const readStdin: Effect.Effect<
 
 export const STDIN_PIPED_ENV = "LEAF_STDIN_PIPED";
 
+/** Recursively sort object keys so serialized JSON is byte-identical across runtimes. */
+export const sortJsonValue = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(sortJsonValue);
+  }
+  if (typeof value === "object" && value !== null) {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      out[key] = sortJsonValue((value as Record<string, unknown>)[key]);
+    }
+    return out;
+  }
+  return value;
+};
+
 /** Guidance appended when a command requires a text or JSON body that was omitted. */
 export const NO_BODY =
   "pass --text, --file PATH or a pipe on stdin; --file - reads any stdin";

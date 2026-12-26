@@ -802,6 +802,7 @@ for (const [end, tags] of [
       if (end === "onto") {
         await page.keyboard.press("Shift");
         await thread.focus();
+        await rendered(page);
       }
       const height = await thread.evaluate((n) => n.getBoundingClientRect().height);
       const replies: string[] = [];

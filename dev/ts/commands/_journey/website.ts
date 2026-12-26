@@ -31,7 +31,7 @@ import {
 } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as Playwright from "playwright";
+import type * as Playwright from "playwright-core";
 import { parse as parseToml } from "smol-toml";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
@@ -101,16 +101,6 @@ const tryPw = <A>(
     try: fn,
     catch: (e) => userError(`${label}: ${errorMessage(e)}`, e),
   });
-
-/** Launch Playwright's pinned Chromium headless shell, closed when the scope ends. */
-export const headlessShell: Effect.Effect<
-  Playwright.Browser,
-  CliError.UserError,
-  Scope.Scope
-> = Effect.acquireRelease(
-  tryPw(() => Playwright.chromium.launch(), "launching Chromium"),
-  (browser) => Effect.promise(() => browser.close().catch(() => undefined)),
-);
 
 const standForPerson = (
   target: Playwright.Page | Playwright.BrowserContext,

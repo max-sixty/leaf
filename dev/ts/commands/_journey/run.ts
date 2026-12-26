@@ -7,8 +7,9 @@ import * as fsSync from "node:fs";
 import * as path from "node:path";
 import { Console, Effect, Option, type Path, type Scope } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
-import type * as Playwright from "playwright";
+import type * as Playwright from "playwright-core";
 import { errorMessage, localNowIso } from "../../../../server/platform/refusals.ts";
+import { launchHeadlessShell } from "../../lib/browser.ts";
 import { userError } from "../../lib/cli.ts";
 import { answeringAntigravity } from "./antigravity.ts";
 import { answeringClaudeCode } from "./claude-code.ts";
@@ -23,7 +24,6 @@ import {
   User,
 } from "./shared.ts";
 import {
-  headlessShell,
   localAdapter,
   localWorker,
   makeBrowserEnd,
@@ -149,7 +149,7 @@ export const executeJourneyRun = Effect.fn("journey.run")(function* (
     Effect.gen(function* () {
       const chromium =
         isWebsite || options.browser
-          ? yield* deps.headlessShell ?? headlessShell
+          ? yield* deps.headlessShell ?? launchHeadlessShell()
           : null;
       const openTarget = deps.targetSession ?? defaultTargetSession;
       const [user, named, run] = yield* openTarget(

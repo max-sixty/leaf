@@ -8,9 +8,14 @@ import { Effect, Exit, Layer, Scope } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { startTemporaryPageServer } from "../../../../server/pages/hosting.ts";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
+import {
+  namedSource,
+  preparePage,
+  readFixture,
+  safeRealPath,
+} from "../../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { DEVTOOLS_CLIENT_PATH, startDevTools } from "./devtools.ts";
-import { namedSource, preparePage, readFixture, safeRealPath } from "./fixtures.ts";
 import { runLeaf } from "./service.ts";
 
 const ServingLayer = LiveServingLayer.pipe(Layer.provideMerge(BunServices.layer));
@@ -78,14 +83,14 @@ describe("preview --devtools", () => {
       const pageDir = path.join(tmp, "page");
       await Effect.runPromise(
         Effect.gen(function* () {
+          const leafRunner = (args: ReadonlyArray<string>, inputText?: string) =>
+            runLeaf(path.join(REPO_ROOT, "bin", "leaf"), REPO_ROOT, args, inputText);
           const source = yield* namedSource("triage-board");
           const fixture = yield* readFixture(source, {
             runtime: REPO_ROOT,
-            base: REPO_ROOT,
+            runLeaf: leafRunner,
           });
-          yield* preparePage(pageDir, fixture, (args, inputText) =>
-            runLeaf(path.join(REPO_ROOT, "bin", "leaf"), REPO_ROOT, args, inputText),
-          );
+          yield* preparePage(pageDir, fixture, leafRunner);
           const server = yield* startTemporaryPageServer(pageDir, {
             extraHead: overlay.extraHead,
             extraResources: overlay.extraResources,

@@ -2,10 +2,10 @@
  * Assemble the published site (https://leaf.page/) into `.tmp/site` (`leaf-dev site build`).
  *
  * Product pages (`docs/*.html`), worked examples (`examples/*.html`), and developer
- * galleries (`examples/developer/*.html`) become complete Leaf page directories with
- * their packages, versions, companion data/files/media, and admitted seed logs. Each
- * page's immutable edge live shell is materialized into `.tmp/site-assets` alongside
- * `robots.txt`, `sitemap.xml`, and `_leaf/site.json`, then verified by `checkLinks`.
+ * galleries (`examples/developer/*.html`) become complete Leaf page directories via
+ * `dev/ts/lib/page-fixtures.ts`. Each page's immutable edge live shell is materialized
+ * into `.tmp/site-assets` alongside `robots.txt`, `sitemap.xml`, and `_leaf/site.json`,
+ * then verified by `checkLinks`.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -13,10 +13,8 @@ import path from "node:path";
 import { Console, Effect } from "effect";
 import { CliError, Command, Flag } from "effect/cli";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
-import { errorMessage } from "../../../../server/platform/refusals.ts";
 import { readEnv, sortJsonValue } from "../../../../server/platform/util.ts";
 import { readEvents } from "../../../../server/records/events.ts";
-import { withPageTransaction } from "../../../../server/records/transaction.ts";
 import { DRAFTS_RECORD } from "../../../../server/serving/drafts.ts";
 import { mediaName } from "../../../../server/serving/media.ts";
 import {
@@ -31,15 +29,10 @@ import {
   isHtmlElement,
   parseSourceDocument,
 } from "../../../../server/source/html.ts";
-import { readPageCandidate } from "../../../../server/source/layer.ts";
 import { KERNEL_PROTOCOL } from "../../../../server/source/registry.ts";
-import {
-  captureCandidateArtifact,
-  listRevisions,
-  revisionEvents,
-} from "../../../../server/source/revisions.ts";
+import { revisionEvents } from "../../../../server/source/revisions.ts";
 import { extractJsImports } from "../../../../server/source/scripts.ts";
-import { MEDIA_DIR, MEDIA_TYPES } from "../../../../server/source/urls.ts";
+import { MEDIA_DIR } from "../../../../server/source/urls.ts";
 import {
   DATA_DIR,
   PAGE_STATE_FILES,
@@ -57,7 +50,20 @@ import {
   siteMetadata,
 } from "../../../../worker/server/manifest.ts";
 import { asUserError, userError } from "../../lib/cli.ts";
-import { assetsCheckout, pinnedAssets, pinnedCopy } from "../../lib/leaf-assets.ts";
+import { pinnedAssets } from "../../lib/leaf-assets.ts";
+import {
+  authoredSources,
+  DEVELOPER_GALLERIES,
+  fileStem,
+  isDir,
+  isFile,
+  type LeafRunner,
+  preparePage,
+  PRODUCT_DOCS,
+  readFixture,
+  walkFiles,
+  WORKED_EXAMPLES,
+} from "../../lib/page-fixtures.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -65,7 +71,6 @@ import {
   FILM,
   HOSTED_PACKAGE,
   installTree,
-  type LeafRunner,
   makeLeafRunner,
   SITE,
   siteLock,
@@ -76,13 +81,6 @@ import { prepareDistribution } from "./distribution.ts";
 
 const BUNDLE_RUNTIME = path.join(REPO_ROOT, "worker", "bundle-runtime.mjs");
 const STORE_FORMAT = path.join(REPO_ROOT, "worker", "src", "store-format.json");
-const WORKED_EXAMPLES = "examples";
-const DEVELOPER_GALLERIES = path.join(WORKED_EXAMPLES, "developer");
-const PRODUCT_DOCS = "docs";
-const CORPUS = path.join(WORKED_EXAMPLES, "corpus.html");
-const DEFAULT_PACKAGES = path.join(REPO_ROOT, WORKED_EXAMPLES, "layer.json");
-const PAGE_FILES_DIR = "files";
-const PRIOR_VERSION_RE = /\.v([1-9][0-9]*)$/;
 const SESSION_ROUTE_DIRS = [
   MEDIA_DIR,
   "revisions",
@@ -92,10 +90,6 @@ const SESSION_ROUTE_DIRS = [
 const MUTABLE_PAGE_NAMES = new Set(["index.html", DATA_DIR, ...PAGE_STATE_FILES]);
 
 const toPosix = (p: string): string => p.split(path.sep).join("/");
-const isFile = (p: string): boolean =>
-  fs.statSync(p, { throwIfNoEntry: false })?.isFile() ?? false;
-const isDir = (p: string): boolean =>
-  fs.statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false;
 
 const safeDecode = (value: string): string => {
   try {
@@ -103,15 +97,6 @@ const safeDecode = (value: string): string => {
   } catch {
     return value;
   }
-};
-
-const walkFiles = (root: string): Array<string> => {
-  if (!isDir(root)) return [];
-  return fs
-    .readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => path.join(entry.parentPath, entry.name))
-    .sort();
 };
 
 export const walkHtmlElements = (root: {
@@ -133,37 +118,18 @@ export const walkHtmlElements = (root: {
 const hasClass = (attrs: Readonly<Record<string, string>>, cls: string): boolean =>
   (attrs["class"] ?? "").split(/\s+/).includes(cls);
 
-const productSources = (): Array<string> => {
-  const dir = path.join(REPO_ROOT, PRODUCT_DOCS);
-  return fs
-    .readdirSync(dir)
-    .filter((name) => name.endsWith(".html"))
-    .sort()
-    .map((name) => path.join(dir, name));
-};
+const productSources = (): Array<string> => authoredSources(REPO_ROOT, [PRODUCT_DOCS]);
 
 const productRoute = (source: string): string => {
-  const stem = path.parse(source).name;
+  const stem = fileStem(source);
   return stem === "index" ? "/" : `/${stem}/`;
 };
 
 const productPage = (out: string, sourceName: string): string =>
-  path.join(out, "_leaf", "pages", path.parse(sourceName).name);
+  path.join(out, "_leaf", "pages", fileStem(sourceName));
 
-const publishedSources = (root: string = REPO_ROOT): Array<string> => {
-  const examplesDir = path.join(root, WORKED_EXAMPLES);
-  const devDir = path.join(root, DEVELOPER_GALLERIES);
-  const corpus = path.join(root, CORPUS);
-  const listHtml = (dir: string) =>
-    isDir(dir)
-      ? fs
-          .readdirSync(dir)
-          .filter((name) => name.endsWith(".html"))
-          .sort()
-          .map((name) => path.join(dir, name))
-      : [];
-  return [...listHtml(examplesDir), ...listHtml(devDir)].filter((p) => p !== corpus);
-};
+const publishedSources = (root: string = REPO_ROOT): Array<string> =>
+  authoredSources(root, [WORKED_EXAMPLES, DEVELOPER_GALLERIES]);
 
 /** Catalog examples in the order `docs/examples.html` presents them. */
 export const catalogSources = (root: string = REPO_ROOT): Array<string> => {
@@ -254,259 +220,6 @@ const composeProductDocs = Effect.fn("site.build.composeProductDocs")(function* 
   );
 });
 
-const layerManifest = (source: string, includeOwn: boolean): string | null => {
-  const dir = path.dirname(source);
-  const candidates = includeOwn
-    ? [
-        path.join(dir, `${path.parse(source).name}.layer.json`),
-        path.join(dir, "layer.json"),
-      ]
-    : [path.join(dir, "layer.json")];
-  if (toPosix(dir).endsWith(`/${DEVELOPER_GALLERIES}`)) {
-    candidates.push(path.join(path.dirname(dir), "layer.json"));
-  }
-  return candidates.find(isFile) ?? null;
-};
-
-export const sourcePackages = (source: string): Array<string> =>
-  JSON.parse(
-    fs.readFileSync(layerManifest(source, true) ?? DEFAULT_PACKAGES, "utf8"),
-  ) as Array<string>;
-
-export const packageSelectionArgs = (packages: ReadonlyArray<string>): Array<string> =>
-  packages.length > 0
-    ? packages.flatMap((pkg) => ["--package", pkg])
-    : ["--no-packages"];
-
-const mediaSource = Effect.fn("site.build.mediaSource")(function* (source: string) {
-  const own = path.join(path.dirname(source), MEDIA_DIR);
-  if (isDir(own)) return own;
-  let manifest = layerManifest(source, false);
-  if (manifest === null) {
-    const checkout = assetsCheckout(source);
-    if (checkout !== null) {
-      manifest = path.join(checkout, path.relative(REPO_ROOT, DEFAULT_PACKAGES));
-    }
-  }
-  if (manifest === null) return own;
-  const beside = path.join(path.dirname(manifest), MEDIA_DIR);
-  if (isDir(beside)) return beside;
-  return (yield* pinnedCopy(beside)) ?? own;
-});
-
-const exampleVersions = (
-  source: string,
-): Effect.Effect<Array<string>, CliError.UserError> =>
-  Effect.gen(function* () {
-    const dir = path.dirname(source);
-    const stem = path.parse(source).name;
-    const versionsDir = path.join(dir, "versions");
-    const priors: Array<readonly [number, string]> = [];
-    if (isDir(versionsDir)) {
-      const prefix = `${stem}.v`;
-      for (const name of fs.readdirSync(versionsDir)) {
-        if (!name.startsWith(prefix) || !name.endsWith(".html")) continue;
-        const match = PRIOR_VERSION_RE.exec(path.parse(name).name);
-        if (match?.[1]) {
-          priors.push([Number.parseInt(match[1], 10), path.join(versionsDir, name)]);
-        }
-      }
-    }
-    priors.sort((a, b) => a[0] - b[0]);
-    const numbers = priors.map(([n]) => n);
-    if (!numbers.every((n, i) => n === i + 1)) {
-      return yield* userError(
-        `${path.basename(source)}: prior versions must run v1 to v${numbers.length} without a gap, found [${numbers.join(", ")}]`,
-      );
-    }
-    return [...priors.map(([, p]) => p), source];
-  });
-
-const fileBindingsFor = (
-  source: string,
-): Effect.Effect<Readonly<Record<string, string>>, CliError.UserError> =>
-  Effect.gen(function* () {
-    const parsed = path.parse(source);
-    const companion = path.join(parsed.dir, `${parsed.name}.files.json`);
-    if (!isFile(companion)) return {};
-    const filesDir = path.join(parsed.dir, `${parsed.name}.files`);
-    const bindings = JSON.parse(fs.readFileSync(companion, "utf8")) as Record<
-      string,
-      string
-    >;
-    for (const [binding, rel] of Object.entries(bindings)) {
-      if (!isFile(path.join(filesDir, rel))) {
-        return yield* userError(
-          `${companion}: ${binding} names ${rel}, not in ${filesDir}`,
-        );
-      }
-    }
-    return bindings;
-  });
-
-const pageFileTrees = (source: string, assets: string): Array<string> => {
-  const parsed = path.parse(source);
-  const companion = path.join(parsed.dir, `${parsed.name}.page`);
-  const checkout = assetsCheckout(companion);
-  const stored =
-    checkout !== null ? path.join(assets, path.relative(checkout, companion)) : null;
-  return [stored, companion].filter(
-    (tree): tree is string => tree !== null && isDir(tree),
-  );
-};
-
-interface CaptureSpec {
-  readonly file?: string;
-  readonly asset?: string;
-  readonly lines?: string;
-  readonly format?: string;
-}
-
-const dataOperations = Effect.fn("site.build.dataOperations")(function* (
-  source: string,
-  run: LeafRunner,
-) {
-  const parsed = path.parse(source);
-  const companion = path.join(parsed.dir, `${parsed.name}.data.json`);
-  if (!isFile(companion)) {
-    return [] as Array<{ readonly source: string; readonly value: unknown }>;
-  }
-  const raw = JSON.parse(fs.readFileSync(companion, "utf8")) as Record<string, unknown>;
-  const captures = (raw["$captures"] ?? {}) as Record<string, CaptureSpec>;
-  const ops: Array<{ readonly source: string; readonly value: unknown }> = [];
-
-  for (const [name, spec] of Object.entries(captures)) {
-    let target: string | null = null;
-    if (spec.asset !== undefined) {
-      target = yield* pinnedCopy(path.join(parsed.dir, spec.asset));
-    } else if (spec.file !== undefined) {
-      target = path.join(parsed.dir, spec.file);
-    }
-    if (target === null) {
-      return yield* userError(`${companion}: capture ${name} has no file or asset`);
-    }
-    const text = fs.readFileSync(target, "utf8");
-    let value: unknown;
-    if (spec.format === "json") {
-      value = JSON.parse(text);
-    } else if (spec.format === "unified-diff") {
-      if (spec.lines !== undefined) {
-        return yield* userError(
-          `${target}: a unified-diff capture takes the whole patch, not lines ${spec.lines}`,
-        );
-      }
-      const scriptDir = path.join(REPO_ROOT, "packages", "diff", "scripts");
-      const script = fs
-        .readdirSync(scriptDir)
-        .find((f) => f.startsWith("patch_manifest."));
-      if (!script) {
-        return yield* userError(`patch_manifest script not found in ${scriptDir}`);
-      }
-      value = JSON.parse(
-        yield* run(["package", "run", "diff", script], { input: text }),
-      );
-    } else if (spec.lines !== undefined) {
-      const [startStr, endStr] = spec.lines.split(":");
-      const start = Number.parseInt(startStr!, 10);
-      const end = Number.parseInt(endStr!, 10);
-      const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
-      const selected = lines.slice(start - 1, end);
-      if (selected.length !== end - start + 1) {
-        return yield* userError(
-          `${target}: lines ${spec.lines} run past the file's end`,
-        );
-      }
-      value = selected.join("");
-    } else {
-      value = text;
-    }
-    ops.push({ source: name, value });
-  }
-
-  for (const [name, value] of Object.entries(raw)) {
-    if (name !== "$captures") ops.push({ source: name, value });
-  }
-  return ops;
-});
-
-/** Materialize missing `/media/<hash>.<ext>` refs from `assets` discovered by capture. */
-const importReferencedMedia = Effect.fn("site.build.importReferencedMedia")(function* (
-  pageDir: string,
-  documents: ReadonlyArray<string>,
-  run: LeafRunner,
-  assets: string,
-) {
-  const candidate = yield* readPageCandidate(pageDir).pipe(
-    Effect.mapError(asUserError),
-  );
-  if (candidate === null) return;
-  const missing = new Set<string>();
-
-  for (const html of documents) {
-    const result = yield* captureCandidateArtifact(
-      pageDir,
-      parseSourceDocument(html),
-      candidate,
-    ).pipe(Effect.result);
-    if (result._tag === "Failure" && result.failure._tag === "RefusedError") {
-      for (const finding of result.failure.findings ?? []) {
-        if (finding.code === "missing-media") {
-          const ref = finding.values["ref"];
-          if (typeof ref === "string" && ref.startsWith(`/${MEDIA_DIR}/`)) {
-            missing.add(ref.slice(MEDIA_DIR.length + 2));
-          }
-        }
-      }
-    }
-  }
-  if (missing.size === 0) return;
-
-  const index = new Map<string, string>();
-  for (const candidateFile of walkFiles(assets)) {
-    const ext = path.extname(candidateFile).toLowerCase();
-    if (!Object.hasOwn(MEDIA_TYPES, ext)) continue;
-    index.set(mediaName(fs.readFileSync(candidateFile), ext), candidateFile);
-  }
-  for (const name of missing) {
-    const match = index.get(name);
-    if (match !== undefined && !isFile(path.join(pageDir, MEDIA_DIR, name))) {
-      yield* run(["page", "media", pageDir, match]);
-    }
-  }
-});
-
-/** Admit leading seed events in-process via `withPageTransaction` + `appendAdmitted`. */
-const admitSeedEvents = Effect.fn("site.build.admitSeedEvents")(function* (
-  pageDir: string,
-  events: ReadonlyArray<Record<string, unknown>>,
-  seedPath: string,
-  options: { readonly stamped: boolean; readonly acknowledge: boolean },
-) {
-  return yield* withPageTransaction(pageDir, {}, (tx) =>
-    Effect.gen(function* () {
-      const newest = listRevisions(tx.events).at(-1) ?? 0;
-      let admitted = 0;
-      for (const event of events) {
-        const rev = typeof event["revision"] === "number" ? event["revision"] : newest;
-        if (options.stamped && rev > newest) break;
-        yield* tx.appendAdmitted(event);
-        admitted++;
-      }
-      if (options.acknowledge && tx.events.length > 0) {
-        const through = tx.events.at(-1)!.seq;
-        if (through > tx.cursor) {
-          yield* tx.appendAdmitted({ kind: "ack", author: "page", through });
-        }
-      }
-      return admitted;
-    }),
-  ).pipe(
-    Effect.mapError((cause) =>
-      userError(`admitting ${seedPath}: ${errorMessage(cause)}`, cause),
-    ),
-  );
-});
-
 const prepareSitePage = Effect.fn("site.build.prepareSitePage")(function* (options: {
   readonly source: string;
   readonly target: string;
@@ -515,88 +228,19 @@ const prepareSitePage = Effect.fn("site.build.prepareSitePage")(function* (optio
   readonly composedProduct?: string;
 }) {
   const { source, target, run, assets, composedProduct } = options;
-  const packages = [...sourcePackages(source), HOSTED_PACKAGE];
-  yield* run(["page", "init", ...packageSelectionArgs(packages), target]);
-
-  for (const tree of pageFileTrees(source, assets)) {
-    fs.cpSync(tree, path.join(target, "page"), { recursive: true });
-  }
-  const parsed = path.parse(source);
-  const boundDir = path.join(parsed.dir, `${parsed.name}.files`);
-  if (isDir(boundDir)) {
-    fs.cpSync(boundDir, path.join(target, PAGE_FILES_DIR), { recursive: true });
-  }
-  for (const [binding, rel] of Object.entries(yield* fileBindingsFor(source))) {
-    yield* run([
-      "file",
-      "bind",
-      target,
-      binding,
-      path.join(target, PAGE_FILES_DIR, rel),
-    ]);
-  }
-
-  const versions = yield* exampleVersions(source);
-  const markupByVersion = new Map<string, string>();
-  for (const version of versions) {
-    const raw =
-      composedProduct !== undefined && version === source
-        ? composedProduct
-        : fs.readFileSync(version, "utf8");
-    markupByVersion.set(
-      version,
-      composedProduct !== undefined ? raw : withSiteNav(parsed.name, raw),
-    );
-  }
-  fs.writeFileSync(
-    path.join(target, "index.html"),
-    markupByVersion.get(source)!,
-    "utf8",
-  );
-  const media = yield* mediaSource(source);
-  if (isDir(media)) {
-    fs.cpSync(media, path.join(target, MEDIA_DIR), { recursive: true });
-  }
-  yield* importReferencedMedia(target, [...markupByVersion.values()], run, assets);
-  for (const op of yield* dataOperations(source, run)) {
-    yield* run(["data", "set", target, op.source, "--file", "-"], {
-      input: JSON.stringify(op.value),
-    });
-  }
-
-  const seedPath = path.join(parsed.dir, `${parsed.name}.jsonl`);
-  const hasSeed = isFile(seedPath);
-  const pending: Array<Record<string, unknown>> = hasSeed
-    ? fs
-        .readFileSync(seedPath, "utf8")
-        .split("\n")
-        .filter((line) => line.trim().length > 0)
-        .map((line) => JSON.parse(line) as Record<string, unknown>)
-    : [];
-
-  for (let i = 0; i < versions.length; i++) {
-    const version = versions[i]!;
-    const last = i === versions.length - 1;
-    fs.writeFileSync(
-      path.join(target, "index.html"),
-      markupByVersion.get(version)!,
-      "utf8",
-    );
-    yield* run([
-      "page",
-      "stamp",
-      target,
-      "--text",
-      last ? "As published" : "Earlier draft",
-    ]);
-    if (hasSeed && (pending.length > 0 || last)) {
-      const admitted = yield* admitSeedEvents(target, pending, seedPath, {
-        stamped: !last,
-        acknowledge: last,
-      });
-      pending.splice(0, admitted);
-    }
-  }
+  const fixture = yield* readFixture(source, {
+    assets,
+    extraPackages: [HOSTED_PACKAGE],
+    runLeaf: run,
+  });
+  const stem = fileStem(source);
+  yield* preparePage(target, fixture, run, {
+    assets,
+    currentNote: "As published",
+    ...(composedProduct !== undefined
+      ? { composedMarkup: composedProduct }
+      : { dress: (raw) => withSiteNav(stem, raw) }),
+  });
 });
 
 const socialImages = (
@@ -616,7 +260,7 @@ const socialImages = (
           return sources.filter((source) => catalogSet.has(source));
         })();
   for (const source of selected) {
-    const stem = path.parse(source).name;
+    const stem = fileStem(source);
     images[`${catalog}/${stem}`] = catalog + mediaUrl(catalogPreview(assets, stem));
   }
   return images;
@@ -927,7 +571,7 @@ export const publishPages = Effect.fn("site.build.publishPages")(function* (
         yield* run(["page", "check", target]);
         return [root, target] as const;
       }
-      const stem = path.parse(source).name;
+      const stem = fileStem(source);
       const target = path.join(out, "examples", stem);
       yield* prepareSitePage({ source, target, run, assets });
       yield* Console.log(`  ${stem}`);

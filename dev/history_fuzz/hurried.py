@@ -1513,7 +1513,7 @@ class Hurried:
     # The history
 
     def context(self):
-        size = {"width": 390, "height": 760} if self.touch else {"width": 1280, "height": 800}
+        size = {"width": 390, "height": 760} if self.touch else dict(zip(("width", "height"), self.setup.get("size", (1280, 800))))
         context = self.browser.new_context(viewport=size, has_touch=self.touch)
         context.add_init_script(f"({HELPER})()")
         if os.environ.get("HISTORY_FUZZ_TRACE"):
@@ -1539,12 +1539,20 @@ class Hurried:
 STEPS = {"undo": 34, "back": 10, "leave": 16, "race": 18, "devices": 12, "wander": 12, "form": 12, "settled": 6, "chatter": 14, "again": 6}
 
 
+def window_of(seed, rng):
+    """From 220000000 a window at a computer, of any width one has."""
+    phone = rng.random() < 0.33
+    if seed >= 220000000:
+        return {"window": "wide", "size": [rng.randrange(900, 1701, 10), rng.choice([700, 800, 950])]}
+    return {"window": "phone" if phone else "wide"}
+
+
 def generate(seed, engine, only=None):
     rng = random.Random(seed)
     steps = {k: v for k, v in STEPS.items() if not only or k in only}
     return {
         "seed": seed,
-        "setup": {"player": "hurried", "browser": engine, "window": "phone" if rng.random() < 0.33 else "wide"},
+        "setup": {"player": "hurried", "browser": engine, **window_of(seed, rng)},
         "steps": [
             [rng.choices(list(steps), list(steps.values()))[0], [rng.randrange(10**6) for _ in range(60)]]
             for _ in range(rng.randint(3, 8))

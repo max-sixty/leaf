@@ -123,7 +123,7 @@ class Reader:
         self.really: Counter = Counter()
         self.w = world.World(root, None)
         self.setup, self.browser = setup, browser
-        self.size = SIZES[setup["window"]]
+        self.size = setup.get("size") or SIZES[setup["window"]]
         self.docs: list[Doc] = []
         self.doc: Any = None
         self.count = 0
@@ -1122,8 +1122,9 @@ def generate(seed, engine, races=False):
         "setup": {
             "browser": engine,
             **({"races": True} if races else {}),
-            **(touch if (phone := rng.random() < (0.33 if touch else 0.25)) else {}),
+            **(touch if (phone := rng.random() < (0.33 if touch else 0.25) and seed < 220000000) else {}),
             "window": "phone" if phone else "wide",
+            **({"size": [rng.randrange(900, 1701, 10), rng.choice([700, 800, 950])]} if seed >= 220000000 else {}),
             "theme": rng.choice(["none", "ui", "reading"]),
             "foot": rng.random() < 0.4,
             "card": rng.random() < 0.4,

@@ -112,7 +112,7 @@ const successfulReplies = (
   inputId: string,
 ): ReadonlyArray<Rec> => {
   const out: Array<Rec> = [];
-  for (const thread of buildThreads(events, new Map()).values()) {
+  for (const thread of buildThreads(events, { within: new Map() }).values()) {
     const folded = new Map(thread.msgs.map((m) => [m.id, m] as const));
     for (const turn of thread.turns) {
       if (!isAnswer(turn) || turn.responds !== inputId) continue;

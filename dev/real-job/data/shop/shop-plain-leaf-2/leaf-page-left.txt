@@ -1,0 +1,168 @@
+We lose money in ten states, and discounts of 30% or more are the reason
+
+Texas, Ohio, Pennsylvania, Illinois, North Carolina, Colorado, Tennessee, Arizona, Florida and Oregon lost $98,247 between them over 2015–2018. The rest of the country made $384,644. Leave out the items sold at 30% off or more, and all ten make money.
+
+Items sold at 20% off
+Items sold at 30% off or more
+Net result, labelled
+Texas
+Ohio
+Pennsylvania
+Illinois
+North Carolina
+Colorado
+Tennessee
+Arizona
+Florida
+Oregon
+−$30k
+−$20k
+−$10k
+$0k
+$10k
+Four-year profit →
+−$25,729
+−$16,971
+−$15,560
+−$12,608
+−$7,491
+−$6,528
+−$5,342
+−$3,428
+−$3,399
+−$1,190
+
+Everything sold in these ten states was discounted by at least 20%, so there are no full-price sales to show. The bold figure is each state’s net.
+
+The loss held steady, then grew in 2017 and again in 2018
+Ten states	2015	2016	2017	2018
+Profit	−$19,050	−$18,875	−$23,651	−$36,671
+Sales	$166,735	$140,292	$174,595	$224,062
+Loss as % of sales	11.4%	13.5%	13.5%	16.4%
+Items at 30%+ off	34%	34%	36%	34%
+
+The share of items sold at 30% off or more barely moved. There were more of those sales: 444 in 2018, up from 272 in 2015. The average loss on each was also higher in 2018, at $104 against $86 the year before.
+
+Not every state followed the total. From 2017 to 2018, Ohio’s loss shrank from $7,603 to $1,737 and Florida went from a $472 loss to a $244 profit. North Carolina went from a $261 profit to a $5,089 loss. Pennsylvania and Colorado were the only two to get worse every year.
+
+The same machine earns $626 in Michigan and loses $463 in Texas
+
+The GBC DocuBind P400 binding machine lists at $1,361 and costs us $735 wherever we sell it. New York and Washington customers got 20% off and we still made $354 on each one. North Carolina got 70% off and Texas 80%, both far below cost.
+
+Michigan
+New York
+Washington
+North Carolina
+Texas
+$0
+$200
+$400
+$600
+$800
+$1,000
+$1,200
+$1,400
+Price the customer paid, per machine →
+Our cost, $735
+
+That pattern holds for the whole catalogue. Each product has one list price and one unit cost in every state. Before discounts, the goods sold in the ten states carried a 30.0% margin, against 29.6% elsewhere.
+
+A 30% margin can’t survive a 30% discount
+
+Sales at 20% off still make money overall. At every rate from 30% up we lose. In the ten states, 97% of the items sold at those rates lost money.
+
+−150%
+−100%
+−50%
+0%
+↑ Profit as % of sales
+0%
+10%
+15%
+20%
+30%
+32%
+40%
+45%
+50%
+60%
+70%
+80%
+Discount given
+
+All 49 places in the file (48 states and Washington, DC). “Items” here and below are order lines.
+
+The discounts look like a fixed schedule for each state
+
+Within a state, every sale of a product type in four years got the same discount. Binders in Texas were 80% off all 153 times. That points to a standing rule, not to salespeople making one-off deals, though the file doesn’t say who set it.
+
+Discount on each product type, with the four-year result of its sales at 30% off or more. Shading marks 30% and up, darker from 60%.
+
+Product type	TX	OH	PA	IL	NC	CO	TN	AZ	FL	OR	Result
+Binders	80%	70%	70%	80%	70%	70%	70%	70%	70%	70%	−$38,510
+Machines	40%	70%	70%	30%	50%	70%	50%	70%	50%	70%	−$29,555
+Tables	30%	40%	40%	50%	40%	50%	40%	50%	45%	50%	−$24,977
+Bookcases	32%	50%	50%	30%	20%	70%	20%	70%	20%	70%	−$11,098
+Appliances	80%	20%	20%	80%	20%	20%	20%	20%	20%	20%	−$8,630
+Chairs	30%	30%	30%	30%	20%	20%	20%	20%	20%	20%	−$6,737
+Phones	20%	40%	40%	20%	20%	20%	20%	20%	20%	20%	−$6,386
+Furnishings	60%	20%	20%	60%	20%	20%	20%	20%	20%	20%	−$5,945
+Copiers	20%	40%	40%	20%	20%	20%	–	–	20%	–	$2,183
+
+The other eight product types were 20% off in all ten states. Two of those lost money even at that rate: storage ($4,249) and supplies ($2,907).
+
+Binders, machines and tables account for $93,043 of the $129,655 lost on deep discounts. New York also sells tables at 40% off and lost $4,536 on them, which its other profits hide.
+
+Ending the deep discounts would put all ten states in profit
+
+Your plan: finance confirms the profit totals first. Then whoever runs these states justifies every discount of 30% or more, starting in Texas. Where no contract requires the discount, it is capped at 20% and volume is watched for a quarter.
+
+For Texas, I’d start with binders, appliances and furnishings. They lost $24,165 of the state’s $33,955 on deep discounts. Binders, machines and tables, the biggest losers across all ten states, lost $19,589 there.
+
+How much a cap earns depends on how customers react, so here are three cases.
+
+Four-year profit by state, as it was and under each case.
+
+State	Sales	Actual
+profit	Items at
+30%+ off	Whole order
+is lost	Only that
+item is lost	They still buy,
+at 20% off
+Texas	$170,188	−$25,729	42%	$3,144	$8,226	$27,510
+Ohio	$78,258	−$16,971	38%	$1,054	$3,256	$12,671
+Pennsylvania	$116,512	−$15,560	40%	$1,167	$580	$17,864
+Illinois	$80,166	−$12,608	46%	$3,510	$5,829	$13,969
+North Carolina	$55,603	−$7,491	19%	$2,214	$3,586	$7,579
+Colorado	$32,108	−$6,528	24%	$796	$1,620	$3,357
+Tennessee	$30,662	−$5,342	21%	$756	$1,232	$5,754
+Arizona	$35,282	−$3,428	22%	$2,036	$2,301	$5,087
+Florida	$89,474	−$3,399	22%	$2,829	$3,831	$19,989
+Oregon	$17,431	−$1,190	19%	$769	$948	$1,225
+All ten	$705,684	−$98,247	35%	$18,274	$31,408	$115,005
+
+Every state makes money even if customers refuse every one of these items, and even if they cancel the rest of the order too. The last column assumes nobody buys less, so treat it as a ceiling. The file can’t show whether losing these discounts would also cost us customers’ later orders.
+
+Other explanations I checked
+A few disastrous orders. They matter but don’t explain it. One Ohio sale of five 3D printers at 70% off lost $6,600, and one North Carolina order lost about half that state’s total. Without its single worst order, each of the ten still loses money.
+Returns. They are less common here: 5.5% of items were in a returned order, against 9.6% elsewhere. The file still counts returned orders as sales. Removing them leaves the same ten states losing money.
+One type of customer. Consumer, corporate and home-office sales all lose money across the ten states.
+
+Source: orders.csv, 9,994 order lines from 3 January 2015 to 30 December 2018. The last 806 rows of the file are a list of regional managers and a list of returns, so I left them out of the totals. List price is worked out from the sale price and discount, and cost from sales minus profit. I took the Profit column as given; the file doesn’t say whether it includes shipping or overheads.
+
+How $98,247 ties to the file. A second calculation straight from the raw file gave the same ten state totals. Row IDs 1 to 9,994 each appear once, and every one has a state and a profit figure. The ten states hold 3,878 of those lines and lost $98,246.74; the other 39 places made $384,643.76; together that is the file’s total profit of $286,397.02. The state figures shown here are rounded, so they add up to $98,246. One Ohio line (rows 3406 and 3407) appears twice and may be a duplicate; without it the loss is $98,235. Without returned orders it is $88,980.
+
+Page updated
+Working
+Comment…
+c
+1 comment
+Respond to chart
+Respond to y axis
+Respond to x axis, Four-year profit
+Respond to chart · The same machine earns $626 in Michigan and loses $463 in Texas
+Respond to y axis
+Respond to x axis, Price the customer paid, per machine
+Respond to chart · A 30% margin can’t survive a 30% discount
+Respond to y axis, Profit as % of sales
+Respond to x axis, Discount given

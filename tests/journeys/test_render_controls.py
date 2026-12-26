@@ -1016,7 +1016,7 @@ def test_sample_editor_focus_preserves_outer_scroll_and_the_caret(
     render_controls.move_onto(editor)
     # Real editing proves the arrival used the retained caret, not the browser's
     # initial caret. The browser may reveal its context for this deliberate input.
-    page.keyboard.insert_text("remain")
+    page.keyboard.type("remain")
     expect(child.locator("#editor")).to_have_js_property("value", "Words remain here")
 
 

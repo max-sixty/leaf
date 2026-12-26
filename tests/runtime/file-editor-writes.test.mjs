@@ -72,6 +72,13 @@ test("Undo after a write merged into the open file never corrupts a line the rea
   assert.deepEqual(undone(view.state), ["agent\n\nthree!\n"]);
 });
 
+test("Undo after the reader takes the file's version gives their words back", () => {
+  const { editor, view } = editorOf("one\n\nthree\n");
+  draft(view);
+  editor.choose("agent\n\nthree\n");
+  assert.deepEqual(undone(view.state), ["agent\n\nthree\n", "user\n\nthree!\n"]);
+});
+
 test("A merge takes in every line the reader left alone, and a line whole or not at all", () => {
   const list = (...lines) => `${lines.join("\n")}\n`;
   for (const [base, ours, theirs, text, clash] of [

@@ -567,6 +567,15 @@ export function createEditor(
     set value(value: string) {
       adopt(value, false);
     },
+    // Take the text to `value`, which the reader chose over their own words. It starts a
+    // new undo history as `value` does, but is the first change in it, so Undo gives the
+    // words back.
+    choose(value: string) {
+      const text = view.state.doc.toString();
+      if (value === text) return;
+      write(ChangeSet.empty(text.length), false);
+      view.dispatch({ changes: changesBetween(text, value) });
+    },
     // Take the text to `value`, a version written elsewhere, as `value` does, and mark
     // the lines it changed (`written`).
     follow(value: string) {

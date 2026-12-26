@@ -116,6 +116,23 @@ test("Save draft keeps the reader's words on the line both changed, and the file
     .toBe("Gate\nSigns up\nPavement, kerb\nPump\nLights on\n");
   await expect(conflict).toBeHidden();
   await expect(list.locator(".cm-content").first()).toBeFocused();
+
+  // Taking the file's version instead is the reader's own change to undo.
+  await page.route("**/api/files/*", failPost);
+  await page.keyboard.type(", twice");
+  await expect(list.locator(".lf-file-editor-status")).toContainText("Not saved");
+  write("Gate", "Signs up", "Path swept", "Pump", "Lights on");
+  await expect(conflict).toBeVisible();
+  await page.unroute("**/api/files/*", failPost);
+  await conflict.click();
+  await page.getByRole("menuitem", { name: "Use file version" }).click();
+  await expect(lines.nth(2)).toHaveText("Path swept");
+  await expect(list.locator(".cm-content").first()).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(lines.nth(2)).toHaveText("Pavement, kerb, twice");
+  await expect
+    .poll(() => fs.readFileSync(file, "utf8"))
+    .toBe("Gate\nSigns up\nPavement, kerb, twice\nPump\nLights on\n");
   await consumeBrowserErrors(page, NO_ANSWER, {
     code: "words-left-screen",
     words: "GateSignsPavement, kerbPumpLights",

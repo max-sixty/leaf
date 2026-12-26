@@ -163,7 +163,7 @@ const OpenFile = Schema.Struct({
 // reaches the editor as it is made rather than with a later change.
 const Adoption = Schema.Struct({
   text: Schema.String,
-  kind: Schema.Literals(["replace", "follow"]),
+  kind: Schema.Literals(["replace", "follow", "choose"]),
   id: Schema.Number,
 });
 
@@ -589,7 +589,7 @@ function choose($        , text        ) {
     open: chosen,
     heldText: text,
     typing: false,
-    adoptions: { ...adoptions, [open.binding]: { kind: "replace", text, id } },
+    adoptions: { ...adoptions, [open.binding]: { kind: "choose", text, id } },
     returned: id,
     sequence: id,
     menuOpen: false,
@@ -997,6 +997,7 @@ const BindEditor = Mount.makeStream(
                 if (current.adoptions[binding]?.id === adoption.id) continue;
                 if (shown === binding) {
                   if (adoption.kind === "follow") editor.follow(adoption.text);
+                  else if (adoption.kind === "choose") editor.choose(adoption.text);
                   else editor.value = adoption.text;
                 } else {
                   const retained = kept.get(binding);

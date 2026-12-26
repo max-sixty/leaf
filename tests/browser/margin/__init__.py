@@ -80,9 +80,9 @@ def resized_shell(page, inline_size, height):
 FOLDING_PAGE = leaf_page(
     "a folded pin",
     '<h1 id="t">Notes</h1>'
-    # Justified to 300px, every line but the last ends 324px into a 390px window, which
+    # Justified to 308px, every line but the last ends 324px into a 390px window, which
     # leaves room right of the column for one 44px control but not for a pair.
-    '<p id="p" style="width: 300px; text-align: justify">The survey covered the north '
+    '<p id="p" style="width: 308px; text-align: justify">The survey covered the north '
     "field, the south field and the orchard, and found the same two dead zones in "
     "each of them over the three weeks it ran. The status column is the "
     '<lf-suggestion id="s"><lf-old>release\'s only visual change</lf-old>'

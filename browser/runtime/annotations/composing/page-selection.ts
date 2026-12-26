@@ -487,7 +487,7 @@ export const selectionLayer = Layer.effectDiscard(
     yield* registered(() =>
       onMenuPressAway(
         ([origin]) =>
-          responseOffer(readAtom).open !== null &&
+          responseOffer((atom) => registry.get(atom)).open !== null &&
           !(origin instanceof Element && origin.closest(".lf-anchored-comment-box")),
         null,
       ),

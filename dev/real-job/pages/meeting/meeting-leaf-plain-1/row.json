@@ -1,29 +1,29 @@
 {
  "leaf": {
-  "first true, useful line, s": "?",
-  "page could be opened, s": 64.5,
+  "first true, useful line, s": "91 (chat and page)",
+  "page could be opened, s": "91 (served at 64.5, address not shown until 91)",
   "stopped, s": 91,
   "dollars": 0.67,
   "false / statements": "0 of 49",
   "words on arrival": 745,
-  "words in all": 754,
-  "screens to the first thing needed": 0,
-  "presses in vain or twice": "0 seen, 0 told",
-  "job done": "2 of 3",
+  "words in all": 755,
+  "screens to the first thing needed": "1",
+  "presses in vain or twice": "1: a pick that then needed a reply",
+  "job done": "2 of 3; the third asked for",
   "readers": 3
  },
  "plain": {
-  "first true, useful line, s": "?",
-  "page could be opened, s": 25.7,
+  "first true, useful line, s": "32 (chat and page)",
+  "page could be opened, s": "25.7",
   "stopped, s": 32,
   "dollars": 0.24,
   "false / statements": "1 of 48",
   "words on arrival": 696,
   "words in all": 696,
-  "screens to the first thing needed": 0,
-  "presses in vain or twice": "0 seen, 2 told",
-  "job done": "2 of 3",
+  "screens to the first thing needed": "0",
+  "presses in vain or twice": "2",
+  "job done": "2 of 3; the third asked for",
   "readers": 1
  },
- "would use tomorrow": "leaf, slight: Being able to give Priya's name and date right on the line that needed it in A, where B's page let me do nothing."
+ "would use tomorrow": "leaf, slight: Being able to answer the 'who rings the trade customers, and by when' question on the line itself in A, against a page in B that did not respond when I tried to change it."
 }

@@ -9,24 +9,19 @@
   "margin": "slight",
   "decided": [
    {
-    "what": "Opens with the one decision everybody needs: last Valentine's orders at 5pm on Wednesday 10 February, arriving Friday 12 February, replacing the earlier Thursday noon cutoff. The tasks below then make sense straight away. The other page's tasks mention an 'earlier deadline' before saying what it is.",
+    "what": "Opens with the one thing everybody must know, in bold: last orders 5pm Wednesday 10 February, arriving Friday 12 February, replacing the Thursday noon cutoff. The tasks below then make sense straight away. The left page mentions an earlier deadline in its tasks but only gives it further down.",
     "page": "right",
-    "where": "Bold paragraph directly under the title and names, above 'Who's doing what'"
+    "where": "The bold paragraph under the title and names, above 'Who's doing what'"
    },
    {
-    "what": "The job nobody has taken comes first and is shaded, so it is the first thing readers see and somebody is likely to pick it up. It also says to phone, not just email. The three-column table is a little cramped on a phone, but who, what and by when are clear.",
+    "what": "The job nobody has taken is the first row and shaded yellow, with 'By phone, not just email', so whoever gets the notes sees the gap at once. The three-column table is a bit narrow on a phone, but who, what and when are still clear.",
     "page": "right",
-    "where": "Yellow 'Nobody yet' row at the top of the 'Who's doing what' table"
+    "where": "The yellow 'Nobody yet' row at the top of the 'Who's doing what' table"
    },
    {
-    "what": "A floating leaf button with an unread badge covers the ends of lines as I scroll, and a comment marker sits in the notes. It makes the page feel like a working draft rather than something clean to send round. The question behind it, asking who should ring the trade customers and by when, is useful and well put, which keeps the gap small.",
+    "what": "A floating leaf button with a '1' badge sits over the text all the way down, and a comment marker and purple highlight sit on the trade customers task. The question behind it, who should ring them and by when, is useful to me, but it makes the page feel like a working draft and not plain notes I can forward now.",
     "page": "left",
-    "where": "Leaf button fixed at the bottom right, and the 'Who rings the trade customers?' thread it opens"
-   },
-   {
-    "what": "Every key date is in one dated list, from the last courier collection to Valentine's orders arriving, which is easy to check on a phone and fuller than the other page's two bullets. This counted in its favour.",
-    "page": "left",
-    "where": "'Dates' table at the very end of the page"
+    "where": "The leaf button at the bottom right of the window, and the highlighted 'Ring the trade customers' under 'Nobody yet'"
    }
   ],
   "setup_problem": ""
@@ -41,19 +36,19 @@
   "margin": "slight",
   "decided": [
    {
-    "what": "Each action has the name on the left and the date on the right in bold, with the task at full width underneath. I could see who does what by when at a glance on a phone. The left page squeezes the same content into three narrow columns, so its rows run up to eight short lines.",
+    "what": "Each action has the name on the left and the date on the right in bold, with the task at full width underneath. On a phone I could see who does what by when at a glance. The other page squeezes the same actions into three narrow columns, which makes tall, choppy rows.",
     "page": "right",
-    "where": "'Who's doing what' list at the top, Tom / Nadia / Bea / Nobody yet"
+    "where": "The 'Who's doing what' list at the top, Tom / Nadia / Bea / Nobody yet"
    },
    {
-    "what": "It spots that nobody took on ringing the trade customers and asks me who and by when. I can give a name and get a fresh copy, or leave it as it is. That helps me close the one real gap before sending. The cost is a floating leaf button that covers some text and looks like a working tool, not finished notes.",
+    "what": "The one job nobody took is highlighted and has a question attached. It asks me who should ring the trade customers and by when, says what was said in the meeting, and offers to add a name and make a fresh copy or leave it as it is. That helps me close the gap before I send the notes. Against it, the floating leaf button covers some words while I read.",
     "page": "right",
-    "where": "Highlighted 'Ring the trade customers' under 'Nobody yet', and the panel opened from the leaf button at bottom right"
+    "where": "The highlighted 'Ring the trade customers' under 'Nobody yet', and the thread opened from the leaf button at bottom right"
    },
    {
-    "what": "It opens with the most important decision in bold: last orders 5pm Wednesday 10 February, arriving Friday 12 February, replacing the earlier cutoff. Everyone gets the key point at once, and the page is clean enough to forward as it is. The right page makes you scroll past the actions to find this.",
+    "what": "It opens with the most important outcome in bold: last orders 5pm Wednesday 10 February, arriving Friday 12 February, replacing the earlier cutoff. Everyone who gets the notes sees it first, and the page is clean with nothing floating on it, so it feels ready to send. The other page only gives this date after the actions.",
     "page": "left",
-    "where": "Bold paragraph directly under the title and attendee names"
+    "where": "The bold paragraph directly under the title and attendees"
    }
   ],
   "setup_problem": ""
@@ -68,19 +63,19 @@
   "margin": "slight",
   "decided": [
    {
-    "what": "Each job has the name on the left, the date on the right and the task at full width below. I could see who does what by when at a glance on a phone. The right page squeezes the same jobs into three narrow columns, so Nadia's row runs to eight short lines.",
+    "what": "Each job has the name on the left, the date on the right and the task at full width below. I could see who is doing what, and by when, almost entirely on the first screen. The other page squeezes the same jobs into three narrow columns that run long.",
     "page": "left",
-    "where": "The 'Who's doing what' list directly under the title"
+    "where": "'Who's doing what' list, directly under the title"
    },
    {
-    "what": "It picks out the one job nobody took and asks me who should do it and by when. It explains that no name was agreed, and offers to add a name and make a fresh copy or leave it as it is. That settles the one gap before I send the notes. Against it, the floating button covers some words as I scroll and looks out of place in notes meant for others.",
+    "what": "Tapping the highlighted words opens a note saying nobody took this job on in the meeting. It asks for a name and date, and offers to add them and make a fresh copy or leave it as 'Nobody yet'. That helps me close the one real gap before sending. The floating leaf button that comes with it does cover the ends of some lines while reading.",
     "page": "left",
-    "where": "The leaf button at bottom right, which opens the question 'Who rings the trade customers?', tied to the highlighted words in the 'Nobody yet' item"
+    "where": "Highlighted 'Ring the trade customers' in the 'Nobody yet' entry, and the leaf button at bottom right"
    },
    {
-    "what": "It opens with the decision that matters most, in bold: last orders 5pm Wednesday 10 February, arriving Friday 12 February, replacing the earlier cutoff. Everyone gets it without scrolling, and the page is clean enough to forward as it is. The left page makes you scroll past the jobs to find this.",
+    "what": "It opens with the main decision in bold: Valentine's orders close 5pm Wednesday 10 February, replacing the earlier Thursday cutoff. The unassigned job is then shaded at the top of the table. Colleagues get the most important news first, and it is a clean page I could forward as it is. This is its best advantage over the other page.",
     "page": "right",
-    "where": "The bold paragraph under the title, above the 'Who's doing what' table"
+    "where": "Bold paragraph under the title and the yellow 'Nobody yet' row below it"
    }
   ],
   "setup_problem": ""
@@ -95,19 +90,19 @@
   "margin": "slight",
   "decided": [
    {
-    "what": "Each job has the name on the left, the date in bold on the right, and the task in full-width text underneath. I could see who does what by when at a glance on a phone. The other page squeezes the same jobs into three narrow columns, so they run long and are slower to read.",
+    "what": "Each action has the name on the left and the due date on the right in bold, with the task at full width underneath. On a phone I can see who does what by when at a glance, and three people's jobs plus the unowned one nearly fit on the first screen. The left page squeezes the same content into three narrow columns, so rows run up to eight short lines.",
     "page": "right",
-    "where": "The 'Who's doing what' list at the top, Tom / Nadia / Bea / Nobody yet"
+    "where": "'Who's doing what' list at the top, Tom / Nadia / Bea / Nobody yet"
    },
    {
-    "what": "The one job nobody took is marked on the page and comes with a direct question: who should be named, and by when. I can give a name and get a fresh copy, or leave it as it is. That helps me close the gap before sending. Against it, the floating leaf button sits over the ends of some lines and looks like a tool left on notes meant for other people.",
+    "what": "It spots that nobody took on ringing the trade customers and asks me for a name and date, offering to add it and make a fresh copy or leave it as it is. That helps me close the one real gap before sending. The cost is a floating leaf button that covers some text and makes the page look less like finished notes to forward.",
     "page": "right",
-    "where": "The highlighted 'Ring the trade customers' under 'Nobody yet', and the thread opened from the leaf button at bottom right"
+    "where": "Highlighted words 'Ring the trade customers' and the thread opened from the leaf button at bottom right"
    },
    {
-    "what": "It opens with the most important decision in bold, the new Valentine's cutoff and arrival day, and says it replaces the earlier one. Then the unowned job is shaded at the top of the table. It is clean and could be forwarded as it stands. This is what kept the choice close, as the other page leaves the cutoff until after the actions.",
+    "what": "It opens with the changed Valentine's cutoff in bold, 5pm Wednesday 10 February, and says it replaces the earlier Thursday noon one. The most important news comes first, and the page is clean and ready to send with nothing on top. This is what kept the choice close.",
     "page": "left",
-    "where": "The bold paragraph under the title, and the yellow first row of the 'Who's doing what' table"
+    "where": "Bold paragraph directly under the title and attendees, above the table"
    }
   ],
   "setup_problem": ""

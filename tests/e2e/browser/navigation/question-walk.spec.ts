@@ -1650,10 +1650,11 @@ test("a question and its thread are one current target", async ({ page, serve })
   await expect(questionThread).toBeFocused();
   await expect(item).toHaveAttribute("data-lf-question", "1");
 
-  await page.keyboard.press("q");
-  await expect(page.locator("#ship-ask")).toBeFocused();
-  await page.keyboard.press("q");
-  await expect(item).toBeFocused();
+  // The thread on the task leaves the question inside it with the user.
+  for (const next of ["#ship-ask", "#retry-ask", "#cache-ask"]) {
+    await page.keyboard.press("q");
+    await expect(page.locator(next)).toBeFocused();
+  }
 });
 
 for (const digit of ["1", "2"])

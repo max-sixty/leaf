@@ -71,8 +71,9 @@ actions logged up to the version shown, as `restated` leaves them; a widget in a
 message draws on its whole thread. An unresolved gesture adds only what it decides by
 itself: a thread opened, the user's reply and its wait, a widget's own `awaits`, a
 refused send's words. It never changes where a workflow stands, even as time passes,
-apart from that `awaits` until the server's reading arrives, and on a refusal the
-browser returns to the server's state.
+apart from that `awaits` until the server's reading arrives, though a gesture taken back
+before the server had it goes with the workflow it opens. On a refusal the browser
+returns to the server's state.
 
 A value only one component reads and writes lives in that component's `model`, drawn
 under a key that changes when the value should reset, as the menu's head keeps the line

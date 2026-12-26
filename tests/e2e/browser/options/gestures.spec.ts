@@ -603,7 +603,10 @@ for (const [earlier, first, later] of [
   );
 }
 
-test("undo waits while an older pick is on its way", async ({ page, serve }) => {
+test("undo takes the newest pick while an older is on its way", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(TWO_QUESTIONS_PAGE);
   await openPage(page, served.url);
   await holdRoutes(page, "**/api/event", async (held) => {
@@ -611,10 +614,11 @@ test("undo waits while an older pick is on its way", async ({ page, serve }) => 
     await held;
     await page.locator("#later-a > [part~=mark]").click();
     await page.keyboard.press("ControlOrMeta+z");
-    expect(await pickedOptions(page, "later")).toBe("a");
+    await expect(page.locator("#later-a")).not.toHaveAttribute("selected", "");
+    expect(await pickedOptions(page, "first")).toBe("b");
   });
   await roundTrip(page);
   expect(await pickedOptions(page, "first")).toBe("b");
-  expect(await pickedOptions(page, "later")).toBe("a");
-  expect(await userEvents(served)).not.toContain("undo");
+  await expect(page.locator("#later-a")).not.toHaveAttribute("selected", "");
+  expect((await userEvents(served)).filter((k) => k === "undo")).toHaveLength(1);
 });

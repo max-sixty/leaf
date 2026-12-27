@@ -14,6 +14,7 @@ import {
   type Scope,
 } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
+import type { TestOptions } from "vitest";
 import { cmdClaim, revivePage } from "../pages/hosting";
 import type { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
@@ -80,7 +81,8 @@ export const liveTest = (
   name: string,
   prefix: string,
   body: (ctx: TestCtx) => Generator<GenEff<BaseServices | Scope.Scope>, void, never>,
-) => it.live(name, () => runCtxTest(prefix, body));
+  options?: TestOptions,
+) => it.live(name, () => runCtxTest(prefix, body), options);
 
 export const clockTest = (
   name: string,

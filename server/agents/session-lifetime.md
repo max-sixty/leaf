@@ -303,8 +303,10 @@ and its services stay as they were.
 ### Which Leaf runs a session
 
 Several copies of Leaf can run on one machine and share its state. A session's hooks,
-watch and bare `leaf` commands run the copy its harness loaded. A checkout's `bin/leaf`
-runs that checkout, still for the session its environment names.
+watch and bare `leaf` commands run the copy its harness loaded. In Claude Code the hooks
+module puts that copy's `bin/` first on the session's `PATH`, ahead of the `bin/` of any
+other copy that the session inherited. A checkout's `bin/leaf` runs that checkout, still
+for the session its environment names.
 
 **How a new version of Leaf arrives.** Claude Code installs it at a new path and moves a
 running session to it at `/reload-plugins`, or when a new process of the session starts.

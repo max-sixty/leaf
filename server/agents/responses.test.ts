@@ -933,6 +933,7 @@ describe("agents/responses contracts", () => {
   it.live.each([null, "progress", "failure-markup"] as const)(
     "first successful reply on a revision notes page check advice once (earlier=%s)",
     (earlier) => withAgentsEnv("leaf-resp-adv-", {}, testRevisionAdvice(earlier)),
+    { tags: ["integration"] },
   );
   it.live(
     "preserves page identity on retries, names open task on --done after --task, and exercises full author API",

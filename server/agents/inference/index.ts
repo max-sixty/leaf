@@ -45,7 +45,6 @@ import {
   CLAUDE_CODE_MODEL,
   CODEX_CONFIG,
   CODEX_EFFORT,
-  CODEX_MODEL,
   CODEX_SERVER_ARGUMENTS,
   INFERENCE_TIMEOUT,
   InferenceError,
@@ -56,8 +55,10 @@ import {
   parseAndValidateAnswer,
   RateLimitedError,
 } from "./types";
+import { CODEX_MODEL } from "./codex-model";
 
 export * from "./types";
+export * from "./codex-model";
 
 const utf8Encoder = new TextEncoder();
 const STDERR_HEAD = 180;

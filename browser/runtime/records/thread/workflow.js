@@ -6,7 +6,7 @@
    `reason` a state leaves out, and on an update whether a turn has taken it in
    (`taken_in`). It names the record that speaks for each thread (`leading`), the
    workflow each update's record stands by (`workflow`), which thread each workflow
-   stands in (`thread`) and the workflows strongest first (`served_workflows`). The
+   stands in (`thread`) and the workflows strongest first (`workflows`). The
    application publisher adds the unresolved local send after the served ones (`local`);
    only a thread the user opened takes its leading record from it. Every message,
    compact thread row and margin entry reads these values; none decides again whose turn
@@ -107,14 +107,14 @@ export const workflowWord = (workflow                             , agent       
 
 // When the agent last said it is at work on what its word reads On it for: the start or
 // progress message a running workflow's served `ts` dates it by
-// (`activity._stand_workflows`), and a running task's start. That word stands until
-// the agent says otherwise (`activity.start_holds`), so every seat that says On it
-// gives this age beside it, and a forgotten item reads as old as it is: where the word
-// stands alone, after it (`datedWords`: a thread's margin line, the panel field's hint,
-// a preview's reading line), and in a list row (Tasks, Threads) at the row's end,
-// as its other ages stand. An open thread dates the agent's line for the item instead,
-// so the On it on a message there carries none (`thread-card.js`, the working
-// message). Null where the word isn't On it.
+// (server/records/activity.ts, `standWorkflows`), and a running task's start. That word
+// stands until the agent says otherwise (server/records/activity.ts, `startHolds`), so
+// every seat that says On it gives this age beside it, and a forgotten item reads as
+// old as it is: where the word stands alone, after it (`datedWords`: a thread's margin
+// line, the panel field's hint, a preview's reading line), and in a list row (Tasks,
+// Threads) at the row's end, as its other ages stand. An open thread dates the agent's
+// line for the item instead, so the On it on a message there carries none
+// (`thread-card.js`, the working message). Null where the word isn't On it.
 export const workflowSince = (workflow                             ) =>
   workflow &&
   !workflow.local &&

@@ -500,7 +500,12 @@ export function applicationLayer({
       });
       const messageCommands = {
         reply: { actions: threadActions, landSent, landInThread },
-        resolution: { pendingEntries, actions: threadActions, undo },
+        resolution: {
+          pendingEntries,
+          actions: threadActions,
+          undo,
+          scope: yield* Effect.scope,
+        },
         reaction: { actions: threadActions },
         read,
         openThread: openPageThread,

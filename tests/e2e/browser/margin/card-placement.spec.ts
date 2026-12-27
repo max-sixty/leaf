@@ -26,7 +26,12 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { PANEL } from "../navigation/helpers.ts";
-import { appendAgentReply, appendComment, markerFor } from "../threads/support.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  cardAtRest,
+  markerFor,
+} from "../threads/support.ts";
 import { expectKeyFaces } from "../widgets/helpers.ts";
 import {
   ACTION_ON_QUESTION,
@@ -1744,4 +1749,134 @@ The regression came from cache drag across six months of shared incremental buil
   await rendered(page);
   const afterClose = (await card.boundingBox())!;
   for (const k of ["x", "y", "width"] as const) expectNear(afterClose[k], before[k], 1);
+});
+
+const LONG_STEP =
+  "Comparing the lighter weight against every banner the gallery shows, at each width " +
+  "the panel takes, before and after the change.";
+
+/** Open the card of a thread on `element` with the agent at work on it, in a window too
+ *  narrow to seat the card beside its words. */
+async function openWorkingCard(
+  page: Page,
+  serve: ServeFixture,
+  element: string,
+  scrollToEnd = false,
+) {
+  const served = await serve(PANEL_PAGE);
+  const root = served.appendEvent(commentOn(element, "Make the banner quieter")).id;
+  const says = async (text: string, ephemeral = true) => {
+    await served.postReply({ parent: root, responds: root }, text, { ephemeral });
+    if (page.url() !== "about:blank") await told(page);
+  };
+  await says("Reading the banner's styles.");
+  await openPage(page, served.url);
+  await resized(page, 1000, 900);
+  if (scrollToEnd)
+    await page.evaluate(() => scrollTo(0, document.scrollingElement!.scrollHeight));
+  const marker = markerFor(page, element);
+  await marker.click();
+  const card = page.locator(".lf-margin-preview");
+  const working = card.locator(".lf-thread-working-words");
+  const box = card.locator(".lf-thread-reply leaf-text");
+  await expect(working).toHaveText("Reading the banner's styles");
+  await expect(box).toBeFocused();
+  await cardAtRest(page);
+  return { card, working, box, marker, says };
+}
+
+test("a card below its words takes news without moving its controls", async ({
+  page,
+  serve,
+}) => {
+  const { card, working, box, says } = await openWorkingCard(page, serve, "h-how");
+  const boxesOf = (...parts: readonly Locator[]) =>
+    Promise.all(parts.map(async (part) => (await part.boundingBox())!));
+  const controls = ["Resolve thread", "Close thread card"].map((name) =>
+    card.getByRole("button", { name, exact: true }),
+  );
+  const send = card.locator(".lf-compose-submit");
+  const news = card.locator(".lf-margin-thread-controls .lf-thread-news");
+
+  await page.keyboard.press("Escape");
+  await rendered(page);
+  const [opened, ...stood] = await boxesOf(card, ...controls);
+  await says(LONG_STEP);
+  await expect(working).toContainText("before and after the change");
+  await cardAtRest(page);
+  const [grown, ...held] = await boxesOf(card, ...controls);
+  expectBoxNear(grown!, { ...opened!, height: grown!.height }, 0.5);
+  expect(grown!.height).toBeGreaterThan(opened!.height);
+  held.forEach((at, i) => expectBoxNear(at, stood[i]!, 0.5));
+
+  await box.click();
+  await page.keyboard.type("Also check the dark scheme");
+  await rendered(page);
+  const writing = await boxesOf(card, box, send, ...controls);
+  await says("Measuring the contrast in both schemes, against every ground there is.");
+  await expect(card.locator(".lf-thread-news")).toHaveCount(0);
+  await expect(working).toContainText("before and after the change");
+  await says(`One weight lighter. ${"The banner reads as chrome. ".repeat(6)}`, false);
+  await expect(news).toContainText("1 new");
+  expect(await news.evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true);
+  await rendered(page);
+  (await boxesOf(card, box, send, ...controls)).forEach((at, i) =>
+    expectBoxNear(at, writing[i]!, 0.5),
+  );
+
+  await news.click();
+  await expect(card).toContainText("One weight lighter.");
+  await expect(box).toHaveJSProperty("value", "Also check the dark scheme");
+  await cardAtRest(page);
+  const [moved, ...after] = await boxesOf(box, ...controls);
+  expect(moved!.y).toBeGreaterThan(writing[1]!.y + 20);
+  after.forEach((at, i) => expectBoxNear(at, writing[i + 3]!, 0.5));
+});
+
+test("a card above its words rises for news unless the user is on a message", async ({
+  page,
+  serve,
+}) => {
+  const { card, working, box, marker, says } = await openWorkingCard(
+    page,
+    serve,
+    "m19",
+    true,
+  );
+  await expect(card).toHaveAttribute("data-lf-thread-placement", "above");
+  // Chrome reports no layout shift as unexpected within 500ms of an input, so the news
+  // comes after that for the survey to see the rise.
+  const pastInputGrace = async () => {
+    await rendered(page);
+    const since = await page.evaluate(() => performance.now());
+    await page.waitForFunction((from) => performance.now() - from > 600, since);
+  };
+  const rises = async (step: string) => {
+    await pastInputGrace();
+    const [opened, writing] = [await card.boundingBox(), await box.boundingBox()];
+    await says(step);
+    await expect(working).toContainText(step.slice(0, 30));
+    await cardAtRest(page);
+    expect((await card.boundingBox())!.y).toBeLessThan(opened!.y - 10);
+    expectBoxNear((await box.boundingBox())!, writing!, 0.5);
+  };
+  await rises(LONG_STEP);
+  await page.keyboard.press("Escape");
+  await expect(card.locator(".lf-page-thread")).toBeFocused();
+  await rises(`Checking in both schemes. ${LONG_STEP} Then in each locale and font.`);
+
+  // On a message, the next step waits with no notice, as progress is no unread news.
+  const words = (await card.locator(".lf-msg-text").first().boundingBox())!;
+  await page.mouse.click(words.x + 20, words.y + words.height - 8);
+  await pastInputGrace();
+  const reading = (await card.boundingBox())!;
+  await says("Measuring the banner's contrast.");
+  await rendered(page);
+  await expect(working).toContainText("both schemes");
+  await expect(card.locator(".lf-thread-news")).toHaveCount(0);
+  expectBoxNear((await card.boundingBox())!, reading, 0.5);
+  await card.getByRole("button", { name: "Close thread card" }).click();
+  await expect(card).toBeHidden();
+  await marker.click();
+  await expect(working).toContainText("contrast");
 });

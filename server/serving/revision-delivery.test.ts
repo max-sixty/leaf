@@ -1271,6 +1271,7 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
         expect(tmpl).toContain(
           `<script type="module">import "${ROOT}/page/a.js"</script>`,
         );
+        expect(tmpl).toContain("<script>window.early = 1</script>");
         expect(tmpl.indexOf("window.early = 1")).toBeLessThan(
           tmpl.indexOf('<main class="layout-column">'),
         );

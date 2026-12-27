@@ -1080,6 +1080,7 @@ describe("server/pages/hosting", () => {
           "// second\n",
         );
         const ordTheme = utf8.decode(ordFiles.get("/theme.css")!.data);
+        expect(ordTheme).toContain("--package-first");
         expect(ordTheme.indexOf("--package-first")).toBeLessThan(
           ordTheme.indexOf("--package-second"),
         );
@@ -1097,6 +1098,7 @@ describe("server/pages/hosting", () => {
           (yield* cmdInit(builtOn, { selected: ["reading", rel(dense)] })).packages,
         ).toEqual(["reading", "./package-copies/dense"]);
         const builtTheme = yield* themeOf(builtOn);
+        expect(builtTheme).toContain(paper);
         expect(builtTheme.indexOf(paper)).toBeLessThan(builtTheme.indexOf(accent));
         const replaced = pathService.join(temp, "theme-only-dense");
         expect((yield* cmdInit(replaced, { selected: [rel(dense)] })).packages).toEqual(
@@ -1158,6 +1160,7 @@ describe("server/pages/hosting", () => {
         expect(cardFiles.has("/widgets/ready.js")).toBe(true);
         expect(cardFiles.has("/vendor/solo.json")).toBe(true);
         const cardTheme = utf8.decode(cardFiles.get("/theme.css")!.data);
+        expect(cardTheme).toContain("lf-solo { --lf-block-frame: 1; }");
         expect(cardTheme.indexOf("lf-solo { --lf-block-frame: 1; }")).toBeLessThan(
           cardTheme.indexOf(":root { --solo-night: 1; }"),
         );

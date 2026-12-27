@@ -16,6 +16,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 
+import { cancelRender, nextRender } from "./frame-pass.js";
 
 /** A `Schema.declare` whose `Schema.toEquivalence` is strict reference equality
  *  (`===`), for Mount args and Model fields holding opaque data snapshots that must
@@ -51,6 +52,22 @@ export const listenEvents =      (
  *  scope closes. */
 export const registered = (register                     ) =>
   Effect.acquireRelease(Effect.sync(register), (withdraw) => Effect.sync(withdraw));
+
+/** Waits, in a Command, until the draw showing what the Command wrote has committed, or
+ *  a frame where nothing it wrote is drawn. What follows runs in that commit's own task,
+ *  so the gesture that ran the Command is still the one under way. */
+export const nextDraw = Effect.gen(function* () {
+  let drawn = () => {};
+  yield* Renderer.onFlush({ after: () => drawn() });
+  yield* Effect.callback      ((resume) => {
+    const frame = nextRender(() => resume(Effect.void));
+    drawn = () => {
+      cancelRender(frame);
+      resume(Effect.void);
+    };
+    return Effect.sync(() => cancelRender(frame));
+  });
+}).pipe(Effect.scoped);
 
 /** Silent completion mapper for `HtmlCommand` calls that report no message. */
 export const noop = () => Component.noop;

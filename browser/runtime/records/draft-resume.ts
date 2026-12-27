@@ -168,7 +168,7 @@ export function createWritingResume({
     const kept = draftHoldsWork(ctx);
     if (kept && draftWidget(ctx)) {
       // Only the user can tell a form that is shut from one that has gone.
-      getService(Notifications).notice("Your words are kept here", {
+      getService(Notifications).notice("Words kept here", {
         press: runtime.showsActive
           ? {
               action: "move-to-comment",

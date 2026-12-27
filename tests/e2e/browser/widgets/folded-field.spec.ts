@@ -102,7 +102,7 @@ test("resume writing goes to the widget whose form is shut", async ({
   await expect(field(page)).toHaveCount(0);
   await page.locator("h1").click();
   await press(page, "g", "i");
-  await expectPanelSays(page, "Your words are kept here");
+  await expectPanelSays(page, "Words kept here");
   await expect(fieldPress(page)).toHaveText("Move to a comment");
   await standInWidget(page);
   await expect(fieldPress(page)).toHaveCount(0);
@@ -134,12 +134,12 @@ for (const by of ["mouse", "finger"] as const)
     if (by === "finger") {
       const go = await panelMenuAt(page, "navigate", { touch: true });
       await go.locator(".lf-fp-item", { hasText: "Resume writing" }).tap();
-      await expect(page.locator(".lf-fp-peek")).toHaveText("Your words are kept here");
+      await expect(page.locator(".lf-fp-peek")).toHaveText("Words kept here");
       await page.locator(".lf-fp-icon").tap();
       await move.tap();
     } else {
       await press(page, "g", "i");
-      await expectPanelSays(page, "Your words are kept here");
+      await expectPanelSays(page, "Words kept here");
       expect(await storedDraftText(page, DRAFT)).toBe(WORDS);
       await move.click();
     }
@@ -186,4 +186,37 @@ test("words of a verb the widget no longer has join the page's comment", async (
   await press(page, "g", "i");
   await expect(comment(page)).toHaveJSProperty("value", WORDS);
   expect(await storedDraftText(page, DRAFT)).toBeNull();
+});
+
+test("the notice of kept words stands whole beside its press on a phone", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const page = await browser.newPage(PHONE);
+  await halfTyped(page, serve, isolatedSession.dir, "shut");
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(fieldPress(page)).toHaveText("Move to a comment");
+  const words = page.locator(".lf-fp-field").getByText("Words kept here");
+  await expect(words).toBeVisible();
+  const end = await words.evaluate((el) => {
+    const said = document.createRange();
+    said.selectNodeContents(el);
+    return said.getBoundingClientRect().right;
+  });
+  expect(end).toBeLessThanOrEqual((await fieldPress(page).boundingBox())!.x);
+  await page.close();
+});
+
+test("resume writing with the form open goes to its field", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await halfTyped(page, serve, isolatedSession.dir, "shut");
+  await page.locator("h1").click();
+  await press(page, "g", "i");
+  await expect(field(page)).toBeFocused();
+  expect(await storedDraftText(page, DRAFT)).toBe(WORDS);
 });

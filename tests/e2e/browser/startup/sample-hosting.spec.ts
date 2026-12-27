@@ -474,7 +474,9 @@ for (const clipboardAllowed of [true, false] as const) {
       // loop cannot fire during teardown (omitted on failure to keep screenshots).
       await page.goto("about:blank");
     } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      server.closeAllConnections();
+      await closed;
     }
   });
 }

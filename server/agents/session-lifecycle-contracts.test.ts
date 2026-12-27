@@ -712,12 +712,14 @@ describe("agents/session-lifecycle contracts", () => {
           ),
         );
       const elsewhere = { extra: { CLAUDE_PID: String(process.ppid) } };
-      const resumeFirst = inClaude(st, "s1", function* () {
-        yield* dispatch("s1", "resume");
-        const held = yield* holders;
-        yield* endInst("s1");
-        return held;
-      });
+      const resume = (sid: string) =>
+        inClaude(st, sid, function* () {
+          yield* dispatch(sid, "resume");
+          const held = yield* holders;
+          yield* endInst(sid);
+          return held;
+        });
+      const resumeFirst = resume("s1");
       yield* inClaude(st, "s1", function* () {
         yield* cmdClaim(page);
       });
@@ -745,6 +747,26 @@ describe("agents/session-lifecycle contracts", () => {
         },
         elsewhere,
       );
+
+      // A take that fails, as while something else changes the page's server, is owed.
+      yield* inClaude(st, "s1", function* () {
+        yield* Leases.use((leases) => leases.acquireServing(page));
+        const s1 = (yield* (yield* Harnesses).fromEnv)!;
+        const untaken = yield* Reconnect.use((r) =>
+          r.serveResumed(s1, { startedMs: 0 }),
+        );
+        assert.deepStrictEqual(
+          untaken.map(({ code }) => code),
+          ["server-down"],
+        );
+        assert.deepStrictEqual(yield* holders, ["s2", "s2"]);
+        yield* endInst("s1");
+      });
+
+      // Each session the page is taken from has it back in turn.
+      assert.deepStrictEqual(yield* resumeFirst, ["s1", "s2"]);
+      assert.deepStrictEqual(yield* resume("s2"), ["s2", "s2"]);
+
       const third = () =>
         inClaude(
           st,
@@ -758,6 +780,8 @@ describe("agents/session-lifecycle contracts", () => {
         );
       yield* third();
 
+      assert.deepStrictEqual(yield* resumeFirst, ["s1", "s2"]);
+      assert.deepStrictEqual(yield* resume("s3"), ["s3", "s2"]);
       assert.deepStrictEqual(yield* resumeFirst, ["s1", "s2"]);
 
       // Having had it back, it has no more say over the page than any other session.

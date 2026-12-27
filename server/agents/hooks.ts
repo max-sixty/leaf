@@ -728,7 +728,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const sid = normalized.session_id ?? "";
         const held = sid.length > 0 ? yield* claims.list(sid) : [];
         const own =
-          normalized.source === "resume" ? yield* sessions.readLifecycle(sid) : null;
+          normalized.source === "resume" ? yield* sessions.readState(sid) : null;
         const unclaimed =
           options?.ifClaimed === true && held.length === 0 && !own?.movedPages?.length;
 

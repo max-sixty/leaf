@@ -236,10 +236,10 @@ and the new one's start hook takes the pages the same way. Claude Code names the
 it cleared only as that one ends, so Leaf's module passes the name on (`LEAF_CLEARED`).
 Where another terminal has since resumed the cleared session, its pages stay there.
 
-Resuming a conversation that was cleared or moved takes back each page it held then, once
-the session holding that page now has ended. The earlier session's lifecycle record lists
-those pages (`movedPages`) until it has them back. A page the later session made stays
-with it.
+A session whose page a start takes, whether after a clear, a move or a resume, lists that
+page in its own state (`movedPages`). When it's resumed, it takes back each page it
+lists whose holder has ended, and the page leaves its list only once taken. A page that
+another running session holds stays there.
 
 Before it opens the turn, the prompt hook takes back and serves each such page that
 isn't up, as where no start hook ran or a start was refused. The agent hears only of a

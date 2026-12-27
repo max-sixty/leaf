@@ -215,6 +215,14 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         return refused;
       });
 
+      // Whoever has a page taken lists it, to take it back once resumed.
+      const listMoved = (session: string, page: string, moved: boolean) =>
+        sessions.updateState(session, (state) => {
+          const others = (state.movedPages ?? []).filter((other) => other !== page);
+          const movedPages = moved ? [...others, page] : others;
+          return Effect.succeed([{ ...state, movedPages }, undefined] as const);
+        });
+
       const claimFrom = (
         holder: HarnessInstance,
         pageDir: string,
@@ -236,7 +244,10 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
                       reason: "another session has taken the page, or it was released",
                     });
                   }
+                  if (holder.session !== claim.id)
+                    yield* listMoved(holder.session, pageDir, true);
                   yield* claims.publish(pageDir, claim);
+                  yield* listMoved(claim.id, pageDir, false);
                 }),
               ),
             );
@@ -338,7 +349,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           ? named
           : named.pipe(Effect.catchTag("RefusedError", () => Effect.undefined));
 
-        let moved = record?.movedPages ?? [];
+        let moved = (yield* sessions.readState(harness.session))?.movedPages ?? [];
         const over =
           options?.replaced && record === null
             ? yield* sessions.readLifecycle(options.replaced)
@@ -350,22 +361,11 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           over.owner.pid !== owner.pid;
         if (over !== null && owner !== undefined && !elsewhere) {
           moved = (yield* claims.list(over.id)).map(({ claim }) => claim.page);
-          yield* sessions.endSession(over.id, moved);
+          yield* sessions.endSession(over.id);
           yield* sessions.carryOn(over, harness.session, owner);
           if (over.providerNamedTurns) {
             yield* sessions.recordHookSeen(harness.session);
           }
-        }
-
-        const ended: Array<PageClaim> = [];
-        const kept: Array<string> = [];
-        for (const pageDir of moved) {
-          const now = yield* claims.read(pageDir);
-          // A session this process ran before may not have been recorded as ended yet.
-          const runs =
-            (yield* claims.isActive(now)) && !Equal.equals(now?.session?.owner, owner);
-          if (runs) kept.push(pageDir);
-          else if (now !== null) ended.push(now.claim);
         }
 
         const holder = isSessionLive(record) ? record.owner : undefined;
@@ -377,7 +377,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           owner !== undefined &&
           !Equal.equals(holder, owner)
         ) {
-          yield* sessions.takeUp(record, owner, kept);
+          yield* sessions.takeUp(record, owner);
           if (record.providerNamedTurns) {
             yield* sessions.recordHookSeen(harness.session);
           }
@@ -385,7 +385,14 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
 
         const startedMs = options?.startedMs ?? (yield* Clock.currentTimeMillis);
         const untaken: Array<SourceFinding> = [];
-        for (const { cwd, id, page } of ended) {
+        for (const page of moved) {
+          const now = yield* claims.read(page);
+          if (now === null || !(yield* provide(initialized(page)))) continue;
+          // A session this process ran before may not have been recorded as ended yet.
+          const ended =
+            Equal.equals(now.session?.owner, owner) || !(yield* claims.isActive(now));
+          if (!ended) continue;
+          const { cwd, id } = now.claim;
           yield* claims.prepare(harness, page, options?.directory ?? cwd).pipe(
             Effect.flatMap((claim) =>
               claimFrom({ ...harness, session: id }, page, claim, startedMs),

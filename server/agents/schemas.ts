@@ -76,8 +76,6 @@ const SessionLifecycleSchema = Schema.Struct({
   owner: SessionOwnerSchema,
   turn: TurnStateSchema,
   transcriptPath: Schema.optionalKey(Schema.String),
-  /** The pages another session took as this one was cleared or moved, until it resumes. */
-  movedPages: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type SessionLifecycle = typeof SessionLifecycleSchema.Type;
 
@@ -174,6 +172,8 @@ const SessionStateSchema = Schema.Struct({
   lastWake: Schema.optional(LastWakeSchema),
   wokenByPage: Schema.optional(Schema.Record(Schema.String, PageWakeCountSchema)),
   nudgeBackoff: Schema.optional(Schema.Record(Schema.String, NudgeBackoffSchema)),
+  /** The pages another session took from this one by a session's start (`claimFrom`). */
+  movedPages: Schema.optional(Schema.Array(Schema.String)),
 });
 export type SessionState = typeof SessionStateSchema.Type;
 

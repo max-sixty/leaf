@@ -8,15 +8,27 @@ import type { Frame, Locator, Page } from "playwright/test";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as WidgetTrips from "../../../in_page/widget_trips.ts";
 import type * as WidgetsCodeAndDocuments from "../../../in_page/widgets_code_and_documents.ts";
-import { openDevtools, selectWords, writeField } from "../../harness/actions.ts";
+import {
+  expectCommentNotes,
+  openDevtools,
+  openPanelThread,
+  selectWords,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import {
+  leafPage,
+  runLeaf,
+  type ServedPage,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   allowClipboard,
   contentFrameOf,
   copiedText,
+  heldFrames,
   holdMatching,
   holdRoutes,
   openPage,
@@ -31,7 +43,9 @@ import {
   waitUntilReady,
   wordBox,
 } from "../../harness/waits.ts";
+import { confirmingResizeNotices } from "../../harness/watches.ts";
 import { expectNear } from "../margin/helpers.ts";
+import { commentNote } from "../navigation/helpers.ts";
 import { readiness } from "../startup/helpers.ts";
 import { boxOf } from "./helpers.ts";
 
@@ -52,6 +66,10 @@ interface DocsWindow extends Window {
   order?: string[];
   firstDocument?: Element;
   __sameDocument?: boolean;
+  heldDraws?: (() => void)[];
+  earlier?: boolean;
+  steps?: number;
+  rowRecords?: MutationRecord[];
 }
 
 const ROWS = "#log .lf-text-document-run > *";
@@ -2570,4 +2588,500 @@ diff --git a/check.ts b/check.ts
   await waitForRevision(page, 2);
   await expect(code).toContainText("return x < 20 && y > 1;");
   expect(await page.evaluate(() => (window as DocsWindow).__sameDocument)).toBe(true);
+});
+
+/** Hold the first draws of closed tabs' documents, which follow presentation one a task
+ *  after a zero-delay timeout (lf-text-document.js, `drawLater`), until `drawNext`. */
+const holdDraws = (page: Page) =>
+  page.addInitScript(() => {
+    const held: (() => void)[] = ((window as DocsWindow).heldDraws = []);
+    const timeout = window.setTimeout;
+    window.setTimeout = ((draw: () => void, ms?: number, ...rest: unknown[]) =>
+      !ms &&
+      document.body?.hasAttribute("data-lf-presented") &&
+      String(draw).includes("[native code]") &&
+      new Error().stack?.includes("lf-text-document.js")
+        ? held.push(draw)
+        : timeout(draw, ms, ...rest)) as typeof window.setTimeout;
+  });
+
+async function drawNext(page: Page): Promise<void> {
+  await page.waitForFunction(() => (window as DocsWindow).heldDraws?.length);
+  await page.evaluate(() => (window as DocsWindow).heldDraws!.shift()!());
+}
+
+/** Open a page whose held documents keep it from the readiness `openPage` waits for. */
+const openHeld = (page: Page, url: string) =>
+  confirmingResizeNotices(page, async () => {
+    await page.goto(url);
+    await page.waitForFunction(() => document.body.hasAttribute("data-lf-presented"));
+  });
+
+async function closedDocuments(serve: ServeFixture, count: number) {
+  const served = await serve(leafPage("Documents", documentTabs(count)));
+  for (let at = 0; at < count; at += 1) {
+    const lines = Array.from(
+      { length: 40 },
+      (_, line) => `line ${line} of document ${at}\n`,
+    ).join("");
+    await served.setData(`text-${at}`, lines);
+  }
+  return served;
+}
+
+const watchRows = (page: Page) =>
+  page.evaluate(() => {
+    const records: MutationRecord[] = ((window as DocsWindow).rowRecords = []);
+    new MutationObserver((more) => records.push(...more)).observe(
+      document.querySelector("#log code")!,
+      { childList: true, characterData: true, subtree: true },
+    );
+  });
+
+/** What the listing's rows and runs took since the last reading. */
+const readRowChanges = (page: Page) =>
+  page.evaluate(() => {
+    const code = document.querySelector("#log code");
+    const edited = new Set<string>();
+    const runs = new Set<Node>();
+    let [added, removed] = [0, 0];
+    for (const { target, addedNodes, removedNodes } of (
+      window as DocsWindow
+    ).rowRecords!.splice(0)) {
+      if (target.parentElement === code) {
+        added += addedNodes.length;
+        removed += removedNodes.length;
+        runs.add(target);
+      } else if (target !== code) {
+        const row = target instanceof Element ? target : target.parentElement;
+        if (row?.isConnected) edited.add(row.textContent ?? "");
+      }
+    }
+    return { edited: [...edited], added, removed, runs: runs.size };
+  });
+
+async function rewriteLog(
+  served: ServedPage,
+  page: Page,
+  lines: readonly string[],
+): Promise<void> {
+  const text = `${lines.join("\n")}\n`;
+  await served.setData("log-text", text);
+  await told(page);
+  await rendered(page);
+  expect(await page.locator("#log code").textContent()).toBe(text);
+}
+
+async function showRow(page: Page, line: number): Promise<void> {
+  await page
+    .locator(ROWS)
+    .nth(line - 1)
+    .evaluate((row) => row.scrollIntoView({ block: "center" }));
+  await rendered(page);
+}
+
+/** Every number drawn round `line` is its row's place. Only Chromium's layout tree
+ *  tells the text a counter draws. */
+async function expectNumbered(page: Page, line: number): Promise<void> {
+  if (page.context().browser()!.browserType().name() !== "chromium") return;
+  await showRow(page, line);
+  const drawn = await drawnNumbers(page, "log");
+  expect(drawn.map(([at]) => at)).toContain(line);
+  expect(drawn).toEqual(drawn.map(([at]) => [at, String(at)]));
+}
+
+function readRowColours(page: Page): Promise<[string, number, number][][]> {
+  return page.evaluate(() => {
+    const rows = [...document.querySelectorAll("#log .lf-text-document-run > *")].slice(
+      250,
+      263,
+    );
+    const found: [string, number, number][][] = rows.map(() => []);
+    for (const [name, highlight] of CSS.highlights) {
+      for (const range of highlight) {
+        const at = rows.indexOf(
+          (range as Range).startContainer.parentElement as Element,
+        );
+        if (at >= 0) {
+          found[at]!.push([name, range.startOffset, range.endOffset]);
+        }
+      }
+    }
+    return found.map((row) => row.sort((a, b) => a[1] - b[1]));
+  });
+}
+
+test("a closed tab's document marks its data while later ones wait", async ({
+  page,
+  serve,
+}) => {
+  const served = await closedDocuments(serve, 4);
+  await holdDraws(page);
+  await openHeld(page, served.url);
+
+  const waiting = page.locator("#doc-3 [data-lf-source]");
+  await drawNext(page);
+  await expect(page.locator("#doc-1 figure")).toHaveAttribute(
+    "data-lf-source",
+    "text-1",
+  );
+  await expect(waiting).toHaveCount(0);
+
+  await docTab(page, "Doc 2").click();
+  await drawNext(page);
+  await expect(page.locator("#doc-2 figure")).toHaveAttribute(
+    "data-lf-source",
+    "text-2",
+  );
+  await expect(waiting).toHaveCount(0);
+
+  await drawNext(page);
+  await expect(page.locator("#doc-3 figure")).toHaveAttribute(
+    "data-lf-source",
+    "text-3",
+  );
+});
+
+test(
+  "a long text document draws the lines in view and keeps the rest whole",
+  { tag: "@firefox" },
+  async ({ browser, page, serve }) => {
+    // Long tokens stand in every run but the last, which the drag to the bottom draws:
+    // Firefox draws more lines than the size says over them, and the drag would stop
+    // short, a limit Leaf accepts.
+    const text = Array.from({ length: 1000 }, (_, idx) => {
+      const i = idx + 1;
+      const body =
+        i % 7 === 0 && i <= 7 * 128
+          ? Buffer.from(
+              Array.from({ length: 240 }, (_, k) => (i * 31 + k * 101) % 256),
+            ).toString("base64")
+          : i % 3 === 0
+            ? "wrapping words ".repeat(20)
+            : "short";
+      return `line ${i} ${body}\n`;
+    }).join("");
+    const served = await serve(
+      leafPage(
+        "Long evidence",
+        '<h1>Run log</h1><lf-text-document id="log" source="log-text"></lf-text-document>',
+      ),
+    );
+    await served.setData("log-text", text);
+    await openPage(page, served.url);
+
+    expect(await page.locator("#log code").textContent()).toBe(text);
+    await expect(page.locator("#log .lf-text-document-run")).toHaveCount(8);
+    const first = page.locator(ROWS).nth(0);
+    let far = page.locator(ROWS).nth(879);
+    // A run itself always has a box; the browser skips the lines inside it.
+    const isDrawn = (line: Locator) =>
+      line.evaluate((el) => el.checkVisibility({ contentVisibilityAuto: true }));
+    expect(await isDrawn(first)).toBe(true);
+    expect(await isDrawn(far)).toBe(false);
+    const firstLeft = await first.evaluate((el) => el.getBoundingClientRect().left);
+
+    // The last run, drawn and then skipped, meets a narrower window.
+    const pre = page.locator("#log pre");
+    const last = page.locator(ROWS).nth(999);
+    const { width, height } = page.viewportSize()!;
+    for (const shown of [true, false]) {
+      await pre.evaluate((el, end) => {
+        el.scrollTop = end ? el.scrollHeight : 0;
+      }, shown);
+      await expect.poll(() => isDrawn(last)).toBe(shown);
+    }
+    await resized(page, 560, height);
+    await rendered(page);
+    await pre.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await rendered(page);
+    const below = await last.evaluate(
+      (line) =>
+        line.getBoundingClientRect().bottom -
+        line.closest("pre")!.getBoundingClientRect().bottom,
+    );
+    expect(below).toBeLessThanOrEqual(1);
+    await resized(page, width, height);
+    await pre.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+
+    for (const [line, words] of [
+      [840, "Where does this start?"],
+      [880, "Why does it repeat?"],
+    ] as const) {
+      await selectWords(page, `${ROWS} >> nth=${line - 1}`);
+      await submitDraftComment(page, words, `the comment on line ${line}`);
+      await page.keyboard.press("Escape");
+    }
+    expectNear(
+      await far.evaluate((el) => el.getBoundingClientRect().left),
+      firstLeft,
+      0.5,
+    );
+
+    // The open card keeps its passage's run drawn; a returning reader, whose new tab
+    // opens at the top of the listing, finds it skipped.
+    const returning = await openPage(await browser.newPage(), served.url);
+    far = returning.locator(ROWS).nth(879);
+    expect(await isDrawn(far)).toBe(false);
+    await expect(await commentNote(returning, "#log pre")).toHaveText("2 comments");
+    // Each travel jumps: a glide across the runs drew each one it passed, for seconds.
+    // The second leaves while the first still holds the run drawn, as a held `t` does:
+    // the frames that would release it are held.
+    await returning.locator("#log pre").evaluate((el) => {
+      (window as DocsWindow).steps = 0;
+      el.addEventListener("scroll", () => {
+        (window as DocsWindow).steps! += 1;
+      });
+    });
+    await heldFrames(returning, async () => {
+      await returning.keyboard.press("t");
+      await returning.waitForFunction(() => ((window as DocsWindow).steps ?? 0) > 0);
+      await returning.keyboard.press("t");
+    });
+    await expect(returning.locator(".lf-page-thread")).toBeFocused();
+    await scrollSettled(returning, "#log pre");
+    expect(await returning.evaluate(() => (window as DocsWindow).steps)).toBe(2);
+    const landed = await far.evaluate((line) => {
+      const box = line.closest("pre")!.getBoundingClientRect();
+      const at = line.getBoundingClientRect();
+      const hit = document.elementFromPoint(at.left + 30, at.top + 8);
+      return {
+        shown: at.top >= box.top && at.bottom <= box.bottom,
+        hit:
+          hit &&
+          [
+            ...line.closest("code")!.querySelectorAll(".lf-text-document-run > *"),
+          ].indexOf(hit.closest(".lf-text-document-run > *")!) + 1,
+        top: at.top - box.top,
+      };
+    });
+    expect(landed).toEqual({ shown: true, hit: 880, top: landed.top });
+  },
+);
+
+test("a comment on a closed tab's document never reads as earlier data", async ({
+  page,
+  serve,
+}) => {
+  const served = await closedDocuments(serve, 3);
+  const revision = await served.setData(
+    "text-2",
+    "line 6 of document 2\nline 7 of document 2\n",
+  );
+  const comment = served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Is line 7 right?",
+    anchor: {
+      element: "doc-2",
+      datum: "document",
+      identity: "document",
+      source: "text-2",
+      source_revision: revision,
+      quote: "line 7 of document 2",
+    },
+  });
+  await holdDraws(page);
+  await page.addInitScript(() => {
+    (window as DocsWindow).earlier = false;
+    new MutationObserver(() => {
+      for (const status of document.querySelectorAll(".lf-anchor-status"))
+        if (status.textContent.includes("Earlier data"))
+          (window as DocsWindow).earlier = true;
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
+  await openHeld(page, served.url);
+
+  await expectCommentNotes(page, "#doc-2", 1);
+  const quote = (await openPanelThread(page, comment.id)).locator(".lf-thread-quote");
+  await expect(quote).toBeVisible();
+  await expect(page.locator("#doc-2 [data-lf-source]")).toHaveCount(0);
+  await expect(quote).not.toContainText("Earlier data");
+
+  for (let draws = 0; draws < 2; draws += 1) await drawNext(page);
+  await expect(page.locator("#doc-2 figure")).toHaveAttribute(
+    "data-lf-source",
+    "text-2",
+  );
+  expect(await page.evaluate(() => (window as DocsWindow).earlier)).toBe(false);
+});
+
+test("travel to a comment past a document's bound scrolls to it", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Long quote",
+      '<h1>Long quote</h1><lf-text-document id="rules" label="RULES.md" ' +
+        `preview="markdown"><pre>\n${LONG_RULES}\n</pre></lf-text-document>` +
+        '<p id="after">After the rules.</p>',
+    ),
+  );
+  await openPage(page, served.url);
+
+  const words = page.locator("#rules p", { hasText: "Paragraph 38 of" });
+  await words.scrollIntoViewIfNeeded();
+  await selectWords(page, "#rules p:nth-of-type(38)");
+  await submitDraftComment(
+    page,
+    "Does this one still hold?",
+    "the comment on a late paragraph",
+  );
+  await told(page);
+  const root = (await served.readEvents()).find((e) => e.kind === "comment")!;
+  await page.close();
+
+  const fresh = await openPage(await browser.newPage(), served.url);
+  const doc = fresh.locator("#rules");
+  const shown = doc.locator("lf-tab:not([hidden])");
+  expect(await shown.evaluate((tab) => tab.scrollTop)).toBe(0);
+  const joined = fresh.url().includes("?") ? "&" : "?";
+  await fresh.goto(`${fresh.url()}${joined}thread=${String(root["id"])}`);
+  await waitUntilReady(fresh);
+  await scrollSettled(fresh);
+  await scrollSettled(fresh, "#rules lf-tab:not([hidden])");
+  const landedWords = doc.locator("p", { hasText: "Paragraph 38 of" });
+  expect(
+    await landedWords.evaluate((p) => {
+      const r = p.getBoundingClientRect();
+      const box = p.closest("lf-tab")!.getBoundingClientRect();
+      return (
+        r.top >= Math.max(0, box.top) && r.bottom <= Math.min(innerHeight, box.bottom)
+      );
+    }),
+  ).toBe(true);
+  expect(await shown.evaluate((tab) => tab.scrollTop)).toBeGreaterThan(0);
+  await expect(doc.getByRole("button", { name: SHOW_ALL_RULES })).toBeVisible();
+});
+
+test("a text document rewrite changes only the rows of the lines it changes", async ({
+  page,
+  serve,
+}) => {
+  const lines = Array.from({ length: 1000 }, (_, i) => `line ${i + 1}`);
+  const served = await serve(
+    leafPage(
+      "Rewrites",
+      '<h1>Run log</h1><lf-text-document id="log" source="log-text"></lf-text-document>',
+    ),
+  );
+  await served.setData("log-text", `${lines.join("\n")}\n`);
+  await openPage(page, served.url);
+  await expect(page.locator("#log .lf-text-document-run")).toHaveCount(8);
+  await watchRows(page);
+
+  const edited = [...lines];
+  edited[500] = "line 501, edited";
+  // At the head of the third run, which the browser skips.
+  const added = [...edited.slice(0, 256), "added line", ...edited.slice(256)];
+  const removed = [...added.slice(0, 300), ...added.slice(301)];
+  const grown = [
+    ...removed.slice(0, 600),
+    ...Array.from({ length: 100 }, (_, at) => `grown ${at}`),
+    ...removed.slice(600),
+  ];
+  for (const [text, changes] of [
+    [edited, { edited: ["line 501, edited\n"], added: 0, removed: 0, runs: 0 }],
+    [added, { edited: [], added: 1, removed: 0, runs: 1 }],
+    [removed, { edited: [], added: 0, removed: 1, runs: 1 }],
+    [grown, { edited: [], added: 100, removed: 0, runs: 1 }],
+  ] as const) {
+    await rewriteLog(served, page, text);
+    expect(await readRowChanges(page)).toEqual(changes);
+  }
+
+  // A run filled to twice its rows splits, and the text stays whole.
+  const runsBefore = await page.locator("#log .lf-text-document-run").count();
+  const split = [
+    ...grown.slice(0, 600),
+    ...Array.from({ length: 200 }, (_, at) => `split ${at}`),
+    ...grown.slice(600),
+  ];
+  await rewriteLog(served, page, split);
+  expect(await page.locator("#log .lf-text-document-run").count()).toBeGreaterThan(
+    runsBefore,
+  );
+
+  // The added line and the last lines, past every change, are numbered as their places.
+  for (const line of [257, split.length]) await expectNumbered(page, line);
+
+  // Past the walk's cap: a line added at the top and every line indented.
+  await readRowChanges(page);
+  const indented = ["# added", ...split.map((line) => `    ${line}`)];
+  await rewriteLog(served, page, indented);
+  const changed = await readRowChanges(page);
+  expect([changed.added, changed.removed], JSON.stringify(changed)).toEqual([1, 0]);
+
+  // Past the cap again with every line in its place, so each run keeps its first
+  // line and first row: the rows still count their places.
+  await rewriteLog(
+    served,
+    page,
+    indented.map((line) => `  ${line}`),
+  );
+  await expectNumbered(page, 1001);
+});
+
+test("a split run colours from its own grammar state", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const lines = Array.from({ length: 600 }, (_, at) => `value_${at} = ${at}`);
+  const served = await serve(
+    leafPage(
+      "Split colour",
+      '<lf-text-document id="log" source="log-text" class="language-python"></lf-text-document>',
+    ),
+  );
+  await served.setData("log-text", `${lines.join("\n")}\n`);
+  await openPage(page, served.url);
+
+  // 122 lines in the second run, which grows to 250 rows, with a string over lines
+  // 250 to 260.
+  const block = Array.from({ length: 122 }, (_, i) => {
+    const at = 140 + i;
+    if (at === 250) return 'doc = """opening';
+    if (at === 260) return 'closing"""';
+    if (at > 250 && at < 260) return `inside the string ${at}`;
+    return `item_${at} = ${at}`;
+  });
+  const grown = [...lines.slice(0, 140), ...block, ...lines.slice(140)];
+  await rewriteLog(served, page, grown);
+  await showRow(page, 259);
+  await expect
+    .poll(async () => (await readRowColours(page))[8]!.length)
+    .toBeGreaterThan(0);
+
+  // Ten lines added below the split point: the run splits at line 256, and the new
+  // text's first change, at line 328, falls in its second part.
+  const split = [
+    ...grown.slice(0, 328),
+    ...Array.from({ length: 10 }, (_, at) => `added_${at} = ${at}`),
+    ...grown.slice(328),
+  ];
+  await rewriteLog(served, page, split);
+
+  const fresh = await openPage(await browser.newPage(), served.url);
+  await showRow(fresh, 259);
+  // Row 258 is a string's once its run is coloured from the state it starts in.
+  await expect
+    .poll(async () =>
+      (await readRowColours(fresh))[8]!.some(([name]) => name.includes("string")),
+    )
+    .toBe(true);
+  const expected = await readRowColours(fresh);
+  await expect
+    .poll(async () =>
+      (await readRowColours(page))[8]!.some(([name]) => name.includes("string")),
+    )
+    .toBe(true);
+  expect(await readRowColours(page)).toEqual(expected);
 });

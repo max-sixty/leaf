@@ -34,6 +34,7 @@ import {
   told,
   wordPoint,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../projection/helpers.ts";
 import { appendAgentReply } from "../threads/support.ts";
 import { pageWidgets } from "../widgets/helpers.ts";
 import { swipe } from "./touch.ts";
@@ -202,32 +203,7 @@ const MORE = pageWidgets(
     },
   },
   {
-    "lf-more.js": `
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-export default defineWidget("lf-more", Html.component({
-  name: "More",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root.children(
-        h.button.attrs({ type: "button", popovertarget: "more-menu" }).children("More"),
-        h.div
-          .attrs({
-            id: "more-menu",
-            popover: "auto",
-            style: "inset: auto auto 10px 10px; margin: 0",
-          })
-          .children("A widget's words"),
-      ),
-    ),
-}));
-`,
+    "lf-more.js": widgetFixture("popover-menu"),
   },
 );
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true };

@@ -7,6 +7,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import { openPage, refuse, sending, told } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
+import { widgetFixture } from "../projection/helpers.ts";
 import { pageWidgets } from "../widgets/helpers.ts";
 
 const SEATING = pageWidgets(
@@ -27,41 +28,7 @@ const SEATING = pageWidgets(
     },
   },
   {
-    "lf-seats.js": `
-import { Command, Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, RecordAction, widgetProps } from "/runtime/effect-widget.js";
-const Message = Schema.TaggedStruct("Moved", { guest: Schema.String });
-const far = ({ state }) => state.seat.detail.far ?? [];
-export default defineWidget("lf-seats", Html.component({
-  name: "Seats",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Message,
-}).make({
-  init: () => null,
-  update: ($, { guest }) =>
-    $.run(
-      RecordAction.make({
-        verb: "seat",
-        detail: { far: [...far($.props), guest].sort() },
-        says: "Moved " + guest,
-      }).pipe(Command.asNoop),
-    ),
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root.children(
-        h.p.children("Far table: " + far(h.props).join(", ")),
-        ["Ada", "Ben", "Cy"].map((guest) =>
-          h.button
-            .key(guest)
-            .attrs({ type: "button" })
-            .on("click", Message.make({ guest }))
-            .children("Move " + guest),
-        ),
-      ),
-    ),
-}));
-`,
+    "lf-seats.js": widgetFixture("guest-seats"),
   },
 );
 

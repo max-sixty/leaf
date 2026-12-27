@@ -1349,7 +1349,12 @@ describe("website verifier browser probes", () => {
       await page.goto("http://release-verifier.test/");
       const setReadiness = (presented: boolean) =>
         page.evaluate(
-          `document.querySelector("script[data-lf-entry]").lfReadiness = () => ${presented ? "null" : '"presented"'}`,
+          (stage) => {
+            document.querySelector<HTMLScriptElement>(
+              "script[data-lf-entry]",
+            )!.lfReadiness = () => stage;
+          },
+          presented ? null : "presented",
         );
 
       await setReadiness(false);

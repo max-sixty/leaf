@@ -13,7 +13,7 @@ export {};
 /** @typedef {typeof import("../runtime/state/thread/model.js").threadCounts} ThreadCounts */
 /** @typedef {typeof import("../runtime/state/thread/model.js").threadNames} ThreadNames */
 /** @typedef {typeof import("../runtime/state/projection/model.js").foldProjection} FoldProjection */
-/** @typedef {import("../runtime/host/delivery.js").Post} Post */
+/** @typedef {import("../runtime/records/pending/dispatch.js").Post} Post */
 /** @typedef {import("effect").Context.Service.Shape<typeof import("../runtime/host/app-services.js").CommandDispatch>["dispatchWidget"]} DispatchWidget */
 
 /** @template T @typedef {0 extends 1 & T ? true : false} IsAny */

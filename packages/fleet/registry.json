@@ -199,15 +199,16 @@
       "park": {
         "detail": {
           "properties": {
-            "parked": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "string"
-              }
+            "entry": {
+              "type": "string"
+            },
+            "as": {
+              "type": ["string", "null"]
             }
           },
-          "required": ["parked"]
+          "required": ["entry", "as"]
         },
+        "unit": "entry",
         "unsent": true
       },
       "launch": {

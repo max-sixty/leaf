@@ -27,6 +27,7 @@ const SECTIONS: ReadonlyArray<GallerySection> = [
       { name: "missing", alt: "Missing alt", caption: "Missing tile" },
     ],
   },
+  { id: "plain", title: "Plain", items: [] },
 ];
 
 let tmpDir: string;
@@ -58,7 +59,7 @@ describe("gallery report assembly", () => {
     );
   });
 
-  it("renders disclosure and side-by-side reports for changed, failed, and missing items", () => {
+  it("renders changed, unchanged, failed, and missing items in one disclosure layout", () => {
     const arms: GalleryArms = {
       head: {
         commit: "abcdef1234567890",
@@ -72,69 +73,50 @@ describe("gallery report assembly", () => {
       },
     };
 
-    const disclosureDir = path.join(tmpDir, "disclosure");
-    const stale = path.join(disclosureDir, "media", "stale.png");
+    const reportDir = path.join(tmpDir, "report");
+    const stale = path.join(reportDir, "media", "stale.png");
     fs.mkdirSync(path.dirname(stale), { recursive: true });
     fs.writeFileSync(stale, PNG_A);
 
-    const disclosureHtml = fs.readFileSync(
+    const html = fs.readFileSync(
       writeGalleryReport(
         {
           title: "Marks",
           pageDescription: "Desc.",
-          style: "<style>.marks{}</style>",
+          style: "<style>.gallery{}</style>",
           displaySize: [360, 110],
-          comparison: "disclosure",
-          sectionsClass: "marks",
           sections: SECTIONS,
-          intro: (c) => `Intro ${c.base?.slice(0, 6)}.`,
-          footer: (c) => `Foot ${c.head.slice(0, 6)}.`,
+          intro: (c) => `Intro ${c.head.slice(0, 6)} ${c.base?.slice(0, 6)}.`,
         },
         arms,
-        disclosureDir,
+        reportDir,
       ),
       "utf8",
     );
+    const figure = (name: string) =>
+      html.match(new RegExp(`<figure id="${name}">.*?</figure>`, "s"))?.[0] ?? "";
+
     expect(fs.existsSync(stale)).toBe(false);
-    expect(disclosureHtml).toContain("Intro 111122.");
-    expect(disclosureHtml).toContain("Foot abcdef.");
-    expect(disclosureHtml).toContain('<details id="changed-comparison">');
-    expect(disclosureHtml).toContain('<lf-shot id="changed-shot"');
-    expect(disclosureHtml).not.toContain('id="same-comparison"');
-    expect(disclosureHtml).toContain("<p>Not drawn on base: read: missing box</p>");
-    expect(disclosureHtml).toContain(
+    expect(html).toContain("Intro abcdef 111122.");
+    expect(html).toContain('<div class="gallery" data-width="available">');
+    expect(html).toContain("<header><h2>Group</h2><p>Group lede.</p></header>");
+    expect(html).toContain("<header><h2>Plain</h2></header>");
+
+    expect(figure("changed").match(/<img /g)).toHaveLength(1);
+    expect(figure("changed")).toContain(
+      '<details id="changed-comparison"><summary>Changed · compare with base</summary>' +
+        '<lf-shot id="changed-shot"',
+    );
+    expect(figure("same").match(/<img /g)).toHaveLength(1);
+    expect(figure("same")).not.toContain("<details");
+
+    expect(figure("failed")).toContain(
       "<p>Not drawn on head: load: boom &lt;script&gt;</p>",
     );
-
-    const sideBySideHtml = fs.readFileSync(
-      writeGalleryReport(
-        {
-          title: "Faces",
-          pageDescription: "Desc.",
-          style: "<style>.faces{}</style>",
-          displaySize: [144, 120],
-          comparison: "side-by-side",
-          figuresClass: "faces",
-          missingAltPrefix: "No row: ",
-          sections: SECTIONS,
-          intro: () => "Intro.",
-        },
-        arms,
-        path.join(tmpDir, "side-by-side"),
-      ),
-      "utf8",
+    expect(figure("failed")).toContain("<p>Not drawn on base: read: missing box</p>");
+    expect(figure("failed")).not.toContain("<p>Not drawn.</p>");
+    expect(figure("missing")).toBe(
+      '<figure id="missing"><figcaption>Missing tile<p>Not drawn.</p></figcaption></figure>',
     );
-    const changedFig =
-      sideBySideHtml.match(/<figure id="changed">.*?<\/figure>/s)?.[0] ?? "";
-    expect(changedFig.match(/<img /g)).toHaveLength(2);
-    expect(changedFig).toContain("<strong>(changed)</strong>");
-    const sameFig = sideBySideHtml.match(/<figure id="same">.*?<\/figure>/s)?.[0] ?? "";
-    expect(sameFig.match(/<img /g)).toHaveLength(1);
-    expect(sameFig).not.toContain("(changed)");
-    expect(sideBySideHtml).toContain(
-      '<img width="144" height="120" alt="No row: Missing alt">',
-    );
-    // Failed item gets its failure message instead of a "No row:" placeholder.
-    expect(sideBySideHtml).not.toContain("No row: Failed alt");
   });
 });

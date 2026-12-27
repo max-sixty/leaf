@@ -606,6 +606,50 @@ test("forced colors preserve a real outline on shadow-focused comment fields", a
   expect(focus.width).not.toBe("0px");
 });
 
+test("forced colors ring a comment box alike over a paragraph and seated in a diff", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Review source and prose",
+      '<h1>Review source and prose</h1><p id="subject">Discuss this paragraph.</p>' +
+        '<lf-diff id="patch"><pre>diff --git a/config.py b/config.py\n--- a/config.py\n+++ b/config.py\n@@ -1 +1 @@\n-old\n+new\n</pre></lf-diff>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ forcedColors: "active" });
+  // A seated box wears the ring on its field; a floating one draws it over its frame.
+  const ring = (field: Locator) =>
+    field.evaluate((node) => {
+      const frame = node.closest(".lf-compose-field")!;
+      for (const [box, pseudo] of [
+        [node, null],
+        [frame, null],
+        [frame, "::after"],
+      ] as const) {
+        const { outlineColor, outlineStyle, outlineWidth } = getComputedStyle(
+          box,
+          pseudo,
+        );
+        if (outlineStyle !== "none" && parseFloat(outlineWidth) > 0)
+          return { outlineColor, outlineStyle, outlineWidth };
+      }
+      return null;
+    });
+  await page.locator("#subject").click({ modifiers: ["Alt"] });
+  const floating = page.locator(".lf-response-control:visible").first();
+  await expect(floating).toBeFocused();
+  const over = await ring(floating);
+  expect(over).not.toBeNull();
+  await page.keyboard.press("Escape");
+
+  await page.locator("#patch .lf-diff-line-comment").last().click();
+  const seated = page.locator("#patch .lf-response-control");
+  await expect(seated).toBeFocused();
+  expect(await ring(seated)).toEqual(over);
+});
+
 test("hovering inside a commented element draws no contour under the pointer", async ({
   browser,
   serve,

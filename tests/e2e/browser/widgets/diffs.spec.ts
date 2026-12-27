@@ -1131,6 +1131,7 @@ test("filtering a diff keeps its field and toolbar controls fixed", async ({
   const search = diff.locator(".lf-diff-search input");
   const progress = diff.locator(".lf-diff-progress");
   const rows = diff.locator(".lf-diff-file:not([hidden])");
+  const foot = () => diff.evaluate((host) => host.getBoundingClientRect().bottom);
   const readGeometry = () =>
     diff.evaluate((host) =>
       Object.fromEntries(
@@ -1154,6 +1155,7 @@ test("filtering a diff keeps its field and toolbar controls fixed", async ({
       await search.scrollIntoViewIfNeeded();
       await rendered(page);
       const before = await readGeometry();
+      const footBefore = await foot();
       for (const [query, matches] of [
         ["file-0.py", 1],
         ["no-such-file", 0],
@@ -1167,7 +1169,16 @@ test("filtering a diff keeps its field and toolbar controls fixed", async ({
         await rendered(page);
         expect(await readGeometry()).toEqual(before);
         await expect(search).toBeFocused();
+        // What follows the diff isn't pulled up into the window as rows go.
+        expect(await foot()).toBeGreaterThanOrEqual(Math.min(footBefore, 844));
       }
+      await search.fill("file-0.py");
+      await diff.getByRole("button", { name: /^Clear/ }).click();
+      await expect(search).toHaveValue("");
+      await expect(search).toBeFocused();
+      await expect(rows).toHaveCount(total);
+      expect(await readGeometry()).toEqual(before);
+      expect(await foot()).toBe(footBefore);
     }
   }
 

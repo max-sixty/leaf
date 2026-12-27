@@ -318,19 +318,18 @@ const LATER_ACTIONS: ReadonlyArray<
   ],
 ];
 
-// Each face's figure, wide enough for two crops side by side, in rows that span the
-// width the page has.
+// Each section's faces, in rows that span the width the page has.
 const STYLE = `<style>
-  .faces {
+  .gallery section {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
     gap: var(--lf-sp-4);
   }
-  .faces > figure {
-    margin: 0;
+  .gallery section > header {
+    grid-column: 1 / -1;
   }
-  .faces img + img {
-    margin-inline-start: var(--lf-sp-2);
+  .gallery figure {
+    margin: 0;
   }
 </style>`;
 
@@ -345,18 +344,14 @@ export default makeGalleryCommand({
   style: STYLE,
   // Twice the size Leaf draws them, as the crops hold them, so a face's detail shows.
   displaySize: [SCALE * TILE[0], SCALE * TILE[1]],
-  comparison: "side-by-side",
-  figuresClass: "faces",
-  missingAltPrefix: "No row: ",
   sections: SECTIONS,
   intro: (commits) => {
     const against = commits.base
-      ? `, beside the base, ${commits.base.slice(0, 10)}: a face the base draws otherwise` +
-        " shows the base's crop on its right"
+      ? ` Open a changed face's comparison to see it beside the base, ${commits.base.slice(0, 10)}.`
       : "";
     return (
       `Every face a margin row wears, as Leaf draws it on this tree\n` +
-      `(${commits.head.slice(0, 10)})${against}. Each crop is cut to one size around its face's bottom\n` +
+      `(${commits.head.slice(0, 10)}).${against} Each crop is cut to one size around its face's bottom\n` +
       `centre and shown at twice the size Leaf draws it, so the faces stand on one\n` +
       `baseline. Regenerate with <code>uv run leaf-dev margin-entries --base</code>.`
     );

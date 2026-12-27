@@ -442,6 +442,9 @@ diff --git a/a.js b/a.js
       resolveWorktreeCounts({ status: "changed" }, 1, [{ summary: null }]),
       null,
     );
+    // One of two diffs is still drawing, so the other's totals aren't the worktree's.
+    const drawn = { summary: { files: 1, additions: 1, deletions: 1, binaryFiles: 0 } };
+    assert.equal(resolveWorktreeCounts({ status: "changed" }, 2, [drawn]), null);
     assert.deepEqual(resolveWorktreeCounts({ status: "clean" }, 0, []), {
       files: 0,
       additions: 0,

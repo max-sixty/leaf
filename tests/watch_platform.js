@@ -66,6 +66,10 @@
     frame: platform.requestAnimationFrame.bind(window),
     later: platform.setTimeout.bind(window),
     microtask: window.queueMicrotask.bind(window),
+    // The browser's own, before the shift watch wraps the page's to tell which input a
+    // delivery answers. A sensor's readings are no delivery of the page's, so a sensor
+    // observes through this one.
+    IntersectionObserver: window.IntersectionObserver,
     // Give the page the browser's own animation frames back under Playwright's clock,
     // which keeps timers and Date. The shift watch closes an input's rendering on
     // native frames, so a widget measuring in a clock frame lands its correction after

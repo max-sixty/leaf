@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage, runLeaf, startServer } from "../../harness/serve.ts";
+import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import { openPage, roundTrip, told, waitForRevision } from "../../harness/waits.ts";
 import { restarting, withContext } from "../../browser/drafts/helpers.ts";
@@ -26,9 +26,6 @@ test("a re-vendor waits for the reply being written", async ({
     ),
     { lifetime: "persistent" },
   );
-  const port = Number(new URL(served.baseUrl).port);
-  let restarted: Awaited<ReturnType<typeof startServer>> | undefined;
-  const stopRestarted = () => restarted?.stop();
   try {
     await withContext(browser, async (context) => {
       const page = await openPage(await context.newPage(), served.baseUrl);
@@ -68,15 +65,22 @@ test("a re-vendor waits for the reply being written", async ({
           : value,
       );
       const selected = [...held, `./${path.relative(REPO_ROOT, newer)}`];
-      await runLeaf(
-        [
-          "page",
-          "init",
-          ...selected.flatMap((pkg) => ["--package", pkg]),
-          served.pageDir,
-        ],
-        isolatedSession.env,
-      );
+      await restarting(page, async () => {
+        // Re-vendoring a persistent page stops its server, writes the new layer,
+        // activates the new revision, and restarts the server on the same port.
+        await runLeaf(
+          [
+            "page",
+            "init",
+            ...selected.flatMap((pkg) => ["--package", pkg]),
+            served.pageDir,
+          ],
+          isolatedSession.env,
+        );
+        // The tab has read the state naming the newer revision.
+        await told(page);
+      });
+
       const state = JSON.parse(
         await runLeaf(["page", "state", served.pageDir], isolatedSession.env),
       ) as {
@@ -86,18 +90,6 @@ test("a re-vendor waits for the reply being written", async ({
       expect(state.source?.error ?? null).toBeNull();
       const revisedRevision = state.active?.revision;
       expect(typeof revisedRevision).toBe("number");
-
-      await restarting(page, async () => {
-        await served.stop();
-        restarted = await startServer(
-          served.pageDir,
-          isolatedSession.env,
-          "persistent",
-          port,
-        );
-        // The tab has read the state naming the newer revision.
-        await told(page);
-      });
 
       // News from the replaced server, which is where a token the tab refused would have
       // sent it to reload: the tab takes in what its stream says once a stamp moves.
@@ -118,6 +110,6 @@ test("a re-vendor waits for the reply being written", async ({
       expect(replies[0]!["text"]).toBe(words);
     });
   } finally {
-    await stopRestarted();
+    await runLeaf(["server", "stop", served.pageDir], isolatedSession.env);
   }
 });

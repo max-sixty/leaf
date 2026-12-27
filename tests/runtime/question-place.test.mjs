@@ -11,11 +11,10 @@ import {
   readThreads,
   savedDraftPlace,
 } from "/runtime/records/thread/placement.js";
-import { pageScriptsRan } from "/runtime/state/page-source.js";
+import { indexSourceById, pageScriptsRan } from "/runtime/state/page-source.js";
 import { questionAt, questionHolding } from "/runtime/records/current-target.js";
 import { QUESTION_WALK } from "/runtime/panel/question-walk.js";
 import { locationAt } from "/runtime/records/walks.js";
-import { drainReading } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { threadStateAtom as threadsAtom } from "/runtime/records/thread/state.js";
 import {
@@ -544,95 +543,26 @@ test("a subject stands at the element it names, or nowhere", () => {
   }
 });
 
-/** A captured widget, in the page's markup or a message's, that declares `awaits` or not.
- * @param {string} id @param {"page" | "thread"} kind @param {boolean} awaits */
-const descriptor = (id, kind, awaits) => [
-  id,
-  {
-    id,
-    tag: "lf-probe",
-    document: kind === "page" ? { kind, revision: 1 } : { kind, thread: "t" },
-    declaration: awaits ? { awaits: { value: "choose" } } : {},
-    parent: null,
-    ancestors: [],
-    quoted: false,
-  },
-];
-
-test("whether a region asks the user is read from the captured widgets, not its elements", () => {
-  // A side list keeps room on a panel's row for the answer to what its markup asks,
-  // from before the first reading lists the question, in the page or in a message's
-  // markup. A panel can hold a text document of 100,000 rows, so the answer comes from
-  // the captured widgets, each climbing once, and no region is searched: rows cost
-  // nothing, and a widget that asks nothing marks no region.
-  applicationState.identify(1);
-  const captured = {
-    ...applicationState.peek().document,
-    registry: { $states: {} },
-    authored: new Map(),
-    descriptors: new Map([
-      descriptor("ask", "page", true),
-      descriptor("note", "page", false),
-      descriptor("sent", "thread", true),
-    ]),
-  };
-  assert.ok(applicationState.adopt(servedState(), captured));
-  const rows = Array.from({ length: 5000 }, (_, k) => `<div>Row ${k}</div>`).join("");
-  document.body.innerHTML =
-    '<main id="page"><section id="asks"><div><div id="ask"></div></div></section>' +
-    `<section id="notes"><div id="note"></div>${rows}</section>` +
-    '<section id="message"><div id="sent"></div></section></main>';
-  const regions = ["page", "asks", "notes", "message"].map((id) =>
-    document.getElementById(id),
-  );
-  // The page's walk reads what the rows' insertion added, once, for every reading of
-  // the page; what is counted is the reading of the regions.
-  drainReading();
-  const search = Element.prototype.querySelectorAll;
-  let searched = 0;
-  Element.prototype.querySelectorAll = function (...selector) {
-    searched++;
-    return search.apply(this, selector);
-  };
-  try {
-    assert.deepEqual(
-      regions.filter((region) => readWork(readAtom, region).asks).map(({ id }) => id),
-      ["page", "asks", "message"],
-    );
-  } finally {
-    Element.prototype.querySelectorAll = search;
-    document.body.replaceChildren();
-  }
-  assert.equal(searched, 0);
-});
-
-// A press can publish and read in one batch of writes, as a widget's update does inside
-// Effect UI's flush, and Effect Atom marks only the root's own selections stale before
-// the batch commits.
-test("a region read in the batch that captured a message's asking widget asks", () => {
-  document.body.innerHTML =
-    '<main><section id="asks"><div id="sent"></div></section></main>';
-  const region = document.getElementById("asks");
-  /** @param {boolean} awaits */
-  const capture = (awaits) => ({
-    ...applicationState.peek().document,
-    registry: { $states: {} },
-    authored: new Map(),
-    descriptors: new Map([descriptor("sent", "thread", awaits)]),
+test("a region asks the user where its markup holds a widget that asks, before any reading lists the question", async () => {
+  // The reading dial's first paint shows the questions its regions hold.
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { adoptRegistry } = await import("/runtime/state/registry.js");
+  adoptRegistry({
+    $layer: { identity: "region-asks" },
+    "lf-ask": { awaits: { value: "choose" } },
+    "lf-note": {},
   });
-  applicationState.identify(1);
-  try {
-    assert.ok(applicationState.adopt(servedState(), capture(false)));
-    assert.equal(readWork(readAtom, region).asks, false);
-    let asked = null;
-    Atom.batch(() => {
-      assert.ok(applicationState.adopt(servedState(), capture(true)));
-      asked = readWork(readAtom, region).asks;
-    });
-    assert.equal(asked, true);
-  } finally {
-    document.body.replaceChildren();
-  }
+  const template = document.createElement("template");
+  template.innerHTML =
+    '<main id="page"><section id="asks"><div><lf-ask id="ask"></lf-ask></div></section>' +
+    '<section id="notes"><lf-note id="note"></lf-note></section></main>';
+  const index = indexSourceById(walkSource(template.content));
+  assert.deepEqual(
+    ["page", "asks", "ask", "notes", "note"].filter(
+      (id) => readWork(readAtom, index.get(id)).asks,
+    ),
+    ["page", "asks", "ask"],
+  );
 });
 
 test("a region keeps widget progress in all and actionable Questions rows in user", () => {

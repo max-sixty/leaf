@@ -72,11 +72,6 @@ import {
 
 } from "./anchor-placement.js";
 
-
-
-
-
-
 // ---------- where a thread stands in the page's order ----------
 // The `t` walk steps through threads in the page's order, not the log's. A page is a
 // document with a beginning and an end, and the user walks the threads the way they
@@ -323,12 +318,6 @@ export function lookupRegion   (
   if (typeof region === "string") return filing.byId.get(region) ?? empty;
   if ("tag" in region) return filing.bySource.get(region) ?? empty;
   return filing.byNode.get(region) ?? empty;
-}
-
-export function hasRegion   (filing                 , region              )          {
-  if (typeof region === "string") return filing.byId.has(region);
-  if ("tag" in region) return filing.bySource.has(region);
-  return filing.byNode.has(region);
 }
 
 export function nodeInRegion(node             , region              )          {

@@ -246,11 +246,12 @@ function inTurn   (work                          ) {
 const imageUrl = (source        ) =>
   source.startsWith("/media/") ? scopedMediaUrl(source) : source;
 /* A capture's own copy of its image, which the page never draws. Safari 27 can give every
- * image at a URL the size the page last drew one of them (webkit.org/b/325301). */
+ * image at a URL the size the page last drew one of them (webkit.org/b/325301). The
+ * address names the image's bytes, so the request names no page, as an `<img>`'s doesn't. */
 function loadImage(source        ) {
   const load = (async () => {
     if (!source) throw new Error("Missing capture");
-    const response = await fetch(imageUrl(source));
+    const response = await window.fetch(imageUrl(source));
     if (!response.ok) throw new Error(response.statusText);
     const image = document.createElement("img");
     const url = URL.createObjectURL(await response.blob());

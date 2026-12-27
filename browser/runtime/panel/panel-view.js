@@ -2211,7 +2211,10 @@ export const FloatingPanelView = (
                             .class(
                               `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
                             )
-                            .attr("role", "search")
+                            // Enter lands the user on the page's words, so the page's
+                            // search is a dialog, as the comment box is
+                            // (annotations/composing/box-view.ts).
+                            .attr("role", searchMode === "page" ? "dialog" : "search")
                             .attr("aria-label", searchMode ? searchLabel : undefined)
                             .children(searchField),
                           h.span

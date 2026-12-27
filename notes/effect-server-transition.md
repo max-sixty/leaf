@@ -281,8 +281,11 @@ one-time verification rather than a standing CI test in `test:server`.
   `server/vendor/tsconfig.json`, Option A2; no committed first-party bundle).
 - `worker/server/` and `worker/Dockerfile` run the hosted website container on Bun,
   replacing `worker/leaf_website/`.
-- `tests/process/` and non-browser `tests/journeys/` run on Bun Vitest; `tests/browser/`
-  (`#10097`) is retired except for the final in-flight Playwright PRs.
+- `tests/process/`, standalone `tests/model/` tests (`test_site.py`,
+  `test_playwright_trace_import.py`), and non-browser `tests/journeys/` run on Node /
+  Bun Vitest; `tests/smoke/` runs on Playwright (`--project=smoke`, unconditionally on
+  pull requests and in `.config/wt.toml`, and `--project=smoke-firefox` nightly);
+  `tests/browser/` (`#10097`) is retired except for the final in-flight Playwright PRs.
 - `dev/ts/` replaces Python for `leaf-dev` `lint`, `effect-census`, `phone`, `suite`,
   `journey`, `preview`, `placement`, `stills`, `probe`, `words`, `generate`, `site`
   (`build`, `carry`, `demo`, `distribution`, `media`, `previews`, `verify`), and
@@ -338,15 +341,13 @@ shares). Each remaining action deletes once its Python callers move:
 2. Replace `#11950`'s `PREPARE_AUTHORED_SCRIPT` and delete the remaining Python copies
    of `dev/leaf_dev/docs.py`, `dev/leaf_dev/prompts.py`, `dev/leaf_dev/corpus.py`, and
    `dev/leaf_dev/commands/site/verify.py`.
-3. Port Batch A (`tests/smoke/` onto Playwright `@smoke` with a dedicated
-   non-`--only-changed` CI step + `.config/wt.toml` update, and `tests/model/`) to take
-   `pytest` off pull requests and `main-suite`.
-4. Land `#11728` / Playwright sharding, then triage and port `tests/journeys/`
-   (Batches B–N), retiring `tests/conftest.py`'s `LEAF_COMMAND` wiring,
+3. Land `#11728` / Playwright sharding, then triage and port `tests/journeys/`
+   (Batches B–N), retiring `tests/model/test_chrome_contracts.py`,
+   `tests/model/test_suite_source.py`, `tests/conftest.py`'s `LEAF_COMMAND` wiring,
    `tests/render_harness.py`, `tests/interact_support.py`, and in-page Python caller
    codegen (keeping `tests/js_facts.mjs` only where browser AST checks still have
-   callers).
-5. Port `marks` + `margin_entries` as two data tables over one gallery runner, then
+   callers) to take `pytest` off pull requests and `main-suite`.
+4. Port `marks` + `margin_entries` as two data tables over one gallery runner, then
    `bench` (using the unified plain-promise Playwright helper library), then prune
    unused `eval` cases and port what remains, retiring `dev/ts/server-bridge.ts` and
    keeping `dev/leaf_dev/commands/setup.py` only while fresh clones and worktree setup

@@ -57,7 +57,8 @@ const AXE_RULES_A_DEPENDENCY_FAILS: Readonly<Record<string, readonly string[]>> 
 
 // Leaf's surfaces and comment boxes are the same on every page. What a page changes for
 // them is its layout, its threads and which of its widgets keep keys or focus, so these
-// pages, one of each kind, stand for the rest.
+// pages, one of each kind, stand for the rest. A page joins them when it is of a kind none
+// of them stands for, rather than for a fault once found on it.
 const ONE_OF_EACH_KIND: ReadonlySet<string> = new Set([
   "alert-review", // a workspace with a side list of tabs
   "deploy-config", // a tree and an editor, which keep letters
@@ -85,6 +86,7 @@ for (const source of AUTHORED_SOURCES) {
     });
 
     const page = await stillPage(browser, served.url, RESIZE_PATH[0]);
+    const narrowedUntouched = await untouchedResizeFindings(page);
     const boxes = [
       ...(await framing.call("trappedMargins", page)),
       ...(await framing.call("splitEdges", page)),
@@ -101,6 +103,7 @@ for (const source of AUTHORED_SOURCES) {
       "render check": gate.findings
         .filter((f) => f.refuses || f.unread)
         .map((f) => f.text),
+      "narrowed untouched": narrowedUntouched,
       "at rest": await atRest(page),
       framing: boxes.filter((box) => !box.chrome).map((box) => JSON.stringify(box)),
       "apparatus among authored": apparatus.map(
@@ -112,7 +115,6 @@ for (const source of AUTHORED_SOURCES) {
       ),
     };
 
-    findings["narrowed untouched"] = await untouchedResizeFindings(page);
     await startNearWorkProbe(page);
     findings["scrolled"] = await scrollFindings(page);
     const standsForRest = ONE_OF_EACH_KIND.has(stem);

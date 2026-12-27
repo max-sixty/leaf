@@ -206,7 +206,7 @@ export type ThreadDrawn = {
  *  scrollers, the intent it keeps, the frame a card grows from, and the reader. */
 export type OpenThreadOptions = {
   part?: "thread" | "reply" | "message" | null;
-  focus?: boolean;
+  focus?: boolean | "visible";
   travel?: boolean;
   history?: boolean;
   scroll?: boolean;

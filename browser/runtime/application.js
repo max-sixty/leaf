@@ -622,7 +622,10 @@ export function applicationLayer({
             if (isTask(item)) return workListActions.open(id);
             if (item.thread !== null && answeredInWords(item)) {
               showHeld(item.thread);
-              return openPageThread(item.message, { part: "message" });
+              return openPageThread(item.message, {
+                part: "message",
+                focus: "visible",
+              });
             }
             return questionWalk.goToQuestion(item, drawnWidget(caller));
           },

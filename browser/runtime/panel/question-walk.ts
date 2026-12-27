@@ -247,8 +247,8 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
     if (stop.kind === "subject")
       return arriveAtElement(() => stopElement(readAtom, stop));
     const part = stop.message ? "message" : "thread";
-    const intent = retainUserIntent();
-    return Boolean(await openPageThread(stop.message ?? stop.id, { part, intent }));
+    const focus = stop.message ? "visible" : true;
+    return Boolean(await openPageThread(stop.message ?? stop.id, { part, focus }));
   }
 
   // The question the user last went to, which a tally's step goes on from, or null once

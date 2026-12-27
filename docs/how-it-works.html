@@ -879,9 +879,10 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             Google’s.
           </p>
           <p id="network-uv">
-            Leaf runs on <a href="https://bun.sh/">Bun</a> (1.4.5 or newer), which you
-            install yourself. Its server dependencies ship inside the install, so
-            starting a session downloads nothing from a package index. Only
+            Claude Code installs Leaf’s plugin with git. Leaf runs on
+            <a href="https://bun.sh/">Bun</a> (1.4.5 or newer), which you install
+            yourself. Its server dependencies ship inside the install, so starting a
+            session downloads nothing from a package index. Only
             <code>leaf package run</code> uses
             <a href="https://docs.astral.sh/uv/"><code>uv</code></a> if a package runs a
             Python helper script.

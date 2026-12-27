@@ -915,7 +915,8 @@ function createAnchorTravel({
             ? opening.threadFocusTarget(id, { part, page: true })
             : (anchor?.part && source && addressedFocus(source, anchor.part)) ||
               (targetElement(placement) ?? targetPlace(placement));
-        return threadLanding(id, target, block, part);
+        const landing = threadLanding(id, target, block, part);
+        return landing && { ...landing, focusVisible: focus === "visible" };
       },
       {
         intent: mayArrive,

@@ -107,11 +107,12 @@ describe("platform/launcher (bin/leaf)", () => {
       const watch = yield* leaf("_watch-rewake", ...hook, "--watch");
       assert.deepStrictEqual([watch.exitCode, watch.stdout, watch.stderr], [0, "", ""]);
 
-      // 2. Old bun (1.3.5): refuses with `bun upgrade`.
+      // 2. Old bun (1.3.5): refuses with the same command.
       yield* writeBunStub(homeBun, "", "1.3.5");
       const old = yield* leaf("--version");
       assert.deepStrictEqual([old.exitCode, old.stdout], [127, ""]);
-      assert.match(old.stderr, /^.*1\.4\.5.*1\.3\.5.*bun upgrade.*\n$/);
+      assert.match(old.stderr, /^.*1\.4\.5.*1\.3\.5.*\n$/);
+      assert.include(old.stderr, INSTALL_BUN);
 
       // 3. Once bun >= 1.4.5 exists in ~/.bun/bin, retry starts without PATH change or uv.
       yield* writeBunStub(homeBun, "echo started");
@@ -161,7 +162,7 @@ describe("platform/launcher (bin/leaf)", () => {
       // Only older buns on PATH -> refuses naming the first older version seen.
       const onlyOld = yield* leaf(["old-first", "old-second"]);
       assert.deepStrictEqual([onlyOld.exitCode, onlyOld.stdout], [127, ""]);
-      assert.match(onlyOld.stderr, /found 1\.3\.5.*bun upgrade/);
+      assert.include(onlyOld.stderr, "found 1.3.5");
 
       yield* writeBunStub(host.homeBun, "echo home-bun");
       assert.deepStrictEqual(yield* leaf(["old-first"]), ran("home-bun\n"));
@@ -263,11 +264,12 @@ describe("platform/launcher (bin/leaf)", () => {
         assert.notInclude(failed.stderr, "uv");
       }
 
-      // With old bun (1.3.5), Codex SessionStart names `bun upgrade`.
+      // With old bun (1.3.5), Codex SessionStart names it too.
       yield* writeBunStub(homeBun, "", "1.3.5");
       const old = yield* runHook("codex", "SessionStart");
       assert.deepStrictEqual([old.exitCode, old.stderr], [0, ""]);
-      assert.include(JSON.parse(old.stdout).systemMessage, "bun upgrade");
+      assert.include(JSON.parse(old.stdout).systemMessage, "found 1.3.5");
+      assert.include(JSON.parse(old.stdout).systemMessage, INSTALL_BUN);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

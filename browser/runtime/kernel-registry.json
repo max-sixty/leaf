@@ -316,7 +316,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `server/source/passages.ts`), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 94,
+    "protocol": 95,
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `state.Record` numbers a record's (`layer-registry.md`, \"Page protocol\"); the anchored comment box reads only its current format.",
       "since": 55,
@@ -534,6 +534,13 @@
       "action": [
         {
           "text": "The user already sees the action applied."
+        },
+        {
+          "when": {
+            "required": ["detail"],
+            "properties": { "detail": { "required": ["unmerged"] } }
+          },
+          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put yours into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated`. Leave out a change of theirs, and one their words have overtaken."
         },
         {
           "when": {
@@ -1027,6 +1034,7 @@
             "activation": { "$ref": "leaf:event/activation#/properties/activation" },
             "replaced": { "$ref": "leaf:event/activation#/properties/replaced" },
             "restated": { "$ref": "leaf:event/activation#/properties/restated" },
+            "kept": { "$ref": "leaf:event/activation#/properties/kept" },
             "text": { "type": "string", "minLength": 1 },
             "emoji": {
               "type": "string",
@@ -1700,6 +1708,10 @@
               "type": "array",
               "items": { "type": "string", "minLength": 1 },
               "uniqueItems": true
+            },
+            "kept": {
+              "type": "object",
+              "additionalProperties": { "type": "string", "minLength": 1 }
             }
           },
           "required": [
@@ -1988,6 +2000,7 @@
             "replaced": { "$ref": "leaf:event/activation#/properties/replaced" },
             "text": { "type": "string", "minLength": 1 },
             "restated": { "$ref": "leaf:event/activation#/properties/restated" },
+            "kept": { "$ref": "leaf:event/activation#/properties/kept" },
             "settles": {
               "type": "array",
               "items": { "type": "string", "minLength": 1 },

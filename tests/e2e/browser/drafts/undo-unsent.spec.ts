@@ -47,6 +47,7 @@ import {
   fieldPress,
   press,
   restarting,
+  tellOfEdits,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -934,6 +935,7 @@ test(
     };
     await save("first", "Rent rises by five.");
     await save("second", "Call us on Monday.");
+    await tellOfEdits(page, served);
     await waitForRevision(
       page,
       await reviseSource(served, letter("Write to us.", " restated")),

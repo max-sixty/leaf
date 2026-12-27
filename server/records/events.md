@@ -207,9 +207,11 @@ say. An action's undo therefore brings back the action before it at the same key
 
 A withdrawn message disappears unless a task stands on the thread it opened, or a later
 message still in force, other than a progress line, replies to it. Then it keeps its
-place with no words, and its `withdrawn` field holds what it said. Either way it is no
-longer an input: the agent owes it nothing, and it and its edits reopen nothing. An
-answer the agent already gave it still settles the inputs before it.
+place with no words, and its `withdrawn` field holds what it said. Only the user's own
+words may still reply to one that has disappeared, since they may be typing them as the
+undo arrives from another device. Either way it is no longer an input: the agent owes it
+nothing, and it and its edits reopen nothing. An answer the agent already gave it still
+settles the inputs before it.
 
 The undo shortcut withdraws the user's newest event, leaving aside undos, events already
 withdrawn, `read` and `seen`, or does nothing. Where that event no longer sets anything

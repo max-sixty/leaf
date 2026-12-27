@@ -1,24 +1,45 @@
 /* Thread readers select the application root, independent of panel rendering. A reader
    reads the threads through `get`, or once with `readAtom`. */
-import { applicationState, selectPart } from "../../state/semantic-state.js";
-import type { Atom } from "/vendor/effect-ui.js";
+import { Atom, Equal, Option } from "/vendor/effect-ui.js";
+import { selectPart } from "../../state/semantic-state.js";
+import { threadIndex } from "../../state/semantic-application.js";
+import { replyContext } from "../drafts.js";
+import { engagedAtom } from "../editor-sessions.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import type { ListedDraft } from "../drafts.js";
 
 const threadPart = selectPart((root) => root.effective.thread);
-export const threadStateAtom = threadPart.atom;
-export type ThreadState = Atom.Type<typeof threadStateAtom>;
-const collectionPart = selectPart((root) => root.effective.thread.collection);
-export const threadCollectionAtom = collectionPart.atom;
+export type ThreadState = Atom.Type<typeof threadPart.atom>;
+/** The threads as the log and this tab's gestures leave them. One the log no longer holds,
+ *  as an undo from another device takes its comment back, stays while the user is writing
+ *  a reply in it, so the letters they type next don't run as keys. */
+export const threadStateAtom: Atom.Atom<ThreadState> = Atom.make((get) => {
+  const now = get(threadPart.atom);
+  const before = Option.getOrUndefined(get.self<ThreadState>());
+  const writing = get(engagedAtom);
+  const gone = (before?.collection.threads ?? []).filter(
+    ({ id, key }) => writing.has(replyContext(key)) && !now.named.has(id),
+  );
+  if (!gone.length) return now;
+  const threads = [...now.collection.threads, ...gone];
+  return {
+    ...now,
+    named: threadIndex(threads),
+    collection: { ...now.collection, threads },
+  };
+}).pipe(Atom.keepAlive);
+export const threadCollectionAtom = Atom.make(
+  (get) => get(threadStateAtom).collection,
+).pipe(Atom.withEquality(Equal.equals), Atom.keepAlive);
 export type ThreadCollection = Atom.Type<typeof threadCollectionAtom>;
 export const threadList = (get: AtomRead) => get(threadCollectionAtom).threads;
 // The threads whose anchor names each section, filed from the threads alone, so a
 // reader asking for a section's threads reads no placement and nothing of the page,
 // and a change to the page leaves the lists standing. Filed again only as the threads
-// move (`select`).
-export const threadsBySection = applicationState.select((thread) => {
-  const filed = new Map<string, (typeof thread.collection.threads)[number][]>();
-  for (const held of thread.collection.threads) {
+// move.
+export const threadsBySection = Atom.make((get) => {
+  const filed = new Map<string, ThreadCollection["threads"][number][]>();
+  for (const held of threadList(get)) {
     const section = held.anchor?.element;
     if (!section) continue;
     const list = filed.get(section);
@@ -26,7 +47,7 @@ export const threadsBySection = applicationState.select((thread) => {
     else filed.set(section, [held]);
   }
   return filed;
-}, threadPart);
+}).pipe(Atom.withEquality(Equal.equals));
 // Whether any thread stands open, which a Resolve's next step asks
 // (records/thread/folding.js): the open threads' order is the walk's business, and
 // sorting them for a count cost a sort of every thread per input.

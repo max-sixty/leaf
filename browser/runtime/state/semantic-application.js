@@ -420,9 +420,7 @@ const recordIndex = (all                              ) =>
 // own. The names index holds a thread's place in the list rather than the record, so
 // a record has one home and sharing the index against the last reading compares
 // numbers.
-const threadIndex = (
-  threads                                                         ,
-) => {
+export const threadIndex = (threads                                   ) => {
   const placeOf = new Map(threads.map((thread, index) => [thread, index]));
   return new Map(
     [...threadNames(threads)].map(([name, thread]) => [name, placeOf.get(thread) ]),

@@ -4501,8 +4501,8 @@ test("an explorer's settings show on the user's other device", async ({
   await expect(first.getByLabel("Points")).toHaveValue("64");
 });
 
-for (const reloads of [false, true])
-  test(`a setting that reaches the server late leaves the words typed on another device (reloads=${reloads})`, async ({
+for (const then of ["", ", after a reload", ", but for one taken back"])
+  test(`settings that reach the server late leave the words typed on another device${then}`, async ({
     browser,
     page,
     serve,
@@ -4533,15 +4533,19 @@ for (const reloads of [false, true])
         .toBeGreaterThan(0);
     }
     await sending(page, "the note", () => note.fill("Side door"));
+    const reloads = then.includes("reload");
     if (reloads) await reloadReady(phone);
+    const wide = !then.includes("back");
+    if (!wide) await phone.keyboard.press("ControlOrMeta+z");
+    await expect(phone.getByLabel("Wide")).toBeChecked({ checked: wide });
     await phone.unroute("**/api/event", refuse);
 
-    const all = { lit: true, wide: true, note: "Side door" };
+    const all = { lit: true, ...(wide && { wide }), note: "Side door" };
     await expect.poll(() => lastValues(served)).toEqual([all]);
     for (const device of [page, phone]) {
       await expect(device.getByLabel("Note")).toHaveValue("Side door");
-      for (const name of ["Lit", "Wide"])
-        await expect(device.getByLabel(name)).toBeChecked();
+      await expect(device.getByLabel("Lit")).toBeChecked();
+      await expect(device.getByLabel("Wide")).toBeChecked({ checked: wide });
     }
     if (!reloads) await consumeBrowserErrors(phone, httpErrorConsole(400));
   });
@@ -5700,4 +5704,44 @@ test("a finger on an option sets it, under words that stand on the page", async 
   await dwelt(page);
   await expect(page.locator("#said")).toHaveText("loud at 30");
   await expect(page.locator(PICTURES)).toHaveCount(0);
+});
+
+// Each save leaves the page to keep the words and what the log held as they were typed.
+test("words typed as a save lands survive a reload where the tab's storage has room for one copy", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "Van",
+    `<h1>Van</h1><lf-playground id="van" label="Van" controls="top"><form>
+<label id="story">Story <textarea name="story"></textarea></label>
+<button>Book it</button></form><p>Preview</p></lf-playground>`,
+  );
+  const story = page.getByLabel("Story");
+  const long = "Two short. ".repeat(2000);
+  const posts: Route[] = [];
+  await page.route("**/api/event", (route) => void posts.push(route));
+  await story.fill(long);
+  await expect.poll(() => posts.length).toBe(1);
+  // Leaves the store less room than another copy of the words takes.
+  await page.evaluate((room) => {
+    let filler = "x".repeat(1 << 18);
+    for (let n = 0; filler; n += 1)
+      try {
+        sessionStorage.setItem(`filler-${n}`, filler);
+      } catch {
+        filler = filler.slice(filler.length >> 1).slice(1);
+      }
+    sessionStorage.setItem("filler-0", "x".repeat((1 << 18) - room));
+  }, long.length / 2);
+  await story.press("End");
+  await story.pressSequentially("Ribbon");
+  await posts[0]!.continue();
+  await expect.poll(async () => (await readTraffic(page)).acked).toBe(1);
+  await story.pressSequentially(" ran out");
+  await page.route("**/api/event", refuse);
+  await reloadReady(page);
+  await expect(story).toHaveValue(`${long}Ribbon ran out`);
 });

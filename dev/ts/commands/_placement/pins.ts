@@ -19,19 +19,17 @@ import {
 } from "../../lib/browser.ts";
 import { runDirectory, tryAsync } from "../../lib/cli.ts";
 import type * as PinReadingMod from "../../../leaf_dev/in_page/pin_reading.ts";
+import { galleryPage, media, shot } from "../../lib/gallery.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   type Arm,
   baseFlag,
   chooseArms,
   frame,
-  galleryPage,
-  media,
   openPngEditor,
   type PngEditor,
   type Rect,
   serveArmPage,
-  shot,
 } from "./harness.ts";
 import {
   accepted,

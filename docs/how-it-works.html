@@ -879,9 +879,10 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             Google’s.
           </p>
           <p id="network-uv">
-            Leaf runs on <a href="https://bun.sh/">Bun</a> (1.4.5 or newer), which you
-            install yourself. Its server dependencies ship inside the install, so
-            starting a session downloads nothing from a package index. Only
+            Claude Code installs Leaf’s plugin with git. Leaf runs on
+            <a href="https://bun.sh/">Bun</a> (1.5.0 or newer), which you install
+            yourself. Its server dependencies ship inside the install, so starting a
+            session downloads nothing from a package index. Only
             <code>leaf package run</code> uses
             <a href="https://docs.astral.sh/uv/"><code>uv</code></a> if a package runs a
             Python helper script.
@@ -1027,9 +1028,11 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <ol>
             <li id="removal-stop">
               Ask the agent to stop the server of any page that outlives its session.
-              Removing the plugin leaves that server running. In the Codex or Claude
-              desktop app, archive the chats that have Leaf pages too. If you use Codex
-              in a terminal, wait a minute after you quit it.
+              Removing the plugin leaves that server running. If you have already
+              removed it, <code>pkill -f 'server _serve'</code> stops every page’s
+              server. In the Codex or Claude desktop app, archive the chats that have
+              Leaf pages too. If you use Codex in a terminal, wait a minute after you
+              quit it.
             </li>
             <li id="removal-plugin">
               Run <code>/plugin marketplace remove leaf</code> in Claude Code,
@@ -1040,8 +1043,11 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
               <code>pi remove git:github.com/max-sixty/leaf</code>.
             </li>
             <li id="removal-files">
-              Delete <code>~/.local/state/leaf</code>, <code>~/.config/leaf</code> and
-              any project’s <code>.leaf</code>. Claude Code also leaves its copy of the
+              Your pages and their comments are in
+              <code>~/.local/state/leaf/pages</code> and in a project’s
+              <code>.leaf</code>, so copy out any you want to keep. Then delete
+              <code>~/.local/state/leaf</code>, <code>~/.config/leaf</code> and any
+              project’s <code>.leaf</code>. Claude Code also leaves its copy of the
               plugin in <code>~/.claude/plugins/cache/leaf</code>.
             </li>
           </ol>

@@ -210,7 +210,7 @@ describe("an installed copy", () => {
     const fakeBun = path.join(tmp, "bun");
     fs.writeFileSync(
       fakeBun,
-      '#!/bin/sh\n[ "$*" = --version ] && echo 1.4.5 && exit\n' +
+      '#!/bin/sh\n[ "$*" = --version ] && echo 1.5.0 && exit\n' +
         'for cli_arg in "$@"; do\n  printf "%s\\n" "$cli_arg"\ndone\n',
     );
     fs.chmodSync(fakeBun, 0o755);

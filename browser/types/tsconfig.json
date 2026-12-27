@@ -5,6 +5,7 @@
     "lib": [
       "ES2022",
       "ES2023.Array",
+      "ES2023.Intl",
       "ES2024.Promise",
       "ES2024.Collection",
       "ES2025.Collection",

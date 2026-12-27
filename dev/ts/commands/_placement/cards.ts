@@ -33,6 +33,7 @@ import {
   userError,
 } from "../../lib/cli.ts";
 import type * as CardPlacementMod from "../../../leaf_dev/in_page/card_placement.ts";
+import { galleryPage, media, shot } from "../../lib/gallery.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   armEntries,
@@ -42,12 +43,9 @@ import {
   capitalize,
   captureOutcome,
   chooseArms,
-  galleryPage,
-  media,
   openPngEditor,
   serveArmPage,
   type ServedArmPage,
-  shot,
 } from "./harness.ts";
 import type { Box } from "./pin-cases.ts";
 

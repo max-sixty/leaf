@@ -332,10 +332,22 @@ export async function scrollSettled(
   }
 }
 
-/** Capture a viewport PNG screenshot holding caret blink still. */
-export async function takeScreenshot(page: Playwright.Page): Promise<Uint8Array> {
+/** Capture a viewport PNG screenshot holding caret blink still, optionally clipped to CSS pixels. */
+export async function takeScreenshot(
+  page: Playwright.Page,
+  clip?: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  },
+): Promise<Uint8Array> {
   return new Uint8Array(
-    await page.screenshot({ caret: "initial", style: HELD_CARET_STYLE }),
+    await page.screenshot({
+      caret: "initial",
+      style: HELD_CARET_STYLE,
+      ...(clip !== undefined ? { clip } : {}),
+    }),
   );
 }
 

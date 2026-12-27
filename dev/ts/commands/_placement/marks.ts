@@ -23,6 +23,7 @@ import {
 } from "../../lib/browser.ts";
 import { runDirectory, tryAsync, userError } from "../../lib/cli.ts";
 import type * as MarkReadingMod from "../../../leaf_dev/in_page/mark_reading.ts";
+import { galleryPage, media, shot } from "../../lib/gallery.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   armEntries,
@@ -33,13 +34,10 @@ import {
   captureOutcome,
   chooseArms,
   frame,
-  galleryPage,
-  media,
   openPngEditor,
   type PngEditor,
   type Rect,
   serveArmPage,
-  shot,
 } from "./harness.ts";
 import type { Box } from "./pin-cases.ts";
 

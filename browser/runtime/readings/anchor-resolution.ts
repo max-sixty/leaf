@@ -13,11 +13,7 @@
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  pageScriptsRan,
-  type SourceElement,
-} from "../state/page-source.js";
+import { PAGE_OUTPUT_SCOPE, pageScriptsRan } from "../state/page-source.js";
 import { sourceNodeById, widgetMetaAtom } from "../state/widget-output.js";
 import {
   resolvedElement,
@@ -48,16 +44,15 @@ import {
   widgetDataOf,
 } from "../base/ui-marks.js";
 import {
-  registeredVisualPart,
-  registeredVisualPartLabel,
-  revealRegisteredVisualPart,
+  admitsVisualPart,
   drawsAbsentParts,
-  registeredVisualPartAt,
-  registeredVisualParts,
   focusedVisualPart,
+  revealVisualPart,
+  visualPart,
+  visualPartAt,
   visualPartFocus,
-  visualPartAdmission,
-  declaredVisuals,
+  visualPartLabel,
+  visualParts,
 } from "../state/visual-parts.js";
 import {
   blockAt,
@@ -222,9 +217,7 @@ export const projectedDatum = (source: Element | null, key: string) => {
 // where a change to its data moves one, and else each draw.
 export function datumLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   if (!anchor?.datum) return "";
-  const widget = anchor.element
-    ? (sourceNodeById(get, anchor.element) as SourceElement | undefined)
-    : undefined;
+  const widget = anchor.element ? sourceNodeById(get, anchor.element) : undefined;
   const named = widget && get(widgetMetaAtom(widget.tag))?.datumLabel;
   if (anchor.element) followId(get, anchor.element);
   const source = elementOf(anchor);
@@ -300,8 +293,7 @@ export const memberElement = (source: Element, unit: string | undefined): Elemen
 // (`visualPartFocus`), which a chart settles on its point only as focus is placed, else
 // the element the key addresses. Naming it changes nothing.
 export const addressedFocus = (source: Element, key: string) =>
-  (admitsVisualPart(source, key) ? visualPartFocus(source, key) : null) ??
-  addressedElement(source, key);
+  visualPartFocus(source, key) ?? addressedElement(source, key);
 
 // Travel's half of that key space: ask the widget to draw what a key addresses before
 // anything reads it. A visual part drawn only in another state is drawn now, as
@@ -328,7 +320,9 @@ export function revealAddressed(
   const release = holdRendering();
   return askWidget(widget, key).then((at) => {
     release();
-    answers.set(source, (answers.get(source) ?? new Map()).set(key, at));
+    // A press overtaken by a newer one brings no answer, and an earlier one stands.
+    if (at !== undefined)
+      answers.set(source, (answers.get(source) ?? new Map()).set(key, at));
   });
 }
 
@@ -386,51 +380,8 @@ export const awaitsDrawing = (
   placement: ResolvedTarget | null | undefined,
 ) => standsIn(anchor, placement) && placement?.status === "fallback";
 
-// Which elements are visuals of their own, for the reader of a visual's marks.
-declaredVisuals((element) => Boolean(registry[element.localName]?.visual));
-
-// A generated visual part keeps an id its provider's declaration admits.
-const visualAdmission = (visual: Element | null) =>
-  visual ? visualPartAdmission(registry[visual.localName]?.visual ?? null) : null;
-
 const wholeVisualSurface = (element: Element | null) =>
   element && registry[element.localName]?.visual ? element : null;
-
-/** The admitted parts in their registered inventory order. */
-export function visualParts(visual: Element) {
-  const admits = visualAdmission(visual);
-  if (!admits) return [];
-  return registeredVisualParts(visual).filter((part) => admits(part.id));
-}
-
-const admitsVisualPart = (visual: Element, part: string) =>
-  visualAdmission(visual)?.(part) ?? false;
-
-function visualPart(visual: Element, part: string) {
-  return admitsVisualPart(visual, part) ? registeredVisualPart(visual, part) : null;
-}
-
-function revealVisualPart(visual: Element, part: string) {
-  return admitsVisualPart(visual, part)
-    ? revealRegisteredVisualPart(visual, part)
-    : null;
-}
-
-function visualPartAt(visual: Element, target: Node | null) {
-  const admits = visualAdmission(visual);
-  return admits
-    ? registeredVisualPartAt(
-        visual,
-        target instanceof Element ? target : (target?.parentElement ?? null),
-        (part) => admits(part.id),
-      )
-    : null;
-}
-
-export const visualPartLabel = (visual: Element | null, part: string) =>
-  visual && admitsVisualPart(visual, part)
-    ? registeredVisualPartLabel(visual, part)
-    : null;
 
 const declaredVisualTags = () => tagsDeclaring((entry) => entry.visual);
 const declaredVisualSelector = () => declaredVisualTags().join(",");
@@ -1154,8 +1105,7 @@ export const drawnItems = (widget: Element) =>
 // a whole, as Select mode's, keeps it whole.
 export function focusTargetAt(node: Element): AimTarget | null {
   const visual = visualAt(node, { unclaimed: false });
-  const admits = visual?.element === node ? visualAdmission(node) : null;
-  const part = admits && focusedVisualPart(node, (found) => admits(found.id));
+  const part = visual?.element === node ? focusedVisualPart(node) : null;
   return visual && part ? partTarget(visual, part) : aimTargetAt(node);
 }
 

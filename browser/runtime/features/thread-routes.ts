@@ -37,16 +37,17 @@
    A route that travels into the primary brings the thread's passage into view as well
    as the primary's view of it (`taken`): nearest, in the room the floating panel's view
    leaves (dom/geometry.js, `landingInsets`), and not at all where the passage already
-   shows. Its departure counts as moving the page only where the passage is out of
-   view. Without the landing, a thread in the panel stands apart from the words it is
-   about, where comparable products scroll the document to a comment's place. A route
-   that doesn't travel, as a press on the passage's words, moves the page only where the
-   view now stands over the passage, as far as brings it clear, as a freshly opened card
-   may scroll to open clear of its target (browser/AGENTS.md, "A box floating over the
-   page grows inside the window"). Where what the thread is about is taller than the
-   room there, its pin in sight is enough, and the page stays. A thread about an
-   element an agent sent in a message has no drawing beside its subject: `showElement`
-   opens that message and lands on the element there.
+   shows. On a phone it comes to the top, where a keyboard up for a reply won't cover
+   it. Its departure counts as moving the page only where the passage is out of view.
+   Without the landing, a thread in the panel stands apart from the words it is about,
+   where comparable products scroll the document to a comment's place. A route that
+   doesn't travel, as a press on the passage's words, moves the page only where the view
+   now stands over the passage, as far as brings it clear, as a freshly opened card may
+   scroll to open clear of its target (browser/AGENTS.md, "A box floating over the page
+   grows inside the window"). Where what the thread is about is taller than the room
+   there, its pin in sight is enough, and the page stays. A thread about an element an
+   agent sent in a message has no drawing beside its subject: `showElement` opens that
+   message and lands on the element there.
 
    A command retains its original intent through placement
    and returns its actual focus destination. A route that names no part lands where
@@ -105,6 +106,7 @@ import { reveal } from "../dom/widget-elements.js";
 import { GO_TO_OPEN, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { windowHoldsCard } from "../readings/content-layout.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { partLanding, threadRunsPast } from "../records/thread/placement.js";
 import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
@@ -135,6 +137,7 @@ import {
   marginCardNow,
   openingMoves,
   primaryNow,
+  primaryOwner,
   primaryTakes,
   record,
   release,
@@ -173,13 +176,14 @@ export type TravelSteps = {
     id: string,
     options: {
       part?: ThreadPart;
-      focus?: boolean;
+      focus?: boolean | "visible";
       // Draws what the thread is read in, as its card, once its place is revealed;
       // `false` ends the travel there.
       present?: Effect.Effect<boolean> | null;
       intent: UserIntent;
       departure: NavigationStep | null;
-      block?: "center" | "nearest";
+      // `start` leaves a place that shows where it stands.
+      block?: "center" | "nearest" | "start";
       drawn?: boolean;
     },
   ) => Effect.Effect<boolean>;
@@ -239,11 +243,13 @@ export function createThreadRoutes(
       shows,
       part = null,
       focusIn = (landed) => landed,
+      focusVisible = false,
       intent,
     }: {
       shows: boolean;
       part?: ThreadPart;
       focusIn?: (landed: T) => FocusDestination;
+      focusVisible?: boolean;
       intent: UserIntent;
     },
   ) =>
@@ -254,6 +260,7 @@ export function createThreadRoutes(
           at && {
             where: at,
             focus: focusIn(at),
+            focusVisible,
             scroll: shows ? [partLanding(at, part)] : [],
           }
         );
@@ -332,19 +339,11 @@ export function createThreadRoutes(
       const inPrimary = ({ selected, thread }: NonNullable<typeof primary>) =>
         Effect.scoped(
           Effect.gen(function* () {
-            const signal = AbortSignal.any([
-              yield* Effect.abortSignal,
-              selected.released,
-            ]);
+            const signal = yield* Effect.abortSignal;
             // The reader giving up its place, heard only while a wait stands on it.
-            const released = Effect.callback<void>((resume) => {
-              const done = () => resume(Effect.void);
-              if (selected.released.aborted) return done();
-              selected.released.addEventListener("abort", done, { once: true });
-              return Effect.sync(() =>
-                selected.released.removeEventListener("abort", done),
-              );
-            });
+            const released = firstReading(
+              (get) => primaryOwner(get) !== selected.owner || null,
+            );
             const whileAttached = <T>(work: Effect.Effect<T>) =>
               Effect.raceFirst(work, released.pipe(Effect.as(undefined)));
             // The reading still puts the thread in this primary: one it moved to the page
@@ -352,7 +351,6 @@ export function createThreadRoutes(
             const mayPresent = () => {
               const now = drawnNow();
               return (
-                !selected.released.aborted &&
                 primaryNow() === selected &&
                 selected.owner.isConnected &&
                 now?.key === thread.key &&
@@ -364,7 +362,7 @@ export function createThreadRoutes(
             const arriving = restrictUserIntent(intent, mayPresent);
             // A route superseded before it reaches the primary records and asks nothing.
             if (
-              selected.released.aborted ||
+              primaryNow() !== selected ||
               !(focus === false ? intent.available() : intent())
             )
               return null;
@@ -421,6 +419,7 @@ export function createThreadRoutes(
                 shows: navigationStep,
                 part,
                 focusIn,
+                focusVisible: focus === "visible",
                 intent: arriving,
               }),
             );
@@ -438,7 +437,7 @@ export function createThreadRoutes(
                   focus: false,
                   intent: arriving,
                   departure,
-                  block: "nearest",
+                  block: navigationStep && !windowHoldsCard() ? "start" : "nearest",
                   drawn: !navigationStep,
                 }),
               );

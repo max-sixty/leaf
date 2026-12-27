@@ -8,6 +8,7 @@ import {
   PANEL_THREAD,
   storedDrafts,
   textField,
+  threadRow,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -46,6 +47,7 @@ import {
   dispatchPaste,
   FAKE_RECOGNITION,
   type FakeRecognizerWindow,
+  hideAndShow,
   lineKey,
   press,
   readCaret,
@@ -77,6 +79,12 @@ const resolveByAgent = (served: ServedPage, thread: string) =>
     agent: "Codex",
     thread,
   });
+
+const resolveElsewhere = (served: ServedPage, thread: string) =>
+  served.postEvent({ kind: "resolve", thread });
+
+const takeBackElsewhere = (served: ServedPage, comment: string) =>
+  served.postEvent({ kind: "undo", undoes: comment });
 
 async function tabUntil(
   page: Page,
@@ -488,19 +496,23 @@ for (const [surface, answer] of [
   });
 }
 
-for (const [label, threads] of [
-  ["three-threads", 3],
-  ["solo", 1],
+for (const [how, threads, take] of [
+  ["the agent resolves its thread, of three", 3, resolveByAgent],
+  ["the agent resolves its thread", 1, resolveByAgent],
+  ["another window resolves its thread", 1, resolveElsewhere],
+  ["another window takes back its comment", 1, takeBackElsewhere],
 ] as const) {
   test(
-    `a reply begun after the agent resolves its thread is kept (${label})`,
+    `a reply begun after ${how} is kept`,
     { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       const { served, card, box, roots } = await openedByAClick(page, serve, threads);
       const thread = card.locator(".lf-page-thread");
-      resolveByAgent(served, roots[0]!);
+      await take(served, roots[0]!);
       await told(page);
-      await expect(thread).toHaveAttribute("data-lf-resolved", "");
+      await rendered(page);
+      if (take !== takeBackElsewhere)
+        await expect(thread).toHaveAttribute("data-lf-resolved", "");
       await expect(thread).toHaveAttribute("data-lf-thread", roots[0]!);
       await expect(box).toBeFocused();
       await page.keyboard.type("Really, thank you");
@@ -509,15 +521,73 @@ for (const [label, threads] of [
         page.keyboard.press("ControlOrMeta+Enter"),
       );
       await expect(thread).not.toHaveAttribute("data-lf-resolved", "");
-      const acts = (await served.readEvents()).filter(
-        (event) => event["author"] === "user" && event.kind !== "comment",
-      );
-      expect(acts.map((event) => [event.kind, event["parent"], event["text"]])).toEqual(
-        [["reply", roots[0], "Really, thank you"]],
-      );
+      const reply = (await served.readEvents()).at(-1)!;
+      expect([reply.kind, reply["parent"], reply["text"]]).toEqual([
+        "reply",
+        roots[0],
+        "Really, thank you",
+      ]);
     },
   );
 }
+
+test("a reply box in the panel stays as its thread is resolved and its comment taken back", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const root = await threadRoot(served, "panel");
+  await openPage(page, served.url);
+  await openPanelThread(page, root);
+  const field = page.locator(PANEL_REPLY);
+  await expect(field).toBeFocused();
+  resolveByAgent(served, root);
+  await told(page);
+  await takeBackElsewhere(served, root);
+  await told(page);
+  await rendered(page);
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Really, thank you");
+  await expect(field).toHaveJSProperty("value", "Really, thank you");
+});
+
+test("a reply box on a diff's line stays as its thread is resolved while the user is away", async ({
+  page,
+  serve,
+}) => {
+  const { served, root, inline } = await serveDiffReply(page, serve, {
+    html: leafPage(
+      "A patch",
+      '<h1>A patch</h1><lf-diff id="patch" source="review-patch"></lf-diff>',
+    ),
+  });
+  const field = inline.locator("leaf-text");
+  await (await threadRow(page, root)).click();
+  await expect(field).toBeFocused();
+  await resolveElsewhere(served, root);
+  await hideAndShow(page);
+  await told(page);
+  await rendered(page);
+  await expect(inline).toHaveAttribute("data-lf-resolved", "");
+  await expect(field).toBeFocused();
+  await page.locator("h1").click();
+  await expect(page.locator(".lf-resolved-threads")).toContainText("Resolved");
+  await expect(inline).toBeHidden();
+});
+
+test("the user's undo takes a card they are only reading with its comment", async ({
+  page,
+  serve,
+}) => {
+  const { served, card, box, roots } = await openedByAClick(page, serve, 1);
+  await page.keyboard.press("Escape");
+  await expect(box).not.toBeFocused();
+  resolveByAgent(served, roots[0]!);
+  await told(page);
+  await expect(card.locator(".lf-page-thread")).toHaveAttribute("data-lf-resolved", "");
+  await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
+  await expect(card).toBeHidden();
+});
 
 test("a card kept as the agent resolves its thread goes once the user leaves it", async ({
   page,

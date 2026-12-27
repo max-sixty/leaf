@@ -128,6 +128,7 @@ import {
   rangeContext,
   targetRange,
   targetSegments,
+  sameSegments,
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
 import { layoutPx, inlineStyle } from "../../lib/keeps.js";
@@ -483,16 +484,6 @@ function samePassage(passage                       , words              ) {
     range.startOffset === words.startOffset &&
     range.endContainer === words.endContainer &&
     range.endOffset === words.endOffset
-  );
-}
-function samePassages(a                       , b                       ) {
-  const [one, other] = [targetSegments(a), targetSegments(b)];
-  return (
-    one.length === other.length &&
-    one.every(
-      ({ node, start, end }, i) =>
-        other[i]?.node === node && other[i].start === start && other[i].end === end,
-    )
   );
 }
 
@@ -1113,7 +1104,7 @@ function standLayout(
       before.row.target === record.target &&
       before.named.point === named.point &&
       before.options.railOnly === options.railOnly &&
-      samePassages(before.named.passage, named.passage)
+      sameSegments(targetSegments(before.named.passage), targetSegments(named.passage))
     ) {
       // A new place in the order moves the row among its lane's children, not its seat.
       if (before.options.order !== options.order) scheduleRowLayout();

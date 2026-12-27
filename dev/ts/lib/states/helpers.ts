@@ -399,6 +399,12 @@ export async function captureMenu(
     .toBeVisible();
 }
 
+export async function openVersions(page: Playwright.Page): Promise<void> {
+  await moreMenu(page);
+  await page.locator('.lf-fp-item[data-lf-row="versions"]').click();
+  await page.locator(".lf-fp-version").first().waitFor();
+}
+
 export async function versionsMenu(
   page: Playwright.Page,
   ctx: DriveContext,
@@ -413,7 +419,5 @@ export async function versionsMenu(
       "the backup list ahead of the other services in step three",
   ]);
   await waitUntilReady(page, await served.client.state());
-  await moreMenu(page);
-  await page.locator('.lf-fp-item[data-lf-row="versions"]').click();
-  await page.locator(".lf-fp-version").first().waitFor();
+  await openVersions(page);
 }

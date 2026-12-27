@@ -40,6 +40,7 @@
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { activeDraft, isReply, replyContext, threadDraft } from "../drafts.js";
 import { applicationState } from "../../state/semantic-state.js";
+import { focused } from "../../dom/focus.js";
 import { SAY_ROW } from "./selectors.js";
 import { getService } from "../../base/document-context.js";
 import type { AtomRead } from "../../base/state-atom.js";
@@ -151,10 +152,21 @@ export const standsOnPage = (
 ) =>
   !thread.resolved || repliesTo(replies, threadKey(thread)) || drafted.has(thread.id);
 
-// The threads the user is writing a reply in, which the page keeps should the log lose
-// one (`goneFrom`, state/semantic-application.js).
+const focusedReply = Atom.make((get) => replyAt(focused(get)));
+/** The replies the user is in: each one they are writing, and the one whose box holds the
+ *  caret before they have typed in it. Its thread stays where they are until they leave
+ *  it, whatever takes the thread away, so what they type next goes into the box rather
+ *  than running as keys. */
+export const heldRepliesAtom = Atom.make((get) => {
+  const writing = get(engagedAtom);
+  const context = get(focusedReply);
+  return context === null ? writing : new Set(writing).add(context);
+});
+
+// Their threads, which the page keeps should the log lose one (`goneFrom`,
+// state/semantic-application.js).
 const replying = Atom.make((get) =>
-  [...get(engagedAtom)].flatMap((context) => {
+  [...get(heldRepliesAtom)].flatMap((context) => {
     const draft = threadDraft(context);
     return draft?.part === "reply" ? [draft.name] : [];
   }),

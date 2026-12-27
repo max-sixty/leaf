@@ -9,7 +9,9 @@ import {
   dispatchTouch,
   openDevtools,
   openQuestions,
+  panelField,
   postUserEvent,
+  writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -33,6 +35,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { waitUntilPresented } from "../navigation/helpers.ts";
+import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   LIVE_READING,
   LIVE_V1,
@@ -1655,3 +1658,141 @@ test(
     expect(Math.abs((await answer.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
   },
 );
+
+test.describe("watched shifts", () => {
+  test.use({ watchShifts: true });
+
+  test("live news keeps the reading draft in the thread being written in", async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const source = SEATED_QUESTION_PAGE.replace(
+      "</main>",
+      '<p id="reading">The next passage remains where I am reading.</p>' +
+        `<p>Further context. ${"Context. ".repeat(300)}</p></main>`,
+    );
+    const served = await serve(source);
+    const root = served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      anchor: { element: "jobs" },
+      text: "Which job comes first?",
+    });
+    await openPage(page, served.baseUrl);
+    await resized(page, 390, 900);
+
+    const thread = page.locator("#jobs .lf-page-thread");
+    const editor = thread.locator("leaf-text");
+    const words = "  Keep the middle of this unsent thought.  ";
+    await writeField(editor, words);
+    await editor.evaluate((box) => {
+      (
+        box as HTMLElement & {
+          setSelectionRange(start: number, end: number, dir: string): void;
+        }
+      ).setSelectionRange(7, 17, "backward");
+    });
+    // Read past the page's start: a page still at zero deliberately stays at its
+    // start across revisions, showing any new context inserted before its title.
+    await page.evaluate(() => scrollTo({ top: 20, behavior: "instant" }));
+    const resolve = thread.getByRole("button", { name: "Resolve thread", exact: true });
+    const reading = page.locator("#reading");
+    await expect(reading).toBeInViewport();
+    await rendered(page);
+    const place = (await reading.boundingBox())!;
+    const box = (await editor.boundingBox())!;
+
+    const expectBoxClose = (
+      actual: { x: number; y: number; width: number; height: number },
+      expected: { x: number; y: number; width: number; height: number },
+    ) => {
+      expect(Math.abs(actual.x - expected.x)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(actual.y - expected.y)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(actual.width - expected.width)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(actual.height - expected.height)).toBeLessThanOrEqual(0.5);
+    };
+
+    const kept = async () => {
+      await expect(editor).toBeFocused();
+      expect(
+        await editor.evaluate((el) => {
+          const input = el as unknown as HTMLInputElement;
+          return [
+            input.value,
+            input.selectionStart,
+            input.selectionEnd,
+            input.selectionDirection,
+          ];
+        }),
+      ).toEqual([words, 7, 17, "backward"]);
+      expectBoxClose((await reading.boundingBox())!, place);
+      expectBoxClose((await editor.boundingBox())!, box);
+    };
+
+    const aboveTheEditor = async () => (await resolve.boundingBox())!.y;
+
+    await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
+    await runLeaf(
+      [
+        "task",
+        "status",
+        served.pageDir,
+        root.id,
+        "running",
+        "--text",
+        "Checking the order of these jobs",
+      ],
+      isolatedSession.env,
+    );
+    await told(page);
+    await expect(panelField(page)).toHaveAttribute("placeholder", /Checking the order/);
+    await expect(thread.locator(".lf-thread-working")).toHaveCount(1);
+    await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
+    await rendered(page);
+    await kept();
+    const working = await aboveTheEditor();
+
+    const reply = Array.from(
+      { length: 12 },
+      () => "The first job needs a careful explanation.",
+    ).join("\n\n");
+    served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      parent: root.id,
+      revision: 1,
+      text: reply,
+    });
+    await told(page);
+    await expect(thread.locator(".lf-msg")).toHaveCount(2);
+    await expect(thread.locator(".lf-msg").last()).toContainText(
+      "The first job needs a careful explanation.",
+    );
+    await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
+    await rendered(page);
+    await kept();
+    const answered = await aboveTheEditor();
+    expect(answered).toBeLessThan(working - 100);
+
+    // Keep the inserted block an integer height so scroll anchoring aligns to whole pixels
+    // and leaves nodes below within the 0.5px tolerance.
+    fs.writeFileSync(
+      path.join(served.pageDir, "index.html"),
+      source
+        .replace("<title>seated question</title>", "<title>Jobs updated</title>")
+        .replace(
+          '<h1 id="h">',
+          '<p id="new-context" style="height: 40px; margin: 0">New context.</p><h1 id="h">',
+        ),
+      "utf8",
+    );
+    await told(page);
+    await expect(page).toHaveTitle("Jobs updated");
+    await expect(page.locator("#new-context")).toHaveCount(1);
+    await rendered(page);
+    await kept();
+    expect(Math.abs((await aboveTheEditor()) - answered)).toBeLessThanOrEqual(0.5);
+  });
+});

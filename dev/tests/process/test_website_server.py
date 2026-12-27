@@ -7,7 +7,9 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 from contextlib import contextmanager
+from email.message import Message
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,13 +20,40 @@ from interact_support import (
     PAGE_GROUP,
     STATED_TIMEOUT,
 )
-from journeys.website_server._support import get, write_manifest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf_dev import ROOT, startup, website
 from leaf_dev.commands.site import verify as verify_site
 from leaf_dev.page_io import read_events
 from leaf_dev.render_probes import OUTSTANDING
+
+
+def get(url: str) -> tuple[bytes, Message]:
+    with urllib.request.urlopen(url) as response:
+        return response.read(), response.headers
+
+
+def write_manifest(site: Path, pages: dict[str, tuple[str, str]]) -> None:
+    """Give a focused server fixture the same generated routing authority as a build."""
+    manifest = {
+        "release": "0" * 64,
+        "pages": {
+            route: {
+                "directory": directory,
+                "assets": f"/_leaf-release/{'0' * 64}/{route.strip('/').replace('/', '--') or 'root'}",
+                "states": {},
+                "revisions": [],
+                "kind": kind,
+                "title": f"The {route} page",
+                "description": f"What a user does at {route}.",
+                "image": "/media/card.png",
+            }
+            for route, (directory, kind) in pages.items()
+        },
+    }
+    target = site / website.SITE_MANIFEST
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(manifest), encoding="utf-8")
 
 
 class _Read:

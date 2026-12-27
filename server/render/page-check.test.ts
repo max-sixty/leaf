@@ -221,16 +221,17 @@ describe("`leaf page check` in a real browser", () => {
       assert.lengthOf(views, 2);
       assert.strictEqual(views[0]!.shows, "desktop, the whole page");
       assert.isTrue(views[1]!.shows.startsWith("phone, the whole page"));
-      for (const [view, size] of [
-        [views[0]!, [1280, 720]],
-        [views[1]!, [390, 720]],
+      for (const [view, width] of [
+        [views[0]!, 1280],
+        [views[1]!, 390],
       ] as const) {
         const screens = yield* Effect.forEach(view.files, (file) =>
           fs.readFile(pathService.join(directory, file)),
         );
         assert.isAbove(screens.length, 1);
         const header = new DataView(screens[0]!.buffer, screens[0]!.byteOffset);
-        assert.deepEqual([header.getUint32(16), header.getUint32(20)], size);
+        assert.strictEqual(header.getUint32(16), width);
+        assert.strictEqual(header.getUint32(20), 720);
         // The page's words stand on the first screen, and blank space alone on the second.
         assert.isAbove(screens[0]!.length, screens[1]!.length);
       }

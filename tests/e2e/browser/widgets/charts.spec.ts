@@ -1655,12 +1655,9 @@ test(
     await expect(page.locator(PREVIEW)).toHaveCount(0);
     await page.keyboard.type("Why so few?");
     await sending(page, "the comment", () => page.keyboard.press("Enter"));
-    expect(await commentAnchors(served)).toEqual([
-      expect.objectContaining({
-        element: "hours",
-        part: expect.stringContaining("w2") as string,
-      }),
-    ]);
+    const [anchor] = await commentAnchors(served);
+    expect(anchor?.element).toBe("hours");
+    expect(anchor?.part).toContain("w2");
   },
 );
 

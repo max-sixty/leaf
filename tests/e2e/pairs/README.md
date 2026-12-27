@@ -9,8 +9,7 @@ boxes in `places/opened.ts`, whose caret an opening gave them, are played only w
 From a clean checkout, with this folder's branch fetched as `PAIRS`:
 
     git checkout COMMIT && git checkout PAIRS -- tests/e2e/pairs .config/playwright.config.ts
-    pnpm install --frozen-lockfile && uv run --frozen leaf-dev setup
-    rm -rf .tmp/pairs
+    pnpm install --frozen-lockfile && uv run --frozen leaf-dev setup; rm -rf .tmp/pairs
     for p in pairs pairs-firefox pairs-webkit; do pnpm exec playwright test --config \
       .config/playwright.config.ts --project=$p --trace off --fully-parallel --workers=4; done
     node tests/e2e/pairs/table.ts

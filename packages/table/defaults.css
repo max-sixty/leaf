@@ -201,6 +201,18 @@ tr[data-lf-row="changed"] > .lf-table-answer {
     opacity: 1;
   }
 }
+/* A forced palette drops the tint fill, so a dashed Highlight ring keeps proposals
+ * distinct from unproposed rows. */
+@media (forced-colors: active) {
+  .lf-table-key::before,
+  .lf-table-mark[data-lf-proposed]:not([aria-checked="true"])::before {
+    border-style: dashed;
+    border-color: Highlight;
+  }
+  .lf-table-mark[data-lf-proposed]:not([aria-checked="true"])::before {
+    border-width: 2px;
+  }
+}
 
 /* ---------- Done ---------- */
 

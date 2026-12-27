@@ -2,11 +2,12 @@
    and a zoom move the playhead and the timeline's window, how playback's clock runs and
    waits on the image on screen, and what the tab keeps; and, on an element, what a
    recording taken out and put back keeps. The image's pixels and the gestures are the
-   browser suites' (tests/e2e/browser/render-playwright-trace.spec.ts, tests/journeys/). */
+   browser suites' (tests/e2e/browser/render-playwright-trace.spec.ts,
+   tests/e2e/journeys/playwright-trace.spec.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
-import { Scene, Story } from "effect/ui/testing";
+import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Busy, Kept } from "/runtime/effect-widget.js";
@@ -432,6 +433,209 @@ test("a trip of Leaf's is answered once its part is drawn, or left behind", () =
     assert.deepEqual(trip(image("missing"), 4), { id: 4, at: null });
     assert.equal(s.model.playing, false);
   }));
+
+/** What the player draws at each place the steps bring it to. The steps are `story`'s,
+ *  with `says` and `drawn` beside them, each reading by the class it was drawn with.
+ * @param {(s: any) => void} steps @param {object} [given] */
+const drawnStory = (steps, given = {}) =>
+  story((s) => {
+    const all = (/** @type {string} */ name) => {
+      const scene = Scene.start(Trace, { ...props, ...given });
+      scene.shared(ScopeBindings, {});
+      scene.shared(AdvertisesKeys, true);
+      scene.given(() => s.model);
+      return scene.all(Locator.className(`lf-trace-${name}`));
+    };
+    steps(
+      Object.assign(Object.create(s), {
+        drawn: all,
+        says: (/** @type {string} */ name) => all(name).map(Locator.textOf).join("|"),
+      }),
+    );
+  }, given);
+
+const node = { path: "0", role: "button", name: "Save", text: null, box: null };
+const frame = {
+  ...recording.images[0],
+  id: "f1",
+  kind: "frame",
+  timestamp: 2050,
+  callId: null,
+  phase: null,
+};
+/** The recording with `nodes` saved at a checkpoint of each call named.
+ * @param {Record<string, object[]>} saved */
+const withTrees = (saved, value = recording) => ({
+  ...value,
+  actions: value.actions.map((action) => ({
+    ...action,
+    phases: Object.fromEntries(
+      Object.entries(action.phases).map(([name, at]) => {
+        const nodes = saved[`${action.id}-${name}`];
+        return [
+          name,
+          { ...at, tree: nodes ? { timestamp: at.timestamp, nodes } : null },
+        ];
+      }),
+    ),
+  })),
+});
+
+test("a recording opens on the first evidence it holds, and steps to what holds none", () => {
+  const trees = { "click-before": [], "click-after": [node] };
+  drawnStory(
+    (s) => {
+      assert.equal(s.stands(), phase("click", "after"));
+      s.send("ToggledTree", { open: true });
+      assert.equal(s.says("node"), "button · Savepath 0");
+      s.send("PressedEnd", { end: "first" });
+      assert.equal(s.stands(), phase("click", "before"));
+      assert.deepEqual(s.drawn("node"), []);
+    },
+    { value: read(withTrees(trees, withoutImages)) },
+  );
+  const frames = [{ ...frame, id: "f2", timestamp: 2060 }, frame];
+  story((s) => assert.equal(s.stands(), image("f1")), {
+    value: read({ ...recording, actions: [], images: frames }),
+  });
+});
+
+test("each stream runs on its own clock and keeps its own place", () => {
+  const bare = (/** @type {string} */ id, start = 0, end = 0, given = {}) =>
+    call(id, start, end, [], given);
+  const value = {
+    ...recording,
+    streams: [
+      recording.streams[0],
+      { ...recording.streams[0], id: "t", monotonicTime: 9000 },
+    ],
+    pages: [],
+    actions: [bare("one", 1100, 1300), bare("two", 9015, 9030, { stream: "t" })],
+    images: [],
+  };
+  drawnStory(
+    (s) => {
+      assert.equal(s.says("position"), "0.100 s");
+      assert.equal(s.says("missing-image"), "No image yet.");
+      s.send("Stepped", { delta: 1 });
+      assert.deepEqual(
+        [s.says("phase"), s.says("position")],
+        ["Completion", "0.300 s"],
+      );
+      s.send("ChoseScope", { scope: "t" });
+      assert.equal(s.says("position"), "0.015 s");
+      s.send("ChoseScope", { scope: "s" });
+      assert.equal(s.says("position"), "0.300 s");
+    },
+    { value: read(value) },
+  );
+  const unstarted = [{ ...recording.streams[0], monotonicTime: null }];
+  drawnStory(
+    (s) => assert.match(s.says("note"), /Times start at the first captured event/),
+    { value: read({ ...recording, streams: unstarted }) },
+  );
+});
+
+test("the image names the input it shows, only while it shows one", () =>
+  drawnStory((s) => {
+    const at = (/** @type {number} */ time, /** @type {string} */ picture) => {
+      s.send("SeekedTimeline", { time });
+      s.send("DecodedPicture", { id: picture, viewed: true });
+      return s.says("input-badge");
+    };
+    // The call starts at 0.100 s, is about to send its input at 0.200 s and ends at
+    // 0.300 s, and its images come 10 ms after each.
+    assert.equal(at(150, "i1"), "");
+    s.send("PickedMark", { lane: "input", id: "click", time: 200 });
+    s.send("DecodedPicture", { id: "i2", viewed: true });
+    assert.equal(s.says("input-badge"), "next: Click");
+    assert.equal(s.drawn("input-point").length, 1);
+    s.send("PressedPlay");
+    assert.equal(s.says("input-badge"), "Click");
+    s.send("Paused");
+    assert.equal(at(400, "i3"), "after Click");
+    assert.equal(at(800, "i3"), "");
+    assert.deepEqual(s.drawn("input-point"), []);
+  }));
+
+test("an image away from the playhead says when it was taken", () =>
+  drawnStory((s) => {
+    s.send("DecodedPicture", { id: "i1", viewed: true });
+    s.send("SeekedTimeline", { time: 900 });
+    s.send("DecodedPicture", { id: "i3", viewed: true });
+    assert.equal(s.says("selection"), "Image from 0.310 s");
+    s.send("SeekedTimeline", { time: 310 });
+    assert.equal(s.says("selection"), "");
+    s.send("PressedEnd", { end: "last" });
+    s.send("DecodedPicture", { id: "i5", viewed: false });
+    assert.equal(s.says("missing-image"), "Image couldn’t load");
+  }));
+
+test("moments number in time order across pages, and a page lists its own", () => {
+  const pages = [...recording.pages, { id: "other", stream: "s", pageId: "q" }];
+  const setup = call("setup", 1050, 1060, [], { pageId: null });
+  const at = (/** @type {string} */ target) => bookmark({ target, label: target });
+  drawnStory(
+    (s) => {
+      const numbers = () => s.says("moment-number");
+      assert.equal(numbers(), "1|2|3");
+      s.send("ChoseScope", { scope: "page" });
+      assert.equal(numbers(), "2|3");
+      assert.equal(s.says("moment-time"), "0.210 s|1.110 s");
+      s.send("PressedEnd", { end: "last" });
+      s.send("ChoseScope", { scope: "s" });
+      s.send("PressedMoment", { index: 2 });
+      assert.equal(s.stands(), phase("setup", "end"));
+      s.send("DecodedPicture", { id: "i1", viewed: true });
+      assert.match(s.says("caption"), /First capture after this point/);
+      s.send("ChoseScope", { scope: "page" });
+      assert.equal(s.stands(), phase("goto", "after"));
+    },
+    {
+      value: read({ ...recording, pages, actions: [setup, ...actions] }),
+      children: [
+        at(phase("goto", "after")),
+        at(phase("click", "action")),
+        at(phase("setup", "end")),
+      ],
+    },
+  );
+});
+
+test("saved elements stay through a frame, and open only when asked", () => {
+  const value = withTrees(
+    { "goto-before": [node] },
+    { ...recording, images: [...recording.images, frame] },
+  );
+  drawnStory(
+    (s) => {
+      s.send("PressedMoment", { index: 0 });
+      assert.equal(s.stands(), image("f1"));
+      assert.equal(s.model.treeOpen, false);
+      s.send("ToggledTree", { open: true });
+      assert.equal(s.drawn("node").length, 1);
+      s.send("PressedEnd", { end: "first" });
+      assert.equal(s.model.treeOpen, true);
+      s.send("ToggledTree", { open: false });
+      s.send("PressedMoment", { index: 0 });
+      assert.equal(s.model.treeOpen, false);
+    },
+    { value: read(value), children: [bookmark({ target: image("f1") })] },
+  );
+});
+
+test("a recording in a sample takes no press or key", () =>
+  drawnStory(
+    (s) => {
+      const [moment] = s.drawn("bookmark");
+      assert.equal(moment.attrs.disabled, "");
+      const [timeline] = s.drawn("timeline");
+      assert.equal(timeline.attrs.tabindex, "-1");
+      for (const name of ["play", "next", "zoom-in"])
+        assert.equal(s.drawn(name)[0].attrs.disabled, "", name);
+    },
+    { exhibit: true, children: [bookmark({ target: phase("click", "after") })] },
+  ));
 
 test("the recording is busy until the image it waits for is on screen", () => {
   const scene = Scene.start(Trace, props);

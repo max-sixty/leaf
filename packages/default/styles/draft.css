@@ -251,7 +251,7 @@ lf-draft > pre {
   }
   /* Each mark wears the digit that presses it, while it does, on its top edge, clear of
      its symbol. */
-  .lf-draft-tools > .lf-mark-action > .lf-key-badge {
+  [data-lf-draft-action] > .lf-key-badge {
     inset-block-end: calc(100% - 4px);
     inset-inline-start: 50%;
     translate: -50%;

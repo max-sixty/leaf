@@ -521,6 +521,16 @@ describe("agents/claims contracts", () => {
         );
         assert.deepStrictEqual(yield* hook("codex", "Stop", "hosted"), []);
       });
+
+      // The same session resumed in a terminal is an ordinary Codex session.
+      yield* inEnv(
+        { XDG_STATE_HOME: st, CODEX_THREAD_ID: "hosted" },
+        function* () {
+          yield* cmdClaim(page);
+          assert.strictEqual((yield* readClaim(page))!.claim.harness, "codex");
+        },
+        { proc: fakeProcLayer({ ancestry: [{ pid: 41, name: "codex" }] }) },
+      );
     },
   );
 

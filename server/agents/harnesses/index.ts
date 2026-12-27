@@ -313,13 +313,22 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           agent: customAgent ?? chosen.spec.defaultAgent ?? chosen.name,
         };
         // A host that drives App Server starts the session's turns itself, so a page its
-        // agent claims stays the host's.
+        // agent claims stays the host's. A session resumed elsewhere keeps the host's
+        // record, but that App Server isn't above it.
         const record = yield* sessions
           .readLifecycle(chosen.session)
           .pipe(Effect.orElseSucceed(() => null));
-        return isSessionLive(record) && record.owner.kind === "app-server"
-          ? { ...instance, name: "embedded", appServerPid: record.owner.pid }
-          : { ...instance, name: chosen.name };
+        if (isSessionLive(record) && record.owner.kind === "app-server") {
+          const { pid } = record.owner;
+          if ((yield* proc.ancestry()).some((above) => above.pid === pid)) {
+            return {
+              ...instance,
+              name: "embedded",
+              appServerPid: pid,
+            } satisfies HarnessInstance;
+          }
+        }
+        return { ...instance, name: chosen.name };
       }).pipe(Effect.withSpan("Harnesses.fromEnv"));
 
       const fromHook = Effect.fn("Harnesses.fromHook")(function* (

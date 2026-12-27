@@ -40,6 +40,7 @@ import { seenRect, whenChanges } from "../../dom/geometry.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { PageModes, type PageModesService } from "../../dom/page-modes.js";
 import { pressHeld } from "../../dom/press.js";
 import { openedChangeAtom } from "../../features/version.js";
 import { registered } from "../../lib/effect-helpers.js";
@@ -49,7 +50,11 @@ import { kindWord } from "../../readings/addressable-names.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
 import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
-import { holdsDraft, publishInputHint } from "../../records/comment-field.js";
+import {
+  holdsDraft,
+  publishInputHint,
+  takesNoWords,
+} from "../../records/comment-field.js";
 import { heldQuestion } from "../../records/current-target.js";
 import { findDraftHost } from "../../records/draft-editors.js";
 import { PAGE_DRAFT } from "../../records/drafts.js";
@@ -95,6 +100,7 @@ type Comment = Context.Service.Shape<typeof CommentBox>;
 type Acting = Readonly<{
   comment: Comment;
   field: Context.Service.Shape<typeof PageField>;
+  modes: PageModesService;
   threads: Context.Service.Shape<typeof ThreadActions>;
 }>;
 
@@ -187,7 +193,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
     return {
       ...commenting("thread"),
       box: reply,
-      go: async ({ comment, threads }) => {
+      go: async ({ comment, modes, threads }) => {
         const at =
           reply ??
           (await threads.threadActions.open(threadId!, {
@@ -196,6 +202,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
           }));
         if (!at) return;
         comment.standDown();
+        if (takesNoWords(get, at)) modes.leaveAll();
         landInThread(at);
       },
     };
@@ -359,6 +366,7 @@ export const commentLayer = Layer.effectDiscard(
     const acting = {
       comment: yield* CommentBox,
       field: yield* PageField,
+      modes: yield* PageModes,
       threads: yield* ThreadActions,
     };
     for (const keys of [pageKeysFrom(here), boxKeys])

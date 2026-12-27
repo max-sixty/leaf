@@ -94,7 +94,6 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import type { KeyRow, KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import {
-  landInThread,
   PANEL_THREAD_SCOPE,
   PANEL_THREAD_SCOPES,
   sayAlreadyResolved,
@@ -500,16 +499,6 @@ const linePress = (h: H, action: string, pressed: FloatingPanelMessage) =>
       .onMount(StandsWhereTheUserIs({}))
       .children(actionName(action)),
   );
-// Enter on the thread lands the user in its reply as a card's does
-// (records/thread/landing.ts).
-const EnterReply = Command.make("FloatingPanel.enterReply", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const editors = Option.getOrNull(yield* refs.lookup(EditorsRef));
-    landInThread(editors?.querySelector(TEXT_FIELD) ?? null);
-    return Component.noop;
-  }),
-);
 const SayResolved = Command.make(
   "FloatingPanel.sayResolved",
   { args: { thread: Schema.String } },
@@ -1950,7 +1939,7 @@ export const FloatingPanelView = (
       },
       AskedOfThread: ($, { command }) => {
         const { thread } = $.reads.panel;
-        if (command === "thread.primary") return $.run(EnterReply.make({}));
+        if (command === "thread.primary") return doPress($, PanelEvents.EnteredReply());
         if (!thread) return $.model;
         switch (command) {
           case "thread.resolution.already-resolved":

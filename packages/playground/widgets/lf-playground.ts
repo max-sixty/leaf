@@ -3,7 +3,7 @@
  * Everything inside `<lf-playground>` is the author's HTML, drawn where they wrote it, and
  * HTML says what each part is:
  * - The form with a submit button holds the choices. It is sent, and asked for in Questions,
- *   where the server reads the same fact off the markup (`awaits.submits`,
+ *   where the server reads the same fact off the markup (`question.submits`,
  *   `../registry.json`). Any other form sets the scene: what is set there is recorded
  *   (`tune`), which wakes nobody, and never sent.
  * - `<button commandfor="ID" command="--set" value="surface=plain&radius=0">` is a preset:
@@ -2022,7 +2022,7 @@ export const Playground = Html.component({
       return {
         id: button ? `playground.choose-${button + 1}` : "playground.choose",
         ...((answers ? empty : !own.length) && !shut
-          ? { contextKeys: digit, decision: true, commits: !answers }
+          ? { contextKeys: digit, answer: true, commits: !answers }
           : { keys: digit }),
         title: says,
         chosen,

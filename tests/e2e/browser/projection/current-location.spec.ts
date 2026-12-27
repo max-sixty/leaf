@@ -921,7 +921,7 @@ test("Escape lets go of current location on scrolling, short, and Page Map-addre
   );
 });
 
-test("question walk follows registry declarations when awaits is removed", async ({
+test("question walk follows registry declarations when question is removed", async ({
   page,
   serve,
 }) => {
@@ -930,7 +930,7 @@ test("question walk follows registry declarations when awaits is removed", async
     fs.readFileSync(path.join(REPO_ROOT, "browser", "registry.json"), "utf8"),
   ) as Record<string, Record<string, unknown>>;
   const suggestion = structuredClone(registry["lf-suggestion"]!);
-  delete suggestion["awaits"];
+  delete suggestion["question"];
   delete (suggestion["attributes"] as { properties: Record<string, unknown> })
     .properties["resolves"];
 

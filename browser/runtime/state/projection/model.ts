@@ -314,7 +314,7 @@ const populated = (value: unknown) =>
    one that records a non-empty value where the verb records one, or one at any of its
    members. What the markup holds counts for nothing, since only a gesture says a
    question is answered. It is what a widget that asks says of its question where its
-   class says nothing of its own (`awaits`). */
+   class says nothing of its own (`question`). */
 export function holdsState(widget: Parameters<typeof questionValue>[0], verb: string) {
   const state = widget.state[verb];
   if (!state) return false;

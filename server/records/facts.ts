@@ -194,7 +194,7 @@ export const widgetFacts = (
   const entry = elementDeclaration(reading.registry, byId.get(event.widget)!.tag)!;
   const verbs = entry.verbs!;
   const acted = verbs[event.verb]!;
-  const valueVerb = entry.awaits?.value;
+  const valueVerb = entry.question?.answer;
   const spec = valueVerb !== undefined ? verbs[valueVerb] : undefined;
   const depends = event.meaning.depends;
 

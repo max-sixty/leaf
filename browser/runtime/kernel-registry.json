@@ -225,7 +225,7 @@
       "role": { "pane": "region", "group": "group" }
     },
     "views": { "attribute": "data-lf-views", "message": true },
-    "awaits": { "attribute": "data-lf-awaits", "presence": true, "message": true }
+    "question": { "attribute": "data-lf-asking", "presence": true, "message": true }
   },
   "$passages": {
     "description": "How the browser (`runtime/state/kernel-facts.js`) turns a page into text, which the server (`server/source/passages.ts`) reads the page's files by too, so the words Leaf tells the agent a page says read as the page shows them. Both read the serving Leaf's copy.",

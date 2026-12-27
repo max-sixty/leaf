@@ -3323,7 +3323,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
         FileSystem.FileSystem.use((fs) => fs.remove(copy, { recursive: true })),
     },
     {
-      label: "awaits unknown verb",
+      label: "question names an unknown verb",
       installed: false,
       named: "<lf-verdict>",
       damage: (copy: string) =>
@@ -3335,7 +3335,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             string,
             Record<string, unknown>
           >;
-          declared["lf-verdict"]!["awaits"] = { value: "nope" };
+          declared["lf-verdict"]!["question"] = { answer: "nope" };
           yield* fs.writeFileString(regPath, JSON.stringify(declared));
         }),
     },

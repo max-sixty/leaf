@@ -12,8 +12,8 @@
     },
     "space": "wide",
     "verbatim": true,
-    "awaits": {
-      "value": "done"
+    "question": {
+      "answer": "done"
     },
     "verbs": {
       "answer": {

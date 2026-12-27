@@ -1054,7 +1054,7 @@
       },
       "required": ["kind", "id", "tag"],
       "additionalProperties": false,
-      "description": "A widget asks the question, as its `awaits` declares: `id` is the widget's, `tag` its element's."
+      "description": "A widget asks the question, as its `question` declares: `id` is the widget's, `tag` its element's."
     },
     "MessageQuestionSource": {
       "type": "object",

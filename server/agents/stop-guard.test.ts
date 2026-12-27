@@ -706,7 +706,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     yield* declareOnPage(
       pQ,
       "lf-board",
-      (decl) => void (decl["awaits"] = { value: "move" }),
+      (decl) => void (decl["question"] = { answer: "move" }),
     );
     if (where === "page") {
       yield* stampHtml(

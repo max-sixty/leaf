@@ -546,7 +546,7 @@ test("a region asks the user where its markup holds a widget that asks, before a
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   adoptRegistry({
     $layer: { identity: "region-asks" },
-    "lf-ask": { awaits: { value: "choose" } },
+    "lf-ask": { question: { answer: "choose" } },
     "lf-note": {},
   });
   const template = document.createElement("template");

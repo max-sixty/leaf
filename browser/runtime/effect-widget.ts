@@ -225,13 +225,13 @@ export type DrawnRow<Msg> = {
    *  on something within it, as Enter copies a block but leaves a block inside it its
    *  own Enter. */
   readonly itself?: boolean | undefined;
-  /** It answers the question the widget asks (`awaits`), as one of its answers: Questions
+  /** It answers the question the widget asks (`question`), as one of its answers: Questions
    *  draws it as an answer button, and its `contextKeys` answer it wherever the user is
    *  in the question, the widget's thread and Questions' card included
    *  (state/work/source.ts, `questionScope`). An answer with no `contextKeys`
    *  takes its own `keys` where the view's `scope` stands; one with `contextKeys`
    *  stands in the question's scope alone. */
-  readonly decision?: boolean | undefined;
+  readonly answer?: boolean | undefined;
   readonly contextKeys?: readonly string[] | undefined;
   /** For an answer: the page advises it, the user has given it, and it commits the
    *  answer the user has composed, as a group's Done does. */
@@ -326,8 +326,8 @@ const fieldMarks = (scope: string, bindings: readonly string[]) => {
  *  message, as a click on the control does.
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
- *  a question (`awaits`, as `h.props.id` names it) offers its answers, the rows marked
- *  `decision`, to a surface that answers it away from the widget, as Questions does
+ *  a question (`question`, as `h.props.id` names it) offers its answers, the rows marked
+ *  `answer`, to a surface that answers it away from the widget, as Questions does
  *  (records/questions/offered.ts), and their `contextKeys` report while the user is in
  *  the question's own scope, whose name Leaf puts on the widget's host and on each place
  *  that stands for the question (state/work/source.ts, `questionScope`). */
@@ -343,14 +343,14 @@ export function withKeys<
   });
   // An answer whose keys answer the question wherever the user is in it stands only in
   // the question's scope; any other row stands where the view's scope does.
-  const local = rows.filter(({ decision, contextKeys }) => !decision || !contextKeys);
+  const local = rows.filter(({ answer, contextKeys }) => !answer || !contextKeys);
   const scope: KeyScope = {
     scope: name,
     title,
     stands: "around",
     rows: local.map((row) => keyRow(row, row.keys ?? [])),
   };
-  const answers = rows.filter(({ decision }) => decision);
+  const answers = rows.filter(({ answer }) => answer);
   const { id: asking, exhibit } = (h.props ?? {}) as {
     readonly id?: string;
     readonly exhibit?: boolean;

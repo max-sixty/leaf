@@ -109,7 +109,7 @@ const SEATED_VERBS = {
     unit: "widget",
   },
 };
-const SEATED_AWAITS = { value: "settle", when: { asks: [true] } };
+const SEATED_QUESTION = { answer: "settle", when: { asks: [true] } };
 
 const strictlyIncreasing = (nums: readonly number[]) =>
   nums.every((n, i) => i === 0 || n > nums[i - 1]!);
@@ -908,7 +908,7 @@ test("a widget digit shadows only the matching question alias", async ({
             attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
             content: "empty",
             verbs: SEATED_VERBS,
-            awaits: SEATED_AWAITS,
+            question: SEATED_QUESTION,
           },
         },
         { "lf-keyboard-probe.js": widgetFixture("digit-answer-probe.js") },
@@ -1300,7 +1300,7 @@ test("a seat thread leaves the pick it is about live", async ({ page, serve }) =
             attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
             content: "markup",
             verbs: SEATED_VERBS,
-            awaits: SEATED_AWAITS,
+            question: SEATED_QUESTION,
             example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
           },
         },

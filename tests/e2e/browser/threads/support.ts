@@ -109,7 +109,7 @@ export const VERDICT_FILES = widgetFiles(
         unit: "widget",
       },
     },
-    awaits: { value: "settle", when: { asks: [true] } },
+    question: { answer: "settle", when: { asks: [true] } },
     example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
   },
   "seated-ask.js",

@@ -44,7 +44,7 @@ compare approaches, designs, wordings or behavior, read `authoring-comparisons.m
 
 ## Asking and retiring
 
-Match the control to the answer: a widget declaring `awaits` (such as `lf-options`) for a
+Match the control to the answer: a widget declaring `question` (such as `lf-options`) for a
 choice or an edit, and a thread message with `--question` for words. A question that
 arises in a thread is asked in your reply there (`threads.md`, "Ask for a pick").
 
@@ -56,7 +56,7 @@ pick several at once only where the picks interact, such as a cap on how many.
 
 Keep a question open until the user answers or withdraws it, or until it stops mattering,
 and then say what made it unnecessary. Retire it by removing its widget, or by changing the
-attributes its `awaits.when` reads so that it stops matching, such as adding `settled` to
+attributes its `question.when` reads so that it stops matching, such as adding `settled` to
 an `lf-options` or dropping `required` from an `lf-draft`; the log keeps the user's answer.
 Mark a widget `restated` to ask it again (`authoring-revisions.md`).
 

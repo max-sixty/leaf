@@ -1035,7 +1035,7 @@ const draftKeys = (
   rows: [
     {
       id: "draft.edit",
-      decision: true,
+      answer: true,
       title: "Edit",
       when: live("edit", model, available),
       message: DraftMessage.PressedTool({ tool: "edit" }),
@@ -1043,7 +1043,7 @@ const draftKeys = (
     {
       id: "draft.save",
       keys: ["Mod+s", "Mod+Enter", ...(model.text === model.wrote ? ["Escape"] : [])],
-      decision: true,
+      answer: true,
       title: model.failed ? "Retry" : "Save",
       when: live("save", model, available),
       message: DraftMessage.PressedTool({ tool: "save" }),
@@ -1061,7 +1061,7 @@ const draftKeys = (
         ]),
     {
       id: "draft.cancel",
-      decision: true,
+      answer: true,
       title: "Discard",
       when: live("cancel", model, available),
       message: DraftMessage.PressedTool({ tool: "cancel" }),

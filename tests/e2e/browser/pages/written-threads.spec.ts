@@ -156,7 +156,7 @@ test("a message carries the marks a page would except its room", async ({
       .locator(selector)
       .evaluate((node) =>
         Object.fromEntries(
-          ["exhibit", "inline", "bound", "space", "awaits"]
+          ["exhibit", "inline", "bound", "space", "asking"]
             .map((mark) => [mark, node.getAttribute(`data-lf-${mark}`)] as const)
             .filter(([, value]) => value !== null),
         ),
@@ -165,5 +165,5 @@ test("a message carries the marks a page would except its room", async ({
   expect(await marks("#rp-quoted lf-gloss")).toEqual({ inline: "" });
   expect(await marks("#rp-log")).toEqual({ bound: "end" });
   expect(await marks("#rp-room")).toEqual({});
-  expect(await marks("#rp-choice")).toEqual({ awaits: "" });
+  expect(await marks("#rp-choice")).toEqual({ asking: "" });
 });

@@ -32,7 +32,7 @@ const KEYBOARD_HINT_REGISTRY = {
         unit: "widget",
       },
     },
-    awaits: { value: "settle", when: { asks: [true] } },
+    question: { answer: "settle", when: { asks: [true] } },
   },
 };
 

@@ -1815,7 +1815,7 @@ test("A question contains the local typed answer while completion waits for admi
     ...descriptor,
     declaration: {
       ...descriptor.declaration,
-      awaits: { value: "decide" },
+      question: { answer: "decide" },
     },
   };
   const app = capture([[declared.id, declared]]);
@@ -1849,7 +1849,7 @@ test("empty completed answer and wrapper changes preserve question identity", ()
     ...descriptor,
     declaration: {
       verbs: { choose },
-      awaits: { value: "choose" },
+      question: { answer: "choose" },
     },
   };
   const app = capture(
@@ -1896,7 +1896,7 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
       ...descriptor,
       declaration: {
         verbs: { choose, answer },
-        awaits: { value: "choose" },
+        question: { answer: "choose" },
       },
     };
     const app = capture(
@@ -1955,7 +1955,7 @@ test("pending undo withdraws a decision an earlier Leaf recorded with another fi
     ...descriptor,
     declaration: {
       ...descriptor.declaration,
-      awaits: { value: "decide" },
+      question: { answer: "decide" },
     },
   };
   const app = capture([[declared.id, declared]]);
@@ -1990,7 +1990,7 @@ test("pending undo removes a custom question answer before authoritative complet
     ...descriptor,
     declaration: {
       ...descriptor.declaration,
-      awaits: { value: "decide" },
+      question: { answer: "decide" },
     },
   };
   const app = capture([[declared.id, declared]]);

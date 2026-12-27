@@ -3,7 +3,7 @@
    callbacks run after the ledger publishes the command synchronously.
 
    A widget's action, and an undo of one, carries what the widget says of its
-   question as the gesture leaves its state (`awaits`): the ledger asks the widget
+   question as the gesture leaves its state (`question`): the ledger asks the widget
    (`widgetAnswered`) as it takes the gesture, and publishes the gesture with its word
    before transport sends it. */
 import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";

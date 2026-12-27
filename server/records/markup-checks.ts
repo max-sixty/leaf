@@ -802,7 +802,7 @@ export const referenceErrors = (
     }
     const goal = rec.attrs[GOAL_ATTRIBUTE];
     if (
-      entry.awaits !== undefined &&
+      entry.question !== undefined &&
       goal !== undefined &&
       !options.taskIds.has(goal)
     ) {

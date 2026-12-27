@@ -228,8 +228,8 @@
       }
     },
     "content": "members",
-    "awaits": {
-      "value": "choose",
+    "question": {
+      "answer": "choose",
       "when": {
         "settled": [false]
       },
@@ -525,8 +525,8 @@
     "outputs": {
       "text": { "contract": "text-document" }
     },
-    "awaits": {
-      "value": "edit",
+    "question": {
+      "answer": "edit",
       "when": {
         "required": [true]
       }

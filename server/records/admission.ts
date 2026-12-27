@@ -552,8 +552,8 @@ const answerMeaning = (
   readings: AdmissionReadings,
 ): readonly [boolean, string | null] => {
   const entry = elementDeclaration(readings.registry, record.tag);
-  const awaits = entry?.awaits;
-  if (event.kind !== "action" || awaits === undefined || !event.answered) {
+  const question = entry?.question;
+  if (event.kind !== "action" || question === undefined || !event.answered) {
     return [false, null];
   }
   const withdrawn = withdrawingOutcome(entry);
@@ -565,7 +565,7 @@ const answerMeaning = (
   const isPageDoc = event.meaning.scope === "page";
   const reading = isPageDoc ? readings.page(event.revision) : readings.thread;
   const asking = asks(record, readings.registry);
-  const asksUnlessTold = matchesWhen({}, awaits.when);
+  const asksUnlessTold = matchesWhen({}, question.when);
   const registered =
     asking ||
     asksUnlessTold ||
@@ -574,7 +574,7 @@ const answerMeaning = (
     );
   const answers =
     registered &&
-    (event.verb === awaits.value ||
+    (event.verb === question.answer ||
       !actionAnswers(
         readings.events,
         reading.projection,
@@ -819,7 +819,7 @@ const wordError = (
   const asksQuestion =
     tag !== undefined &&
     tag !== null &&
-    elementDeclaration(registry, tag)?.awaits !== undefined;
+    elementDeclaration(registry, tag)?.question !== undefined;
   const hasAnswered = Object.hasOwn(event, "answered");
   if (asksQuestion && !hasAnswered) {
     return makeFinding("answered-missing", { tag });

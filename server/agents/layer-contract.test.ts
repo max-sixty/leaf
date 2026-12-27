@@ -1,6 +1,6 @@
 /**
  * Contract tests for the layer's `$` contract: idioms, doc-vs-schema parity
- * (`events.md`, `$keys`, `$verbs`, `$awaits`), project-layer merging/refusals,
+ * (`events.md`, `$keys`, `$verbs`, `$question`), project-layer merging/refusals,
  * snapshotted event-handling clauses, and live delivery routes.
  */
 import { BunServices } from "@effect/platform-bun";
@@ -68,7 +68,7 @@ const WALKTHROUGH_PAGE =
   "</main></body></html>\n";
 
 describe("Layer contract, docs parity, handling clauses & delivery routes", () => {
-  it("validates idiom selectors, per-fact and missing-fact reporting, $keys/$verbs/$awaits schema parity, and events.md anchors", async () => {
+  it("validates idiom selectors, per-fact and missing-fact reporting, $keys/$verbs/$question schema parity, and events.md anchors", async () => {
     const idioms = leafIdioms();
     expect(".lf-lede" in idioms).toBe(true);
     const allowedKeys = new Set(["description", "example", "instructions"]);
@@ -121,7 +121,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
     ).toEqual([["$languages"], ["$tones"]]);
 
     const core = composeDefaultLayer() as unknown as RegistryObject;
-    const awaitsField = ElementDeclarationSchema.fields.awaits as unknown as {
+    const questionField = ElementDeclarationSchema.fields.question as unknown as {
       readonly schema: { readonly fields: Record<string, unknown> };
     };
     for (const [fact, admitted] of [
@@ -130,7 +130,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
         Object.keys(ElementDeclarationSchema.fields).filter((k) => k !== "description"),
       ],
       ["$verbs", Object.keys(VerbSpecSchema.fields)],
-      ["$awaits", Object.keys(awaitsField.schema.fields)],
+      ["$question", Object.keys(questionField.schema.fields)],
     ] as const) {
       const members = { ...(core[fact] as Record<string, unknown>) };
       expect(typeof members["description"]).toBe("string");

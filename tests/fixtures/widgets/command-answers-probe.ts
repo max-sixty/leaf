@@ -42,7 +42,7 @@ const ContextCommandProbe = Html.component({
                   {
                     id: "probe.replacement",
                     title: "Replacement",
-                    decision: true,
+                    answer: true,
                     contextKeys: ["2"],
                     message: Message.Applied({ action: "Replacement" }),
                   },
@@ -50,7 +50,7 @@ const ContextCommandProbe = Html.component({
               : ACTIONS.map((index): DrawnRow<Msg> => ({
                   id: `probe.action-${index}`,
                   title: `Action ${index}`,
-                  decision: true,
+                  answer: true,
                   contextKeys:
                     index <= 9 ? [String(index)] : index === 10 ? ["F10"] : undefined,
                   keys: index === 12 ? ["F12"] : undefined,

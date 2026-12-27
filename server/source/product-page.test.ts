@@ -619,18 +619,18 @@ describe("source/product-page contracts", () => {
   );
 
   it.live(
-    "internals event-log page quotes lf-options verbs and awaits with accurate notes",
+    "internals event-log page quotes lf-options verbs and question with accurate notes",
     () =>
       Effect.gen(function* () {
         const source = parseDoc(yield* readRepoText("docs/internals.html"));
         const entry = (yield* readRepoJson<{
-          "lf-options": { verbs: unknown; awaits: unknown };
+          "lf-options": { verbs: unknown; question: unknown };
         }>("packages/default/registry.json"))["lf-options"];
 
         const block = codeBlockText(source, "options-verbs");
         assert.deepStrictEqual(JSON.parse(`{${block}}`), {
           verbs: entry.verbs,
-          awaits: entry.awaits,
+          question: entry.question,
         });
 
         const lines = block.split("\n");
@@ -644,7 +644,7 @@ describe("source/product-page contracts", () => {
           '"record": ',
           '"words": ',
           '"answer": ',
-          '"awaits": ',
+          '"question": ',
           '"value": ',
           '"when": ',
           '"receipt": ',

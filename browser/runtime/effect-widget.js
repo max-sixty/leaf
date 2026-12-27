@@ -326,8 +326,8 @@ const fieldMarks = (scope        , bindings                   ) => {
  *  message, as a click on the control does.
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
- *  a question (`awaits`, as `h.props.id` names it) offers its answers, the rows marked
- *  `decision`, to a surface that answers it away from the widget, as Questions does
+ *  a question (`question`, as `h.props.id` names it) offers its answers, the rows marked
+ *  `answer`, to a surface that answers it away from the widget, as Questions does
  *  (records/questions/offered.ts), and their `contextKeys` report while the user is in
  *  the question's own scope, whose name Leaf puts on the widget's host and on each place
  *  that stands for the question (state/work/source.ts, `questionScope`). */
@@ -343,14 +343,14 @@ export function withKeys
   });
   // An answer whose keys answer the question wherever the user is in it stands only in
   // the question's scope; any other row stands where the view's scope does.
-  const local = rows.filter(({ decision, contextKeys }) => !decision || !contextKeys);
+  const local = rows.filter(({ answer, contextKeys }) => !answer || !contextKeys);
   const scope           = {
     scope: name,
     title,
     stands: "around",
     rows: local.map((row) => keyRow(row, row.keys ?? [])),
   };
-  const answers = rows.filter(({ decision }) => decision);
+  const answers = rows.filter(({ answer }) => answer);
   const { id: asking, exhibit } = (h.props ?? {})
 
 

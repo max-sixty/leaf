@@ -283,7 +283,7 @@ const signoffRegistry = (): ComposedRegistry => ({
         },
       },
     },
-    awaits: { value: "decide" },
+    question: { answer: "decide" },
   },
   "lf-signoff-step": {
     attributes: { required: ["id"] },
@@ -335,7 +335,7 @@ const valueAskRegistry = (
       required: ["id"],
     },
     content: "none",
-    awaits: { when: { active: [true] }, value: "set" },
+    question: { when: { active: [true] }, answer: "set" },
     verbs: { set: { unit: "widget", record: { kind: "value", attr } } },
   },
 });
@@ -1392,7 +1392,7 @@ describe("records/questions", () => {
   test("a widget that submits asks while its own form can be sent, and settled ends it", () => {
     const submitReg: ComposedRegistry = {
       ...EMPTY_COMPOSED_REGISTRY,
-      "lf-playground": { awaits: { value: "choose", submits: true } },
+      "lf-playground": { question: { answer: "choose", submits: true } },
       "lf-sample": { exhibit: true } as RegistryObject,
     };
     const cases: ReadonlyArray<readonly [string, boolean]> = [

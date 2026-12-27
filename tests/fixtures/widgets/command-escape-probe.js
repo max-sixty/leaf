@@ -30,7 +30,7 @@ const EscapeProbe = Html.component({
               {
                 id: "probe.escape",
                 title: "Apply operation",
-                decision: true,
+                answer: true,
                 contextKeys: ["Escape"],
                 message: Message.Applied(),
               },

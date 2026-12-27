@@ -219,12 +219,12 @@ const ADMISSION_TEMPLATES = {
   "answered-missing": {
     keeps: GUARANTEES.decides,
     say: (_at, v) =>
-      `<${String(v["tag"])}> declares \`awaits\`, so each act and undo of it says whether its question is answered; send \`answered\``,
+      `<${String(v["tag"])}> declares \`question\`, so each act and undo of it says whether its question is answered; send \`answered\``,
   },
   "answered-unasked": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `<${String(v["tag"])}> declares no \`awaits\`, so its actions say nothing of an answer; send no \`answered\``,
+      `<${String(v["tag"])}> declares no \`question\`, so its actions say nothing of an answer; send no \`answered\``,
   },
   "foreign-destination": {
     keeps: GUARANTEES.admits,

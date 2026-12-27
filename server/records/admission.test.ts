@@ -82,7 +82,7 @@ const TEST_REGISTRY: ComposedRegistry = {
   "lf-options": {
     content: "members",
     attributes: { type: "object", properties: { id: { type: "string" } } },
-    awaits: { value: "choose" },
+    question: { answer: "choose" },
     verbs: {
       choose: {
         unit: "widget",

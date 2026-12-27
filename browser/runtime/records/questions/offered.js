@@ -1,7 +1,7 @@
 /* Compiled from offered.ts by build/typescript.mjs; edit that file. */ /* A question's answers as the widget asking it offers them, for a surface that answers it
    away from the widget, as Questions does (`choicesOf`), and a press of one from there.
 
-   A widget's answers are the rows of its keys it marks `decision` (effect-widget.ts,
+   A widget's answers are the rows of its keys it marks `answer` (effect-widget.ts,
    `withKeys`), which it knows from the same Model that draws their controls. Each drawing
    of the question, on the page or in a thread's message, offers them with `OfferAnswers`
    under the question's name (state/work/source.ts, `questionScope`) for as long as

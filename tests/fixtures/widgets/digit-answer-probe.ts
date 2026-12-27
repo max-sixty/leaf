@@ -31,7 +31,7 @@ const DigitProbe = Html.component({
               ...["1", "2", "3"].map((digit) => ({
                 id: `probe.answer-${digit}`,
                 title: `Answer ${digit}`,
-                decision: true,
+                answer: true,
                 contextKeys: [digit],
                 message: Message.Ran({ what: `answer ${digit}` }),
               })),

@@ -14,7 +14,7 @@
  * The suggestion owns only those entries and their semantics. It contributes an immutable
  * reading through `registerContribution`; the margin projection joins it to comment threads,
  * decisions, delivery status, activity, and temporary reaction controls for this same
- * target. Accept, Reject and Undo are its question's answers (`withKeys`, `decision`),
+ * target. Accept, Reject and Undo are its question's answers (`withKeys`, `answer`),
  * whose digits answer it wherever the user is in the question, its margin controls
  * included, and which each entry wears as its widget's answer would (`keys`); a digit
  * presses the answer's margin entry, as a click on it would.
@@ -604,7 +604,7 @@ export const Suggestion = Html.component({
       return {
         id: commandOf(answer),
         title: WORDS[answer],
-        decision: true,
+        answer: true,
         contextKeys: at === -1 ? [] : [String(at + 1)],
         when: at !== -1 && (answer === "undo" || available),
         message: SuggestionMessage.Asked({ answer }),

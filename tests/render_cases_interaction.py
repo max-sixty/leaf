@@ -767,8 +767,8 @@ SEATED_QUESTION_ENTRY: dict[str, Any] = {
             "unit": "widget",
         }
     },
-    "awaits": {
-        "value": "settle",
+    "question": {
+        "answer": "settle",
         "when": {"asks": [True]},
     },
     "example": '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
@@ -795,7 +795,7 @@ KEYBOARD_HINT_REGISTRY = {
         },
         "content": "empty",
         "verbs": SEATED_QUESTION_LAYER["lf-verdict"]["verbs"],
-        "awaits": SEATED_QUESTION_LAYER["lf-verdict"]["awaits"],
+        "question": SEATED_QUESTION_LAYER["lf-verdict"]["question"],
     }
 }
 

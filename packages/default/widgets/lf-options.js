@@ -537,7 +537,7 @@ const WalkMarks = Command.make(
 
 // The group's keys: its answers, each option, the field and Done, which Questions draws as
 // answer buttons and whose digits 1–9 answer the group wherever the user is in it
-// (effect-widget.js, `withKeys`, `decision`). Each mark and digit stands in its option's
+// (effect-widget.js, `withKeys`, `answer`). Each mark and digit stands in its option's
 // own view, and the field, Done and their digits in the group's.
 const groupKeys = (
   config             ,
@@ -559,7 +559,7 @@ const groupKeys = (
       ...drawnOptions.map(({ option, face, filteredOut }) => ({
         id: `option.choose-${option.id}`,
         contextKeys: digit(`choose:${option.id}`),
-        decision: true,
+        answer: true,
         title: option.label || option.id,
         description: choiceDescription(option.node),
         recommended: option.recommended,
@@ -572,7 +572,7 @@ const groupKeys = (
             {
               id: "option.write",
               contextKeys: digit("write"),
-              decision: true,
+              answer: true,
               title: ELSE,
               description: joinInline(ownWords(state).map(ownName), ", "),
               chosen: ownWords(state).length > 0,
@@ -586,7 +586,7 @@ const groupKeys = (
             {
               id: "option.done",
               contextKeys: digit("done"),
-              decision: true,
+              answer: true,
               commits: true,
               chosen: doneStands(state, config.authored),
               title: "Done",

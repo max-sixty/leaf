@@ -33,6 +33,7 @@ import type { PageModesService } from "../dom/page-modes.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
+import { drawingWidget } from "../base/widget-roots.js";
 import { inlineText, joinInline, quotedInline, type Inline } from "../lib/inline.js";
 import { labelWords } from "../lib/words.js";
 import { contributionEntries, followContributions } from "./contributions.js";
@@ -41,7 +42,6 @@ import { agentAtom, selectPart } from "../state/semantic-state.js";
 import { livePoint } from "../readings/pointed-place.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
-  dataOwner,
   DATUM,
   elementByIdWith,
   followFiling,
@@ -292,7 +292,7 @@ export function createAnnotationInventory({
       // A projected datum's node is generated, so it stands at no authored position
       // among its siblings; it is named by its widget and key, which also survive a
       // renderer replacing it (records/projection/data.js).
-      const projection = node.matches(DATUM) ? dataOwner(node)?.id : undefined;
+      const projection = node.matches(DATUM) ? drawingWidget(node)?.id : undefined;
       if (projection) {
         from = `datum:${projection}/${node.getAttribute("data-lf-datum")}:`;
         break;

@@ -2,6 +2,8 @@
  * Real-Chromium `package check --render` tests: missing-example advice and
  * distinct per-layout screens, clean starter widgets, and failing pressed
  * controls (`press-threw`) while leaving-page controls stay contained.
+ *
+ * @module-tag integration
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";

@@ -16,12 +16,12 @@
   anchor-name: attr(data-lf-content-start type(<custom-ident>));
 }
 /* The target of an action takes a press, on the box its mark is drawn on
-   (`data-lf-mark`, annotations/visual-mark-paint.js, surfaces.css). */
+   (`data-lf-mark`, annotations/comment-marks.js, surfaces.css). */
 [data-lf-mark~="action"] {
   cursor: pointer;
 }
 /* The hand over a mark stands on the element under the pointer, painted from the hit
-   test a press uses (annotations/comment-marks.js, `hand`), so it shows only where a press
+   test a press uses (annotations/comment-marks.js, `paintHand`), so it shows only where a press
    opens a thread: on a passage's marked words, but not where they stand in a control or
    field, which keeps its own press; not on a mark in the chrome, which a press never
    opens; not while the annotations are hidden. Armed, a press is the aim's, and where
@@ -89,7 +89,7 @@
    standing in it. The words take the mark's ink rather
    than a line under them: Chromium rechecks a highlight's text decoration across the
    whole page on every click and keystroke. Hiding the annotations (`g H`) empties the
-   durable highlight, `lf-mark` (annotations/comment-marks.js, `shown`), so no rule here
+   durable highlight, `lf-mark` (annotations/comment-marks.js, `paintMarks`), so no rule here
    depends on it.
 
    These and the search's matches below paint on the screen alone, since paper shows the
@@ -97,7 +97,7 @@
    words' syntax colours (annotations/comment-marks.js).
 
    The rules name the elements holding the words the highlights paint, which the runtime
-   marks `data-lf-marked-words` (annotations/comment-marks.js, `holds`), so a mark reads its
+   marks `data-lf-marked-words` (annotations/comment-marks.js, `paintHolders`), so a mark reads its
    colours on the element its words stand in: words marked in a dark panel on a light
    page wear the dark scheme's ink and wash, and a `--lf-mark` set on a section, or on a
    widget's host, recolours the marks inside it. The attribute reads `dark` or `light`

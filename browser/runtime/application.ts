@@ -50,7 +50,6 @@ import { sinceSeenLayer } from "./host/since-seen.js";
 import { sayLeftDraft } from "./panel/left-drafts.js";
 import { refuseData, seatLayer } from "./host/widget-seat.js";
 import { createWritingResume } from "./records/draft-resume.js";
-import { projectionStamp } from "./records/projection/presentation.js";
 import { createUndo } from "./records/undo.js";
 import { walkPublication } from "./records/walk-position.js";
 import { Walks } from "./records/walks.js";
@@ -500,7 +499,12 @@ export function applicationLayer({
       });
       const messageCommands = {
         reply: { actions: threadActions, landSent, landInThread },
-        resolution: { pendingEntries, actions: threadActions, undo },
+        resolution: {
+          pendingEntries,
+          actions: threadActions,
+          undo,
+          scope: yield* Effect.scope,
+        },
         reaction: { actions: threadActions },
         read,
         openThread: openPageThread,
@@ -605,7 +609,6 @@ export function applicationLayer({
       const heard = Layer.mergeAll(
         // What the owners hear on every page, the keys they offer among it, in the order
         // the reference lists them.
-        projectionStamp,
         sampleStepsLayer,
         undo.layer,
         read.layer,

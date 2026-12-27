@@ -907,5 +907,6 @@ describe("serving/handover-pass contracts", () => {
           );
         }).pipe(Effect.provide(live));
       }),
+    { tags: ["integration"] },
   );
 });

@@ -1227,6 +1227,43 @@ test("rewriting text no reading reads leaves the page's reading standing", () =>
   assert.match(pageText().raw, /Renamed/);
 });
 
+// A box's placeholder fills its chrome with words and a key as the box takes focus,
+// and empties it as the box leaves, so a Tab between a question's stops keeps every
+// reading of the page. A declared label is read in chrome, and a paragraph taken out of
+// the page's words is read where it stood, so putting either in chrome still moves the
+// page's reading.
+test("putting nodes in or taking them out of chrome no reading reads leaves the page's reading standing", () => {
+  freshVocabulary();
+  document.body.innerHTML =
+    '<main><p id="words">Words <em>here</em></p>' +
+    '<div class="lf-ui" id="field"><span id="hint"></span></div></main>';
+  const before = pageText();
+  const hint = by("hint");
+  hint.setAttribute("slot", "placeholder");
+  const words = Object.assign(document.createElement("span"), {
+    textContent: "Something else…",
+  });
+  hint.append(
+    words,
+    Object.assign(document.createElement("kbd"), { textContent: "⏎" }),
+  );
+  assert.equal(pageText(), before, "a placeholder filled");
+  hint.removeAttribute("slot");
+  hint.replaceChildren();
+  assert.equal(pageText(), before, "a placeholder emptied");
+  const label = Object.assign(document.createElement("span"), { textContent: "Label" });
+  label.setAttribute("data-lf-said", "");
+  hint.append(label);
+  const labelled = pageText();
+  assert.notEqual(labelled, before, "a declared label put in chrome");
+  assert.match(labelled.raw, /Label/);
+  const paragraph = by("words");
+  paragraph.replaceChildren();
+  hint.append(paragraph);
+  assert.notEqual(pageText(), labelled, "a paragraph emptied into chrome");
+  assert.doesNotMatch(pageText().raw, /Words/);
+});
+
 // A thread a widget seats beside its lines is a Leaf surface (`data-lf-runtime`), which
 // no reading reads, so seating one or taking it out keeps the page's reading: a page
 // whose widgets seat many threads walks its words once, not once for each seat.

@@ -4,7 +4,8 @@
  * Covers CLI validation (including `--base` and `--devtools` flag combinations),
  * media & data fixture refreshes, offline export with held package copies, slot
  * leasing, `--user` revival throttling, scripted watch loop invariants, and
- * non-blocking edits alongside live HTTP requests.
+ * non-blocking edits alongside live HTTP requests. `preview-process.test.ts` starts
+ * and stops the command itself.
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -294,7 +295,20 @@ describe("preview fixtures, media, data, and export", () => {
 
     write(source, doc(`<main><img src="/media/${names.later}" alt="later"></main>`));
     await runLive(refreshMedia(source, pageDir, leafRunner, { assets }));
-    expect(existsSync(path.join(pageDir, "media", names.later))).toBe(true);
+    const imported = path.join(pageDir, "media", names.later);
+    expect(existsSync(imported)).toBe(true);
+
+    // The page keeps each picture it has shown, whatever becomes of the source's copy.
+    const local = write(
+      path.join(checkout, "examples", "media", names.later),
+      pngBytes("changed bytes"),
+    );
+    await expect(
+      runLive(refreshMedia(source, pageDir, leafRunner, { assets })),
+    ).rejects.toThrow("use a new filename");
+    rmSync(local);
+    await runLive(refreshMedia(source, pageDir, leafRunner, { assets }));
+    expect(Buffer.compare(readFileSync(imported), imgs.later)).toBe(0);
   });
 
   it("refreshes captures without replaying literal seeds and distinguishes 1 vs true", async () => {

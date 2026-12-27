@@ -243,9 +243,11 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 - An `undo` has it whenever the event it withdraws did, or was an edit a revision `kept`,
   since the agent may have been told of that event. The withdrawn event itself is no
   longer input (`unacknowledged`).
-  It also has it when it withdraws an action the user sent on a widget whose data was
-  written after the action (`writtenSince`). That data may hold what the action said,
-  and then only the agent can take it back.
+  It also has it when it withdraws an action the user sent whose widget the agent may
+  have written it into since (`writtenSince`): its data was written after the action, or
+  its markup changed and holds what the action records. For a position, only a change in
+  the units' order counts, and where the verb declares no `record`, any change does.
+  Then only the agent can take it back.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
   failure never have it.
 

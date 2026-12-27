@@ -1395,7 +1395,7 @@ test("a pick made before the page read another device's leaves that standing, an
   await expect(mark("felt")).toHaveAttribute("aria-checked", "false");
   await expect(panelField(page)).toHaveAttribute(
     "placeholder",
-    "Not saved — Changed elsewhere",
+    "Not saved: Chose “Felt” in “Which roof?” — Changed elsewhere",
   );
   await mark("felt").click();
   await roundTrip(page);

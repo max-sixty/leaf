@@ -1,6 +1,5 @@
 """Shared navigation browser-integration cases and readings."""
 
-import hashlib
 import json
 
 from leaf_support import read_events, run_leaf
@@ -11,22 +10,6 @@ from render_harness import (
     rendered,
     write,
 )
-
-
-def call_node(label, file=None, line=None, *, status="same", children=(), kind="call"):
-    """A native CallDiff node, including optional locations and ordered children."""
-    node = {
-        "key": label,
-        "label": label,
-        "status": status,
-        "kind": kind,
-        "children": list(children),
-    }
-    if file is not None:
-        node["file"] = file
-    if line is not None:
-        node["line"] = line
-    return node
 
 
 def call_diff(*roots, to="feature", message=None):
@@ -374,12 +357,6 @@ def compose(page, passage, text=None):
     expect(page.locator(".lf-response-control")).to_be_focused()
     if text is not None:
         write(page.locator(".lf-response-control"), text)
-
-
-def value_digest(value):
-    """What a widget names a part of its data by (`runtime/lib/digest.js`)."""
-    encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.md5(encoded.encode()).hexdigest()[:16]
 
 
 def line_key(path, side, words):

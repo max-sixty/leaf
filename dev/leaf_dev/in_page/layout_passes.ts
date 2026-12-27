@@ -1,26 +1,25 @@
 /* A page's layout changing, and the margin's passes over it: `lf-layout`, with which a
    widget or a page script says an element's layout changed (lib/widget-events.ts,
-   `LAYOUT`), and `lf-margin-layout`, with which the margin says it has laid out its rows
-   (annotation-overlay/margin-layout.ts). The module counts the margin's passes from its
-   import, which the first call makes. */
-import type { MARGIN_LAYOUT } from "/runtime/check-api.js";
+   `LAYOUT`), and `marginLaidOut`, with which the margin says it has laid out its rows
+   (annotations/page-geometry.ts). The module counts the margin's passes from its import,
+   which the first call makes. */
+import { documentRuntime, invalidate, marginLaidOut } from "/runtime/check-api.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 
 // Say `element`'s layout changed, bubbling and composed, as a widget says it.
 export { layoutChanged };
 
-// The margin's module loads its renderer, so this module takes the name's type alone,
-// which holds the name spelled here to the margin's.
-const PASS: typeof MARGIN_LAYOUT = "lf-margin-layout";
-
 let passes = 0;
-document.addEventListener(PASS, () => {
+documentRuntime.registry.subscribe(marginLaidOut, () => {
   passes += 1;
 });
 
 /** Run `then` as the margin's next pass ends, in the task that says it ended. */
 export function afterPass(then: () => void): void {
-  document.addEventListener(PASS, () => then(), { once: true });
+  const stop = documentRuntime.registry.subscribe(marginLaidOut, () => {
+    stop();
+    then();
+  });
 }
 
 /** A promise that settles as the margin's next pass ends. */
@@ -46,5 +45,5 @@ export function layOut(): void {
 /** Say the margin laid out its rows, as it says once a pass ends, so what listens for
  *  its passes reads again without one. */
 export function sayPass(): void {
-  document.dispatchEvent(new CustomEvent(PASS));
+  invalidate(marginLaidOut);
 }

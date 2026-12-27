@@ -89,7 +89,8 @@ yourself, on a served copy of a page. Fix its `css-` and `js-` advice too.
 ## Widget components and lifecycle
 
 A widget is an Effect UI component that its module exports as `default` through
-`defineWidget`. Keep `init(props)`, `update` and `view(h, model)` pure.
+`defineWidget`. Keep `init({ props })`, `update` and `view(h, model)` pure. Read an
+attribute as `h.props.attrs.NAME`.
 
 ### Connection and Effect lifetimes
 
@@ -159,12 +160,11 @@ tells the user it wasn't sent. What a failed `SaveFile` would have written isn't
 `Kept` needs four parts, and where one is missing the state is lost on reload, with no
 finding: an `id` on the element, the name in `defineWidget`'s `kept` option,
 `$.run(Kept.set({ id, name, scope: $.props.scope }, value))` in `update` at each change,
-and `init` reading `props.kept?.[name]`. An open `<details>` needs only a
+and `init({ props })` reading `props.kept?.[name]`. An open `<details>` needs only a
 `data-lf-open-key` that names it and an `id` on the widget, and is not kept where it has
 a `name`.
 
-Words such as "12m ago" or "overdue" go stale. For what time changes, read `Clock` under
-`reads`.
+For words that time changes, such as "12m ago", read `Clock` under `reads`.
 
 ### Verbs, `state`, questions, and bound data
 
@@ -251,8 +251,7 @@ Discard button calls `discard()`, which Undo reverses. `clear()` can't be undone
 **Rows of data.** Spread `datumMarks(key, origin, { label, identity })` into each row's
 `.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and Undo of
 an answer whose `unit` is the key goes to the row. `label` is the row's name. `origin`
-comes from the input's reading, or is `null` for data the page didn't bind. The tag must
-declare `inputs` even then, or its rows aren't data. Then:
+comes from the input's reading, or is `null` for data the page didn't bind. Then:
 
 - With `identity`, a comment follows that subject wherever it moves and whatever its
   numbers become. Give one where a row is a lasting thing, such as a server or a room.

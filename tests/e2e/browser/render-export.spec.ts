@@ -8,7 +8,12 @@ import type { Browser, Locator, Page, Route } from "playwright/test";
 import { openPanelThread, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { QUESTION_PAGE } from "../harness/pages.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../harness/serve.ts";
+import {
+  leafPage,
+  patchManifest,
+  runLeaf,
+  type ServeFixture,
+} from "../harness/serve.ts";
 import {
   exampleMediaDir,
   HANDOVER_DEADLINE_MS,
@@ -1049,14 +1054,7 @@ test("an interactive export reads each source offline", async ({
         `diff --git a/${n} b/${n}\n--- a/${n}\n+++ b/${n}\n@@ -1 +1 @@\n-return "old"\n+return "${n} new"\n`,
     )
     .join("");
-  await served.setData(
-    "review-patch",
-    JSON.parse(
-      await runLeaf(["package", "run", "diff", "patch_manifest.ts"], session.env, {
-        input: patch,
-      }),
-    ),
-  );
+  await served.setData("review-patch", await patchManifest(patch, session.env));
 
   const readRequests = fileRequests(page, browserName);
   const { docUrl } = await openExport(

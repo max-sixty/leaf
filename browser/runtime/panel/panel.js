@@ -377,7 +377,11 @@ import { wordsText } from "../base/voice.js";
 
 
 import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
-import { noticeReadingAtom, noticeWords } from "../transport/notifications.js";
+import {
+  noticeReadingAtom,
+  noticeWords,
+  peekPress,
+} from "../transport/notifications.js";
 import {
   focusDestination,
   lastPlace,
@@ -694,7 +698,7 @@ function panelCore({
     return {
       kind: "notice"         ,
       words: Array.isArray(words) ? words : [words],
-      opens: get(noticeReadingAtom).opens !== null,
+      opens: peekPress(get(noticeReadingAtom)) !== null,
     };
   }
   // Where the user goes, while the box stands (`bind`), and where they stood on the

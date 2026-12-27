@@ -88,11 +88,12 @@
  * script makes keep their browser behavior; Leaf's own placements are skipped unless
  * the child holds focus (dom/focus-targets.js, `canPlaceFocus`), and its reveals stay within its
  * document. Child-capability responses carry `Referrer-Policy: no-referrer`
- * (`http_security.sample_cors_headers`). The host does not delegate `clipboard-write`,
- * so Chromium denies the child's Clipboard API writes. Firefox does not implement
- * that policy. In either browser a script can copy selected text on a click with
- * `document.execCommand("copy")`. The sandbox keeps scripts enabled for live widgets.
- * A failed allocation or admission retires the allocation before `ready` rejects. */
+ * (server/serving/http-policy.ts, `sampleCorsHeaders`). The host does not delegate
+ * `clipboard-write`, so Chromium denies the child's Clipboard API writes. Firefox does
+ * not implement that policy. In either browser a script can copy selected text on a
+ * click with `document.execCommand("copy")`. The sandbox keeps scripts enabled for live
+ * widgets. A failed allocation or admission retires the allocation before `ready`
+ * rejects. */
 import {
   AtomRegistry,
   Cause,
@@ -100,7 +101,6 @@ import {
   Effect,
   Exit,
   FiberSet,
-  HttpClient,
   Layer,
   Scope,
   Semaphore,
@@ -233,8 +233,7 @@ export class SampleRuntime extends Context.Service<
       const interactionLog = yield* InteractionLog;
       const loadSemaphore = Semaphore.makeUnsafe(MAX_LOADING_SAMPLES);
       const runFork = yield* FiberSet.makeRuntime();
-      const runHttpPromise =
-        yield* FiberSet.makeRuntimePromise<HttpClient.HttpClient>();
+      const runHttpPromise = yield* FiberSet.makeRuntimePromise();
       let nextHost = 0;
 
       function loadWithinLimit<T>(
@@ -1071,7 +1070,6 @@ export function ensureSampleRuntime(
           entry.context as Context.Context<
             | AtomRegistry.AtomRegistry
             | DocumentConfig
-            | HttpClient.HttpClient
             | InteractionLog
             | ServerClient
             | Traffic

@@ -204,12 +204,7 @@ const withOverflowing = (page: Playwright.Page, label: string) =>
     );
   });
 
-const downThePage = (
-  page: Playwright.Page,
-  into: string,
-  name: string,
-  most = MOST_SCREENS,
-) =>
+const downThePage = (page: Playwright.Page, into: string, name: string) =>
   Effect.gen(function* () {
     const pathService = yield* Path.Path;
     const size = page.viewportSize() ?? RENDER_VIEWPORT;
@@ -218,7 +213,7 @@ const downThePage = (
     const step = Math.trunc(height * 0.85);
     const total = 1 + Math.floor(Math.max(0, tall - height + step - 1) / step);
     const shots: Array<string> = [];
-    for (let k = 0; k < Math.min(most, total); k++) {
+    for (let k = 0; k < Math.min(MOST_SCREENS, total); k++) {
       const top = k * step;
       yield* tryPlaywright(() => page.evaluate(scrollToTopFn, top));
       yield* rendered(page);
@@ -226,12 +221,11 @@ const downThePage = (
       yield* tryPlaywright(() => page.screenshot({ path: shot }));
       shots.push(shot);
     }
-    let label = name;
-    if (total > shots.length) {
-      const first = shots.length === 1 ? "first" : `first ${shots.length}`;
-      label = `${label}, the ${first} of the page's ${total} screens`;
-    }
-    label = yield* withOverflowing(page, label);
+    const shown =
+      total > shots.length
+        ? `the first ${shots.length} of the page's ${total} screens`
+        : "the whole page";
+    const label = yield* withOverflowing(page, `${name}, ${shown}`);
     return shots.map((file): SavedScreen => ({ file, label }));
   });
 
@@ -331,15 +325,20 @@ const openScreenPage = (
     return page;
   });
 
-/** Save the single opening desktop screen for plain `page check`. */
-export const saveOpening = (page: Playwright.Page, pageDir: string) =>
+/**
+ * Save the loaded page from top to bottom for plain `page check`, in the user's window
+ * and then narrowed to a phone's width, where it stays.
+ */
+export const saveBothWidths = (page: Playwright.Page, pageDir: string) =>
   Effect.gen(function* () {
     const pathService = yield* Path.Path;
     const finalDir = yield* screensDir(pageDir);
     const saved = yield* withFreshScreens(finalDir, (into) =>
       Effect.gen(function* () {
         yield* finishAtTop(page);
-        return yield* downThePage(page, into, "desktop", 1);
+        const desktop = yield* downThePage(page, into, "desktop");
+        yield* settleAtPhoneWidth(page);
+        return [...desktop, ...(yield* downThePage(page, into, "phone"))];
       }),
     );
     return {
@@ -351,12 +350,14 @@ export const saveOpening = (page: Playwright.Page, pageDir: string) =>
     } satisfies SavedScreens;
   });
 
-/** Narrow the loaded page to a phone width and return `outOfReach` findings. */
+const settleAtPhoneWidth = (page: Playwright.Page) =>
+  settleAt(page, PHONE.width, page.viewportSize()?.height ?? RENDER_VIEWPORT.height);
+
+/** Return `outOfReach` findings of the loaded page at a phone's width. */
 export const outOfReachOnAPhone = (page: Playwright.Page) =>
   Effect.gen(function* () {
     const width = PHONE.width;
-    const height = page.viewportSize()?.height ?? RENDER_VIEWPORT.height;
-    yield* settleAt(page, width, height);
+    yield* settleAtPhoneWidth(page);
     const records = yield* evaluateProbe<
       ReadonlyArray<Readonly<Record<string, unknown>>>
     >(page, "outOfReach");

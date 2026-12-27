@@ -747,8 +747,8 @@ export function createSemanticApplication({
     // Sends go in order, so none behind it has got through either.
     missed: boolean;
     hostAvailable: boolean;
-    // The threads the user is writing a reply in, by the name each reply gives its
-    // thread, and those among them the log no longer holds (`goneFrom`).
+    // The threads whose reply the user is in, by the name each reply gives its thread,
+    // and those among them the log no longer holds (`goneFrom`).
     replying: readonly string[];
     gone: readonly Thread[];
   };
@@ -1058,7 +1058,7 @@ export function createSemanticApplication({
   }
 
   // The threads an undo took from the log, from another device or as this one's got
-  // through, while the user was writing a reply in them. Each stays, its messages going,
+  // through, while the user was in their reply box. Each stays, its messages going,
   // until they leave the reply or the log holds it, so the letters they type next don't
   // run as keys and a reply on its way keeps its thread.
   const goneFrom = (prior: Immutable<FoldInputs>, next: FoldInputs) => {

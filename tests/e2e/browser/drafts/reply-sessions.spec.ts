@@ -8,6 +8,7 @@ import {
   PANEL_THREAD,
   storedDrafts,
   textField,
+  threadRow,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -537,7 +538,9 @@ test("a reply box in the panel stays as its thread is resolved and its comment t
   const served = await serve(LONG_PAGE);
   const root = await threadRoot(served, "panel");
   await openPage(page, served.url);
-  const { field } = await openReply(page, "panel", root);
+  await openPanelThread(page, root);
+  const field = page.locator(PANEL_REPLY);
+  await expect(field).toBeFocused();
   resolveByAgent(served, root);
   await told(page);
   await takeBackElsewhere(served, root);
@@ -559,7 +562,7 @@ test("a reply box on a diff's line stays as its thread is resolved while the use
     ),
   });
   const field = inline.locator("leaf-text");
-  await field.click();
+  await (await threadRow(page, root)).click();
   await expect(field).toBeFocused();
   await resolveElsewhere(served, root);
   await hideAndShow(page);

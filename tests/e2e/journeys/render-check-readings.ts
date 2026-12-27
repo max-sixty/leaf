@@ -190,6 +190,14 @@ interface WriteRecord {
   readonly step?: number | null;
 }
 
+/** Where a finding stands: nothing for the page's own document, else the frame's path.
+ *  Firefox reports "" for a frame that has not yet committed a navigation. */
+function frameLabel(page: Page, frame: Frame): string {
+  if (frame === page.mainFrame()) return "";
+  const url = frame.url();
+  return ` in ${URL.canParse(url) ? new URL(url).pathname : "a frame with no address"}`;
+}
+
 /** What the page does while nobody touches it, in its own document and each frame it
  *  holds: writes, requested frames, focus moves, and endless animations. */
 export async function atRest(page: Page): Promise<string[]> {
@@ -202,8 +210,7 @@ export async function atRest(page: Page): Promise<string[]> {
   const findings: string[] = [];
   for (const frame of frames) {
     const reading = await restInPage.call("read", frame);
-    const where =
-      frame === page.mainFrame() ? "" : ` in ${new URL(frame.url()).pathname}`;
+    const where = frameLabel(page, frame);
     const writes = Array.isArray(reading.writes)
       ? (reading.writes as WriteRecord[])
       : [];
@@ -771,8 +778,7 @@ async function forEachLeafFrame(
     ) {
       continue;
     }
-    const where =
-      frame === page.mainFrame() ? "" : ` in ${new URL(frame.url()).pathname}`;
+    const where = frameLabel(page, frame);
     findings.push(...(await read(frame, tags, where)));
   }
   return findings;

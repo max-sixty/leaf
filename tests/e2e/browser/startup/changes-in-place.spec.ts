@@ -1651,7 +1651,9 @@ test("live revisions while comparing preserve gap focus and open comment drafts"
     await compareWith(page, 1);
     await expect(changeBars(page)).toHaveCount(1);
     await selectWords(page, "#a");
-    await expect(page.getByRole("group", { name: /^Respond to “Alpha/ })).toBeVisible();
+    await expect(
+      page.getByRole("dialog", { name: /^Respond to “Alpha/ }),
+    ).toBeVisible();
     await page.keyboard.press("c");
     const box = page.locator(".lf-response-control");
     const words = "Keep this while the page changes.";

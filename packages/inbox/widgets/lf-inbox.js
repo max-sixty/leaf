@@ -51,7 +51,7 @@ import {
   partitionDecisions,
   prefetchCandidates,
   provenanceLabel,
-  toggleSnoozed,
+  snoozeSignature,
   InboxDecision,
 
 } from "./inbox-model.js";
@@ -102,8 +102,13 @@ const InboxMessage = UiSchema.TaggedEnum({
 
 function readSnoozed(props            )             {
   const reading = props.state?.snooze;
-  return reading && "action" in reading && reading.action
-    ? ((reading.detail.snoozed                          ) ?? {})
+  return reading && "units" in reading
+    ? Object.fromEntries(
+        Object.entries(reading.units).map(([key, { detail }]) => [
+          key,
+          detail.as                 ,
+        ]),
+      )
     : {};
 }
 
@@ -298,7 +303,7 @@ const Inbox = Html.component({
 
     SnoozeDecision: ($, { decision }) => {
       const { open, snoozed } = partitionOf($);
-      const { next, nowSnoozed } = toggleSnoozed(snoozed, decision);
+      const nowSnoozed = !isSnoozed(decision, snoozed);
       const nextKey = nowSnoozed ? nextKeyAfter(open, decision.key) : decision.key;
       const nextItem =
         open.find((d) => d.key === nextKey) ?? (nowSnoozed ? null : decision);
@@ -312,7 +317,10 @@ const Inbox = Html.component({
         ...(nextItem ? [] : [FocusQueue.make({})]),
         RecordAction.make({
           verb: "snooze",
-          detail: { snoozed: next },
+          detail: {
+            decision: decision.key,
+            as: nowSnoozed ? snoozeSignature(decision) : null,
+          },
           says: nowSnoozed
             ? `Snoozed ${decision.title}`
             : `Unsnoozed ${decision.title}`,

@@ -217,10 +217,11 @@ Pi for its next input (`agent-queue.ts`). A line never wakes an idle session.
 ### Serving again
 
 A session that is resumed finds its pages' servers retired and its claims naming an
-owner that has gone. Resuming it is enough to bring the pages back. On Claude Code the
-start hook takes up the generation the session left, now owned by the new process, and
-starts the server of each page the session still means to serve (`reconnect.ts` says
-which those are). It publishes no claim, since the session's own claims count again, and
+owner that has gone. Resuming it is enough to bring the pages back, unless an update
+moved the shape of its record ("When a record's shape moved"). On Claude Code the start
+hook takes up the generation the session left, now owned by the new process, and starts
+the server of each page the session still means to serve (`reconnect.ts` says which
+those are). It publishes no claim, since the session's own claims count again, and
 opens no turn, so the page reads as held by a session between turns. The hook runs
 beside the resuming session, so nothing waits for the servers. The page's server
 then wakes the session for input that never reached it ("Nudging a session with no

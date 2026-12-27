@@ -832,10 +832,10 @@ const GROUPS: ReadonlyArray<GallerySection<MarkTile>> = [
 const TILES: ReadonlyArray<MarkTile> = GROUPS.flatMap((group) => group.items);
 
 const STYLE = `<style>
-  .marks {
+  .gallery {
     container-type: inline-size;
   }
-  .marks section {
+  .gallery section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--lf-sp-3);
@@ -845,25 +845,25 @@ const STYLE = `<style>
     padding-block: var(--lf-sp-3);
     border-block-start: 1px solid var(--lf-rule);
   }
-  .marks header {
+  .gallery header {
     grid-column: 1 / -1;
   }
-  .marks h2 {
+  .gallery h2 {
     font: 650 1rem/1.25 var(--lf-sans);
     margin: 0;
   }
-  .marks p, .marks figcaption {
+  .gallery p, .gallery figcaption {
     font: .875rem/1.35 var(--lf-sans);
     margin: var(--lf-sp-1) 0 0;
   }
-  .marks p {
+  .gallery p {
     color: var(--lf-muted);
   }
-  .marks figure {
+  .gallery figure {
     min-inline-size: 0;
     margin: 0;
   }
-  .marks figure > img {
+  .gallery figure > img {
     box-shadow: none;
     border-radius: 0;
     display: block;
@@ -871,14 +871,14 @@ const STYLE = `<style>
     block-size: auto;
   }
   @container (min-width: 31rem) {
-    .marks section { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .gallery section { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @container (min-width: 53rem) {
-    .marks section { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .gallery section { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
   @container (min-width: 66rem) {
-    .marks section { grid-template-columns: 12rem repeat(4, minmax(0, 1fr)); }
-    .marks header { grid-column: 1; }
+    .gallery section { grid-template-columns: 12rem repeat(4, minmax(0, 1fr)); }
+    .gallery header { grid-column: 1; }
   }
 </style>`;
 
@@ -892,17 +892,17 @@ export default makeGalleryCommand({
   pageDescription: "Compare focus, comments, choices and activity on one page.",
   style: STYLE,
   displaySize: TILE,
-  comparison: "disclosure",
-  sectionsClass: "marks",
   sections: GROUPS,
   intro: (commits) => {
     const against = commits.base
       ? ` Compare changed tiles with ${commits.base.slice(0, 10)}.`
       : "";
-    return `Read across each row to compare marks on the heat-loss example.${against}`;
+    return (
+      `Read across each row to compare marks on the heat-loss example, drawn in Chromium\n` +
+      `at 2× in the light scheme on this tree (${commits.head.slice(0, 10)}).${against}\n` +
+      `Regenerate with <code>uv run leaf-dev marks --base</code>.`
+    );
   },
-  footer: (commits) =>
-    `Chromium at 2× in the light scheme · ${commits.head.slice(0, 10)} ·\n<code>uv run leaf-dev marks --base</code>`,
   visits: (outDir): ReadonlyArray<GalleryVisit> => {
     for (const [name, events] of Object.entries(SEEDS)) {
       fs.writeFileSync(

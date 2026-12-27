@@ -115,6 +115,8 @@ export class ThreadsHere extends Context.Service<
 // The reading the keys answer from while `threadKeysLayer` stands, and each drawing's
 // element by its thread scope.
 const here = createStateAtom<Context.Service.Shape<typeof ThreadsHere> | null>(null);
+/** `ThreadsHere` for keys read as an atom, or null before the document's root stands. */
+export const threadsHereAtom = here.atom;
 const drawn = new WeakMap<Element, string>();
 /** The drawings' keys answer at the place the user stands from where the user is among
  *  the threads, for as long as the document's root stands. */

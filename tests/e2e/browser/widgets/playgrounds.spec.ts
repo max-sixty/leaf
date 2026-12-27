@@ -5719,7 +5719,7 @@ const distinctPictures = async (page: Page, pictures: Locator) => {
 const PRESET_DISTINCTION_CASES = [
   {
     name: "pictures frame what distinguishes every option instead of a partial change beside it",
-    layout: "display: flex; gap: 360px;",
+    style: ".row { display: flex; gap: 360px; }",
     presets: [
       "edge=firm&amp;fill=none",
       "edge=soft&amp;fill=ink",
@@ -5730,7 +5730,7 @@ const PRESET_DISTINCTION_CASES = [
   },
   {
     name: "pictures frame what distinguishes every option instead of a partial change above it",
-    layout: "display: flex; flex-direction: column; gap: 400px;",
+    style: ".row { display: flex; flex-direction: column; gap: 400px; }",
     presets: [
       "edge=firm&amp;fill=none",
       "edge=soft&amp;fill=ink",
@@ -5741,7 +5741,7 @@ const PRESET_DISTINCTION_CASES = [
   },
   {
     name: "a distant change above the anchor does not push the anchor out of the frame",
-    layout: "display: flex; flex-direction: column; gap: 400px;",
+    style: ".row { display: flex; flex-direction: column; gap: 400px; }",
     presets: [
       "edge=firm&amp;fill=none",
       "edge=soft&amp;fill=ink",
@@ -5750,17 +5750,30 @@ const PRESET_DISTINCTION_CASES = [
     ],
     expected: 3,
   },
+  {
+    name: "a distinguishing change above an anchor taller than the frame still joins the frame",
+    style:
+      ".row { display: flex; flex-direction: column; gap: 100px; } #early { margin-top: 300px; } #main { height: 400px; }",
+    presets: [
+      "edge=firm&amp;fill=none",
+      "edge=soft&amp;fill=ink",
+      "edge=firm&amp;fill=blue",
+      "edge=soft&amp;fill=blue",
+    ],
+    expected: 4,
+  },
 ] as const;
 
-for (const { name, layout, presets, expected } of PRESET_DISTINCTION_CASES)
+for (const { name, style, presets, expected } of PRESET_DISTINCTION_CASES)
   test(name, async ({ page, serve }) => {
     const served = await serve(
       leafPage(
         "Presets",
         `<h1>Presets</h1>
 <style>
-  .row { ${layout} padding: 16px; }
+  .row { padding: 16px; }
   .swatch { width: 32px; height: 32px; border: 2px solid #ccc; background: #eee; }
+  ${style}
   #pick[data-lf-playground-field-edge="firm"] #early { border-color: #666; }
   #pick[data-lf-playground-field-fill="ink"] #main { background: #222; }
   #pick[data-lf-playground-field-fill="blue"] #main { background: #2f5480; }

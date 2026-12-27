@@ -296,29 +296,39 @@ export function hang(
     return { scale, tall, x, y, down };
   };
 
+  // Whether `box` shows in `frame`: whole when shorter than a quarter of the frame, or at
+  // least a quarter of the frame tall otherwise.
+  const shown = (box: Box, { y, down }: { y: number; down: number }) =>
+    Math.min(box.bottom, box.top + down / 4) <= y + down;
+
   // Anchor on the first change that tells the most options apart. First bring in any other
-  // change that tells more options apart while keeping the combined region inside the frame;
-  // then bring in nearby changes, most-distinguishing first, that keep the combined region
-  // inside the frame and the anchor at least half as large.
+  // change that tells more options apart while keeping every chosen change visible in the
+  // frame; then bring in nearby changes, most-distinguishing first, that keep every chosen
+  // change visible in the frame and the anchor at least half as large.
   const tells = (some: readonly Change[]) =>
     new Set(copies.map((_, at) => some.map(({ as }) => as[at]).join("\0"))).size;
   const ordered = [...changes].sort((a, b) => tells([b]) - tells([a]));
   const first = ordered[0]!;
   const taken = [first];
   let part = first.box;
+  const keep = (next: Change, frame: { y: number; down: number }) =>
+    shown(next.box, frame) && taken.every((each) => shown(each.box, frame));
   for (const next of changes) {
     if (tells([...taken, next]) === tells(taken)) continue;
     const both = union([part, next.box]);
-    const { y, down } = frameOf(both);
-    if (both.bottom > y + down) continue;
+    if (!keep(next, frameOf(both))) continue;
     part = both;
     taken.push(next);
   }
   const anchor = scaleOf(first.box);
   for (const next of ordered) {
+    if (taken.includes(next)) continue;
     const both = union([part, next.box]);
-    const { scale, y, down } = frameOf(both);
-    if (scale * 2 >= anchor && both.bottom <= y + down) part = both;
+    const frame = frameOf(both);
+    if (frame.scale * 2 >= anchor && keep(next, frame)) {
+      part = both;
+      taken.push(next);
+    }
   }
 
   const { scale, tall, x, y } = frameOf(part);

@@ -6,7 +6,7 @@
  * pointer never acts on part of one: its pointer events, the mouse events its release
  * brings, and the second press of a double click, which does nothing but let what the
  * first began finish. So does a later press on something of Leaf's that the first drew or
- * uncovered, whoever took the first. The claim ends with its press, and a press the
+ * uncovered, or on a toggle of Leaf's, whoever took the first. The claim ends with its press, and a press the
  * browser takes away, as when the window loses focus, ends the stroke or the area drawn
  * with it. Mouse events with no press before them are asked about as that press would have
  * been. A keyboard's activation of a control is no part of a press and always passes:
@@ -30,6 +30,7 @@ import { inChrome } from "../../base/ui-marks.js";
 import { PRESSES } from "../../dom/control-selectors.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { claimReleaseClick, onPress, pressHolds, pressing } from "../../dom/press.js";
+import { hearInputs } from "../../dom/user-inputs.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
@@ -37,7 +38,7 @@ import { offlineInteractive } from "../../state/context.js";
 import { setRuntimeRootAttribute } from "../../state/root-state.js";
 import { designStands } from "../design-mode.js";
 import { Aim, pointerMoved } from "./aim.js";
-import { resumeLanding } from "./box-acts.js";
+import { box, CommentBox } from "./box.js";
 import { Draw } from "./drawing.js";
 import { onMarkedMatch, PageFinder } from "./page-search.js";
 
@@ -75,6 +76,9 @@ const pointerMode = Atom.make((get)                     =>
 
 // A later press of a double or triple click that does nothing.
 const SPENT        = { drags: true, hear: () => {}, cancel: () => {} };
+// How soon after a tap, and how near it in CSS pixels, another makes the two a double one.
+const DOUBLE_TAP_MS = 500;
+const DOUBLE_TAP_SLOP = 24;
 
 const POINTER_EVENTS = [
   "pointerdown",
@@ -88,17 +92,25 @@ const take = (event       ) => {
   event.preventDefault();
   event.stopImmediatePropagation();
 };
-// What a press falls on. All of the page is one place, since a press may move a page on to
-// its next slide or redraw what it fell on, and the next is meant for what stands there.
+// What a press falls on: a control Leaf drew, in its chrome or in a widget, or the rest of
+// either. The page's own content is one place, since a press may move a page on to its next
+// slide or redraw what it fell on, and the next is meant for what stands there.
 const placeOf = (event       ) => {
   const at = eventSource(event);
-  return inChrome(at) ? (closestAcross(at, PRESSES) ?? "chrome") : "page";
+  const press = closestAcross(at, PRESSES);
+  if (inChrome(at)) return press ?? "chrome";
+  return press?.hasAttribute("data-lf-offer") ? press : "page";
 };
+// The second press of a double one would undo the first. A menu's button may be pressed
+// too, as a filter's is while it hides rows, and what its press turns on is the menu.
+const toggles = (on                  ) =>
+  on instanceof Element &&
+  on.matches("[aria-pressed]:not([popovertarget]), [aria-checked]");
 // A control its first press drew afresh is the same one by its key (records/carry.js), so
 // a second press on Next steps again. One that runs a command, as Resolve does, would
 // act on the thread that came into its place.
 const CARRY = "data-lf-carry";
-const samePlace = (first                  , on                  ) =>
+const samePlace = (first                         , on                  ) =>
   first === on ||
   (first instanceof Element &&
     on instanceof Element &&
@@ -118,6 +130,7 @@ export const pointerClaimLayer = Layer.effect(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const aim = yield* Aim;
+    const comment = yield* CommentBox;
     const draw = yield* Draw;
     const finder = yield* PageFinder;
     const area = yield* PubSub.unbounded             ();
@@ -150,7 +163,19 @@ export const pointerClaimLayer = Layer.effect(
     // Whether the press before it was taken.
     let lastClaimed = false;
     // What the first press of a double or triple click fell on.
-    let first                   = "page";
+    let first                          = null;
+    let finger = false;
+    let tapped                    = null;
+    // Whether a press is a later one of a double click. A finger's is told by its click
+    // before it, with no key between, not by its count: Safari leaves out the first tap's
+    // click when the second comes fast, or sends it after the second's.
+    const later = (event            ) =>
+      finger
+        ? tapped !== null &&
+          event.timeStamp - tapped.timeStamp < DOUBLE_TAP_MS &&
+          Math.hypot(event.clientX - tapped.clientX, event.clientY - tapped.clientY) <
+            DOUBLE_TAP_SLOP
+        : event.detail > 1 && first !== null;
     const finish = () => {
       if (current) lastClaimed = current.claim !== null;
       current = null;
@@ -158,13 +183,18 @@ export const pointerClaimLayer = Layer.effect(
     const begin = (event            , standing                    ) => {
       finish();
       const pointer = event.type === "pointerdown";
-      const claim = taking(event, standing);
+      // One that puts a menu away (dom/press.js, `onMenuPressAway`) is no mode's, and
+      // the next tap starts a click of its own.
+      const spent = pressing()?.clickClaimed;
+      if (spent) first = null;
+      const claim = spent ? null : taking(event, standing);
       return (current = { claim, pointer, done: false });
     };
 
     const pointer = (event              ) => {
       const standing = mode();
       if (event.type === "pointerdown") {
+        finger = event.pointerType === "touch";
         if (!event.isPrimary) {
           // A second finger makes the touch a pan or a zoom, which doesn't always cancel
           // the first one's pointer.
@@ -188,7 +218,11 @@ export const pointerClaimLayer = Layer.effect(
         }
         // Its default is left alone, since canceling a pointerdown's takes the click away.
         else if (event.type !== "pointermove") event.stopPropagation();
-      } else if (standing === "capture-area" && outside(event)) {
+      } else if (
+        standing === "capture-area" &&
+        outside(event) &&
+        !pressing()?.clickClaimed
+      ) {
         take(event);
         invalidate(pointerMoved);
       }
@@ -202,8 +236,10 @@ export const pointerClaimLayer = Layer.effect(
           : event.type === "click" && (!current || current.done);
       const press = begins ? begin(event, standing) : current;
       let claim = press?.claim ?? null;
+      if (!claim && pressing()?.clickClaimed) return;
       const on = placeOf(event);
-      if (event.type === "mousedown" && event.detail <= 1) first = on;
+      const again = later(event);
+      if (event.type === "mousedown" && !again) first = on;
       // Design mode leaves a press on words to the browser, and Safari gives a link the
       // click of a tap on the words beside it.
       if (!claim && !standing && event.type === "click" && designStands())
@@ -211,16 +247,18 @@ export const pointerClaimLayer = Layer.effect(
       if (
         press &&
         !claim &&
-        event.detail > 1 &&
-        (lastClaimed || !samePlace(first, on)) &&
+        again &&
+        (lastClaimed || !samePlace(first, on) || toggles(on)) &&
         (begins || event.type === "mousedown")
       ) {
         claim = press.claim = SPENT;
         // It is no press away from the box its first press opened, and no newer input
         // than the one taking the user there.
         claimReleaseClick();
-        resumeLanding();
+        const at = registry.get(box.atom);
+        if (at.on && at.arriving) comment.enter();
       }
+      if (event.type === "click") tapped = finger ? event : null;
       if (press && (event.type === "click" || event.type === "auxclick"))
         press.done = true;
       const modes = standing === "capture-area" || (standing && event.type === "click");
@@ -258,6 +296,7 @@ export const pointerClaimLayer = Layer.effect(
       document.addEventListener(type, pointer, { capture: true, signal });
     for (const type of MOUSE_EVENTS)
       document.addEventListener(type, mouse, { capture: true, signal });
+    hearInputs(() => (tapped = null), signal, ["keydown"]);
     // The root says which mode stands, for its touch-action. A touch listener that may
     // cancel holds every scroll for the main thread, so it listens only while one does.
     const root = document.documentElement;

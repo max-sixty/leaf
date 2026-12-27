@@ -21,11 +21,16 @@ import {
   DATA_SOURCE_RECORD,
   dataBindings,
   judgeDataReading,
-  readDataPublication,
   sourceReading,
+  valueRevision,
 } from "../source/data";
 import { boundPaths } from "../source/file-bindings";
-import { type LfElementRecord, type SourceDocument, quotedIn } from "../source/html";
+import {
+  type LfElementRecord,
+  type SourceDocument,
+  elementMarkup,
+  quotedIn,
+} from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { enclosingIds, enclosingOf } from "../source/passages";
 import { type SourceReading, asks, createSourceReading } from "../source/reading";
@@ -42,6 +47,7 @@ import {
   kernelEventKinds,
   kernelEventOwnership,
   kindsDeclaring,
+  matchesWhen,
   stateDefinition,
   stateSpecs,
   verbWriter,
@@ -49,7 +55,12 @@ import {
   visualParts,
   withdrawingOutcome,
 } from "../source/registry";
-import { RevisionCache, listRevisions, loadRevision } from "../source/revisions";
+import {
+  type RevisionArtifact,
+  RevisionCache,
+  listRevisions,
+  loadRevision,
+} from "../source/revisions";
 import {
   type JsonSchemaObject,
   type JsonSchemaValidator,
@@ -70,7 +81,6 @@ import {
 import { described, elementNames, rewrite, widgetFacts } from "./facts";
 import {
   type AdmissionFinding,
-  EventRefusedError,
   eventRefused,
   makeFinding,
   withFindingValues,
@@ -87,18 +97,17 @@ import {
   recordedOwner,
 } from "./projection";
 import { actionAnswers, questionsInWords } from "./questions";
-import { isOpen } from "./standing";
+import { type DistributiveOmit, isOpen } from "./standing";
+import { parentTaskError } from "./goals";
+import { readContractError } from "./read-state";
+import { type TaskReading, startedItem } from "./tasks";
 import {
-  type TaskReading,
   WorkReading,
   agentInputs,
   attentionReading,
   pageActionBatches,
   pageWork,
-  parentTaskError,
-  readContractError,
-  startReading,
-} from "./tasks-workflows";
+} from "./workflows";
 import {
   ACTION_FIELDS,
   type ThreadStructure,
@@ -112,15 +121,13 @@ import {
   undoError,
   unsent,
   unshown,
+  withdrawnIds,
 } from "./threads";
 
 // ============================================================================
 // Narrowed command union derived from `EventMap` (`browser/types/contract.ts`)
 // ============================================================================
 
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
-  ? Omit<T, K>
-  : never;
 type DerivedEventFields = "seq" | "attention" | "facts" | "meaning";
 
 type AdmittableCommandMap = {
@@ -153,10 +160,13 @@ export interface DataSourceReading {
   readonly error?: string;
 }
 
+type Resources = RevisionArtifact["resources"];
+
 export interface PageView {
   readonly isCandidate: boolean;
   readonly revisions: ReadonlyArray<number>;
   document(revision: number): SourceDocument;
+  resources(revision: number): Resources;
   reading(revision: number, registry: ComposedRegistry): SourceReading;
   registry(revision: number | null): ComposedRegistry | null;
   readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
@@ -167,6 +177,7 @@ export interface PageView {
 
 export interface MemoryPageViewOptions {
   readonly revisions?: ReadonlyMap<number, SourceReading>;
+  readonly resources?: ReadonlyMap<number, Resources>;
   /** Every live revision, where `revisions` holds only those the gates read. */
   readonly live?: ReadonlyArray<number>;
   /** Shorthand for a single revision `[1]`. */
@@ -181,6 +192,7 @@ export interface MemoryPageViewOptions {
   readonly within?: ReadonlyMap<string, ReadonlyArray<string>>;
 }
 
+const EMPTY_RESOURCES: Resources = new Map();
 const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 const NO_SOURCES: ReadonlySet<string> = new Set();
 const EMPTY_SOURCES: ReadonlyMap<
@@ -215,6 +227,7 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
       }
       return entry.document;
     },
+    resources: (revision) => options.resources?.get(revision) ?? EMPTY_RESOURCES,
     reading(revision, registry) {
       const entry = revMap.get(revision);
       if (entry === undefined) {
@@ -292,6 +305,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     const resolvedPageDir = yield* canonicalPath(pageDir);
     const revisions = listRevisions(events);
     const revMap = new Map<number, SourceReading>();
+    const resources = new Map<number, Resources>();
 
     const newest = revisions.at(-1);
     const named = batch.map((event) => event["revision"]);
@@ -309,6 +323,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     for (const rev of revisions.filter((r) => r === newest || named.includes(r))) {
       const loaded = yield* loadRevision(resolvedPageDir, rev, events);
       revMap.set(rev, loaded.reading);
+      resources.set(rev, loaded.artifact.resources);
     }
 
     let fallbackRegistry: ComposedRegistry | null = null;
@@ -339,14 +354,13 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     for (const logicalPath of publicationPaths) {
       const sourceName = pathService.parse(logicalPath).name;
       if (!read.has(sourceName)) continue;
-      const loaded = yield* readDataPublication(logicalPath).pipe(
+      const pub = yield* DATA_SOURCE_RECORD.read(logicalPath).pipe(
         Effect.catchTag("RecordCorruptError", () => Effect.undefined),
       );
-      if (loaded === undefined) continue;
-      const { publication: pub, revision } = loaded;
+      if (pub === undefined) continue;
       rawSources.set(sourceName, {
         contract: pub.contract,
-        revision,
+        revision: valueRevision(pub.value),
         updated: pub.updated,
         value: pub.value,
       });
@@ -375,6 +389,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
     return createMemoryPageView({
       revisions: revMap,
+      resources,
       live:
         options?.candidate !== undefined
           ? [...revisions, options.candidate.revision]
@@ -550,8 +565,10 @@ const answerMeaning = (
   const isPageDoc = event.meaning.scope === "page";
   const reading = isPageDoc ? readings.page(event.revision) : readings.thread;
   const asking = asks(record, readings.registry);
+  const asksUnlessTold = matchesWhen({}, awaits.when);
   const registered =
     asking ||
+    asksUnlessTold ||
     readings.work.questions.all.some(
       (item) => item.source.kind === "widget" && item.source.id === event.widget,
     );
@@ -627,7 +644,7 @@ const attemptPayload = (
 export const matchingAttempt = (
   events: ReadonlyArray<EventRecord>,
   event: Readonly<Record<string, unknown>>,
-): Result.Result<EventRecord | null, EventRefusedError> => {
+): Result.Result<EventRecord | null, RefusedError> => {
   const attempt = event["attempt"];
   if (!Predicate.isString(attempt) || attempt.length === 0) {
     return Result.succeed(null);
@@ -1136,20 +1153,9 @@ const staleDecisionError = (
   view: PageView,
   event: EventRecord,
   events: ReadonlyArray<EventRecord>,
-  through: unknown,
 ): AdmissionFinding | null => {
   if (event.kind !== "action") return null;
   const action = event;
-  const { widget, meaning, attempt = "" } = event;
-  // Another browser's, unread here. A form refused its settings would only resend them.
-  const unread = (logged: EventRecord) =>
-    logged.kind === "action" &&
-    logged.seq > Number(through) &&
-    logged.widget === widget &&
-    ![event, logged].some((each) => unsent(each) && each.meaning.unit === widget) &&
-    (meaning.unit === widget || meaning.unit === logged.meaning.unit) &&
-    logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
-  if (events.some(unread)) return makeFinding("unread-action", { widget });
   const newest =
     view.revisions.length > 0 ? view.revisions[view.revisions.length - 1]! : null;
   if (
@@ -1181,6 +1187,27 @@ const staleDecisionError = (
     revision: action.revision,
     restated,
   });
+};
+
+const unreadActionError = (
+  event: EventRecord,
+  events: ReadonlyArray<EventRecord>,
+  through: unknown,
+): AdmissionFinding | null => {
+  if (event.kind !== "action") return null;
+  const { widget, meaning, attempt = "" } = event;
+  const withdrawn = withdrawnIds(events);
+  // Another browser's, unread here. A form's unsent settings and its answer each stand
+  // whatever became of the other.
+  const unread = (logged: EventRecord) =>
+    logged.kind === "action" &&
+    logged.seq > Number(through) &&
+    logged.widget === widget &&
+    !withdrawn.has(logged.id) &&
+    (unsent(event) === unsent(logged) || meaning.unit !== logged.meaning.unit) &&
+    (meaning.unit === widget || [widget, meaning.unit].includes(logged.meaning.unit)) &&
+    logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
+  return events.some(unread) ? makeFinding("unread-action", { widget }) : null;
 };
 
 const declaredReportError = (
@@ -1218,8 +1245,8 @@ const taskError = (
   event: AdmittableCommand,
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  const start = startReading(event);
-  if (start === null) {
+  const started = startedItem(event);
+  if (started === undefined) {
     if (event.kind === "reply") {
       return event.task?.gates !== undefined
         ? gatesError(event.task.gates, readings.work)
@@ -1229,21 +1256,20 @@ const taskError = (
   }
 
   const work = readings.work;
-  if (start === null && event.kind === "task") {
+  if (event.kind === "task") {
     if (event.subject.kind === "thread" && !work.threads.has(event.subject.id)) {
       return makeFinding("missing-thread", { thread: event.subject.id });
     }
     return gatesError(event.gates, work);
   }
 
-  const identity =
-    start !== null ? start.item : (event as AdmittableCommandMap["task_status"]).item;
+  const identity = started ?? (event as AdmittableCommandMap["task_status"]).item;
   const named = { task: identity };
   const ownTask = work.log.ownTasks.find((each) => each.id === identity);
   if (ownTask !== undefined && !isOpen(ownTask)) {
     return makeFinding("ended-task", { ...named, state: ownTask.outcome });
   }
-  if (start !== null) {
+  if (started !== undefined) {
     if (ownTask !== undefined || agentInputs(work).has(identity)) return null;
     return makeFinding("unowed-start", { item: identity });
   }
@@ -1445,6 +1471,10 @@ const withdrawalError = (
   const err = undoError(event, readings.events);
   if (err !== null) return err;
   const target = readings.events.find((e) => e.id === event.undoes)!;
+  const revises = (e: EventRecord) => e.kind === "edit" && e.message === target.id;
+  if (readings.events.some((e) => revises(e) && !readings.withdrawn.has(e.id))) {
+    return makeFinding("edited-message", { message: target.id });
+  }
   if (target.kind !== "action") {
     return wordError(event, target.kind, EMPTY_COMPOSED_REGISTRY);
   }
@@ -1622,6 +1652,14 @@ const recordedFacts = (
     const desc = described(page.reading, page.projection, event.anchor.element);
     if (desc !== null && Object.keys(desc).length > 0) facts["element"] = desc;
   }
+  if (event.kind === "comment" && event.drawing !== undefined) {
+    const markup = elementMarkup(
+      readings.view.document(event.revision),
+      readings.view.resources(event.revision),
+      event.anchor?.element,
+    );
+    if (markup !== null) facts["markup"] = markup;
+  }
   if (
     event.author === "user" &&
     (event.kind === "comment" || event.kind === "reply" || event.kind === "edit")
@@ -1733,14 +1771,14 @@ export interface AdmitEventOptions {
  * Pure event admission: validates and narrows one command against `view` and
  * `events`, returning `Result` with an `EventRecord` carrying uniform `id`,
  * `ts`, `seq`, `attention`, and any derived `meaning`/`facts`, or
- * `EventRefusedError`.
+ * `RefusedError`.
  */
 export const admitEvent = (
   view: PageView,
   events: ReadonlyArray<EventRecord>,
   rawEvent: Readonly<Record<string, unknown>>,
   options: AdmitEventOptions,
-): Result.Result<EventRecord, EventRefusedError> => {
+): Result.Result<EventRecord, RefusedError> => {
   const { through_seq: through, ...input } = voiced(rawEvent, options.voice);
   const allocateId = options.allocateId ?? newEventId;
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 1;
@@ -1776,7 +1814,9 @@ export const admitEvent = (
   if (Object.keys(facts).length > 0) {
     event = Object.assign({}, event, { facts });
   }
-  const staleErr = staleDecisionError(view, event, events, through);
+  const staleErr =
+    staleDecisionError(view, event, events) ??
+    unreadActionError(event, events, through);
   if (staleErr !== null) return Result.fail(eventRefused(staleErr, event));
 
   if (opensOnNewest(event) && view.revisions.length > 0) {
@@ -1821,7 +1861,7 @@ export const admitEvents = (
   log: ReadonlyArray<EventRecord>,
   events: ReadonlyArray<Readonly<Record<string, unknown>>>,
   options: AdmitEventOptions,
-): Result.Result<ReadonlyArray<EventRecord>, EventRefusedError> => {
+): Result.Result<ReadonlyArray<EventRecord>, RefusedError> => {
   const trial: Array<EventRecord> = [...log];
   const admitted: Array<EventRecord> = [];
   for (const event of events) {

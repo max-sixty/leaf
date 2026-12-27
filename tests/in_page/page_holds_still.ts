@@ -4,6 +4,6 @@ import { type Entry, stand } from "../../dev/leaf_dev/in_page/contributions.js";
 
 /** A widget's own action joining Page Map on the element `target`. */
 export function joinAction(target: string): void {
-  const entry: Entry = { key: "action", icon: "dot", label: "Joining action" };
+  const entry: Entry = { key: "action", symbol: "dot", label: "Joining action" };
   stand("joining", target, { entries: [entry] });
 }

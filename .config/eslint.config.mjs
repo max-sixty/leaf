@@ -1327,6 +1327,7 @@ export default [
       ".config/playwright.config.ts",
       ".config/vitest.dev.config.ts",
       "tests/e2e/**/*.ts",
+      "tests/render-check.ts",
       "tests/served-records.ts",
       ...compiledJs,
     ],

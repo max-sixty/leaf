@@ -1,25 +1,21 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Fiber, FileSystem, Layer, Path } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
+import { Clock, Deferred, Duration, Effect, Fiber, FileSystem, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
+import { Leases, WAITER_LOCK } from "../platform/leases";
 import { retryDelaySeconds } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
-import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
+import { pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Delivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
-import { Presence } from "./presence";
 import type { NudgeBackoff } from "./schemas";
-import { ServerControl } from "./server-control";
 import { Sessions } from "./sessions";
+import { harnessOverrides, makeAgentTestLayer } from "./test-helpers";
 import {
   leftLine,
   markFailed,
@@ -29,67 +25,28 @@ import {
   wakeDue,
   wakeRetryAtFromState,
 } from "./wake";
-import { watchBetweenTurns } from "./watch";
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
+import { REVIVAL_CHECK_INTERVAL, watchBetweenTurns } from "./watch";
 
 const makeWakeLayer = (
   env: Record<string, string | undefined>,
   nudged?: Array<string>,
   fails: Array<Effect.Effect<void>> = [],
-) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const harnessesLayer = (
+) =>
+  makeAgentTestLayer(
+    env,
     nudged === undefined
-      ? Harnesses.layer
-      : Layer.effect(
-          Harnesses,
-          Effect.map(Harnesses, (harnesses) =>
-            Harnesses.of({
-              ...harnesses,
-              nudge: (_harness, line, options) =>
-                Effect.sync(() => {
-                  nudged.push(line());
-                  if (options.onFailure) fails.push(options.onFailure(1, "gone"));
-                  return true;
-                }),
-            }),
-          ),
-        ).pipe(Layer.provide(Harnesses.layer))
-  ).pipe(Layer.provideMerge(mid));
-  const claimsLayer = Claims.layer.pipe(Layer.provideMerge(harnessesLayer));
-  const presenceLayer = Presence.layer.pipe(Layer.provideMerge(claimsLayer));
-  const deliveryLayer = Delivery.layer.pipe(Layer.provideMerge(presenceLayer));
-  return Wake.layer.pipe(
-    Layer.provideMerge(deliveryLayer),
-    Layer.provideMerge(BunServices.layer),
+      ? {}
+      : {
+          wrapHarnesses: harnessOverrides({
+            nudge: (line, options) =>
+              Effect.sync(() => {
+                nudged.push(line());
+                if (options.onFailure) fails.push(options.onFailure(1, "gone"));
+                return true;
+              }),
+          }),
+        },
   );
-};
 
 describe("agents/wake", () => {
   it("escalates wake backoff exponentially to terminal failed after MAX_WAKE_ATTEMPTS", () => {
@@ -100,6 +57,7 @@ describe("agents/wake", () => {
     assert.strictEqual(state.state, "nudged");
     assert.strictEqual(state.attempts, 0);
     assert.strictEqual(wakeDue(state, ending, 100), false);
+    assert.isUndefined(markFailed(state, "other@ts", { nowSeconds: 1000 }));
 
     // Failures 1..5 enter backoff with increasing retryAt deadlines.
     for (let attempt = 1; attempt < MAX_WAKE_ATTEMPTS; attempt += 1) {
@@ -221,7 +179,7 @@ describe("agents/wake", () => {
           const line = leftLine(pageDir, events, left!);
           assert.include(line, "Did the migration succeed?");
           assert.include(line, "leaf thread reply");
-          // Hold D: clean punctuation (no `.,`), and all 5 task states offered!
+          // Punctuation stays clean (no `.,`) and all 5 task states are offered.
           assert.notInclude(line, ".,");
           assert.include(line, "running --text");
           assert.include(line, "on_hold --text");
@@ -361,20 +319,14 @@ describe("agents/wake", () => {
       );
       const nudged: Array<string> = [];
       const fails: Array<Effect.Effect<void>> = [];
-      const layer = Layer.merge(
-        makeWakeLayer(
-          {
-            XDG_STATE_HOME: pathService.join(dir, "state"),
-            CLAUDE_CODE_SESSION_ID: "sess-twice",
-            CLAUDE_PID: String(process.pid),
-          },
-          nudged,
-          fails,
-        ),
-        Layer.succeed(ServerControl, {
-          revive: () => Effect.undefined,
-          moveServer: () => Effect.void,
-        }),
+      const layer = makeWakeLayer(
+        {
+          XDG_STATE_HOME: pathService.join(dir, "state"),
+          CLAUDE_CODE_SESSION_ID: "sess-twice",
+          CLAUDE_PID: String(process.pid),
+        },
+        nudged,
+        fails,
       );
 
       yield* Effect.gen(function* () {
@@ -405,14 +357,35 @@ describe("agents/wake", () => {
         yield* sessions.closeTurn(harness.session, { turnId: "t-1" });
         const stop = { hook_event_name: "Stop", session_id: harness.session };
 
-        // The server's wake comes first, and the watch of the same Stop starts after it.
+        // The server's wake comes first, whoever waits on the page from a bare shell, and
+        // the watch of the same Stop starts after it.
+        const leases = yield* Leases;
+        const wait = pathService.join(pageDir, WAITER_LOCK);
+        yield* leases.takeLease(wait);
+        assert.isTrue(yield* leases.leaseSpeaksHere(wait));
         yield* wake.wakePendingPage(pageDir);
         assert.strictEqual(nudged.length, 1);
         assert.isNull(yield* watchBetweenTurns(harness, stop, { maxPasses: 1 }));
 
         // Where that wake fails, the watch, which stayed up, wakes in its place.
-        const watching = yield* Effect.forkChild(watchBetweenTurns(harness, stop));
-        yield* Effect.sleep("300 millis");
+        const waitingForChange = yield* Deferred.make<void>();
+        const watching = yield* Effect.forkChild(
+          watchBetweenTurns(harness, stop).pipe(
+            Effect.updateService(Clock.Clock, (baseClock) =>
+              Object.assign(Object.create(baseClock) as Clock.Clock, {
+                sleep: (duration: Duration.Duration) =>
+                  (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
+                    ? Deferred.succeed(waitingForChange, undefined)
+                    : Effect.void
+                  ).pipe(Effect.andThen(baseClock.sleep(duration))),
+              }),
+            ),
+          ),
+        );
+        yield* Effect.raceFirst(
+          Deferred.await(waitingForChange),
+          Fiber.await(watching),
+        );
         assert.isUndefined(watching.pollUnsafe());
         yield* fails[0]!;
         assert.include(yield* Fiber.join(watching), "Are they steel?");
@@ -435,6 +408,77 @@ describe("agents/wake", () => {
           yield* watchBetweenTurns(harness, stop, { maxPasses: 1 }),
           "Are they steel?",
         );
+
+        // A wake that nobody answers, as one Claude Code holds for the user to allow,
+        // holds the watch off for a few seconds and no longer.
+        const clock = yield* Clock.Clock;
+        const watchAfter = (seconds: number) =>
+          Effect.gen(function* () {
+            yield* sessions.updateState(harness.session, (cur) =>
+              Effect.succeed([{ ...cur, wokenByPage: undefined }, undefined] as const),
+            );
+            const now = () => clock.currentTimeMillisUnsafe() + seconds * 1000;
+            return yield* watchBetweenTurns(harness, stop, { maxPasses: 1 }).pipe(
+              Effect.provideService(Clock.Clock, {
+                ...clock,
+                currentTimeMillis: Effect.sync(now),
+                currentTimeMillisUnsafe: now,
+                currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
+                monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
+                sleep: (duration) => clock.sleep(duration),
+              }),
+            );
+          });
+        assert.isNull(yield* watchAfter(1));
+        assert.include(yield* watchAfter(6), "Are they steel?");
+
+        // The watch can wake the session just before the Stop hook records that its turn
+        // ended. That wake holds off the Stop's own watch and the server.
+        yield* sessions.promptTurn(harness.session, "t-3");
+        yield* wake.noteWoken(harness.session);
+        yield* sessions.closeTurn(harness.session, { turnId: "t-3" });
+        assert.isFalse(yield* wake.wakePendingPage(pageDir));
+        assert.isNull(yield* watchAfter(1));
+        assert.include(yield* watchAfter(6), "Are they steel?");
+
+        // A watch waiting on the page lock while the server wakes and records `lastWake`
+        // must read the updated state inside the transaction rather than double-waking.
+        yield* sessions.promptTurn(harness.session, "t-4");
+        yield* sessions.closeTurn(harness.session, { turnId: "t-4" });
+        // `watchAfter` recorded its wakes ahead of the real clock.
+        yield* sessions.updateState(harness.session, (cur) =>
+          Effect.succeed([
+            { ...cur, lastWake: undefined, wokenByPage: undefined },
+            undefined,
+          ] as const),
+        );
+        const fileLock = yield* FileLock;
+        const pageLog = pathService.join(pageDir, EVENTS_FILE);
+        const reachedLock = yield* Deferred.make<void>();
+        const watchingLocked = yield* withPageTransaction(pageDir, {}, () =>
+          Effect.gen(function* () {
+            const fiber = yield* Effect.forkChild(
+              watchBetweenTurns(harness, stop, { maxPasses: 1 }).pipe(
+                Effect.provideService(
+                  FileLock,
+                  FileLock.of({
+                    ...fileLock,
+                    withLock: (lockPath, use, opts) =>
+                      (lockPath === pageLog
+                        ? Deferred.succeed(reachedLock, undefined)
+                        : Effect.void
+                      ).pipe(Effect.andThen(fileLock.withLock(lockPath, use, opts))),
+                  }),
+                ),
+              ),
+            );
+            yield* Effect.raceFirst(Deferred.await(reachedLock), Fiber.await(fiber));
+            assert.isUndefined(fiber.pollUnsafe());
+            yield* wake.noteWoken(harness.session);
+            return fiber;
+          }),
+        );
+        assert.isNull(yield* Fiber.join(watchingLocked));
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

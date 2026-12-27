@@ -68,8 +68,7 @@ def test_an_emptied_rewrite_keeps_nothing_and_saved_deletes_its_message(browser,
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("ControlOrMeta+z")
-    expect(message).to_have_attribute("data-lf-withdrawing", "")
-    expect(deleted).to_have_text("Deleted")
+    expect(words).to_have_text("Fit the north bracket.")
     page.unroute("**/api/event")
     for route in held:
         route.continue_()

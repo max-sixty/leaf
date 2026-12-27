@@ -397,7 +397,6 @@ def prepare(
     for address, test, author_case, matching_conditions, matching_harnesses in planned:
         metadata = test.get("metadata", {})
         executor = metadata.get("executor")
-        instructions = metadata.get("instructions")
         for condition in matching_conditions:
             labels = []
             if not author_case:
@@ -454,10 +453,7 @@ def prepare(
                     ).read_text()
                 sample["vars"] = {
                     **sample["vars"],
-                    "prompt": (
-                        "" if instructions or condition == "html" else SKILL_PREFIX
-                    )
-                    + prompt,
+                    "prompt": ("" if condition == "html" else SKILL_PREFIX) + prompt,
                 }
             tests.append(
                 {

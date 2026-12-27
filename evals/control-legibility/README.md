@@ -3,7 +3,7 @@
 Do Leaf's real controls and UI idioms read as what they do to someone seeing the app for
 the first time? Leaf shows a symbol wherever a standard one exists (`browser/AGENTS.md`,
 "Controls are few and quiet") and uses compact idioms like margin marks, inline choices,
-and a floating panel ending in the Leaf icon. This experiment captures real rendered
+and a floating panel ending in the icon. This experiment captures real rendered
 Leaf views (`VIEWS` in `views.py`) and runs two checks on every view against a cold
 vision reader with zero Leaf documentation:
 

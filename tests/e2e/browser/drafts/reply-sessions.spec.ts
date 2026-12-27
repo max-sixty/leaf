@@ -71,7 +71,7 @@ const BUTTONS_AROUND_A_THREAD = leafPage(
 );
 
 const resolveByAgent = (served: ServedPage, thread: string) =>
-  served.postEvent({
+  served.appendEvent({
     kind: "resolve",
     author: "agent",
     agent: "Codex",
@@ -417,7 +417,7 @@ for (const [surface, answer] of [
     const { thread: card, field } = await openReply(page, surface, root);
     const words = "This reply still belongs to the resolved thread.";
     await writeField(field, words);
-    await resolveByAgent(served, root);
+    resolveByAgent(served, root);
     await told(page);
     await expect(field).toBeFocused();
 
@@ -472,7 +472,7 @@ for (const [surface, answer] of [
     const nextWords = "A saved reply written in the other tab.";
     await writeField(other, nextWords);
     await expect(field).toHaveJSProperty("value", nextWords);
-    await resolveByAgent(served, root);
+    resolveByAgent(served, root);
     await told(page);
     await rendered(page);
     expect(await draftsReplySessions.call("replyEditing", page, root)).toBe(false);
@@ -481,7 +481,10 @@ for (const [surface, answer] of [
     expect(await storedDraftText(page, `reply:${root}`)).toBe(nextWords);
     await other.press("ControlOrMeta+a");
     await other.press("Backspace");
+    await expect(field).toHaveJSProperty("value", "");
+    await page.keyboard.press("Escape");
     await expect(field).toBeHidden();
+    await expect(markerFor(page, "p3")).toHaveCount(0);
   });
 }
 
@@ -489,24 +492,52 @@ for (const [label, threads] of [
   ["three-threads", 3],
   ["solo", 1],
 ] as const) {
-  test(`the caret an opening places begins no reply (${label})`, async ({
-    page,
-    serve,
-  }) => {
-    const { served, card, roots } = await openedByAClick(page, serve, threads);
-    await resolveByAgent(served, roots[0]!);
-    await told(page);
-    if (threads === 1) {
-      await expect(card).toBeHidden();
-      return;
-    }
-    await expect(card.locator(".lf-margin-preview-position")).toHaveText("1/2");
-    await expect(card.locator(".lf-page-thread")).toHaveAttribute(
-      "data-lf-thread",
-      roots[1]!,
-    );
-  });
+  test(
+    `a reply begun after the agent resolves its thread is kept (${label})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const { served, card, box, roots } = await openedByAClick(page, serve, threads);
+      const thread = card.locator(".lf-page-thread");
+      resolveByAgent(served, roots[0]!);
+      await told(page);
+      await expect(thread).toHaveAttribute("data-lf-resolved", "");
+      await expect(thread).toHaveAttribute("data-lf-thread", roots[0]!);
+      await expect(box).toBeFocused();
+      await page.keyboard.type("Really, thank you");
+      await expect(box).toHaveJSProperty("value", "Really, thank you");
+      await sending(page, "the reply", () =>
+        page.keyboard.press("ControlOrMeta+Enter"),
+      );
+      await expect(thread).not.toHaveAttribute("data-lf-resolved", "");
+      const acts = (await served.readEvents()).filter(
+        (event) => event["author"] === "user" && event.kind !== "comment",
+      );
+      expect(acts.map((event) => [event.kind, event["parent"], event["text"]])).toEqual(
+        [["reply", roots[0], "Really, thank you"]],
+      );
+    },
+  );
 }
+
+test("a card kept as the agent resolves its thread goes once the user leaves it", async ({
+  page,
+  serve,
+}) => {
+  const { served, card, box, roots } = await openedByAClick(page, serve, 1);
+  resolveByAgent(served, roots[0]!);
+  await told(page);
+  await expect(card.locator(".lf-page-thread")).toHaveAttribute("data-lf-resolved", "");
+  await expect(box).toBeFocused();
+  expect(await draftsReplySessions.call("replyEditing", page, roots[0]!)).toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(box).not.toBeFocused();
+  await expect(card).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(page.locator('.lf-margin-marker[data-lf-kinds="comment"]')).toHaveCount(
+    0,
+  );
+});
 
 for (const how of ["press", "type", "c", "tab"] as const) {
   test(`the user's own act in an opened box begins their reply (${how})`, async ({
@@ -530,7 +561,7 @@ for (const how of ["press", "type", "c", "tab"] as const) {
       }
     }
     await expect(box).toBeFocused();
-    await resolveByAgent(served, roots[0]!);
+    resolveByAgent(served, roots[0]!);
     await told(page);
     await rendered(page);
     await expect(thread).toHaveAttribute("data-lf-resolved", "");
@@ -542,7 +573,7 @@ for (const how of ["press", "type", "c", "tab"] as const) {
 }
 
 test("a tab within an empty reply begins no reply", async ({ page, serve }) => {
-  const { served, card, box, roots } = await openedByAClick(page, serve, 1);
+  const { box, roots } = await openedByAClick(page, serve, 1);
   await page.keyboard.press("Tab");
   await expect(box).not.toBeFocused();
   expect(
@@ -552,9 +583,7 @@ test("a tab within an empty reply begins no reply", async ({ page, serve }) => {
   ).toBe(true);
   await page.keyboard.press("Shift+Tab");
   await expect(box).toBeFocused();
-  await resolveByAgent(served, roots[0]!);
-  await told(page);
-  await expect(card).toBeHidden();
+  expect(await draftsReplySessions.call("replyEditing", page, roots[0]!)).toBe(false);
 });
 
 test("typing in the box an opening left keeps its reply through resolution", async ({
@@ -574,7 +603,7 @@ test("typing in the box an opening left keeps its reply through resolution", asy
   const words = "A reply, typed without leaving the box.";
   await page.keyboard.type(words);
   await expect(field).toHaveJSProperty("value", words);
-  await resolveByAgent(served, root);
+  resolveByAgent(served, root);
   await told(page);
   await rendered(page);
   await expectResolved(page, "margin", card, true);
@@ -609,7 +638,7 @@ for (const [surface, resolution] of [
         await page.keyboard.press("Escape");
         expect(takeBrowserErrors(page)).toEqual([]);
       }
-      await resolveByAgent(served, root);
+      resolveByAgent(served, root);
       await told(page);
     }
 
@@ -663,7 +692,7 @@ for (const [surface, continuation] of [
     const { thread, field } = await openReply(page, surface, root);
     const words = "I still need to send this reply.";
     await writeField(field, words);
-    await resolveByAgent(served, root);
+    resolveByAgent(served, root);
     await told(page);
 
     if (continuation === "clear") {
@@ -772,7 +801,7 @@ test("send follows a reply composition whose diff outlet disappears", async ({
   });
   const words = "I still need to send my answer about that line.";
   await writeField(inline.locator("leaf-text"), words);
-  await resolveByAgent(served, root);
+  resolveByAgent(served, root);
   await told(page);
   await page.keyboard.press("Tab");
   await expect(inline.getByRole("button", { name: "Send", exact: true })).toBeFocused();
@@ -801,7 +830,7 @@ test("a reply hidden by a closed disclosure dots the leaf grey", async ({
         '<lf-diff id="patch" source="review-patch"></lf-diff></details><p id="p3">',
     ),
   });
-  const mark = page.locator(".lf-fp-leaf");
+  const mark = page.locator(".lf-fp-icon");
   await writeField(inline.locator("leaf-text"), "An answer about that line.");
   await expect(mark).not.toHaveAccessibleName(/draft unsent/);
   const summary = page.locator("#fold > summary");
@@ -834,7 +863,7 @@ for (const [resolved, cleared] of [
       words = "";
     }
     if (resolved) {
-      await resolveByAgent(served, root);
+      resolveByAgent(served, root);
       await told(page);
     }
     await page.keyboard.press("Tab");
@@ -930,7 +959,7 @@ test("tab browsing continues a displaced reply without an annotation overlay", a
   const words = "I still need to send my answer about that line.";
   await writeField(inline.locator("leaf-text"), words);
   await press(page, "Home", "ArrowRight");
-  await resolveByAgent(served, root);
+  resolveByAgent(served, root);
   await told(page);
   await page.keyboard.press("Tab");
   await expect(inline.getByRole("button", { name: "Send", exact: true })).toBeFocused();

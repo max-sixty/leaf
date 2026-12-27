@@ -243,7 +243,7 @@ test("a draft save shows a brief corner save icon on exit", async ({ page, serve
   await expect(tools).toHaveCSS("opacity", "0");
   await expect(chip).toHaveAttribute("data-lf-shown", "");
   await expect(chip).toBeVisible();
-  await expect(chip.locator('svg[data-lf-icon="save"]')).toHaveCount(1);
+  await expect(chip.locator('svg[data-lf-symbol="save"]')).toHaveCount(1);
   await expect(inline).toBeHidden();
 
   await page.keyboard.press("Tab");
@@ -251,7 +251,7 @@ test("a draft save shows a brief corner save icon on exit", async ({ page, serve
   await expect(tools).toHaveCSS("opacity", "1");
   await expect(chip).toBeHidden();
   await expect(inline).toBeVisible();
-  await expect(inline.locator('svg[data-lf-icon="save"]')).toHaveCount(1);
+  await expect(inline.locator('svg[data-lf-symbol="save"]')).toHaveCount(1);
 
   await heading.click();
   await expect(tools).toHaveCSS("opacity", "0");
@@ -428,7 +428,7 @@ test("a refused selection comment reopens its words while the send owns intent",
   await expect(box).toHaveJSProperty("value", words);
   const cover = page.locator(".lf-anchored-comment-box .lf-compose-error");
   await expect(cover).toHaveText("Comment not saved — refused before append");
-  await expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
+  await expect(page.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
 
   await page.keyboard.press("Enter");
   await expect(cover).toBeHidden();
@@ -478,7 +478,7 @@ test("a refusal's error leaves with the words it stood over", async ({
 
   const box = page.locator(BOX);
   const cover = page.locator(".lf-anchored-comment-box .lf-compose-error");
-  const dot = page.locator(".lf-fp-leaf .lf-fp-error-dot");
+  const dot = page.locator(".lf-fp-icon .lf-fp-error-dot");
   await expect(cover).toHaveText("Comment not saved — refused before append");
   await expect(dot).toBeHidden();
   expect(
@@ -565,7 +565,7 @@ test("a refused selection comment written past is where resume writing goes", as
 
   await refuseRoute(page, route);
   await held.release();
-  await expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeVisible();
+  await expect(page.locator(".lf-fp-icon .lf-fp-error-dot")).toBeVisible();
   await expect(page.locator(BOX)).toBeHidden();
 
   await expectErrorWaitsInMenu(
@@ -634,7 +634,7 @@ for (const [sentLabel, replySent] of [
       await expect(box).toBeFocused();
       await expect(box).toHaveJSProperty("value", parent);
       await expect(cover).toBeHidden();
-      await expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeVisible();
+      await expect(page.locator(".lf-fp-icon .lf-fp-error-dot")).toBeVisible();
       expect(await readCaret(box)).toEqual([parent.length, parent.length]);
 
       let text = parent;

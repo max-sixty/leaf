@@ -8,8 +8,9 @@
  * after it (lib/held-member.js). The page's questions decide
  * what still waits. A gesture that answers the open card moves the deck in the same
  * task, including when a draft saves as the gesture leaves it. An answer from another
- * tab moves it too. A comment that leaves the question with the agent, or a question
- * ended without an answer, leaves the card open. Back and Forward step through the
+ * window shows on the card and leaves it open, since the user may be about to press
+ * something on it. A comment that leaves the question with the agent, or a question
+ * ended without an answer, leaves the card open too. Back and Forward step through the
  * cards in authored order (and Forward from the last card opens the recap); the index
  * pips jump directly to any card or the recap, while answering a card or walking Questions
  * (`q`) moves to the next waiting card. At the end, the recap links to each question's
@@ -301,6 +302,18 @@ function cardSettled(
   if (card.held.some((item) => item.state !== "ended")) return false;
   return waitedIds.every((id) => isAnswered(id, card, reading));
 }
+
+// Whether the log brought the answer to one of a card's own questions. One given in this
+// window moves the deck as it's pressed, before the log holds it, but a question asked in
+// a thread ends only once the log has the reply.
+const answeredElsewhere = (
+  waitedIds: readonly string[],
+  { byId }: NonNullable<DeckReadingValue>,
+) =>
+  waitedIds.some((id) => {
+    const record = byId?.get(id);
+    return record?.thread === null && Boolean(record.answer?.event);
+  });
 
 function nextWaiting(open: number, reading: NonNullable<DeckReadingValue>) {
   const next = reading.cards.findIndex((card, index) => index > open && card.waiting);
@@ -953,7 +966,9 @@ function followReading(
   }
   const nextIds = nextWaited(waitedIds, current, reading);
   if (cardSettled(waitedIds, current, reading))
-    return requestMove($, cards, nextWaiting(open, reading), reading, "answer");
+    return answeredElsewhere(waitedIds, reading)
+      ? $
+      : requestMove($, cards, nextWaiting(open, reading), reading, "answer");
   const latest = answersOf(current.held);
   const waitingChanged = nextIds !== waitedIds;
   if (!defaulted && !waitingChanged && latest === answers) return $;

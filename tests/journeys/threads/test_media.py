@@ -1,5 +1,6 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import hashlib
 import re
 
 import pytest
@@ -19,7 +20,6 @@ from render_harness import (
     resized,
 )
 
-from leaf.serving import media as media_model
 from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -29,7 +29,7 @@ DIAGRAM_SVG = (
     b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">'
     b'<rect width="400" height="200" fill="#cde"/></svg>'
 )
-DIAGRAM = media_model.media_name(DIAGRAM_SVG, ".svg")
+DIAGRAM = f"{hashlib.sha256(DIAGRAM_SVG).hexdigest()[:16]}.svg"
 
 
 @pytest.mark.shifts_unsurveyed
@@ -259,16 +259,15 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
     expect(surface).to_be_hidden()
     expect(page.locator(".lf-compose-media-item")).to_have_count(0)
     surface = open_capture_area(page, touch=True)
-    # The lift must start capture, and the next press must belong to its own gesture,
+    # The lift must end the capture, and the next press must belong to its own gesture,
     # before queued work from the drag runs. Keep that ordering independent of load.
     page.clock.install(time=0)
     page.clock.pause_at(1)
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         touch_area(180, 130)
-        assert surface.get_attribute("aria-busy") == "true", (
-            "lifting the drag must start capture before drag timers run"
-        )
-    expect(surface).to_be_hidden()
+        expect(surface).to_be_hidden()
+        # The picture is drawn after a frame, which the paused clock holds too.
+        page.clock.run_for(50)
     attachment = page.locator(".lf-compose-media-item img")
     expect(attachment).to_have_attribute("src", re.compile("/media/"))
     image = Image.open(

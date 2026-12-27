@@ -51,7 +51,7 @@ Split work across two evaluation tiers (`evals/README.md`, "Compare saved sample
   against plain HTML in minutes. Add new variants there when a real task shape is missing.
 - **Agent-backed multi-turn tasks.** Use `arrangement_eval` (default `--condition leaf`;
   `--condition both` and `--judge pair` remain available) when changes touch Leaf's
-  floating panel, `<lf-leaf-icon>`, margin pins, or full-chrome workflows, and
+  floating panel, `<lf-icon>`, margin pins, or full-chrome workflows, and
   `usability_eval` / `delivery_eval` (Leaf-only) for comment, revision, and delivery
   handoffs.
 
@@ -89,7 +89,7 @@ Within `evals/prompts/case.yaml`:
    picked a worse structure.
 
 2. **Fix the owning layer — subtractive first.** Classify each gap by owner:
-   - **Core runtime, CSS, and checks** (`browser/`, `src/`)
+   - **Core runtime, CSS, and checks** (`browser/`, `server/`)
    - **Bundled packages, widgets, and themes** (`packages/`)
    - **Authoring instructions and registry metadata** (`skills/leaf/`,
      `browser/registry.json`, `packages/*/registry.json`)

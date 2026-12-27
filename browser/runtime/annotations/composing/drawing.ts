@@ -9,7 +9,7 @@
  * to take the user, since the on-screen keyboard would come up over the page and take the
  * next stroke as typing.
  *
- * The drafts are the one record of the strokes drawn (box-acts.js, `setDraftDrawing`), and
+ * The drafts are the one record of the strokes drawn (box.js, `setDrawing`), and
  * `liveStroke` is the one being drawn; the page's ink shows both (drawing-ink.js). `z` or
  * ⌘Z in Draw mode takes back the last stroke drawn, its box up or not. The box's own Undo
  * takes back its draft's. Taking back the last one removes the drawing.
@@ -19,7 +19,6 @@
  * element stood in its section (`at`), for the ink of a draft whose element a version
  * takes away. */
 import { exactTarget } from "../../readings/resolved-target.js";
-import { draftsAtom } from "../../records/drafts.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { clippedContents, type ClipCache } from "../../dom/geometry.js";
@@ -64,11 +63,11 @@ import {
 } from "../../base/state-atom.js";
 import { Notifications } from "../../transport/notifications.js";
 import type { Anchor as CommentAnchor, DraftDrawing } from "../../../types/domain.js";
-import { draftDrawing, openBox, setDraftDrawing } from "./box-acts.js";
-import { boxDraftAtom } from "./box.js";
+import { boxDraftAtom, CommentBox, draftDrawing } from "./box.js";
 import { nearestTarget } from "./select-mode.js";
 import {
   Atom,
+  AtomRegistry,
   Command,
   Context,
   Effect,
@@ -213,9 +212,9 @@ const frameOn = (target: Element | null, reference: Drawing["frame"]) => {
 
 // Where a stroke starting at `x`, `y` goes: with the last one while Draw mode stands and
 // its draft holds it, else to the target there.
-function drawnOn({ clientX: x, clientY: y }: PointerEvent) {
+function drawnOn(get: AtomRead, { clientX: x, clientY: y }: PointerEvent) {
   const last = latest.peek();
-  const held = last && !last.left ? draftDrawing(last.anchor) : null;
+  const held = last && !last.left ? draftDrawing(get, last.anchor) : null;
   const joined = held && targetOf(last!.anchor);
   if (joined) return { anchor: last!.anchor, element: joined, reference: held.frame };
   const at = elementFromPointAcross(x, y);
@@ -224,7 +223,7 @@ function drawnOn({ clientX: x, clientY: y }: PointerEvent) {
   if (!target) return null;
   const { element } = target;
   const { name: _, ...anchor } = target.anchor;
-  const drawing = draftDrawing(anchor);
+  const drawing = draftDrawing(get, anchor);
   return {
     anchor,
     element,
@@ -306,8 +305,7 @@ function captured(
 // holds a drawing, else the open box's.
 function undoTarget(get: AtomRead) {
   const last = get(latest.atom);
-  get(draftsAtom);
-  if (last && draftDrawing(last.anchor)) return last;
+  if (last && draftDrawing(get, last.anchor)) return last;
   const open = get(boxDraftAtom);
   return open?.drawing ? open : null;
 }
@@ -430,20 +428,23 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
       Layer.effect(
         Draw,
         Effect.gen(function* () {
+          const registry = yield* AtomRegistry.AtomRegistry;
+          const comment = yield* CommentBox;
           const errors = yield* Errors;
           const { announce } = yield* Notifications;
+          const get: AtomRead = (atom) => registry.get(atom);
           const drop = (why: string) => {
             live.set(null);
             announce(why);
           };
 
           const begin = (event: PointerEvent) => {
-            const on = drawnOn(event);
+            const on = drawnOn(get, event);
             // A moving visual freezes what it shows before the stroke reads its frame.
             on?.element.dispatchEvent(
               new Event("lf-inspect", { bubbles: true, composed: true }),
             );
-            const held = on && draftDrawing(on.anchor);
+            const held = on && draftDrawing(get, on.anchor);
             const stroke =
               on &&
               extended(
@@ -459,10 +460,10 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
             if (distance < MIN_GESTURE || points.length < 2)
               return drop("Drag to draw; a click leaves no mark.");
             // A draft settled mid-stroke leaves this stroke to start a drawing of its own.
-            const held = draftDrawing(anchor);
+            const held = draftDrawing(get, anchor);
             const strokes = [...(held?.strokes ?? []), points];
             latest.set({ anchor, left: false });
-            openBox(anchor, {
+            comment.open(anchor, {
               drawing: captured(strokes, frame, anchor, reference),
               focus: !coarsePointer.matches,
             });
@@ -484,14 +485,14 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
               if (live.peek()) drop("Stroke canceled. Draw mode is still on.");
             },
             undo: (anchor) => {
-              const held = draftDrawing(anchor);
+              const held = draftDrawing(get, anchor);
               if (!held) return announce("No stroke to undo.");
               const frame = frameOn(targetOf(anchor), held.frame);
               const strokes = held.strokes.slice(0, -1);
               // Where the element has gone, the words go too, since they spoke for strokes
               // that are no longer all there.
               const { says, ...unread } = held;
-              setDraftDrawing(
+              comment.setDrawing(
                 anchor,
                 !strokes.length
                   ? null
@@ -506,8 +507,8 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
               );
             },
             remove: (anchor) => {
-              if (!draftDrawing(anchor)) return;
-              setDraftDrawing(anchor, null);
+              if (!draftDrawing(get, anchor)) return;
+              comment.setDrawing(anchor, null);
               announce("Drawing removed.");
             },
           });

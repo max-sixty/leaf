@@ -2457,7 +2457,8 @@ const listed = (text        ) => (text ? text.split("\n") : []);
 // An expandable separator bar between or around hunks, drawn with Leaf's native inline
 // controls rather than Pierre's stripped icon divs.
 function separatorRow(h   , row              , path        ) {
-  const count = `${row.lines} unmodified line${row.lines === 1 ? "" : "s"}`;
+  // An excerpt of a patch leaves out hunks too, so nothing says these lines are unchanged.
+  const count = `${row.lines} more line${row.lines === 1 ? "" : "s"}`;
   const expand = (
     direction                     ,
     start        ,
@@ -2687,7 +2688,10 @@ function fileEntry(h   , props           ) {
   const body = textual
     ? fold
         .open(open)
-        .on("toggle", ({ open }) => DiffMessage.ToggledFile({ path, open }))
+        // The browser reports a fold the diff drew as it reports one the user pressed.
+        .on("toggle", ({ open: now }) =>
+          now === open ? undefined : DiffMessage.ToggledFile({ path, open: now }),
+        )
         .children(
           h.summary
             .key("head")
@@ -2791,7 +2795,7 @@ function fileEntry(h   , props           ) {
 // The place a walk stop in the file holds, without where in the file it stands.
 const placeOf = ({ key: _, heads: __, ...place }          ) => place;
 
-// The filter and its count, and Expand all after the count: a quiet icon, since
+// The filter and its count, and Expand all after the count: a quiet symbol, since
 // opening every file is rare beside opening one (styles/diff-drawn.css). Filtering changes
 // the count inside its room, never its containing field. With no query, Escape in the
 // box, its Expand all included, hands the user back to the patch: the box's own keys,
@@ -3079,23 +3083,27 @@ function keysOf(
         when: walk.length > 1,
         message: step("file", true),
       },
-      {
-        id: "diff.search",
-        keys: ["/"],
-        title: "filter files",
-        when: derived.tools,
-        message: DiffMessage.PressedSearchKey(),
-      },
-      // The filter is a layer of this widget, so its way out is read off the filter
-      // rather than off the press that put it on: a live query goes first, from
-      // anywhere in the patch, and then the box itself (`tools`).
-      {
-        id: "diff.search.back",
-        keys: ["Escape"],
-        title: "show all files",
-        when: derived.tools && model.query !== "",
-        message: DiffMessage.PressedClearFilter(),
-      },
+      // A diff of one file has no filter, so `/` there searches the page. The filter is a
+      // layer of this widget, so its way out is read off the filter rather than off the
+      // press that put it on: a live query goes first, from anywhere in the patch, and
+      // then the box itself (`tools`).
+      ...(derived.tools
+        ? [
+            {
+              id: "diff.search",
+              keys: ["/"],
+              title: "filter files",
+              message: DiffMessage.PressedSearchKey(),
+            },
+            {
+              id: "diff.search.back",
+              keys: ["Escape"],
+              title: "show all files",
+              when: model.query !== "",
+              message: DiffMessage.PressedClearFilter(),
+            },
+          ]
+        : []),
     ],
   };
 }

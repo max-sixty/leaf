@@ -6,7 +6,13 @@ import re
 import pytest
 from in_page import focus, render_reactions, walk_words
 from interact_support import WIDGET_FIXTURES, append_carried_log_record
-from leaf_support import activate_source, read_events, resolve_thread, set_data
+from leaf_support import (
+    activate_source,
+    read_events,
+    resolve_thread,
+    set_data,
+    thread_state,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -68,8 +74,6 @@ from render_harness import (
 from browser.margin import FOLDING_PAGE
 from browser.test_render_outbox import undo_offered
 from browser.threads import open_panel_thread
-from leaf.agents import thread as thread_model
-from leaf.log import events as event_folds_model
 from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.in_page import layout_passes
 
@@ -1218,6 +1222,7 @@ def test_a_reaction_on_a_visual_part_names_that_part(browser, serve):
     assert sent["emoji"] == "🎯" and sent["anchor"] == {
         "element": "flow",
         "part": "node:S",
+        "shown": {"label": "Start request"},
     }
     shown = painted(page, ["flow"])
     assert shown["washed"] == "", shown
@@ -1501,10 +1506,8 @@ def test_a_visual_fallback_yields_to_stable_targets_inside_the_picture(browser, 
     with sending(page, "the comment on the projected document"):
         write(field, "Keep the captured source coordinate.")
         page.keyboard.press("ControlOrMeta+Enter")
-    assert read_events(serve.page_dir)[-1]["anchor"] == {
-        "element": "source",
-        "datum": "document",
-    }
+    anchor = read_events(serve.page_dir)[-1]["anchor"]
+    assert (anchor["element"], anchor["datum"]) == ("source", "document")
 
 
 def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment(
@@ -2904,7 +2907,7 @@ def test_a_reaction_in_a_remotely_resolved_thread_lands_and_shows_the_resolve(
     assert len(non_read) == count + 1
     assert (non_read[-1]["kind"], non_read[-1]["parent"]) == ("reply", reply)
     assert non_read[-1].get("emoji")
-    assert event_folds_model.build_threads(events, {})[root]["resolved"] is not None
+    assert thread_state(serve.page_dir, root)["resolved"]
 
 
 def test_reacting_on_a_resolved_thread_keeps_it_resolved(browser, serve):
@@ -2954,7 +2957,7 @@ def test_reacting_on_a_resolved_thread_keeps_it_resolved(browser, serve):
     expect(thumb).to_have_attribute("aria-pressed", "true")
     expect(thread).to_have_attribute("data-lf-resolved", "")
     expect_open_threads(page, 0)
-    assert event_folds_model.build_threads(events, {})[root]["resolved"] is not None
+    assert thread_state(serve.page_dir, root)["resolved"]
 
     # The `e` keyboard shortcut opens the latest agent reply's strip on a resolved thread.
     view.focus()
@@ -2970,7 +2973,7 @@ def test_reacting_on_a_resolved_thread_keeps_it_resolved(browser, serve):
 
 
 def test_a_reaction_is_a_thread_before_any_reply_and_resolve_is_its_floor(
-    browser, serve
+    browser, serve, _bun_leaf_host
 ):
     """A reaction is a thread from the moment it is put on: the panel lists it and its
     passage wears a comment's mark before anyone answers, and the agent's answer to a
@@ -2992,7 +2995,7 @@ def test_a_reaction_is_a_thread_before_any_reply_and_resolve_is_its_floor(
     assert "onedocumentoffline" in shown["washed"], shown
     expect_open_threads(page, 1)
 
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir,
         {"parent": reaction["id"]},
         "Which part — the case, or the answer?",
@@ -3009,7 +3012,9 @@ def test_a_reaction_is_a_thread_before_any_reply_and_resolve_is_its_floor(
     assert page.evaluate("() => CSS.highlights.get('lf-mark').size") == 0
 
 
-def test_undo_takes_back_a_reaction_the_agent_answered_into_its_place(browser, serve):
+def test_undo_takes_back_a_reaction_the_agent_answered_into_its_place(
+    browser, serve, _bun_leaf_host
+):
     """A reaction someone has answered is the user's to take back, as one nobody has
     answered is. The press dims it in its place before the log answers, and the log's
     answer leaves its place Deleted above the answer, which stays, as does the thread
@@ -3025,7 +3030,7 @@ def test_undo_takes_back_a_reaction_the_agent_answered_into_its_place(browser, s
             "anchor": {"element": "merge-both", "quote": "one document offline"},
         },
     )
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir,
         {"parent": reaction["id"]},
         "Which part — the case, or the answer?",

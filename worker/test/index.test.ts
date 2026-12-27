@@ -29,14 +29,10 @@ vi.mock("cloudflare:workers", () => ({
   },
 }));
 
+import { SAMPLE_POLICY } from "../../server/serving/http-policy";
 import worker, { SessionOutbound, VisitorSession, type Env } from "../src/index";
 import { HOSTED_MODEL } from "../src/model-proxy";
-import {
-  COPY_KEPT,
-  copyCookies,
-  SAMPLE_POLICY,
-  sessionReference,
-} from "../src/routing";
+import { COPY_KEPT, copyCookies, sessionReference } from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
 
 function executionContext(waitUntil = vi.fn()): ExecutionContext {
@@ -1777,6 +1773,34 @@ describe("product-site delivery", () => {
         body,
       });
     else expect(await document.text()).toBe(html);
+  });
+
+  it("lifts Leaf's panel above the buttons X's own browser floats over a page", async () => {
+    const answer = { status: 200, headers: {}, body: PUBLISHED_READING };
+    const env = environment({
+      ASSETS: { fetch: async () => servedDocument(answer) } as unknown as Fetcher,
+    });
+    getByName.mockReturnValue({ fetch: async () => servedDocument(answer) } as never);
+    const document = async (browser: string, cookie = "") => {
+      const headers = {
+        "User-Agent": `Mozilla/5.0 (iPhone) ${browser}`,
+        Cookie: cookie,
+      };
+      const request = new Request("https://leaf.page/examples/triage-board/", {
+        headers,
+      });
+      return (await worker.fetch(request, env, executionContext())).text();
+    };
+    const held = `__Host-leaf-page=${"1d".repeat(16)}; ${activeMarker("/examples/triage-board")}`;
+
+    for (const cookie of ["", held]) {
+      expect(await document("Twitter for iPhone/12.26", cookie)).toContain(
+        ":root:root { --lf-inset-bottom: 48px; }",
+      );
+      expect(await document("Version/27.2 Safari/604.1", cookie)).not.toContain(
+        "--lf-inset-bottom",
+      );
+    }
   });
 
   it.each([

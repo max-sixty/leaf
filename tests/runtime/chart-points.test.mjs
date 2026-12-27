@@ -95,7 +95,7 @@ test("a point shows Plot's rows in their original order and format", () => {
       [
         {
           name: "frontend",
-          detail: ["week 2026-06-01T14:00Z", "hours to first review 8,412"],
+          detail: ["week 2026-06-01 14:00", "hours to first review 8,412"],
         },
       ],
     ],

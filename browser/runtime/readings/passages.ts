@@ -283,13 +283,13 @@ type Settlements = ReadonlyMap<string, { tag: string; retires: readonly string[]
 // away kept reading as attached in the panel and jumped nowhere, and a quote from
 // elsewhere could match inside the invisible half of a replacement.
 //
-// Which slots retire is the registry's to say, so this and passages.py's reading of the
-// same page follow one declaration: `retired-when` names the decision that removes
-// the element, `owners` the wrapper the decision is recorded on. Composition
-// stamps that relation, owner by owner, into `$decisions` (Python's
-// `registry.contract.stamp_decisions`). Which outcome stands is the application's
-// reading of the log and this tab's own gestures, so the readings take it from the
-// publisher, as each widget's `Seat` does (host/widget-seat.js,
+// Which slots retire is the registry's to say, so this and the server's reading
+// (server/source/passages.ts) of the same page follow one declaration: `retired-when`
+// names the decision that removes the element, `owners` the wrapper the decision is
+// recorded on. Composition stamps that relation, owner by owner, into `$decisions`
+// (`stampDerivedStates` in server/source/registry.ts). Which outcome stands is the
+// application's reading of the log and this tab's own gestures, so the readings take it
+// from the publisher, as each widget's `Seat` does (host/widget-seat.js,
 // `applyRetiredChildren`), and never back from the mark that paint leaves: a mark a
 // module wrote where the log decided nothing silences no words.
 //
@@ -524,10 +524,10 @@ const NO_CONTEXT: ReadingContext = Object.freeze({
 const GEN = "[data-lf-gen], [data-lf-projection]";
 // An authored popover's words, such as a gloss's explanation, stand apart from the words
 // around them until shown, so the page says none of them (`says`) and a quote runs
-// across the popover, as Python's reading of the file does (passages.py), and they name
-// nothing (`named`), though the author wrote them. A popover a module draws, as a side
-// list's tab strip is, is its own apparatus, whose declared labels the page says
-// wherever they show.
+// across the popover, as the server's reading of the file does
+// (server/source/passages.ts), and they name nothing (`named`), though the author wrote
+// them. A popover a module draws, as a side list's tab strip is, is its own apparatus,
+// whose declared labels the page says wherever they show.
 const POPOVER = "[popover]";
 // A tag chip (`.lf-tag`), such as "new" beside a heading, labels the element it stands
 // in. The page says its words (`says`), and they are no part of the element's name
@@ -697,8 +697,8 @@ const segmentIn = (
 // Which text each named reading keeps. `says` skips the runtime's own words, whatever
 // is silenced and an authored popover's words (`POPOVER`); `wrote` skips everything an
 // upgrade generated, a declared label included; `named`, the words that name an element,
-// is `wrote` less a popover's and a tag chip's (`TAG`), as Python's name text is
-// (passages.py, `_text`).
+// is `wrote` less a popover's and a tag chip's (`TAG`), as the server's name text is
+// (`elementName` in server/source/passages.ts).
 // Like every reading its chrome is bounded at the root's frame, so chrome above that
 // widget is not its apparatus.
 const READINGS = {
@@ -835,10 +835,10 @@ function walk(
   };
   // A declared tree handed in as the root reads where its host stands, its tree-local
   // facts starting over as they do when the walk crosses into it; the document starts
-  // with nothing over it. A popover or tag chip counts from below the root, as Python
-  // reads a name's own subtree: a heading inside a popover is still named by its words
-  // (`named`), and a gloss's card says its own words (`says`) where a preview of its place
-  // reads them.
+  // with nothing over it. A popover or tag chip counts from below the root, as the
+  // server reads a name's own subtree: a heading inside a popover is still named by its
+  // words (`named`), and a gloss's card says its own words (`says`) where a preview of
+  // its place reads them.
   const host = shadowHost(root);
   if (isElement(root))
     enterElement(

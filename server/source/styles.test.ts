@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
+import browserRegistry from "../../browser/registry.json";
 import { pluginRoot, statIfExists } from "../storage/files";
 import {
   collectSetProperties,
@@ -143,4 +144,120 @@ describe("source/styles", () => {
       { name: "--muted", row: 13 },
     ]);
   });
+
+  it.live(
+    "verifies the series palette clears WCAG contrast, OKLab separation, and protan/deutan CVD floors",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const root = yield* pluginRoot();
+        const theme = yield* fs.readFileString(
+          pathService.join(root, "browser", "styles", "tokens.css"),
+        );
+        const look = yield* fs.readFileString(
+          pathService.join(root, "packages", "reading", "theme.css"),
+        );
+        const declared = browserRegistry.$series.steps;
+
+        const cvd = {
+          protan: [
+            [0.152286, 1.052583, -0.204868],
+            [0.114503, 0.786281, 0.099216],
+            [-0.003882, -0.048116, 1.051998],
+          ],
+          deutan: [
+            [0.367322, 0.860646, -0.227968],
+            [0.280085, 0.672501, 0.047413],
+            [-0.01182, 0.04294, 0.968881],
+          ],
+        } as const;
+        const linear = (hex: string): readonly [number, number, number] => {
+          const ch = (i: number) => {
+            const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          };
+          return [ch(1), ch(3), ch(5)];
+        };
+        const oklab = ([r, g, b]: readonly [number, number, number]): readonly [
+          number,
+          number,
+          number,
+        ] => {
+          const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+          const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+          const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+          return [
+            0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+          ];
+        };
+        const contrast = (a: string, b: string): number => {
+          const lum = (hex: string) => {
+            const [r, g, bl] = linear(hex);
+            return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+          };
+          const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+          return (hi! + 0.05) / (lo! + 0.05);
+        };
+        const apart = (a: string, b: string, vision?: "protan" | "deutan"): number => {
+          const seen = (hex: string) => {
+            const rgb = linear(hex);
+            if (vision === undefined) return oklab(rgb);
+            const m = cvd[vision];
+            return oklab([
+              m[0][0] * rgb[0] + m[0][1] * rgb[1] + m[0][2] * rgb[2],
+              m[1][0] * rgb[0] + m[1][1] * rgb[1] + m[1][2] * rgb[2],
+              m[2][0] * rgb[0] + m[2][1] * rgb[1] + m[2][2] * rgb[2],
+            ]);
+          };
+          const p = seen(a);
+          const q = seen(b);
+          return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) * 100;
+        };
+        const pairRe = /light-dark\(\s*(#[0-9a-f]{6})\s*,\s*(#[0-9a-f]{6})\s*\)/;
+        const palette = (half: 0 | 1) => {
+          const steps = new Map<number, string>();
+          for (const m of theme.matchAll(
+            new RegExp(`--lf-series-(\\d+):\\s*${pairRe.source}`, "g"),
+          )) {
+            steps.set(Number(m[1]), half === 0 ? m[2]! : m[3]!);
+          }
+          const paperMatch = look.match(new RegExp(`--lf-paper:\\s*${pairRe.source}`));
+          assert.isNotNull(paperMatch);
+          assert.isAbove(steps.size, 0);
+          return {
+            steps: Array.from({ length: steps.size }, (_, i) => steps.get(i + 1)!),
+            paper: half === 0 ? paperMatch![1]! : paperMatch![2]!,
+          };
+        };
+
+        for (const [scheme, half] of [
+          ["light", 0],
+          ["dark", 1],
+        ] as const) {
+          const { steps, paper } = palette(half);
+          assert.strictEqual(steps.length, declared, scheme);
+          const faint = steps.filter((c) => contrast(c, paper) < 3.0);
+          assert.deepStrictEqual(faint, [], `${scheme}: under 3:1 against ${paper}`);
+          let minBlind = Infinity;
+          let minSeen = Infinity;
+          for (let i = 0; i < steps.length; i++) {
+            for (let j = i + 1; j < steps.length; j++) {
+              const a = steps[i]!;
+              const b = steps[j]!;
+              minBlind = Math.min(
+                minBlind,
+                apart(a, b, "protan"),
+                apart(a, b, "deutan"),
+              );
+              minSeen = Math.min(minSeen, apart(a, b));
+            }
+          }
+          assert.isAtLeast(minBlind, 8.0, `${scheme}: dichromat distance ${minBlind}`);
+          assert.isAtLeast(minSeen, 15.0, `${scheme}: normal distance ${minSeen}`);
+        }
+      }).pipe(Effect.provide(BunServices.layer)),
+  );
 });

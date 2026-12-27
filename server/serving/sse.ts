@@ -1,13 +1,18 @@
 /**
  * Server-Sent Events live news stream (`GET /api/news`) built on Effect
  * `Stream` + `Sse.encoder` over `PageSource`'s shared single-reading broadcaster.
+ * The maintainer chose a held stream over tabs that poll.
+ *
+ * A reading that fails breaks the stream off rather than ending it. The tab reopens the
+ * stream either way, but after a break it also asks for state at once, whose answer
+ * names the fault.
  */
 import { Deferred, Effect, Result, Stream } from "effect";
 import { Sse } from "effect/encoding";
 import { HttpServerResponse } from "effect/http";
 import { PRESENCE_CACHE_TTL } from "../agents/presence";
 import type { PageRequestContext } from "./context";
-import { CACHE_CONTROL } from "./delivery";
+import { CACHE_CONTROL } from "./http-policy";
 import type { PageSourceError } from "./page-source";
 
 const SSE_HEADERS = {

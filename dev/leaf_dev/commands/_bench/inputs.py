@@ -19,8 +19,6 @@ import click
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from leaf.source.data import PUBLICATION, source_file
-from leaf.source.render_probes import OUTSTANDING, rendered, wait_until_ready
 from leaf_dev.arms import environment, run_leaf
 from leaf_dev.browser import (
     PANEL_THREAD,
@@ -30,6 +28,8 @@ from leaf_dev.browser import (
 )
 from leaf_dev.commands._bench.pages import WORD, document_text
 from leaf_dev.in_page import layout_passes, raised_errors
+from leaf_dev.page_io import data_publication_path
+from leaf_dev.render_probes import OUTSTANDING, rendered, wait_until_ready
 from leaf_dev.serving import ServedPage
 
 # How long any one wait may take: a superlinear path can hold the main thread for
@@ -119,10 +119,10 @@ TAB_CENTRES = """() => {
     return [box.x + box.width / 2, box.y + box.height / 2];
   });
 }"""
-# The Leaf icon, the menu's tab at the foot of the tabbed view it opens, its Annotations,
+# The icon, the menu's tab at the foot of the tabbed view it opens, its Annotations,
 # and Capture area's row there.
 MENU_ROWS = (
-    ".lf-fp-leaf",
+    ".lf-fp-icon",
     ".lf-fp-controls .lf-fp-filters > button:first-child",
     '.lf-fp-item[data-lf-row="group:annotate"]',
     '.lf-fp-item[data-lf-row="command:capture.area.open"]',
@@ -405,11 +405,11 @@ def aim_at_shot(tab: Tab) -> Goals:
 
 
 def enter_field(tab: Tab) -> Goals:
-    """Open the panel by the Leaf icon, where the page hides it behind its
-    `<lf-leaf-icon>` seat, and click the field there."""
+    """Open the panel by the icon, where the page hides it behind its
+    `<lf-icon>` seat, and click the field there."""
     field = tab.page.locator(".lf-fp-field").first
     if not field.is_visible():
-        tab.page.locator(".lf-fp-leaf").first.click()
+        tab.page.locator(".lf-fp-icon").first.click()
     field.click()
     tab.quiet(600)
     return {}
@@ -742,7 +742,7 @@ def leave_anchored_comment_box(tab: Tab) -> None:
 
 def open_annotations(tab: Tab) -> Goals:
     """Rest the pointer halfway down the page (`halfway`), then open the Leaf menu at
-    Annotations, so the next press chooses Capture area. A panel folded to the Leaf
+    Annotations, so the next press chooses Capture area. A panel folded to the
     icon is unfolded first, so both checkouts of a comparison take the same presses. The
     page finds each row (`CENTRE`), as it finds everything on `side_documents`' pages."""
     halfway(tab)
@@ -1127,7 +1127,7 @@ def agent_data(tab: Tab) -> float:
     source = tab.target["source"]
     return tab.bench.written(
         "data", "set", tab.bench.directory, source, "--file", tab.target["value"],
-        file=PUBLICATION.file(source_file(tab.bench.served.directory, source)),
+        file=data_publication_path(tab.bench.served.directory, source),
     )  # fmt: skip
 
 

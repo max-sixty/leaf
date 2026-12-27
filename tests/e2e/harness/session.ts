@@ -14,8 +14,6 @@ export const REPO_ROOT = path.resolve(
   "../../..",
 );
 
-export const VENV_PYTHON = path.join(REPO_ROOT, ".venv", "bin", "python");
-
 export function exampleMediaDir(): string {
   const lock = JSON.parse(
     fs.readFileSync(path.join(REPO_ROOT, ".config", "leaf-assets.json"), "utf8"),

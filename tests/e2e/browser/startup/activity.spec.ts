@@ -1,4 +1,4 @@
-/** What the page says the agent is doing: the floating panel's Leaf icon and field,
+/** What the page says the agent is doing: the floating panel's icon and field,
  *  the tab's mark, and each message's workflow, dated by the server's clock. */
 import type { Page } from "playwright/test";
 import {
@@ -14,7 +14,7 @@ import { openPage, refuse, sending, told } from "../../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
-const LEAF = ".lf-fp-leaf";
+const ICON = ".lf-fp-icon";
 
 interface LeafAnimateWindow extends Window {
   __lfLeaf?: string[];
@@ -51,10 +51,10 @@ async function waitForTabTone(page: Page, want: string, why: string): Promise<st
   const readTone = (
     target: string | null,
   ): string | [string, string | null, string] | null => {
-    const leaf = document.querySelector(".lf-fp-leaf");
-    const el = leaf?.querySelector("svg[data-lf-icon=leaf]");
-    if (!leaf || !el) return null;
-    const judged = leaf.getAttribute("data-lf-tone") ?? "";
+    const icon = document.querySelector(".lf-fp-icon");
+    const el = icon?.querySelector("svg[data-lf-symbol=leaf]");
+    if (!icon || !el) return null;
+    const judged = icon.getAttribute("data-lf-tone") ?? "";
     const prefix = "data:image/svg+xml,";
     const href = document.querySelector("link[rel=icon]")?.getAttribute("href") ?? "";
     const svg = href.startsWith(prefix)
@@ -82,7 +82,7 @@ async function waitForTabTone(page: Page, want: string, why: string): Promise<st
   } catch {
     const found = await page.evaluate(readTone, null);
     throw new Error(
-      `the tab never said ${why} as the Leaf icon does: ${JSON.stringify(found)}`,
+      `the tab never said ${why} as the icon does: ${JSON.stringify(found)}`,
     );
   }
 }
@@ -97,8 +97,8 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
   await told(page);
 
-  // The sequence of motions the Leaf icon's mark starts, each by the turn it reaches
-  // first (panel/leaf-gestures.ts, `MOTIONS`).
+  // The sequence of motions the icon's mark starts, each by the turn it reaches
+  // first (panel/icon-gestures.ts, `MOTIONS`).
   await page.evaluate(() => {
     const win = window as LeafAnimateWindow;
     win.__lfLeaf = [];
@@ -107,7 +107,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
       keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
       options?: number | KeyframeAnimationOptions,
     ) {
-      if (this.matches(".lf-fp-leaf > svg") && Array.isArray(keyframes)) {
+      if (this.matches(".lf-fp-icon > svg") && Array.isArray(keyframes)) {
         const frame = keyframes[1];
         if (frame && typeof frame["transform"] === "string") {
           win.__lfLeaf!.push(frame["transform"]);
@@ -120,7 +120,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   const perk = "translateY(-3px) scale(1.14)";
   await startPageTask(served.pageDir, "Writing the page", isolatedSession.env);
   await told(page);
-  await expect(page.locator(LEAF)).toHaveAttribute("data-lf-tone", "working");
+  await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
   await page.waitForFunction(
     () => ((window as LeafAnimateWindow).__lfLeaf?.length ?? 0) === 1,
   );
@@ -134,11 +134,11 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   await page.route("**/api/state*", gate);
   await page.route("**/api/drafts", gate);
   served.nudge();
-  await expect(page.locator(LEAF)).toHaveAttribute("data-lf-tone", "blocked");
+  await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "blocked");
   live = true;
   served.nudge();
   await told(page);
-  await expect(page.locator(LEAF)).toHaveAttribute("data-lf-tone", "working");
+  await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
   await told(page);
   expect(await page.evaluate(() => (window as LeafAnimateWindow).__lfLeaf)).toEqual([
     perk,
@@ -179,7 +179,7 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
     `a page awaiting its user wears the same tab as one that is working (${awaits})`,
   ).not.toBe(working);
 
-  // The claimant is gone, so nothing is behind the page: grey on the Leaf icon, and
+  // The claimant is gone, so nothing is behind the page: grey on the icon, and
   // grey in the tab, which is the whole of what the user can see of it from a tab strip.
   await runLeaf(["session", "end", sessionId], isolatedSession.env);
   await told(page);
@@ -227,12 +227,12 @@ test("an unheld page asks once updates wait and clears when claimed", async ({
   await openPage(page, served.url);
 
   const panel = page.locator("leaf-floating-panel");
-  const leaf = page.locator(LEAF);
+  const icon = page.locator(ICON);
   const composer = panelField(page);
 
   await expect(composer).toHaveAttribute("placeholder", /^No agent\b/);
   await expect(panel).not.toHaveAttribute("data-lf-asks", "");
-  await expect(leaf).not.toHaveAttribute("data-lf-tone", /.+/);
+  await expect(icon).not.toHaveAttribute("data-lf-tone", /.+/);
 
   await writeField(composer, "Anyone listening?");
   await sending(page, "the unheld comment", () =>
@@ -241,7 +241,7 @@ test("an unheld page asks once updates wait and clears when claimed", async ({
 
   await expect(panel).toHaveAttribute("data-lf-asks", "");
   await expect(panel).toHaveAttribute("data-lf-tone", "away");
-  await expect(leaf).toHaveAttribute("data-lf-tone", "away");
+  await expect(icon).toHaveAttribute("data-lf-tone", "away");
   await expect(page.locator(`${PANEL_THREAD} .lf-msg-sending`)).toHaveText("No agent");
   await openThreads(page);
   await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText("No agent");

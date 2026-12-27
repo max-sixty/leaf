@@ -125,7 +125,7 @@ import { focused, onCurrentLocation } from "../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { flushSubscription } from "./authored-tree.js";
-import { applicationState } from "../state/semantic-state.js";
+import { runtimeAtoms } from "../state/context.js";
 import { pageSourceAtom } from "../state/page-source.js";
 import { PRESS_FACE } from "../dom/focus-box.js";
 import { typesText } from "../dom/focus-targets.js";
@@ -604,21 +604,21 @@ export function holdUserPlace(holds: (place: Element | Range) => boolean = () =>
 export const ReadingPlace = flushSubscription(
   "leaf/ReadingPlace",
   (registry) => {
-    const reading = () => registry.get(applicationState.atom).authoritative;
-    let last = reading();
     let frame: number | null = null;
     let holds: typeof standsInWindow | undefined;
     let keep: (() => void) | null = null;
+    const open = (which?: typeof standsInWindow) => {
+      if (which || frame === null) holds = which;
+      frame ??= nextRender(() => {
+        frame = null;
+      });
+    };
+    // Heard as the reading is adopted, since one that draws nothing would otherwise leave
+    // the window to open at the user's next press.
+    const deafen = registry.subscribe(runtimeAtoms.state, () => open());
     return {
       before: (revising) => {
-        const next = reading();
-        if (revising) holds = standsInWindow;
-        else if (frame === null) holds = undefined;
-        if ((revising || next !== last) && frame === null)
-          frame = nextRender(() => {
-            frame = null;
-          });
-        last = next;
+        if (revising) open(standsInWindow);
         keep = frame === null ? null : holdUserPlace(holds);
       },
       after: () => {
@@ -627,6 +627,7 @@ export const ReadingPlace = flushSubscription(
       },
       // Ending mid-draw runs the pending keep only to let go of the hold.
       dispose: () => {
+        deafen();
         cancelRender(frame);
         keep?.();
       },

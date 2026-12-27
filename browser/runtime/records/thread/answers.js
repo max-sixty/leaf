@@ -18,10 +18,11 @@
      would pass that start stays where it is, and moves only to clear the message above
      of New reply. So does a box in which the mouse rests on a control, such as Copy on
      the last message, which the user may be about to press. While the user rewrites one of
-     the messages the box stays where it is. The thread places what arrives once the box
-     stands at its size
-     (`settled`). Later growth, as when a picture in the last reply loads, is the box's to
-     follow, and it asks first whether the thread holds it back (`placesEnd`).
+     the messages the box stays where it is. The answer to the user's own send then comes
+     into the panel's view, past those starts (reply-landing.js, `landAnswer`). The thread
+     places what arrives once the box stands at its size (`settled`). Later growth, as
+     when a picture in the last reply loads, is the box's to follow, and it asks first
+     whether the thread holds it back (`placesEnd`).
    - A single turn arriving at the transcript's tail unfolds from collapsed height where
      the box doesn't scroll, as the card refits around it (`unfoldBlock`); a reply row
      the send emptied shrinks with it, or at once where the turn doesn't unfold.

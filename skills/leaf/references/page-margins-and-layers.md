@@ -21,7 +21,10 @@ margin contributions") rather than rebuilding the event log.
 ## Page CSS and Leaf's controls
 
 Unlayered page CSS outranks Leaf's stylesheets, except where a light rule meets a control
-Leaf draws (`page-authoring.md`, "Style the page").
+Leaf draws: a page rule for a bare control, disclosure or code block (`button`, `details`,
+`pre`) stops at Leaf's panel and thread cards, and in a widget at the elements that wear a
+class of Leaf's. It still reaches a widget's few plain links, labels and inline `code`. A
+rule for your drawings, such as `svg` or `.story svg`, leaves Leaf's own symbols as they are.
 
 Two layer names rank among Leaf's own: `@layer reset` sits below both Leaf and the page
 theme (preserving list bullets and theme code frames), while `@layer base` (Tailwind's
@@ -56,7 +59,7 @@ the container and sibling top margins stay level.
 
 On themed pages, plain HTML controls (`button`, `input`, `select`) and labels take
 Leaf's faces. Any page rule that selects them overrides those faces, but a font set on a
-container doesn't reach them (`page-authoring.md`, "Style the page"). Put an
+container doesn't reach them. Put an
 `opacity`, `filter`, `transform` or `zoom` for the whole page on `main`, since on `body` it
 changes Leaf's panel too, and can move it to the page's foot. Leaf's panel,
 thread cards, and markers draw above everything else on the page: open page modals/menus in the

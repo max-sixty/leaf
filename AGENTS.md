@@ -37,7 +37,7 @@ Add no migration, compatibility shim, validator for old records, fallback read o
 promise to remove any of these later, and leave old state and recovery instructions
 out of the handoff. The one check of old records is renewal's refusal of a log holding
 an event kind this Leaf doesn't know, which every reading would otherwise skip without
-a word (`src/leaf/layer-registry.md`, "Page protocol").
+a word (`server/source/layer-registry.md`, "Page protocol").
 
 Tests should protect behavior a user depends on. Rewriting or deleting a test is
 ordinary: check which behavior its assertion protects, change the test where doing
@@ -145,7 +145,7 @@ A page records only its authored content, its log and its package selection; the
 serving Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
 decides which Leaf can read a page: the build refuses any change to a logged event's
 schema until it moves, and bump it also when a logged value takes a new meaning
-(`src/leaf/layer-registry.md`, "Page protocol", which also says how each record Leaf
+(`server/source/layer-registry.md`, "Page protocol", which also says how each record Leaf
 keeps beside a page numbers its own shape). Changes to what the serving Leaf supplies—and, while Leaf is in alpha,
 public package APIs—keep the number.
 
@@ -197,7 +197,7 @@ The repository root is the plugin root harnesses install: `bin/leaf` is its laun
 sidecar, and `skills/leaf/` is the shipped skill for page/package authors.
 `.claude/skills/developing-leaf/` is the maintainer workflow (load `/developing-leaf`
 for any work on Leaf itself). Read an area's `AGENTS.md` before changing or reviewing
-it: `src/`, `server/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
+it: `server/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `build/` (plus
 `worker/README.md` for `leaf.page`).
 
@@ -228,8 +228,8 @@ file repeats the rules of this `AGENTS.md` or sends its reader back to them, tho
 may point to a detail here.
 
 Where a reader needs one, a module's header holds a high-level spec: what the module is
-for, the decisions that shape it, and what other code may rely on. `src/leaf/*.md` holds
-the boundaries that modules share. Other comments are few, since the code, its names and
+for, the decisions that shape it, and what other code may rely on. `server/AGENTS.md` lists
+the references that hold the boundaries modules share. Other comments are few, since the code, its names and
 its tests say how it works, and the commit message holds the detail behind a change,
 where `git blame` leads. A comment belongs beside its code where a later agent would
 otherwise make a mistake that no test stops, or undo a choice of the maintainer's, an
@@ -270,7 +270,7 @@ restates its heading.
 ### The document starts state; the log changes it
 
 Authored markup is initial state and the append-only event log records each change
-(`src/leaf/events.md`, `src/leaf/page-storage.md`). Every reading of current state
+(`server/records/events.md`, `server/storage/page-storage.md`). Every reading of current state
 starts from live markup and applies standing events, so never add another source of
 truth, such as a database, a replay list or a DOM attribute that code reads back. Where
 current state needs a fact from a replaced version, Leaf records the fact on the log
@@ -280,7 +280,7 @@ names the withdrawn update and deletes nothing.
 
 ### Validate once and share readings
 
-Validate each input once, at entry (`src/leaf/validation.md`). Admission writes what a
+Validate each input once, at entry (`server/source/validation.md`). Admission writes what a
 widget's declaration says an event means into fields of that event, and later readers
 use those fields. Derive each page fact once and share the reading. Events name
 dependencies by declared ids rather than words.
@@ -355,8 +355,9 @@ adds another branch or flag, ask first whether the approach is wrong.
 ## Working on the repository
 
 - Before writing user-visible text, or naming a concept, control, field, flag, event
-  kind or identifier, search `.claude/skills/developing-leaf/references/glossary.md` for
-  the words you have in mind: each matching line is a whole entry, with the name to use.
+  kind or identifier, look for its entry in
+  `.claude/skills/developing-leaf/references/glossary.md`. Each is one line, with the
+  name to use.
 - When you add a core feature or materially change one, update the feature gallery
   (`examples/AGENTS.md`). When a change affects what an agent can do, or how it does it,
   update `skills/leaf/SKILL.md` or the owning reference. Score an instruction change

@@ -224,6 +224,8 @@ test("the user's own words yield active background news without dropping a foreg
 
   notice("Background news", { background: true });
   assert.equal(readAtom(noticeReadingAtom).visible, true);
+  t.mock.timers.tick(30);
+  assert.equal(readAtom(announcementAtom)?.words, "Background news");
 
   usersWords.set(true);
   assert.equal(readAtom(noticeReadingAtom).visible, false);
@@ -235,10 +237,14 @@ test("the user's own words yield active background news without dropping a foreg
   t.mock.timers.tick(NOTICE_MS);
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 
-  // The user's words going restores the yielded background news.
+  // The user's words going restores the yielded background news, which was announced
+  // as it first showed.
+  const said = readAtom(announcementAtom);
   usersWords.set(false);
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(readAtom(noticeReadingAtom).message, "Background news");
+  t.mock.timers.tick(30);
+  assert.equal(readAtom(announcementAtom), said);
   t.mock.timers.tick(NOTICE_MS);
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 });

@@ -1,32 +1,19 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  Duration,
-  Effect,
-  Fiber,
-  FileSystem,
-  Layer,
-  Path,
-} from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
-import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
+import { Duration, Effect, Fiber, FileSystem, Path } from "effect";
 import { withActivatedPage } from "../records/activation";
 import { readEvents } from "../records/events";
 import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
-import { PageServices } from "../serving/service-record";
-import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { StateHome } from "../storage/state-home";
 import {
   appServerHandshake,
   appServerRequest,
   connectAppServer,
   followTurn,
+  privateAppServer,
 } from "./app-server";
+import { startMockUnixAppServer } from "./app-server-test-helpers";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
 import { Harnesses } from "./harnesses/index";
@@ -38,23 +25,8 @@ import {
   parseAndValidateAnswer,
   RateLimitedError,
 } from "./inference/index";
-import { Presence } from "./presence";
-import { Sessions } from "./sessions";
+import { makeAgentTestLayer } from "./test-helpers";
 import { fallbackTitle, ThreadTitles, titleText } from "./thread-titles";
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
 
 const titleOf = (pageDir: string, thread: string) =>
   readEvents(pageDir).pipe(
@@ -64,70 +36,6 @@ const titleOf = (pageDir: string, thread: string) =>
           (event) => event.kind === "thread_title" && event["thread"] === thread,
         )?.["title"],
     ),
-  );
-
-const makeInferenceLayer = (env: Record<string, string | undefined>) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
-  const claimsAndComp = Layer.mergeAll(Claims.layer, Completions.layer).pipe(
-    Layer.provideMerge(harnessesLayer),
-  );
-  const presAndInf = Layer.mergeAll(Presence.layer, Inference.layer).pipe(
-    Layer.provideMerge(claimsAndComp),
-  );
-  return ThreadTitles.layer.pipe(
-    Layer.provideMerge(presAndInf),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
-
-/** Start a minimal RFC 6455 JSON-RPC Unix-socket App Server stub using Bun.serve. */
-const startMockUnixAppServer = (
-  socketPath: string,
-  handler: (msg: Record<string, unknown>, send: (obj: unknown) => void) => void,
-) =>
-  Effect.acquireRelease(
-    Effect.sync(() =>
-      Bun.serve({
-        unix: socketPath,
-        fetch(req, server) {
-          if (server.upgrade(req)) return undefined;
-          return new Response("upgrade required", { status: 426 });
-        },
-        websocket: {
-          message(ws, message) {
-            const text =
-              typeof message === "string" ? message : new TextDecoder().decode(message);
-            const send = (obj: unknown) => {
-              ws.send(JSON.stringify(obj));
-            };
-            try {
-              const parsed = JSON.parse(text) as Record<string, unknown>;
-              handler(parsed, send);
-            } catch {
-              // ignore malformed test frames
-            }
-          },
-        },
-      }),
-    ),
-    (server) =>
-      Effect.sync(() => {
-        server.stop(true);
-      }),
   );
 
 describe("agents/inference, completions, app-server, thread-titles", () => {
@@ -171,6 +79,7 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         "</message>\n\nWrite the title of this thread.",
     );
     assert.strictEqual(titleText(null, null, "September sales"), "");
+    assert.include(titleText(null, `x${"🍃".repeat(2000)}`), `x${"🍃".repeat(1999)}\n`);
   });
 
   it.live(
@@ -183,7 +92,7 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         const socketPath = pathService.join(dir, "app.sock");
         const stateHome = pathService.join(dir, "state");
 
-        yield* startMockUnixAppServer(socketPath, (msg, send) => {
+        yield* startMockUnixAppServer(socketPath, (msg, { send }) => {
           const method = msg["method"];
           const id = msg["id"];
           if (method === "initialize") {
@@ -260,7 +169,7 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         );
 
         // Full Inference.inferOnAppServer over the same unix:// server!
-        const layer = makeInferenceLayer({ XDG_STATE_HOME: stateHome });
+        const layer = makeAgentTestLayer({ XDG_STATE_HOME: stateHome });
         const result = yield* Effect.gen(function* () {
           const inference = yield* Inference;
           return yield* inference.inferOnAppServer(endpoint, {
@@ -280,6 +189,81 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         assert.strictEqual(result.usage.inputTokens, 120);
         assert.strictEqual(result.usage.outputTokens, 12);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  // A turn of the user's own follows the request: its note shows that the program runs,
+  // and comes after any note of the request.
+  it.live("keeps the user's `notify` program out of a request to Codex", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-notify-" });
+      const notified = pathService.join(dir, "notified");
+      const content = [{ type: "output_text", text: '{"title":"Cache"}' }];
+      const answer = [
+        {
+          type: "response.output_item.done",
+          item: { type: "message", role: "assistant", content },
+        },
+        { type: "response.completed", response: { id: "r1" } },
+      ];
+      const model = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          Bun.serve({
+            hostname: "127.0.0.1",
+            port: 0,
+            fetch: () =>
+              new Response(
+                answer.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+                { headers: { "content-type": "text/event-stream" } },
+              ),
+          }),
+        ),
+        (server) => Effect.promise(() => server.stop(true)),
+      );
+      yield* fs.writeFileString(
+        pathService.join(dir, "config.toml"),
+        `model_provider = "stub"
+notify = ["sh", "-c", 'printf "%s\\n" "$1" >> "$0"', "${notified}"]
+[model_providers.stub]
+name = "stub"
+base_url = "http://127.0.0.1:${model.port}/v1"
+wire_api = "responses"
+supports_websockets = false
+`,
+      );
+      const { endpoint } = yield* privateAppServer(
+        pathService.resolve("node_modules/.bin/codex"),
+        { env: { CODEX_HOME: dir, NO_PROXY: "127.0.0.1", no_proxy: "127.0.0.1" } },
+      );
+      const answered = yield* Inference.use((inference) =>
+        inference.inferOnAppServer(endpoint, {
+          input: "the request",
+          pageDir: dir,
+          instructions: "",
+          schema: { type: "object" },
+        }),
+      ).pipe(
+        Effect.provide(
+          makeAgentTestLayer({ XDG_STATE_HOME: pathService.join(dir, "s") }),
+        ),
+      );
+      assert.deepStrictEqual(answered.value, { title: "Cache" });
+
+      const conn = yield* connectAppServer(endpoint);
+      yield* appServerHandshake(conn, 0, "leaf-test", "Leaf Test");
+      const { thread } = yield* appServerRequest(conn, "thread/start", 1, { cwd: dir });
+      yield* appServerRequest(conn, "turn/start", 2, {
+        threadId: (thread as { readonly id: string }).id,
+        input: [{ type: "text", text: "the user's own turn" }],
+      });
+      let runs = "";
+      while (!runs.includes("the user's own turn")) {
+        yield* Effect.sleep(Duration.millis(25));
+        runs = yield* fs.readFileString(notified).pipe(Effect.orElseSucceed(() => ""));
+      }
+      assert.notInclude(runs, "the request");
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(
@@ -310,7 +294,7 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
           CLAUDE_CODE_SESSION_ID: "sess-inf",
           CLAUDE_PID: String(process.pid),
         };
-        const layer = makeInferenceLayer(env);
+        const layer = makeAgentTestLayer(env);
 
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
@@ -450,7 +434,9 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
               Effect.timeoutOption(Duration.millis(10)),
             );
 
-          const fb = fallbackTitle(buildThreads([c2], new Map()).get(c2.id)!);
+          const fb = fallbackTitle(
+            buildThreads([c2], { within: new Map() }).get(c2.id)!,
+          );
           assert.strictEqual(fb, "Verify release checklist before shipping");
 
           // A reaction that opens a thread says no words, and a cut keeps whole characters.
@@ -476,7 +462,9 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
               .pipe(Effect.map((r) => r.record)),
           );
           assert.strictEqual(
-            fallbackTitle(buildThreads([opened, said], new Map()).get(opened.id)!),
+            fallbackTitle(
+              buildThreads([opened, said], { within: new Map() }).get(opened.id)!,
+            ),
             `x${"🍃".repeat(79)}…`,
           );
 
@@ -538,7 +526,7 @@ echo "the model is overloaded" >&2
 `,
         { mode: 0o755 },
       );
-      const layer = makeInferenceLayer({
+      const layer = makeAgentTestLayer({
         XDG_STATE_HOME: pathService.join(dir, "state"),
         PATH: dir,
       });

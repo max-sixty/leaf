@@ -17,8 +17,7 @@
 import { programmaticSelection, selectEnds } from "/runtime/dom/native-selection.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import v8 from "node:v8";
-import vm from "node:vm";
+import { gc } from "bun";
 
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -80,7 +79,7 @@ test("a quote across a title's end reads by the phrasing rule", () => {
 // title or a title above its description is drawn, but none before a closing mark or
 // after an opening one, so an inline title's sentence reads as its author punctuated it
 // in a thread's name. A straight quote opening a title is no closing mark, so the chip
-// before it still reads apart. passages.py's `_write` shows the same words.
+// before it still reads apart. `server/source/passages.ts` shows the same words.
 test("an edge outside prose shows a space, but none before closing or after opening punctuation", () => {
   document.body.innerHTML =
     '<main><lf-option id="punctuated"><strong>Leave it</strong>; the send keeps ' +
@@ -397,15 +396,13 @@ test("a reply's changes leave the page's reading as it was", () => {
 // nothing of it: a session that reads its page again and again would otherwise keep
 // every reading it forgot.
 test("a forgotten reading is held by nothing the walk keeps", async () => {
-  v8.setFlagsFromString("--expose-gc");
-  const collect = vm.runInNewContext("gc");
   document.body.innerHTML = '<main><p id="kept">Alpha</p><p id="other">Beta</p></main>';
   const forgotten = new WeakRef(pageText());
   assert.equal(says(document.getElementById("kept")), "Alpha");
   /** @type {HTMLElement} */ (document.getElementById("other")).textContent = "Gamma";
   assert.match(pageText().raw, /Gamma/);
   await new Promise((done) => setTimeout(done));
-  collect();
+  gc(true);
   assert.equal(forgotten.deref(), undefined);
 });
 

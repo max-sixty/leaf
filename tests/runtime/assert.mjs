@@ -16,7 +16,7 @@
    compared whole, so a node among its own properties is written out in full. A message
    function is still handed the values as given. Not covered: a node only a getter
    reaches, and `t.assert` from node:test. */
-import strict from "node:assert/strict";
+import { strict } from "node:assert";
 import { types } from "node:util";
 
 class NodeReference {

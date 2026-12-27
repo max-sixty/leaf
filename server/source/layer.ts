@@ -33,7 +33,6 @@ import {
   pluginRoot,
   statIfExists,
 } from "../storage/files";
-import { canonicalJsonString } from "../storage/records";
 import { stateHomeRoot } from "../storage/state-home";
 import {
   composeRegistry,
@@ -208,7 +207,7 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
 
 /**
  * Read `<pageDir>/layer.json`'s `packages` field even when the page is at an
- * older protocol (`registry.storage.layer_packages`), or `null` when absent.
+ * older protocol, or `null` when absent.
  */
 export const readLayerPackagesRaw = Effect.fn("layer.readLayerPackagesRaw")(function* (
   pageDir: string,
@@ -246,7 +245,7 @@ export const writeLayerRecord = Effect.fn("layer.writeLayerRecord")(function* (
   const pathService = yield* Path.Path;
   const target = pathService.join(pageDir, LAYER_FILE);
   const encoded = new TextEncoder().encode(
-    `${canonicalJsonString({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [...record.packages] })}\n`,
+    `${JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [...record.packages] })}\n`,
   );
   yield* atomicReplaceFiles([{ path: target, data: encoded }]);
 });
@@ -433,7 +432,7 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
 );
 
 /**
- * Format one-line payload provenance label (`layer.provenance_label`),
+ * Format one-line payload provenance label,
  * e.g. `abc123def456+, committed 2026-...` or `abc123def456, installed 2026-...`.
  */
 export const provenanceLabel = (provenance: PayloadProvenance): string => {
@@ -534,7 +533,7 @@ export interface MachineSettings {
   readonly full_trace?: boolean | undefined;
 }
 
-/** Read and validate `~/.config/leaf/config.toml` (`machine.settings`). */
+/** Read and validate `~/.config/leaf/config.toml`. */
 export const readMachineSettings = Effect.fn("layer.readMachineSettings")(function* (
   explicitPath?: string,
 ): Effect.fn.Return<
@@ -994,7 +993,10 @@ export const orLayerUnavailable = <A, E, R>(
   read: Effect.Effect<A, E | RefusedError, R>,
 ) =>
   Effect.mapError(read, (error) =>
-    error instanceof RefusedError ? wrapLayerUnavailable(error.reason) : error,
+    error instanceof RefusedError &&
+    !error.findings?.some((f) => f.code === "layer-unavailable")
+      ? wrapLayerUnavailable(error.reason)
+      : error,
   );
 
 /**

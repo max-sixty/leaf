@@ -4,11 +4,13 @@
    draft follows. What editing it keeps besides lives in its session: the field that
    presents it, whose words, caret and undo history (`LeafText.held`) the next field to
    present the session takes up where it shows the same words; whether the user is in
-   that field, or was as a draw took it away (`userIn`), which tells the next field's
+   that field, or was as a draw took it away (`userInAtom`), which tells the next field's
    owner to put them back in it; an image upload, whose pictures each field presenting
    the session shows from the paste, and which lands in whichever one presents it when
    the server has their bytes, with a press of Send made meanwhile, unless the draft
-   changes or the box is put away first; a dictation, which writes
+   changes or the box is put away first. The paste and the Send are steps of the box's
+   history from the moment they are made, so ⌘Z takes each back before the words typed
+   ahead of it, and the landing, which nobody pressed, is none; a dictation, which writes
    into that field; and whether the user is writing there (`engaged`). Words an input
    method is composing as a field is replaced aren't held: the next field shows them as
    typed, and the user converts them again.
@@ -32,17 +34,18 @@
 
    The user writing in a box is the user's own act, so only that begins engagement: words
    typed, a press in the box, a Tab into it, or a command that takes them there (`c`,
-   Enter on a thread, Dictate; `engage`). A caret alone is not that act: the one an
-   opening places (records/thread/focus.js, `openingPart`) begins nothing, so a thread
-   settled meanwhile leaves the margin as it would for a reader. A caret landing on
-   words the box already holds does begin it, since those words are the user's draft. A
-   press away from the box ends it, and stops its dictation, except a press within the
-   thread whose reply it is, as on the thread's controls and messages, and a drag into or
-   out of the box; the draft it writes settling ends it, as a send's acceptance does,
-   though not the send itself, which a refusal may still give back; and its owner ends
-   it, as Resolve does (`end`). Thread
-   presentation reads engagement (`engagedAtom`, records/thread/replies.js,
-   `replyIsEditing`). */
+   Enter on a thread, Dictate; `engage`). In a thread's reply a caret alone is not that
+   act: the one an opening places (records/thread/focus.js, `openingPart`) begins nothing,
+   so the card of a thread settled meanwhile goes once the user leaves it. A caret
+   landing on words the box already holds does begin it, since those words are the user's
+   draft. A press away from the box ends it, and stops its dictation, except a press
+   within the thread whose reply it is, as on the thread's controls and messages, and a
+   drag into or out of the box; the draft it writes settling ends it, as a send's
+   acceptance does, though not the send itself, which a refusal may still give back; and
+   its owner ends it, as Resolve does (`end`). Thread presentation reads engagement
+   (`engagedAtom`, records/thread/replies.js, `replyIsEditing`), as does a revision's
+   admission, so that none takes away the box they are in
+   (annotations/composing/engagement.js, `midComposition`). */
 import {
   Atom,
   AtomRegistry,
@@ -80,6 +83,7 @@ import {
   activeDraftRecord,
   draftAtom,
   draftHasContent,
+  isReply,
   saveDraft,
 } from "./drafts.js";
 
@@ -109,9 +113,10 @@ import { THREAD, threadPart } from "./thread/selectors.js";
  *  version they come from; a comment's draft keeps its passage. */
 
 /** A field presenting a session: the field, what its box holds while its draft holds
- *  nothing (`blank`), and how it puts on its draft the pictures an upload
- *  brought, as a step of the box's history, with the press kept meanwhile (`send`),
- *  which lands the user on its thread where they have done nothing since (`lands`). */
+ *  nothing (`blank`), and how it changes its draft's pictures from `from` to `to`, with
+ *  the press of Send kept while they uploaded (`send`), which lands the user on its
+ *  thread where they have done nothing since (`lands`). */
+
 
 
 
@@ -159,6 +164,10 @@ export const sessionAtom = Atom.family((_key        ) =>
   ),
 );
 
+const inside = Atom.family((_key        ) => Atom.make(false).pipe(Atom.keepAlive));
+/** Whether the user is in the field of the session `key`, or was as a draw took it away. */
+export const userInAtom                                          = inside;
+
 /** The attribute naming the session a box, or a control that settles it, belongs to. */
 export const SESSION = "data-lf-session";
 /** The session the node stands in, by the box or control naming it (`SESSION`). */
@@ -170,6 +179,10 @@ export const sessionAt = (node                         ) =>
 const NONE_ENGAGED                      = new Set        ();
 const engagements = Atom.make                     (NONE_ENGAGED).pipe(Atom.keepAlive);
 export const engagedAtom                                 = engagements;
+
+
+
+
 
 
 
@@ -276,7 +289,6 @@ export class EditorSessions extends Context.Service
                 key,
                 fields: [],
                 last: null,
-                in: false,
                 released: false,
                 steps: [],
                 keeps: 0,
@@ -299,6 +311,7 @@ export class EditorSessions extends Context.Service
                 cancelDictation(session);
                 live.delete(session.key);
                 registry.set(sessionAtom(session.key), IDLE_SESSION);
+                registry.set(inside(session.key), false);
               }),
           ),
       });
@@ -384,7 +397,7 @@ export class EditorSessions extends Context.Service
                   (event) => {
                     if (event.target !== field.field) return;
                     present(session, field);
-                    session.in = true;
+                    registry.set(inside(key), true);
                   },
                   { signal },
                 );
@@ -395,7 +408,7 @@ export class EditorSessions extends Context.Service
                   () =>
                     queueMicrotask(() => {
                       if (presenting(session) === field && drawn(field.field))
-                        session.in = false;
+                        registry.set(inside(key), false);
                     }),
                   { signal },
                 );
@@ -413,8 +426,8 @@ export class EditorSessions extends Context.Service
                     carry(session, field, next);
                     session.last = next;
                     session.released = false;
-                    invalidate(presentedFields);
                   }
+                  if (handsOn) invalidate(presentedFields);
                   stopUnshown(session);
                 }),
             ),
@@ -453,17 +466,21 @@ export class EditorSessions extends Context.Service
           { onlyIfMissing: true },
         );
       const end = (key        ) => runTask(FiberMap.remove(engaging, key));
-      const engaged = (key        ) => registry.get(engagedAtom).has(key);
 
-      // Focus arriving in a box begins the user's writing there where they are already
-      // writing, the box holds words, or a Tab brought them in from outside it.
+      // Focus arriving in a box begins the user's writing there, unless it was only put
+      // back in an empty one, as in a box just sent from. In a thread's empty reply it
+      // begins only where a Tab brought them in from outside it.
       const stopFocus = onCurrentLocation((node, cause, left) => {
         const key = sessionAt(node);
         const session = key === null ? null : live.get(key);
         if (key === null || !session) return;
         const field = session.fields.find((shown) => shown.field === node);
         const words = (field ?? presenting(session))?.field.value;
-        if (engaged(key) || words || (cause === "step" && sessionAt(left) !== key))
+        if (
+          words ||
+          (cause === "step" && sessionAt(left) !== key) ||
+          (cause !== "return" && !isReply(key))
+        )
           engage(key);
       });
       // The session a press keeps: the box's it lands in, or the reply's of the thread
@@ -528,19 +545,18 @@ export class EditorSessions extends Context.Service
           ),
           (pictures) => Effect.sync(() => void nextRender(() => pictures)),
         );
-      const upload = (key            , images                 ) =>
+      const upload = (
+        key            ,
+        making                                        ,
+      ) =>
         runUpload(
           holding(key, (session) =>
             Effect.gen(function* () {
               yield* rendering;
-              const files = yield* Effect.acquireRelease(
-                Effect.sync(() => images.map((image) => URL.createObjectURL(image))),
-                (urls) =>
-                  Effect.sync(() => urls.forEach((url) => URL.revokeObjectURL(url))),
-              );
               const pending                                 = {
                 pictures: [],
                 send: null,
+                takenBack: false,
               };
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
@@ -561,6 +577,30 @@ export class EditorSessions extends Context.Service
               yield* Effect.acquireRelease(
                 Effect.sync(() => registry.subscribe(generation, takeBack)),
                 (stop) => Effect.sync(stop),
+              );
+              const images = yield* making;
+              let landed                                          = null;
+              const step = (takenBack         ) => () => {
+                pending.takenBack = takenBack;
+                takeBack();
+                if (!landed) return;
+                const { from, to } = landed;
+                const field = presenting(session);
+                if (takenBack) field?.putMedia(to, from, null);
+                else field?.putMedia(from, to, null);
+              };
+              record(key, step(true), step(false));
+              // The picture in the shelf is the act's result, so only a listener is told
+              // the upload began.
+              notifications.announce(
+                images.length === 1
+                  ? "Adding image…"
+                  : `Adding ${images.length} images…`,
+              );
+              const files = yield* Effect.acquireRelease(
+                Effect.sync(() => images.map((image) => URL.createObjectURL(image))),
+                (urls) =>
+                  Effect.sync(() => urls.forEach((url) => URL.revokeObjectURL(url))),
               );
               const show = Effect.scoped(
                 Effect.gen(function* () {
@@ -587,44 +627,54 @@ export class EditorSessions extends Context.Service
                 return [`${name} not added — ${describeFailure(outcome.reason)}`];
               });
               yield* decoded(paths.map(scopedMediaUrl));
+              const held = drafted(session);
+              if (held && paths.length)
+                landed = { from: held.paths, to: [...held.paths, ...paths] };
+              if (pending.takenBack) return false;
               if (refusals.length)
                 errors.raiseError(refusals.join(". "), { subject: key });
-              if (!paths.length) return false;
-              // The box presenting the session takes them as a step of its history;
-              // where none stands, as once a card holding the box has closed, they go
-              // on the draft, beside what it holds there.
+              if (!held || !landed) return false;
+              // The box presenting the session takes them; where none stands, as once a
+              // card holding the box has closed, they go on the draft, beside what it
+              // holds there.
+              const { from, to } = landed;
               const field = presenting(session);
               const { send } = pending;
               if (field)
-                field.land(
-                  paths,
+                field.putMedia(
+                  from,
+                  to,
                   send && {
                     alternate: send.alternate,
                     lands: send.inputs === entryInputCount(),
                   },
                 );
-              else {
-                const held = drafted(session);
-                if (!held) return false;
-                saveDraft(
-                  key,
-                  writeAttachedMedia(held.text, [...held.paths, ...paths]),
-                  held.payload,
-                );
-              }
+              else saveDraft(key, writeAttachedMedia(held.text, to), held.payload);
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
               return true;
-            }),
+            }).pipe(
+              Effect.catch((failure) =>
+                Effect.sync(() => {
+                  errors.raiseError(failure, { subject: key });
+                  return false;
+                }),
+              ),
+            ),
           ),
         );
       const keepSend = (key            , send                ) => {
         const session = live.get(key);
-        if (!session?.upload) return;
-        session.upload.send =
-          send === null ? null : { alternate: send, inputs: entryInputCount() };
-        publish(session);
+        const upload = session?.upload;
+        if (!session || !upload) return;
+        const put = (alternate                ) => () => {
+          upload.send =
+            alternate === null ? null : { alternate, inputs: entryInputCount() };
+          publish(session);
+        };
+        if (send !== null && upload.send === null) record(key, put(null), put(send));
+        put(send)();
       };
       const restart = (key            ) => {
         const session = live.get(key);
@@ -776,7 +826,10 @@ export class EditorSessions extends Context.Service
         )
           return IDLE_SESSION;
         return {
-          uploading: session.upload?.pictures ?? null,
+          uploading:
+            session.upload && !session.upload.takenBack
+              ? session.upload.pictures
+              : null,
           send: session.upload?.send?.alternate ?? null,
           dictation: {
             phase: now,
@@ -803,15 +856,11 @@ export class EditorSessions extends Context.Service
         field: (key, get = readAtom) => {
           get(presentedFields);
           const session = live.get(key);
-          return session
-            ? ((presenting(session) ?? session.last)?.field ?? null)
-            : null;
+          if (!session) return null;
+          const field = presenting(session) ?? (session.released ? session.last : null);
+          return field?.field ?? null;
         },
-        userIn: (key) => Boolean(live.get(key)?.in),
-        leave: (key) => {
-          const session = live.get(key);
-          if (session) session.in = false;
-        },
+        leave: (key) => registry.set(inside(key), false),
         release: (key, field) => {
           const session = live.get(key);
           if (session && (presenting(session) ?? session.last)?.field === field)
@@ -819,7 +868,6 @@ export class EditorSessions extends Context.Service
         },
         engage,
         end,
-        engaged,
         keep: (key) =>
           Effect.flatMap(entry(key), (session) =>
             Effect.acquireRelease(

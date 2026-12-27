@@ -561,7 +561,7 @@ def test_a_side_list_longer_than_the_window_keeps_its_tab_and_open_item_in_view(
     next arrow opens the next item at its start. A list shorter than the window stays
     beside its item until the item ends. The stuck list reaches the window's foot, so
     its last rows stand under the floating panel's row, and the arrow onto the first of
-    them folds the panel to the Leaf icon, where focus would otherwise be out of
+    them folds the panel to the icon, where focus would otherwise be out of
     sight."""
 
     def items(key, count):

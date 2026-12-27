@@ -207,8 +207,8 @@ export function titlingHeading(element         )                 {
   return title?.matches(HEADING) ? title : null;
 }
 // The title a widget's `label` attribute holds, such as a tab's: the one attribute
-// that names its element on every widget that takes it (`$attributes`, Python's
-// `registry.contract.NAME_ATTRIBUTE`).
+// that names its element on every widget that takes it (`$attributes`,
+// `NAME_ATTRIBUTE` in server/source/registry.ts).
 const declaredName = (node          ) =>
   registeredTag(tagOf(node)) ? attributeOf(node, "label") : "";
 

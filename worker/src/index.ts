@@ -3,10 +3,10 @@
  *
  * Cloudflare serves untouched pages at the edge. A browser cookie selects a private
  * Durable Object, one per page protocol and store format, holding canonical page
- * records and Python-produced dormant responses. Saved content loads without starting
- * Linux. Mutations wake the Python Leaf server, which restores the record before
+ * records and server-produced dormant responses. Saved content loads without starting
+ * Linux. Mutations wake the Leaf server, which restores the record before
  * admission and publishes the record and matching delivery atomically before
- * acknowledgement. Python owns all event and activity rules; this Worker stores and
+ * acknowledgement. The server owns all event and activity rules; this Worker stores and
  * routes their output.
  * A visitor's records outlive a deploy at the same page protocol and store format
  * (`storage.ts`), as a local page outlives a Leaf update: the next release's container
@@ -55,6 +55,10 @@ import type {
 } from "../../browser/types/contract.js";
 import {
   CACHE_CONTROL,
+  PUBLIC_IMMUTABLE_ASSET_HEADERS,
+  sampleCorsHeaders,
+} from "../../server/serving/http-policy";
+import {
   deliverDocumentAnswer,
   PageStore,
   prepareStateDelivery,
@@ -86,7 +90,6 @@ import {
   RECORD_SCOPE,
   releaseAssetRoute,
   releasedPageRoot,
-  sampleCorsHeaders,
   sampleHeaders,
   sampleObjectId,
   sessionCookie,
@@ -129,7 +132,7 @@ const PAGE_FAULT_REASON_CHARS = 300;
 const MAX_INTERACTION_BYTES = 128 * 1024;
 const PAGE_STORE_HOST = "leaf-state.internal";
 const MODEL_HOST = "api.openai.com";
-// The container's Python server (`Dockerfile`), and the environment it starts with.
+// The container's Leaf server (`Dockerfile`), and the environment it starts with.
 // Codex holds a dummy key that only the model proxy accepts, and trusts the CA that
 // Cloudflare's HTTPS interception signs with.
 const CONTAINER_PORT = 8080;
@@ -491,8 +494,8 @@ export class VisitorSession extends DurableObject<Env> {
       });
     }
     if (response.status < 500) return { response, failure: null };
-    // Python names the session on its own answers (`Leaf-Session`,
-    // `WebsitePageEndpoint`) and logs page_fault for them.
+    // The Leaf server names the session on its own answers (`Leaf-Session`,
+    // `worker/server/http.ts`) and logs page_fault for them.
     return {
       response,
       failure: {
@@ -603,7 +606,7 @@ interface Attempt {
 
 // A container that failed to start or dropped the connection, as the visitor's 503
 // or 500.
-// The platform's sentence about it is the log's `detail`; neither Python's body nor
+// The platform's sentence about it is the log's `detail`; neither the server's body nor
 // the request URL is logged.
 function lostAttempt(
   source: "start" | "disconnected" | "corrupted",
@@ -968,9 +971,9 @@ async function releasedFile(request: Request, env: Env): Promise<Response | null
       (await compressedAsset(request, env, manifest, released.pathname)) ??
       (await releaseAsset(request, env, manifest, released.pathname));
     stampDelivery(response.headers, released.page, settling(env) ? manifest : own);
-    response.headers.set("Cache-Control", "public, max-age=31536000, immutable");
-    response.headers.set("Access-Control-Allow-Origin", "*");
-    response.headers.set("Access-Control-Expose-Headers", "*");
+    for (const [key, value] of Object.entries(PUBLIC_IMMUTABLE_ASSET_HEADERS)) {
+      response.headers.set(key, value);
+    }
     return response;
   }
   return null;
@@ -1049,6 +1052,13 @@ self.addEventListener("activate", (event) =>
 );
 `;
 
+/** X's iPhone app opens a link in a browser of its own, whose round buttons float over
+ * the page's last 48px, and whose safe area doesn't count them. */
+const X_BUTTONS =
+  "<style data-lf-runtime>:root:root { --lf-inset-bottom: 48px; }</style>";
+const headFor = (request: Request) =>
+  request.headers.get("User-Agent")?.includes("Twitter for iPhone") ? X_BUTTONS : "";
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const requestStarted = Date.now();
@@ -1123,7 +1133,7 @@ export default {
     }
 
     // An opaque sample has no session cookie. The first sample segment carries a
-    // namespace object ID for routing; Python admits only the independent random
+    // namespace object ID for routing; the server admits only the independent random
     // sample capability. Nested samples retain this first routing reference.
     const sampleTarget = sampleObjectId(route.inside);
     if (sampleTarget !== null) {
@@ -1154,7 +1164,7 @@ export default {
       forwarded.headers.delete("Cookie");
       const fetched = await env.PAGES.get(id).fetch(forwarded);
       // Every answer reaches the opaque frame readable, including one the session
-      // object gives for its stopped or lost container rather than Python.
+      // object gives for its stopped or lost container rather than the Leaf server.
       const headers = sampleHeaders(request.headers, fetched.headers);
       if (route.inside.endsWith("/api/release")) headers.delete("Leaf-Session");
       // The page showing the sample can be on another release (`showing`, below), and
@@ -1281,12 +1291,16 @@ export default {
         }
         // The published reading a document carries is the visit's first state answer,
         // given as `staticState` gives it.
-        const document = await deliverDocumentAnswer(response, (headers, state) => {
-          prepareStateDelivery(state, request);
-          stampPassive(headers, published, publisher, reference);
-        });
+        const document = await deliverDocumentAnswer(
+          response,
+          (headers, state) => {
+            prepareStateDelivery(state, request);
+            stampPassive(headers, published, publisher, reference);
+          },
+          headFor(request),
+        );
         // The document carries no validator, as no Leaf server's does
-        // (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`): a copy the browser
+        // (`CACHE_CONTROL`, `server/serving/http-policy.ts`): a copy the browser
         // revalidated would give the tab the clock of the load that stored it.
         document.headers.delete("ETag");
         document.headers.set("Cache-Control", CACHE_CONTROL);
@@ -1354,8 +1368,10 @@ export default {
     }
     const isHtml = response.headers.get("Content-Type")?.startsWith("text/html");
     const answer = isHtml
-      ? await deliverDocumentAnswer(response, (headers) =>
-          headers.set("Leaf-Session-Reference", reference),
+      ? await deliverDocumentAnswer(
+          response,
+          (headers) => headers.set("Leaf-Session-Reference", reference),
+          headFor(request),
         )
       : new Response(body, response);
     if (body !== response.body) {
@@ -1364,10 +1380,10 @@ export default {
     }
     answer.headers.set("Leaf-Session-Reference", reference);
     if (showing) stampDelivery(answer.headers, route, manifest);
-    // Only Python's own answer, which names its session (`Leaf-Session: active`), shows
-    // the container holds the page. The session object's failure for a container that
-    // never started names none, so neither the visitor's cookie nor their browser pins
-    // later reads to that container.
+    // Only the Leaf server's own answer, which names its session (`Leaf-Session:
+    // active`), shows the container holds the page. The session object's failure for a
+    // container that never started names none, so neither the visitor's cookie nor
+    // their browser pins later reads to that container.
     // Showing a page's live samples writes nothing on it, so a published page stays one,
     // whose open tab asks no container for news. The same goes for a sample's release.
     if (request.method === "POST" && route.inside === "api/samples")

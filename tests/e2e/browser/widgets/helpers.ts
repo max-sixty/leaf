@@ -5,6 +5,19 @@ import { closePanelMenu, panelMenu } from "../../harness/waits.ts";
 
 export { widgetFixture } from "../startup/helpers.ts";
 
+/** `widgetFixture("shadow-visual.js")`'s registry entry. */
+export const SHADOW_VISUAL_REGISTRY = {
+  "lf-test-shadow-visual": {
+    description:
+      "A clipped shadow-root visual used to exercise Leaf's package contract.",
+    attributes: { required: ["id"] },
+    content: "empty",
+    shadow: true,
+    visual: { prefixes: ["wid"] },
+    example: '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>',
+  },
+};
+
 export function pageWidgets(
   registry: Readonly<Record<string, unknown>>,
   widgets: Readonly<Record<string, string>>,

@@ -2,7 +2,7 @@
  * `KeyValueStore` that its own `Atom.runtime` acquires: the tab's (`sessionStorage`) and
  * the page's (`localStorage`), scoped to the page, and the user's preferences
  * (a cookie each), which are theirs on every page of the host. `unsentStore` is a layer
- * that records/drafts.js reads and writes itself, and `browserStore` one that
+ * that records/drafts.js reads and writes itself, and `unsentActStore` one that
  * records/undo.js does. An entry of the three is an atom
  * (`tabEntry` or `tabValue`, `pageEntry`, `preference`) whose backing is chosen as its
  * store is acquired: memory where the browser refuses the store, so a refusal costs the
@@ -40,8 +40,8 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope ?? "";
 // themselves, what the user typed or drew into a composition the log settles (a
 // comment, a reply, an `lf-draft`) and hasn't sent, are every tab's and every device's,
 // so the page's server keeps them (records/drafts.js), and the agent reads none of
-// them, because sending is when the user says them. An edit to a bound file is not one:
-// the file on disk is what tabs share, so its buffer stays in its tab. This browser
+// them, because sending is when the user says them. An edit to a bound file is one only
+// while no save has put it in the file, which is what tabs share. This browser
 // keeps unsent words too while the server has yet to answer for them, for the page's
 // next opening here (`unsentStore`). A `preference` is this user's lasting choice
 // across pages, which is the chrome they arrange and expect to find arranged. The
@@ -92,9 +92,9 @@ const pageStore = webStorage(() => localStorage, PAGE_SCOPE);
 /** The unsent words this browser keeps for the page, an entry for each attempt
  *  (records/drafts.js, `keepUnsent`). */
 export const unsentStore = scoped(() => localStorage, `${PAGE_SCOPE}lf-unsent:`);
-/** The page's own part of this browser's store, for a write that must be in it at once, as
- *  one a closing page makes (records/undo.js): an entry's reaches the store a little later. */
-export const browserStore = scoped(() => localStorage, PAGE_SCOPE);
+/** The acts this browser keeps for the page until the log answers for them, an entry for
+ *  each attempt (records/undo.js). */
+export const unsentActStore = scoped(() => localStorage, `${PAGE_SCOPE}lf-unsent-act:`);
 const browserId = (own        )         => {
   try {
     return (localStorage[`${PAGE_SCOPE}lf-browser`] ||= own);
@@ -106,6 +106,8 @@ const loadedId = browserId(tabId);
 /** This browser's id for the page, if it keeps one, then the gesture's own. Read each
  *  time, so tabs open across a clearing of the store agree. */
 export const newAttempt = () => browserId(loadedId) + randomId();
+/** Whether this browser minted `attempt`, which one that keeps no id can't tell. */
+export const ownAttempt = (attempt        ) => attempt.startsWith(browserId(loadedId));
 
 // The user's store keeps each choice in a cookie, which belongs to the host on every port,
 // where web storage belongs to one origin and `leaf server start` serves each page on a
@@ -277,7 +279,7 @@ export const annotationsHiddenAtom = pageEntry({
 
 // The floating panel's resting size (`row` or `mark`). Only reading-column pages
 // (`layout-column`, without `layout-workspace`) start as the row; workspaces and
-// custom-layout pages start folded to the Leaf icon so the panel clears full-viewport panes
+// custom-layout pages start folded to the icon so the panel clears full-viewport panes
 // and custom arrangements.
 const CHROME_RESTS = ["row", "mark"]         ;
 

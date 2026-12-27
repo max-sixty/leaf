@@ -30,9 +30,9 @@ claimed as passing.
 
 ## Run what the change needs
 
-Run `wt setup` before testing. Run one Python test by node id or `-k` with `-n0`, Node
+Run `wt setup` before testing. Run one Python test by node id or `-k` with `-n0`,
 runtime tests with `pnpm run test:runtime [file]`, and TypeScript Playwright tests with
-`pnpm run test:e2e --project=browser|journeys|browser-firefox|firefox-main|webkit-main [file]`.
+`pnpm run test:e2e --project=smoke|browser|journeys|smoke-firefox|browser-firefox|firefox-main|webkit-main [file]`.
 
 A test's directory is its tier, the boundary it crosses (`TIERS` in `conftest.py`), with
 a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.ts`):
@@ -40,16 +40,20 @@ a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.t
 - `model/` and `process/`: one tier, under 3 s, every run, split by subject. `process/`
   tests what a server or subprocess itself does; `model/` holds the rest, and its tests
   may still start a subprocess or a server.
-- `smoke/`: the browser journeys both landing gates keep, every run.
+- `tests/e2e/smoke/`: the Playwright browser journeys both landing gates keep, every
+  run (`--project=smoke`, and `--project=smoke-firefox` nightly).
 - `browser/`: a browser, its pages and gestures; under 8 s, every four hours on `main`.
 - `journeys/`: tests over budget, or needing the external network and marked
   `network`; daily and on dispatch.
+- `tests/e2e/phones/`: what people do with a phone, on a simulated iPhone and Android
+  phone; nightly (`phone-suite`), and no change waits for it. A fault goes here only where
+  it needs the phone's own keyboard, bars or finger.
 
 Put a new test in the directory of the boundary it crosses, choosing between `model/`
 and `process/` by its subject. Put new browser and journey tests in
-`tests/e2e/browser/` or `tests/e2e/journeys/` rather than Python `tests/browser/` or
-`tests/journeys/` (which hold only existing unmigrated tests until `#10097` retires
-them), tagging a Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }`
+`tests/e2e/smoke/`, `tests/e2e/browser/`, or `tests/e2e/journeys/` rather than Python
+`tests/browser/` or `tests/journeys/` (which hold only existing unmigrated tests until
+`#10097` retires them), tagging a Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }`
 or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it every four hours
 on `main` and on a pull request that changes its file. Move a test earlier by making it
 cheaper.
@@ -82,9 +86,9 @@ whole browser file, a tier, or the other engines on the head you hand over, disp
 nightly selection, with a macOS job beside it, on GitHub's runners, which cost nothing
 for this public repository, and leaves the host free. `pnpm run check` runs the gates
 pre-commit and pytest don't: the `worker/src/` and `browser/types/` type checks and the
-bundle lock check. The website's delivery checks (the site build, the Worker's dry-run
-deploy, `leaf-dev site verify website-worker`) run on a pull request and in
-`publish-site`, not in `wt merge`.
+bundle lock check. The website's delivery checks (the site build and
+`leaf-dev site verify website-worker`) run only in `publish-site`, which deploys nothing
+they fail (`worker/README.md`, "Local development").
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it
@@ -105,15 +109,14 @@ its tests or what the gates run.
 Put a new test in the module whose docstring names the behavior it protects, starting
 one where none does.
 
-- One runtime module's own decision is a Node test in `tests/runtime/` (`dom.mjs`,
-  `tests/served.mjs`); a result that depends on a primitive Node and Chrome implement
+- One runtime module's own decision is a Bun test in `tests/runtime/` (`dom.mjs`,
+  `tests/served.mjs`); a result that depends on a primitive Bun and Chrome implement
   differently, such as `Intl.Segmenter`, is tested in the browser.
 - Where the product already answers a question, use its answer (`root_overflow`,
   `stored_draft`, `bin/leaf page events`); read the page through its public entries
   (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
   a library module by its served path, never a private source path. Read `events.jsonl`
-  and CLI commands in Python tests through `tests/leaf_support.py` rather than importing
-  `src/leaf/` internals.
+  and CLI commands in Python tests through `tests/leaf_support.py`.
 - What stays still for the user as something changes is a case of the matrix in
   `journeys/test_page_holds_still.py`: a place the user can be, a change that can
   arrive, or a move the maintainer chose. A separate test covers only what those cases
@@ -161,8 +164,8 @@ pressing it.
 The `browser` fixture fails a test on any problem a page it made has left at the end;
 don't add a second collector or filter it. Consume an expected problem where it
 happens, with `consume_browser_errors`, or `reported_browser_errors` when it arrives in
-parts, naming it by its fields (`leaf/base/findings.py`) or a console fragment
-(`is_problem`); close a page with a recurring fault first.
+parts, naming it by its fields or a console fragment (`is_problem`); close a page with a
+recurring fault first.
 
 Four watches hold every test to rules in `browser/AGENTS.md`, and each header says what
 its watch reports and how to fix it. Fix what they report rather than consuming it;
@@ -213,11 +216,10 @@ Use `expect(...)` for a state that becomes stable. Read a transient one once, af
 step that causes it has finished, since an auto-retrying assertion passes on the first
 matching frame whatever the gesture does next. The choice is which step must have
 finished, and each helper's docstring says what it waits for: the gesture's own answer
-(`sending` around the gesture with `round_trip`, or `delivered` where the test holds the
-answer's application; `undo` for ⌘Z); a change written behind a live page (`told`); the
-page's next read or tick (`nudge`, `ticked`); the repaints input queued (`rendered`,
-also between repeated presses); or a motion's end (`panel_settled`, `resized`,
-`scroll_settled` once the scroll has started).
+(`sending` around the gesture with `round_trip`; `undo` for ⌘Z); a change written behind
+a live page (`told`); the page's next read or tick (`nudge`, `ticked`); the repaints
+input queued (`rendered`, also between repeated presses); or a motion's end
+(`panel_settled`, `resized`, `scroll_settled` once the scroll has started).
 
 ## Races
 

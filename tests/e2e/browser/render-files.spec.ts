@@ -926,7 +926,7 @@ test("a file back on disk returns a reader on Retry to the editor", async ({
   await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
-test("a retry while saves lose their answers keeps the typing after them", async ({
+test("saves that lose their answers keep the typing after them", async ({
   isolatedSession: ses,
   page,
   serve,
@@ -945,21 +945,17 @@ test("a retry while saves lose their answers keeps the typing after them", async
   await editor.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("Draft.");
-  await expect(retry).toBeVisible();
-  expect(readText(file)).toBe("Notes.\n\nEnd.\nDraft.");
+  await expect.poll(() => readText(file)).toBe("Notes.\n\nEnd.\nDraft.");
   for (let i = 0; i < 6; i += 1) await page.keyboard.press("Backspace");
   await page.keyboard.press("ControlOrMeta+Home");
   await page.keyboard.insertText("Added.");
   await page.keyboard.press("Enter");
   const last = "Added.\nNotes.\n\nEnd.\n";
-  await retry.click();
   await secondLanded.promise;
-  await expect(retry).not.toHaveAttribute("aria-disabled", "true");
   await page.unroute("**/api/files/notes", lose);
-  await retry.click();
+  await expect.poll(() => readText(file)).toBe(last);
   await expect(retry).toBeHidden();
   await expect(editor).toHaveText(last.replaceAll("\n", ""));
-  expect(readText(file)).toBe(last);
   await consumeBrowserErrors(page, NO_ANSWER);
 });
 
@@ -1107,13 +1103,11 @@ for (const width of [320, 390] as const) {
     await page.route("**/api/files/production", failPost);
     await editorBox(widget).click();
     await page.keyboard.insertText("# draft");
-    const retry = retryBtn(widget);
-    await expect(retry).toBeVisible();
+    await expect(retryBtn(widget)).toBeVisible();
     expect((await head.boundingBox())!.height).toBe(resting);
     expect((await shown()).path).toBe(rels["production"]);
     await page.unroute("**/api/files/production", failPost);
-    writeText(paths["production"]!, "# from elsewhere\n");
-    await retry.click();
+    writeText(paths["production"]!, "replicas: 3\n# from elsewhere\n");
     await expect(widget.locator(".lf-file-editor-conflict")).toBeVisible();
     expect((await head.boundingBox())!.height).toBe(resting);
     expect((await shown()).path).toBe(rels["production"]);
@@ -1245,8 +1239,7 @@ test("file editor status controls take a finger on a phone", async ({
   await page.keyboard.insertText("Draft.\n");
   expect(await shortAims(".lf-file-editor-retry")).toEqual([]);
   await page.unroute("**/api/files/notes", failPost);
-  writeText(paths["notes"]!, "Changed on disk.\n");
-  await retryBtn(widget).click();
+  writeText(paths["notes"]!, "Original.\nChanged on disk.\n");
   expect(await shortAims(".lf-file-editor-conflict")).toEqual([]);
   await consumeBrowserErrors(page, NO_ANSWER, httpErrorConsole(409));
 });

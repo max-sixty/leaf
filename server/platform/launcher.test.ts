@@ -103,6 +103,9 @@ describe("platform/launcher (bin/leaf)", () => {
         assert.include(refused.stderr, "~/.bun/bin");
         assert.notInclude(refused.stderr, "uv");
       }
+      // Claude Code prints what the watch says turns later, once Bun may be there.
+      const watch = yield* leaf("_watch-rewake", ...hook, "--watch");
+      assert.deepStrictEqual([watch.exitCode, watch.stdout, watch.stderr], [0, "", ""]);
 
       // 2. Old bun (1.3.5): refuses with `bun upgrade`.
       yield* writeBunStub(homeBun, "", "1.3.5");

@@ -76,7 +76,7 @@ import { computeDeclaredMarks,                      } from "./declared-marks.js"
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
 import { isFormula } from "../lib/formulas.js";
-import { LeafIconFeature, SeatFeature,                    } from "./seat.js";
+import { IconFeature, SeatFeature,                    } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 
@@ -92,7 +92,7 @@ export const SourceNodes = strictRef                       (
 const NO_CHILDREN                        = Object.freeze([]);
 const EMPTY_MARKS                                   = Object.freeze({});
 
-// HTML standard JavaScript MIME types (matching Python `structure.JAVASCRIPT_TYPES`).
+// HTML standard JavaScript MIME types (as `JAVASCRIPT_TYPES` in server/source/html.ts).
 const JAVASCRIPT_TYPES = new Set([
   "",
   "application/ecmascript",
@@ -569,8 +569,8 @@ const attachDeclared = (host         , spec                                    )
  *  element and updates it on revision changes without leaving a stray `<template>` in
  *  the light tree. The root is open whatever mode the markup names, so Leaf reads focus
  *  and typed words inside it as it does elsewhere on the page. Delivery opens the page's
- *  declared roots before the browser parses them (src/leaf/serving/revision_delivery.py,
- *  `rebase_document`); a thread message's roots are opened only here. */
+ *  declared roots before the browser parses them (server/serving/delivery.ts); a thread
+ *  message's roots are opened only here. */
 const DeclaredShadow = Mount.make(
   "leaf/DeclaredShadow",
   {
@@ -651,7 +651,7 @@ const drawText = (h               , text        ) =>
 
 
 /** What the authored nodes a view draws ask of the tree they draw in: the seats of their
- *  widgets and Leaf's icon (`SeatFeature`, `LeafIconFeature`), whose implementations the
+ *  widgets and Leaf's icon (`SeatFeature`, `IconFeature`), whose implementations the
  *  document's root provides, and what the groups, regions and Mounts they draw need. The
  *  drawers below recurse through untyped Source, so this names their pieces. */
 
@@ -731,8 +731,8 @@ const drawResolved = (
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides)         ,
     });
-  if (!node.opaque && node.tag === "lf-leaf-icon")
-    return LeafIconFeature.render(h, {
+  if (!node.opaque && node.tag === "lf-icon")
+    return IconFeature.render(h, {
       key: node.key,
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides)         ,
@@ -813,9 +813,9 @@ const drawPlainElement = (
 /** Leaf's icon on an exported page, which has no panel for it to open: the authored
  *  element, hidden. The entry module provides it there (`offlineInteractive`) in place
  *  of the panel's icon (panel/panel.js, `features`). */
-const HiddenLeafIcon = Html.component({
-  name: "leaf/HiddenLeafIcon",
-  props: LeafIconFeature.props,
+const HiddenIcon = Html.component({
+  name: "leaf/HiddenIcon",
+  props: IconFeature.props,
   model: Schema.Null,
   message: Schema.Never,
 }).make({
@@ -830,8 +830,8 @@ const HiddenLeafIcon = Html.component({
   },
 });
 
-/** Leaf's icon as an exported page draws it (`HiddenLeafIcon`). */
-export const hiddenLeafIconLayer = LeafIconFeature.toLayer(HiddenLeafIcon);
+/** Leaf's icon as an exported page draws it (`HiddenIcon`). */
+export const hiddenIconLayer = IconFeature.toLayer(HiddenIcon);
 
 const drawAttributed = (
   h               ,

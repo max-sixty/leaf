@@ -1,5 +1,6 @@
 /** Commenting with `c`: what a comment lands on, where its box opens, and how its
  *  keys type and send. */
+import axe from "axe-core";
 import type { Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
 import type * as Focus from "../../../in_page/focus.ts";
@@ -14,7 +15,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { PANEL_PAGE } from "../../harness/pages.ts";
+import { PANEL_PAGE, TARGETS_PAGE } from "../../harness/pages.ts";
 import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
@@ -38,7 +39,6 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { fieldPress } from "../drafts/helpers.ts";
-import { loadAxeSource } from "../margin/helpers.ts";
 import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
 import { appendAgentReply, appendComment, VERDICT_FILES } from "../threads/support.ts";
 import {
@@ -47,7 +47,6 @@ import {
   INLINE_PAGE,
   showDone,
   SQUEEZED_BOARD_PAGE,
-  TARGETS_PAGE,
   WHERE_I_STAND_PAGE,
 } from "./helpers.ts";
 
@@ -135,7 +134,7 @@ async function expectStoredDrawing(page: Page, text: string): Promise<void> {
 }
 
 async function seriousAxeViolations(page: Page) {
-  await page.evaluate(loadAxeSource());
+  await page.evaluate(axe.source);
   return page.evaluate(async () => {
     type AxeRun = (
       d: Document,
@@ -223,7 +222,7 @@ test("reactionless other responses can turn the compact field into a suggestion"
   const send = page.locator(
     ".lf-anchored-comment-box-draft leaf-composition-field > .lf-compose-field > .lf-compose-submit",
   );
-  await expect(send.locator('svg[data-lf-icon="send"]')).toHaveCount(1);
+  await expect(send.locator('svg[data-lf-symbol="send"]')).toHaveCount(1);
   const fieldBox = (await box.boundingBox())!;
   const action = page
     .locator(".lf-compose-field")
@@ -253,7 +252,7 @@ test("reactionless other responses can turn the compact field into a suggestion"
 
   await page.keyboard.press("Tab");
   await expect(suggest).toBeFocused();
-  await expect(suggest.locator('svg[data-lf-icon="comment"]')).toBeVisible();
+  await expect(suggest.locator('svg[data-lf-symbol="comment"]')).toBeVisible();
   await expect(suggest).toHaveAttribute("aria-label", "Comment");
 });
 
@@ -432,9 +431,12 @@ test(
         document.dispatchEvent(new Event("selectionchange"));
       });
     });
+    // WebKit on macOS skips links on Tab unless the user turns that on, so Shift+Tab
+    // would leave the page and WebKit would clear the selection. A tabindex makes the
+    // link a Tab stop there too.
     const html = TARGETS_PAGE.replace(
       "</main>",
-      '<p><a id="later" href="#t">Later</a></p></main>',
+      '<p><a id="later" href="#t" tabindex="0">Later</a></p></main>',
     );
     await openPage(page, (await serve(html)).url);
     const field = page.locator(".lf-response-control");
@@ -445,7 +447,7 @@ test(
     await expect(field).toBeFocused();
     await rendered(page);
     await page.keyboard.press("Shift+Tab");
-    await expect(field).not.toBeFocused();
+    await expect(page.locator("#later")).toBeFocused();
     await page.evaluate(() => dispatchEvent(new Event("test:tell-selection")));
     await expect(page.locator("body")).not.toHaveAttribute("data-told", "0");
     await rendered(page);

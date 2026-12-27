@@ -143,6 +143,7 @@ await Effect.runPromise(
         yield* fs.writeFileString(
           refusingPath,
           `
+import { BunServices } from ${JSON.stringify(Bun.resolveSync("@effect/platform-bun", import.meta.dirname))};
 import { Effect } from ${JSON.stringify(effectMod)};
 import { withAnswering } from ${JSON.stringify(detMod)};
 const starters: number[] = [];
@@ -153,7 +154,7 @@ const [answerFd, lockFd] = starters;
 await Effect.runPromiseExit(
   withAnswering(answerFd!, lockFd!, () =>
     Effect.fail(new Error("cannot write", { cause: new Error("no space left") })),
-  ),
+  ).pipe(Effect.provide(BunServices.layer)),
 );
 process.exit(1);
 `,

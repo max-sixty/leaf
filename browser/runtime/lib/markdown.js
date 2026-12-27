@@ -1,7 +1,7 @@
 /* Compiled from markdown.ts by build/typescript.mjs; edit that file. */ /* Leaf's Markdown dialect: one reading of Markdown to HTML (`renderMarkdown`), the
    words a rendering shows (`markdownWords`), and the source offset under a caret in a
-   rendering (`markdownSourceOffset`). Python reads the same dialect
-   (`leaf.source.passages.markdown_dialect`), and the shared case files
+   rendering (`markdownSourceOffset`). The server reads the same dialect
+   (server/source/passages.ts), and the shared case files
    (`tests/*markdown*_cases.json`, `tests/message_html_cases.json`) hold the two to the
    same words.
 

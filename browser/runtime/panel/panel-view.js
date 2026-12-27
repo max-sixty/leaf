@@ -35,6 +35,7 @@ import {
 
 } from "../records/thread/card.js";
 import { PANEL } from "../records/thread/held-news.js";
+import { inUse } from "../records/thread/reply-landing.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   Resolution,
@@ -68,7 +69,7 @@ import { latestOffered,                      } from "../features/version-picker.
 import { asSearchField } from "../dom/control-labels.js";
 import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
-import { fitsWhole, scrollIntoView } from "../readings/landing-scroll.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
 import {
   focusDestination,
@@ -85,7 +86,7 @@ import {
   ScopeKeys,
 
 } from "../dom/keyboard/shown-keys.js";
-import { actionPress } from "../lib/controls.js";
+import { actionPress, pressAttributes } from "../lib/controls.js";
 import { contents, noop, Press } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
@@ -99,18 +100,19 @@ import {
   sayAlreadyResolved,
 } from "../records/thread/landing.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
-import { actionName, actionSvg, iconSvg } from "../lib/icon-paths.js";
+import { actionName, actionSvg, symbolSvg } from "../lib/symbols.js";
 import { rove } from "../lib/roving.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
 import {
   LATEST_VERSION_COMMAND,
-  LEAF,
+  ICON,
   VERSIONS_COMPARE_COMMAND,
 
 } from "./panel-routes.js";
 import {
+  PAGE_SEARCH,
   PageSearch,
   PressPicker,
   SearchPage,
@@ -140,6 +142,7 @@ import {
   LandOnReply,
   NextUnread,
   OfferUnread,
+  OpenNotice,
   OpenErrors,
   OpenGroup,
   OpenThreadRow,
@@ -147,7 +150,7 @@ import {
   PressError,
   PressExit,
   PressFieldEnd,
-  PressLeaf,
+  PressIcon,
   PressPanelKey,
   RefuseCopy,
   ResumeDraft,
@@ -171,7 +174,7 @@ import {
 } from "./presses.js";
 import { AnchoredCommentBox } from "../annotations/composing/box-view.js";
 import { CommentSeat } from "../annotations/composing/box.js";
-import { attachPanelLeaf, PanelSeat } from "./leaf-icon.js";
+import { attachPanelIcon, PanelSeat } from "./icon.js";
 import { CommentField, StandsWhereTheUserIs } from "../records/comment-field.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
@@ -202,8 +205,8 @@ const ViewRef = Html.ref("FloatingPanel.view", "div");
 const TabRef = Html.ref("FloatingPanel.tab", "button");
 
 
-// What the Leaf icon's tooltip says.
-const LeafSaysProps = Schema.Struct({
+// What the icon's tooltip says.
+const IconSaysProps = Schema.Struct({
   dot: Schema.String,
   status: Schema.NullOr(Schema.Array(StatusWord)),
 });
@@ -741,14 +744,6 @@ const panelPressed =
     return undefined;
   };
 
-// What the user is using in `view`: its message, where that fits, as one being edited
-// does with its Save, or the control alone.
-const inUse = (view             ) => {
-  const control = view.querySelector(":focus");
-  const message = control?.closest(".lf-msg");
-  return message && fitsWhole(message) ? message : control;
-};
-
 // The open view standing, from its mount until it goes: it stands for the opening it
 // shows (panel-nodes.js, `standView`), which whatever waits on its arrival waits on, in
 // the draw that puts it up (`beforeCommit`), and declares the open thread's parts as its
@@ -931,6 +926,9 @@ export const PanelSearchField = Mount.makeStream(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         asSearchField(input);
+        // Kept here because the property reads null once the row has left the page, while
+        // the attribute still names it.
+        let named                 = null;
         // The option the field names and the list it controls, as each draw tells it.
         const describe = (next             ) =>
           Effect.gen(function* () {
@@ -940,8 +938,7 @@ export const PanelSearchField = Mount.makeStream(
                     yield* refs.lookup(PanelRowAnyRef.at(next.activeKey)),
                   )
                 : null;
-            if (input.ariaActiveDescendantElement !== row)
-              input.ariaActiveDescendantElement = row;
+            if (named !== row) input.ariaActiveDescendantElement = named = row;
             const controls = isListSearch(next.searchMode)
               ? Option.getOrNull(yield* refs.lookup(ListboxRef))
               : null;
@@ -952,8 +949,7 @@ export const PanelSearchField = Mount.makeStream(
           Stream.tap(describe),
           Stream.ensuring(
             Effect.sync(() => {
-              if (input.ariaActiveDescendantElement !== null)
-                input.ariaActiveDescendantElement = null;
+              if (named !== null) input.ariaActiveDescendantElement = null;
               if (input.ariaControlsElements !== null)
                 input.ariaControlsElements = null;
             }),
@@ -1279,7 +1275,7 @@ const controlsView = (h   , controls                                            
                   .attr("data-lf-focus-face", "")
                   .attr("title", `${chooser.label}: ${chooser.currentName}`)
                   .children(
-                    actionSvg(h, "arrange", "lf-action-icon"),
+                    actionSvg(h, "arrange", "lf-action-symbol"),
                     h.select
                       .attr("aria-label", chooser.label)
                       .attr("data-lf-focus-face", "control")
@@ -1307,7 +1303,7 @@ const modeContent = (h   , mode                            ) => {
   if (mode.kind === "search")
     return [
       h.span.key("word").class("lf-fp-mode-word").children("Search "),
-      iconSvg(h, "search", "lf-fp-mode-icon").key("icon"),
+      symbolSvg(h, "search", "lf-fp-mode-symbol").key("icon"),
       h.span.key("scope").children(mode.scope),
     ];
   return [mode.text];
@@ -1381,13 +1377,13 @@ export const PageMatchSteps = Html.component({
   },
 });
 
-// What waits and the page's status in the Leaf icon's tooltip, as they read when the tooltip
+// What waits and the page's status in the icon's tooltip, as they read when the tooltip
 // opened: the status's ages go on with the clock, and words that changed under a resting
 // pointer would move there.
-const LeafSays = Html.component({
-  name: "leaf/LeafSays",
-  props: LeafSaysProps,
-  model: LeafSaysProps,
+const IconSays = Html.component({
+  name: "leaf/IconSays",
+  props: IconSaysProps,
+  model: IconSaysProps,
   message: Schema.Never,
   restore: false,
 }).make({
@@ -1628,22 +1624,22 @@ const currentTab = ({ controls }                    ) =>
 const revealTab = (tab            ) =>
   HtmlCommand.scrollIntoView(TabRef.at(tab), noop, { block: "nearest" });
 
-export const ActiveLeaf = Mount.make(
-  "FloatingPanel.leaf",
+export const ActiveIcon = Mount.make(
+  "FloatingPanel.icon",
   { args: { seated: Schema.Boolean } },
   (button             , { seated }                     ) =>
     Effect.acquireRelease(
-      Effect.sync(() => attachPanelLeaf(button, seated)),
+      Effect.sync(() => attachPanelIcon(button, seated)),
       (stop) => Effect.sync(stop),
     ).pipe(Effect.as(Component.noop)),
 );
 
-/** The panel's `.lf-fp-leaf` button, shared between `<leaf-floating-panel>` (when no
- *  `<lf-leaf-icon>` is visible) and the active `<lf-leaf-icon>` (`panel.ts`). */
-export function panelLeafView     (
+/** The panel's `.lf-fp-icon` button, shared between `<leaf-floating-panel>` (when no
+ *  `<lf-icon>` is visible) and the active `<lf-icon>` (`panel.ts`). */
+export function panelIconView     (
   h             ,
   {
-    leaf,
+    icon,
     badges,
     seated = false,
     unfocused = false,
@@ -1656,44 +1652,44 @@ export function panelLeafView     (
 
    ,
 ) {
-  // The Leaf icon names `o`, the page's key that presses it, where that key runs it
+  // The icon names `o`, the page's key that presses it, where that key runs it
   // (`aria-keyshortcuts`), and so does its tooltip.
   return ScopeKeys(h, {
-    key: "leaf-keys",
+    key: "icon-keys",
     props: { scope: "page" },
     view: (keys                ) =>
       actionPress(
         h,
         "symbol",
-        "lf-fp-leaf",
-        leaf.name,
+        "lf-fp-icon",
+        icon.name,
         {
           action: "menu",
-          key: "leaf",
+          key: "icon",
           // The panel opens over or under its seat, where the kit's own side would
           // stand the tooltip on it.
-          side: seated && leaf.expanded ? "inline-end" : undefined,
-          name: leaf.says?.name ?? "",
+          side: seated && icon.expanded ? "inline-end" : undefined,
+          name: icon.says?.name ?? "",
           face:
-            leaf.says &&
-            LeafSays(h, {
+            icon.says &&
+            IconSays(h, {
               props: {
-                dot: leaf.says.dot,
-                status: leaf.says.status,
+                dot: icon.says.dot,
+                status: icon.says.status,
               },
             }),
-          disabled: leaf.says === null,
+          disabled: icon.says === null,
         },
         (press) =>
           keys.control(
             press
-              .onMount(ActiveLeaf({ seated }))
-              .attr("data-lf-tone", leaf.tone || undefined)
+              .onMount(ActiveIcon({ seated }))
+              .attr("data-lf-tone", icon.tone || undefined)
               .attr("data-lf-cleared", badges.cleared ? "" : undefined)
               .attr("data-lf-seated", seated ? "" : undefined)
               .attr("data-lf-unfocused", seated && unfocused ? "" : undefined)
               .attr(KEY_SCOPE, seated ? PANEL_SCOPE : undefined)
-              .attr("aria-expanded", leaf.expanded ? "true" : "false")
+              .attr("aria-expanded", icon.expanded ? "true" : "false")
               .on("click", () => onPress)
               .children(
                 h.span
@@ -1721,12 +1717,12 @@ export function panelLeafView     (
                         badges.questions > 0
                           ? String(badges.questions)
                           : badges.cleared
-                            ? iconSvg(h, "check", "lf-action-icon")
+                            ? symbolSvg(h, "check", "lf-action-symbol")
                             : undefined,
                       ),
                   ),
               ),
-            LEAF,
+            ICON,
           ),
       ),
   });
@@ -2053,7 +2049,7 @@ export const FloatingPanelView = (
       OfferedUnread: ($) => $.run(OfferUnread.make()),
       ToggledExpand: ($) => $.run(ToggleExpand.make()),
       PressedExit: ($) => $.run(PressExit.make()),
-      PressedLeaf: ($) => $.run(PressLeaf.make()),
+      PressedIcon: ($) => $.run(PressIcon.make()),
       PressedKey: ($, { command }) => $.run(PressPanelKey.make({ command })),
       PressedMinimize: ($) => $.run(Fold.make()),
       PressedTab: ($, { tab }) => $.run(TurnTab.make({ tab, enters: false })),
@@ -2087,6 +2083,7 @@ export const FloatingPanelView = (
       PageSent: ($, { raw, lands }) => $.run(SendPage.make({ raw, lands })),
       PressedSave: ($) => $.run(SavePage.make()),
       PressedFieldEnd: ($) => $.run(PressFieldEnd.make()),
+      PressedNotice: ($) => $.run(OpenNotice.make()),
       PressedReady: ($) => $.run(TakeLatest.make()),
       PressedWalkStop: ($, { destination }) => $.run(JumpToStop.make({ destination })),
       ReplySent: ($, { thread }) => $.run(LandOnReply.make({ thread })),
@@ -2103,7 +2100,7 @@ export const FloatingPanelView = (
         query,
         mode,
         exit,
-        leaf,
+        icon,
         badges,
         peek,
         callbacks,
@@ -2160,7 +2157,10 @@ export const FloatingPanelView = (
               : undefined,
           { preventDefault: true },
         )
-        .attr(KEY_SCOPE, listSearching ? SEARCH_SCOPE : undefined)
+        .attr(
+          KEY_SCOPE,
+          pageSearching ? PAGE_SEARCH : listSearching ? SEARCH_SCOPE : undefined,
+        )
         .onMount(PanelSearchField({ searchMode, activeKey }));
       // The picker takes edits as they are typed. Its published search query is trimmed
       // for matching, so writing it back would erase a space before the next word.
@@ -2233,7 +2233,7 @@ export const FloatingPanelView = (
           "data-lf-expanded": expanded ? "" : undefined,
           "data-lf-long": props.long ? "" : undefined,
           "data-lf-offers": props.offers ? "" : undefined,
-          "data-lf-tone": leaf.tone || undefined,
+          "data-lf-tone": icon.tone || undefined,
           "data-lf-asks": props.asks ? "" : undefined,
           "data-lf-cleared": badges.cleared ? "" : undefined,
           "data-lf-corner": props.corner ? "" : undefined,
@@ -2241,6 +2241,7 @@ export const FloatingPanelView = (
           "data-lf-yields": props.yields ? "" : undefined,
           [KEY_SCOPE]: "panel",
           "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),
+          style: props.reach && `--lf-thread-reach: ${props.reach}`,
         })
         .onMount(PanelFocus({}))
         .children(
@@ -2393,10 +2394,10 @@ export const FloatingPanelView = (
                           )
                         : null,
                       h.reads.seat === null
-                        ? panelLeafView(h, {
-                            leaf,
+                        ? panelIconView(h, {
+                            icon,
                             badges,
-                            onPress: FloatingPanelMessage.PressedLeaf(),
+                            onPress: FloatingPanelMessage.PressedIcon(),
                           })
                         : null,
                     ),
@@ -2408,14 +2409,22 @@ export const FloatingPanelView = (
             .key("peek")
             .class("lf-fp-peek")
             .attr("data-lf-shown", peek !== null ? "" : undefined)
-            .attr("data-lf-presses", peek?.opens ? "" : undefined)
-            .on("click", FloatingPanelMessage.PressedFieldEnd())
-            .children(peek === null ? [] : statusNodes(h, peek.words)),
+            .children(
+              peek === null
+                ? []
+                : peek.opens
+                  ? h.button
+                      .attrs(pressAttributes("inline", "lf-fp-peek-press"))
+                      .attr("data-lf-bare", "")
+                      .on("click", FloatingPanelMessage.PressedNotice())
+                      .children(statusNodes(h, peek.words))
+                  : statusNodes(h, peek.words),
+            ),
           actionPress(
             h,
             "mark",
             "lf-fp-minimize",
-            "Fold to the Leaf icon",
+            "Fold to the icon",
             {
               action: "minimize",
               key: "minimize",

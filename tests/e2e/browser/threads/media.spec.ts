@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import axe from "axe-core";
 import type { Browser, Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
@@ -18,9 +19,10 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
+import { exampleMediaDir } from "../../harness/session.ts";
 import {
   addressCode,
+  holdRoutes,
   oneFrame,
   openPage,
   rendered,
@@ -101,19 +103,8 @@ interface AxeViolation {
   readonly nodes: readonly { readonly html?: string }[];
 }
 
-let axeScript: string | undefined;
-function getAxeScript(): string {
-  if (axeScript !== undefined) return axeScript;
-  const libDir = path.join(REPO_ROOT, ".venv", "lib");
-  for (const e of fs.readdirSync(libDir)) {
-    const p = path.join(libDir, e, "site-packages/axe_playwright_python/axe.min.js");
-    if (fs.existsSync(p)) return (axeScript = fs.readFileSync(p, "utf8"));
-  }
-  throw new Error(`axe.min.js not found under ${libDir}`);
-}
-
 async function seriousAxeViolations(page: Page): Promise<AxeViolation[]> {
-  await page.evaluate(getAxeScript());
+  await page.evaluate(axe.source);
   return page.evaluate(async () => {
     type AxeRun = (
       d: Document,
@@ -266,7 +257,7 @@ for (const editor of ["comment", "reply"] as const) {
       () => page.mouse.click(8, 400),
     ]) {
       await thumb.click();
-      await expect(viewer).toBeVisible();
+      await expect(viewer.locator("img.pswp__img")).toBeVisible();
       await dismiss();
       await expect(viewer).toBeHidden();
       await expect(thumb).toBeFocused();
@@ -1142,28 +1133,35 @@ test("a capture of no target opens its comment in view and Escape puts it away",
   await expect(field).toHaveCount(0);
 });
 
-test("a capture that fails to draw says so and closes", async ({ browser, serve }) => {
+test("a capture that fails to draw says so over the box, which keeps the words typed", async ({
+  browser,
+  serve,
+}) => {
   const page = await openCapturePage(browser, serve);
   await page.route("**/snapdom.esm.js", (r) =>
     r.fulfill({ contentType: "text/javascript", body: RENDERER_FAILING_ONCE }),
   );
   const target = (await page.locator("#capture-target").boundingBox())!;
   const [left, top] = [Math.trunc(target.x) + 10, Math.trunc(target.y) + 10];
-  const from = page.locator("#capture-copy");
-  await from.evaluate((copy) => copy.setAttribute("tabindex", "0"));
-  await from.focus();
   const surface = await openCaptureArea(page);
   const drag = async () => {
     await dragMouse(page, left, top, left + 200, top + 120, 4);
     await page.mouse.up();
   };
 
-  await drag();
-  await expect(
-    page.getByText("Not captured — the renderer failed").first(),
-  ).toBeVisible();
+  const field = page.locator(".lf-anchored-comment-box .lf-response-control");
+  await holdRoutes(page, "**/snapdom.esm.js?draws", async (held) => {
+    await drag();
+    await held;
+    await page.keyboard.type("Why green");
+  });
+  const cover = page.locator(".lf-anchored-comment-box .lf-compose-error");
+  await expect(cover).toContainText("Not captured — the renderer failed");
   await expect(surface).toBeHidden();
-  await expect(from).toBeFocused();
+  await page.keyboard.type("?");
+  await expect(cover).toBeHidden();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "Why green?");
   await expect(page.locator(".lf-compose-media-item")).toHaveCount(0);
 
   await openCaptureArea(page);

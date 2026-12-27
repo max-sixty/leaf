@@ -29,8 +29,8 @@ from urllib.parse import urljoin, urlsplit
 import click
 from playwright.sync_api import Error as PlaywrightError
 
-from leaf.source.render_probes import open_render_context, open_render_page
 from leaf_dev.browser import go_to_threads, headless_shell, panel_view
+from leaf_dev.render_probes import open_render_context, open_render_page
 from leaf_dev.startup import startup_line, startup_profile, startup_reading
 from leaf_dev.website import (
     SITE,
@@ -521,3 +521,7 @@ def run_verification(
         )
         print(f"Startup evidence: {output}", flush=True)
     print(f"✓ {origin} serves release {release}")
+
+
+if __name__ == "__main__":
+    verify_site(prog_name="leaf-dev site verify")

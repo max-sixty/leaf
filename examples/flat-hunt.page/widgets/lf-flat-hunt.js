@@ -44,7 +44,7 @@ import { focusDestination } from "/runtime/widget-api.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { hold } from "/runtime/lib/widget-events.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import * as H from "../hunt.js";
 import * as L from "../letters.js";
 import { drawCity, pullLimit } from "../map.js";
@@ -1034,7 +1034,7 @@ function chart(h, reading, plan, face, open) {
             .attr("type", "button")
             .attr("data-by", "all")
             .attr("aria-label", "The whole hunt")
-            .children(iconSvg(h, "collapse", "all-mark")),
+            .children(symbolSvg(h, "collapse", "all-mark")),
         ),
     );
 }
@@ -1817,7 +1817,7 @@ const back = (h, face, words) =>
     .class("back")
     .attr("type", "button")
     .on("click", Msg.Went({ face }))
-    .children(iconSvg(h, "previous", "back-mark"), words);
+    .children(symbolSvg(h, "previous", "back-mark"), words);
 
 const BACK = {
   home: "Every place",
@@ -2045,7 +2045,7 @@ function onePlace(h, reading, home) {
               .class("act")
               .attr("type", "button")
               .on("click", Msg.Asked({ id }))
-              .children(iconSvg(h, "comment", "say-mark"), "Say something"),
+              .children(symbolSvg(h, "comment", "say-mark"), "Say something"),
           ),
         h.p
           .key("from")
@@ -2607,7 +2607,7 @@ function saturday(h, reading, plan) {
                           .attr("type", "button")
                           .attr("aria-label", `Leave out ${home.place.street}`)
                           .on("click", Msg.Picked({ id: home.id, what: "see" }))
-                          .children(iconSvg(h, "cross", "off-mark")),
+                          .children(symbolSvg(h, "cross", "off-mark")),
                       ),
                     ),
                 ),
@@ -2658,7 +2658,7 @@ function saturday(h, reading, plan) {
               .class("act")
               .attr("type", "button")
               .on("click", Msg.Asked({ id: "saturday" }))
-              .children(iconSvg(h, "comment", "say-sat-mark"), "Say something"),
+              .children(symbolSvg(h, "comment", "say-sat-mark"), "Say something"),
           ),
         h.div
           .key("sat-threads")
@@ -2964,7 +2964,7 @@ function sideBySide(h, reading) {
                           .attr("type", "button")
                           .attr("aria-label", `Take ${home.place.street} away`)
                           .on("click", Msg.Held({ id: home.id }))
-                          .children(iconSvg(h, "cross", "off-mark")),
+                          .children(symbolSvg(h, "cross", "off-mark")),
                       ),
                   ),
                 ),

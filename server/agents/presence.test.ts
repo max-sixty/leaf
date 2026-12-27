@@ -1,30 +1,11 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  DateTime,
-  Duration,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-} from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
+import { DateTime, Duration, Effect, FileSystem, Path } from "effect";
 import { TestClock } from "effect/testing";
-import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
-import { PageServices } from "../serving/service-record";
-import { RevisionCache } from "../source/revisions";
 import type { PresenceReading } from "../records/activity";
 import { canonicalPath, EVENTS_FILE, startLog } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import {
-  markAgentLinesHeard,
-  queueAgentLines,
-  queuedAgentLines,
-  tellAgent,
-} from "./agent-queue";
+import { queuedAgentLines, tellAgent } from "./agent-queue";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import {
@@ -40,43 +21,7 @@ import {
 import { CHANGES_SUFFIX, SESSION_CHANGES } from "./schemas";
 import { cmdSessionList, cmdSessionSet } from "./session-changes";
 import { Sessions } from "./sessions";
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
-
-const makePresenceLayer = (env: Record<string, string | undefined>) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
-  const claimsLayer = Claims.layer.pipe(Layer.provideMerge(harnessesLayer));
-  return Presence.layer.pipe(
-    Layer.provideMerge(claimsLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
+import { makeAgentTestLayer } from "./test-helpers";
 
 describe("agents/presence, agent-queue, session-changes", () => {
   it("computes claimantTurn, nudgeDue, takesInput, turnEnding, and fingerprints", () => {
@@ -161,7 +106,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
           CLAUDE_PID: String(process.pid),
         };
 
-        const layer = makePresenceLayer(env);
+        const layer = makeAgentTestLayer(env);
         yield* Effect.gen(function* () {
           const presence = yield* Presence;
           const claims = yield* Claims;
@@ -180,12 +125,15 @@ describe("agents/presence, agent-queue, session-changes", () => {
           const sessions = yield* Sessions;
           yield* sessions.endSession(harness!.session);
 
-          // Within TTL (1s < 2s), cached fingerprint still returns prior value.
+          // Within TTL (1s < 2s), cached fingerprint still returns prior value for unchanged filesStamp,
+          // while a changed filesStamp refreshes immediately without waiting out TTL.
           yield* TestClock.adjust(Duration.seconds(1));
           const withinTtl = yield* presence.presenceReading(pageDir, "stamp-1");
           assert.strictEqual(withinTtl, first);
+          const movedFiles = yield* presence.presenceReading(pageDir, "stamp-2");
+          assert.notStrictEqual(movedFiles, first);
 
-          // After TTL expires (> 2s), cache refreshes and sees session_alive === false!
+          // After TTL expires (> 2s), original key refreshes and sees session_alive === false!
           yield* TestClock.adjust(PRESENCE_CACHE_TTL);
           const refreshed = yield* presence.presenceReading(pageDir, "stamp-1");
           assert.notStrictEqual(refreshed, first);
@@ -356,7 +304,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
           CLAUDE_CODE_SESSION_ID: "sess-queue",
           CLAUDE_PID: String(process.pid),
         };
-        const layer = makePresenceLayer(env);
+        const layer = makeAgentTestLayer(env);
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
           yield* sessions.ensure("sess-queue", {
@@ -364,11 +312,11 @@ describe("agents/presence, agent-queue, session-changes", () => {
             pid: process.pid,
           });
 
-          yield* queueAgentLines("sess-queue", ["Line one", "Line two"]);
+          yield* sessions.queueLines("sess-queue", ["Line one", "Line two"]);
           const queued = yield* queuedAgentLines("sess-queue");
           assert.deepStrictEqual(queued, ["Line one", "Line two"]);
 
-          yield* markAgentLinesHeard("sess-queue", ["Line one"]);
+          yield* sessions.takeQueuedLines("sess-queue", ["Line one"]);
           const remaining = yield* queuedAgentLines("sess-queue");
           assert.deepStrictEqual(remaining, ["Line two"]);
 
@@ -415,6 +363,36 @@ describe("agents/presence, agent-queue, session-changes", () => {
             (yield* queuedAgentLines("sess-queue")).join("\n"),
             "Leaf's note on `leaf thread create` (m1): anchor adjusted",
           );
+
+          // Replacing one listing beside a removed placeholder in page-listings/ is discovered immediately.
+          const home = yield* StateHome;
+          const presenceSvc = yield* Presence;
+          const listingsDir = home.pageListingsDir;
+          yield* fs.makeDirectory(listingsDir, { recursive: true });
+          const writeListing = (name: string, target: string) =>
+            fs.writeFileString(
+              pathService.join(listingsDir, name),
+              JSON.stringify({
+                page: target,
+                server_id: "srv-x",
+                url: "http://127.0.0.1:1/",
+                title: name,
+              }),
+            );
+          const firstTarget = yield* canonicalPath(pathService.join(dir, "n-first"));
+          const secondTarget = yield* canonicalPath(pathService.join(dir, "n-second"));
+          yield* writeListing("first.json", firstTarget);
+          yield* fs.writeFileString(pathService.join(listingsDir, "placeholder"), "");
+          const beforeCandidates = (yield* presenceSvc.neighborCandidates).map(
+            (c) => c.page,
+          );
+          assert.isFalse(beforeCandidates.includes(secondTarget));
+          yield* fs.remove(pathService.join(listingsDir, "placeholder"));
+          yield* writeListing("second.json", secondTarget);
+          const afterCandidates = (yield* presenceSvc.neighborCandidates).map(
+            (c) => c.page,
+          );
+          assert.isTrue(afterCandidates.includes(secondTarget));
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

@@ -8,7 +8,8 @@ import {
 } from "../../browser/runtime/features/contribution-controls.js";
 import { servedState, servedWorkflow } from "../served.mjs";
 
-// Where a workflow stands (`standing.py`), with the line the agent last wrote on it.
+// Where a workflow stands (`server/records/standing.ts`), with the line the agent last
+// wrote on it.
 const RUNNING = { state: "running" };
 const DELIVERED = { state: "waiting", taken_in: true };
 const workflow = (standing) =>
@@ -44,7 +45,7 @@ test("a receipt paints its face and says its workflow's word with its line", () 
   const delivered = entryAttributes(
     contributionEntry({
       key: "ship",
-      icon: "check",
+      symbol: "check",
       label: "Ship",
       description: "Waits for the build",
     }),

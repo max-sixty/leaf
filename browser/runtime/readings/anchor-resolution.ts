@@ -5,9 +5,9 @@
  * `resolveAnchor` is the only reader of a stored quote's words: selection capture
  * stores a quote with the context that tells its occurrence apart, and an agent's
  * capture stores the context of the one copy the page's files hold, or none where they
- * hold the words zero or several times (`anchor_capture.py`). Words it can't
- * place once, repeated text whose context identifies no one occurrence included, stand
- * on their element as a fallback, or nowhere without one.
+ * hold the words zero or several times (server/source/anchor-capture.ts). Words it
+ * can't place once, repeated text whose context identifies no one occurrence included,
+ * stand on their element as a fallback, or nowhere without one.
  */
 
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
@@ -43,6 +43,7 @@ import {
   ADDRESS,
   inUi,
   inChrome,
+  isWidgetHost,
   standInsFor,
   widgetDataOf,
 } from "../base/ui-marks.js";
@@ -87,6 +88,7 @@ import {
 } from "./passages.js";
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
+import { SHOWN_WORDS } from "../state/kernel-facts.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
 import { askWidget, type Shown, type TravelledWidget } from "./widget-reveals.js";
@@ -242,17 +244,51 @@ export function datumLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   return first && last ? `${first} – ${last}` : last;
 }
 
+/** `anchor` with what only the page can tell the agent about the item or part it names,
+ *  read as the user presses it, since the page may draw others before the agent reads the
+ *  comment: the name the page draws there, and an item's words. They leave out hidden
+ *  words, those the user may be typing, and what a widget inside draws, which can be a
+ *  draft the user hasn't sent. An anchor that has them keeps them. */
+export function withShown(get: AtomRead, anchor: Anchor): Anchor {
+  if (anchor.shown) return anchor;
+  const { datum, part, quote } = anchor;
+  const widget = elementOf(anchor);
+  const at = datum && !quote ? resolveAnchor(anchor) : null;
+  const said =
+    at?.kind === "element" && at.exact
+      ? textNodesUnder(at.element, "says", isWidgetHost, "prose", {
+          drawn: true,
+          upTo: SHOWN_WORDS + 1,
+        })
+      : [];
+  const label = excerptWords(
+    part ? visualPartLabel(widget, part) : datumLabel(get, anchor),
+    SHOWN_WORDS,
+  );
+  const says = holdsEditedValue(said) ? "" : excerptWords(quoteFrom(said), SHOWN_WORDS);
+  const shown = { ...(label && { label }), ...(says && { says }) };
+  return label || says ? { ...anchor, shown } : anchor;
+}
+
 // The element a widget draws for a key, in the one key space travel, a link and every
 // `refers` verb read: a visual part by its id, a place the widget marks with the address
 // (`data-lf-address`), such as a heading of a document or a file around its lines, or
 // else the one row it draws for the datum. It is found in the widget's own drawing, so
 // no nested widget's place answers for it.
-export const addressedElement = (source: Element, key: string): Element | null =>
+const drawnFor = (source: Element, key: string): Element | null =>
   visualPart(source, key)?.element ??
   queryAllUnder(source, `[${ADDRESS}="${CSS.escape(key)}"]`).find(
     (element) => drawingWidget(element) === source,
   ) ??
   projectedDatum(source, key);
+// The address each widget last answered a trip to a key with (`revealAddressed`), which
+// can differ from the key: a link names a diff's line by its number, and the diff draws
+// it under its words. Without it, Back to such a link would take the line for hidden.
+const answers = new WeakMap<Element, Map<string, Shown>>();
+export const addressedElement = (source: Element, key: string): Element | null => {
+  const answer = answers.get(source)?.get(key);
+  return drawnFor(source, key) ?? (answer ? drawnFor(source, answer) : null);
+};
 
 // The element a widget draws for the member an action names (`unit`): what the member's
 // key addresses, or the member's own element by its id, else the whole widget.
@@ -269,9 +305,9 @@ export const addressedFocus = (source: Element, key: string) =>
 
 // Travel's half of that key space: ask the widget to draw what a key addresses before
 // anything reads it. A visual part drawn only in another state is drawn now, as
-// a visual's `lfParts.reveal` promises; any other place is asked of the widget, and what
-// the trip comes to is awaited (readings/widget-reveals.js): the address the widget drew
-// the place under, null where it has no such place, undefined where nothing answered.
+// a visual's `lfParts.reveal` promises; any other place is asked of the widget, and the
+// trip is awaited (readings/widget-reveals.js), after which `addressedElement` finds the
+// place under the address the widget drew it under.
 // Every travel to a part of a widget asks this, for a thread's anchor (`revealAnchor`)
 // and a module's `Navigate` alike, so neither route reaches a part the other
 // cannot. It opens what hides the widget first (dom/widget-elements.js, `reveal`): a
@@ -286,13 +322,14 @@ export function revealAddressed(
   widget: TravelledWidget,
   key: string,
   mayReveal: () => boolean,
-): Promise<Shown> | null {
+): Promise<void> | null {
   reveal(source, mayReveal);
   if (revealVisualPart(source, key)) return null;
-  const trip = askWidget(widget, key);
   const release = holdRendering();
-  void trip.then(() => release());
-  return trip;
+  return askWidget(widget, key).then((at) => {
+    release();
+    answers.set(source, (answers.get(source) ?? new Map()).set(key, at));
+  });
 }
 
 // The same for each part of a page widget an anchor names: its visual part, or each
@@ -1101,6 +1138,16 @@ export function keyedTarget(widget: Element, key: string): AimTarget | null {
     : datumAimTarget(projectedDatum(widget, key));
 }
 
+/** The items of its data a widget has drawn, by the keys that name them alone, each with
+ *  the anchor a comment on it takes. A key that names a part of its picture is left out. */
+export const drawnItems = (widget: Element) =>
+  [...widgetData(widget).byKey.keys()].flatMap((id) => {
+    const target = keyedTarget(widget, id);
+    return target?.anchor.datum
+      ? [{ id, label: target.label, anchor: target.anchor }]
+      : [];
+  });
+
 // The target focus on `node` names: the part a visual holding focus stands on, as a
 // chart on the point its keys reached (`focusedVisualPart`), else the target a press
 // on `node` takes. Only focus asks the visual itself, so a reading of the picture as
@@ -1180,9 +1227,9 @@ function inSecondaryGeneratedView(part: Element, section: Element): boolean {
 }
 
 // A quote that names no datum and no words beside it, as an agent's does where the
-// page's files don't hold its words (anchor_capture.py), such as words a document's
-// preview draws from its data: where `section`'s own words hold no copy, the one copy
-// its data shows, found in that datum's words as a quote anchored there is. A
+// page's files don't hold its words (server/source/anchor-capture.ts), such as words a
+// document's preview draws from its data: where `section`'s own words hold no copy, the
+// one copy its data shows, found in that datum's words as a quote anchored there is. A
 // selection, which stores its neighbours, names a copy outside the data. A widget's
 // generated view holder (`data-lf-gen`, such as a Markdown document's Preview and Source
 // tabs) draws one text twice. A quote that names no datum is looked for only in the
@@ -1239,11 +1286,13 @@ export function resolveAnchor(
   if (anchor.detached) return null;
   if (anchor.datum) {
     const source = elementOf(anchor);
+    // A key alone says what its item shows, whichever source supplies it.
+    const held = Boolean(anchor.identity) || anchor.value !== undefined;
     const datums = currentDatums(
       source,
       anchor.datum,
       anchor.identity ?? null,
-      anchor.source ?? null,
+      held ? (anchor.source ?? null) : null,
     );
     // The emitter's subject identity follows replacements. Other projected keys can
     // name a location within one value (such as a call in a tree), so those are held to
@@ -1417,16 +1466,11 @@ const pageElement = (id: string) => targetElement(resolveAnchor({ element: id })
 // spells, as `named` finds one, which by default reads the id as the anchor `{element}`
 // is, so content a revision settled away names nothing. Failing that, a widget and a
 // key, whose `place` is the element the widget draws for the key (`addressedElement`),
-// or for the address it answered a trip to the key with (`shown`, `revealAddressed`),
-// and null until it draws one. A fresh
-// load's arrival, a followed link, Back and Forward, and a reply's reference all read
-// their destination through this.
+// and null until it draws one. A fresh load's arrival, a followed link, Back and
+// Forward, and a reply's reference all read their destination through this.
 export function fragmentAddress(
   fragment: string | null | undefined,
-  {
-    named = pageElement,
-    shown,
-  }: { named?: (id: string) => Element | null; shown?: Shown } = {},
+  { named = pageElement }: { named?: (id: string) => Element | null } = {},
 ): { id: string; element: Element; key: string | null; place: Element | null } | null {
   if (!fragment) return null;
   const id = fragmentId(fragment);
@@ -1439,7 +1483,7 @@ export function fragmentAddress(
     id: keyed.id,
     element,
     key: keyed.key,
-    place: shown === null ? null : addressedElement(element, shown ?? keyed.key),
+    place: addressedElement(element, keyed.key),
   };
 }
 

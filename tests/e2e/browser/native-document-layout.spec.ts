@@ -445,7 +445,7 @@ test("column centres its wide band with start floor and isolates nested and prin
 
   await resized(page, 600, 900);
   let at = await read();
-  expect(at.prose.left).toBe(24);
+  expect(at.prose.left).toBe(16);
   expect(at.overflow).toBe(0);
 
   await resized(page, 964, 900);
@@ -622,4 +622,24 @@ test("the check reports no sideways scroll where the page hides it", async ({
     const boxes = await evaluateProbe<Array<{ code: string }>>(page, "misplacedBoxes");
     expect(boxes.some((box) => box.code === "clipped-out")).toBe(!past);
   }
+});
+
+test("a page's own motion is the page's to stop for a reader who prefers less", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Motion",
+      '<h1>Motion</h1><div class="spinner" id="busy"></div>' +
+        "<style>@keyframes turn { to { rotate: 1turn } }" +
+        ".spinner { width: 20px; height: 20px; animation: turn 1s linear infinite }</style>",
+    ),
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator("#busy")).toHaveCSS(
+    "animation-iteration-count",
+    "infinite",
+  );
 });

@@ -9,12 +9,17 @@ import {
   registerContribution,
 } from "/runtime/check-api.js";
 import { inlineText } from "/runtime/lib/inline.js";
-import { nameOf, readAtom, shadowStage } from "/runtime/widget-api.js";
+import { nameOf, readAtom, shadowStage, shownWindow } from "/runtime/widget-api.js";
 
 /** The page's title as its readers name it (panel/names.ts, `nameOf`), in plain
  *  text. */
 export function pageName()         {
   return inlineText(nameOf(readAtom, document));
+}
+
+/** The height of the page the window shows. */
+export function heightShown()         {
+  return shownWindow().height;
 }
 
 const rules = (sheet               ) =>
@@ -63,7 +68,7 @@ export { stackLevel } from "/runtime/check-api.js";
 /** Stand an action labelled with its words on each element `labels` names by id. */
 export function offerActions(labels                        )       {
   for (const [id, label] of Object.entries(labels))
-    stand(id, id, { entries: [{ key: "action", icon: "dot", label }] });
+    stand(id, id, { entries: [{ key: "action", symbol: "dot", label }] });
 }
 
 let moveOffer                      = null;
@@ -75,7 +80,7 @@ export function offerMoving(label        , from        , to        )       {
   const moving = registerContribution({
     key: "moving",
     target: () => document.getElementById(at),
-    read: ()          => ({ entries: [{ key: "action", icon: "dot", label }] }),
+    read: ()          => ({ entries: [{ key: "action", symbol: "dot", label }] }),
     activate: () => {},
   });
   moveOffer = () => {

@@ -738,6 +738,26 @@ test("a press on a label keeps the user on the control they stood on until it la
   assert.deepEqual(heard, [[check, "press"]]);
 });
 
+// A busy page can take keys pressed soon after a click ahead of the task that ends its press.
+test("a Tab straight after a press in a labelled field is a step from it", async () => {
+  const { box, second } = scene();
+  const label = document.createElement("label");
+  const field = document.createElement("input");
+  label.append("Heading", field);
+  box.prepend(label);
+  pointer("pointerdown", field, "mouse");
+  field.focus();
+  pointer("pointerup", field, "mouse");
+  click(field);
+  await readersHeard();
+  heard.length = 0;
+  key(field, "Tab");
+  second.focus();
+  assert.equal(focused(readAtom), second);
+  await settled();
+  assert.deepEqual(heard, [[second, "step"]]);
+});
+
 test("a hold restored where the user still is leaves the caret they have moved since", async () => {
   const { box, first } = scene();
   focusDestination(first, "move");

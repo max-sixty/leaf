@@ -52,7 +52,7 @@ test("the sentence and compact elapsed readings name the same figure", async (t)
 });
 
 // Dates and times read as the reader's platform writes them, so these cases hold where
-// the platform reads American English, as Node does under an en_US locale.
+// the platform reads American English, as Bun does under an en_US locale.
 const american = Intl.DateTimeFormat().resolvedOptions().locale === "en-US";
 const platform = { skip: !american && "the platform doesn't read American English" };
 
@@ -90,12 +90,16 @@ test("an age's preview says its clock time in the reader's own zone", platform, 
     process.env.TZ = zone;
   });
   process.env.TZ = "America/Los_Angeles";
-  assert.equal(clockTime("2026-08-15T21:02:00Z"), "Sat, Aug 15, 2026, 2:02 PM PT");
+  // Engines differ on what stands between a date and its time.
+  assert.match(
+    clockTime("2026-08-15T21:02:00Z"),
+    /^Sat, Aug 15, 2026(?:,| at) 2:02 PM PT$/u,
+  );
   // The zone as the platform names it where it has no initials.
   process.env.TZ = "Europe/London";
-  assert.equal(
+  assert.match(
     clockTime("2026-08-15T08:05:00Z"),
-    "Sat, Aug 15, 2026, 9:05 AM United Kingdom Time",
+    /^Sat, Aug 15, 2026(?:,| at) 9:05 AM United Kingdom Time$/u,
   );
   assert.equal(clockTime(null), "");
 });

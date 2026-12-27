@@ -27,7 +27,7 @@ import batchSchemaJson from "./interaction-batch.schema.json";
 import { jsonlLine } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { accountHomeDir, appendFdAtomic, fstatFd } from "../platform/fs-ops";
-import { RefusedError, localNowIso } from "../platform/refusals";
+import { localNowIso } from "../platform/refusals";
 import { randomHex } from "../platform/util";
 import { readMachineSettings, settingsPath } from "../source/layer";
 import { jsonValidator } from "../source/schema";
@@ -35,7 +35,6 @@ import {
   EVENTS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,
   OBSERVATIONS_FILE,
-  isAbsentError,
   lstatIfExists,
   statIfExists,
   strayLink,
@@ -66,8 +65,8 @@ export type ObservationRecord = typeof ObservationRecord.Type;
 type Row = Readonly<Record<string, unknown>>;
 
 /**
- * Exact UTC instant in epoch microseconds, matching Python `datetime`
- * microsecond resolution for ordering and `[since, until)` comparisons.
+ * Exact UTC instant in epoch microseconds, which orders
+ * rows and `[since, until)` comparisons.
  */
 export type ObservationInstant = bigint;
 
@@ -96,10 +95,10 @@ const invalidTimeError = (value: string): InvalidObservationTimeError =>
   });
 
 /**
- * Pure RFC 3339 timestamp parser (`state.aware_instant`): requires an explicit
+ * Pure RFC 3339 timestamp parser: requires an explicit
  * timezone offset (`Z`, `z`, or `±HH:MM`), rejects rolled-over calendar dates
  * and out-of-range hours via `DateTime.formatIsoZoned` round-trip, and keeps
- * microsecond resolution matching Python's `fromisoformat`.
+ * microsecond resolution.
  */
 export const parseAwareInstant = (value: string): Option.Option<ObservationInstant> => {
   const match = RFC3339_DATE_TIME_RE.exec(value);
@@ -391,7 +390,7 @@ const INTERACTION_KEPT: Readonly<Record<string, unknown>> = {
 
 /**
  * Filter admitted browser interaction entries down to safe metadata unless
- * `full_trace = true` is set in `~/.config/leaf/config.toml` (`observation_log.kept`).
+ * `full_trace = true` is set in `~/.config/leaf/config.toml`.
  */
 export const keptInteractionEntries = Effect.fn("observations.keptInteractionEntries")(
   function* (
@@ -462,8 +461,9 @@ const formatUtcArchivePrefix = (epochMs: number): string => {
 
 /**
  * Append diagnostic rows to `<pageDir>/observations.jsonl` under `flock(2)`,
- * rotating daily or past 20 MiB into `observations/*.jsonl.gz`
- * (`observation_log.append_observations`).
+ * rotating daily or past 20 MiB into `observations/*.jsonl.gz`.
+ * Returns the stamped records written, or `[]` when `wait: false` skipped on
+ * lock contention or a lock error.
  */
 export const appendObservations = Effect.fn("observations.appendObservations")(
   function* (
@@ -496,6 +496,7 @@ export const appendObservations = Effect.fn("observations.appendObservations")(
       options?.wait === false ? { deadline: "0 millis" as const } : undefined;
 
     let done = false;
+    let wrote = false;
     while (!done) {
       const outcome = yield* fileLock
         .withLock(
@@ -510,6 +511,7 @@ export const appendObservations = Effect.fn("observations.appendObservations")(
               if (todays) {
                 yield* appendFdAtomic(lock.fd, payload, Number(before.size));
                 sizeAfter = before.size + BigInt(payload.byteLength);
+                wrote = true;
               }
               if (!todays || sizeAfter >= BigInt(MAX_OBSERVATIONS_BYTES)) {
                 const archiveDir = pathService.join(pageDir, OBSERVATIONS_ARCHIVE_DIR);
@@ -538,11 +540,11 @@ export const appendObservations = Effect.fn("observations.appendObservations")(
     for (const item of rotated) {
       yield* compressArchive(item.archiveDir, item.pending, item.token);
     }
-    return stamped;
+    return wrote ? stamped : [];
   },
 );
 
-/** Best-effort CLI/server observation note (`observation_log.note`). */
+/** Best-effort CLI/server observation note. */
 export const noteObservation = Effect.fn("observations.noteObservation")(function* (
   pageDir: string,
   record: Readonly<Record<string, unknown>>,
@@ -576,7 +578,7 @@ const hasBrokenSymlinkInAncestry = Effect.fnUntraced(function* (targetPath: stri
 
 /**
  * Expire observation trace files older than `KEPT_DAYS` across `knownPageDirs`
- * unless `full_trace = true` or settings are unreadable (`observation_log.expire_observations`).
+ * unless `full_trace = true` or settings are unreadable.
  */
 export const expireObservations = Effect.fn("observations.expireObservations")(
   function* (
@@ -596,9 +598,9 @@ export const expireObservations = Effect.fn("observations.expireObservations")(
       const broken = yield* hasBrokenSymlinkInAncestry(cfgPath);
       if (broken) return;
       const cfg = yield* readMachineSettings(cfgPath).pipe(
-        Effect.orElseSucceed((): RefusedError | null => null),
+        Effect.orElseSucceed(() => null),
       );
-      if (cfg === null || cfg instanceof RefusedError || cfg.full_trace === true) {
+      if (cfg === null || cfg.full_trace === true) {
         return;
       }
     }
@@ -611,10 +613,9 @@ export const expireObservations = Effect.fn("observations.expireObservations")(
       if (badLink !== undefined) continue;
 
       const archiveDir = pathService.join(pageDir, OBSERVATIONS_ARCHIVE_DIR);
-      const entries = yield* fs.readDirectory(archiveDir).pipe(
-        Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)),
-        Effect.orElseSucceed(() => [] as Array<string>),
-      );
+      const entries = yield* fs
+        .readDirectory(archiveDir)
+        .pipe(Effect.orElseSucceed(() => [] as Array<string>));
       const candidates = [
         pathService.join(pageDir, OBSERVATIONS_FILE),
         ...entries

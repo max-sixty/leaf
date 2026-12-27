@@ -250,7 +250,11 @@ import {
   standsTall,
 } from "./comment-placement.js";
 import { markRoom } from "../../readings/mark-room.js";
-import { passageBlock, passageGeometry } from "../../readings/resolved-target.js";
+import {
+  passageBlock,
+  passageGeometry,
+  targetRange,
+} from "../../readings/resolved-target.js";
 import { floatingPlacement, floatingUi, floatingGeometry } from "./floating.js";
 import { surfaceGrip } from "./surface-grip.js";
 import { Writing, WritingBeacon } from "./writing-beacon.js";
@@ -711,8 +715,22 @@ export function createMarginCard({
     };
   }
 
+  // What the card stands by now, against `last`.
+  function subjectNow(last: Subject | null) {
+    const shown = shownNow();
+    const control = openerControl(readAtom);
+    return shown && control && subjectFor(shown, control, last);
+  }
+
+  // The placement of the words the card stands by. Words a revision rewrote left their
+  // ranges, and the card stands by their element.
+  const passageOf = ({ anchor, point, placement }: Subject) =>
+    !point && anchor?.quote && placement?.ranges?.every((range) => !range.collapsed)
+      ? placement
+      : null;
+
   function threadCardPlace(subject: Subject) {
-    const { entry, control, target, point, placement } = subject;
+    const { entry, control, target, point } = subject;
     if (!target) {
       const near = clusterClearance(threadCardCluster(entry, control));
       const { element: cluster, extent } = near;
@@ -732,14 +750,12 @@ export function createMarginCard({
         },
       };
     }
-    // Words a revision rewrote left their ranges, and the card stands by their element.
-    const stands = placement?.ranges?.every((range) => !range.collapsed);
-    const words =
-      !point && subject.anchor?.quote && stands ? passageGeometry(placement) : null;
+    const passage = passageOf(subject);
+    const words = passageGeometry(passage);
     const place = commentAttachment({
       target,
       point,
-      passage: words && { ...words, whole: Boolean(passageBlock(placement)) },
+      passage: words && { ...words, whole: Boolean(passageBlock(passage)) },
     });
     return { element: place?.element ?? target, place };
   }
@@ -1129,7 +1145,7 @@ export function createMarginCard({
                 else if (last && last.control !== subject.control) forget(active);
                 const thread = shown.item.thread;
                 const run = driver.begin();
-                const { route } = shown.intent;
+                const { route, scroll } = shown.intent;
                 let reading: Reading | null = null;
                 const stillCurrent = () =>
                   session === active &&
@@ -1142,13 +1158,9 @@ export function createMarginCard({
                     {
                       contextElement: element,
                       getBoundingClientRect: () => {
-                        const liveShown = readAtom(shownCardAtom);
-                        const liveControl = openerControl(readAtom);
+                        const live = subjectNow(subject);
                         const box =
-                          (liveShown &&
-                            liveControl &&
-                            threadCardPlace(subjectFor(liveShown, liveControl, subject))
-                              .place?.clear) ??
+                          (live && threadCardPlace(live).place?.clear) ??
                           element.getBoundingClientRect();
                         return new DOMRect(box.left, box.top, box.width, box.height);
                       },
@@ -1282,6 +1294,7 @@ export function createMarginCard({
                           );
                           if (
                             opening &&
+                            scroll &&
                             (side === "top" || side === "bottom") &&
                             makeRoom(
                               side,
@@ -1457,6 +1470,14 @@ export function createMarginCard({
                       // Tab can finish a walk and enter its card in one task.
                       // The CSS anchor follows the passage at the next layout.
                       return scrollDrawn()?.then(() => session === active) ?? null;
+                    },
+                    subject: () => {
+                      const subject = subjectNow(session?.subject ?? null);
+                      if (!subject) return null;
+                      const words = targetRange(passageOf(subject));
+                      return words && !words.collapsed
+                        ? words
+                        : (subject.point ?? subject.target);
                     },
                     bringBack: () => {
                       const subject = session?.subject;
@@ -1735,6 +1756,7 @@ export function createMarginCard({
     disclosed = false,
     prepare,
     reader,
+    scroll = true,
   }: {
     entry: Entry;
     choice: Choice;
@@ -1749,6 +1771,7 @@ export function createMarginCard({
     // as the opening it shows; none where the opening already puts the thread in the
     // card, as Leaf moving it back does (features/thread-routes.js, `carry`).
     reader?: ThreadReader | undefined;
+    scroll?: boolean | undefined;
   }) {
     const items = choice.items;
     const selectedIndex = Math.max(
@@ -1769,6 +1792,7 @@ export function createMarginCard({
       accompanies,
       disclosed,
       origin: sameThread ? (prevIntent?.origin ?? origin) : origin,
+      scroll,
       route: randomId(),
     };
     if (sameThread) holdReading(selectedKey);

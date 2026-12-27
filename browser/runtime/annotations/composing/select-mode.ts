@@ -42,7 +42,7 @@ import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { Notifications } from "../../transport/notifications.js";
 import { pageTargets } from "../design-mode.js";
-import { commentOnTarget } from "./box-acts.js";
+import { CommentBox } from "./box.js";
 
 type PlacementReading = ReturnType<typeof targetBoxes>;
 type Candidate = AimTarget & {
@@ -264,6 +264,7 @@ export class SelectMode extends Context.Service<SelectMode, SelectModeService>()
     Effect.gen(function* () {
       const modes = yield* PageModes;
       const say = yield* Notifications;
+      const comment = yield* CommentBox;
       const chipKey = objectIds();
       const keysSaid = (get: AtomRead) =>
         sayKeys(get, ({ scope }) => scope === "select-mode");
@@ -272,7 +273,7 @@ export class SelectMode extends Context.Service<SelectMode, SelectModeService>()
         const target = captured(candidate);
         modes.leave("select-mode");
         releaseFocus();
-        commentOnTarget(target);
+        comment.commentOn(target);
         say.announce(`Chosen ${target.label}.`);
       };
       const hints = createHintSession(letters, {

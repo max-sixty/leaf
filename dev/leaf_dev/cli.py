@@ -4,7 +4,7 @@ Each module in `dev/ts/commands/` or `dev/leaf_dev/commands/` is a command named
 it (`lint.ts` for `leaf-dev lint`, `bench.py` for `leaf-dev bench`), and each package
 in `dev/leaf_dev/commands/` is a group of the commands its own modules are
 (`suite/flake.py` for `leaf-dev suite flake`), apart from a module or package whose
-name starts with `_`, which is a private helper (`_bench/`, `journey/_journey.py`).
+name starts with `_`, which is a private helper (`_bench/`).
 Help finds the names without importing a module, and describes each command or group by
 the first paragraph of its module's docstring or opening comment, read from source; a
 group's line names its commands. A command module defines the command or group of its
@@ -47,12 +47,12 @@ class DeveloperCommands(click.Group):
 
     def invoke(self, ctx: click.Context):
         """Present a refusal from Leaf's own code as a Click error, as `leaf` does."""
-        from leaf.base.refusals import Refused
-
         try:
             return super().invoke(ctx)
-        except Refused as error:
-            raise click.ClickException(str(error)) from error
+        except Exception as error:
+            if type(error).__name__ == "Refused":
+                raise click.ClickException(str(error)) from error
+            raise
 
     def entries(self) -> dict[str, bool]:
         """Each command's name, and whether it is a group."""

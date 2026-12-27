@@ -131,7 +131,9 @@ export interface HarnessesService {
   ) => Effect.Effect<boolean>;
   readonly sidecarUrl: (harness: HarnessInstance) => Effect.Effect<string | null>;
   readonly watchesBetweenTurns: (harness: HarnessInstance) => Effect.Effect<boolean>;
-  readonly movedFrom: (harness: HarnessInstance) => Effect.Effect<string | null>;
+  readonly movedFrom: (
+    harness: HarnessInstance,
+  ) => Effect.Effect<string | null, RefusedError>;
   readonly inputWakes: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly messageIdentity: Effect.Effect<
     { readonly agent: string; readonly session: string } | undefined
@@ -445,4 +447,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
 }
 
 export { questionsTitle, uncountedName } from "./claude-code";
-export { type HarnessInstance, type HarnessName, SCRUBBED_IDENTITY_OVERLAY };
+export {
+  ENVIRONMENT_SPECS,
+  type HarnessInstance,
+  type HarnessName,
+  SCRUBBED_IDENTITY_OVERLAY,
+};

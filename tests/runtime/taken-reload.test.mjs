@@ -26,7 +26,8 @@ window.BroadcastChannel = class extends window.BroadcastChannel {
     this.unref();
   }
 };
-globalThis.fetch = async () => new Response("gone", { status: 404 });
+globalThis.fetch = async (url) =>
+  new Response(null, { status: String(url) === location.href ? 200 : 404 });
 const field = document.createElement("textarea");
 document.body.append(field);
 field.focus();

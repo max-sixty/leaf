@@ -32,7 +32,7 @@
  * (`agentReason`): a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
  * read thread or not), on any of its pages (`sessionWaiting`). Reading a thread is no
- * change, since the order stands. `scripts/order.ts` wakes the agent by the same rule.
+ * change, since the order stands. `scripts/order.ts` wakes the agent for new questions.
  * Until the agent gives a new reason, the line is the title of what waits
  * (`waitingTitle`). A question in its agent's window or a stall takes it over both
  * (`rowSubtitle`), since it says what the session needs now.
@@ -46,7 +46,7 @@
  * questions and unread threads included, since nobody is there to act on an answer
  * (`offered`; maintainer choice, 23 Dec 2026).
  *
- * A page's row ends in the Questions count and unread blue dot of the page's own Leaf icon
+ * A page's row ends in the Questions count and unread blue dot of the page's own icon
  * (maintainer choice), on each page beneath its session's row as on a session's one
  * row. Either can show without the other. Fleet adds one mark of its own
  * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the

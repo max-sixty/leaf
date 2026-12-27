@@ -1,9 +1,7 @@
 # For a direct local landing, `wt merge` runs these checks after rebasing, so the tree
 # they check is the one that becomes main. They are the gates a pull request's combined
-# `test` job runs on the code. The website's delivery checks — the site build, the
-# Worker's dry-run deploy, and the browser pass over the bundled release — run in a pull
-# request's `test` job and in `publish-site`, but not here: together they take minutes
-# and a Docker daemon, and here they would run beside a suite that is sensitive to load.
+# `test` job runs on the code. The website's delivery checks — the site build and
+# the browser pass over the bundled release — run in `publish-site`, before it deploys.
 #
 # A hook that rewrites (oxfmt, ruff, the whitespace fixers) fails the merge and leaves
 # the rewrite uncommitted in the worktree. Read it, then `wt merge` again — the squash
@@ -27,6 +25,7 @@ setup = "uv run --frozen leaf-dev setup"
 # rebuild reproduces the tracked bytes and any difference is a lock nobody rebuilt from.
 [[pre-merge]]
 tests = "uv run pytest tests --changed-since main"
+smoke = "pnpm run test:e2e --project=smoke"
 node-checks = "pnpm run check"
 
 # Refresh the local Antigravity `leaf` plugin from `main` after landing (`wt landed`
@@ -40,12 +39,7 @@ p="$HOME/.gemini/config/plugins/leaf"
 command -v agy >/dev/null 2>&1 && [ -d "$p" ] || exit 0
 refresh='
   agy plugin install https://github.com/max-sixty/leaf || exit 1
-  for _ in 1 2 3 4 5; do
-    "$1/bin/leaf" --version >/dev/null && exit 0
-    [ -e "$1/.venv/pyvenv.cfg" ] || rm -rf "$1/.venv"
-    sleep 1
-  done
-  exit 1
+  "$1/bin/leaf" --version >/dev/null || exit 1
 '
 lock="$(git rev-parse --git-common-dir)/agy-plugin.lock"
 command -v lockf >/dev/null 2>&1 && exec lockf -k -t 0 "$lock" sh -c "$refresh" _ "$p"

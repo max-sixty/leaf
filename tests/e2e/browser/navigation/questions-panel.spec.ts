@@ -1,5 +1,5 @@
 /** What waits on the user: the `q` walk, the panel's Questions count and tabbed view,
- *  section placement updates, `<lf-tally>`, and Leaf icon gestures. */
+ *  section placement updates, `<lf-tally>`, and icon gestures. */
 import { devices, type Locator, type Page } from "playwright/test";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
@@ -10,6 +10,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  holdMatching,
   holdRoutes,
   openPage,
   panelSettled,
@@ -364,6 +365,145 @@ test("q walks what waits on you and Questions counts it", async ({ page, serve }
   await expectQuestions(page, 1);
 });
 
+const CUES = leafPage(
+  "Cues",
+  '<h1 id="h">Cues</h1><p id="one">Cue 10 runs long.</p><p id="two">Cue 30 has a typo.</p>' +
+    '<p id="three">Cue 50 is late.</p><p id="four">Cue 70 overlaps.</p>' +
+    '<lf-group id="file-ask" label="Which file?"><h2 id="file-ask-h">Which file?</h2>' +
+    '<lf-options id="file"><lf-option id="srt">Plain</lf-option><lf-option id="ass">Styled</lf-option></lf-options></lf-group>',
+);
+const [CUE_ONE, CUE_TWO] = ["d4000001", "d4000005"];
+const typedFast = async (page: Page, ...keys: readonly string[]) => {
+  for (const key of keys) {
+    if (key.length > 1 && key !== "Enter") await page.keyboard.type(key, { delay: 30 });
+    else await page.keyboard.press(key);
+    await page.waitForTimeout(30);
+  }
+};
+
+const IN_OPTIONS = ["d4000011", "d4000021", "d4000031"] as const;
+const optionsThread = (id: string, at: number) => [
+  userComment("Look here.", { element: ["two", "three", "four"][at] }, { id }),
+  {
+    id: `${id}-q`,
+    kind: "reply",
+    author: "agent" as const,
+    agent: "Agent",
+    parent: id,
+    responds: id,
+    revision: 1,
+    text:
+      `Which fix?\n\n<lf-options id="fix-${id}"><lf-option id="cut-${id}">Cut it</lf-option>` +
+      `<lf-option id="split-${id}">Split it</lf-option></lf-options>`,
+  },
+];
+
+// With options, one thread is put away with an answer and the next with none.
+for (const [next, threads, keys, expected] of [
+  [
+    "in words",
+    [CUE_ONE, CUE_TWO].map((id, at) =>
+      askedThread(id, "Look here.", "Fix this cue?", { element: at ? "two" : "one" }),
+    ),
+    ["c", "second answer", "Enter", "r"],
+    [
+      ["reply", CUE_TWO],
+      ["resolve", CUE_TWO],
+    ],
+  ],
+  [
+    "with options",
+    [
+      askedThread(CUE_ONE, "Look here.", "Fix this cue?", { element: "one" }),
+      ...IN_OPTIONS.map(optionsThread),
+    ],
+    ["r", "q", "1", "q", "2"],
+    [
+      ["resolve", IN_OPTIONS[0]],
+      ["action", `cut-${IN_OPTIONS[1]}`],
+      ["action", `split-${IN_OPTIONS[2]}`],
+    ],
+  ],
+] as const)
+  test(`q straight after r goes on to the next question (${next})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(CUES, { events: threads.flat() });
+    await openPage(page, served.url);
+    await expectQuestions(page, threads.length + 1);
+    await page.keyboard.press("q");
+    await expectWalkPosition(page, `Question 1 of ${threads.length + 1}`);
+
+    const held = await holdMatching(page, () => true);
+    await typedFast(page, "c", "first answer", "Enter", "r", "q", ...keys);
+    expect(held.pending).toBeGreaterThan(0);
+    await held.release();
+    await roundTrip(page);
+    const said = (await served.readEvents()).filter(
+      ({ author, kind }) =>
+        author === "user" && ["reply", "resolve", "action"].includes(kind),
+    );
+    expect(
+      said.map((event) => [
+        event.kind,
+        event["parent"] ??
+          event["thread"] ??
+          (event["detail"] as { value: readonly string[] }).value[0],
+      ]),
+    ).toEqual([["reply", CUE_ONE], ["resolve", CUE_ONE], ...expected]);
+  });
+
+test("q stops again at a thread whose resolve is undone before the log has it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(CUES, {
+    events: [CUE_ONE, CUE_TWO].flatMap((id, at) =>
+      askedThread(id, "Look here.", "Fix this cue?", { element: at ? "two" : "one" }),
+    ),
+  });
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 3");
+  const held = await holdMatching(page, () => true);
+  await page.keyboard.press("r");
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 2");
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 2 of 3");
+  await held.release();
+  await roundTrip(page);
+});
+
+test("q still reaches an answer that failed in a thread resolved before it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(CUES, {
+    events: [
+      userComment("Tighten this.", { element: "one" }, { id: CUE_ONE }),
+      { id: "d4000009", kind: "resolve", author: "user", thread: CUE_ONE, revision: 1 },
+      {
+        id: "d4000010",
+        kind: "reply",
+        author: "agent",
+        agent: "Agent",
+        parent: CUE_ONE,
+        responds: CUE_ONE,
+        revision: 1,
+        failure: "turn_failed",
+        text: "The turn ended without an answer.",
+      },
+    ],
+  });
+  await openPage(page, served.url);
+  await expectQuestions(page, 2);
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 2");
+});
+
 test("the field's end offers a walk's press while it would move the user", async ({
   page,
   serve,
@@ -441,6 +581,43 @@ test(
     }
   },
 );
+
+for (const count of [12, 20])
+  test(
+    `a phone's bar says the agent's status whole beside ${count} questions`,
+    { tag: "@webkit" },
+    async ({ browser, browserName, serve }) => {
+      test.skip(
+        browserName === "firefox",
+        "iPhone viewport uses mobile touch emulation",
+      );
+      const asks = Array.from(
+        { length: count },
+        (_, n) =>
+          `<lf-group id="gap-${n}"><h2>Who covers gap ${n}?</h2><lf-options id="who-${n}">` +
+          `<lf-option id="mei-${n}">Mei</lf-option><lf-option id="dean-${n}">Dean</lf-option></lf-options></lf-group>`,
+      ).join("");
+      const { url } = await serve(leafPage("Rota", `<h1>Rota</h1>${asks}`));
+      const page = await openPage(
+        await browser.newPage(devices["iPhone 15 Pro Max"]),
+        url,
+      );
+      await fieldPress(page).tap();
+      const field = page.locator(".lf-floating-panel .lf-fp-field");
+      await expect(field.locator(".lf-stops")).toHaveAttribute(
+        "aria-label",
+        `Question 1 of ${count}`,
+      );
+      await expect
+        .poll(() =>
+          field
+            .locator(".lf-compose-placeholder-words")
+            .evaluate((words) => words.scrollWidth - words.clientWidth),
+        )
+        .toBe(0);
+      await page.close();
+    },
+  );
 
 test("travel puts away a panel view standing over where it lands", async ({
   page,
@@ -603,7 +780,7 @@ test("o presses the Leaf and arrows turn the tabbed view's tabs", async ({
   await openPage(page, (await serve(QUEUE_PAGE)).url);
   const shown = page.locator(".lf-fp-view");
   const tab = page.locator('.lf-fp-tab[aria-pressed="true"]');
-  await expect(page.locator(".lf-fp-leaf")).toHaveAttribute("aria-keyshortcuts", "o");
+  await expect(page.locator(".lf-fp-icon")).toHaveAttribute("aria-keyshortcuts", "o");
   await page.locator("#h").click();
   await page.keyboard.press("o");
   await expect(tab).toContainText("Threads");
@@ -1008,12 +1185,12 @@ test("a q step cancelled by newer focus at a thread claims no arrival", async ({
   await revealing.call("holdRevealOf", page.locator("#cadence"));
   await page.keyboard.press("q");
   await revealing.waitFor("revealStarted", page);
-  await page.locator(".lf-fp-leaf").focus();
-  await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+  await page.locator(".lf-fp-icon").focus();
+  await expect(page.locator(".lf-fp-icon")).toBeFocused();
   await revealing.call("releaseReveal", page);
   await revealing.waitFor("revealSettled", page);
   await rendered(page);
-  await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+  await expect(page.locator(".lf-fp-icon")).toBeFocused();
   expect(await walkPosition(page)).toBeNull();
 
   await page.locator("#h").click();
@@ -1117,7 +1294,7 @@ test("the Leaf answers each moment with its gesture", async ({
     (window as QuestionsWindow).__lfLeaf = [];
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (keyframes, options) {
-      if (this.matches(".lf-fp-leaf > svg") && Array.isArray(keyframes)) {
+      if (this.matches(".lf-fp-icon > svg") && Array.isArray(keyframes)) {
         const t = (keyframes[1] as Keyframe | undefined)?.transform;
         if (typeof t === "string") (window as QuestionsWindow).__lfLeaf!.push(t);
       }
@@ -1145,11 +1322,13 @@ test("the Leaf answers each moment with its gesture", async ({
   await pauseAfterEvent(page, () => page.keyboard.press("1"));
 
   await expect(page.locator(".lf-fp-peek")).toBeHidden();
-  await expect(page.locator(".lf-fp-leaf")).toHaveAttribute("data-lf-cleared", "");
-  await expect(page.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).toBeVisible();
+  await expect(page.locator(".lf-fp-icon")).toHaveAttribute("data-lf-cleared", "");
+  await expect(
+    page.locator('.lf-fp-badge > svg[data-lf-symbol="check"]'),
+  ).toBeVisible();
   expect(await gestures(3)).toEqual(["nod", "nod", "twirl"]);
   await page.clock.runFor(1_200);
-  await expect(page.locator(".lf-fp-leaf")).not.toHaveAttribute("data-lf-cleared", "");
+  await expect(page.locator(".lf-fp-icon")).not.toHaveAttribute("data-lf-cleared", "");
   await expect(page.locator(".lf-fp-badge")).toBeHidden();
   await page.clock.runFor(4_000);
   await expect(page.locator(".lf-fp-field leaf-text")).not.toHaveAttribute(
@@ -1182,8 +1361,8 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
 }) => {
   const served = await serve(
     leafPage(
-      "Seated Leaf icon",
-      '<header><lf-leaf-icon id="seat"></lf-leaf-icon></header><lf-group id="only-decision" label="Pick one">' +
+      "Seated icon",
+      '<header><lf-icon id="seat"></lf-icon></header><lf-group id="only-decision" label="Pick one">' +
         '<h2 id="only-decision-h">Pick one</h2><lf-options id="only" closed><lf-option id="first">First</lf-option>' +
         '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
     ),
@@ -1192,8 +1371,8 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
     await watchedBrowser.newPage({ nativeFrames: true }),
     served.url,
   );
-  const leaf = page.locator("#seat .lf-fp-leaf[data-lf-seated]");
-  await expect(leaf.locator(".lf-fp-badge")).toHaveText("1");
+  const icon = page.locator("#seat .lf-fp-icon[data-lf-seated]");
+  await expect(icon.locator(".lf-fp-badge")).toHaveText("1");
   await page.evaluate(() => {
     (window as QuestionsWindow).__lfSpoken = [];
     const live = document.querySelector(".lf-live")!;
@@ -1206,19 +1385,23 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
   await pauseAfterEvent(page, () => page.locator("#first").click());
 
   await expect(page.locator(".lf-fp-peek")).toBeHidden();
-  await expect(leaf).toHaveAttribute("data-lf-cleared", "");
-  await expect(leaf.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).toBeVisible();
-  await expect(leaf.locator(".lf-fp-badge")).toHaveText("");
+  await expect(icon).toHaveAttribute("data-lf-cleared", "");
+  await expect(
+    icon.locator('.lf-fp-badge > svg[data-lf-symbol="check"]'),
+  ).toBeVisible();
+  await expect(icon.locator(".lf-fp-badge")).toHaveText("");
   await page.clock.runFor(100);
   await page.waitForFunction(() =>
     Boolean((window as QuestionsWindow).__lfSpoken?.includes("No questions")),
   );
 
-  await expect(leaf).toHaveAttribute("data-lf-cleared", "");
+  await expect(icon).toHaveAttribute("data-lf-cleared", "");
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(leaf.locator(".lf-fp-badge")).toHaveText("1");
-  await expect(leaf).not.toHaveAttribute("data-lf-cleared", "");
-  await expect(leaf.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).toHaveCount(0);
+  await expect(icon.locator(".lf-fp-badge")).toHaveText("1");
+  await expect(icon).not.toHaveAttribute("data-lf-cleared", "");
+  await expect(icon.locator('.lf-fp-badge > svg[data-lf-symbol="check"]')).toHaveCount(
+    0,
+  );
   await page.clock.resume();
 });
 

@@ -27,6 +27,7 @@
    the stamp has released. A fault before the stamp is the startup's, which leaves the
    page its readable fallback; one after it is the landing's, reported as presentation's
    own. */
+import { CommentBox } from "./annotations/composing/box.js";
 import { raiseSelection } from "./annotations/composing/page-selection.js";
 import { enterDesignMode, designModeKept } from "./annotations/design-mode.js";
 import { PageModes } from "./dom/page-modes.js";
@@ -153,6 +154,7 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
       const { floatingPanel, questionArrival, writingResume, threadDestinations } =
         yield* Application;
       const margin = yield* Margin;
+      const comment = yield* CommentBox;
       const modes = yield* PageModes;
 
       // A page declared failed is its readable fallback from then on and never presents,
@@ -294,7 +296,7 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
         yield* Effect.promise(() => whenApplicationPresented());
         refuseBareText();
         markPageUpgraded();
-        raiseSelection();
+        raiseSelection(comment);
         return { arrival, landFragment, landArrival, restoration, arriving };
       });
 

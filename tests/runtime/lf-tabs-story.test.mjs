@@ -121,14 +121,14 @@ const asked = (counts) => ({
 test("a tab says whose turn its panel is, and what it shows only as a mark", () => {
   /** @param {object} given @param {boolean} [side] */
   const row = (given, side = true) => {
-    const { answer, icon, description } = rowFacts(
+    const { answer, symbol, description } = rowFacts(
       { id: "item", label: "item", ...given },
       {
         side,
         agent: "Claude",
       },
     );
-    return [icon, answer, description];
+    return [symbol, answer, description];
   };
   const cases = [
     [{}, null, "", ""],

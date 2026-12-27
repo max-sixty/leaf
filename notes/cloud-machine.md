@@ -27,7 +27,7 @@ session on the repository shares GitHub's runners.
 - **Other repositories.** `git clone https://github.com/<owner>/<repo>` works for public
   repositories, though `gh` reaches only Leaf's. GitLab's projects, though not their job
   logs, and packages from PyPI and npm are open.
-- **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
+- **Sound.** Firefox's audio and video test (`tests/e2e/journeys/render-export.spec.ts`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.
 - **Evals.** The fonts differ from a Mac's, so author and judge every page of a comparison

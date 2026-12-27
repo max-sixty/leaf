@@ -3,7 +3,7 @@
    nothing imports it (`.config/dependency-cruiser.mjs`, `core-independent-of-overlay`):
    the application provides the overlay's margin as `Margin`, and a page that draws its
    own annotations reads the default, a margin with nothing in it. */
-import { Context } from "/vendor/effect-ui.js";
+import {                    Context, Effect,            } from "/vendor/effect-ui.js";
 
 
 /** What the page asks of its margin: the target a control in it stands for and whether a
@@ -28,9 +28,6 @@ import { Context } from "/vendor/effect-ui.js";
 
 
 
-/** The floating box's placement as the box's view holds it (box-view.js,
- *  `FloatingPlace`): placing the box, starting afresh, letting go of where the box stood,
- *  and letting go of the box. */
 
 
 
@@ -54,11 +51,6 @@ export const Margin = Context.Reference               ("leaf/Margin", {
     releaseForMap: nothing,
     mapFocusTarget: () => null,
     flushLayout: nothing,
-    placeComment: () => ({
-      place: nothing,
-      restart: nothing,
-      clear: nothing,
-      letGo: nothing,
-    }),
+    placeComment: () => Effect.succeed(nothing),
   }),
 });

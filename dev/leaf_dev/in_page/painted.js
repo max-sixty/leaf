@@ -128,11 +128,11 @@
           shown(node)
         );
       }
-      // The floating panel's Leaf icon: its name carries the status in the paint that
+      // The floating panel's icon: its name carries the status in the paint that
       // colours its dot. The empty field's placeholder says the status too, but only
       // once a passing notice, such as the agent becoming active, has had its seat.
       case "status": {
-        const node = document.querySelector(".lf-fp-leaf");
+        const node = document.querySelector(".lf-fp-icon");
         return (
           shown(node) && Boolean(node?.getAttribute("aria-label")?.includes(goal.arg))
         );

@@ -97,7 +97,7 @@ import { dressEach } from "../../readings/code-dressing.js";
 import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { actionPress } from "../../lib/controls.js";
-import { iconSvg } from "../../lib/icon-paths.js";
+import { symbolSvg } from "../../lib/symbols.js";
 import { escapeMarkup, renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { facePlaces, summaryRanges } from "./summary-ranges.js";
@@ -1212,6 +1212,13 @@ function wordsView(h          , message                , missing                
   ];
 }
 
+const drawingView = (h          , link                           ) =>
+  link &&
+  h.div
+    .key("drawing")
+    .class("lf-drawing-reference")
+    .children(h.a.attr("href", link.href).children(link.words));
+
 const RewriteDrafts = UiAtom.family(draftAtom, { name: "ThreadMessage.rewrite" });
 const editSelectKey = (
   _model                                                           ,
@@ -1510,12 +1517,7 @@ const ThreadMessageNoDeps = Html.component({
                     slots: { trailing: h.span.class("lf-msg-edit-foot") },
                   }),
                 ),
-              message.body.drawing
-                ? h.span
-                    .key("drawing")
-                    .class("lf-drawing-reference")
-                    .children("Drawing comment")
-                : null,
+              drawingView(h, message.drawing),
             ]
           : [
               ...(authoredNodes
@@ -1533,12 +1535,7 @@ const ThreadMessageNoDeps = Html.component({
                     }),
                   ]
                 : wordsView(h, message, h.reads.missing)),
-              message.body.drawing && !authoredNodes
-                ? h.span
-                    .key("drawing")
-                    .class("lf-drawing-reference")
-                    .children("Drawing comment")
-                : null,
+              drawingView(h, message.drawing),
             ],
       );
     return h.div
@@ -1910,7 +1907,7 @@ export const ThreadMessages = Html.component({
                   press
                     .attr("data-lf-news", "")
                     .on("click", ThreadMessagesMessage.ClickedNewReply())
-                    .children(iconSvg(h, "down", "lf-action-icon"), "New reply"),
+                    .children(symbolSvg(h, "down", "lf-action-symbol"), "New reply"),
               ),
             )
         : null,

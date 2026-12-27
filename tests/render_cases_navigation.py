@@ -3,8 +3,7 @@
 import hashlib
 import json
 
-from interact_support import WIDGET_FIXTURES
-from leaf_support import read_events, run_leaf, set_data
+from leaf_support import read_events, run_leaf
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -15,9 +14,6 @@ from render_harness import (
     rendered,
     write,
 )
-
-from leaf.source import data as data_model
-from leaf.source.vocabulary import read_page_registry
 
 
 def call_node(label, file=None, line=None, *, status="same", children=(), kind="call"):
@@ -358,33 +354,6 @@ diff --git a/deploy/Dockerfile b/deploy/Dockerfile
 </pre></lf-diff>
 """,
 )
-# A page that says the same thing twice *within one section*, which is the only case a
-# quote alone cannot place — scoping to a section already separates copies that live under
-# different ids. A unified diff is the case that matters and the reason the section can't
-# help: it holds the changed line on both sides, under one id, so the two occurrences are a
-# bug and its fix, and landing on the wrong one inverts what the comment means.
-TWICE_PAGE = leaf_page(
-    "twice",
-    """
-<h1 id="t">Twice</h1>
-<section id="repeat">
-<p>Ahead of the repeat, so the copies have different neighbours before them.</p>
-<p>A first copy follows. The version stamp never lands. And a first tail after it.</p>
-<p>Something else entirely, so the two copies do not touch each other.</p>
-<p>A second copy follows. The version stamp never lands. And a second tail after it.</p>
-</section>
-<lf-diff id="patch"><pre>
-diff --git a/gateway/cache.py b/gateway/cache.py
---- a/gateway/cache.py
-+++ b/gateway/cache.py
-@@ -18,3 +18,3 @@ class Bucket:
- def key(self, request):
--    return request.path
-+    return request.path, request.headers.get("Accept")
- def store(self, request):
-</pre></lf-diff>
-""",
-)
 # The journey's page: a passage to comment on, a board to drag, and a draft to
 # edit. In v2 the commented paragraph moves below the notes heading — same text,
 # new position — so the anchor has to re-find its passage rather than replay a
@@ -441,32 +410,6 @@ def compose(page, passage, text=None):
         write(page.locator(".lf-response-control"), text)
 
 
-# A project widget whose body is entirely supplied at runtime. Two rows deliberately say
-# the same word: text and document order cannot identify either one, while each record's
-# key can.
-DATA_PROJECTION_PAGE = leaf_page(
-    "data projection",
-    """
-<h1 id="title">Deployments</h1>
-<p id="lede">Live status follows.</p>
-<lf-feed id="deployments" source="deployments"></lf-feed>
-""",
-)
-
-DATA_PROJECTION_MODULE = (WIDGET_FIXTURES / "data-feed.js").read_text()
-
-
-def _source_reading(page_dir, source):
-    registry = read_page_registry(page_dir).registry
-    return data_model.read_data(page_dir, registry)["sources"][source]
-
-
-def source_revision(page_dir, source):
-    """The revision a reader of `source` receives now, as a comment on a datum with an
-    identity records it."""
-    return _source_reading(page_dir, source)["revision"]
-
-
 def value_digest(value):
     """What a widget names a part of its data by (`runtime/lib/digest.js`)."""
     encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
@@ -476,57 +419,3 @@ def value_digest(value):
 def line_key(path, side, words):
     """The key of the line of a diff's `path` that alone reads `words` on its `side`."""
     return json.dumps([path, side, words], separators=(",", ":"), ensure_ascii=False)
-
-
-def data_projection_page(serve):
-    feed = {
-        "description": "A project-supplied live feed.",
-        "attributes": {
-            "properties": {
-                "source": {"type": "string"},
-            },
-            "required": ["id", "source"],
-        },
-        "content": "empty",
-        "inputs": {
-            "rows": {
-                "contract": "deployment-rows",
-                "source": "source",
-                "property": "value",
-            }
-        },
-        "example": '<lf-feed id="feed-example" source="deployments"></lf-feed>',
-    }
-    contract = {
-        "description": "Current deployment status rows.",
-        "schema": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "key": {"type": "string", "minLength": 1},
-                    "value": {"type": "string"},
-                },
-                "required": ["key", "value"],
-                "additionalProperties": False,
-            },
-        },
-    }
-    url = serve(
-        DATA_PROJECTION_PAGE,
-        layer_registry={
-            "lf-feed": feed,
-            "$data": {"contracts": {"deployment-rows": contract}},
-        },
-        layer_widgets={"lf-feed.js": DATA_PROJECTION_MODULE},
-    )
-    d = serve.page_dir
-    set_data(
-        d,
-        "deployments",
-        [
-            {"key": "api", "value": "Ready"},
-            {"key": "worker", "value": "Ready"},
-        ],
-    )
-    return url

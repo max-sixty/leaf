@@ -11,6 +11,9 @@
  * keeps its width through a `viewBox`'s stretch (`vector-effect`) and not through a
  * transform's. Text that reflows moves under a mark and can leave its circle.
  *
+ * A sent drawing stands on the element it was drawn on, wherever its thread has moved
+ * since, where the thread's ink stands (`inkStands`).
+ *
  * A draft whose element a revision took away stands parked in the section that held it,
  * where the element stood (the record's `at`). The thread or draft is the accessible
  * representation of its ink, so assistive technology never meets the layer. */
@@ -31,11 +34,10 @@ import { exactTarget } from "../../readings/resolved-target.js";
 import { elementOf, resolveAnchor } from "../../readings/anchor-resolution.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { invalidate, type AtomRead } from "../../base/state-atom.js";
-import { annotationMode } from "../../state/context.js";
-import { threadList } from "../../records/thread/state.js";
+import { annotationMode, runtimeAtoms } from "../../state/context.js";
+import { threadList, type ThreadCollection } from "../../records/thread/state.js";
 import {
   pendingPlacement,
-  placedThread,
   savedDraftPlace,
 } from "../../records/thread/anchor-placement.js";
 import { anchoredCommentBoxCtx } from "../../records/drafts.js";
@@ -152,6 +154,20 @@ function draftMark(
     : null;
 }
 
+/** Whether the page shows `thread`'s drawing: on each version that writes what it was
+ *  drawn on as it was (`drawn_on`). Resolving the thread takes it off the current one,
+ *  but not off an older one opened at its own address, where the user goes to see what
+ *  was drawn. */
+export const inkStands = (
+  get: AtomRead,
+  { root, drawn_on, resolved }: ThreadCollection["threads"][number],
+) =>
+  Boolean(root.drawing) &&
+  !drawn_on &&
+  (!resolved ||
+    (!get(runtimeAtoms.live) &&
+      get(runtimeAtoms.revision) !== get(runtimeAtoms.active)?.revision));
+
 /** The marks the page shows, in paint order: the sent drawings, the drafts, and the
  *  stroke being drawn over them. */
 const inkAtom = Atom.make((get): readonly Mark[] => {
@@ -161,19 +177,14 @@ const inkAtom = Atom.make((get): readonly Mark[] => {
   const posted =
     annotationMode === "overlay" && !get(annotationsHiddenAtom)
       ? threadList(get).flatMap((thread) => {
-          if (thread.resolved || !thread.root.drawing) return [];
-          const target = exactTarget(placedThread(get, thread.id));
+          const { anchor, drawing } = thread.root;
+          if (!drawing || !anchor || !inkStands(get, thread)) return [];
+          const target = exactTarget(resolveAnchor(anchor));
           const sent =
             target &&
-            mark(
-              `posted ${thread.id}`,
-              "lf-drawing-posted",
-              thread.root.drawing,
-              target,
-              {
-                thread: thread.id,
-              },
-            );
+            mark(`posted ${thread.id}`, "lf-drawing-posted", drawing, target, {
+              thread: thread.id,
+            });
           return sent ? [sent] : [];
         })
       : [];

@@ -1,3 +1,4 @@
+import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
   ConfigProvider,
@@ -12,6 +13,7 @@ import {
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
+import * as childProcess from "node:child_process";
 import { printsItself, runLeafCommand } from "./cli-presenter";
 import { jsonlLine, linesCommand, resultCommand } from "./command-result";
 import { detectStderrApart, RefusedError, STDERR_APART_ENV } from "./refusals";
@@ -99,7 +101,6 @@ const runCli = (
     const cli = makeTestCli(stdout);
 
     const result = yield* runLeafCommand(cli, args, {
-      version: "0.1.0-test",
       stderrApart: options?.stderrApart ?? false,
       writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
       writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
@@ -166,23 +167,27 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
       }),
   );
 
-  it.effect(
-    "keeps explicit --help, --version, and bare group help as plain text on stdout",
-    () =>
-      Effect.gen(function* () {
-        const versionRun = yield* runCli(["--version"]);
-        assert.strictEqual(versionRun.result.exitCode, 0);
-        assert.deepStrictEqual(versionRun.stdout, ["leaf 0.1.0-test"]);
+  it.effect("refuses an unknown short flag that holds an h or a v, naming --help", () =>
+    Effect.gen(function* () {
+      for (const flag of ["-h", "-v", "-xh", "-has-v"]) {
+        const { result, stdout } = yield* runCli(["page", "state", flag, "/tmp/p"]);
+        assert.strictEqual(result.exitCode, 2, flag);
+        assert.include(JSON.parse(stdout[0]!).error, "`leaf page state --help`");
+      }
+    }),
+  );
 
-        const helpRun = yield* runCli(["--help"]);
-        assert.strictEqual(helpRun.result.exitCode, 0);
-        assert.include(helpRun.stdout.join("\n"), "USAGE");
-        assert.include(helpRun.stdout.join("\n"), "page");
+  it.effect("keeps explicit --help and bare group help as plain text on stdout", () =>
+    Effect.gen(function* () {
+      const helpRun = yield* runCli(["--help"]);
+      assert.strictEqual(helpRun.result.exitCode, 0);
+      assert.include(helpRun.stdout.join("\n"), "USAGE");
+      assert.include(helpRun.stdout.join("\n"), "page");
 
-        const bareGroup = yield* runCli(["page"]);
-        assert.strictEqual(bareGroup.result.exitCode, 0);
-        assert.include(bareGroup.stdout.join("\n"), "state");
-      }),
+      const bareGroup = yield* runCli(["page"]);
+      assert.strictEqual(bareGroup.result.exitCode, 0);
+      assert.include(bareGroup.stdout.join("\n"), "state");
+    }),
   );
 
   it.effect(
@@ -326,7 +331,6 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
       const helpOf = Effect.fnUntraced(function* (name: string) {
         const lines: Array<string> = [];
         yield* runLeafCommand(leaf, [name, "--help"], {
-          version: "test",
           writeStdout: (line) => Effect.sync(() => void lines.push(line)),
         });
         return lines.join("\n").replace(/^.*?\n(?=RESULT|EACH LINE)/s, "");
@@ -355,14 +359,12 @@ TYPES
       // resultCommand routes output through writeStdout and indents only when prettyJson is true.
       const compact: Array<string> = [];
       yield* runLeafCommand(leaf, ["either"], {
-        version: "test",
         writeStdout: (line) => Effect.sync(() => void compact.push(line)),
       });
       assert.deepStrictEqual(compact, ['{"ref":"a"}']);
 
       const pretty: Array<string> = [];
       yield* runLeafCommand(leaf, ["either"], {
-        version: "test",
         prettyJson: true,
         writeStdout: (line) => Effect.sync(() => void pretty.push(line)),
       });
@@ -387,4 +389,59 @@ TYPES
     assert.include(line, "\\u0085");
     assert.deepStrictEqual(JSON.parse(line), raw);
   });
+
+  for (const [redirect, refusal] of [
+    ["", "json"],
+    ["2>&1 | cat", "json"],
+    [">/dev/null", "words"],
+    ["| cut -c1-9", "words"],
+    [">/dev/null 2>&1", "nothing"],
+    ["2>&-", "json"],
+  ] as const) {
+    it.live(
+      `preserves refusal (${refusal}) across shell redirection '${redirect || "(none)"}'`,
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.realPath(
+            yield* fs.makeTempDirectoryScoped({ prefix: "leaf-redir-" }),
+          );
+          const missing = pathService.join(dir, "missing");
+          const mainTs = pathService.resolve(import.meta.dirname, "../main.ts");
+          const cleanEnv: NodeJS.ProcessEnv = {
+            ...Object.fromEntries(
+              Object.entries(Bun.env).filter(([k]) => k !== STDERR_APART_ENV),
+            ),
+            XDG_STATE_HOME: pathService.join(dir, "state"),
+          };
+
+          // `exec 2>&1` merges shell stdout+stderr into one fd before applying the
+          // user's redirection, matching how a harness captures combined output.
+          const script = `exec 2>&1; "$1" --no-install "$2" page state "$3" ${redirect}`;
+          const done = childProcess.spawnSync(
+            "/bin/sh",
+            ["-c", script, "_", process.execPath, mainTs, missing],
+            {
+              env: cleanEnv,
+              encoding: "utf8",
+            },
+          );
+          assert.isUndefined(done.error);
+          assert.strictEqual(
+            done.status,
+            redirect.includes("|") ? 0 : 1,
+            done.stdout + done.stderr,
+          );
+          const shown = done.stdout;
+          if (refusal === "json") {
+            assert.include(JSON.parse(shown).error, "no page at");
+          } else if (refusal === "words") {
+            assert.include(shown, `leaf: no page at ${missing}`);
+          } else {
+            assert.strictEqual(shown, "");
+          }
+        }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    );
+  }
 });

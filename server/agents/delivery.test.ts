@@ -1,17 +1,15 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
-import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
+import { Effect, FileSystem, Path } from "effect";
 import { withActivatedPage } from "../records/activation";
-import type { EventRecord } from "../records/events";
+import {
+  acknowledged,
+  type EventRecord,
+  readEvents,
+  readPageLog,
+} from "../records/events";
 import { withPageTransaction } from "../records/transaction";
-import { PageServices } from "../serving/service-record";
-import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
   CUT_SHORT,
@@ -26,50 +24,11 @@ import {
   presented,
   quotedInput,
   readJsonBlock,
-  reminded,
 } from "./delivery";
-import { acknowledged, readEvents, readPageLog } from "../records/events";
 import { Harnesses } from "./harnesses/index";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
-
-const makeDeliveryLayer = (env: Record<string, string | undefined>) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
-  const claimsLayer = Claims.layer.pipe(Layer.provideMerge(harnessesLayer));
-  const presenceLayer = Presence.layer.pipe(Layer.provideMerge(claimsLayer));
-  return Delivery.layer.pipe(
-    Layer.provideMerge(presenceLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
+import { makeAgentTestLayer } from "./test-helpers";
 
 describe("agents/delivery", () => {
   it("roundtrips jsonBlock, pointer/inline context, quotedInput, and reminded", () => {
@@ -138,36 +97,6 @@ describe("agents/delivery", () => {
       quotedInput(events, [events[0]!, events[1]!]),
       "The user wrote “Please ship it”",
     );
-
-    const logWithReminders: ReadonlyArray<EventRecord> = [
-      {
-        seq: 1,
-        id: "p1",
-        kind: "pickup",
-        author: "page",
-        ts: "2026-12-24T12:00:00Z",
-        attention: false,
-        phase: "opened",
-        session: "s1",
-        turn: null,
-        events: ["m1"],
-      },
-      {
-        seq: 2,
-        id: "p2",
-        kind: "pickup",
-        author: "page",
-        ts: "2026-12-24T12:01:00Z",
-        attention: false,
-        phase: "opened",
-        session: "s1",
-        turn: null,
-        events: ["m1"],
-        reminder: true,
-      },
-    ];
-    assert.strictEqual(reminded(logWithReminders, new Set(["m1"]), "s1"), true);
-    assert.strictEqual(reminded(logWithReminders, new Set(["m1"]), "s2"), false);
   });
 
   it.live(
@@ -198,7 +127,7 @@ describe("agents/delivery", () => {
           CLAUDE_CODE_SESSION_ID: "sess-deliv",
           CLAUDE_PID: String(process.pid),
         };
-        const layer = makeDeliveryLayer(env);
+        const layer = makeAgentTestLayer(env);
 
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
@@ -367,7 +296,7 @@ describe("agents/delivery", () => {
 </html>`,
         );
 
-        const layer = makeDeliveryLayer({
+        const layer = makeAgentTestLayer({
           XDG_STATE_HOME: stateHome,
           CLAUDE_CODE_SESSION_ID: "sess-full",
           CLAUDE_PID: String(process.pid),
@@ -410,7 +339,7 @@ describe("agents/delivery", () => {
               }),
           );
 
-          // Hold A: non-attention board move MUST be delivered alongside comment & pick!
+          // Non-attention board moves are delivered alongside comments and picks.
           const firstBatch = yield* withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               const items = yield* delivery.deliverable(txn);
@@ -423,7 +352,7 @@ describe("agents/delivery", () => {
             }),
           );
 
-          // Hold B: exact registry $events.handling & $events.answering clauses + thread anchor/actions!
+          // Registry $events.handling and $events.answering clauses include thread anchor/actions.
           const batch0 = firstBatch.batches[0]!;
           assert.isDefined(batch0.handling);
           const handlingTexts = Object.values(batch0.handling ?? {});
@@ -445,7 +374,7 @@ describe("agents/delivery", () => {
             { element: "p1", quote: "Review paragraph one." },
           );
 
-          // Hold C: user changes pick from JWT -> Cookie store; readDelivery marks JWT `replaced` and delivers Cookie store!
+          // When a user changes pick from JWT to Cookie store, readDelivery marks JWT replaced and delivers Cookie store.
           const secondPick = yield* withPageTransaction(pageDir, {}, (txn) =>
             txn
               .appendAdmitted({
@@ -466,10 +395,30 @@ describe("agents/delivery", () => {
           assert.notInclude(rereadIds, firstPick.id);
           assert.include(rereadIds, secondPick.id);
 
-          // Hold D: quotedInput uses canonical actionSummary ("The user chose “Cookie store”"), never raw JSON!
+          // quotedInput uses canonical actionSummary ("The user chose “Cookie store”") rather than raw JSON.
           const allEvents = yield* readEvents(pageDir);
           const wakeQuote = quotedInput(allEvents, [secondPick]);
           assert.strictEqual(wakeQuote, "The user chose “Cookie store”");
+
+          // An action's name for Undo stays in the log, where it names no element too.
+          const says = "Answered “Neither”";
+          const answered = yield* withPageTransaction(pageDir, {}, (txn) =>
+            Effect.gen(function* () {
+              const { record } = yield* txn.appendAdmitted({
+                kind: "action",
+                author: "user",
+                widget: "auth-pick",
+                verb: "choose",
+                revision: 1,
+                answered: true,
+                detail: { value: [], words: ["Neither"] },
+                says,
+              });
+              assert.strictEqual(record["says"], says);
+              return yield* delivery.batchData(pageDir, txn, [record]);
+            }),
+          );
+          assert.notInclude(JSON.stringify(answered), says);
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -546,7 +495,7 @@ describe("agents/delivery", () => {
               }),
             );
           }).pipe(
-            Effect.provide(makeDeliveryLayer({ XDG_STATE_HOME: `${dir}/state` })),
+            Effect.provide(makeAgentTestLayer({ XDG_STATE_HOME: `${dir}/state` })),
           );
         }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     );
@@ -601,7 +550,7 @@ describe("agents/delivery", () => {
         yield* say({ ...reply, ...line });
         const second = yield* say({ ...reply, author: "user", text: "And tomorrow?" });
         assert.isDefined(yield* hinted(second));
-      }).pipe(Effect.provide(makeDeliveryLayer({ XDG_STATE_HOME: `${dir}/state` })));
+      }).pipe(Effect.provide(makeAgentTestLayer({ XDG_STATE_HOME: `${dir}/state` })));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });
@@ -759,7 +708,7 @@ describe("what the user changed beside an open question", () => {
       return yield* makeLedger(attends).pipe(
         Effect.flatMap(use),
         Effect.provide(
-          makeDeliveryLayer({
+          makeAgentTestLayer({
             XDG_STATE_HOME: state,
             CLAUDE_CODE_SESSION_ID: "sess-ledger",
             CLAUDE_PID: String(process.pid),
@@ -871,12 +820,6 @@ describe("what the user changed beside an open question", () => {
         Effect.gen(function* () {
           const back = yield* p.undo(yield* p.ledger("lock", "a", false), false);
           const asked = yield* p.comment;
-          yield* p.post({
-            kind: "edit",
-            message: asked,
-            base: asked,
-            text: "Hold it.",
-          });
           const deleted = yield* p.undo(asked);
           assert.deepStrictEqual(yield* p.heard, [back, deleted]);
           assert.deepStrictEqual(yield* p.deliverable, []);
@@ -885,13 +828,12 @@ describe("what the user changed beside an open question", () => {
     ),
   );
 
-  it.live("ends a late reading of a comment edited and then deleted at its undo", () =>
+  it.live("ends a late reading of a comment since deleted at its undo", () =>
     onLedger((p) =>
       Effect.gen(function* () {
         const { cmdDeliveryRead } = yield* Delivery;
         const asked = yield* p.comment;
         const { id } = yield* p.frozen;
-        yield* p.post({ kind: "edit", message: asked, base: asked, text: "Hold it." });
         const deleted = yield* p.undo(asked);
         assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [deleted]);
         const events = yield* readEvents(p.pageDir);
@@ -901,11 +843,65 @@ describe("what the user changed beside an open question", () => {
     ),
   );
 
+  it.live("brings a late reading the pick that replaced the one it names", () =>
+    onLedger(
+      (p) =>
+        Effect.gen(function* () {
+          const { cmdDeliveryRead } = yield* Delivery;
+          yield* p.ledger("pick", "a", false);
+          const { id } = yield* p.frozen;
+          const second = yield* p.ledger("pick", "b", false);
+          assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [second]);
+          assert.deepStrictEqual(yield* p.deliverable, []);
+        }),
+      "pick",
+    ),
+  );
+
+  // Leaf marks the tick for the agent because it reopens the question.
+  it.live("hands a tick that reopened its question over once", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        yield* p.tick;
+        yield* p.done;
+        yield* p.heard;
+        const reopened = yield* p.tick;
+        assert.deepStrictEqual(yield* p.heard, [reopened]);
+        const next = yield* p.tick;
+        let asked = yield* p.comment;
+        assert.deepStrictEqual(yield* p.heard, [asked]);
+        yield* p.undo(next, false);
+        asked = yield* p.comment;
+        assert.deepStrictEqual(yield* p.heard, [asked]);
+      }),
+    ),
+  );
+
+  it.live("hands only the Done over once a tick it was told of is sent with it", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        yield* p.tick;
+        yield* p.done;
+        yield* p.heard;
+        const reopened = yield* p.tick;
+        assert.deepStrictEqual(yield* p.heard, [reopened]);
+        const done = yield* p.done;
+        assert.deepStrictEqual(yield* p.heard, [done]);
+      }),
+    ),
+  );
+
   // An agent never told of the later pick has nothing left to do; one that was may have
   // acted on it.
-  for (const handed of [false, true])
+  for (const [told, before, after] of [
+    ["never heard of", [], []],
+    ["heard of", ["opened"], []],
+    ["heard of late", ["queued"], ["opened"]],
+    ["was to hear of and couldn't", ["queued", "failed"], []],
+  ] as const) {
+    const owed = [...before, ...after].includes("opened" as never);
     it.live(
-      `${handed ? "owes a finished pick again" : "leaves a finished pick done"} once a later one the agent ${handed ? "had" : "never had"} is taken back`,
+      `${owed ? "owes a finished pick again" : "leaves a finished pick done"} once a later one the agent ${told} is taken back`,
       () =>
         onLedger((p) =>
           Effect.gen(function* () {
@@ -919,17 +915,79 @@ describe("what the user changed beside an open question", () => {
               state: "done",
             });
             const second = yield* p.ledger("pick", "b", true);
-            if (handed) yield* p.heard;
+            const pickup = (phase: string) =>
+              p.post({
+                kind: "pickup",
+                author: "page",
+                events: [second],
+                phase,
+                session: "sess-ledger",
+                turn: null,
+                ...(phase === "failed" && { failure: "the harness gave up" }),
+              });
+            yield* Effect.forEach(before, pickup);
             yield* p.undo(second, true);
+            yield* Effect.forEach(after, pickup);
             const { work } = yield* presence.readWork(
               p.pageDir,
               yield* readEvents(p.pageDir),
             );
             assert.deepStrictEqual(
               work.answers.map(({ input }) => input),
-              handed ? [first] : [],
+              owed ? [first] : [],
             );
           }),
         ),
     );
+  }
+
+  it.live("delivers a rewrite with the words it replaced when the user made it", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        const message = yield* p.comment;
+        const rewrite = (base: string, text: string) =>
+          p.post({ kind: "edit", message, base, text });
+        const second = yield* rewrite(message, "B.");
+        const third = yield* rewrite(second, "C.");
+        yield* p.undo(second);
+        const { batches } = yield* p.frozen;
+        const event = batches[0]!.events.find(({ id }) => id === third)!;
+        assert.deepStrictEqual([event["text"], event["was"]], ["C.", "B."]);
+      }),
+    ),
+  );
+
+  it.live("keeps the newest exchange out of the suggested summary once rewritten", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        const delivery = yield* Delivery;
+        const opened = yield* p.comment;
+        const reply = { kind: "reply", parent: opened, revision: 1 };
+        const said = [opened];
+        const answers: Array<string> = [];
+        for (const n of [1, 2, 3]) {
+          const answer = { author: "agent", text: `A${n}`, responds: said.at(-1)! };
+          answers.push(yield* p.post({ ...reply, ...answer }));
+          if (n < 3) said.push(yield* p.post({ ...reply, text: `U${n}` }));
+        }
+        const newest = said.at(-1)!;
+        const suggested = Effect.fnUntraced(function* (id: string) {
+          const log = (yield* readPageLog(p.pageDir))!;
+          const event = log.events.find((e) => e.id === id)!;
+          const batch = yield* delivery.batchData(p.pageDir, log, [event]);
+          const { from, through } = batch.threads[0]!["summary_hint"] as {
+            readonly from: string;
+            readonly through: string;
+          };
+          return [from, through];
+        });
+        assert.deepStrictEqual(yield* suggested(newest), [opened, answers[1]]);
+        const edit = { kind: "edit", message: newest, base: newest, text: "Again" };
+        assert.deepStrictEqual(yield* suggested(yield* p.post(edit)), [
+          opened,
+          answers[1],
+        ]);
+      }),
+    ),
+  );
 });

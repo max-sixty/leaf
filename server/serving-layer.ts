@@ -10,19 +10,12 @@
  */
 import { Layer } from "effect";
 import { LiveLayer } from "./live-layer";
-import { StaticExportBrowser } from "./pages/exporting";
-import { HandoverRunnerLiveLayer } from "./pages/page-check";
 import { PictureBrowser } from "./pages/picture";
 import { ServingRuntime } from "./serving/runtime";
 import { WakeNotifier } from "./serving/services";
 
-const ServingBaseLayer = Layer.mergeAll(
+export const LiveServingLayer = Layer.mergeAll(
+  PictureBrowser.liveLayer,
   ServingRuntime.layer,
   WakeNotifier.liveLayer,
 ).pipe(Layer.provideMerge(LiveLayer));
-
-export const LiveServingLayer = Layer.mergeAll(
-  HandoverRunnerLiveLayer,
-  PictureBrowser.liveLayer,
-  StaticExportBrowser.liveLayer,
-).pipe(Layer.provideMerge(ServingBaseLayer));

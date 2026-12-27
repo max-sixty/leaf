@@ -13,6 +13,7 @@ import {
 } from "playwright/test";
 import {
   openDevtools,
+  openPanelThread,
   openThreads,
   pageComment,
   storedDrafts,
@@ -24,6 +25,7 @@ import { LONG_PAGE, type ServedPage, type ServeFixture } from "../../harness/ser
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
+  draftControl,
   holdMatching,
   holdRoutes,
   openPage,
@@ -38,10 +40,11 @@ import {
 import {
   consumeBrowserErrors,
   httpErrorConsole,
+  takeBrowserErrors,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
-import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
+import { appendComment, SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
   cancelDraft,
@@ -354,6 +357,119 @@ test("another tab's save keeps the writer on the draft", async ({
       await cdp.detach();
     },
   );
+});
+
+for (const [act, ended] of [
+  ["save", "saved"],
+  ["cancel", "discarded"],
+] as const)
+  test(`a draft ${ended} on another device stays open under the user's typing`, async ({
+    browser,
+    page,
+    serve,
+  }) => {
+    const served = await serve(JOURNEY_V1);
+    await openPage(page, served.url);
+    const draft = page.locator("#draft-ops");
+    const box = draft.locator("leaf-text");
+    await draft.locator('[data-lf-draft-action="edit"]').click();
+    await box.press("ControlOrMeta+End");
+    await page.keyboard.type(" Written here.");
+    const words = await box.evaluate((node) => (node as HTMLTextAreaElement).value);
+
+    const phone = await openPage(
+      await (await browser.newContext()).newPage(),
+      served.url,
+    );
+    const there = phone.locator("#draft-ops");
+    await expect(there.locator("leaf-text")).toHaveJSProperty("value", words);
+    await pressDraftControl(phone, act, "draft-ops");
+    await roundTrip(phone);
+    await expect.poll(() => storedDraft(page, "widget:edit:draft-ops")).toBeNull();
+
+    await page.keyboard.type(" Then tea.");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveJSProperty("value", `${words} Then tea.`);
+    await page.keyboard.press("Escape");
+    await roundTrip(page);
+    await expect(box).toHaveCount(0);
+    const edits = (await served.readEvents()).filter(
+      (event) => event["verb"] === "edit",
+    );
+    expect(edits.map((event) => (event["detail"] as { value: string }).value)).toEqual([
+      ...(act === "save" ? [words] : []),
+      `${words} Then tea.`,
+    ]);
+  });
+
+test("a comment sent from another device leaves its box to the user typing in it", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  const box = page.locator(BOX);
+  await chooseCommentTarget(page, "#p3");
+  await page.keyboard.type("Say who pays.");
+
+  const phone = await openPage(
+    await (await browser.newContext()).newPage(),
+    served.url,
+  );
+  await chooseCommentTarget(phone, "#p3");
+  await expect(phone.locator(BOX)).toHaveJSProperty("value", "Say who pays.");
+  await phone.keyboard.press("Enter");
+  await roundTrip(phone);
+  await expect(box).toHaveJSProperty("value", "");
+
+  await page.keyboard.type("And say when.");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveJSProperty("value", "And say when.");
+  await page.keyboard.press("Enter");
+  await roundTrip(page);
+  await expect(box).toHaveCount(0);
+  const comments = (await served.readEvents()).filter(({ kind }) => kind === "comment");
+  expect(comments.map((event) => event["text"])).toEqual([
+    "Say who pays.",
+    "And say when.",
+  ]);
+});
+
+test("words typed right through another device's save stand once", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(JOURNEY_V1);
+  await openPage(page, served.url);
+  const box = page.locator("#draft-ops leaf-text");
+  await page.locator('#draft-ops [data-lf-draft-action="edit"]').click();
+  await box.press("ControlOrMeta+End");
+  await page.keyboard.type(" It takes");
+  const start = await box.evaluate((node) => (node as HTMLTextAreaElement).value);
+  const phone = await openPage(
+    await (await browser.newContext()).newPage(),
+    served.url,
+  );
+  await expect(phone.locator("#draft-ops leaf-text")).toHaveJSProperty("value", start);
+  const more = " a minute or so on the largest table";
+  await Promise.all([
+    page.keyboard.type(more, { delay: 25 }),
+    pressDraftControl(phone, "save", "draft-ops"),
+  ]);
+  await roundTrip(phone);
+  await expect(box).toHaveJSProperty("value", start + more);
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+  await expect
+    .poll(async () =>
+      (await served.readEvents())
+        .filter((event) => event["verb"] === "edit")
+        .map((event) => (event["detail"] as { value: string }).value)
+        .at(-1),
+    )
+    .toBe(start + more);
 });
 
 test("one shared draft edit appends one action across tabs", async ({
@@ -1445,6 +1561,9 @@ test("an anchored comment box on one passage is one box in every tab", async ({
 
   const sent = "The point is buried, and the paragraph after it repeats it.";
   await writeField(first.locator(".lf-anchored-comment-box-draft leaf-text"), sent);
+  await second.evaluate(() => {
+    document.hasFocus = () => false;
+  });
   await first.keyboard.press("ControlOrMeta+Enter");
   await roundTrip(first);
   await expect(second.locator(".lf-anchored-comment-box-draft")).toBeHidden();
@@ -1464,6 +1583,98 @@ test("a draft follows the user to another device", async ({ browser, serve }) =>
   const finished = `${started} Finished on the phone.`;
   await writeField(await pageComment(phone), finished);
   await expect(await pageComment(laptop)).toHaveJSProperty("value", finished);
+});
+
+for (const subject of ["letter", "comment"] as const) {
+  test(`words refused on one device join those another is typing (${subject})`, async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(JOURNEY_V1);
+    const said = appendComment(served, "Fit the north bracket.", { id: "said" });
+    const laptop = await openPage(await browser.newPage(), served.url);
+    const phone = await openPage(await browser.newPage(), served.url);
+    const context = subject === "letter" ? "widget:edit:draft-ops" : `rewrite:${said}`;
+    const box = async (page: Page) => {
+      const place =
+        subject === "letter"
+          ? page.locator("#draft-ops")
+          : (await openPanelThread(page, said)).locator(
+              `.lf-msg[data-lf-event="${said}"]`,
+            );
+      if (subject === "letter") await draftControl(page, "edit", "draft-ops").click();
+      else await place.locator(".lf-msg-text").dblclick();
+      return place.locator("leaf-text");
+    };
+    const save = (page: Page) =>
+      subject === "letter"
+        ? pressDraftControl(page, "save", "draft-ops")
+        : page.keyboard.press("Enter");
+
+    // The phone saves with its words reaching neither the drafts nor the log.
+    const writes = await holdMatching(phone, () => true, "**/api/draft");
+    const events = await holdMatching(phone, () => true);
+    await writeField(await box(phone), "Saved on the phone.");
+    await save(phone);
+    const refused = await events.next();
+
+    await writeField(await box(laptop), "Saved on the laptop.");
+    await save(laptop);
+    await roundTrip(laptop);
+    const typing = "Typed on the laptop.";
+    const typed = await box(laptop);
+    await writeField(typed, typing);
+    expect(await storedDraftText(laptop, context)).toBe(typing);
+
+    await writes.release();
+    await heardDraft(phone, context, typing);
+    await refused.continue();
+    await events.release();
+
+    const both = `Saved on the phone.\n\n${typing}`;
+    await heardDraft(phone, context, both);
+    expect(await storedDraftText(phone, context)).toBe(both);
+    await expect(typed).toHaveJSProperty("value", both);
+    await expect(typed).toBeFocused();
+    await laptop.keyboard.type(" And on.");
+    await expect(typed).toHaveJSProperty("value", `${both} And on.`);
+    await consumeBrowserErrors(phone, httpErrorConsole(400));
+  });
+}
+
+test("a letter typed on one device outlasts an edit another took back offline", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(JOURNEY_V1);
+  const laptop = await openPage(await browser.newPage(), served.url);
+  const phone = await openPage(await browser.newPage(), served.url);
+  const context = "widget:edit:draft-ops";
+  const box = async (page: Page) => {
+    await draftControl(page, "edit", "draft-ops").click();
+    return page.locator("#draft-ops leaf-text");
+  };
+
+  await laptop.context().setOffline(true);
+  const typing = await box(phone);
+  await writeField(typing, "Typed on the phone.");
+  expect(await storedDraftText(phone, context)).toBe("Typed on the phone.");
+  await writeField(await box(laptop), "Taken back on the laptop.");
+  await pressDraftControl(laptop, "save", "draft-ops");
+  const letter = laptop.locator("#draft-ops .lf-draft-body");
+  await expect(letter).toHaveText("Taken back on the laptop.");
+  await laptop.keyboard.press("ControlOrMeta+z");
+  await expect(letter).not.toHaveText("Taken back on the laptop.");
+  await laptop.context().setOffline(false);
+
+  const both = "Typed on the phone.\n\nTaken back on the laptop.";
+  await heardDraft(phone, context, both);
+  await expect(typing).toHaveJSProperty("value", both);
+  await expect(typing).toBeFocused();
+  await phone.keyboard.press("Escape");
+  await expect(typing).toHaveCount(0);
+  await expect(await box(phone)).toHaveJSProperty("value", both);
+  takeBrowserErrors(laptop);
 });
 
 test("a tab gives its words to a store that replaced its own", async ({

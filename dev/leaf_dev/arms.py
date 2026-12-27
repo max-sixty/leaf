@@ -55,36 +55,15 @@ from leaf_dev.page_io import (
     RENDER_VIEWPORT_VAR,
 )
 
-# The uv project names this package's `pyproject.toml` as a workspace member, so uv
-# needs that file to read the lock. The package itself stays out: the launcher never
-# installs the dev group. A ref from before the package has no such file. The root
-# `package.json` makes the payload a Pi package.
-PAYLOAD = (
-    ".claude/skills/developing-leaf",
-    ".claude/skills/ui-sweep",
-    ".agents/plugins",
-    ".antigravity-plugin",
-    ".claude-plugin",
-    ".codex-plugin",
-    "LICENSE",
-    "bin",
-    "hooks",
-    "hooks.json",
-    "sidecars",
-    "skills",
-    "src",
-    "server",
-    "browser",
-    "packages",
-    "package.json",
-    "leaf-distribution.json",
-    "pyproject.toml",
-    "uv.lock",
-    "dev/pyproject.toml",
-    "worker/server",
-    "worker/hosted-agent",
-    "worker/hosted-agent.md",
-    "worker/codex-config.toml",
+# The root `package.json` makes the payload a Pi package. Shared with
+# `dev/ts/commands/_site/distribution.ts` and `dev/ts/commands/_journey/shared.ts`.
+PAYLOAD: tuple[str, ...] = tuple(
+    json.loads((ROOT / "dev" / "distribution-payload.json").read_text(encoding="utf-8"))
+)
+# Canonical model pins live in `dev/arms.json` so Python and TypeScript dev
+# tooling stay in sync.
+_ARMS = json.loads(
+    (Path(__file__).resolve().parent.parent / "arms.json").read_text(encoding="utf-8")
 )
 
 # The harnesses an arm's child runs, named as the shipped harness names itself.
@@ -92,20 +71,8 @@ HARNESSES = (CLAUDE_CODE, CODEX, ANTIGRAVITY)
 
 # Pin authors and the simulated user separately from quality judges, so changing
 # the author under evaluation never changes who assesses its output.
-MODELS = {
-    CLAUDE_CODE: "claude-opus-5-6",
-    CODEX: "gpt-6.2-sol",
-    ANTIGRAVITY: "gemini-4-neon-medium",
-    "user": "gpt-6.2-sol",
-    "user-antigravity": "gemini-4-neon-medium",
-    # It answers only setup and the developer's turns, so a fast one does.
-    "journey-session": "claude-sonnet-5-6",
-}
-JUDGE_MODELS = {
-    CLAUDE_CODE: "claude-opus-5-6",
-    CODEX: "gpt-6.3-astra",
-    ANTIGRAVITY: "gemini-4-neon-high",
-}
+MODELS: dict[str, str] = dict(_ARMS["models"])
+JUDGE_MODELS: dict[str, str] = dict(_ARMS["judge_models"])
 
 # Official list rates ($/1M tokens) for API-equivalent eval cost accounting.
 # Cache writes default to `input` when a family has no separate write surcharge.
@@ -333,19 +300,6 @@ def run_leaf(
     return proc
 
 
-def arm_python(arm: Path, *, dev: Path | None = None) -> list[str]:
-    """The command that runs Python in `arm`'s own environment (`uv sync` in `build_arm`),
-    so the arm's Leaf is what it imports: its interpreter, isolated from this process's
-    paths, or with `dev`, that `leaf_dev` tree laid over the environment by `uv run`,
-    for code that imports `leaf_dev` too, which a harness never installs."""
-    if dev is None:
-        return [str(arm / ".venv/bin/python"), "-I"]
-    return [
-        "uv", "run", "-q", "--no-dev", "--project", str(arm),
-        "--with-editable", str(dev), "python",
-    ]  # fmt: skip
-
-
 def merge_base() -> str:
     """The merge base of `HEAD` and `origin/main`, which a command compares this working
     tree with unless it is handed another. The local `main` can be behind the commit the
@@ -432,20 +386,13 @@ def arm_commit(ref: str | None) -> str:
 
 def build_arm(ref: str | None, dest: Path, *, paths: Iterable[str] = PAYLOAD) -> str:
     """Extract `paths` at `ref`, or as the working tree has it when `ref` is None,
-    into `dest`, replacing any earlier arm there, verify its launcher, and provision
-    its Python environment where remaining eval callers import `leaf.*`; return the
+    into `dest`, replacing any earlier arm there, and verify its launcher; return the
     commit, HEAD's for the working tree, resolved before anything is copied so a ref
     or HEAD that moves during the build doesn't relabel it."""
     commit = arm_commit(ref)
     extract_payload(dest, None if ref is None else commit, paths=paths)
     with tempfile.TemporaryDirectory() as state:
         run_leaf(dest, Path(state), "--root", check=True)
-    if (dest / "pyproject.toml").is_file() and (dest / "uv.lock").is_file():
-        subprocess.run(
-            ["uv", "sync", "--project", str(dest), "--frozen", "--no-dev", "--quiet"],
-            env=environment(),
-            check=True,
-        )
     return commit
 
 
@@ -568,12 +515,6 @@ def arm_source(arms: dict[str, Arm], arm: str, source: Path, *, authored: bool) 
 def load_average() -> str:
     """The machine's 1, 5 and 15 minute load averages."""
     return " ".join(f"{value:.1f}" for value in os.getloadavg())
-
-
-def instruction_context(payload: Path, source: str) -> str:
-    """An arm's instruction source, retaining the origin of relative references."""
-    path = payload / source
-    return f"Instructions from {path}:\n\n" + path.read_text()
 
 
 if __name__ == "__main__":

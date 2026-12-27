@@ -47,7 +47,7 @@ import { Delivery } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
-import { leftDraftTeller } from "./panel/left-drafts.js";
+import { sayLeftDraft } from "./panel/left-drafts.js";
 import { refuseData, seatLayer } from "./host/widget-seat.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { projectionStamp } from "./records/projection/presentation.js";
@@ -105,9 +105,13 @@ import {
 import { RevisionHost, Versions, type InitialDocument } from "./features/version.js";
 import { holdFailedSave } from "./features/version-picker.js";
 import { midComposition } from "./annotations/composing/engagement.js";
-import { boxAnchor, commentSeatAtom } from "./annotations/composing/box.js";
-import { commentOnTarget, standDownBox } from "./annotations/composing/box-acts.js";
-import { boxActsLayer } from "./annotations/composing/box-view.js";
+import {
+  boxAnchor,
+  boxDraftOnPage,
+  CommentBox,
+  commentSeatAtom,
+} from "./annotations/composing/box.js";
+import { BoxAct } from "./annotations/composing/box-view.js";
 import { restoreSelectionLayer } from "./annotations/composing/capture.js";
 import {
   commentBox,
@@ -141,8 +145,8 @@ import {
 } from "./annotations/page-geometry.js";
 import { type MarginChrome, noMarginChrome } from "./annotations/margin-chrome.js";
 import { Margin } from "./annotations/overlay.js";
-import { hiddenLeafIconLayer } from "./readings/authored-tree.js";
-import type { LeafIconFeature } from "./readings/seat.js";
+import { hiddenIconLayer } from "./readings/authored-tree.js";
+import type { IconFeature } from "./readings/seat.js";
 import { createPanel } from "./panel/panel.js";
 import { PanelActs, viewChannel } from "./panel/panel-events.js";
 import { panelShows } from "./panel/panel-state.js";
@@ -224,7 +228,7 @@ const readActiveComposition = (
   get: AtomRead,
   region?: ThreadRegion,
 ): ActiveComposition | null => {
-  const anchor = boxAnchor(get);
+  const anchor = boxDraftOnPage(get)?.anchor;
   if (!anchor) return null;
   const seat = get(commentSeatAtom);
   const pending = pendingPlacement(get);
@@ -313,11 +317,6 @@ const trafficWatchLayer = Layer.effectDiscard(
 );
 // The gestures this tab has sent that the log hasn't answered, read through `get`.
 const pendingEntries = (get: AtomRead) => get(runtimeAtoms.unresolved);
-const composition = {
-  open: commentOnTarget,
-  // The outlet the open box stands in, by the id its element wears.
-  outlet: (get: AtomRead) => get(commentSeatAtom)?.outlet ?? null,
-};
 // A gesture the log has answered, by logging or refusing it, keeps its thread gestured
 // until the page has drawn the answer, so no place of the thread takes the gesture's
 // own logged words for news to hold back (records/thread/held-news.js). Every surface
@@ -403,6 +402,7 @@ export function applicationLayer({
       const { receiveState } = yield* StateApplication;
       const notifications = yield* Notifications;
       const pageMap = yield* PageMapDoor;
+      const comment = yield* CommentBox;
       const serverClient = yield* ServerClient;
       const modes = yield* PageModes;
       const { arrive, moveThread, openPageThread, showElement } = travel;
@@ -498,9 +498,9 @@ export function applicationLayer({
         // A widget's gesture is announced by the name the widget gave it, the name its
         // undo is announced by too. The live region alone says it: the pick is drawn
         // where the user made it.
-        named: (entry, facts) => {
-          const { says } = facts;
-          undo.retainGesture(entry.event.attempt, facts);
+        sent: (entry, wrote) => {
+          if (wrote) undo.retainGesture(entry.event.attempt, { wrote });
+          const says = entry.event.kind === "action" && entry.event.says;
           if (!says) return;
           void entry.answer.then((admitted) => {
             if (admitted) notifications.announce(says);
@@ -538,8 +538,16 @@ export function applicationLayer({
         read,
         openThread: openPageThread,
       };
-      const threadPresenter = createThreadPresentation({ composition, attachPrimary });
+      const threadPresenter = createThreadPresentation({
+        composition: {
+          open: comment.commentOn,
+          // The outlet the open box stands in, by the id its element wears.
+          outlet: (get: AtomRead) => get(commentSeatAtom)?.outlet ?? null,
+        },
+        attachPrimary,
+      });
       const floatingPanel = createPanel({
+        comment,
         modes,
         read,
         threadActions,
@@ -575,16 +583,19 @@ export function applicationLayer({
         Layer.succeed(ThreadActions, {
           readThreads: readThreadsWithComposing,
           composeThread: (caller, datum) =>
-            composeThreadAt(caller, datum, commentOnTarget),
+            composeThreadAt(caller, datum, comment.commentOn),
           pressMark: margin.pressMark,
           registerThreadPresentation: threadPresenter.registerThreadPresentation,
           // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the
           // user on the thread it starts as a send from Leaf's own comment box does
-          // (annotations/composing/box-acts.js), with the page left where it stands, and
+          // (annotations/composing/box.js), with the page left where it stands, and
           // only while the user hasn't moved on.
           startThread: (command: CreateComment) => {
             const intent = retainUserIntent();
-            const started = threadActions.create(command);
+            const started = threadActions.create({
+              ...command,
+              ...(command.anchor && { anchor: comment.shown(command.anchor) }),
+            });
             if (started)
               void threadActions.open(started.key, {
                 part: "thread",
@@ -640,7 +651,7 @@ export function applicationLayer({
         restoreSelectionLayer,
         commentLayer,
         threadKeysLayer,
-        boxActsLayer,
+        BoxAct.layer,
         reactionsLayer,
         writingResume.layer,
         trafficWatchLayer,
@@ -677,11 +688,11 @@ export function applicationLayer({
           markSeen: (revision) =>
             delivery.deliverBookkeeping({ kind: "seen", revision }, receiveState),
           versionsShown: (get) => panelShows("versions", get),
-          leftDraftTeller: leftDraftTeller(modes, writingResume.resumeDraft),
+          sayLeftDraft: sayLeftDraft(modes, writingResume.resumeDraft),
         }),
         openThreadLayer,
         pressMapItemLayer(actOn),
-        visualActionsLayer(commentOnTarget),
+        visualActionsLayer(comment.commentOn),
         walkKeysLayer(threadWalk, questionWalk.walk),
         pickerLayer,
         searchMarksLayer,
@@ -693,7 +704,7 @@ export function applicationLayer({
                 floatingPanel.yieldToMode();
                 margin.closeCard();
               }
-              standDownBox();
+              comment.standDown();
               putAwayReactions(true);
             }),
           ),
@@ -733,11 +744,11 @@ export function applicationLayer({
         overlay ? overlay.chrome : noMarginChrome
       ) satisfies Layer.Layer<MarginChrome, never, unknown>;
       // An export has no panel for Leaf's icon to open, so it draws the icon hidden; else
-      // the icon draws the panel's reading and presses the panel's Leaf icon
+      // the seat draws the panel's reading and presses its icon
       // (panel/panel.js, `features`).
       const icon = (
-        offlineInteractive ? hiddenLeafIconLayer : floatingPanel.features.icon
-      ) satisfies Layer.Layer<LeafIconFeature, never, unknown>;
+        offlineInteractive ? hiddenIconLayer : floatingPanel.features.icon
+      ) satisfies Layer.Layer<IconFeature, never, unknown>;
       // The views the root draws from Features: the widgets' seats, the margin's chrome,
       // the floating panel and Leaf's icon, which draw threads, the comment box and
       // widgets, and so need the owners above. A Feature's Subscriptions, Mounts and

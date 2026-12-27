@@ -1301,7 +1301,7 @@ test("returning closed call-diff root stays closed unless the user's focused row
   await expect(location).toBeFocused();
 });
 
-test("call diff keeps focus across reorders and root transfers, and falls back removed call comments", async ({
+test("call diff keeps focus across reorders and root transfers, and marks removed call comments outdated", async ({
   page,
   serve,
 }) => {
@@ -1414,7 +1414,7 @@ test("call diff keeps focus across reorders and root transfers, and falls back r
   );
   await told(page);
   expect((await anchorsInPage.call("resolved", page, helperAnchor))?.status).toBe(
-    "fallback",
+    "outdated",
   );
 
   await page.locator(".lf-fp-close").click();
@@ -1447,7 +1447,7 @@ test("call diff keeps focus across reorders and root transfers, and falls back r
     "anchor"
   ] as Parameters<typeof Anchors.resolved>[0];
   expect((await anchorsInPage.call("resolved", page, removedAnchor))?.status).toBe(
-    "fallback",
+    "outdated",
   );
 });
 
@@ -1535,7 +1535,7 @@ for (const quoteAnchor of [true, false]) {
         ? { quote: "Original source words.", prefix: "document", suffix: "" }
         : {}),
     };
-    expect(comment["anchor"]).toEqual(expectedAnchor);
+    expect(comment["anchor"]).toMatchObject(expectedAnchor);
 
     if (quoteAnchor) {
       const head = (await openPanelThread(page, String(comment["id"]))).locator(

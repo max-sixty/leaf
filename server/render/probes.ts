@@ -14,11 +14,14 @@ export interface Viewport {
 
 export const RENDER_VIEWPORT: Viewport = { width: 1280, height: 720 };
 export const SERVED_TIMEOUT_MS = 120_000;
-const HANDOVER_DEADLINE_MS = 240_000;
+export const HANDOVER_DEADLINE_MS = 240_000;
 const PROBE_POLL_MS = 4;
 const UNSHOWN_STALL_MS = 20_000;
 const PROBE_ROUTE = "/probes/index.js";
 const STAGE_READ_MS = 5_000;
+// Playwright waits without end on an `evaluate` in a page whose script never returns.
+// This is longer than every limit the calls below give Playwright themselves.
+const PLAYWRIGHT_CALL_LIMIT = "5 minutes";
 const DOCUMENT_REPLACED = "Execution context was destroyed";
 
 /** Structural view of browser globals inside serialized Playwright evaluate functions. */
@@ -43,7 +46,7 @@ interface LeafEntryScript {
   readonly lfPresentationStanding?: () => Readonly<Record<string, unknown>> | null;
 }
 
-type RenderBrowserGlobal = typeof globalThis & {
+interface RenderBrowserGlobal {
   readonly __leafRenderDriver?: RenderDriverGlobal;
   readonly __leafOutputsReported?: () => boolean;
   readonly window?: {
@@ -58,7 +61,7 @@ type RenderBrowserGlobal = typeof globalThis & {
     };
     querySelector(selector: string): LeafEntryScript | null;
   };
-};
+}
 
 interface BrowserScrollNode {
   readonly assignedSlot: BrowserScrollNode | null;
@@ -158,7 +161,18 @@ export const tryPlaywright = <A>(
         isTimeout: isPlaywrightTimeout(cause),
         cause,
       }),
-  });
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: PLAYWRIGHT_CALL_LIMIT,
+      orElse: () =>
+        Effect.fail(
+          new PlaywrightOpError({
+            message: "the page stopped answering",
+            isTimeout: true,
+          }),
+        ),
+    }),
+  );
 
 const probeAssetPath = (fileName: string) =>
   Effect.gen(function* () {
@@ -197,12 +211,15 @@ const readProbeAsset = (fileName: string) =>
 export const askedAgain = (url: string): string =>
   `${url}${url.includes("?") ? "&" : "?"}_leaf-recovered`;
 
+/** Close a page or context, giving up on a browser that no longer answers, whose own
+ *  end (`endBrowser`) takes what it holds. */
+const closeWithin = (close: () => Promise<unknown>): Effect.Effect<void> =>
+  Effect.tryPromise(close).pipe(Effect.timeout("10 seconds"), Effect.ignore);
+
 const closeRenderPage = (page: Playwright.Page): Effect.Effect<void> =>
-  Effect.promise(async () => {
+  closeWithin(async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
-    if (!page.isClosed()) {
-      await page.close().catch(() => undefined);
-    }
+    await page.close();
   });
 
 export const scopedRenderContext = (
@@ -215,7 +232,7 @@ export const scopedRenderContext = (
       context.setDefaultTimeout(SERVED_TIMEOUT_MS);
       return context;
     }),
-    (context) => Effect.promise(() => context.close().catch(() => undefined)),
+    (context) => closeWithin(() => context.close()),
   );
 
 export const scopedRenderPage = (
@@ -246,7 +263,7 @@ const ensureDriver = (target: ProbeTarget) =>
     yield* installDriver(target);
     const present = yield* tryPlaywright(() =>
       target.evaluate(() =>
-        Boolean((globalThis as RenderBrowserGlobal).__leafRenderDriver),
+        Boolean((globalThis as unknown as RenderBrowserGlobal).__leafRenderDriver),
       ),
     );
     if (!present) {
@@ -284,27 +301,34 @@ export const observeOutputs = (page: Playwright.Page) =>
 // `evaluate` / `waitForFunction` (`typeof fn === "function"`), so each must be
 // completely self-contained with zero references to outer module bindings.
 const outputsReportedFn = (): boolean =>
-  (globalThis as RenderBrowserGlobal).__leafOutputsReported?.() ?? true;
+  (globalThis as unknown as RenderBrowserGlobal).__leafOutputsReported?.() ?? true;
 
 const loadProbesFn = (route: string): boolean | null =>
-  (globalThis as RenderBrowserGlobal).__leafRenderDriver?.load(route) ?? null;
+  (globalThis as unknown as RenderBrowserGlobal).__leafRenderDriver?.load(route) ??
+  null;
 
 const probesSettledFn = (route: string): boolean | null => {
   try {
-    return (globalThis as RenderBrowserGlobal).__leafRenderDriver?.load(route) ?? null;
+    return (
+      (globalThis as unknown as RenderBrowserGlobal).__leafRenderDriver?.load(route) ??
+      null
+    );
   } catch {
     return true;
   }
 };
 
 const probeFn = (call: ProbeCallArg): unknown =>
-  (globalThis as RenderBrowserGlobal).__leafRenderDriver!.call(call);
+  (globalThis as unknown as RenderBrowserGlobal).__leafRenderDriver!.call(call);
 
 const requestFrameFn = (): number | null =>
-  (globalThis as RenderBrowserGlobal).__leafRenderDriver?.requestFrame() ?? null;
+  (globalThis as unknown as RenderBrowserGlobal).__leafRenderDriver?.requestFrame() ??
+  null;
 
 const framePresentedFn = (asked: number): boolean =>
-  (globalThis as RenderBrowserGlobal).__leafRenderDriver!.framePresented(asked);
+  (globalThis as unknown as RenderBrowserGlobal).__leafRenderDriver!.framePresented(
+    asked,
+  );
 
 const frameAndSettledFn = ({
   asked,
@@ -313,7 +337,7 @@ const frameAndSettledFn = ({
   readonly asked: number;
   readonly facts: ReadonlyArray<string> | null;
 }): boolean => {
-  const g = globalThis as RenderBrowserGlobal;
+  const g = globalThis as unknown as RenderBrowserGlobal;
   if (!g.__leafRenderDriver!.framePresented(asked)) return false;
   const state = g.__leafRenderDriver!.renderingState();
   return (
@@ -322,8 +346,8 @@ const frameAndSettledFn = ({
   );
 };
 
-const refusedFn = (): string | null => {
-  const root = (globalThis as RenderBrowserGlobal).document.documentElement;
+export const refusedFn = (): string | null => {
+  const root = (globalThis as unknown as RenderBrowserGlobal).document.documentElement;
   return root.hasAttribute("data-lf-startup-error") &&
     !root.hasAttribute("data-lf-interactive")
     ? (root.dataset["lfStartupError"] ?? "")
@@ -331,7 +355,7 @@ const refusedFn = (): string | null => {
 };
 
 const probeOrRefusedFn = (call: ProbeCallArg): unknown => {
-  const g = globalThis as RenderBrowserGlobal;
+  const g = globalThis as unknown as RenderBrowserGlobal;
   const answer = g.__leafRenderDriver!.call(call);
   if (answer) return answer;
   const root = g.document.documentElement;
@@ -341,8 +365,12 @@ const probeOrRefusedFn = (call: ProbeCallArg): unknown => {
   );
 };
 
-const standingMovedFn = ({ asked, refusable, last }: StandingMovedArg): unknown => {
-  const g = globalThis as RenderBrowserGlobal;
+export const standingMovedFn = ({
+  asked,
+  refusable,
+  last,
+}: StandingMovedArg): unknown => {
+  const g = globalThis as unknown as RenderBrowserGlobal;
   const root = g.document.documentElement;
   const refused =
     refusable &&
@@ -364,7 +392,7 @@ const standingMovedFn = ({ asked, refusable, last }: StandingMovedArg): unknown 
 };
 
 const outstandingFn = (asked: ReadinessAskedArg): string => {
-  const entry = (globalThis as RenderBrowserGlobal).document.querySelector(
+  const entry = (globalThis as unknown as RenderBrowserGlobal).document.querySelector(
     "script[data-lf-entry]",
   );
   if (!entry?.lfReadiness) return "started";
@@ -373,18 +401,18 @@ const outstandingFn = (asked: ReadinessAskedArg): string => {
 };
 
 const paintsAskedFn = (): ReadonlyArray<string> => {
-  const asked = (globalThis as RenderBrowserGlobal).document
+  const asked = (globalThis as unknown as RenderBrowserGlobal).document
     .querySelector("script[data-lf-entry]")
     ?.lfPaintsAsked?.();
   return (asked ?? []).map((el) => `<${el.localName}${el.id ? ` id=${el.id}` : ""}>`);
 };
 
 const presentationStandingFn = (): Readonly<Record<string, unknown>> | null =>
-  (globalThis as RenderBrowserGlobal).document
+  (globalThis as unknown as RenderBrowserGlobal).document
     .querySelector("script[data-lf-entry]")
     ?.lfPresentationStanding?.() ?? null;
 
-const UNREADY_MESSAGES: Readonly<Record<string, string>> = {
+export const UNREADY_MESSAGES: Readonly<Record<string, string>> = {
   answering: "the page stopped answering",
   started: "the runtime never started",
   upgraded: "the widget layer never finished upgrading",
@@ -595,7 +623,7 @@ export const rendered = (
               (frame: number) => [
                 Boolean(
                   (
-                    globalThis as RenderBrowserGlobal
+                    globalThis as unknown as RenderBrowserGlobal
                   ).__leafRenderDriver?.framePresented(frame),
                 ),
               ],
@@ -747,7 +775,8 @@ export const waitUntilReady = (
     return yield* new PageNotReadyError({ stage, message });
   });
 
-const holdersFn = (frame: BrowserScrollNode) => {
+const holdersFn = (rawFrame: unknown) => {
+  const frame = rawFrame as BrowserScrollNode;
   const held: Array<readonly [BrowserScrollNode, number, number]> = [];
   for (
     let node: BrowserScrollNode | null | undefined = frame;
@@ -767,18 +796,18 @@ const putBackFn = (
   }
 };
 
-const showsFn = (frame: BrowserFrameElement): boolean =>
-  frame.checkVisibility({ visibilityProperty: true });
+const showsFn = (frame: unknown): boolean =>
+  (frame as BrowserFrameElement).checkVisibility({ visibilityProperty: true });
 
-const unseenFn = (frame: BrowserFrameElement): boolean =>
-  frame.hasAttribute("data-lf-unseen");
+const unseenFn = (frame: unknown): boolean =>
+  (frame as BrowserFrameElement).hasAttribute("data-lf-unseen");
 
-const seenFn = (frame: BrowserFrameElement): boolean =>
-  !frame.hasAttribute("data-lf-unseen");
+const seenFn = (frame: unknown): boolean =>
+  !(frame as BrowserFrameElement).hasAttribute("data-lf-unseen");
 
 const renderedFrameFn = (): Promise<boolean> =>
   new Promise((settle) => {
-    const win = (globalThis as RenderBrowserGlobal).window!;
+    const win = (globalThis as unknown as RenderBrowserGlobal).window!;
     win.setTimeout!(() => settle(false), 5000);
     win.requestAnimationFrame!(() =>
       win.requestAnimationFrame!(() => win.setTimeout!(() => settle(true))),
@@ -787,8 +816,9 @@ const renderedFrameFn = (): Promise<boolean> =>
 
 const isLeafFrameFn = (): boolean =>
   Boolean(
-    (globalThis as RenderBrowserGlobal).document.querySelector("script[data-lf-entry]")
-      ?.lfReadiness,
+    (globalThis as unknown as RenderBrowserGlobal).document.querySelector(
+      "script[data-lf-entry]",
+    )?.lfReadiness,
   );
 
 const leafFrame = (frame: Playwright.Frame) =>
@@ -869,7 +899,7 @@ const showFrame = (
         () => Effect.void,
       ),
       Effect.ensuring(
-        Effect.promise(async () => {
+        tryPlaywright(async () => {
           for (const boxes of held) {
             await boxes.evaluate(putBackFn).catch(() => undefined);
             await boxes.dispose().catch(() => undefined);
@@ -877,7 +907,7 @@ const showFrame = (
           for (const el of elements) {
             await el.dispose().catch(() => undefined);
           }
-        }),
+        }).pipe(Effect.ignore),
       ),
     );
   });

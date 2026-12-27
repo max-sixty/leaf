@@ -1,6 +1,5 @@
 /**
- * Detached child process spawning and starter/child FD handoff
- * (`src/leaf/base/detached.py`).
+ * Detached child process spawning and starter/child FD handoff.
  *
  * Uses Effect's `ChildProcess` directly:
  * - `detached: true` puts the child in its own POSIX session/process group.
@@ -18,6 +17,7 @@ import {
   Cause,
   type Duration,
   Effect,
+  type FileSystem,
   Option,
   type Path,
   type PlatformError,
@@ -29,6 +29,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { StartLock } from "./file-lock";
 import { closeFd, openFileDescriptor, writeRawFd } from "./fs-ops";
 import { errorMessage } from "./refusals";
+import { sandboxRefusal } from "./sandbox";
 
 export const DETACHED_ANSWER_FD = 3;
 export const DETACHED_LOCK_FD = 4;
@@ -198,7 +199,7 @@ export const formatFailureReason = (cause: Cause.Cause<unknown>): string => {
 };
 
 /**
- * Child-side counterpart of `startDetached` (`detached.answering`).
+ * Child-side counterpart of `startDetached`.
  *
  * Supplies `ready(answer)` which writes the JSON answer line to `answerFd`,
  * closes `answerFd`, and closes `lockFd` (releasing the inherited `StartLock`
@@ -211,7 +212,7 @@ export const withAnswering = <A, E, R>(
   use: (
     ready: (answer: Readonly<Record<string, unknown>>) => Effect.Effect<void>,
   ) => Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
+): Effect.Effect<A, E, R | FileSystem.FileSystem | Path.Path> =>
   Effect.suspend(() => {
     let answered = false;
 
@@ -234,7 +235,10 @@ export const withAnswering = <A, E, R>(
         Effect.suspend(() => {
           if (answered) return Effect.void;
           answered = true;
-          return tell({ error: formatFailureReason(cause) }).pipe(
+          return sandboxRefusal(Cause.squash(cause)).pipe(
+            Effect.flatMap((sandboxed) =>
+              tell({ error: sandboxed ?? formatFailureReason(cause) }),
+            ),
             Effect.andThen(closeFd(lockFd)),
           );
         }),

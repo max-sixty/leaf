@@ -304,7 +304,7 @@ test("truncated panel rows expand in tooltips while untruncated menu rows and au
   await expect(titled).toHaveAttribute("title", "The author's words");
 
   // Truncated work-line row shows its whole text; untruncated menu row shows no tooltip.
-  await page.locator(".lf-fp-leaf").click();
+  await page.locator(".lf-fp-icon").click();
   await page.locator(".lf-fp-tab[data-lf-tab=agent]").click();
   await page.locator(".lf-fp-work-line").hover();
   await dwelt(page);

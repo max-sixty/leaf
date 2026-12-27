@@ -17,7 +17,7 @@
  *
  * What a page sends, the `verbs` its layer declares and the served state are
  * not among them: the Leaf serving a page also supplies its runtime and composes its
- * layer (`runtime_selection.py`), so no older reader or sender meets them.
+ * layer (`server/serving/runtime.ts`), so no older reader or sender meets them.
  */
 import { isDeepStrictEqual } from "node:util";
 import { ANNOTATIONS } from "./contract-types.mjs";

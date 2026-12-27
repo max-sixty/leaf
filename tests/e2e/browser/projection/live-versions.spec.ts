@@ -199,7 +199,7 @@ test("stamped live draft and its unstamped view keep distinct menu rows", async 
   await told(page);
   await expect(page).toHaveTitle("Live second");
 
-  await page.locator(".lf-fp-leaf").focus();
+  await page.locator(".lf-fp-icon").focus();
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+V");
   await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
@@ -282,6 +282,38 @@ test("a page beneath a reverse-proxy prefix opens its revisions and versions the
   await page.waitForURL(new RegExp(`/triage${own}/versions/v1\\.html\\?pin=$`));
   await waitUntilReady(page);
   await expect(page).toHaveTitle("Live first");
+});
+
+test("an older version holds the panel open to say so, and leaves the fold as chosen", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LIVE_V1);
+  await openPage(page, served.baseUrl);
+  await served.publish(2, LIVE_V2, "second");
+  await waitForRevision(page, 2);
+  const panel = page.locator(".lf-floating-panel");
+  for (const chosen of ["mark", "row"]) {
+    await page.keyboard.press(".");
+    await expect(panel).toHaveAttribute("data-lf-rest", chosen);
+
+    await (
+      await openVersionsMenu(page)
+    )
+      .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
+      .click();
+    await page.waitForURL(/versions\/v1\.html/);
+    await waitUntilReady(page);
+    await expect(panel).toHaveAttribute("data-lf-rest", "row");
+    await expectPanelSays(page, "v1 of 2");
+    await page.keyboard.press(".");
+    await expect(panel).toHaveAttribute("data-lf-rest", "row");
+
+    await latestPress(page).click();
+    await waitUntilReady(page);
+    await expect(page).toHaveTitle("Live second");
+    await expect(panel).toHaveAttribute("data-lf-rest", chosen);
+  }
 });
 
 test("a live revision with new authored code reloads the document", async ({
@@ -700,7 +732,7 @@ test("folded panel announces a waiting revision and keeps words when clicked", a
   ).toBe("one");
 
   const reloaded = page.waitForEvent("load");
-  await page.locator(".lf-fp-leaf").click();
+  await page.locator(".lf-fp-icon").click();
   await reloaded;
   await waitUntilReady(page);
   expect(

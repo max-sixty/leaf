@@ -37,7 +37,7 @@ import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
 import { checkedText, loggedId, messageMarkupFindings } from "../records/source-checks";
 import { answered, isOpen } from "../records/standing";
-import type { OwnTaskRecord } from "../records/tasks-workflows";
+import type { OwnTaskRecord } from "../records/tasks";
 import {
   type FoldedThread,
   InForce,
@@ -51,18 +51,14 @@ import { captureAnchor } from "../source/anchor-capture";
 import { drawnReadings, readData, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
 import { readPageCandidate } from "../source/layer";
-import {
-  type Passages,
-  collapse,
-  drawnMarkup,
-  pagePassages,
-  valueCopies,
-} from "../source/passages";
+import { type Passages, collapse, drawnMarkup, valueCopies } from "../source/passages";
 import { type SourceReading, asks } from "../source/reading";
 import {
   type ComposedRegistry,
   EMPTY_COMPOSED_REGISTRY,
+  asksAgent,
   elementDeclaration,
+  visualParts,
 } from "../source/registry";
 
 type EventClause = ComposedRegistry["$events"]["handling"][string][number];
@@ -167,7 +163,7 @@ export const taskFields = (
 };
 
 // ============================================================================
-// Canonical agent/command findings (`src/leaf/base/findings.py`)
+// Canonical agent/command findings
 // ============================================================================
 
 const KEEPS_NAMES = "each write acts on the item its id names";
@@ -296,6 +292,13 @@ export const agentFindings = {
       "advice",
       `nothing has drawn #${element} as the page now stands, so Leaf didn't check part ${formatQuoted(part)}; \`leaf page state <page> ${element}\` draws it and lists its parts`,
       { element, part },
+    ),
+  undrawnItems: (element: string): StructuredFinding =>
+    makeStructuredFinding(
+      "undrawn-items",
+      "advice",
+      `nothing has drawn #${element} as the page now stands; \`leaf page check <page> --render\` draws it, and then \`leaf page state <page> ${element}\` lists any items of its data that --part takes`,
+      { element },
     ),
   partOnWhole: (
     element: string,
@@ -614,7 +617,7 @@ const matchesClause = (
 
 /**
  * Matching `$events.handling[kind]` and `$events.answering[answer.kind]`
- * clauses from the page's composed `registry` (`contract.event_clauses`).
+ * clauses from the page's composed `registry`.
  */
 export const eventClauses = (
   entry: Readonly<Record<string, unknown>>,
@@ -650,7 +653,7 @@ export const notePages = Effect.fn("pageOps.notePages")(function* (
 
 /**
  * Record a completed CLI invocation's `leaf_command` observation across every
- * initialized page it acted on (`observation_log.record_command`). Swallows all
+ * initialized page it acted on. Swallows all
  * errors so diagnostic writes never affect a command's outcome.
  */
 export const recordCommandObservation = Effect.fn("pageOps.recordCommandObservation")(
@@ -990,12 +993,32 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
 
   const reading = pageReading(active.reading, events, active.revision);
   const { decided, rewrites } = loggedWords(reading.projection);
+  const { document, registry } = active.reading;
+  const widget =
+    target.element && target.part && !target.quote
+      ? document.byId.get(target.element)
+      : undefined;
+  let drawn: DrawnVisual | undefined;
+  if (widget !== undefined) {
+    const { version } = yield* readData(canonical, registry);
+    drawn = (yield* drawnVisuals(canonical, active.artifact.digest, version))[
+      target.element!
+    ];
+  }
+  // What the page drew says whether a key names an item of the widget's data. A key it
+  // didn't draw as one is a visual part's where the widget declares such parts.
+  const item = drawn?.items?.find(({ id }) => id === target.part);
+  const missing =
+    item === undefined &&
+    widget !== undefined &&
+    elementDeclaration(registry, widget.tag)?.inputs !== undefined &&
+    !visualParts(widget, registry).has(target.part!);
   const result = captureAnchor(
-    active.reading.document,
-    active.reading.registry,
+    document,
+    registry,
     target.quote ?? "",
     target.element ?? null,
-    { decided, rewrites, part: target.part ?? null },
+    { decided, rewrites, part: item || missing ? null : (target.part ?? null) },
   );
   const unanchorable = Effect.fnUntraced(function* (error: string) {
     const held =
@@ -1007,12 +1030,19 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     ]);
   });
   if (Result.isFailure(result)) return yield* unanchorable(result.failure.message);
+  if (item !== undefined) return { anchor: item.anchor, findings: [] };
+  if (missing) {
+    const { element, part } = target;
+    return yield* unanchorable(
+      drawn === undefined
+        ? agentFindings.undrawnItems(element!).text
+        : `#${element} drew no part or item ${formatQuoted(part!)} when the page was last drawn; \`leaf page state <page> ${element}\` lists what it drew`,
+    );
+  }
   const findings: Array<StructuredFinding> = [];
   const { element, part } = result.success.anchor;
   if (element !== null && part !== undefined) {
-    const { version } = yield* readData(canonical, active.reading.registry);
-    const drawn = yield* drawnVisuals(canonical, active.artifact.digest, version);
-    const checked = drawnPart(element, part, drawn[element]);
+    const checked = drawnPart(element, part, drawn);
     if (Result.isFailure(checked)) return yield* unanchorable(checked.failure);
     if (checked.success !== null) findings.push(checked.success);
   }
@@ -1020,7 +1050,6 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     const { element: on, found, quote } = result.success.note.values;
     let copies = found;
     if (on !== null) {
-      const { document, registry } = active.reading;
       const shown = active.reading.decidedPassages(decided, rewrites);
       for (const [id, record] of document.byId) {
         if (!shown.enclosing.get(id)?.includes(on) || shown.retired.has(id)) continue;
@@ -1039,7 +1068,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
 });
 
 /**
- * Compute the newest standing input seq in `thread` matching `tasks-workflows.ts:handedOver`
+ * Compute the newest standing input seq in `thread` matching `workflows.ts:handedOver`
  * (covering both user turns in `exchange(thread)` and answered user widget actions
  * inside `thread`).
  */
@@ -1088,7 +1117,7 @@ export const newestInputPlace = (
   return { places: walked.places, newest: maxPlace };
 };
 
-/** Render `passages` with one block per line using UTF-16 `passages.breaks` (`page_repair.lines`). */
+/** Render `passages` with one block per line using UTF-16 `passages.breaks`. */
 export const passagesLines = (passages: Passages): string => {
   if (passages.breaks.size === 0) return passages.text;
   const sorted = [...passages.breaks]
@@ -1108,23 +1137,13 @@ export const passagesLines = (passages: Passages): string => {
 
 /** Render the active revision's readable page passages one block per line (empty when unactivated). */
 export const pagePassagesText = (reading: PageWorkReading): string => {
-  if (reading.active === null) return "";
   const page = reading.work.durable.page;
-  const words = page !== null ? loggedWords(page.projection) : undefined;
-  const passages = pagePassages(
-    reading.active.reading.document,
-    reading.active.reading.registry,
-    {
-      decided: words?.decided,
-      rewrites: words?.rewrites,
-    },
-  );
-  return passagesLines(passages);
+  return page === null ? "" : passagesLines(page.passages());
 };
 
 /**
  * Resolve `name` to a thread, widget, or element subject on `work` using
- * canonical `idSubject` (`work.page_subject`).
+ * canonical `idSubject`.
  */
 export const pageSubject = (
   work: WorkState,
@@ -1156,7 +1175,7 @@ export const pageSubject = (
 };
 
 /**
- * The message id an event written into `thread` hangs from (`thread_context.thread_message`):
+ * The message id an event written into `thread` hangs from:
  * `name` itself when `name` is a message in `thread`, else the thread's opening comment id.
  */
 export const threadMessage = (
@@ -1166,13 +1185,14 @@ export const threadMessage = (
 ): string => (threadNames(events).get(name) === thread ? name : thread);
 
 // ============================================================================
-// Standing actions & user changes (`delivery.actions_in_force`, `changes_since`)
+// Standing actions & user changes
 // ============================================================================
 
 /**
  * The action in force at each coordinate key, plus the ids of those the user hasn't
  * sent: at the verb whose value a widget's question takes (`awaits.value`), while the
- * widget last said its question was open.
+ * widget last said its question was open. A verb that declares `attention` is sent as
+ * input of its own, so its acts aren't among them.
  */
 export const actionsInForce = (
   events: ReadonlyArray<EventRecord>,
@@ -1203,7 +1223,11 @@ export const actionsInForce = (
     const origin = event.meaning.state?.origin;
     const asks =
       origin !== undefined ? elementDeclaration(registry, origin)?.awaits : undefined;
-    if (answered.get(event.widget) === false && asks?.value === event.verb) {
+    if (
+      !asksAgent(registry, event) &&
+      answered.get(event.widget) === false &&
+      asks?.value === event.verb
+    ) {
       unsent.add(event.id);
     }
   }
@@ -1211,11 +1235,10 @@ export const actionsInForce = (
 };
 
 /**
- * What the user changed through widgets on the page or in threads since `toldSeq`
- * (`delivery.changes_since`): each standing non-unsent non-exhibit action that
- * differs from `toldSeq`, plus the `undo` of each action standing at `toldSeq`
- * that was undone. An action marked for the agent's attention is none once `toldSeq`
- * passes it, since it went as input of its own.
+ * What the user changed through widgets on the page or in threads since `toldSeq`: each
+ * standing non-unsent non-exhibit action that differs from `toldSeq`, plus the `undo` of
+ * each action standing at `toldSeq` that was undone. An action with `attention` is none
+ * once `toldSeq` passes it, since it went as input of its own.
  */
 export const changesSince = (
   events: ReadonlyArray<EventRecord>,
@@ -1296,7 +1319,7 @@ export const editedTexts = (
   return out;
 };
 
-/** Format unanswered user items (`activity.unanswered`). */
+/** Format unanswered user items. */
 export const formatUnanswered = (
   items: ReadonlyArray<ServedAnswer>,
   pageDir: string,
@@ -1309,7 +1332,7 @@ export const formatUnanswered = (
   return `${items.length} ${which}${updates} with no answer (${commands})`;
 };
 
-/** Format due own-task choices for wake/hook reminders (`activity.own_task_choices`). */
+/** Format due own-task choices for wake/hook reminders. */
 export const formatOwnTaskChoices = (
   tasks: ReadonlyArray<OwnTaskRecord>,
   pageDir: string,

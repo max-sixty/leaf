@@ -51,7 +51,7 @@ import { offlineInteractive } from "../../state/context.js";
 import { designStands, designTarget, takesDesignPress } from "../design-mode.js";
 import { Margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
-import { commentOnTarget } from "./box-acts.js";
+import { capturing, CommentBox } from "./box.js";
 import { choosingTarget, SelectMode } from "./select-mode.js";
 
 /** Whether Draw mode or Capture area stands, which take every press on the page. */
@@ -114,6 +114,7 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
       const registry = yield* AtomRegistry.AtomRegistry;
       const margin = yield* Margin;
       const { choose } = yield* SelectMode;
+      const { commentOn } = yield* CommentBox;
 
       // The element of the page at `node`. A margin row stands for its target, or for what
       // it covers there, as a pin on a picture does.
@@ -150,6 +151,7 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
           const at = elementFromPointAcross(x, y);
           return { ...NOTHING, crosshair: at && !leafSurface(at) ? at : null };
         }
+        if (capturing(get)) return NOTHING;
         // A finger doesn't hover: its last tap is not where it stands.
         if (coarsePointer.matches && !get(modifierHeld.atom)) return NOTHING;
         const hit = document.elementFromPoint(x, y);
@@ -202,7 +204,7 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
           const choosing = choosingTarget(readAtom);
           if (!choosing && takesDesignPress(source, margin)) {
             const target = captured(designTarget(source, margin));
-            return () => target && commentOnTarget(target);
+            return () => target && commentOn(target);
           }
           const on = designStands()
             ? designTarget(source, margin)
@@ -217,7 +219,7 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
           // stands. A drawing's part already names where on the picture it is.
           const point = target.anchor.part ? null : pointInto(target.element, found.at);
           const pressed = { ...target, point };
-          return () => (choosing ? choose(pressed) : commentOnTarget(pressed));
+          return () => (choosing ? choose(pressed) : commentOn(pressed));
         },
       });
     }),

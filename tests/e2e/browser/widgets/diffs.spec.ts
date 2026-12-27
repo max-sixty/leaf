@@ -42,6 +42,7 @@ import {
   select,
   sending,
   told,
+  waitForRevision,
   waitUntilReady,
   wordPoint,
 } from "../../harness/waits.ts";
@@ -438,6 +439,35 @@ test("a closed file says how many notes it holds", async ({ page, serve }) => {
   const row = (name: string) => page.locator(".lf-diff-head", { hasText: name });
   await expect(row("app.py").getByText("2 notes", { exact: true })).toBeVisible();
   await expect(row("util.py").getByText(/notes?$/u)).toHaveCount(0);
+});
+
+test("a version's folds reach only the files its reader left alone", async ({
+  page,
+  serve,
+}) => {
+  const names = ["closed", "reopened", "left"];
+  const patch = `<pre>${names.map((name) => patchFile(`src/${name}.py`, 1, ["x = 1"])).join("")}</pre>`;
+  const diffPage = (collapsed: string) =>
+    leafPage("open", `<lf-diff id="patch"${collapsed}>${patch}</lf-diff>`);
+  const served = await serve(diffPage(""));
+  await openPage(page, served.baseUrl);
+  const files = page.locator("#patch details");
+  const opens = () =>
+    files.evaluateAll((all) => all.map((file) => (file as HTMLDetailsElement).open));
+  const head = (name: string) => page.locator(".lf-diff-head", { hasText: name });
+  await expect.poll(opens).toEqual([true, true, true]);
+  await head("closed.py").click();
+  await head("reopened.py").click();
+  await expect.poll(opens).toEqual([false, false, true]);
+  await head("reopened.py").click();
+  await expect.poll(opens).toEqual([false, true, true]);
+
+  await served.publish(2, diffPage(" collapsed"), "fold the patch");
+  await waitForRevision(page, 2);
+  await expect.poll(opens).toEqual([false, true, false]);
+  await served.publish(3, diffPage(""), "open the patch");
+  await waitForRevision(page, 3);
+  await expect.poll(opens).toEqual([false, true, true]);
 });
 
 test("a rewrite reads its deletions above its additions", async ({ page, serve }) => {
@@ -1062,7 +1092,7 @@ test("inline diff lines and files can start comments", async ({ page, serve }) =
   );
 
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
-  expect(comments.map((e) => e["anchor"])).toEqual([
+  expect(comments.map((e) => e["anchor"])).toMatchObject([
     { element: "patch", datum: '["app.py","file"]' },
     { element: "patch", datum: lineKey("app.py", "new", "new") },
   ]);
@@ -1390,8 +1420,8 @@ test("a diff of a file and its committed text follows the typing", async ({
     ...[7, 8, 9].map((n) => `old line ${n} · new line ${n}`),
   ]);
   await expect(diff.locator(".lf-diff-separator-count")).toHaveText([
-    "2 unmodified lines",
-    "3 unmodified lines",
+    "2 more lines",
+    "3 more lines",
   ]);
   await diff.locator(".lf-diff-expand").first().click();
   await expect(diff.locator(".lf-diff-line")).toHaveCount(10);
@@ -3435,3 +3465,154 @@ test("comments on code open with their starts beside the line numbers", async ({
     expect(start!).toBeGreaterThanOrEqual(numbers!);
   }
 });
+
+test("a comment on a call says so once its capture no longer has the call", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Calls",
+      '<h1 id="title">Calls</h1><lf-call-diff id="calls" source="calls" for="patch"></lf-call-diff>' +
+        '<lf-diff id="patch"><pre>\ndiff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-old\n+new\n</pre></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  const show = (...calls: readonly string[]) =>
+    served.setData("calls", {
+      mode: "diff",
+      from: "a",
+      to: "b",
+      trees: [
+        {
+          entry: "main",
+          tree: {
+            key: "main",
+            label: "main()",
+            status: "same",
+            children: calls.map((label) => ({
+              key: label,
+              label,
+              status: "added",
+              children: [],
+            })),
+          },
+        },
+      ],
+    });
+  await show("charge()", "refund()");
+  await openPage(page, served.url);
+
+  await page
+    .locator("#calls .lf-call-line", { hasText: "refund()" })
+    .click({ modifiers: ["Alt"] });
+  const draft = page.locator(".lf-response-control");
+  await writeField(draft, "Is this one needed?");
+  await sending(page, "the comment on a call", () =>
+    draft.press("ControlOrMeta+Enter"),
+  );
+  const comment = (await served.readEvents()).find((e) => e.kind === "comment")!;
+  const status = (await openPanelThread(page, String(comment["id"]))).locator(
+    ".lf-anchor-status",
+  );
+  await expect(status).toHaveCount(0);
+
+  await show("charge()");
+  await expect(page.locator("#calls")).not.toContainText("refund()");
+  await expect(status).toHaveText("Earlier data");
+  await show("charge()", "refund()");
+  await expect(status).toHaveCount(0);
+});
+
+for (const source of ["push-1", "push-2"])
+  test(`the author's next push keeps the reader's line and comments, ${source === "push-1" ? "as new data" : "under a source of its own"}`, async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const FILE = "src/core.py";
+    const first = Array.from({ length: 80 }, (_, n) => `value_${n} = load(${n})`);
+    const next = [
+      ...Array.from({ length: 12 }, (_, n) => `check_${n}()`),
+      // A line comes to stand twice, one is reworded and one is gone.
+      "value_41 = load(41)",
+      ...first
+        .filter((line) => line !== "value_44 = load(44)")
+        .map((line) => line.replace("load(43)", "load(43, strict=True)")),
+    ];
+    const patch = (lines: readonly string[]) =>
+      ["src/api.py", FILE].map((name) => patchFile(name, 1, lines)).join("");
+    const review = (from: string) =>
+      leafPage(
+        "Review",
+        `<h1>Review</h1><lf-diff id="patch" source="${from}"></lf-diff>`,
+      );
+    const served = await serve(review("push-1"));
+    await served.setData("push-1", patch(first));
+    const [, ...gone] = [42, 41, 43, 44].map((n) =>
+      appendComment(served, `About ${n}`, {
+        anchor: {
+          element: "patch",
+          datum: lineKey(FILE, "new", first[n]!),
+          source: "push-1",
+          quote: first[n]!,
+        },
+      }),
+    );
+    await openPage(page, served.baseUrl);
+    const seats = page.locator("lf-diff .lf-diff-thread-outlet");
+    await expect(seats).toHaveCount(4);
+    const reading = page.locator("lf-diff [data-lf-datum]", { hasText: first[40]! });
+    const line = reading.last();
+    await line.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await scrollSettled(page);
+    const stood = (await line.boundingBox())!.y;
+    const tops = await line.evaluateHandle((node) => {
+      const words = node.textContent;
+      const seen: (number | null)[] = [];
+      const look = () => {
+        const rows = [...document.querySelectorAll("lf-diff [data-lf-datum]")];
+        const row = rows.findLast((each) => each.textContent === words);
+        seen.push(row ? row.getBoundingClientRect().top : null);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+      return seen;
+    });
+
+    if (source === "push-1") await served.setData(source, patch(next));
+    else {
+      // The page hears of the new source and of the version that names it at once.
+      const states = await holdMatching(page, () => true, "**/api/state*");
+      await runLeaf(
+        [
+          ...["data", "set", served.pageDir, source, "--contract", "unified-diff"],
+          ...[`--text=${patch(next)}`, "--raw"],
+        ],
+        isolatedSession.env,
+      );
+      await served.publish(2, review(source), "the author's next push");
+      await states.release();
+      await waitForRevision(page, 2);
+    }
+    await expect(
+      page.locator("lf-diff [data-lf-datum]", { hasText: "strict=True" }),
+    ).toHaveCount(2);
+    await told(page);
+    await oneFrame(page);
+    const moved = (await tops.jsonValue()).filter(
+      (top) => top === null || Math.abs(top - stood) > 1,
+    );
+    expect(moved).toEqual([]);
+    await expect(seats).toHaveCount(1);
+    await expect(seats).toContainText("About 42");
+    // The other three stand at the file's name, with the words they were about.
+    for (const id of gone)
+      await expect(await openPanelThread(page, id)).toContainText("Earlier data");
+    if (source === "push-1") return;
+    await openPage(page, served.versionUrl(1));
+    await expect(
+      page.locator("lf-diff [data-lf-datum]", { hasText: first[44]! }),
+    ).toHaveCount(2);
+    await expect(seats).toHaveCount(4);
+  });

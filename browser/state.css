@@ -1,7 +1,8 @@
-/* Semantic presentation above widget defaults and Layouts (layer.py, PART_LAYERS).
- * A decision in force retires the slots its registry relation names, regardless of
- * their package's default display. Inline widget motion may keep a slot visible
- * until it settles; authored unlayered styles retain the page's final say. */
+/* Semantic presentation above widget defaults and Layouts (`composeLayerSheets` in
+ * server/source/layer-sheets.ts). A decision in force retires the slots its registry
+ * relation names, regardless of their package's default display. Inline widget motion
+ * may keep a slot visible until it settles; authored unlayered styles retain the page's
+ * final say. */
 @layer lf-state {
   [data-lf-retired] {
     display: none;

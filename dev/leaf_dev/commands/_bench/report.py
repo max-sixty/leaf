@@ -42,7 +42,6 @@ COUNT_FLOORS = {
     "styles": 16,
     "passes": 1,
     "boxes": 16,
-    "lines": 1000,
 }
 # The floor of a step's growth in a function's hottest block (`function_fits`). A walk
 # of a page of 32 sections, the smallest default size, grows by more between sizes.

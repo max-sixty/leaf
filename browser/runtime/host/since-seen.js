@@ -120,14 +120,10 @@ const seenContextAtom = Atom.make((get) => ({
 
 
 
-
-
-
-
 export const sinceSeenLayer = ({
   markSeen,
   versionsShown,
-  leftDraftTeller,
+  sayLeftDraft,
 }                  ) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -136,10 +132,12 @@ export const sinceSeenLayer = ({
       const serverClient = yield* ServerClient;
       const notifications = yield* Notifications;
       const read           = (atom) => registry.get(atom);
-      const sayLeftDraft = yield* leftDraftTeller;
 
       // A load or a return the user hasn't yet been told about.
       let arriving = true;
+      // Whether the draft left on the page is still to be said, as it is where a later
+      // arrival stops the count before it.
+      let opening = true;
       // The newest live revision this tab showed the user, or the one a reload handed over.
       let shown = (read(handedOn) ?? null)               ;
       registry.set(handedOn, undefined);
@@ -235,7 +233,12 @@ export const sinceSeenLayer = ({
               showComparison(revisionBase(since));
             else endComparison({ spoken: false });
           const told = since && missed ? tell(revisionBase(since), mine) : Effect.void;
-          runTell(told.pipe(Effect.andThen(sayLeftDraft())));
+          runTell(
+            told.pipe(
+              Effect.andThen(opening ? sayLeftDraft : Effect.void),
+              Effect.andThen(Effect.sync(() => void (opening = false))),
+            ),
+          );
         }
         if ((shown?.revision ?? 0) < current) shown = active;
       }

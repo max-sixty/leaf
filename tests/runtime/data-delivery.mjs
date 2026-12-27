@@ -1,4 +1,4 @@
-/* A data delivery for Node runtime tests: runs `deliverData` (host/data.ts) on the
+/* A data delivery for runtime tests: runs `deliverData` (host/data.ts) on the
    document's atom registry, as the state application runs it, and settles once the
    delivery has marked its version or found newer data accepted. */
 import { AtomRegistry, Effect } from "/vendor/effect-ui.js";

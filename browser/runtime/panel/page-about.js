@@ -28,7 +28,7 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { actionPress, offerAttributes, pressAttributes } from "../lib/controls.js";
 import { actionClass } from "../lib/control-faces.js";
 import { elementRef, noop } from "../lib/effect-helpers.js";
-import { actionSvg } from "../lib/icon-paths.js";
+import { actionSvg } from "../lib/symbols.js";
 import { handOn } from "../records/dialog-opening.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 import { authoredTitleAtom } from "../state/page-source.js";
@@ -343,7 +343,7 @@ export const AboutPage = Html.component({
             h.button
               .attrs(pressAttributes("commit"))
               .onMount(copying(h.props.report, "Report"))
-              .children(actionSvg(h, "copy", "lf-action-icon"), "Copy report"),
+              .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy report"),
             h.a
               .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
               .attr("href", issueAddress(h.props.report))

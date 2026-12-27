@@ -2,7 +2,7 @@
 
 The research behind Leaf's forks of the user's Claude Code session: what Claude Code
 lets a hooks module fork, measured, and how the line fork does on real pages.
-`src/leaf/agents/forks.py` holds the line fork's rules, `src/leaf/agents/instructions.py`
+`server/agents/forks.ts` holds the line fork's rules, `server/agents/instructions.ts`
 the forks' shared helpers, and the Forks tab of `docs/internals.html` explains the
 design. The main thread is the session's own conversation, as against the forks and
 subagents made from it.
@@ -17,7 +17,7 @@ could answer. The main turn finished normally in every run.
 
 `$.model.fork({ prompt })` sends the main thread's last request again with `prompt`
 after it, denies every tool call, and returns the reply's text whole. Leaf's turn-end
-check already calls it at each turn's end (`src/leaf/agents/turn_end_check.py`).
+check already calls it at each turn's end (`server/agents/turn-end-check.ts`).
 
 | Session                   | Context | Forks | Time to answer         | Output tokens | Cache read / written / uncached             |
 | ------------------------- | ------: | ----: | ---------------------- | ------------: | ------------------------------------------- |

@@ -1,16 +1,20 @@
 /** Opaque samples use ordinary native delivery and reconnect after a reload. */
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as FrameVisibility from "../../in_page/frame_visibility.ts";
 import type * as RenderSampleDelivery from "../../in_page/render_sample_delivery.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
+import {
+  interactionLogged,
+  readObservations,
+  setFullTrace,
+} from "../harness/interaction-log.ts";
 import { leafPage } from "../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS } from "../harness/session.ts";
 import { contentFrameOf, oneFrame, openPage } from "../harness/waits.ts";
 import { confirmingResizeNotices, consumeBrowserErrors } from "../harness/watches.ts";
+import { failedLoad } from "../journeys/site-helpers.ts";
 
 const frameVisibility = inPage<typeof FrameVisibility>(
   "tests/in_page/frame_visibility.js",
@@ -18,11 +22,6 @@ const frameVisibility = inPage<typeof FrameVisibility>(
 const renderSampleDelivery = inPage<typeof RenderSampleDelivery>(
   "tests/in_page/render_sample_delivery.js",
 );
-
-const MODULE_LOAD_FAILED =
-  /^\[JavaScript Warning: "Loading failed for the module with source “([^”]+)”/;
-const CORS_LOAD_FAILED =
-  /^\[JavaScript (?:Error: "Cross-Origin Request Blocked: .*? the remote resource at (\S+)\. \(Reason|Warning: "Module source URI is not allowed in this document: “([^”]+)”)/;
 
 interface SampleRecord {
   readonly type?: string;
@@ -34,19 +33,6 @@ interface SampleRecord {
     readonly message?: string;
     readonly stack?: string;
   };
-}
-
-function failedLoad(problem: {
-  readonly values: Readonly<Record<string, unknown>>;
-}): string | null {
-  const text = typeof problem.values["text"] === "string" ? problem.values["text"] : "";
-  if (text.startsWith("Failed to load resource:")) {
-    return typeof problem.values["url"] === "string" ? problem.values["url"] : null;
-  }
-  const moduleMatch = MODULE_LOAD_FAILED.exec(text);
-  if (moduleMatch?.[1]) return moduleMatch[1];
-  const corsMatch = CORS_LOAD_FAILED.exec(text);
-  return corsMatch?.[1] ?? corsMatch?.[2] ?? null;
 }
 
 async function expectSampleReady(sample: Locator): Promise<void> {
@@ -64,26 +50,14 @@ async function sampleRecords(
 ): Promise<SampleRecord[]> {
   const checkpoint = crypto.randomBytes(16).toString("hex");
   await Promise.all([
-    page.waitForResponse((response) => {
-      if (!response.url().endsWith("/api/interaction") || !response.ok()) return false;
-      const body = response.request().postDataJSON() as {
-        entries?: Array<{ checkpoint?: string }>;
-      } | null;
-      return Boolean(body?.entries?.some((entry) => entry.checkpoint === checkpoint));
-    }),
+    interactionLogged(page, (entry) => entry["checkpoint"] === checkpoint),
     renderSampleDelivery.call("checkpoint", page, checkpoint),
   ]);
 
-  const read = (): SampleRecord[] => {
-    const file = path.join(pageDir, "observations.jsonl");
-    if (!fs.existsSync(file)) return [];
-    return fs
-      .readFileSync(file, "utf8")
-      .split("\n")
-      .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line) as SampleRecord)
-      .filter((row) => row.type === "sample" && row.template === "practice-source");
-  };
+  const read = () =>
+    (readObservations(pageDir) as SampleRecord[]).filter(
+      (row) => row.type === "sample" && row.template === "practice-source",
+    );
 
   await expect.poll(() => read().some((row) => row.phase === waitPhase)).toBe(true);
   return read();
@@ -94,9 +68,7 @@ test("sample startup exception keeps its name, stack, and document", async ({
   page,
   serve,
 }) => {
-  const configDir = path.join(isolatedSession.env["XDG_CONFIG_HOME"]!, "leaf");
-  fs.mkdirSync(configDir, { recursive: true });
-  fs.writeFileSync(path.join(configDir, "config.toml"), "full_trace = true\n", "utf8");
+  setFullTrace(isolatedSession.env);
 
   const served = await serve(
     leafPage(

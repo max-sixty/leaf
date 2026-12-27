@@ -299,7 +299,8 @@ function markerName(entry: Entry, place: Place | null) {
 
 // A reading's entry record: the marker's for the entry's primary reading, an option's
 // for its own. Threads and drafts are labelled by their kind alone, so the entry's title
-// says whose turn they are and what they are about.
+// says whose turn they are and what they are about. A question's label, and a titled
+// task's, is its own words, so the title adds its kind.
 function readingRecord(
   entry: Entry,
   choice: Choice | null | undefined,
@@ -308,12 +309,12 @@ function readingRecord(
   const face = readingFace(choice);
   return contributionEntry({
     key: `reading:${choice?.key ?? "none"}`,
-    icon: face.icon,
+    symbol: face.symbol,
     label: readingLabel(choice),
     title:
       choice?.kind === "comment" || choice?.kind === "draft"
         ? markerName(entry, null)
-        : null,
+        : face.label,
     // A lone receipt's label is its workflow's word, said by whoever says it; a group's
     // is its kind's name.
     voice: face.voice ?? null,
@@ -848,7 +849,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       const moreRecord = contributionEntry({
         key: "options",
         action: "action" in toggle ? toggle.action : null,
-        icon: "icon" in toggle ? toggle.icon : null,
+        symbol: "symbol" in toggle ? toggle.symbol : null,
         label: toggle.label,
         accessibleLabel: cluster.moreLabel,
         behavior: "disclosure",
@@ -877,7 +878,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       const spillRecord = spill
         ? contributionEntry({
             key: "all-options",
-            icon: "all",
+            symbol: "all",
             label: spill.label,
             behavior: "disclosure",
             rank: "overflow",

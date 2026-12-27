@@ -46,7 +46,7 @@ interface PictureElement {
   }): void;
 }
 
-type PictureBrowserGlobal = typeof globalThis & {
+interface PictureBrowserGlobal {
   readonly window: {
     scrollBy(options: {
       readonly left: number;
@@ -63,13 +63,14 @@ type PictureBrowserGlobal = typeof globalThis & {
     readonly overflowX: string;
     readonly overflowY: string;
   };
-};
+}
 
 const annotationsModeFn = (): string | undefined =>
-  (globalThis as PictureBrowserGlobal).document.body.dataset["annotations"];
+  (globalThis as unknown as PictureBrowserGlobal).document.body.dataset["annotations"];
 
-const centerInkFn = (el: PictureElement): void => {
-  const g = globalThis as PictureBrowserGlobal;
+const centerInkFn = (rawEl: unknown): void => {
+  const el = rawEl as PictureElement;
+  const g = globalThis as unknown as PictureBrowserGlobal;
   const middle = (box: PictureRect): readonly [number, number] => [
     box.left + box.width / 2,
     box.top + box.height / 2,
@@ -110,7 +111,7 @@ const centerInkFn = (el: PictureElement): void => {
 };
 
 const clipInkFn = (
-  el: PictureElement,
+  rawEl: unknown,
   context: number,
 ): {
   readonly x: number;
@@ -118,7 +119,8 @@ const clipInkFn = (
   readonly width: number;
   readonly height: number;
 } | null => {
-  const g = globalThis as PictureBrowserGlobal;
+  const el = rawEl as PictureElement;
+  const g = globalThis as unknown as PictureBrowserGlobal;
   const box = el.getBoundingClientRect();
   const { clientWidth, clientHeight } = g.document.documentElement;
   const x = Math.max(0, Math.floor(box.left - context));

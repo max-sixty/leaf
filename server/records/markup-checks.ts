@@ -14,7 +14,7 @@ import {
   Result,
 } from "effect";
 import type * as parse5 from "parse5";
-import { formatQuoted } from "../platform/refusals";
+import { elementAt, formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";
 import {
   AUTHORED_ALLOCATIONS,
@@ -27,7 +27,6 @@ import {
   SECTION_TAGS,
   type SourceDocument,
   elementAttrs,
-  elementPosition,
   isHtmlElement,
   isHtmlText,
   isPlainTextScriptAttrs,
@@ -56,7 +55,6 @@ import { isAbsentError } from "../storage/files";
 import {
   type CheckFinding,
   conflictToCheckFinding,
-  elementAt,
   makeCheckFinding,
 } from "./findings";
 import { getOrInsert } from "./events";
@@ -330,7 +328,7 @@ export const unpointableBlocks = (document: SourceDocument): Array<CheckFinding>
     if (named || (under !== undefined && lone)) return;
     bare.set(element, {
       tag,
-      line: elementPosition(element).line,
+      line: document.positionOf(element).line,
       under,
       holds: false,
     });
@@ -424,7 +422,7 @@ export const splitPreformatted = (frag: SourceDocument): Array<CheckFinding> => 
     });
     if (foundBlock !== null) {
       const blockEl: parse5.DefaultTreeAdapterTypes.Element = foundBlock;
-      const { line } = elementPosition(blockEl);
+      const { line } = frag.positionOf(blockEl);
       findings.push(
         makeCheckFinding("split-pre", "<pre>", {
           line,
@@ -451,7 +449,7 @@ export const messageScriptBodies = (
       return;
     }
     if (bodyIsData(elementDeclaration(registry, parent.tagName))) {
-      const { line } = elementPosition(el);
+      const { line } = frag.positionOf(el);
       findings.push(
         makeCheckFinding("message-script-body", `<${parent.tagName}>`, { line }),
       );

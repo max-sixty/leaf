@@ -8,7 +8,7 @@ import type * as WidgetsContents from "../../../in_page/widgets_contents.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
-import { REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   contentFrameOf,
   holdRoutes,
@@ -123,25 +123,34 @@ const DOCS_WITH_TOC = fs
   )
   .map((name) => ({ stem: name.slice(0, -5), file: path.join(DOCS_DIR, name) }));
 
-const COMPOSE_DOCS_PY = `
-import json, sys
-from pathlib import Path
-from leaf_dev import ROOT
-from leaf_dev.docs import compose, media_url
-from leaf_dev.leaf_assets import pinned_assets
-source = Path(sys.argv[1])
-html = compose(source, source.read_text(encoding="utf-8"))
-media = {
-    url: str(f)
-    for f in pinned_assets(ROOT).glob("examples/example-*.jpg")
-    if (url := media_url(f)) in html
-}
-print(json.dumps({"html": html, "media": media}))
+const COMPOSE_DOCS_TS = `
+import fs from "node:fs";
+import path from "node:path";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer } from "effect";
+import { FileLock } from "./server/platform/file-lock.ts";
+import { composeProductDoc, mediaUrl } from "./dev/ts/lib/docs.ts";
+import { pinnedAssets } from "./dev/ts/lib/leaf-assets.ts";
+
+const source = process.argv[1]!;
+const [assets, html] = await Effect.runPromise(
+  Effect.all([
+    pinnedAssets(),
+    composeProductDoc(source, fs.readFileSync(source, "utf8")),
+  ]).pipe(Effect.provide(Layer.mergeAll(BunServices.layer, FileLock.layer))),
+);
+const media = Object.fromEntries(
+  fs
+    .globSync(path.join(assets, "examples", "example-*.jpg"))
+    .map((file) => [mediaUrl(file), file] as const)
+    .filter(([url]) => html.includes(url)),
+);
+process.stdout.write(JSON.stringify({ html, media }));
 `;
 
 function composeDocsPage(docFile: string) {
   const { html, media } = JSON.parse(
-    execFileSync(VENV_PYTHON, ["-P", "-c", COMPOSE_DOCS_PY, docFile], {
+    execFileSync("bun", ["-e", COMPOSE_DOCS_TS, docFile], {
       cwd: REPO_ROOT,
       encoding: "utf8",
       maxBuffer: 32 * 1024 * 1024,

@@ -196,17 +196,16 @@ export function reveal(el                , mayReveal               ) {
 // The hand holds back what would replace or take back the nodes under it. A new
 // revision waits for it in `midComposition` (annotations/composing/engagement.js),
 // which `admitted` (features/version.js, `prepareActivation`) reads beside the pending
-// gestures; ⌘Z waits in `unaccountedGesture` (records/undo.js), as the undo of an
-// action still in the ledger does (`travelling`). Every other widget goes on drawing. An
-// element that holds only its own drawing, as while an editor stands in place of its
-// words, says no `lf-hold`: what a revision waits for under a text field in use is
-// another rule (annotations/composing/engagement.js).
+// gestures; ⌘Z waits in `available` (records/undo.js). Every other widget goes on
+// drawing. An element that holds only its own drawing, as while an editor stands in
+// place of its words, says no `lf-hold`: what a revision waits for under a text field
+// in use is another rule (annotations/composing/engagement.js).
 //
 // A revision waits for a pointer that is down anywhere without being told
 // (dom/press.js, `pressHeld`). A grab by keyboard has no pointer, and Undo's availability
 // follows these hands as a signal, so a pointer's would drop its chip at every press.
 //
-// Held is half of records/undo.js's `unaccountedGesture`, so taking it up or putting it
+// Held is half of records/undo.js's `available`, so taking it up or putting it
 // down moves core's ⌘Z row — a row no widget declares. The hands are an
 // atom that row's owner reads through `get`, so the row moves as they do. A widget's own
 // rows that change with the grab are the widget's to report, from the draw that changes

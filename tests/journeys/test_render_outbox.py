@@ -70,8 +70,8 @@ def test_a_tab_whose_key_is_refused_keeps_its_moves_and_names_the_link(browser, 
     # Retried rather than dropped: the same send goes out again on the outbox's clock.
     with page.expect_response(refused):
         pass
-    leaf = page.locator(".lf-fp-leaf")
-    expect(leaf).to_have_attribute(
+    icon = page.locator(".lf-fp-icon")
+    expect(icon).to_have_attribute(
         "aria-label",
         re.compile(r" · This tab lost access — open its link in a new tab$"),
     )
@@ -80,7 +80,7 @@ def test_a_tab_whose_key_is_refused_keeps_its_moves_and_names_the_link(browser, 
     expect(panel_menu(page).locator(".lf-fp-state")).to_have_text(
         "This tab lost access — open its link in a new tab"
     )
-    leaf.click()
+    icon.click()
     expect(pick).to_have_attribute("aria-checked", "true")
     assert len(_traffic(page).pending) == 2
     assert [e for e in read_events(serve.page_dir) if e["kind"] == "comment"] == []
@@ -95,7 +95,7 @@ def test_a_tab_whose_key_is_refused_keeps_its_moves_and_names_the_link(browser, 
         {"value": ["opt-a"]}
     ]
     expect(pick).to_have_attribute("aria-checked", "true")
-    expect(leaf).not_to_have_attribute("aria-label", re.compile("This tab lost access"))
+    expect(icon).not_to_have_attribute("aria-label", re.compile("This tab lost access"))
     consume_browser_errors(
         page,
         http_error_console(401),

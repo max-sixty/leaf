@@ -1,6 +1,4 @@
 /** Durable user acknowledgement through the rendered Thread surfaces. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
 import type * as AdoptedState from "../../in_page/adopted_state.ts";
 import type * as RenderReadState from "../../in_page/render_read_state.ts";
@@ -14,7 +12,7 @@ import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
-import { PROBE_POLL_MS, REPO_ROOT } from "../harness/session.ts";
+import { PROBE_POLL_MS } from "../harness/session.ts";
 import {
   holdMatching,
   oneFrame,
@@ -40,6 +38,7 @@ import {
   expectNear,
   expectReported,
   overlappedWords,
+  readFixturePage,
   scrollInstant,
 } from "./margin/helpers.ts";
 import { expectPreviewWords, setVisibility } from "./startup/helpers.ts";
@@ -356,7 +355,10 @@ test("offline automatic read waits for reconnect without looping", async ({
   await expect(
     page.locator(`${PANEL_THREAD}[data-lf-thread="${root}"] .lf-new`),
   ).toHaveCount(0);
-  expect(await latestReadMessages(served)).toEqual([{ message: root, version: root }]);
+  // The thread draws as read before the server has the reading.
+  await expect
+    .poll(async () => (await readEvents(served)).at(-1)?.["messages"])
+    .toEqual([{ message: root, version: root }]);
   takeBrowserErrors(page);
 });
 
@@ -463,18 +465,7 @@ test("reading a thread moves nothing in it", async ({
 });
 
 test("a card its placement brings into view is read", async ({ browser, serve }) => {
-  const html = fs.readFileSync(
-    path.join(REPO_ROOT, "tests", "fixtures", "pages", "thread-choice-hints.html"),
-    "utf8",
-  );
-  const events = fs
-    .readFileSync(
-      path.join(REPO_ROOT, "tests", "fixtures", "pages", "thread-choice-hints.jsonl"),
-      "utf8",
-    )
-    .trim()
-    .split("\n")
-    .map((l) => JSON.parse(l));
+  const { html, events } = readFixturePage("thread-choice-hints");
   const served = await serve(html, { events });
   const context = await browser.newContext({
     viewport: { width: 1200, height: 900 },
@@ -499,7 +490,7 @@ test("first unread opens the exact message and exposure acknowledges it", async 
   const root = seedComment(served, "An answer for the user.", "agent");
   await openPage(page, served.url);
 
-  const mark = page.locator(".lf-fp-leaf");
+  const mark = page.locator(".lf-fp-icon");
   await expect(mark).toHaveAttribute("aria-label", /^Threads · 1 unread thread · /);
   await expect(mark.locator(".lf-fp-news-dot")).toBeVisible();
   const threadControlWidth = (await mark.boundingBox())!.width;
@@ -631,6 +622,111 @@ test("oversized message needs contiguous traversal", async ({ page, serve }) => 
   expect(await latestReadMessages(served)).toEqual([{ message: root, version: root }]);
 });
 
+for (const begun of ["at its start", "half way"])
+  test(
+    `Next unread shows a long answer read ${begun} on from there, then the answer after it`,
+    { tag: ["@webkit", "@firefox"] },
+    async ({ page, serve }) => {
+      const served = await serve(PANEL_PAGE);
+      const root = seedComment(served, "What changed?");
+      const answers = [1, 2].map(
+        (n) =>
+          served.appendEvent({
+            kind: "reply",
+            author: "agent",
+            agent: "Claude",
+            parent: root,
+            revision: 1,
+            text: Array.from(
+              { length: 8 },
+              (_, at) => `Answer ${n}.${at}. ${"The plot changed. ".repeat(20)}`,
+            ).join("\n\n"),
+          }).id,
+      );
+      await openPage(page, served.url);
+      await openPanelThread(page, root);
+      const view = page.locator(PANEL_THREAD);
+      const top = () => view.evaluate((el) => el.scrollTop);
+      await rendered(page);
+      if (begun === "half way") {
+        await view.evaluate((el) => {
+          el.scrollTop += el.clientHeight / 2;
+        });
+        await rendered(page);
+      }
+      // A message counts as read only once shown whole, without a gap, so the presses
+      // alone reading both leave no line out.
+      const press = page.locator(".lf-fp-head .lf-next-unread");
+      const unread = view.locator(".lf-msg-new");
+      await expect(unread).toHaveCount(2);
+      let presses = 0;
+      for (; (await unread.count()) > 0; presses += 1) {
+        expect(presses).toBeLessThan(20);
+        const before = await top();
+        await press.click();
+        await expect.poll(top).toBeGreaterThan(before);
+        await rendered(page);
+      }
+      expect(presses).toBeGreaterThan(2);
+      await roundTrip(page);
+      expect(
+        (await readEvents(served)).flatMap((event) =>
+          (event["messages"] as { message: string }[]).map(({ message }) => message),
+        ),
+      ).toEqual(answers);
+    },
+  );
+
+for (const [size, paragraphs] of [
+  ["fits the panel", 4],
+  ["is longer than the panel", 9],
+] as const)
+  test(
+    `Next unread shows from its head an answer whose top was in sight and that ${size}`,
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const served = await serve(PANEL_PAGE);
+      const root = seedComment(served, "What changed?");
+      const [, peeking] = [2, paragraphs, 9].map(
+        (length, n) =>
+          served.appendEvent({
+            kind: "reply",
+            author: "agent",
+            agent: "Claude",
+            parent: root,
+            revision: 1,
+            text: Array.from(
+              { length },
+              (_, at) => `Answer ${n}.${at}. ${"The plot changed. ".repeat(12)}`,
+            ).join("\n\n"),
+          }).id,
+      );
+      await openPage(page, served.url);
+      await openPanelThread(page, root);
+      const view = page.locator(PANEL_THREAD);
+      const answer = view.locator(`.lf-msg[data-lf-message="${peeking}"]`);
+      await rendered(page);
+      const place = async () => {
+        const room = (await view.boundingBox())!;
+        const box = (await answer.boundingBox())!;
+        return {
+          head: box.y - room.y,
+          foot: room.y + room.height - box.y - box.height,
+          room: room.height,
+        };
+      };
+      const before = await place();
+      expect(before.head).toBeLessThan(before.room - 48);
+      expect(before.foot).toBeLessThan(0);
+      await page.locator(".lf-fp-head .lf-next-unread").click();
+      await expect(answer).toBeFocused();
+      await rendered(page);
+      const after = await place();
+      expect(after.head).toBeGreaterThanOrEqual(0);
+      if (paragraphs === 4) expect(after.foot).toBeGreaterThanOrEqual(0);
+    },
+  );
+
 test("edited replies reopen only their new version and stay in unread order", async ({
   browser,
   isolatedSession,
@@ -652,7 +748,7 @@ test("edited replies reopen only their new version and stay in unread order", as
       served,
       isolatedSession.env,
       first,
-      "The plot changed. ".repeat(200),
+      "The plot changed. ".repeat(600),
     );
 
     const page = await openPage(await browser.newPage(), served.url);

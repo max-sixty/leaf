@@ -260,7 +260,7 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
 }
 :root,
 :host {
-  --lf-external-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath fill=%22none%22 stroke=%22black%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22M6.5 3H4a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9.5M9 3h4v4M13 3 7.5 8.5%22/%3E%3C/svg%3E");
+  --lf-external-symbol: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath fill=%22none%22 stroke=%22black%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22M6.5 3H4a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9.5M9 3h4v4M13 3 7.5 8.5%22/%3E%3C/svg%3E");
 }
 /* The mark after a link that leaves the page, where Leaf draws the link, or a widget
    draws it in a shadow tree or marked `data-lf-gen`, and in a field, where it follows the
@@ -270,10 +270,10 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
    It is the padding of an empty inline box at the link's end. Line breaks fall between
    characters, and an empty inline box adds none, so the mark stays on the line of the
    link's last character; an inline-block would allow a break on each side of it (CSS
-   Text 3, "Line Breaking Details"). The icon is centred in the box, which is as tall as
+   Text 3, "Line Breaking Details"). The symbol is centred in the box, which is as tall as
    the link's font. Its height applies only in a link that lays out its contents as a flex
    or grid container, which makes the mark a block. The second, transparent mask layer
-   stops WebKit painting the box's background where the icon doesn't reach. */
+   stops WebKit painting the box's background where the symbol doesn't reach. */
 :host a[data-lf-external]::after,
 a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
     [data-lf-authored] *
@@ -285,7 +285,7 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
   height: 0.75em;
   background: currentColor;
   mask:
-    var(--lf-external-icon) center / 0.75em no-repeat,
+    var(--lf-external-symbol) center / 0.75em no-repeat,
     linear-gradient(transparent, transparent);
 }
 /* Pressable, said once per layer, and .lf-tag (Leaf's tag idiom) is what it is said against.
@@ -487,7 +487,7 @@ button.lf-inline-action,
   inherits: false;
 }
 :where(.lf-btn),
-:where(button.lf-icon-action),
+:where(button.lf-symbol-action),
 :where(button.lf-inline-action),
 :where(.lf-compose-press),
 :where(button.lf-mark-action),
@@ -496,7 +496,7 @@ button.lf-inline-action,
   position: relative;
 }
 :where(.lf-btn)::after,
-:where(button.lf-icon-action)::after,
+:where(button.lf-symbol-action)::after,
 :where(button.lf-inline-action)::after,
 :where(.lf-compose-press)::after,
 :where(button.lf-mark-action)::after,
@@ -679,7 +679,7 @@ summary {
   --lf-thread-action-room: max(var(--lf-msg-head-height), var(--lf-aim-floor));
   /* A message's controls, symbols as tall as the thread's own, one group at its
      head's end (controls.css). */
-  --lf-msg-control-size: var(--lf-icon-action-face);
+  --lf-msg-control-size: var(--lf-symbol-action-face);
   --lf-msg-control-width: max(var(--lf-msg-control-size), var(--lf-aim-floor));
   --lf-msg-edit-gap: 4px;
   /* The widest a news notice beside a message head's words stands, a primary
@@ -732,12 +732,12 @@ summary {
   .lf-thread-transcript:has(
     .lf-msg-text > :not([data-lf-gap], span),
     :is(.lf-msg-text, .lf-msg-media)
-      :is(canvas, iframe, img, svg:not([data-lf-icon]), video)
+      :is(canvas, iframe, img, svg:not([data-lf-symbol]), video)
   ),
 .lf-fp-view[data-lf-route="thread"]:has(
     .lf-msg-text > :not([data-lf-gap], span),
     :is(.lf-msg-text, .lf-msg-media)
-      :is(canvas, iframe, img, svg:not([data-lf-icon]), video)
+      :is(canvas, iframe, img, svg:not([data-lf-symbol]), video)
   ) {
   scrollbar-gutter: stable;
 }
@@ -1219,7 +1219,7 @@ summary {
   gap: 4px;
   white-space: nowrap;
 }
-.lf-next-unread .lf-action-icon {
+.lf-next-unread .lf-action-symbol {
   flex: none;
   width: 14px;
   height: 14px;
@@ -1264,7 +1264,7 @@ summary {
   z-index: 2;
   margin-inline-start: auto;
   margin-inline-end: calc(
-    (max(var(--lf-icon-action-face), var(--lf-aim-floor)) - var(--lf-mark-size)) / 2
+    (max(var(--lf-symbol-action-face), var(--lf-aim-floor)) - var(--lf-mark-size)) / 2
   );
   opacity: 0;
   visibility: hidden;
@@ -1303,7 +1303,7 @@ summary {
   display: inline-flex;
   flex: none;
   align-items: center;
-  block-size: var(--lf-icon-action-face);
+  block-size: var(--lf-symbol-action-face);
   gap: 4px;
   margin-inline-start: auto;
 }

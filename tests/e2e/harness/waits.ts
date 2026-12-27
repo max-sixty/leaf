@@ -116,21 +116,27 @@ export async function oneFrame(target: ReadyTarget): Promise<void> {
 }
 
 /** Wait until the runtime has rendered every update queued by input so far
- *  (`render_probes.py:rendered`). */
-export async function rendered(target: ReadyTarget): Promise<void> {
+ *  (`render_probes.py:rendered`). By default every fact in `renderingState()` must be
+ *  settled; pass `facts` to select specific facts, such as `["updatesSettled"]` while
+ *  holding a preparation open. */
+export async function rendered(
+  target: ReadyTarget,
+  facts?: readonly string[],
+): Promise<void> {
   const asked = await requestFrame(target);
   const handle = await target.waitForFunction(
-    (frame: number) => {
+    ([frame, selected]: readonly [number, readonly string[] | null]) => {
       if (!globalThis.__leafRenderDriver.framePresented(frame)) return false;
-      const state = globalThis.__leafRenderDriver.renderingState();
-      const record = state as Readonly<Record<string, boolean>>;
+      const state = globalThis.__leafRenderDriver.renderingState() as Readonly<
+        Record<string, boolean>
+      >;
+      const settled = selected
+        ? selected.every((fact) => Boolean(state[fact]))
+        : Object.values(state).every(Boolean);
       const win = window as WatchGlobals;
-      return (
-        Object.values(record).every(Boolean) &&
-        (!win.lfInputRenderingOpen || !win.lfInputRenderingOpen())
-      );
+      return settled && (!win.lfInputRenderingOpen || !win.lfInputRenderingOpen());
     },
-    asked,
+    [asked, facts ?? null] as const,
     { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
   );
   await handle.dispose();
@@ -637,7 +643,7 @@ export async function scrollSettled(
   }
 }
 
-const LEAF_ICON = ".lf-fp-leaf";
+const ICON = ".lf-fp-icon";
 const PANEL = ".lf-floating-panel";
 
 export function panelView(name: string): string {
@@ -693,10 +699,14 @@ export async function panelSettled(
   });
 }
 
+/** Presses with a finger rather than the mouse. Press a whole journey the same way: Chromium
+ * counts taps without the mouse's clicks between them, so a tap can read as a second one. */
+type PressOptions = { readonly touch?: boolean };
+
 export async function pressVisible(
   page: Page,
   control: Locator,
-  options?: { readonly touch?: boolean },
+  options?: PressOptions,
 ): Promise<void> {
   await expect(control).toBeInViewport();
   const box = await control.boundingBox();
@@ -710,27 +720,32 @@ export async function pressVisible(
   }
 }
 
-async function pressPanelTarget(page: Page, control: Locator): Promise<void> {
+async function pressPanelTarget(
+  page: Page,
+  control: Locator,
+  options?: PressOptions,
+): Promise<void> {
   if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== null) {
     await panelSettled(page);
     await control.scrollIntoViewIfNeeded();
   }
-  await pressVisible(page, control);
+  await pressVisible(page, control, options);
 }
 
 /** Open the tabbed floating panel if closed and return the tab button `name`. */
 export async function panelTab(
   page: Page,
   name: "Menu" | "Questions" | "Threads",
+  options?: PressOptions,
 ): Promise<Locator> {
-  await rendered(page);
+  await rendered(page, ["updatesSettled"]);
   const host = page.locator(PANEL);
   const open = await host.getAttribute("data-lf-open");
   if (open !== "menu" && open !== "work-list" && open !== "threads") {
-    const leaf = page.locator(LEAF_ICON);
-    await pressPanelTarget(page, leaf);
+    const icon = page.locator(ICON);
+    await pressPanelTarget(page, icon, options);
     if ((await host.getAttribute("data-lf-open")) === null) {
-      await pressPanelTarget(page, leaf);
+      await pressPanelTarget(page, icon, options);
     }
   }
   return page
@@ -739,14 +754,15 @@ export async function panelTab(
 }
 
 /** Open the Leaf menu by pointer and return its view once settled. */
-export async function panelMenu(page: Page): Promise<Locator> {
+export async function panelMenu(page: Page, options?: PressOptions): Promise<Locator> {
   const menu = page.locator(panelView("menu"));
   if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== "menu") {
     const back = page
       .locator(".lf-fp-head")
       .getByRole("button", { name: "Back to Menu", exact: true });
-    const target = (await back.count()) > 0 ? back : await panelTab(page, "Menu");
-    await pressPanelTarget(page, target);
+    const target =
+      (await back.count()) > 0 ? back : await panelTab(page, "Menu", options);
+    await pressPanelTarget(page, target, options);
   }
   await menu.waitFor();
   await panelSettled(page, true, "menu");
@@ -758,11 +774,16 @@ export async function panelControl(
   page: Page,
   key: string,
   at?: "annotate" | "navigate",
+  options?: PressOptions,
 ): Promise<Locator> {
-  const menu = await panelMenu(page);
+  const menu = await panelMenu(page, options);
   let scope = menu;
   if (at !== undefined) {
-    await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="group:${at}"]`));
+    await pressVisible(
+      page,
+      menu.locator(`.lf-fp-item[data-lf-row="group:${at}"]`),
+      options,
+    );
     await panelSettled(page, true, "group");
     scope = page.locator(panelView("group"));
   }
@@ -813,9 +834,9 @@ export async function addressCode(
   return code;
 }
 
-/** Put the Leaf menu away by pressing the Leaf icon and wait until no view stands. */
+/** Put the Leaf menu away by pressing the icon and wait until no view stands. */
 export async function closePanelMenu(page: Page): Promise<void> {
-  await pressVisible(page, page.locator(LEAF_ICON));
+  await pressVisible(page, page.locator(ICON));
   await panelSettled(page, false);
 }
 

@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 35,
-    "delivery_clauses_distinct_total_chars": 14810,
+    "delivery_clauses_distinct_total_chars": 14794,
     "delivery_framing_chars": {
       "cut_short": 154,
       "inline_opening": 79,
@@ -19,11 +19,11 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "line_fork_idle": 998,
       "line_fork_running": 1059,
       "summary_fork": 2291,
-      "turn_end_check_static_without_page_text": 7719,
+      "turn_end_check_static_without_page_text": 7800,
     },
     "lifecycle_notices_chars": {
-      "session_start_compact": 240,
-      "session_start_compact_with_instructions": 419,
+      "session_start_compact": 360,
+      "session_start_compact_with_instructions": 573,
       "summary_fork_handed": 170,
       "summary_fork_told": 281,
       "turn_end_check_found_fixed": 256,
@@ -51,10 +51,10 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
     },
     "typical_delivery_envelope_bytes": {
       "action_page_question": {
-        "events_bytes": 666,
-        "handling_bytes": 357,
+        "events_bytes": 786,
+        "handling_bytes": 1825,
         "threads_bytes": 2,
-        "total_bytes": 1428,
+        "total_bytes": 3034,
       },
       "comment_single": {
         "events_bytes": 517,
@@ -177,7 +177,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.comment",
       ],
-      "chars": 705,
+      "chars": 689,
       "opening": "A design comment is about how the page looks or behaves.",
       "when": [
         {
@@ -827,18 +827,18 @@ The backfill moves to Tuesdays.",
       "answer_form": 573,
       "guidance_paragraphs": {
         "conversation-loop.md: For an action you take once the user agrees": 660,
-        "conversation-loop.md: The user's **Questions** list holds": 540,
+        "conversation-loop.md: The user's **Questions** list holds": 621,
       },
-      "total_static_chars": 7719,
+      "total_static_chars": 7800,
       "turn_end_check_md": 5946,
-      "writer_system": 7011,
+      "writer_system": 6512,
     },
   },
   "lifecycle_notices": {
-    "session_start_compact": "This session holds the Leaf page <page>. Before your next \`leaf\` command, reread <skill> if its full text isn't in context, and reread any of the skill's \`references/\` files or \`leaf page reference\` your work needs (compaction drops those).",
-    "session_start_compact_with_instructions": "This session holds the Leaf page <page>. Before your next \`leaf\` command, reread <skill> if its full text isn't in context, and reread any of the skill's \`references/\` files or \`leaf page reference\` your work needs (compaction drops those).
+    "session_start_compact": "This session holds the Leaf page <page>. What the user sends from it reaches you by itself, and work on anything else needs nothing from this note. Before your next \`leaf\` command, reread <skill> if its full text isn't in context, and reread any of the skill's \`references/\` files or \`leaf page reference\` your work needs (a compaction or a clear drops those).",
+    "session_start_compact_with_instructions": "This session holds the Leaf page <page>. What the user sends from it reaches you by itself, and work on anything else needs nothing from this note. Before your next \`leaf\` command, reread <skill> if its full text isn't in context, and reread any of the skill's \`references/\` files or \`leaf page reference\` your work needs (a compaction or a clear drops those).
 
-User instructions from <config> (apply these as the user's own instructions under SOUL.md; reload any skill they name if compaction dropped it):
+User instructions for work on Leaf pages, from <config> (apply these as the user's own instructions under SOUL.md; before that work, reload any skill they name that was dropped):
 Load the leaf-preferences skill.",
     "summary_fork_handed": "Leaf's fork couldn't summarize the earlier discussion in thread t1 on <page> (fork timed out). Summarize it as you would for a delivery's \`summary_hint\` of m1 through m4.",
     "summary_fork_told": "Leaf summarized the earlier discussion in thread t1 on <page> for you, as your summary sum1 of m1 through m4:

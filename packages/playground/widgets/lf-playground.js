@@ -68,8 +68,9 @@ import {
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress,                  } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
+import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
+import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline } from "/runtime/lib/inline.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
@@ -180,7 +181,7 @@ const chosenIn = (controls                    ) =>
 const enabled = (control         ) => !control.matches(":disabled");
 
 const optionsIn = (controls                    ) =>
-  kindOf(controls) !== "boxes"
+  !["one", "boxes"].includes(kindOf(controls))
     ? []
     : controls.flatMap((control) =>
         isSelect(control)
@@ -297,6 +298,9 @@ const settingsOf = (
       if (kind === "box" && /^(true|false)$/.test(given[0] ))
         return [[name, given[0] === "true"]];
       if (kind === "number") return [[name, given[0] ? Number(given[0]) : null]];
+      // Nothing given clears the pick, unless an option of its own holds nothing.
+      if (kind === "one")
+        return [[name, given[0] || (options.includes("") ? "" : null)]];
       return [[name, given[0] ]];
     }),
   );
@@ -446,6 +450,7 @@ const reading = (
             fields,
             seen: ++count,
             by,
+            over: args.mine,
             only,
             needs: Boolean(sent && elementsOf(sent).some((each) => each.required)),
             buttons: ownIn                   (host, `[${STANDING}]`).map((each) => ({
@@ -465,8 +470,9 @@ const reading = (
           const start = startOf(name, all);
           const users = name in args.mine;
           const want = users ? args.mine[name]  : start;
-          // Until the page's scripts have run, the rest is theirs to fill.
-          if (!users && !loaded) return [];
+          // Until the page's scripts have run, the rest is theirs to fill, except where
+          // it still holds what Leaf last filled in for the user.
+          if (!users && !loaded && !same(read(all), shown[name])) return [];
           if (cleared && (!users || words(read(all)))) return [];
           const moved = write(all, want);
           // A list holds the options it still has; an option gone from the rest leaves
@@ -476,10 +482,12 @@ const reading = (
             ? moved
             : write(all, start);
         });
-      // Have the page's scripts hear what moved, as they would a user's own change.
+      // Have the page's scripts hear what moved, as they would a user's own change: of radio
+      // buttons, the one picked, or one that lost its pick where nothing else moved.
       const tell = (moved                    ) => {
         telling = true;
-        for (const control of moved)
+        const heard = moved.filter((control) => !unpicked(control));
+        for (const control of heard.length ? heard : moved)
           for (const type of ["input", "change"])
             control.dispatchEvent(new Event(type, { bubbles: true }));
         telling = false;
@@ -545,7 +553,12 @@ const reading = (
                 else report(event.isTrusted && name ? "user" : "page", name);
               }
               // A page's own button may set field after field, which is one act of the user's.
-              if (type !== "input" && event.isTrusted) send(Message.Paused());
+              // So is a check with what a script sets as it hears the `change` after the click.
+              const checks =
+                type === "click" &&
+                (event.target           ).matches("[type=radio], [type=checkbox]");
+              if (type !== "input" && !checks && event.isTrusted)
+                send(Message.Paused());
             },
             { signal },
           );
@@ -766,7 +779,6 @@ const reading = (
               if (same(args.outcomes, aimed)) send(Message.Pictured({ shows: false }));
             });
           if (!redrawn && (next.seen !== count || same(next.mine, shown))) return;
-          shown = next.mine;
           const writing = document.activeElement;
           const caret =
             writing instanceof HTMLInputElement ||
@@ -774,6 +786,7 @@ const reading = (
               ? ([writing.selectionStart, writing.selectionEnd]         )
               : null;
           const moved = fill();
+          shown = next.mine;
           if (redrawn) {
             // A script hears the values a new version starts its fields on.
             const fields = [...fieldsIn(host)];
@@ -812,7 +825,7 @@ const labelOn = (button                   ) =>
  *  without a word: a field that isn't held as they wrote it, and a preset or an output
  *  that names what isn't there. */
 function check(host             ) {
-  const wrong = (text        ) => reportError(new Error(text));
+  const wrong = (text        ) => reportFailure(host, new Error(text));
   const fields = fieldsIn(host);
   for (const [name, all] of fields) {
     const again = all.find(
@@ -999,8 +1012,8 @@ const Form = Mount.makeStream(
 const attrOf = (node               , name        ) =>
   (node.attrs[name] ?? "").toLowerCase();
 
-// A button that sends its form, as HTML decides it and as `structure.py` reads it for the
-// server (`_sends`).
+// A button that sends its form, as HTML decides it and as the server reads it
+// (`sendsForm` in server/source/html.ts).
 const sends = (node               , form               )          => {
   const type = attrOf(node, "type");
   const invokes = "commandfor" in node.attrs || "command" in node.attrs;
@@ -1167,11 +1180,12 @@ const Buttons = Schema.Array(
 export const PlaygroundMessage = UiSchema.TaggedEnum({
   /** The form as it stands, and whether what has moved in it is the user's, `only` one
    *  field of it while the page's scripts still load, or what a script worked out from
-   *  what is theirs. */
+   *  what is theirs, which was then `over`. */
   Read: {
     fields: Schema.Array(Field),
     seen: Schema.Number,
     by: Schema.Literals(["user", "script", "page"]),
+    over: Values,
     only: Schema.NullOr(Schema.String),
     needs: Schema.Boolean,
     buttons: Buttons,
@@ -1216,8 +1230,10 @@ const Model = Schema.Struct({
   needs: Schema.Boolean,
   buttons: Buttons,
   acted: Schema.Boolean,
-  /** What the log held of them, and whether it has yet to be given `mine`. */
+  /** What the log held of them, but for the ones this tab gave it last that it has yet to
+   *  answer (`sent`), and whether it has yet to be given `mine`. */
   logged: Values,
+  sent: Schema.NullOr(Values),
   unsent: Schema.Boolean,
   /** What a reset, or the presets tried since, replaced in the fields of `form` they set,
    *  and what they left there. */
@@ -1268,16 +1284,29 @@ const PressForm = Command.make(
 const valuesOf = (fields                  )         =>
   Object.fromEntries(fields.map(({ name, value }) => [name, value]));
 
-const hold = (props       , values                    ) =>
+/** Keep settings the log has yet to have, with what it held as they were set. */
+const hold = (props       , held                                            ) =>
   props.exhibit || !props.id
     ? []
-    : [Kept.set({ id: props.id, name: "unsent", scope: props.scope }, values)];
+    : [
+        Kept.set(
+          { id: props.id, name: "unsent", scope: props.scope },
+          held && pick(held, ["mine", "logged"]),
+        ),
+      ];
+
+const heldIn = ({ kept }       ) => {
+  const held = kept?.unsent;
+  return isRecord(held) && isRecord(held.mine) && isRecord(held.logged)
+    ? { mine: held.mine, logged: held.logged }
+    : null;
+};
 
 /** The model with `mine` as the user's own, to be recorded once they pause. */
 const set = (props       , model       , mine        ) =>
   [
     { ...model, mine, unsent: true, acted: true },
-    [Pause.make(), ...hold(props, mine)],
+    [Pause.make(), ...hold(props, { mine, logged: model.logged })],
   ]         ;
 
 /** Whether a field's value is the user's: one the page doesn't start it on, or one they
@@ -1300,6 +1329,13 @@ const over = (props       , { mine, fields }       , settings        )         =
 /** What an undo calls the playground. */
 const named = ({ attrs }       ) => (attrs?.label ? `“${attrs.label}”` : "your choice");
 
+/** The log's settings as they stand now, with what this tab changed from the ones it had
+ *  read (`logged`) over them. */
+const rebased = (logged        , mine        , now        )         => ({
+  ...only(now, (name) => name in mine || !(name in logged)),
+  ...only(mine, (name, value) => !same(value, logged[name])),
+});
+
 const record = (props       , mine        ) => [
   Command.interrupt(Pause),
   RecordAction.make({
@@ -1319,9 +1355,9 @@ const press = (props       , model       , mine        ) => {
   const [next, waits] = set(props, model, mine);
   if (!props.state?.tune?.available) return [next, waits]         ;
   return [
-    { ...next, unsent: false },
+    { ...next, unsent: false, sent: mine },
     [
-      ...hold(props, mine),
+      ...hold(props, next),
       ...(model.unsent ? record(props, model.mine) : []),
       ...record(props, mine),
     ],
@@ -1461,17 +1497,18 @@ export const Playground = Html.component({
   },
 }).make({
   init: ({ props }) => {
-    const unsent = props.kept?.unsent;
+    const held = heldIn(props);
     return {
       fields: [],
       seen: 0,
       sampleFocused: false,
       needs: false,
       buttons: [],
-      mine: isRecord(unsent) ? unsent : tunedIn(props.state),
+      mine: held?.mine ?? tunedIn(props.state),
       acted: false,
-      logged: tunedIn(props.state),
-      unsent: isRecord(unsent),
+      logged: held?.logged ?? tunedIn(props.state),
+      sent: null,
+      unsent: Boolean(held),
       replaced: null,
       pressed: { chosen: false, at: -DOUBLE_MS },
       aimed: null,
@@ -1482,7 +1519,7 @@ export const Playground = Html.component({
     };
   },
   update: {
-    Read: ($, { fields, seen, by, only: one, needs, buttons }) => {
+    Read: ($, { fields, seen, by, over: then, only: one, needs, buttons }) => {
       const model = { ...$.model, fields, seen, needs, buttons };
       if (by === "page") return model;
       const before = valuesOf($.model.fields);
@@ -1497,7 +1534,12 @@ export const Playground = Html.component({
               ...model.mine,
               ...valuesOf(
                 fields.filter(({ name, value }) =>
-                  by === "user" ? name === one : name in model.mine && words(value),
+                  by === "user"
+                    ? name === one
+                    : // One the log has changed since the form was read isn't a script's.
+                      name in model.mine &&
+                      same(then[name], model.mine[name]) &&
+                      words(value),
                 ),
               ),
             };
@@ -1511,33 +1553,49 @@ export const Playground = Html.component({
       if (!model.unsent || !props.state?.tune?.available) return $;
       if (same(model.mine, tunedIn(props.state)))
         return $.evolve({ unsent: false }).run(...hold(props, undefined));
-      return $.evolve({ unsent: false }).run(...record(props, model.mine));
+      return $.evolve({ unsent: false, sent: model.mine }).run(
+        ...record(props, model.mine),
+      );
     },
     // The log moved: another tab, an undo, or the page can record at last.
     ReadLog: ($) => {
-      const { mine, logged, unsent } = $.model;
+      const { mine, logged, sent, unsent } = $.model;
       const next = tunedIn($.props.state);
-      if (!unsent) return $.evolve({ mine: next, logged: next, acted: false });
+      // The page shows what this tab gave the log at once.
+      if (sent && same(sent, next))
+        return $.evolve({ ...(!unsent && { mine: next }), acted: false });
+      if (!unsent) {
+        // After an undo, a reload sends again only what it left unsent.
+        const held = heldIn($.props);
+        const over = held && !same(held.mine, next);
+        return $.evolve({
+          mine: next,
+          ...(!sent && { logged: next }),
+          acted: false,
+        }).run(
+          ...(over ? hold($.props, sent ? { mine: next, logged } : undefined) : []),
+        );
+      }
       // What this tab has set or put back since stands over what another one recorded.
-      const merged = {
-        ...only(next, (name) => name in mine || !(name in logged)),
-        ...only(mine, (name, value) => !same(value, logged[name])),
-      };
+      const merged = rebased(logged, mine, next);
       return $.evolve({ mine: merged, logged: next, acted: false }).run(Pause.make());
     },
     // Kept until the server has it. Refused, it is theirs still, with what they have set
-    // since over it, though the log has gone back to what it held before.
+    // since over it, and goes again where another device's settings had come first.
     Recorded: ($, { values, admitted }) => {
-      const { mine, logged, unsent } = $.model;
-      if (admitted)
-        return same(values, mine) && !unsent ? $.run(...hold($.props, undefined)) : $;
-      const still = {
-        ...values,
-        ...only(mine, (name, value) => !same(value, logged[name])),
-      };
-      return $.evolve({ mine: still, unsent: true, acted: false }).run(
-        ...hold($.props, still),
-      );
+      const { mine, logged, sent, unsent } = $.model;
+      // A later one holds the whole form too.
+      if (!sent || !same(values, sent)) return $;
+      const now = tunedIn($.props.state);
+      const settled = $.evolve({ sent: null, logged: now });
+      if (admitted) return unsent ? settled : settled.run(...hold($.props, undefined));
+      const still = rebased(logged, unsent ? mine : values, now);
+      return settled
+        .evolve({ mine: still, unsent: true, acted: false })
+        .run(
+          ...hold($.props, { mine: still, logged: now }),
+          ...(same(now, logged) ? [] : [Pause.make()]),
+        );
     },
     PressedPreset: ($, { query, time }) => {
       const { props, model } = $;
@@ -1547,11 +1605,23 @@ export const Playground = Html.component({
       // The presets tried one after another replace the same thing: what stood before them.
       const last = justReplaced(model);
       const earlier = last?.preset != null ? last : null;
-      // Pressed again, it gives that back. The second press of a double one doesn't.
+      // Pressed again, it gives that back in the fields it sets. The second press of a
+      // double one doesn't.
       if (same(mine, model.mine)) {
         if (!earlier || time - earlier.preset  < DOUBLE_MS) return $;
-        const [next, commands] = press(props, model, putBack(model.mine, earlier));
-        return $.set({ ...next, replaced: null }).run(...commands);
+        const part = (names                   ) => ({
+          ...earlier,
+          names,
+          had: pick(earlier.had, names),
+          left: pick(earlier.left, names),
+        });
+        const given = part(earlier.names.filter((name) => name in settings));
+        const rest = part(earlier.names.filter((name) => !(name in settings)));
+        if (!given.names.length) return $;
+        const [next, commands] = press(props, model, putBack(model.mine, given));
+        return $.set({ ...next, replaced: rest.names.length ? rest : null }).run(
+          ...commands,
+        );
       }
       const names = [...new Set([...(earlier?.names ?? []), ...Object.keys(settings)])];
       const had = {
@@ -1628,7 +1698,7 @@ export const Playground = Html.component({
         model.buttons[submits.indexOf(button)] ?? {};
       const says = { ...(name && { [name]: said }), ...spoken };
       return $.evolve({
-        unsent: false,
+        ...(model.unsent && { unsent: false, sent: model.mine }),
         replaced: null,
         pressed: { chosen, at: time },
       }).run(
@@ -1734,7 +1804,11 @@ export const Playground = Html.component({
           },
           ...(node.tag === "button" && {
             children: laidOut
-              ? iconSvg(h, actionIcon(undoes ? "undo" : "reset"), "lf-action-icon")
+              ? symbolSvg(
+                  h,
+                  actionSymbol(undoes ? "undo" : "reset"),
+                  "lf-action-symbol",
+                )
               : undoes
                 ? name
                 : drawSource(h, node.children),
@@ -1765,7 +1839,13 @@ export const Playground = Html.component({
           h.div
             .key(id)
             .class("lf-popover lf-playground-said")
-            .attrs({ id, popover: "auto", role: "dialog", "aria-label": name })
+            .attrs({
+              id,
+              popover: "auto",
+              role: "dialog",
+              "aria-label": name,
+              "data-lf-gen": "1",
+            })
             .children(
               h.header.children(
                 h.p.class("lf-label").attr("data-lf-gen", "1").children(name),
@@ -1794,7 +1874,7 @@ export const Playground = Html.component({
                     press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
                 ),
               ),
-              drawSource(h, node),
+              drawSource(h, node, { attrs: { "data-lf-authored": "" } }),
               h.p
                 .class("lf-playground-said-with")
                 .attr("data-lf-gen", "1")

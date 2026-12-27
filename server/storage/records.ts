@@ -1,6 +1,6 @@
 /**
  * Persisted `@<since>` JSON record codecs, atomic writers, and directory
- * standing checks (`src/leaf/base/state.py:Record`).
+ * standing checks.
  *
  * Each record shape lives at `<stem>@<since><suffix>` carrying
  * `"format": "leaf-<kind>/<since>"`. Readers ignore records of other shapes;
@@ -18,29 +18,12 @@ import {
 } from "effect";
 import { settledFileStamp } from "../platform/fs-ops";
 import { atomicReplaceFiles, isAbsentError, recordName, recordSince } from "./files";
+import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 
 const textEncoder = new TextEncoder();
 
 /** The most records of one kind a process holds, since some kinds have a file per use. */
 const KEPT_RECORDS = 64;
-
-/**
- * Standard JSON serialization with `", "` and `": "` separators for persisted
- * `@<since>` records.
- */
-export const canonicalJsonString = (value: unknown): string => {
-  if (Array.isArray(value)) {
-    return `[${value.map((v) => (v === undefined ? "null" : canonicalJsonString(v))).join(", ")}]`;
-  }
-  if (Predicate.isObject(value)) {
-    return `{${Object.entries(value)
-      .filter(([, v]) => v !== undefined)
-      .map(([k, v]) => `${JSON.stringify(k)}: ${canonicalJsonString(v)}`)
-      .join(", ")}}`;
-  }
-  return JSON.stringify(value);
-};
-
 export class RecordCorruptError extends Schema.TaggedError<
   RecordCorruptError,
   { readonly brand: unique symbol }
@@ -50,9 +33,15 @@ export class RecordCorruptError extends Schema.TaggedError<
   cause: Schema.optional(Schema.Defect()),
 }) {}
 
+/** What reading or writing a record under its lock can fail with. */
+export type LockedRecordError =
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError;
+
 /**
- * Physical path for a shaped record (`<stem>@<since><suffix>`), matching
- * Python's `path.with_name(f"{path.stem}@{since}{path.suffix}")`.
+ * Physical path for a shaped record (`<stem>@<since><suffix>`).
  */
 export const shapedPath = (
   basePath: string,
@@ -97,7 +86,7 @@ export interface DefineRecordOptions<
 
 /**
  * Declare a typed read/write/remove/others/removeAll/glob handle for one
- * `@<since>` persisted record (`state.Record`).
+ * `@<since>` persisted record.
  */
 export const defineRecord = <
   A,
@@ -128,7 +117,7 @@ export const defineRecord = <
         stored[key] = item;
       }
     }
-    return textEncoder.encode(`${canonicalJsonString(stored)}\n`);
+    return textEncoder.encode(`${JSON.stringify(stored)}\n`);
   });
 
   const read = Effect.fn(`Record(${kind}).read`)(function* (
@@ -301,7 +290,7 @@ export const defineRecord = <
 /**
  * Whether `pageDir` still exists as a directory, counting one this process
  * cannot stat (such as `PermissionDenied`) as standing so unreadable paths are
- * never retired (`state.page_stands`).
+ * never retired.
  */
 export const pageStands = Effect.fn("records.pageStands")(function* (
   pageDir: string,

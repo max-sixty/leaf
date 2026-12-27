@@ -10,7 +10,7 @@ import * as path from "node:path";
  * Returns `true` when the invocation was answered and `server/main.ts` can return.
  */
 export const handleFastMainFlags = (rawArgs: ReadonlyArray<string>): boolean => {
-  if (rawArgs.length !== 1 || rawArgs[0] !== "--root") return false;
+  if (rawArgs[0] !== "--root") return false;
   let dir = path.resolve(import.meta.dirname);
   while (true) {
     if (fs.existsSync(path.join(dir, "bin", "leaf"))) {

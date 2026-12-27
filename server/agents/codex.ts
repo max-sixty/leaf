@@ -87,10 +87,7 @@ export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
           const wants = needsTurn(txn.events, batch, pageWork.work, sessionId);
           return { data, wants };
         }),
-    ).pipe(
-      Effect.catchIf(isAbsentError, () => Effect.undefined),
-      Effect.catchTag("RefusedError", () => Effect.undefined),
-    );
+    ).pipe(Effect.orElseSucceed(() => undefined));
     if (reading !== undefined) {
       batches.push(reading.data);
       if (reading.wants) wakes = true;
@@ -141,8 +138,6 @@ export const recordTaken = Effect.fn("codex.recordTaken")(function* (
       Effect.catchTags({
         DeliveryRefusedError: () => Effect.succeed(false),
         RefusedError: () => Effect.succeed(false),
-        EventRefusedError: () => Effect.succeed(false),
-        DuplicateEventIdError: () => Effect.succeed(false),
       }),
       Effect.catchIf(isAbsentError, () => Effect.succeed(false)),
     );

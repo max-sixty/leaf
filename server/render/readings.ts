@@ -165,7 +165,7 @@ const aggregateSwept = <Sample>(
 /**
  * Sideways overflow, misplaced boxes, clipped content, clipped controls, and
  * covered words across geometry samples, grouped into unbroken width runs
- * widest-first (`readings.py:swept_faults`).
+ * widest-first.
  */
 export const sweptFaults = (
   samples: ReadonlyArray<readonly [number, GeometryReading]>,
@@ -179,7 +179,7 @@ export const sweptFaults = (
   };
 
   const atAny = (readingsAtWidth: ReadonlyArray<GeometryReading>) => {
-    // Matches Python `found = faults(reading) | found`: first sample wins on key collision.
+    // The first sample wins on key collision.
     let found = new Map<string, RenderFinding>();
     for (const reading of readingsAtWidth) {
       const merged = extractOne(reading);
@@ -241,7 +241,7 @@ const boxKind = (at: string): string => at.replace(/ id=[^>]+/g, "");
 
 /**
  * Detect responsive flex/grid arrangement breakpoints widest-first, collapsing
- * repeated sibling transitions (`readings.py:arrangement_changes`).
+ * repeated sibling transitions.
  */
 export const arrangementChanges = (
   readings: ReadonlyArray<readonly [number, GeometryReading]>,

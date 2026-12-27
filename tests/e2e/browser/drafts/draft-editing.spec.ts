@@ -13,7 +13,7 @@ import type * as CopyOutcomes from "../../../in_page/copy_outcomes.ts";
 import type * as DraftDrawing from "../../../in_page/draft_drawing.ts";
 import type * as Gestures from "../../../in_page/gestures.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
-import { pageComment, undo, writeField } from "../../harness/actions.ts";
+import { pageComment, panelField, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { DRAFT_TEXT, JOURNEY_V1 } from "../../harness/pages.ts";
@@ -60,6 +60,7 @@ import {
   setCaret,
   storedDraftText,
 } from "./helpers.ts";
+import { caretTruthfulProbe, draftBoxes, draftBoxParityDiffs } from "./probes.ts";
 
 test.use({ watchShifts: false });
 
@@ -86,10 +87,6 @@ type RectTuple = readonly [number, number, number, number];
 interface DrawnSnapshot {
   readonly height: number;
   readonly boxes: Readonly<Record<string, RectTuple>>;
-}
-interface DraftBoxGeometry {
-  readonly height: number;
-  readonly boxes: readonly (readonly [string, number, number, number])[];
 }
 
 const escapeHtml = (s: string) =>
@@ -265,84 +262,6 @@ function draftAsDrawn(
   );
 }
 
-function draftBoxes(draft: Locator): Promise<DraftBoxGeometry> {
-  return draft.evaluate((el) => {
-    const box = el.getBoundingClientRect();
-    const editor = el.querySelector("leaf-text");
-    const root = editor
-      ? (window as DraftWindow).marginEditorRoots?.get(editor)
-      : el.querySelector(".lf-draft-body");
-    if (!root) throw new Error("missing draft root");
-    const boxes = [
-      ...root.querySelectorAll(editor ? ".lf-md-quote, .lf-md-item" : "blockquote, li"),
-    ].map((node) => {
-      const r = node.getBoundingClientRect();
-      const kind =
-        node.tagName === "BLOCKQUOTE" || node.classList.contains("lf-md-quote")
-          ? "quote"
-          : "item";
-      const gapPad =
-        !editor && node.tagName === "LI"
-          ? Number.parseFloat(getComputedStyle(node).paddingTop) || 0
-          : 0;
-      return [
-        kind,
-        r.left - box.left,
-        r.right - box.left,
-        r.top + gapPad - box.top,
-      ] as const;
-    });
-    return { height: box.height, boxes };
-  });
-}
-
-async function caretTruthfulProbe(page: Page, draft: Locator): Promise<string | null> {
-  const before = await draftDrawing.call("caretProbe", draft, { phase: "before" });
-  if (!before || "skipped" in before || before.lineFrom === undefined) return null;
-  await page.keyboard.type("Z");
-  await rendered(page);
-  const after = await draftDrawing.call("caretProbe", draft, {
-    phase: "after",
-    lineFrom: before.lineFrom,
-    col: before.col,
-  });
-  await page.keyboard.press("ControlOrMeta+z");
-  await rendered(page);
-  const restored = await fieldValue(draft.locator("leaf-text"));
-  if (!after || after.rect === undefined)
-    return "caret probe after-phase returned null";
-  if (restored !== before.value) {
-    return `caret probe Undo failed: before=${JSON.stringify(before.value)}, after=${JSON.stringify(after.value)}, restored=${JSON.stringify(restored)}`;
-  }
-  if (after.decos !== before.decos || !after.rect) return null;
-  const rect = after.rect;
-  const inBand = (c: { top: number; bottom: number }) =>
-    rect.top >= c.top - 2 && rect.bottom <= c.bottom + 2;
-  const inCaretBand = inBand(before);
-  if (
-    before.nextRow &&
-    inBand(before.nextRow) &&
-    Math.abs(rect.left - before.nextRow.left) <= 1.5
-  )
-    return null;
-  const plain =
-    after.value ===
-    `${before.value.slice(0, before.head)}Z${before.value.slice(before.head)}`;
-  const kernDelta =
-    plain && before.prevWidth !== null && after.prevWidth !== null
-      ? after.prevWidth - before.prevWidth
-      : 0;
-  if (inCaretBand || before.blankLine || before.roomRight > 30) {
-    if (Math.abs(rect.left - (before.left + kernDelta)) > 1.5) {
-      return `caret lied horizontally: caret left=${before.left.toFixed(1)}px vs typed 'Z' left=${rect.left.toFixed(1)}px (value=${JSON.stringify(before.value)} @${before.head})`;
-    }
-    if (plain && !inCaretBand) {
-      return `caret lied vertically: caret band=[${before.top.toFixed(1)},${before.bottom.toFixed(1)}] vs typed 'Z' band=[${rect.top.toFixed(1)},${rect.bottom.toFixed(1)}] (value=${JSON.stringify(before.value)} @${before.head})`;
-    }
-  }
-  return null;
-}
-
 type DrawnGlyphsResult = Awaited<ReturnType<typeof DraftDrawing.drawnGlyphs>>;
 
 function movedGlyphs(
@@ -385,48 +304,6 @@ function movedGlyphs(
     }
   }
   return moved;
-}
-
-function draftBoxParityDiffs(
-  savedGeo: DraftBoxGeometry,
-  openedGeo: DraftBoxGeometry,
-  opts?: { readonly checkHeight?: boolean },
-): string[] {
-  const tol = 1.5;
-  const diffs: string[] = [];
-  if (
-    (opts?.checkHeight ?? true) &&
-    Math.abs(openedGeo.height - savedGeo.height) > tol
-  ) {
-    diffs.push(
-      `height saved=${savedGeo.height.toFixed(1)} opened=${openedGeo.height.toFixed(1)}`,
-    );
-  }
-  if (savedGeo.boxes.length !== openedGeo.boxes.length) {
-    diffs.push(
-      `box count saved=${savedGeo.boxes.length} opened=${openedGeo.boxes.length}`,
-    );
-    return diffs;
-  }
-  for (let i = 0; i < savedGeo.boxes.length; i += 1) {
-    const s = savedGeo.boxes[i]!;
-    const o = openedGeo.boxes[i]!;
-    if (s[0] !== o[0]) {
-      diffs.push(`box[${i}] kind saved=${s[0]} opened=${o[0]}`);
-      continue;
-    }
-    for (const [axis, sv, ov] of [
-      ["left", s[1], o[1]],
-      ["right", s[2], o[2]],
-      ["top", s[3], o[3]],
-    ] as const) {
-      if (Math.abs(ov - sv) > tol)
-        diffs.push(
-          `box[${i}] ${s[0]} ${axis} saved=${sv.toFixed(1)} opened=${ov.toFixed(1)}`,
-        );
-    }
-  }
-  return diffs;
 }
 
 const actionValues = async (served: ServedPage) =>
@@ -2164,6 +2041,36 @@ test(
   },
 );
 
+test("Resume writing takes the error off words saved to a draft that has gone", async ({
+  page,
+  serve,
+}) => {
+  const second = '<lf-draft id="rn-api"><pre>API notes.</pre></lf-draft>';
+  const notes = (more: string) =>
+    leafPage("Two drafts", oneDraft("Two drafts", "rn-cli", "CLI notes.", more));
+  const served = await serve(notes(second));
+  await openPage(page, served.baseUrl);
+  await writeField(await openEdit(page, "rn-api"), "Changed API notes.");
+  await served.publish(2, notes(""), "joined");
+  const row = page.locator(".lf-fp-row");
+  await expect(row).toContainText("v2 is ready");
+  await pressDraftControl(page, "save", "rn-api");
+  await row.getByText("Open latest").click();
+  await expect(page.locator("#rn-api")).toHaveCount(0);
+  await waitUntilReady(page);
+  await expectPanelSays(page, "Draft kept");
+  // By key, since a press here would be the second of a double one on Open latest.
+  await page.keyboard.press("g");
+  await page.keyboard.press("i");
+  const box = panelField(page);
+  await expect(box).toHaveJSProperty("value", "Changed API notes.");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+x");
+  await expect(box).toHaveJSProperty("value", "");
+  await expectPanelSays(page, "Draft kept", false);
+  await consumeBrowserErrors(page, httpErrorConsole(400));
+});
+
 for (const route of ["pointer", "Tab, Enter", "Tab, Space", "finger"] as const) {
   test(`a draft's copy takes the words just typed (${route})`, async ({
     browser,
@@ -2542,6 +2449,42 @@ test(
   },
 );
 
+const HUNG = "He hung there with his mouth open.";
+const SINNERS =
+  "The sinners came crawling up in their thousands and climbed busily up the shining thread.";
+const THREAD = "He must do something at once or the thread would break.";
+for (const [label, revised] of [
+  [
+    "the last two",
+    `${HUNG} As the sinners climbed up in their thousands, he must do something at once or the thread would break.`,
+  ],
+  [
+    "all three",
+    "He hung there while the sinners came crawling up in their thousands and climbed the shining thread, and he must do something at once or it would break.",
+  ],
+] as const)
+  test(
+    `a save keeps the box's sentences once as the agent joins ${label}`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const story = (words: string) =>
+        leafPage("Story", oneDraft("Story", "story", words));
+      const served = await serve(story(`${HUNG} ${SINNERS} ${THREAD}`));
+      await openPage(page, served.baseUrl);
+      const editor = await openEdit(page, "story");
+      const own = `${HUNG} ${SINNERS} Something had to be done, and done now, or the thread would go.`;
+      await writeField(editor, own);
+      await served.publish(2, story(revised), "Tighten");
+      await waitForRevision(page, 2);
+      await expectVal(editor, own);
+      await page.locator("h1").click();
+      await expect(editor).toHaveCount(0);
+      await roundTrip(page);
+      expect(await actionValues(served)).toEqual([own]);
+      await expect(page.locator("#story .lf-draft-body")).toHaveText(own);
+    },
+  );
+
 test("a change to one paragraph keeps the others", async ({ page, serve }) => {
   const served = await serve(emailPage(PRICE_EMAIL));
   await openPage(page, served.baseUrl);
@@ -2812,6 +2755,132 @@ test("words kept from an earlier visit wait until the user types or saves", asyn
   expect(await actionValues(served)).toEqual(["Open Tuesday, and Friday."]);
 });
 
+// A letter whose draft holds words typed and not saved, as a reload finds it, with room
+// to scroll past it.
+const FOLDED_LETTER = leafPage(
+  "Letter",
+  `<h1>Letter</h1><details open><summary>Sign-off</summary>
+  <lf-draft id="email"><pre>Yours sincerely</pre></lf-draft></details>
+  <p style="margin-top: 2000px">The foot of the page.</p>`,
+);
+async function returnToKeptWords(page: Page, serve: ServeFixture) {
+  const served = await serve(FOLDED_LETTER);
+  await openPage(page, served.baseUrl);
+  const editor = await openEdit(page, "email");
+  await writeField(editor, "With good wishes");
+  await roundTrip(page);
+  await page.reload();
+  await waitUntilReady(page);
+  await expectVal(editor, "With good wishes");
+  return { served, editor };
+}
+const clickAway = (page: Page) => page.mouse.click(5, 450);
+const KEPT_WORDS_ENGINES = { tag: ["@firefox", "@webkit"] };
+
+test(
+  "a click away saves words kept from an earlier visit",
+  KEPT_WORDS_ENGINES,
+  async ({ page, serve }) => {
+    const { served, editor } = await returnToKeptWords(page, serve);
+    // A sliver of the box counts as in the window.
+    await page.locator("#email").evaluate((box) => {
+      scrollTo(0, scrollY + box.getBoundingClientRect().bottom - 4);
+    });
+    await scrollSettled(page);
+    await sending(page, "the save", () => clickAway(page));
+    await expect(editor).toHaveCount(0);
+    await expect(page.locator("#email .lf-draft-body")).toHaveText("With good wishes");
+    expect(await actionValues(served)).toEqual(["With good wishes"]);
+  },
+);
+
+for (const [label, hide] of [
+  ["scrolled out of the window", () => scrollTo(0, 1500)],
+  [
+    "in a closed disclosure",
+    () => void document.querySelector("details")?.removeAttribute("open"),
+  ],
+] as const)
+  test(
+    `a click away leaves kept words ${label} unsent`,
+    KEPT_WORDS_ENGINES,
+    async ({ page, serve }) => {
+      const { served, editor } = await returnToKeptWords(page, serve);
+      await page.evaluate(hide);
+      await scrollSettled(page);
+      await clickAway(page);
+      await roundTrip(page);
+      await expectVal(editor, "With good wishes");
+      expect(await actionValues(served)).toEqual([]);
+    },
+  );
+
+test("a click away saves undone words that Resume writing brought back", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.url);
+  const editor = await openEdit(page, "email");
+  await writeField(editor, "Open Tuesday.");
+  await sending(page, "the save", () => page.locator("h1").click());
+  await undo(page);
+  await press(page, "g", "i");
+  await expectVal(editor, "Open Tuesday.");
+  await sending(page, "the save", () => page.locator("h1").click());
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Tuesday.");
+  expect(await actionValues(served)).toEqual(["Open Tuesday.", "Open Tuesday."]);
+});
+
+test("undoing a save offers Resume writing for the words it keeps", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.url);
+  const editor = page.locator("#email leaf-text");
+  const word = fieldPress(page).locator(".lf-compose-press-word");
+  for (const words of ["Open Tuesday.", "Open Wednesday."]) {
+    await writeField(await openEdit(page, "email"), words);
+    await sending(page, "the save", () => page.locator("h1").click());
+  }
+  // The second undo gives back no more words, and those of the first are still kept.
+  for (const shown of ["Open Tuesday.", "Open Monday."]) {
+    await undo(page);
+    await expect(page.locator("#email .lf-draft-body")).toHaveText(shown);
+    await expectPanelSays(page, "Undone: Edited the draft");
+    await expect(word).toHaveText("Resume writing");
+  }
+  await fieldPress(page).click();
+  await expect(editor).toBeFocused();
+  await expectVal(editor, "Open Wednesday.");
+});
+
+test("undoing a save in its reopened editor offers Resume writing once it closes", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.url);
+  const editor = await openEdit(page, "email");
+  await writeField(editor, "Open Tuesday.");
+  await sending(page, "the save", () => page.locator("h1").click());
+  await page.reload();
+  await waitUntilReady(page);
+  await openEdit(page, "email");
+  await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
+  await expect(editor).toBeFocused();
+  await expectVal(editor, "Open Tuesday.");
+  const word = fieldPress(page).locator(".lf-compose-press-word", {
+    hasText: "Resume writing",
+  });
+  await expect(word).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
+  await expect(word).toHaveCount(1);
+});
+
 test("a discard taken back is saved by leaving", async ({ page, serve }) => {
   const served = await serve(emailPage("Open Monday."));
   await openPage(page, served.url);
@@ -2851,9 +2920,9 @@ test(
     await served.publish(3, emailPage("Open Wednesday."), "Wednesday");
     await waitForRevision(page, 3);
     await pressDraftControl(page, "save", "email");
-    await expect(shown).toHaveText("Open Tuesday. Bring a coat.");
+    await expect(shown).toHaveText("Open Wednesday. Bring a coat.");
     await roundTrip(page);
-    expect(await actionValues(served)).toEqual(["Open Tuesday. Bring a coat."]);
+    expect(await actionValues(served)).toEqual(["Open Wednesday. Bring a coat."]);
   },
 );
 

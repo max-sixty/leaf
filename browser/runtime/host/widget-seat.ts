@@ -42,9 +42,9 @@
    - Holds what the widget tells Leaf in the seat's Layer (`makeSeatLayer`), whose scope
      is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
      presentation (host/presentation-claims.js), whether it stands drawn at what it reads
-     (`StandDrawn`), which that presentation and, where its tag declares inputs, the data
-     version (host/data.js, `joinDataDelivery`) wait on, and Leaf's Command services. None of it depends on the widget's element, so a page script that
-     takes the element out changes nothing.
+     (`StandDrawn`), which that presentation waits on, and Leaf's Command services. None
+     of it depends on the widget's element, so a page script that takes the element out
+     changes nothing.
    - Shows a failure beside the widget's drawing, marks the widget failed and tells the
      page once for as long as the failure stands (`failureBeside`, drawn by `drawRoot`):
      one the widget's view states (effect-widget.js, `ShowFailure`), rows no comment can
@@ -153,7 +153,7 @@ import {
 } from "../state/page-source.js";
 import { settlementOf, widgetStateWith } from "../state/widget-reading.js";
 import type { WidgetState } from "../../types/domain.js";
-import { joinDataDelivery, NO_READING, seatInput, type InputReading } from "./data.js";
+import { NO_READING, seatInput, type InputReading } from "./data.js";
 import {
   leafServicesLayer,
   type LeafServices,
@@ -498,16 +498,16 @@ const seatKey = (node: SourceElement, drawing: string | null): SeatKey => {
 // What a seat's widget tells Leaf, and what Leaf does for it, for the seat's life.
 const makeSeatLayer = ({ region: named, ...identity }: SeatKey) => {
   const region = named ?? `seat:${identity.tag}:${++seatRegions}`;
-  const { inputs = {}, outputs } = registry[identity.tag] ?? {};
+  const outputs = registry[identity.tag]?.outputs;
 
   const seatHost = Effect.gen(function* () {
     const claims = yield* presentationClaims(region);
     const atoms = yield* AtomRegistry.AtomRegistry;
     // Whether the seat stands drawn at what it now reads, which the page's presentation
-    // and the data version (host/data.js) both wait on. The seat is behind from its
-    // start until it has said what it drew, and again from the step that changes its
-    // reading, such as a publication or a producer's output. A change back to an equal
-    // reading brings it level with no draw, since Effect UI draws nothing for one.
+    // waits on. The seat is behind from its start until it has said what it drew, and
+    // again from the step that changes its reading, such as a publication or a producer's
+    // output. A change back to an equal reading brings it level with no draw, since
+    // Effect UI draws nothing for one.
     const said = Atom.make<SeatDrawing | null>(null);
     const stands = Atom.make((get) => {
       const drawing = get(said);
@@ -517,11 +517,6 @@ const makeSeatLayer = ({ region: named, ...identity }: SeatKey) => {
         Equal.equals(get(drawing.external), drawing.drew)
       );
     });
-    if (Object.keys(inputs).length)
-      yield* Effect.acquireRelease(
-        Effect.sync(() => joinDataDelivery(stands)),
-        (leave) => Effect.sync(leave),
-      );
     let held: ReturnType<PresentationClaims["hold"]> | null = null;
     const follow = (drawn: boolean) => {
       if (!drawn) held ??= claims.hold({ region: true });
@@ -555,24 +550,15 @@ const makeSeatLayer = ({ region: named, ...identity }: SeatKey) => {
           Effect.sync(() => publish(Object.assign({}, ...reports)));
       }),
     ),
-    // Work that finishes what the widget drew holds the seat's region, and, where the
-    // seat reads data, each data delivery, as a task announced in it does.
+    // Work that finishes what the widget drew holds the seat's region, as a task
+    // announced in it does.
     Layer.effect(
       FinishDrawing,
       Effect.map(
         SeatHost,
         ({ claims }) =>
           (work) =>
-            claims.during(
-              { region: true, rendering: true },
-              Object.keys(inputs).length
-                ? Effect.acquireUseRelease(
-                    Effect.sync(() => joinDataDelivery()),
-                    () => work,
-                    (leave) => Effect.sync(leave),
-                  )
-                : work,
-            ),
+            claims.during({ region: true, rendering: true }, work),
       ),
     ),
     StandDrawn.toLayer(
@@ -1337,6 +1323,6 @@ const Seat = Html.component({
 
 /** Document layer providing `SeatFeature` to page and chrome roots, which the
  *  application builds on Effect UI's sync Scheduler (application.js, `applicationLayer`):
- *  a seat holds its region from the flush that first draws it, before the data version or the page's
+ *  a seat holds its region from the flush that first draws it, before the page's
  *  presentation reads whether it stands drawn (`makeSeatLayer`). */
 export const seatLayer = SeatFeature.toLayer(Seat);

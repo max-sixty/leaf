@@ -122,7 +122,6 @@ test("startup continues while the registry fetch is held", async ({ page, serve 
   `);
   await page.goto(served.url, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => (window as GateWindow).lfRegistryBlocked === true);
-  await expect(page.locator("body")).not.toHaveAttribute("data-lf-applied", /.+/);
   await expect(page.locator("body")).not.toHaveAttribute("data-lf-presented", "1");
   await expect(page.locator("template#lf-source")).toHaveCount(1);
   await expect(page.locator(".lf-floating-panel")).toHaveCount(0);

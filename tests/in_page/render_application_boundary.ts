@@ -8,7 +8,7 @@ import {
   readingRegionFor,
   readWidget,
   ThreadActions,
-  watchPresentation,
+  whenApplicationPresented,
 } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
 import { readWork, scrollerFor } from "/runtime/widget-api.js";
@@ -203,18 +203,21 @@ export function createdKey(): string {
 
 let presentedWithout: string[] = [];
 
-/** Watch each pass that presents the page for the message `id`, which the reading holds
+/** Watch the page, at each frame that finds it presented, for the message `id`, which the reading holds
  *  but `reader`, a package's reader, hasn't drawn, with the widget `widget` its words
  *  hold rendered (`presentedBeforeParts`). */
 export function watchPresentedParts(reader: Element, id: string, widget: string): void {
-  presentedWithout = [];
-  watchPresentation(() => {
+  const missing: string[] = (presentedWithout = []);
+  const look = async (): Promise<void> => {
+    await whenApplicationPresented();
     const held = readThreads(readAtom).threads.some((thread) => thread.id === id);
     const drawn = reader.querySelector(
       `[data-lf-event="${id}"] #${widget}[data-lf-rendered]`,
     );
-    if (held && !drawn) presentedWithout.push(id);
-  });
+    if (held && !drawn) missing.push(id);
+    requestAnimationFrame(() => void look());
+  };
+  void look();
 }
 
 /** The messages a pass presented the page without, since `watchPresentedParts`. */

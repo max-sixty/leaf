@@ -156,8 +156,7 @@ def focus_item(page, selector):
 
 def painted(page, targets):
     """Wait for the margin to show a thread marker at exactly these targets, then
-    return the whole reading. `data-lf-applied` counts replayed actions and covers no
-    comment, so the paint itself is the fact a reaction's arrival states."""
+    return the whole reading."""
     page.wait_for_function(
         "(want) => JSON.stringify((" + PAINTED + ")().threads) === want",
         arg=json.dumps(targets, separators=(",", ":")),

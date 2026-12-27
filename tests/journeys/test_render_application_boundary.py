@@ -390,7 +390,6 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
     assert widget_preparation.presented_since(page, thread_local) is False
     widget_preparation.finish(page, "thread")
     widget_preparation.presented_since.wait(page, thread_local)
-    expect(page.locator("body")).to_have_attribute("data-lf-applied", "1")
     expect(page.locator(".lf-floating-panel #thread-local")).to_have_attribute(
         "data-rendered-choice", "chosen"
     )

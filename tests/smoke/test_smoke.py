@@ -45,7 +45,6 @@ def test_ship_review_questions_are_directly_answerable(browser, serve):
     expect(page.locator("#off-workaround-approve .lf-pick")).to_have_attribute(
         "aria-checked", "true"
     )
-    expect(page.locator("body")).to_have_attribute("data-lf-applied", "2")
     page.locator("#off-workaround-review .lf-pick").first.click()
     expect_questions_answered(page, "0/3")
     undo(page)

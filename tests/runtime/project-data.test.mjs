@@ -224,8 +224,6 @@ test("a value drawn after a newer one arrived names the value it shows", async (
     const newer = notifyDataSubscribers();
     while (!releases.has("Newer"))
       await new Promise((resolve) => setTimeout(resolve, 0));
-    // The data version waits on the widget's pending drawing.
-    const held = document.body.dataset.lfDataVersion;
     releases.get("Older")();
     while (read()[0] !== "Older")
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -233,10 +231,9 @@ test("a value drawn after a newer one arrived names the value it shows", async (
     releases.get("Newer")();
     await Promise.all([older, newer]);
     assert.deepEqual(
-      { first, held, afterOlder, afterNewer: read() },
+      { first, afterOlder, afterNewer: read() },
       {
         first: ["First", "first"],
-        held: "first",
         afterOlder: ["Older", "older"],
         afterNewer: ["Newer", "newer"],
       },

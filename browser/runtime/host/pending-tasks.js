@@ -8,10 +8,9 @@
    Each task holds a region of the page's presentation and the page's rendering until it
    settles or its element leaves the document, whichever comes first. The region is named
    under the widget the element stands in, where that widget has an id, so a wait on the widget's
-   drawing includes it. It also holds the data version (host/data.ts) while any element
-   around it declares inputs, since what it draws may come from them. Neither asks which
-   seat drew the widget, so a task is held alike in a widget with no id, in each drawing of
-   a message shown twice, and as its element first connects, before any Mount has run.
+   drawing includes it. It doesn't ask which seat drew the widget, so a task is held
+   alike in a widget with no id, in each drawing of a message shown twice, and as its
+   element first connects, before any Mount has run.
 
    A task that fails shows its failure where it happened, in its custom element, until the
    element announces another task. The box stands after the element's children rather than
@@ -30,7 +29,6 @@ import {
   attachApplicationPresentation,
   widgetRegion,
 } from "../state/semantic-state.js";
-import { joinDataDelivery } from "./data.js";
 
 // Hears each task an element announces, knowing each element's latest and the box its
 // failure left.
@@ -59,9 +57,6 @@ const hearTasks = () => {
         : `element:${element.localName}`;
     const release = attachApplicationPresentation(`${place}:task`);
     const rendered = holdRendering();
-    const leaveData = path.some((around) => declarationFor(around)?.inputs)
-      ? joinDataDelivery()
-      : null;
     let standing = true;
     // Whether the task still stood, and its element with it.
     const end = () => {
@@ -70,7 +65,6 @@ const hearTasks = () => {
       stopWatch();
       const landed = element.isConnected;
       rendered(landed ? "settle" : "cancel");
-      leaveData?.();
       release();
       return landed;
     };

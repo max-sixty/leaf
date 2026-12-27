@@ -893,23 +893,17 @@ def test_an_action_response_accounts_for_its_gesture_without_a_follow_up_poll(
     for key in move:
         page.keyboard.press(key)
     round_trip(page)
-    page.wait_for_function("() => document.body.dataset.lfApplied === '1'")
 
     page.route("**/api/state*", refuse)
     page.locator("#card-baffle .lf-grip").focus()
     for key in move:
         page.keyboard.press(key)
     round_trip(page)
-    # `round_trip` proves delivery, not that the page has applied the state carried by
-    # the response. With GETs cut off, coverage reaching two can only come from this
-    # POST response; it also puts the key repaint that follows behind us.
-    page.wait_for_function("() => document.body.dataset.lfApplied === '2'")
 
     expect(page.locator("#col-done #card-baffle")).to_have_count(1)
     # The withdrawal entering the wire is the durable edge that proves the press worked.
     with sending(page, "the withdrawal"):
         page.keyboard.press("ControlOrMeta+z")
-    page.wait_for_function("() => document.body.dataset.lfApplied === '3'")
     expect(page.locator("#col-todo #card-baffle")).to_have_count(1)
     expect(page.locator("#col-done #card-heater")).to_have_count(1)
 
@@ -2781,8 +2775,8 @@ def _serve_holding_data(serve):
 
 def test_undo_takes_the_newest_gesture_of_a_reading_still_being_applied(browser, serve):
     """Undo takes the newest gesture as soon as the page holds the reading with it, while
-    the reading's data is still being delivered to the widgets that draw it, and a fault
-    in the reading's readiness stamp leaves the undo standing."""
+    a widget is still drawing the reading's data, and though the reading's readiness
+    stamp failed."""
     url = _serve_holding_data(serve)
     page = open_page(browser, url)
     expect(page.locator("#feed output")).to_contain_text("Ready")
@@ -2816,7 +2810,16 @@ def test_undo_takes_the_newest_gesture_of_a_reading_still_being_applied(browser,
     _, candidate = fetch_whole_state(held_states[0])
     head = candidate["browser"]["views"]["1"]["undo"][0]
     assert head["event"]["widget"] == "sug-thistle"
-    with page.expect_request("**/feed-hold"):
+    # Fail the candidate's readiness stamp once. This is a required DOM write after the
+    # reading is adopted, so accepted truth is already published even though the
+    # application cannot finish.
+    fail_reading_commit(page, candidate["reading"], "injected candidate commit fault")
+    with (
+        page.expect_request("**/feed-hold"),
+        page.expect_console_message(
+            lambda message: "injected candidate commit fault" in message.text
+        ),
+    ):
         held_states.pop(0).fulfill(json=candidate)
     holding(page, drawings, 1, "the feed's drawing of the new data")
     focus.release_focus(page)
@@ -2825,14 +2828,7 @@ def test_undo_takes_the_newest_gesture_of_a_reading_still_being_applied(browser,
         "data-lf-state", "accept"
     )
 
-    # Fail the candidate's readiness stamp once. This is a required DOM write after
-    # the data's delivery, so accepted truth is already published even though the
-    # application cannot finish.
-    fail_reading_commit(page, candidate["reading"], "injected candidate commit fault")
-    with page.expect_console_message(
-        lambda message: "injected candidate commit fault" in message.text
-    ):
-        drawings[0].fulfill(status=204)
+    drawings[0].fulfill(status=204)
     rendered(page)
     expect(page.locator("#sug-thistle")).not_to_have_attribute(
         "data-lf-state", "accept"

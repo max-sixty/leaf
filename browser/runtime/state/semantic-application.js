@@ -18,7 +18,6 @@ import {
 
 
 } from "./work/source.js";
-import { VERB_WRITERS } from "./kernel-facts.js";
 import { isUnheld } from "./unheld.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
@@ -49,8 +48,6 @@ import {
   turnMessage,
 } from "./pending/model.js";
 import { PENDING } from "./thread/identity.js";
-
-
 
 
 
@@ -276,33 +273,6 @@ function normalizedProjection(
     desiredIds.push(...projection.desired);
   }
   return { entries, actionIds, desiredIds };
-}
-
-// Each widget event and undo in the log, with the coordinate the view's projections
-// classify it at, an undo at its target's, or null where they classify none: what the
-// page's applied stamp counts (`records/projection/presentation.js`), and what `foldProjection`
-// keeps classified as terminal where the view draws nothing for it.
-function logCoverage(
-  pageProjection                                                ,
-  threadProjection                                              ,
-  events                  ,
-)             {
-  if (!pageProjection || !threadProjection) return [];
-  const coordinates                                 = new Map();
-  for (const projection of [pageProjection, threadProjection])
-    for (const entry of projection.entries)
-      coordinates.set(entry.event.id, entry.coordinate);
-  return events.flatMap((event) => {
-    const target =
-      event.kind === "undo"
-        ? event.undoes
-        : Object.hasOwn(VERB_WRITERS, event.kind)
-          ? event.id
-          : null;
-    return target === null
-      ? []
-      : [{ event, coordinate: coordinates.get(target) ?? null }];
-  });
 }
 
 const NO_WITHDRAWALS                    = [];
@@ -829,7 +799,6 @@ export function createSemanticApplication({
     const pageProjection = view?.document.projection;
     const threadProjection = view?.thread.projection;
     const admitted = normalizedProjection([pageProjection, threadProjection]);
-    const coverage = logCoverage(pageProjection, threadProjection, events);
     // A revision may reuse a widget/verb with a different operation. Keep its pending
     // delivery, but stop drawing it against that new declaration. This tab wrote a
     // pending action's definition itself, so it draws while the shown declaration
@@ -841,7 +810,6 @@ export function createSemanticApplication({
     };
     const projection = foldProjection({
       ...admitted,
-      coverage,
       pendingEntries: local.flatMap(({ projection }) =>
         projection && drawsAction(projection.e) ? [projection] : [],
       ),
@@ -1053,7 +1021,6 @@ export function createSemanticApplication({
       // reports, publication time, or undo list moves the reading and reaches its readers.
       view,
       undone,
-      coverage,
       memberships,
       // The attempts still waiting for their POST's answer, in ledger order.
       sending: unresolved

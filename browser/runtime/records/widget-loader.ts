@@ -1,5 +1,5 @@
 /* Registry loading and dynamic widget imports. */
-import { Component, Effect, HttpClient } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import { loadShadowRules } from "../dom/shadow.js";
 import type { ExtractedScript } from "../readings/authored-tree.js";
 import {
@@ -10,6 +10,7 @@ import {
 import { adoptRegistry, registry } from "../state/registry.js";
 import { applicationState, readApplication } from "../state/semantic-state.js";
 import { widgetImports } from "../state/widget-imports.js";
+import { readServed } from "../transport/http.js";
 import { ServerClient } from "../transport/server-client.js";
 import { stageAuthoredStates } from "./projection/authored.js";
 import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
@@ -85,11 +86,10 @@ export type InitialSource = {
  *  source probe settles by reloading. */
 export const prepareDocument = (captured: InitialSource) =>
   Effect.gen(function* () {
-    const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
     adoptRegistry(
-      (yield* client
-        .get(registryUrl())
-        .pipe(Effect.flatMap((response) => response.json))) as typeof registry,
+      yield* readServed(registryUrl(), (response): Promise<typeof registry> =>
+        response.json(),
+      ),
     );
     if (!(yield* ServerClient).sameLayer(registry.$layer.identity)) return false;
     const scope = captured.source;

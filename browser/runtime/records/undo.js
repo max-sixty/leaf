@@ -26,7 +26,7 @@
    widget gave it (`says`), else by its verb's own name. The age is the gesture's own
    `ts`, worded by the page's one clock (`ago`).
    Where the agent hears of an undo though it was never told of the gesture, as once the
-   data the widget draws was written since and may hold the gesture already
+   widget's data or markup was written since and may hold the gesture already
    (`writtenSince` in `server/records/admission.ts`), the page may not change until the
    agent acts, so the notice says "Undone, and told Claude" before what was taken.
    While the annotations are hidden (`g H`), all of these leave out what was taken: the
@@ -852,7 +852,7 @@ const typedIn = (act           ) => {
     .flatMap((field) => (typesText(field) && field.value ? [field.value] : []))
     .filter(holds(act.detail));
 };
-const notSent = (get          , one            )                 => {
+export const notSent = (get          , one            )                 => {
   const { undoes } = one;
   const undone = one.event.kind === "undo";
   const taken =                                 (event   ) => event.attempt === undoes;
@@ -879,7 +879,7 @@ const notSent = (get          , one            )                 => {
     widget: act.widget,
     place: one.coordinate ?? what,
     act,
-    words: `${undone ? "Not undone" : "Not sent"}: ${what}`,
+    words: what,
     ...("unsent" in (one.projection?.spec ?? {}) && { typed: typedIn(act) }),
     at: Date.now(),
   };
@@ -983,7 +983,7 @@ const unsentLayer = (show                                             , post    
             }
             const typed = (one.typed ?? []).filter((said) => !holds(last)(said));
             const { id, clear } = errors.raiseError(
-              `${typed.length ? `Not sent: “${typed.join("”, “")}”` : words}${answer}`,
+              `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
               {
                 line: true,
                 press: {

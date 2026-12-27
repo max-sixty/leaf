@@ -72,7 +72,7 @@ function newestAct(
           (event) =>
             event.widget === widget &&
             event.verb === verb &&
-            projection.actions.includes(event.id),
+            projection.desired.includes(event.id),
         ) ?? [],
   );
   const order = ({ seq }                  ) => seq ?? Infinity;

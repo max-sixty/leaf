@@ -25,7 +25,6 @@ import {
   Context,
   Effect,
   FiberHandle,
-  HttpClient,
   Layer,
   Schedule,
   Schema,
@@ -331,7 +330,6 @@ export class StateFeed extends Context.Service                             ()(
       StateFeed,
       Effect.gen(function* () {
         const config = yield* DocumentConfig;
-        const httpClient = yield* HttpClient.HttpClient;
         const registry = yield* AtomRegistry.AtomRegistry;
         const serverClock = yield* ServerClock;
         const serverClient = yield* ServerClient;
@@ -593,7 +591,6 @@ export class StateFeed extends Context.Service                             ()(
               Stream.decodeText(),
               Stream.pipeThroughChannel(Sse.decode()),
               Stream.runForEach((event) => hear(state, event)),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
               // A server that answered in another delivery's name still answers, and may
               // be taking the gestures a reload onto it waits for.
               Effect.tapError((error) =>

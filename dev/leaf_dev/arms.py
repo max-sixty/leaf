@@ -499,9 +499,7 @@ def arm_source(arms: dict[str, Arm], arm: str, source: Path, *, authored: bool) 
     relative = source.relative_to(ROOT)
     own = arms[arm].directory / relative
     if not own.exists():
-        raise click.ClickException(
-            f"{relative} is not present in the base arm (generated sources cannot use --authored)"
-        )
+        raise click.ClickException(f"{relative} is not present in the base arm")
     return own
 
 

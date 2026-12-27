@@ -71,22 +71,13 @@ def named_source(name: str, *, root: Path = ROOT) -> Path:
     if not found:
         names = sorted({path.stem for path in sources})
         raise ValueError(f"no source named {name}; available: {', '.join(names)}")
-    if found[0] == root / CORPUS:
-        if root.resolve() != ROOT.resolve():
-            raise ValueError(
-                f"corpus generation is only supported for {ROOT}, not {root}"
-            )
-        result = subprocess.run(
+    if found[0] == ROOT / CORPUS:
+        subprocess.run(
             [str(ROOT / "dev" / "leaf-dev"), "generate", "corpus"],
             cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=False,
+            check=True,
+            stdout=subprocess.DEVNULL,
         )
-        if result.returncode != 0:
-            detail = (result.stderr or result.stdout).strip()
-            raise RuntimeError(f"dev/leaf-dev generate corpus failed: {detail}")
-        return root / CORPUS
     return found[0]
 
 

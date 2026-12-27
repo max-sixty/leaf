@@ -287,7 +287,9 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
       yield* TestClock.adjust("500 millis");
       yield* TestHost.settle;
       assert.ok(releaseSave !== null, "pause timer started SaveFile");
-      yield* play.expect(Locator.text("Saving changes…")).toBeAbsent();
+      yield* play
+        .expect(Locator.text("Saving changes…", { exact: false }))
+        .toBeAbsent();
       yield* play.expect(status).toHaveText(/Auto-saves/);
       yield* TestClock.adjust("1 second");
       yield* play.expect(status).toHaveText(/Saving changes…/);
@@ -304,7 +306,7 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
       const finishRetrySave = releaseSave;
       releaseSave = null;
       finishRetrySave();
-      yield* play.expect(Locator.text("Not saved")).toBeAbsent();
+      yield* play.expect(Locator.text("Not saved", { exact: false })).toBeAbsent();
       yield* play.expect(status).toHaveText(/Auto-saves/);
       assert.equal(stored.text, "Updated notes\n");
 
@@ -332,6 +334,8 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
         writable: false,
       });
       yield* TestHost.settle;
-      yield* readOnlyPlay.expect(Locator.text("Auto-saves")).toBeAbsent();
+      yield* readOnlyPlay
+        .expect(Locator.text("Auto-saves", { exact: false }))
+        .toBeAbsent();
     }).pipe(Effect.provide(services));
   }).pipe(Effect.scoped, Effect.runPromise));

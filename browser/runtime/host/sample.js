@@ -101,7 +101,6 @@ import {
   Effect,
   Exit,
   FiberSet,
-  HttpClient,
   Layer,
   Scope,
   Semaphore,
@@ -234,8 +233,7 @@ export class SampleRuntime extends Context.Service
       const interactionLog = yield* InteractionLog;
       const loadSemaphore = Semaphore.makeUnsafe(MAX_LOADING_SAMPLES);
       const runFork = yield* FiberSet.makeRuntime();
-      const runHttpPromise =
-        yield* FiberSet.makeRuntimePromise                       ();
+      const runHttpPromise = yield* FiberSet.makeRuntimePromise();
       let nextHost = 0;
 
       function loadWithinLimit   (
@@ -1070,7 +1068,6 @@ export function ensureSampleRuntime(
       Layer.buildWithMemoMap(SampleRuntime.layer, entry.memoMap, entry.scope).pipe(
         Effect.provide(
           entry.context
-
 
 
 

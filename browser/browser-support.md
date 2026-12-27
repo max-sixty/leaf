@@ -95,7 +95,7 @@ Firefox gives an element no highlight style from a rule on its ancestor ([bug
 1999628](https://bugzilla.mozilla.org/show_bug.cgi?id=1999628)), and neither does Safari
 26, though WebKit 27.2 does. So each highlight rule names the elements holding the words
 it paints (`browser/elements.css`, `browser/runtime/marks.css`,
-`packages/default/styles/text-document.css`, and `comment-marks.ts`, `holds`). Slotted
+`packages/default/styles/text-document.css`, and `comment-marks.ts`, `paintHolders`). Slotted
 words are styled from their light parent, the one place all three engines read.
 
 Recheck: a page whose only rule is `:root::highlight(m) { background-color: red }` over

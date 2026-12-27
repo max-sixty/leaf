@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 36,
-    "delivery_clauses_distinct_total_chars": 15138,
+    "delivery_clauses_distinct_total_chars": 15113,
     "delivery_framing_chars": {
       "cut_short": 154,
       "inline_opening": 79,
@@ -381,7 +381,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.action",
       ],
-      "chars": 344,
+      "chars": 319,
       "opening": "The user's save left out each change in",
       "when": [
         {

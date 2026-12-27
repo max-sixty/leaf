@@ -88,6 +88,7 @@ const manifest = {
 const FORMATS: Record<number, string> = {
   1: "5bf1a647f4748ee6",
   2: "8b82439f6ccbc39f",
+  3: "8b82439f6ccbc39f",
 };
 
 describe("durable website page records", () => {

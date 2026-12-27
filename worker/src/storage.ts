@@ -44,10 +44,11 @@
  * The store itself also outlives deploys, so every later release reads the tables and
  * stored values an earlier one wrote. `STORE_FORMAT` names their shape: the tables
  * (`STORE_TABLES`, which a test pins to the format), the encodings stored in their
- * columns, and the session object's own keys (`index.ts`). A change to any of them moves
- * it, which, as a page protocol bump does, starts every visitor on the published page,
- * since the session's key names it (`SiteManifest`), rather than leaving a later
- * release to misread an earlier one's rows. Nothing migrates a store.
+ * columns, the session object's own keys (`index.ts`), and the instructions that a saved
+ * agent conversation goes on with (`worker/server/agent.ts`), which may name a command a
+ * later release lacks. A change that a later release would misread moves it, which, as a
+ * page protocol bump does, starts every visitor on the published page, since the
+ * session's key names it (`SiteManifest`). Nothing migrates a store.
  * Delivery identity is the pathname and sorted decoded query pairs, independent
  * of the HTTP serializer used by the server or the browser. A saved response keeps the
  * headers the server captured, so it is cached as the live answer would be.

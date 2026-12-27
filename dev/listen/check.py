@@ -475,7 +475,7 @@ def rows_threads(p: Person) -> None:
         if "Menu" in p.press("Tab"):
             break
     p.browse()
-    seek(p, r"New.*The doors", "Up")
+    seek(p, "The doors", "Up")
     p.press("NVDA+Space", note="focus mode")
     p.press("NVDA+Tab", note="the row in focus")
     for _ in range(4):
@@ -517,6 +517,18 @@ def rows_menu(p: Person) -> None:
             break
     for _ in range(9):
         p.press("Down")
+
+
+@check
+def rows_tasks(p: Person) -> None:
+    rows(p)
+    p.leaf("task", "create", p.page, "page", "--title", "Ring the band")
+    done = p.leaf("task", "create", p.page, "page", "--title", "Book the piano")
+    p.leaf("task", "status", p.page, done["id"], "done", "--text", "It is booked.")
+    p.wait()
+    p.passed("g", "Shift+a")
+    p.wait()
+    through(p, "Tasks")
 
 
 @check

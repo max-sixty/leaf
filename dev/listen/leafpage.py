@@ -19,15 +19,17 @@ HOME = Path(os.environ.get("LISTEN_HOME", "/root/listen"))
 BUN = "https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-1.5.0.tgz"
 # Forms the space between a row's parts could take, each in place of the build's own.
 TRIED = re.compile(r"[^}]*\.lf-fp-label \+ \.lf-fp-value::before \{[^}]*\}")
-PARTS = """
-.lf-row-main:not(:first-child)::before,
-.lf-row-end:not(:first-child)::before,
-.lf-fp-label + .lf-fp-value::before { content: "\\a0"; %s }
-"""
 TRIALS = {
-    "zero": "font-size: 0; line-height: 0;",
-    "contents": "display: contents; font-size: 0; line-height: 0;",
-    "nosize": "position: absolute; width: 0; height: 0; font-size: 0; overflow: hidden;",
+    "inline": """
+.lf-row-lead + .lf-fp-label::before,
+.lf-row-lead + .lf-row-main > .lf-fp-label::before,
+.lf-row-main:has(+ .lf-row-end)::after,
+.lf-fp-label:has(+ .lf-fp-value)::after {
+  content: "\\a0";
+  font-size: 0;
+  line-height: 0;
+}
+""",
 }
 PAGE = """<!doctype html>
 <html lang="en">
@@ -97,7 +99,7 @@ def setup(*builds: str) -> None:
         if trial:
             sheet = HOME / build / "browser/styles/components/controls.css"
             css, swapped = TRIED.subn(
-                lambda _, form=TRIALS[trial]: PARTS % form,
+                lambda _, form=TRIALS[trial]: form,
                 sheet.read_text(encoding="utf-8"),
             )
             if swapped != 1:

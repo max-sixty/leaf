@@ -189,6 +189,53 @@ test("settings refused over another device's go again over them", () =>
     assert.equal(s.model.unsent, false);
   }));
 
+// Two devices with a form where a script moves one field as the user sets another.
+const twoDevices = (acts, there) => {
+  const start = { a: "4", b: "4", c: "4", lit: "off", note: "" };
+  const reading = (set) => {
+    const message = read(set, { start });
+    const fields = message.fields.map((field) => ({
+      ...field,
+      kind: field.name === "note" ? "text" : "number",
+    }));
+    return Message.Read({ ...message, fields });
+  };
+  let all;
+  let kept;
+  story(verbs(), (s) => {
+    for (const set of acts) s.send(reading((all = { ...all, ...set })));
+    pause(s);
+    log(s, { tune: all });
+    log(s, { tune: there });
+    record(s, "refused");
+    kept = { mine: s.model.mine, said: pending(s, "leaf/Announce").length };
+  });
+  return kept;
+};
+
+test("an act another device set part of gives way whole, and the user is told", () => {
+  // Twelve between three: B took one from C here, and A took one from B there.
+  const there = { a: "5", b: "3" };
+  const act = { b: "5", c: "3" };
+  assert.deepEqual(twoDevices([act], there), { mine: there, said: 1 });
+  // What the user set in other acts stands, and an act built on the first goes with it.
+  assert.deepEqual(
+    twoDevices([act, { lit: "on" }, { c: "2", a: "5" }, { note: "Half a sen" }], there),
+    { mine: { ...there, lit: "on", note: "Half a sen" }, said: 1 },
+  );
+});
+
+test("acts on different fields both stand, and one that holds typed words is kept", () => {
+  assert.deepEqual(twoDevices([{ b: "5", c: "3" }], { lit: "on" }), {
+    mine: { b: "5", c: "3", lit: "on" },
+    said: 0,
+  });
+  assert.deepEqual(twoDevices([{ note: "Mine", c: "3" }], { note: "Theirs", c: "9" }), {
+    mine: { note: "Mine", c: "3" },
+    said: 0,
+  });
+});
+
 test("settings sent after a reload outlive a refusal over another device's", () => {
   const state = verbs({ tune: { tone: "loud" } });
   const mine = { tone: "loud", title: "Ridge note" };

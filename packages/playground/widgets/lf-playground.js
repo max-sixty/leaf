@@ -40,6 +40,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  Announce,
   defineWidget,
 
   drawRoot,
@@ -1235,6 +1236,8 @@ const Model = Schema.Struct({
   logged: Values,
   sent: Schema.NullOr(Values),
   unsent: Schema.Boolean,
+  /** The fields each act since then set together. */
+  acts: Schema.Array(Schema.Array(Schema.String)),
   /** What `mine` was before its last change, which an undo puts back. */
   had: Values,
   /** What a reset, or the presets tried since, replaced in the fields of `form` they set,
@@ -1286,10 +1289,10 @@ const PressForm = Command.make(
 const valuesOf = (fields                  )         =>
   Object.fromEntries(fields.map(({ name, value }) => [name, value]));
 
-const HELD = ["mine", "logged"]         ;
+const HELD = ["mine", "logged", "acts"]         ;
 /** Keep settings the log has yet to have, with what it held as they were set: each by
  *  itself, so that where the tab's store has no room for both, the user's own are kept. */
-const hold = (props       , held                                            ) => {
+const hold = (props       , held                                     ) => {
   const { id, scope, exhibit } = props;
   return exhibit || !id
     ? []
@@ -1298,15 +1301,23 @@ const hold = (props       , held                                            ) =>
 
 const heldIn = ({ kept }       ) =>
   isRecord(kept?.mine) && isRecord(kept.logged)
-    ? { mine: kept.mine, logged: kept.logged }
+    ? { mine: kept.mine, logged: kept.logged, acts: kept.acts                  }
     : null;
 
 /** The model with `mine` as the user's own, to be recorded once they pause. */
-const set = (props       , model       , mine        ) =>
-  [
-    { ...model, mine, had: model.mine, unsent: true, acted: true },
-    [Pause.make(), ...hold(props, { mine, logged: model.logged })],
+const set = (props       , model       , mine        ) => {
+  let act = Object.keys({ ...model.mine, ...mine }).filter(
+    (name) => !same(model.mine[name], mine[name]),
+  );
+  // One on what an earlier act set is part of it.
+  const apart = model.acts.filter((each) => !each.some((name) => act.includes(name)));
+  act = [...new Set([...model.acts.filter((e) => !apart.includes(e)).flat(), ...act])];
+  const next = { ...model, mine, acts: [...apart, act] };
+  return [
+    { ...next, had: model.mine, unsent: true, acted: true },
+    [Pause.make(), ...hold(props, next)],
   ]         ;
+};
 
 /** Whether a field's value is the user's: one the page doesn't start it on, or one they
  *  changed after sending another. */
@@ -1328,12 +1339,35 @@ const over = (props       , { mine, fields }       , settings        )         =
 /** What an undo calls the playground. */
 const named = ({ attrs }       ) => (attrs?.label ? `“${attrs.label}”` : "your choice");
 
+/** The fields another device has set since this one read `logged`. */
+const setElsewhere = (logged        , mine        , now        ) =>
+  Object.keys({ ...logged, ...now }).filter(
+    (name) => !same(now[name], logged[name]) && !same(now[name], mine[name]),
+  );
+
 /** The log's settings as they stand now, with what this tab changed from the ones it had
- *  read (`logged`) over them. */
-const rebased = (logged        , mine        , now        )         => ({
-  ...only(now, (name) => name in mine || !(name in logged)),
-  ...only(mine, (name, value) => !same(value, logged[name])),
-});
+ *  read (`logged`) over them. An act that another device has set part of gives way whole,
+ *  since parts of both make a form nobody chose, unless it holds typed words. */
+const rebased = (model       , given        , now        ) => {
+  const { logged, acts, fields } = model;
+  const there = setElsewhere(logged, given, now);
+  const typed = fields.filter(({ kind }) => /^text/.test(kind)).map(({ name }) => name);
+  const has = (act                   , names          ) =>
+    act.some((name) => names.includes(name));
+  const lost = acts
+    .filter((act) => act[1] && has(act, there) && !has(act, typed))
+    .flat();
+  const gone = Object.entries(pick(given, lost)).map((each) => each.join(" "));
+  const words = `Not kept, changed elsewhere: ${gone.join(", ")}`;
+  const said = Announce.make({ words, shown: true }).pipe(Command.asNoop);
+  return [
+    {
+      ...only(now, (name) => name in given || !(name in logged) || lost.includes(name)),
+      ...only(given, (name, v) => !same(v, logged[name]) && !lost.includes(name)),
+    }          ,
+    lost.length ? [said] : [],
+  ]         ;
+};
 
 const record = (props       , mine        ) => [
   Command.interrupt(Pause),
@@ -1509,6 +1543,7 @@ export const Playground = Html.component({
       logged: held?.logged ?? tunedIn(props.state),
       sent: null,
       unsent: Boolean(held),
+      acts: held?.acts ?? [],
       had: mine,
       replaced: null,
       pressed: { chosen: false, at: -DOUBLE_MS },
@@ -1572,20 +1607,21 @@ export const Playground = Html.component({
         const over =
           held &&
           !same(held.mine, next) &&
-          (!sent ||
-            same(had, next) ||
-            same(rebased(logged, held.mine, next), held.mine));
+          (!sent || same(had, next) || !setElsewhere(logged, held.mine, next).length);
         return $.evolve({
           mine: next,
           ...(!sent && { logged: next }),
           acted: false,
         }).run(
-          ...(over ? hold($.props, sent ? { mine: next, logged } : undefined) : []),
+          ...(over ? hold($.props, sent ? { ...$.model, mine: next } : undefined) : []),
         );
       }
       // What this tab has set or put back since stands over what another one recorded.
-      const merged = rebased(logged, mine, next);
-      return $.evolve({ mine: merged, logged: next, acted: false }).run(Pause.make());
+      const [merged, said] = rebased($.model, mine, next);
+      return $.evolve({ mine: merged, logged: next, acted: false }).run(
+        Pause.make(),
+        ...said,
+      );
     },
     // Kept until the server has it. Refused, it is theirs still, with what they have set
     // since over it, and goes again where another device's settings had come first.
@@ -1595,13 +1631,17 @@ export const Playground = Html.component({
       if (values !== sent) return $;
       const now = tunedIn($.props.state);
       const settled = $.evolve({ sent: null, logged: now });
-      if (admitted) return unsent ? settled : settled.run(...hold($.props, undefined));
+      if (admitted && !unsent)
+        return settled.evolve({ acts: [] }).run(...hold($.props));
+      if (admitted) return settled;
       const held = same(now, logged) ? null : heldIn($.props);
-      const still = rebased(logged, held?.mine ?? (unsent ? mine : values), now);
+      const wanted = held?.mine ?? (unsent ? mine : values);
+      const [still, said] = rebased($.model, wanted, now);
       return settled
         .evolve({ mine: still, unsent: true, acted: false })
         .run(
-          ...hold($.props, { mine: still, logged: now }),
+          ...hold($.props, { ...$.model, mine: still, logged: now }),
+          ...said,
           ...(same(now, logged) ? [] : [Pause.make()]),
         );
     },

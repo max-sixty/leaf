@@ -4560,6 +4560,63 @@ for (const then of [
     if (!reloads) await consumeBrowserErrors(phone, httpErrorConsole(400));
   });
 
+test("two devices never leave parts of both their changes to linked fields", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Budget",
+    `<lf-playground id="budget" label="Which split?"><form>
+<label>Trees <input type="number" name="trees" value="4"></label>
+<label>Seats <input type="number" name="seats" value="4"></label>
+<label>Party <input type="number" name="party" value="4"></label>
+<label>Note <input name="note"></label></form></lf-playground>
+<script>
+// Each takes what it gains from the next, so that the three stay at twelve.
+document.body.addEventListener("input", ({ isTrusted, target }) => {
+  const fields = [...document.querySelectorAll("[type=number]")];
+  const at = fields.indexOf(target);
+  if (!isTrusted || at < 0) return;
+  const [next, last] = [fields[(at + 1) % 3], fields[(at + 2) % 3]];
+  next.value = 12 - target.value - last.value;
+});
+</script>`,
+  );
+  const phone = await (await browser.newContext()).newPage();
+  await openPage(phone, served.baseUrl);
+  await phone.route("**/api/event", refuse);
+  await phone.getByLabel("Seats").fill("6");
+  await phone.getByLabel("Note").pressSequentially("Shade by the");
+  await expect
+    .poll(async () => (await readTraffic(phone)).sends, {
+      message: "the phone sent nothing",
+    })
+    .toBeGreaterThan(0);
+  await sending(page, "the trees", () => page.getByLabel("Trees").fill("7"));
+  await phone.unroute("**/api/event", refuse);
+
+  await expect
+    .poll(() => lastValues(served))
+    .toEqual([{ trees: 7, seats: 1, note: "Shade by the" }]);
+  await expect(
+    phone.getByText("Not kept, changed elsewhere: seats 6, party 2"),
+  ).toBeVisible();
+  for (const device of [page, phone]) {
+    await expect(device.getByLabel("Trees")).toHaveValue("7");
+    await expect(device.getByLabel("Seats")).toHaveValue("1");
+    await expect(device.getByLabel("Party")).toHaveValue("4");
+    await expect(device.getByLabel("Note")).toHaveValue("Shade by the");
+  }
+  // The number typed gives way, and the line above says what it was.
+  await consumeBrowserErrors(phone, httpErrorConsole(400), {
+    code: "words-left-screen",
+    words: "6",
+  });
+});
+
 const ORDERS = leafPage(
   "Orders",
   `<h1>Orders</h1><lf-playground id="orders" label="Packing"><form>${["Arch", "Jars", "Urns"].map((name) => `<label>${name} <select name="${name.toLowerCase()}"><option>To pack</option><option>Ready</option></select></label>`).join("")}</form></lf-playground>`,

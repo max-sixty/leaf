@@ -2198,12 +2198,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       files: {
         "page/registry.json": JSON.stringify({
           "lf-projecting": {
-            description: "An element whose tag declares bound data.",
-            attributes: { properties: { source: { type: "string" } } },
-            inputs: { text: { contract: "text-document", source: "source" } },
+            description: "A widget that draws what its author wrote.",
+            attributes: { properties: {} },
             example: '<lf-projecting id="example"></lf-projecting>',
           },
         }),
+        "page/widgets/lf-projecting.js": widgetFixture("authored-wrapper.js"),
       },
     });
     await openPage(page, served.url);

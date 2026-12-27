@@ -37,9 +37,21 @@ import { REPO_ROOT } from "../lib/repo.ts";
 
 const STYLE_TAG_RE = /<style[^>]*>([\s\S]*?)<\/style>/gi;
 const TS_TEST_FILE_RE = /^(?:server|worker\/server|tests\/e2e)\/.*\.(?:test|spec)\.ts$/;
+const E2E_TS_FILE_RE = /^tests\/e2e\/.*\.ts$/;
 const SLEEP_RE =
   /^(?:await|yield\*)\s+(?:\w+\.withLive\(\s*)?(?:\w+\.)*(?:sleep|waitForTimeout)\(/;
 const ASSERTION_RE = /^(?:(?:await|yield\*)\s+)?(?:expect|assert)\b/;
+const LITERAL_TIMEOUT_RE = /^[\d_.\s()+\-*/]*[1-9][\d_.\s()+\-*/]*$/;
+const TIMEOUT_KEYS = new Set(["timeout", "timeoutMs"]);
+const DEADLINE_FIRST_METHODS = new Set([
+  "setDefaultTimeout",
+  "setDefaultNavigationTimeout",
+]);
+
+// Temporary exception for the single in-flight line fixed in PR #12135 (remove once #12135 merges).
+const IN_FLIGHT_TIMEOUT_FILE = "tests/e2e/browser/chrome-contracts.spec.ts";
+const IN_FLIGHT_TIMEOUT_CALL =
+  'expect(page.locator(".lf-writing-beacon")).toBeHidden({ timeout: 1000 })';
 
 /**
  * No assertion or returned value follows a sleep, past assignments, in the same block,
@@ -85,6 +97,86 @@ export const lintNoSleepAssertions = (
     Program: ({ body }) => check(body),
     BlockStatement: ({ body }) => check(body),
   }).visit(parseSync(rel, source).program);
+  findings.sort((a, b) => Number(a.values["line"]) - Number(b.values["line"]));
+  return findings;
+};
+
+/**
+ * No E2E test or harness helper spells a nonzero literal timeout/deadline, as
+ * `test_a_wait_takes_the_suites_deadline` holds Python tests (`tests/AGENTS.md`,
+ * "Results do not depend on execution speed"). Zero asks without waiting; named
+ * suite constants (`SERVED_TIMEOUT_MS`, `HANDOVER_DEADLINE_MS`) bound hangs.
+ */
+export const lintLiteralTimeouts = (
+  source: string,
+  rel: string,
+): Array<SourceFinding> => {
+  const findings: Array<SourceFinding> = [];
+  const locate = buildLineIndex(source);
+  const words = (node: Span): string => source.slice(node.start, node.end);
+  const isLiteral = (node: Span): boolean => LITERAL_TIMEOUT_RE.test(words(node));
+  const record = (node: Span): void => {
+    const line = locate(node.start).row;
+    findings.push({
+      code: "test-literal-timeout",
+      severity: "error",
+      at: rel,
+      values: { line },
+      text: `${rel}:${line}: literal timeout ${words(node)} — use SERVED_TIMEOUT_MS, HANDOVER_DEADLINE_MS, or 0`,
+    });
+  };
+
+  new Visitor({
+    CallExpression(node) {
+      if (rel === IN_FLIGHT_TIMEOUT_FILE && words(node) === IN_FLIGHT_TIMEOUT_CALL) {
+        return;
+      }
+      const callee =
+        node.callee.type === "ChainExpression" ? node.callee.expression : node.callee;
+      const firstArg = node.arguments[0];
+      if (
+        callee.type === "MemberExpression" &&
+        !callee.computed &&
+        firstArg !== undefined &&
+        firstArg.type !== "SpreadElement" &&
+        isLiteral(firstArg)
+      ) {
+        const method = words(callee.property);
+        if (
+          DEADLINE_FIRST_METHODS.has(method) ||
+          (words(callee.object) === "test" && method === "setTimeout")
+        ) {
+          record(node);
+          return;
+        }
+      }
+      for (const arg of node.arguments) {
+        if (arg.type !== "ObjectExpression") continue;
+        for (const prop of arg.properties) {
+          if (prop.type !== "Property" || prop.computed) continue;
+          const key =
+            prop.key.type === "Identifier"
+              ? prop.key.name
+              : prop.key.type === "Literal" && typeof prop.key.value === "string"
+                ? prop.key.value
+                : null;
+          if (key !== null && TIMEOUT_KEYS.has(key) && isLiteral(prop.value)) {
+            record(prop);
+          }
+        }
+      }
+    },
+    AssignmentPattern(node) {
+      if (
+        node.left.type === "Identifier" &&
+        TIMEOUT_KEYS.has(node.left.name) &&
+        isLiteral(node.right)
+      ) {
+        record(node);
+      }
+    },
+  }).visit(parseSync(rel, source).program);
+
   findings.sort((a, b) => Number(a.values["line"]) - Number(b.values["line"]));
   return findings;
 };
@@ -191,7 +283,8 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
   if (rawPaths.length === 0) {
     targets = (yield* authoredFiles(root)).filter((p) => {
       if (/\.(css|js|mjs|html)$/.test(p)) return true;
-      return TS_TEST_FILE_RE.test(toPosix(path.relative(root, p)));
+      const rel = toPosix(path.relative(root, p));
+      return TS_TEST_FILE_RE.test(rel) || E2E_TS_FILE_RE.test(rel);
     });
   } else {
     const seen = new Set<string>();
@@ -298,8 +391,14 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
           });
         }
       }
-    } else if (ext === ".ts" && TS_TEST_FILE_RE.test(rel)) {
-      findings.push(...lintNoSleepAssertions(readFileSync(full, "utf8"), rel));
+    } else if (ext === ".ts") {
+      const isTest = TS_TEST_FILE_RE.test(rel);
+      const isE2e = E2E_TS_FILE_RE.test(rel);
+      if (isTest || isE2e) {
+        const ts = readFileSync(full, "utf8");
+        if (isTest) findings.push(...lintNoSleepAssertions(ts, rel));
+        if (isE2e) findings.push(...lintLiteralTimeouts(ts, rel));
+      }
     } else if (ext === ".js" || ext === ".mjs") {
       if (parts.includes("vendor")) continue;
       const js = readFileSync(full, "utf8");

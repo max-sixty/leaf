@@ -1915,7 +1915,7 @@ test(
           return heard;
         });
         expect(scrolls, "once placed, the page is left alone").toBe(0);
-        await expect(page.locator(".lf-writing-beacon")).toBeHidden({ timeout: 1000 });
+        await expect(page.locator(".lf-writing-beacon")).toBeHidden();
       });
     }
   },

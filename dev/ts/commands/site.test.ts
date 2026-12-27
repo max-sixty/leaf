@@ -1365,7 +1365,7 @@ describe("website verifier browser probes", () => {
       ).toBe(true);
     }));
 
-  it("sentGesture finds an admitted gesture even when the page cancels its POST", async () => {
+  it("sending a comment finds an admitted gesture even when the page cancels its POST", async () => {
     let admitted = false;
     let releasePost!: () => void;
     const postReleased = new Promise<void>((resolve) => {

@@ -171,6 +171,80 @@ test("words a save hasn't put in the file are kept until one has", () =>
       .resolve(Announce, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));
 
+test("Retry settles a lost save the reader typed away, leaving nothing unsaved", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(FileEditor, {
+      id: "editor",
+      bindings: [binding],
+      labels: { [binding]: base.label },
+      writable: true,
+    });
+    story
+      .resolve(ReadFile, base)
+      .send(Msg.Typed({ binding, text: "Original\nDraft\n" }))
+      .send(Msg.Rested({ binding, generation: 1 }))
+      .resolve(KeepWords, Component.noop)
+      .keepPending(WaitForFile)
+      .fail(SaveFile, new Error("The response was lost."))
+      .resolve(Announce, Component.noop)
+      .send(Msg.Typed({ binding, text: base.text }));
+    // The save may have reached the file, so the failure stands until a read says.
+    assert.notEqual(story.model.open.failure, null);
+
+    story
+      .send(Msg.RetryPressed())
+      .resolve(KeepWords, Component.noop)
+      .resolve(ReadFile, base)
+      .expectHas(KeepWords.make({ id: "editor", binding, words: null, from: [] }))
+      .resolve(KeepWords, Component.noop)
+      .expectNone();
+    const { failure, sent, text } = story.model.open;
+    assert.deepEqual(
+      { failure, sent, text },
+      { failure: null, sent: null, text: base.text },
+    );
+  }).pipe(Effect.scoped, Effect.runSync));
+
+for (const [name, windowFocused] of [
+  ["a retry answered while the window is away returns the reader to the editor", false],
+  ["a retry answered after the reader left it leaves them where they went", true],
+])
+  test(name, (t) => {
+    t.mock.method(document, "hasFocus", () => windowFocused);
+    return Effect.gen(function* () {
+      let answer = null;
+      const services = Layer.mergeAll(
+        ReadFile.toLayer(() =>
+          Effect.callback((resume) => {
+            answer = (result) => resume(result);
+          }),
+        ),
+        Announce.toLayer(() => Effect.void),
+        AtomRegistry.layer,
+      ).pipe(Layer.provideMerge(TestHost.layer()));
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(FileEditor, {
+          bindings: [binding],
+          labels: { [binding]: base.label },
+          writable: true,
+        });
+        yield* TestHost.settle;
+        answer(Effect.fail(new Error("The file is gone.")));
+        yield* TestHost.settle;
+        play.root.send(Msg.FocusedStatus({ on: "retry" }));
+        play.root.send(Msg.RetryPressed());
+        // Focus leaves Retry as the window does, or as the reader goes elsewhere.
+        play.root.send(Msg.LeftStatus());
+        yield* TestHost.settle;
+        const { returned } = play.root.model();
+        answer(Effect.succeed(base));
+        yield* TestHost.settle;
+        assert.equal(play.root.model().open.text, base.text);
+        assert.equal(play.root.model().returned !== returned, !windowFocused);
+      }).pipe(Effect.provide(services));
+    }).pipe(Effect.scoped, Effect.runPromise);
+  });
+
 test("unsaved typed words survive every interleaving of reads, saves, conflicts and retries", () => {
   const props = {
     bindings: [binding],

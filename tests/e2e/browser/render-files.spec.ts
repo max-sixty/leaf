@@ -1,9 +1,15 @@
 /** File editing stays quiet while saves, external changes and conflicts preserve work. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Browser, Locator, Page, Route } from "playwright/test";
+import {
+  type Browser,
+  chromium,
+  type Locator,
+  type Page,
+  type Route,
+} from "playwright/test";
 import type * as Aims from "../../in_page/aims.ts";
-import { openDevtools } from "../harness/actions.ts";
+import { openDevtools, saveSource } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { tokenColour } from "../harness/rings.ts";
@@ -15,18 +21,23 @@ import {
   SERVED_TIMEOUT_MS,
 } from "../harness/session.ts";
 import {
+  contentFrameOf,
   holdMatching,
   holdRoutes,
   oneFrame,
   openPage,
   panelMenu,
   rendered,
+  scrollSettled,
+  told,
   waitUntilReady,
+  wordPoint,
 } from "../harness/waits.ts";
 import {
   confirmingResizeNotices,
   consumeBrowserErrors,
   httpErrorConsole,
+  withLaunchedWatchedBrowser,
 } from "../harness/watches.ts";
 import { press } from "./drafts/helpers.ts";
 import { expectClose } from "./threads/support.ts";
@@ -1427,4 +1438,406 @@ test("file tree and editor fill ordinary grid and flex containers without worksp
   expect(m.fullVar).toBe("");
   for (const [actual, expected] of m.pairs) expectClose(actual, expected, 1);
   expect(m.scrolls).toEqual([true, true, true]);
+});
+
+/** Whether the editor shows its caret inside its own scrolling room. */
+const caretShown = (page: Page) =>
+  page.waitForFunction(() => {
+    const edit = document.querySelector(".lf-file-editor-edit")!;
+    const caret = edit.querySelector(".cm-cursor")?.getBoundingClientRect();
+    const port = edit.querySelector(".cm-scroller")!.getBoundingClientRect();
+    return caret && caret.top >= port.top && caret.bottom <= port.bottom;
+  });
+
+test("a failed save and a conflict leave the editor's room, focus and caret where they were", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { file, widget, editor, retry } = await openNotes(
+    page,
+    serve,
+    ses,
+    "# Notes\n\nOriginal.\n",
+    { body: HEADED_NOTES },
+  );
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
+  const status = widget.locator(".lf-file-editor-status");
+  const conflict = widget.getByRole("button", { name: "Changed on disk", exact: true });
+  const comparison = widget.getByRole("textbox", { name: "Compare versions" });
+  const compare = widget.getByRole("menuitemcheckbox", { name: "Compare" });
+  const saveDraft = widget.getByRole("menuitem", { name: "Save draft" });
+  const menu = widget.getByRole("menu", { name: "The file changed on disk" });
+  const room = () =>
+    widget.evaluate((host) => {
+      const box = host.querySelector(".lf-file-editor-edit")!.getBoundingClientRect();
+      return [box.top - host.getBoundingClientRect().top, box.height];
+    });
+  const resting = await room();
+
+  await page.route("**/api/files/notes", failPost);
+  let draft = Array.from({ length: 40 }, (_, i) => `Draft line ${i}.\n`).join("");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(draft);
+  await expect(retry).toBeVisible();
+  expect(await room()).toEqual(resting);
+  await expect(editor).toBeFocused();
+  await caretShown(page);
+
+  // Retry reads the file first, and that read finds it changed: the button the reader
+  // stands on goes, and they are back in the editor.
+  const held = await holdMatching(
+    page,
+    (request) => request.method() === "GET",
+    "**/api/files/notes",
+  );
+  await retry.click();
+  const read = await held.next();
+  await expect(retry).toBeFocused();
+  writeText(file, "# Other version\n");
+  await read.continue();
+  await held.release();
+  await expect(conflict).toBeVisible();
+  await expect(retry).toBeHidden();
+  expect(await room()).toEqual(resting);
+  await expect(editor).toBeFocused();
+  await caretShown(page);
+  await page.keyboard.type("Still typing.\n");
+  draft += "Still typing.\n";
+  await expect(editor).toContainText("Still typing.");
+  expect(readText(file)).toBe("# Other version\n");
+
+  await test.step("the choices are a menu the keyboard walks", async () => {
+    await conflict.focus();
+    await page.keyboard.press("Enter");
+    await expect(compare).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(saveDraft).toBeFocused();
+    // The page's letters wait while the reader stands in the menu.
+    await page.keyboard.press("c");
+    await expect(saveDraft).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(conflict).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(compare).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(menu).toBeHidden();
+    await expect(editor).toBeFocused();
+  });
+
+  await test.step("Compare shares the room between the two versions", async () => {
+    await expect(comparison).toHaveCount(0);
+    await conflict.focus();
+    await page.keyboard.press("Enter");
+    await expect(compare).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(comparison).toHaveAttribute("aria-readonly", "true");
+    await expect(conflict).toBeFocused();
+    for (const half of [".lf-file-editor-edit", ".lf-file-editor-comparison"]) {
+      expect((await widget.locator(half).boundingBox())!.height).toBeGreaterThan(100);
+    }
+  });
+
+  await test.step("a Save draft that fails says the draft isn't saved", async () => {
+    await conflict.click();
+    await saveDraft.click();
+    await expect(status).toContainText("Not saved");
+    await expect(conflict).toHaveCount(0);
+    await expect(comparison).toHaveCount(0);
+    expect(await room()).toEqual(resting);
+    expect(readText(file)).toBe("# Other version\n");
+    await page.unroute("**/api/files/notes", failPost);
+    const saved = postReceipt(page, "notes", draft);
+    await retry.click();
+    await saved;
+    await expect(widget.getByRole("button")).toHaveCount(0);
+    expect(await room()).toEqual(resting);
+    expect(readText(file)).toBe(draft);
+  });
+  await consumeBrowserErrors(page, NO_ANSWER);
+});
+
+test("picking a file under an open panel brings its editor clear of the panel", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  for (const name of ["values", "alerts"])
+    writeTmp(ses.dir, `${name}.yaml`, `# ${name}.yaml\n`);
+  const served = await serve(
+    leafPage(
+      "Deploy files",
+      `<header><h1>Deploy files</h1></header><div id="regions">
+        <lf-pane id="files-pane" label="Files"><lf-file-tree id="files" for="config"></lf-file-tree></lf-pane>
+        <lf-pane id="notes-pane" label="Notes"><div><p>Notes</p></div></lf-pane>
+        <lf-pane id="editor-pane" label="File"><lf-file-editor id="config" source="values alerts"></lf-file-editor></lf-pane>
+      </div>`,
+      {
+        head: `<style>
+#regions { display: grid; grid-template-columns: 16rem 1fr; grid-template-rows: 1fr 20rem; }
+#files-pane { grid-row: 1 / span 2; }
+</style>`,
+        layout: "workspace",
+      },
+    ),
+    { packages: ["file-editor", "file-tree"] },
+  );
+  for (const name of ["values", "alerts"])
+    await bindFile(served.pageDir, name, path.join(ses.dir, `${name}.yaml`), ses.env);
+  await openPage(page, served.baseUrl);
+  await page.setViewportSize({ width: 1200, height: 900 });
+  const widget = page.locator("lf-file-editor");
+  await expect(editorBox(widget)).toContainText("values.yaml");
+  // Room below the workspace for the page to scroll into.
+  await page.evaluate(() =>
+    document.body.append(
+      Object.assign(document.createElement("div"), { style: "height: 600px" }),
+    ),
+  );
+  await page.keyboard.press("c");
+  for (let line = 0; line < 8; line += 1) {
+    await page.keyboard.type(`line ${line}`);
+    await page.keyboard.press("Shift+Enter");
+  }
+  const card = page.locator(".lf-floating-panel .lf-fp-card");
+  const covers = async () => {
+    const [panel, box] = [(await card.boundingBox())!, (await widget.boundingBox())!];
+    return box.y + box.height - panel.y;
+  };
+  await expect.poll(covers).toBeGreaterThan(0);
+  await page
+    .locator("lf-file-tree")
+    .getByRole("treeitem", { name: "alerts.yaml" })
+    .click();
+  await expect(widget.locator(".lf-file-editor-name")).toHaveText("alerts.yaml");
+  // The address names the file as the landing starts its scroll.
+  await expect(page).toHaveURL(/#config:alerts$/);
+  await scrollSettled(page);
+  expect(await covers()).toBeLessThanOrEqual(0);
+});
+
+test("a link to a line far down a file brings it to the middle of the editor", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { served } = await setupBound(serve, ses, {
+    body: `<h1>Notes</h1><p><a id="to-line" href="#notes-file:notes:150">line 150</a></p>${NOTES_BODY}`,
+    files: {
+      notes: [
+        "work/notes.md",
+        Array.from({ length: 200 }, (_, i) => `Line ${i + 1}.\n`).join(""),
+      ],
+    },
+  });
+  const centred = async () => {
+    const editor = editorBox(page.locator("lf-file-editor"));
+    await expect(editor.locator(".cm-activeLine")).toHaveText("Line 150.");
+    await page.waitForFunction(() => {
+      const root = document.querySelector("lf-file-editor")!;
+      const line = root.querySelector(".cm-activeLine")!.getBoundingClientRect();
+      const port = root.querySelector(".cm-scroller")!.getBoundingClientRect();
+      const middle = (line.top + line.bottom) / 2 - port.top;
+      return Math.abs(middle - port.height / 2) < port.height / 6;
+    });
+  };
+  await openPage(page, served.baseUrl);
+  await page.locator("#to-line").click();
+  await expect(editorBox(page)).toBeFocused();
+  await centred();
+  // Loaded with the line in its address, the page starts there too.
+  await page.reload();
+  await waitUntilReady(page);
+  await centred();
+});
+
+test("a preview of a bound file follows writes from elsewhere, and an editor open before the binding reads it", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const file = writeTmp(ses.dir, "README.md", "# Notes\n\nFirst words.\n");
+  // Side by side, so neither moves as the other takes in the file.
+  const sourceWith = (editor: string) =>
+    leafPage(
+      "Notes",
+      '<h1>Notes</h1><div style="display: grid; grid-template-columns: 1fr 1fr">' +
+        `<lf-text-document id="preview" source="notes" preview="markdown"></lf-text-document>${editor}</div>`,
+    );
+  const served = await serve(sourceWith(NOTES_BODY), {
+    packages: ["file-editor"],
+  });
+  await openPage(page, served.baseUrl);
+  const editor = editorBox(page.locator("lf-file-editor"));
+  await expect(editor).toContainText("No file is bound as 'notes'.");
+  await bindFile(served.pageDir, "notes", file, ses.env);
+  await told(page);
+  await expect(editor).toContainText("First words.");
+  const shown = page.locator("#preview .lf-text-document-preview");
+  await expect(shown).toContainText("First words.");
+
+  // With no editor on the page to read the file, the preview still follows it.
+  await saveSource(served, page, sourceWith(""));
+  await expect(page.locator("lf-file-editor")).toHaveCount(0);
+  const revision = (await shown.getAttribute("data-lf-source-revision"))!;
+  writeText(file, "# Notes\n\nFirst words.\n\nAdded elsewhere.\n");
+  await expect(shown).toContainText("Added elsewhere.");
+  await expect(shown).toHaveAttribute("data-lf-source", "notes");
+  await expect(shown).not.toHaveAttribute("data-lf-source-revision", revision);
+});
+
+test("a double-click on the rendered copy types at its line in the editor", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { served } = await setupBound(serve, ses, {
+    body:
+      '<h1>Notes</h1><div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))">' +
+      NOTES_BODY +
+      '<lf-text-document id="preview" for="notes-file" preview="markdown"></lf-text-document>' +
+      '<lf-text-document id="written" label="NOTE.md" preview="markdown"><pre>One written word.</pre></lf-text-document></div>',
+    files: {
+      notes: [
+        "work/README.md",
+        '<p align="center" title="Gizmo">\n  <!-- Gizmo\'s logo -->\n' +
+          "  <style>.Gizmo { color: red }</style>\n  <strong>Gizmo</strong>\n  <br>\n  A tool.\n</p>\n\n" +
+          "[To the end](#the-end)\n\nA paragraph's first line\nwraps onto a second line.\n\n" +
+          "<details>\n<summary>From source</summary>\n\nRun the build.\n\n</details>\n\n" +
+          Array.from({ length: 40 }, (_, i) => `Paragraph ${i + 1}.\n\n`).join("") +
+          "## The end\n",
+      ],
+    },
+  });
+  await openPage(page, served.baseUrl);
+  const editor = editorBox(page.locator("lf-file-editor"));
+  const preview = page.locator("#preview .lf-text-document-preview");
+  await expect(preview.getByText("wraps onto")).toBeVisible();
+  const selected = () => page.evaluate(() => getSelection()!.toString());
+  const doubleClick = async (scope: Locator, word: string) => {
+    await scope.getByText(word).first().scrollIntoViewIfNeeded();
+    const { x, y } = await wordPoint(scope, word);
+    await page.mouse.dblclick(x, y);
+  };
+
+  // A copy that names no editor selects its word as the browser does.
+  await doubleClick(page.locator("#written .lf-text-document-preview"), "written");
+  expect(await selected()).toBe("written");
+
+  await preview.locator("details > summary").click();
+  await expect(preview.getByText("Run the build.")).toBeVisible();
+  // A paragraph's second line, the file's own HTML and Markdown inside a fold of it each
+  // lead to their own line; tests/runtime/body-text.test.mjs places the other blocks.
+  for (const [word, line] of [
+    ["wraps", "wraps onto a second line."],
+    ["Gizmo", "<strong>Gizmo</strong>"],
+    ["build", "Run the build."],
+  ] as const) {
+    await doubleClick(preview, word);
+    await expect(editor).toBeFocused();
+    await expect(editor.locator(".cm-activeLine")).toHaveText(line);
+    expect(await selected(), word).toBe("");
+  }
+  // The caret stands at the line's start: selecting to its end takes the whole line.
+  await page.keyboard.press("Shift+End");
+  expect(await selected()).toBe("Run the build.");
+
+  // A link's own scroll puts other words under the second press, which only follows
+  // the link.
+  await preview.getByText("To the end").scrollIntoViewIfNeeded();
+  const { x, y } = await wordPoint(preview, "To the end");
+  await page.mouse.click(x, y);
+  await expect(preview.getByRole("heading", { name: "The end" })).toBeInViewport();
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await expect(page).toHaveURL(/#preview:preview:the-end$/);
+  await expect(editor).not.toBeFocused();
+});
+
+test("an editor resized in a sample with classic scrollbars leaves the page around it still", async ({
+  browserName,
+  cpuThrottle,
+  serve,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "classic scrollbars need Chromium without --hide-scrollbars and ::-webkit-scrollbar",
+  );
+  const served = await serve(
+    leafPage(
+      "File editor containment",
+      `<h1>Containing page</h1><div style="height:1400px"></div>
+<lf-sample id="practice" label="File practice" window><template id="practice-source" data-sample>
+<style>
+  html { overflow-x:scroll !important; }
+  ::-webkit-scrollbar { width:16px; height:16px; background:#ddd; }
+  ::-webkit-scrollbar-thumb { background:#888; }
+</style>
+<script type="module">
+  let height = 220;
+  // Capturing, since the key that lets go of the editor scrolled away stops there.
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'F2') return;
+    event.preventDefault();
+    document.querySelector('#file').style.setProperty('--lf-file-editor-height', \`\${height}px\`);
+    height -= 40;
+  }, true);
+</script>
+<h1>File practice</h1><div style="width:3000px;height:4px"></div>
+<lf-file-editor id="file" source="notes"></lf-file-editor><div style="height:3000px"></div>
+</template></lf-sample><div style="height:1400px"></div>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  await withLaunchedWatchedBrowser(
+    () => chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] }),
+    { watchShifts: true, cpuThrottle },
+    async (watched) => {
+      const page = await openPage(await watched.newPage(), served.url);
+      const sample = page.locator("#practice");
+      await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
+      const frame = sample.locator("iframe");
+      const child = await contentFrameOf(frame);
+      const editor = child.getByRole("textbox", { name: "File contents", exact: true });
+      await editor.click();
+      await expect(editor).toBeFocused();
+      // The bar takes room, which a phone's keyboard also does.
+      expect(
+        await child.evaluate("innerHeight - visualViewport.height"),
+      ).toBeGreaterThan(1);
+
+      const height = () =>
+        child.evaluate(() =>
+          document
+            .querySelector<HTMLElement>("#file")!
+            .style.getPropertyValue("--lf-file-editor-height"),
+        );
+      // Resized while its document is out of the window, the editor puts its layout off
+      // until it shows.
+      await child.evaluate("scrollTo(0, 2000)");
+      await page.evaluate("scrollTo(0, 0)");
+      await scrollSettled(page);
+      await page.keyboard.press("F2");
+      expect(await height()).toBe("220px");
+      const top = await frame.evaluate(
+        (el) => el.getBoundingClientRect().top + scrollY,
+      );
+      const at = Math.round(top - page.viewportSize()!.height + 100);
+      await page.evaluate((y) => scrollTo(0, y), at);
+      await scrollSettled(page);
+      const drawn = async () => {
+        await rendered(child);
+        await oneFrame(child);
+        await rendered(child);
+      };
+      await drawn();
+      expect(await page.evaluate("scrollY")).toBe(at);
+      await page.keyboard.press("F2");
+      expect(await height()).toBe("180px");
+      await drawn();
+      expect(await page.evaluate("scrollY")).toBe(at);
+    },
+  );
 });

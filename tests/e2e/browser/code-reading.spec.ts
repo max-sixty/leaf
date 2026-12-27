@@ -4,7 +4,13 @@ import { openPanelThread, overPlainHttp, postUserEvent } from "../harness/action
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
-import { allowClipboard, copiedText, openPage } from "../harness/waits.ts";
+import {
+  allowClipboard,
+  copiedText,
+  openPage,
+  rendered,
+  scrollSettled,
+} from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 
 for (const gesture of ["click", "Enter"] as const) {
@@ -191,3 +197,61 @@ for (const surface of ["panel", "margin"] as const) {
     await expect(thread).toBeVisible();
   });
 }
+
+test("unwrapped code keeps its line numbers, elisions and notes in view as it scrolls", async ({
+  page,
+  serve,
+}) => {
+  const code =
+    "def short():\n    pass\n\n" +
+    `def long_call(${Array.from({ length: 12 }, (_, i) => `argument_${i}`).join(", ")}):\n` +
+    `    return upload(${Array.from({ length: 16 }, (_, i) => `argument_${i}`).join(", ")})\n`;
+  const served = await serve(
+    leafPage(
+      "Sticky code gutter",
+      `<h1>Sticky code gutter</h1><lf-code id="code" lines="10-12,50-51" hi="51"><pre><code class="language-python">${code}</code></pre>` +
+        '<lf-note at="25">Skipped helpers.</lf-note><lf-note at="51">Highlighted retry call.</lf-note></lf-code>',
+    ),
+  );
+  await page.setViewportSize({ width: 640, height: 800 });
+  await openPage(page, served.url);
+  const pre = page.locator("#code .lf-code-source");
+  await pre.click({ position: { x: 80, y: 20 } });
+  await page.keyboard.press("w");
+  await rendered(page);
+  await pre.evaluate((node) => {
+    node.scrollLeft = node.scrollWidth;
+  });
+  await scrollSettled(page, "#code .lf-code-source", "x");
+  await expect(pre).toHaveAttribute("data-lf-more-before", "");
+
+  const reading = await pre.evaluate((node) => {
+    const port = node.getBoundingClientRect();
+    const across = (selector: string) => {
+      const { left, right } = node.querySelector(selector)!.getBoundingClientRect();
+      return left >= port.left - 1 && right <= port.right + 1;
+    };
+    return {
+      scrollLeft: node.scrollLeft,
+      scrollWidth: node.scrollWidth,
+      // A fade over the start edge would cover the numbers pinned there.
+      fade: getComputedStyle(node).getPropertyValue("--lf-more-fade-start").trim(),
+      elision: across(".lf-code-elided"),
+      note: across(".lf-code-note"),
+      lines: [...node.querySelectorAll(".lf-code-line")].map((line) => {
+        const { position, left } = getComputedStyle(line, "::before");
+        const { width, height } = line.getBoundingClientRect();
+        return { position, left, width, height };
+      }),
+    };
+  });
+  expect(reading.scrollLeft).toBeGreaterThan(0);
+  expect(reading).toMatchObject({ fade: "0px", elision: true, note: true });
+  expect(reading.lines).toHaveLength(5);
+  for (const line of reading.lines) {
+    expect(line).toMatchObject({ position: "sticky", left: "0px" });
+    // Each row spans the whole scrolled width, which its number stays pinned across.
+    expect(Math.abs(line.width - reading.scrollWidth)).toBeLessThanOrEqual(1);
+    expect(line.height).toBe(reading.lines[0]!.height);
+  }
+});

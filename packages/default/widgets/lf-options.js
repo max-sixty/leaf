@@ -283,7 +283,6 @@ const OptionsProps = Schema.Struct({
 const OptionsModel = Schema.Struct({
   // Whether a settled group stands open, persisted in `Kept`.
   open: Schema.Boolean,
-  numbered: Schema.Array(Schema.String),
 });
 
 const UnsentWords = { text: Schema.String, attempt: Schema.optional(Schema.String) };
@@ -296,7 +295,6 @@ const OptionsMessage = UiSchema.TaggedEnum({
   Wrote: { text: Schema.String },
   Sent: UnsentWords,
   PressedOwn: { index: Schema.Number },
-  Numbered: { ids: Schema.Array(Schema.String) },
   PressedDone: {},
   Finished: UnsentWords,
   ToggledSettled: {},
@@ -451,18 +449,6 @@ const OptionsReport = Component.define({
   },
 }).logic({ init: () => null, update: {} });
 
-// The identities a group numbers, in its options' order, read from ids alone.
-const identitiesFor = (props              ) => {
-  const config = groupConfig(props);
-  return config.choosable
-    ? [
-        ...config.authored.map((option) => `choose:${option.attrs.id ?? ""}`),
-        ...(config.offered ? ["write"] : []),
-        ...(config.multiple ? ["done"] : []),
-      ]
-    : [];
-};
-
 const WriteCell = Html.ref("Options.write", "div");
 const OptionsRoot = Renderer.ref             ("Options.root");
 
@@ -542,15 +528,9 @@ const WalkMarks = Command.make(
 const groupKeys = (
   config             ,
   state                         ,
-  identities                   ,
   drawnOptions                        ,
 )                            => {
   const { offered, multiple, choosable } = config;
-  const numbers = new Map(identities.map((identity, index) => [identity, index + 1]));
-  const digit = (identity        ) => {
-    const number = numbers.get(identity) ?? 0;
-    return number > 0 && number <= 9 ? [String(number)] : [];
-  };
   const choosing = available(state, "choose");
   if (!choosable) return { title: SECTION, rows: [] };
   return {
@@ -558,7 +538,6 @@ const groupKeys = (
     rows: [
       ...drawnOptions.map(({ option, face, filteredOut }) => ({
         id: `option.choose-${option.id}`,
-        contextKeys: digit(`choose:${option.id}`),
         answer: true,
         title: option.label || option.id,
         description: choiceDescription(option.node),
@@ -571,7 +550,6 @@ const groupKeys = (
         ? [
             {
               id: "option.write",
-              contextKeys: digit("write"),
               answer: true,
               title: ELSE,
               description: joinInline(ownWords(state).map(ownName), ", "),
@@ -585,7 +563,6 @@ const groupKeys = (
         ? [
             {
               id: "option.done",
-              contextKeys: digit("done"),
               answer: true,
               commits: true,
               chosen: doneStands(state, config.authored),
@@ -680,13 +657,7 @@ export const Options = Html.component({
     },
   },
 }).make({
-  init: ($) => ({
-    open: $.props.kept?.settledOpen === true,
-    numbered: identitiesFor($.props),
-  }),
-  // Each option keeps the number it was first drawn with, so one a revision brings takes
-  // the next number rather than another's.
-  onPropsChange: (props) => OptionsMessage.Numbered({ ids: identitiesFor(props) }),
+  init: ($) => ({ open: $.props.kept?.settledOpen === true }),
   update: {
     ReachedField: ($) =>
       available($.props.state, "choose")
@@ -719,12 +690,6 @@ export const Options = Html.component({
           `Took back “${text}”`,
         ),
       ).run(ReachField.make().pipe(Command.asNoop));
-    },
-    Numbered: ($, { ids }) => {
-      const fresh = ids.filter((id) => !$.model.numbered.includes(id));
-      return fresh.length
-        ? $.evolve({ numbered: [...$.model.numbered, ...fresh] })
-        : $.model;
     },
     Picked: ($, { id }) => {
       const config = groupConfig($.props);
@@ -856,116 +821,110 @@ export const Options = Html.component({
                 : {}),
             },
           }),
-          withKeys(
-            h,
-            groupKeys(config, state, model.numbered, drawnOptions),
-            (keys) => [
-              settled
-                ? SettledRow(h, {
-                    open,
-                    controls: optionIds,
-                    names: [
-                      ...options
-                        .filter((option) => picked.has(option.id))
-                        .map((option) => option.label),
-                      ...own.map(({ name }) => name),
-                    ].filter(Boolean),
-                    changes,
-                    toggled: OptionsMessage.ToggledSettled(),
-                  })
-                : null,
-              ...renderGroupChildren(
-                h,
-                keys,
-                props.children ?? [],
-                groupId,
-                offered,
-                drawnOptions,
+          withKeys(h, groupKeys(config, state, drawnOptions), (keys) => [
+            settled
+              ? SettledRow(h, {
+                  open,
+                  controls: optionIds,
+                  names: [
+                    ...options
+                      .filter((option) => picked.has(option.id))
+                      .map((option) => option.label),
+                    ...own.map(({ name }) => name),
+                  ].filter(Boolean),
+                  changes,
+                  toggled: OptionsMessage.ToggledSettled(),
+                })
+              : null,
+            ...renderGroupChildren(
+              h,
+              keys,
+              props.children ?? [],
+              groupId,
+              offered,
+              drawnOptions,
+              collapsed,
+            ),
+            ...own.map(({ words, name }, index) =>
+              OwnAnswer(h, {
+                words,
+                face: {
+                  mark: offered ? "press" : "image",
+                  checked: !asking,
+                  kept: asking,
+                  delivered: delivered && !asking,
+                  name: `${asking ? KEPT : SELECTED}: ${inlineText(name)}`,
+                  available: canChoose,
+                  ref: null,
+                },
+                press: OptionsMessage.PressedOwn({ index }),
+                walk: (binding) => OptionsMessage.Walked({ binding }),
                 collapsed,
-              ),
-              ...own.map(({ words, name }, index) =>
-                OwnAnswer(h, {
-                  words,
-                  face: {
-                    mark: offered ? "press" : "image",
-                    checked: !asking,
-                    kept: asking,
-                    delivered: delivered && !asking,
-                    name: `${asking ? KEPT : SELECTED}: ${inlineText(name)}`,
-                    available: canChoose,
-                    ref: null,
-                  },
-                  press: OptionsMessage.PressedOwn({ index }),
-                  walk: (binding) => OptionsMessage.Walked({ binding }),
-                  collapsed,
-                }),
-              ),
-              offered
-                ? h.div
-                    .key("write")
-                    .ref(WriteCell)
-                    .attrs(offerAttributes("div", "lf-options-write"))
-                    .attr("part", "cell write")
-                    .attr("data-lf-focus-face", "")
-                    .attr("hidden", collapsed ? "" : undefined)
-                    // The field's digit, ahead of its editor.
-                    .children(
-                      keys.badge(KeyBadge(h).key("write"), "option.write"),
-                      WidgetField(h, {
-                        key: "field",
-                        props: {
-                          widget: groupId,
-                          verb: "choose",
-                          name: "answer",
-                          label: ELSE,
-                          hint: `${ELSE}…`,
-                          sends: multiple ? "add" : "answer",
-                          refusesMedia: "Images can’t go in an answer",
-                          cornerAtRest: false,
-                          busy: !canChoose,
-                        },
-                        onEmit: {
-                          Edited: ({ value }) => OptionsMessage.Wrote({ text: value }),
-                          RequestedSend: () => OptionsMessage.Sent(unsent(groupId)),
-                        },
-                      }),
-                      h.span
-                        .key("circle")
-                        .attr("part", "circle")
-                        .attr("aria-hidden", "true")
-                        .on("click", () => OptionsMessage.Sent(unsent(groupId))),
-                    )
-                : null,
-              choosable && multiple
-                ? h
-                    .el("lf-options-done")
-                    .attrs(offerAttributes("lf-options-done", "lf-options-done"))
-                    .attr("part", "cell done")
-                    .attr("hidden", collapsed ? "" : undefined)
-                    .children(
-                      actionPress(
-                        h,
-                        "commit",
-                        "lf-done",
-                        undefined,
-                        { key: "lf-done" },
-                        (press) =>
-                          keys
-                            .control(press, "option.done")
-                            .attr("aria-pressed", done ? "true" : "false")
-                            .attr(
-                              "aria-disabled",
-                              doneAvailable(state, config.authored)
-                                ? undefined
-                                : "true",
-                            )
-                            .on("click", OptionsMessage.PressedDone())
-                            .children("Done", keys.badge(KeyBadge(h), "option.done")),
-                      ),
-                    )
-                : null,
-            ],
-          ),
+              }),
+            ),
+            offered
+              ? h.div
+                  .key("write")
+                  .ref(WriteCell)
+                  .attrs(offerAttributes("div", "lf-options-write"))
+                  .attr("part", "cell write")
+                  .attr("data-lf-focus-face", "")
+                  .attr("hidden", collapsed ? "" : undefined)
+                  // The field's digit, ahead of its editor.
+                  .children(
+                    keys.badge(KeyBadge(h).key("write"), "option.write"),
+                    WidgetField(h, {
+                      key: "field",
+                      props: {
+                        widget: groupId,
+                        verb: "choose",
+                        name: "answer",
+                        label: ELSE,
+                        hint: `${ELSE}…`,
+                        sends: multiple ? "add" : "answer",
+                        refusesMedia: "Images can’t go in an answer",
+                        cornerAtRest: false,
+                        busy: !canChoose,
+                      },
+                      onEmit: {
+                        Edited: ({ value }) => OptionsMessage.Wrote({ text: value }),
+                        RequestedSend: () => OptionsMessage.Sent(unsent(groupId)),
+                      },
+                    }),
+                    h.span
+                      .key("circle")
+                      .attr("part", "circle")
+                      .attr("aria-hidden", "true")
+                      .on("click", () => OptionsMessage.Sent(unsent(groupId))),
+                  )
+              : null,
+            choosable && multiple
+              ? h
+                  .el("lf-options-done")
+                  .attrs(offerAttributes("lf-options-done", "lf-options-done"))
+                  .attr("part", "cell done")
+                  .attr("hidden", collapsed ? "" : undefined)
+                  .children(
+                    actionPress(
+                      h,
+                      "commit",
+                      "lf-done",
+                      undefined,
+                      { key: "lf-done" },
+                      (press) =>
+                        keys
+                          .control(press, "option.done")
+                          .attr("aria-pressed", done ? "true" : "false")
+                          .attr(
+                            "aria-disabled",
+                            doneAvailable(state, config.authored) ? undefined : "true",
+                          )
+                          .on("click", OptionsMessage.PressedDone())
+                          .children("Done", keys.badge(KeyBadge(h), "option.done")),
+                    ),
+                  )
+              : null,
+          ]),
         ),
     );
   },

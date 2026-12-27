@@ -54,7 +54,6 @@ const KeyboardProbe = Html.component({
               {
                 id: "probe.apply",
                 answer: asks,
-                contextKeys: asks ? ["1"] : undefined,
                 keys: asks ? undefined : ["1", "x"],
                 title: "Apply the operation",
                 when: model.allowed && !model.disabled,

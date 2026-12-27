@@ -43,7 +43,6 @@ const ContextCommandProbe = Html.component({
                     id: "probe.replacement",
                     title: "Replacement",
                     answer: true,
-                    contextKeys: ["2"],
                     message: Message.Applied({ action: "Replacement" }),
                   },
                 ]
@@ -51,8 +50,6 @@ const ContextCommandProbe = Html.component({
                   id: `probe.action-${index}`,
                   title: `Action ${index}`,
                   answer: true,
-                  contextKeys:
-                    index <= 9 ? [String(index)] : index === 10 ? ["F10"] : undefined,
                   keys: index === 12 ? ["F12"] : undefined,
                   message: Message.Applied({ action: `Action ${index}` }),
                 })),

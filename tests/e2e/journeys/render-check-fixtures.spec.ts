@@ -24,7 +24,7 @@ import {
   surfaceFindings,
   typedBoxFindings,
   unreadSyntax,
-  unshownKeyFindings,
+  unshownDigitFindings,
   untouchedResizeFindings,
 } from "./render-check-readings.ts";
 
@@ -115,7 +115,7 @@ for (const source of AUTHORED_SOURCES) {
     );
     // After the last page opens, since one opened later can still be sent these words.
     findings["typed boxes"] = await typedBoxFindings(page);
-    findings["unshown context keys"] = await unshownKeyFindings(page, source);
+    findings["unshown digits"] = await unshownDigitFindings(page, source);
     findings["held scrollers"] = await heldScrollerFindings(page, source);
     findings["unread syntax"] = await unreadSyntax(page);
     findings["axe"] = await axeFindings(page, AXE_RULES_A_DEPENDENCY_FAILS[stem] ?? []);

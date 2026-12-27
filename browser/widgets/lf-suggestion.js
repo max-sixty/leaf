@@ -80,7 +80,7 @@ const WORDS                         = {
   undo: "Undo",
 };
 
-// The answers offered now, in the order their digits count: Accept and Reject while
+// The answers offered now, in order: Accept and Reject while
 // the suggestion is undecided, else the Undo of the decision in force while it can be
 // withdrawn.
 const offeredFor = (outcome                , undoable         )           =>
@@ -596,20 +596,13 @@ export const Suggestion = Html.component({
     const available = Boolean(decide?.available);
     const undoable = Boolean(decide && "undoable" in decide && decide.undoable);
     const children = h.props.children ?? [];
-    // The question's answers, each live while the reading offers it, with the digit of
-    // its place among those offered.
-    const offered = offeredFor(outcome, undoable);
-    const answers = AnswerSchema.literals.map((answer) => {
-      const at = offered.indexOf(answer);
-      return {
-        id: commandOf(answer),
-        title: WORDS[answer],
-        answer: true,
-        contextKeys: at === -1 ? [] : [String(at + 1)],
-        when: at !== -1 && (answer === "undo" || available),
-        message: SuggestionMessage.Asked({ answer }),
-      };
-    });
+    const answers = offeredFor(outcome, undoable).map((answer) => ({
+      id: commandOf(answer),
+      title: WORDS[answer],
+      answer: true,
+      when: answer === "undo" || available,
+      message: SuggestionMessage.Asked({ answer }),
+    }));
     // The Mount on `<lf-suggestion>` names the keys that run each answer, so the
     // element is drawn inside the keys' view.
     return withKeys(h, { title: "On a suggested change", rows: answers }, (keys) =>

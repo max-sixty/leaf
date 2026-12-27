@@ -20,7 +20,6 @@ import {
   type Layer,
   Option,
   Path,
-  Schema,
   Scope,
 } from "effect";
 import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -79,12 +78,7 @@ import {
   ServedViewResponse,
 } from "./served-state";
 import { PageServices, pageRoot as computePageRoot } from "./service-record";
-import { openSseReader, readNewsSnapshot } from "./serving-test-helpers";
-
-const decodeStrict = <S extends Schema.Codec<unknown, unknown, never, never>>(
-  schema: S,
-  value: unknown,
-): S["Type"] => Schema.decodeUnknownSync(schema, { onExcessProperty: "error" })(value);
+import { decodeStrict, openSseReader, readNewsSnapshot } from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,

@@ -8,11 +8,9 @@
  * detail stays open: the page's registry, rather than the kernel, owns it.
  *
  * The served state refers to its own definitions as `#/$defs/<Name>`, each of which
- * becomes `Served<Name>`, to its whole response as `#`, which becomes `ServedState`
- * (an event response carries one), and to the schemas `server/source/schema.ts` names
- * by `leaf:` reference: `leaf:event/<kind>` and `leaf:message/<kind>` become that
- * kind's `EventMap` entry, `leaf:event` an `Event`, and `leaf:verb` `ServedVerb`,
- * generated from `VerbSpecSchema` in `server/source/registry.ts`. A reference may point
+ * becomes `Served<Name>`, and to the schemas `server/source/schema.ts` names by `leaf:`
+ * reference: `leaf:event/<kind>` and `leaf:message/<kind>` become that kind's `EventMap`
+ * entry, and `leaf:event` an `Event`. A reference may point
  * to one property, as `leaf:event/comment#/properties/anchor` does. An object closed
  * with `unevaluatedProperties` reads as closed, as one with `additionalProperties: false`
  * does.
@@ -32,22 +30,18 @@ export const ANNOTATIONS = new Set([
   "$schema",
   "$id",
   "$comment",
-  "default",
 ]);
 
 function reference(ref) {
   const [uri, pointer = ""] = ref.split("#");
   if (!uri) {
-    if (!pointer) return "ServedState";
     const [name, ...fields] = pointer.replace("/$defs/", "").split("/properties/");
     return `Served${name}${fields.map((field) => `[${JSON.stringify(field)}]`).join("")}`;
   }
   const named =
-    uri === "leaf:verb"
-      ? "ServedVerb"
-      : uri === "leaf:event"
-        ? "Event"
-        : `EventMap[${JSON.stringify(uri.replace(/^leaf:(event|message)\//, ""))}]`;
+    uri === "leaf:event"
+      ? "Event"
+      : `EventMap[${JSON.stringify(uri.replace(/^leaf:(event|message)\//, ""))}]`;
   const field = pointer.replace("/properties/", "");
   return field ? `Exclude<${named}[${JSON.stringify(field)}], undefined>` : named;
 }
@@ -61,24 +55,6 @@ function typeOf(input, referenceName = reference) {
   if (Object.keys(schema).length === 0) return "unknown";
   if ("const" in schema) return JSON.stringify(schema.const);
   if (schema.enum) return schema.enum.map(JSON.stringify).join(" | ");
-  if (schema.allOf) {
-    const { allOf, ...rest } = schema;
-    const parts = [...(Object.keys(rest).length ? [rest] : []), ...allOf]
-      .map((part) =>
-        typeof part === "object" && part !== null
-          ? Object.fromEntries(
-              Object.entries(part).filter(([key]) => !ANNOTATIONS.has(key)),
-            )
-          : part,
-      )
-      .filter(
-        (part) =>
-          typeof part !== "object" || part === null || Object.keys(part).length > 0,
-      );
-    if (parts.length === 0) return "unknown";
-    if (parts.length === 1) return typeOf(parts[0], referenceName);
-    return parts.map((part) => typeOf(part, referenceName)).join(" & ");
-  }
   if (schema.anyOf || schema.oneOf) {
     const { anyOf, oneOf, ...base } = schema;
     return (anyOf ?? oneOf)
@@ -87,12 +63,8 @@ function typeOf(input, referenceName = reference) {
           {
             ...base,
             ...branch,
-            ...(base.properties || branch.properties
-              ? { properties: { ...base.properties, ...branch.properties } }
-              : {}),
-            ...(base.required || branch.required
-              ? { required: [...(base.required ?? []), ...(branch.required ?? [])] }
-              : {}),
+            properties: { ...base.properties, ...branch.properties },
+            required: [...(base.required ?? []), ...(branch.required ?? [])],
           },
           referenceName,
         ),

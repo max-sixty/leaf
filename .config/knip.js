@@ -54,8 +54,6 @@ export default {
     "server/main.ts",
     "server/platform/{build,flock-worker,vitest-setup}.ts",
     "server/platform/start.js",
-    // Canonical served-state schema catalog; each definition is exported for callers and docs.
-    "server/serving/served-state.ts",
     "server/**/*.test.ts",
     ".config/vitest.server.config.ts",
     "dev/ts/main.ts",

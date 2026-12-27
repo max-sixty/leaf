@@ -90,7 +90,10 @@ import {
   AuthoredOrders,
   type PageReading,
   type ThreadMarkupReading,
+  attributeMarks,
   containerOwner,
+  foldedValue,
+  markupValue,
   pageReading,
   projectedActionHolders,
   recordMembers,
@@ -308,7 +311,10 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     const resources = new Map<number, Resources>();
 
     const newest = revisions.at(-1);
-    const named = batch.map((event) => event["revision"]);
+    const withdrawn = events.filter(({ id }) =>
+      batch.some((event) => event["undoes"] === id),
+    );
+    const named = [...batch, ...withdrawn].map((event) => event["revision"]);
     // The sources these events' gates read: an anchor's, and each one that the widget of
     // an undone action draws (`writtenSince`).
     const read = new Set<string>();
@@ -338,9 +344,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       (newest !== undefined ? revMap.get(newest) : undefined);
     const registry = active?.registry ?? fallbackRegistry ?? EMPTY_COMPOSED_REGISTRY;
 
-    for (const event of batch) {
-      if (event["kind"] !== "undo") continue;
-      const undone = events.find((logged) => logged.id === event["undoes"]);
+    for (const undone of withdrawn) {
       const drawn = drawnSources(undone, registry, active?.document, () =>
         threadStructure(events),
       );
@@ -1674,19 +1678,29 @@ const recordedFacts = (
 };
 
 /**
- * Whether data that the action's widget draws was written after the action was. The data
- * may hold what the action said, and then taking the action back changes nothing on the
- * page until the agent changes the data.
+ * Whether the agent may have written what the action said into the page since: into data
+ * its widget draws, or into the widget's markup, which changed (the order of its units,
+ * for a position) and holds what the action records. Any change counts where the verb
+ * declares no record. Taking the action back then changes nothing until the agent does.
  */
 const writtenSince = (readings: AdmissionReadings, action: EventRecord): boolean => {
   const { view, registry } = readings;
-  const newest = view.revisions.at(-1);
-  const drawn = drawnSources(
-    action,
-    registry,
-    newest !== undefined ? view.document(newest) : undefined,
-    () => readings.thread.structure,
-  );
+  const { page } = readings.work;
+  if (page && action.kind === "action" && !unsent(action)) {
+    const { document, spoken, projection } = page;
+    const spec = projection.classified.get(action.id)?.spec;
+    const [now, then] = [page.revision, action.revision].map((at) =>
+      spec?.record?.kind === "position"
+        ? AuthoredOrders.read(view.reading(at, registry)).of(action.widget, spec.record)
+        : elementMarkup(view.document(at), view.resources(at), action.widget),
+    );
+    const marks = attributeMarks(document.byId, spoken, registry);
+    const held = spec && markupValue(action.meaning.unit, spec, document.byId, marks);
+    const changed = !Equal.equals(now, then);
+    if (spec && changed && Equal.equals(held, foldedValue(action, spec))) return true;
+  }
+  const structure = () => readings.thread.structure;
+  const drawn = drawnSources(action, registry, page?.document, structure);
   return drawn.some((source) => {
     const reading = view.source(source, registry);
     return (

@@ -142,7 +142,6 @@ const browserProjection = (
   }
   return {
     entries,
-    actions: [...projection.actions.values()].map((e) => e.event.id),
     desired: [...projection.desired.values()].map((e) => e.event.id),
   };
 };

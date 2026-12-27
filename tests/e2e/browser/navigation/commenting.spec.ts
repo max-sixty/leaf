@@ -1893,3 +1893,44 @@ test(
     await expect(reply).toHaveJSProperty("value", "The second.");
   },
 );
+
+test("c comments on a card its board still shows, and not on one it has carried away", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(SQUEEZED_BOARD_PAGE)).url);
+  const board = page.locator("#crowd");
+  const card = page.locator("#sq-card-0");
+  const draft = page.locator(".lf-anchored-comment-box-draft");
+  await card.evaluate((node: HTMLElement) => {
+    node.tabIndex = -1;
+    node.focus();
+  });
+
+  await test.step("a sliver of the card is enough", async () => {
+    await board.evaluate((node) => {
+      const width = document.querySelector("#sq-card-0")!.getBoundingClientRect().width;
+      node.scrollLeft = width - 7;
+    });
+    await scrollSettled(page, "#crowd", "x");
+    const at = await board.evaluate((node) => node.scrollLeft);
+    await page.keyboard.press("c");
+    await expect(draft).toBeVisible();
+    expect(await board.evaluate((node) => node.scrollLeft)).toBe(at);
+    await page.keyboard.press("Escape");
+    await expect(draft).toBeHidden();
+  });
+
+  await test.step("a card carried off takes the page's own field", async () => {
+    await card.focus();
+    await board.hover();
+    await page.mouse.wheel(5000, 0);
+    await expect(card).not.toBeInViewport();
+    await scrollSettled(page, "#crowd", "x");
+    const at = await board.evaluate((node) => node.scrollLeft);
+    await page.keyboard.press("c");
+    await expect(panelField(page)).toBeFocused();
+    await expect(draft).toBeHidden();
+    expect(await board.evaluate((node) => node.scrollLeft)).toBe(at);
+  });
+});

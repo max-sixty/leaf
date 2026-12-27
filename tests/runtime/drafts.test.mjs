@@ -22,6 +22,9 @@ let unreachable = false;
 // Each draft write's request, settled or not, for a test that reads what follows it.
 /** @type {Promise<unknown>[]} */
 const draftWrites = [];
+// What the last draft write told the server.
+/** @type {any} */
+let lastWrite = null;
 // A canonical page also posts diagnostic interactions, which the server takes.
 globalThis.fetch = (url, init) => {
   const answer = answerFetch(url, init);
@@ -38,7 +41,7 @@ const answerFetch = async (url, init) => {
     });
   if (!String(url).endsWith("/api/draft")) return new Response(null, { status: 204 });
   if (unreachable) throw new TypeError("Failed to fetch");
-  const { context, expect, record } = JSON.parse(String(init?.body));
+  const { context, expect, record } = (lastWrite = JSON.parse(String(init?.body)));
   const current = server.get(context) ?? null;
   const written = current === null || expect.includes(current.attempt);
   if (written) {
@@ -323,6 +326,36 @@ test("words this document is sending give way to another tab's", async () => {
   await sending;
   assert.equal(loadDraft("reply:sending")?.text, "Words another tab wrote.");
   assert.equal(server.get("reply:sending")?.text, "Words another tab wrote.");
+});
+
+test("a draft put away has the server refuse the words it went over, unless they're being sent", async () => {
+  for (const isSent of [false, true]) {
+    const ctx = `widget:choose:${isSent ? "sent" : "saved"}`;
+    held = [];
+    saveDraft(ctx, "By boat");
+    const over = loadDraft(ctx)?.attempt;
+    /** @type {(sent: boolean) => void} */
+    let accept = () => {};
+    const sending =
+      isSent &&
+      sendDraft(
+        ctx,
+        () => true,
+        () => new Promise((resolve) => (accept = resolve)),
+      );
+    // Words given back and put away again while the first write is out, as a pick over
+    // an answer and its undo do.
+    saveDraft(ctx, "By boat");
+    clearDraft(ctx);
+    const release = held;
+    held = null;
+    for (const answer of release) answer();
+    await writesSettled();
+    assert.equal(lastWrite.record.settled, true);
+    assert.deepEqual(lastWrite.unanswered ?? [], isSent ? [] : [over]);
+    accept(true);
+    await sending;
+  }
 });
 
 test("a refused save comes back beside words that never held it, not over ones that did", async () => {

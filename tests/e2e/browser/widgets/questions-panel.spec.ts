@@ -331,7 +331,12 @@ test("a completed question persists and Questions says its current answer", asyn
   await resized(page, 1200, 900);
   await expectQuestionsAnswered(page, "0/1");
 
-  await page.locator("#storage-stop").click();
+  // The page counts the answer before the server has it.
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await page.locator("#storage-stop").click();
+    await held;
+    await expectQuestionsAnswered(page, "1/1");
+  });
   await roundTrip(page);
   await expectQuestionsAnswered(page, "1/1");
   await page.reload({ waitUntil: "load" });

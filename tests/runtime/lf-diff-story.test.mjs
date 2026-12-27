@@ -474,15 +474,18 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
     /** @type {HTMLInputElement | null | undefined} */ (
       mounted.element().querySelector(".lf-diff-search input")
     );
+  // The widget's module loads in its own time.
+  const drawn = async () => {
+    while (!field()) await drawSettled();
+  };
   try {
-    await drawSettled();
+    await drawn();
     const fold = /** @type {HTMLDetailsElement} */ (
       file("a.py")?.querySelector("details")
     );
     fold.open = true;
     fold.dispatchEvent(new Event("toggle"));
-    const search = field();
-    assert.ok(search);
+    const search = /** @type {HTMLInputElement} */ (field());
     search.value = "a.py";
     search.dispatchEvent(new Event("input"));
     await drawSettled();
@@ -492,7 +495,7 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
     mounted.host.remove();
     await drawSettled();
     mounted = mountDiff("kept-view", diffText);
-    await drawSettled();
+    await drawn();
     assert.equal(field()?.value, "a.py");
     assert.equal(file("a.py")?.querySelector("details")?.open, true);
     assert.equal(file("b.py")?.getAttribute("hidden"), "until-found");

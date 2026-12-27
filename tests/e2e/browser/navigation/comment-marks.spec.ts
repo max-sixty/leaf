@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
+import type * as Focus from "../../../in_page/focus.ts";
 import {
   accessibleDetails,
   expectCommentNotes,
@@ -12,11 +13,14 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
 import { NOTED_PAGE } from "../../harness/pages.ts";
 import {
   cielabApart,
-  drawnPassage,
+  drawnPassage as readDrawnPassage,
+  parseRgb,
   readMark,
+  type Rgb,
   SEEN_APART,
   tokenColour,
 } from "../../harness/rings.ts";
@@ -30,11 +34,51 @@ import {
   select,
   sending,
   told,
+  waitForRevision,
 } from "../../harness/waits.ts";
 import { painted, widgetFixture } from "../projection/helpers.ts";
 import { commentNote, INLINE_PAGE, markPoint, PANEL, userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });
+
+const focus = inPage<typeof Focus>("tests/in_page/focus.js");
+
+function contrastRatio(one: Rgb, other: Rgb): number {
+  const luminance = (rgb: Rgb) =>
+    rgb
+      .map((channel) => channel / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
+  const [a, b] = [luminance(one), luminance(other)];
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+async function drawnPassage(page: Page, passage: readonly [string, string]) {
+  const { ground, ink } = await readDrawnPassage(page, passage);
+  const { box, own } = await page.evaluate(([id, text]: readonly [string, string]) => {
+    const walker = document.createTreeWalker(
+      document.getElementById(id)!,
+      NodeFilter.SHOW_TEXT,
+    );
+    let node = walker.nextNode() as Text | null;
+    while (node && !node.data.includes(text)) node = walker.nextNode() as Text | null;
+    const r = new Range();
+    const start = node!.data.indexOf(text);
+    r.setStart(node!, start);
+    r.setEnd(node!, start + text.length);
+    const b = r.getBoundingClientRect();
+    return {
+      box: {
+        x: Math.round(b.x),
+        y: Math.round(b.y),
+        width: Math.round(b.width),
+        height: Math.round(b.height),
+      },
+      own: getComputedStyle(node!.parentElement!).color,
+    };
+  }, passage);
+  return { ground, ink, own: parseRgb(own), box };
+}
 
 interface MarksWindow extends Window {
   lfTestMark?: Highlight | undefined;
@@ -550,6 +594,284 @@ test("the page marks the comment the user is located in", async ({ page, serve }
   await waitCurrentLocation(page, "");
   expect(await painted(page, "lf-mark")).not.toBe("");
 });
+
+type Passage = readonly [string, string];
+
+const MARKED = {
+  mark: ["said", "a link someone commented on"],
+  "pointed at": ["aimed", "the pointer comes to rest on"],
+  "open thread": ["stood", "whose thread the user opens"],
+  draft: ["drafted", "the user starts a comment on"],
+} as const;
+const OWN_GROUNDS = {
+  "dark band": ["band", "Light words in a band"],
+  "light card": ["card", "Dark words on a card"],
+  "dark gradient": ["fade", "Light words over a gradient"],
+  "light card in a shadow tree": ["slotted", "Dark words in a light card"],
+} as const;
+const DARK = "background: #14213d; color: #f4f1ea";
+const LIGHT = "background: #fbf3e4; color: #3a2a1c";
+const MARKED_PAGE = leafPage(
+  "marked",
+  `<h1 id="t">Marked</h1>
+<p id="said">A line of prose with <a href="#t">a link someone commented on</a> in it.</p>
+<p id="aimed">A line of prose the pointer comes to rest on.</p>
+<p id="stood">A line of prose whose thread the user opens.</p>
+<p id="drafted">A line of prose the user starts a comment on and then stops.</p>
+<p id="quiet">A line of prose nobody has said anything about.</p>
+<section style="${DARK}"><p id="band">Light words in a band the author made dark in either scheme.</p></section>
+<section style="${LIGHT}"><p id="card">Dark words on a card the author made light in either scheme.</p></section>
+<section style="background: linear-gradient(#14213d, #1d2f55); color: #f4f1ea"><p id="fade">Light words over a gradient the author made dark in either scheme.</p></section>
+<section style="${DARK}"><div id="slotted"><template shadowrootmode="open"><div style="${LIGHT}"><slot></slot></div></template>Dark words in a light card its shadow tree paints on a dark band.</div></section>`,
+);
+
+const commentOn = ([element, quote]: Passage) =>
+  userComment("Why these words?", { element, quote });
+
+const marksPainted = (page: Page, count: number) =>
+  page.waitForFunction((n) => (CSS.highlights.get("lf-mark")?.size ?? 0) === n, count);
+
+const pressHideAnnotations = async (page: Page) => {
+  await focus.call("releaseFocus", page);
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+H");
+};
+
+for (const colorScheme of ["light", "dark"] as const) {
+  // Read from screenshots: what a highlight pseudo may carry is the browser's to decide,
+  // and a declaration that stopped applying would say nothing.
+  test(
+    `marked words are seen and told apart in ${colorScheme}`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const drawn = (passage: Passage) => drawnPassage(page, passage);
+      const pointAt = async (passage: Passage) => {
+        const { box } = await drawn(passage);
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.waitForFunction(() => CSS.highlights.get("lf-mark-lit")?.size);
+      };
+      const pointAway = async () => {
+        await page.mouse.move(0, 0);
+        await page.waitForFunction(() => !CSS.highlights.get("lf-mark-lit")?.size);
+        await expect(page.locator(".lf-preview")).toBeHidden();
+      };
+      await page.emulateMedia({ colorScheme });
+      const { draft, ...commented } = MARKED;
+      const passages = [...Object.values(commented), ...Object.values(OWN_GROUNDS)];
+      const served = await serve(MARKED_PAGE, { events: passages.map(commentOn) });
+      await openPage(page, served.url);
+      await marksPainted(page, passages.length);
+      await rendered(page);
+
+      for (const [place, passage] of Object.entries(OWN_GROUNDS)) {
+        const atRest = await drawn(passage);
+        expect(
+          contrastRatio(atRest.ink, atRest.ground),
+          `words marked on a ${place}`,
+        ).toBeGreaterThanOrEqual(4.5);
+        await pointAt(passage);
+        const lit = await drawn(passage);
+        expect(
+          contrastRatio(lit.ink, lit.ground),
+          `words pointed at on a ${place}`,
+        ).toBeGreaterThanOrEqual(4.5);
+        await pointAway();
+      }
+
+      // The control: words nobody marked come back in their own colour, so a reading of
+      // marked words that does is reading words the mark left alone.
+      const unmarked = await drawn(["quiet", "nobody has said anything about"]);
+      expect(cielabApart(unmarked.ink, unmarked.own)).toBeLessThan(SEEN_APART);
+
+      const mark = await drawn(MARKED.mark);
+      await pointAt(MARKED["pointed at"]);
+      const pointed = await drawn(MARKED["pointed at"]);
+      await pointAway();
+
+      const { box: opened } = await drawn(MARKED["open thread"]);
+      await page.mouse.click(opened.x + opened.width / 2, opened.y + opened.height / 2);
+      await waitCurrentLocation(page, MARKED["open thread"][1]);
+      await page.mouse.move(0, 0);
+      const open = await drawn(MARKED["open thread"]);
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".lf-margin-preview")).toBeHidden();
+
+      const { box } = await drawn(draft);
+      const middle = box.y + box.height / 2;
+      await select(page, [box.x + 1, middle], [box.x + box.width - 1, middle]);
+      await page.locator(".lf-response-control").click();
+      await expect.poll(() => painted(page, "lf-pending")).toBe(draft[1]);
+      await page.mouse.move(0, 0);
+      const drafted = await drawn(draft);
+
+      const states = {
+        mark,
+        "pointed at": pointed,
+        "open thread": open,
+        draft: drafted,
+      };
+      for (const [state, { ground, ink, own }] of Object.entries(states)) {
+        expect(cielabApart(ink, own), `${state} words' ink`).toBeGreaterThanOrEqual(10);
+        expect(contrastRatio(ink, ground), `${state} words`).toBeGreaterThanOrEqual(3);
+        // The lit states are drawn alike, and each apart from a mark at rest.
+        if (state === "mark") continue;
+        expect(
+          Math.max(cielabApart(ground, mark.ground), cielabApart(ink, mark.ink)),
+          `${state} words beside a mark at rest`,
+        ).toBeGreaterThanOrEqual(SEEN_APART);
+      }
+    },
+  );
+}
+
+const BAND_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>band</title><style>.band { ${DARK} }</style></head><body><main><h1>Band</h1><section class="band" style="padding: 20px"><p id="band">Light words in a band the author made dark.</p></section></main></body></html>`;
+
+for (const [where, dark] of [
+  ["style attribute", "padding: 20px"],
+  ["stylesheet", DARK],
+] as const) {
+  test(`marked words follow a revision that recolours their ground (${where})`, async ({
+    page,
+    serve,
+  }) => {
+    const passage = ["band", "a band the author made"] as const;
+    const served = await serve(BAND_PAGE, { events: [commentOn(passage)] });
+    await openPage(page, served.baseUrl);
+    await marksPainted(page, 1);
+    const before = await drawnPassage(page, passage);
+    expect(contrastRatio(before.ink, before.ground)).toBeGreaterThanOrEqual(4.5);
+    const band = await page.locator("#band").elementHandle();
+
+    await served.publish(2, BAND_PAGE.replace(dark, LIGHT), "Lighten the band");
+    await waitForRevision(page, 2);
+    await rendered(page);
+    expect(await band!.evaluate((node) => node.isConnected)).toBe(true);
+    const after = await drawnPassage(page, passage);
+    expect(contrastRatio(after.ground, before.ground)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(after.ink, after.ground)).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
+const STEPS = [
+  ...Array.from(
+    { length: 399 },
+    (_, n) => `step_${n + 1} = advance(step_${n}, ${n + 1})`,
+  ),
+  'message = "resend now"',
+  "another = 'resend now'",
+].join("\n");
+const OWN_COLOURS_PAGE = leafPage(
+  "own colours",
+  `<h1 id="t">Own colours</h1>
+<p id="said">A line of prose with <a href="#t">a link someone commented on</a> in it.</p>
+<pre id="snippet"><code class="language-python">def send():
+    return True
+    yield False
+</code></pre>
+<lf-text-document id="doc" label="steps.py"><pre><code class="language-python">${STEPS}</code></pre></lf-text-document>`,
+);
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(
+    `hiding annotations gives marked words their own colours back in ${colorScheme}`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(OWN_COLOURS_PAGE, {
+        events: [
+          commentOn(MARKED.mark),
+          commentOn(["snippet", "return"]),
+          userComment("Why now?", {
+            element: "doc",
+            datum: "document",
+            identity: "document",
+            quote: 'message = "resend now"',
+          }),
+        ],
+      });
+      await openPage(page, served.url);
+      await marksPainted(page, 3);
+      // The document colours its strings once they are near, after the marks registered.
+      const strings = () =>
+        page.evaluate(() => CSS.highlights.get("lf-token-syn-string")?.size ?? 0);
+      expect(await strings()).toBe(0);
+      // The same letters at the same offset, since thin strokes' drawn cores vary by glyph.
+      const unmarkedString = ["doc", "'resend now'"] as const;
+      await drawnPassage(page, unmarkedString);
+      await expect.poll(strings).toBeGreaterThanOrEqual(2);
+      const read = async () => ({
+        link: await drawnPassage(page, MARKED.mark),
+        keyword: await drawnPassage(page, ["snippet", "return"]),
+        string: await drawnPassage(page, ["doc", '"resend now"']),
+      });
+      const chrome = page.locator(".lf-chrome");
+
+      await page.emulateMedia({ colorScheme });
+      // WebKit can screenshot the words before it paints a newly registered highlight
+      // or the scheme's colours, so each reading follows a rendering update.
+      await rendered(page);
+      const plainKeyword = await drawnPassage(page, ["snippet", "yield"]);
+      expect(
+        cielabApart(plainKeyword.ink, plainKeyword.own),
+        "the boxed code block colours its keywords",
+      ).toBeGreaterThanOrEqual(10);
+      const shown = await read();
+      const own = {
+        link: shown.link.own,
+        keyword: plainKeyword.ink,
+        string: (await drawnPassage(page, unmarkedString)).ink,
+      };
+      const names = ["link", "keyword", "string"] as const;
+      for (const name of names) {
+        expect(
+          cielabApart(shown[name].ink, own[name]),
+          `the marked ${name}`,
+        ).toBeGreaterThanOrEqual(10);
+      }
+
+      await pressHideAnnotations(page);
+      await expect(chrome).toHaveAttribute("data-lf-annotations-hidden", "");
+      const hidden = await read();
+      for (const name of names) {
+        expect(
+          cielabApart(hidden[name].ink, own[name]),
+          `the ${name} with annotations hidden`,
+        ).toBeLessThan(SEEN_APART);
+      }
+
+      // A thread stood in while they are hidden washes its words, which keep their own
+      // colour. A translucent wash shifts the drawn cores of thin strokes, so the ink
+      // is read against both. `t` walks from the reader's place, so they go back up.
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+      await rendered(page);
+      await page.keyboard.press("t");
+      await waitCurrentLocation(page, MARKED.mark[1]);
+      await page.mouse.move(0, 0);
+      const stood = await drawnPassage(page, MARKED.mark);
+      expect(stood.ground).not.toEqual(hidden.link.ground);
+      expect(cielabApart(stood.ink, own.link)).toBeLessThan(
+        cielabApart(stood.ink, shown.link.ink),
+      );
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await waitCurrentLocation(page, "");
+      await expect(page.locator(".lf-margin-preview")).toBeHidden();
+
+      await pressHideAnnotations(page);
+      await expect(chrome).not.toHaveAttribute("data-lf-annotations-hidden", /.*/);
+      await marksPainted(page, 3);
+      await rendered(page);
+      const again = await read();
+      for (const name of names) {
+        expect(
+          cielabApart(again[name].ink, shown[name].ink),
+          `the ${name} marked again`,
+        ).toBeLessThan(SEEN_APART);
+      }
+    },
+  );
+}
 
 test("the mark ramp ranks posted and lit", async ({ page, serve }) => {
   const served = await serve(INLINE_PAGE);

@@ -14,7 +14,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { defineTestWidget } from "./test-widgets.mjs";
+import { defineTestWidget, seatWidgets } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
@@ -85,6 +85,7 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
   const host = document.createElement("lf-box");
   host.id = "box";
   host.innerHTML = '<div data-lf-projection data-lf-datum="row:1">Row 1</div>';
+  seatWidgets([host]);
   document.body.append(host);
 
   const application = {

@@ -1,7 +1,8 @@
 /** Where Undo puts the user for a widget that keeps an answer for each of many rows, and
- *  whom it tells once the agent has written an answer into the data the rows draw. */
+ *  whom it tells once the agent has written an answer into the data the rows draw or the
+ *  widget's markup. */
 import type { Page } from "playwright/test";
-import { undo } from "../../harness/actions.ts";
+import { saveSource, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, scrollSettled, sending } from "../../harness/waits.ts";
@@ -156,3 +157,39 @@ for (const written of [true, false])
       expect(back?.["attention"]).toBe(written);
     },
   );
+
+for (const written of [true, false])
+  test(`undoing a card's move ${written ? "the agent wrote into the page tells the agent" : "the agent only wrote beside stays quiet"}`, async ({
+    page,
+    serve,
+  }) => {
+    const card = '<lf-card id="soup" label="Soup"><strong>Soup</strong></lf-card>';
+    const menu = (monday: string, tuesday: string, first = "Monday") =>
+      leafPage(
+        "Menu",
+        `<h1 id="t">Menu</h1><lf-board id="menu"><lf-column id="mon" label="${first}">${monday}</lf-column><lf-column id="tue" label="Tuesday">${tuesday}</lf-column></lf-board>`,
+      );
+    const served = await serve(menu(card, ""));
+    await served.postEvent({
+      kind: "action",
+      revision: 1,
+      widget: "menu",
+      verb: "move",
+      detail: { unit: "soup", value: "tue", rank: "i" },
+    });
+    await openPage(page, served.baseUrl);
+    await expect(page.locator("#tue #soup")).toBeVisible();
+    // A version that holds the move or doesn't, then one that changes only a label.
+    const later = (first: string) =>
+      written ? menu("", card, first) : menu(card, "", first);
+    await saveSource(served, page, later("Monday"));
+    await saveSource(served, page, later("Mon"));
+
+    await undo(page);
+    await expect(page.locator(".lf-live")).toContainText(
+      written ? "Undone, and told Claude: " : "Undone: ",
+    );
+    await expect(page.locator(written ? "#tue #soup" : "#mon #soup")).toBeVisible();
+    const back = (await served.readEvents()).find(({ kind }) => kind === "undo");
+    expect(back?.["attention"]).toBe(written);
+  });

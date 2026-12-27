@@ -468,15 +468,14 @@ test("moving a datum seat keeps the active anchored comment box focus and caret"
   await expect(page.locator("[data-seat=a] [data-lf-thread-surface]")).toHaveCount(0);
 });
 
-test("over a group that fills a workspace, its comment button stands in the group's corner", async ({
+test("over a group that fills a workspace, its comment button stands at the end of what it holds", async ({
   page,
   serve,
 }) => {
   const served = await serve(
     leafPage(
       "Shadows",
-      '<h1>Shadows</h1><lf-group id="ask"><h2>How strong?</h2><p>Soft.</p></lf-group>' +
-        '<lf-group id="padded" style="padding: 24px"><h2>How strong?</h2><p>Soft.</p></lf-group>',
+      '<h1>Shadows</h1><lf-group id="ask" style="padding: 24px"><h2>How strong?</h2><p>Soft.</p></lf-group>',
       { layout: "workspace" },
     ),
   );
@@ -484,11 +483,9 @@ test("over a group that fills a workspace, its comment button stands in the grou
   const group = (await page.locator("#ask").boundingBox())!;
   const button = (await page.locator("#ask .lf-group-comment").boundingBox())!;
   expect(group.width).toBeGreaterThan(1000);
-  expect(group.x + group.width - button.x - button.width).toBeLessThan(10);
-  // Inside the padding a page gives a group, above what the group holds.
-  const padded = (await page.locator("#padded").boundingBox())!;
-  const inside = (await page.locator("#padded .lf-group-comment").boundingBox())!;
-  expect(padded.x + padded.width - inside.x - inside.width).toBeGreaterThan(24);
+  const gap = group.x + group.width - button.x - button.width;
+  expect(gap).toBeGreaterThan(24);
+  expect(gap).toBeLessThan(34);
 });
 
 test("widget comment buttons, headingless groups, and targeted compose stay clear and accurate", async ({

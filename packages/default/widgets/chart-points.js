@@ -162,6 +162,7 @@ const readerName = (channel        ) =>
 
 
 
+
 // What a mark draws for its data: a box per datum, a line or an area through a run of
 // data, or anything else, such as a dot per datum.
 
@@ -524,18 +525,18 @@ export const shapeOf = (reading         , point       ) =>
  * is none, as for a line's vertex, and wherever the chart can't be sure which shape is
  * the datum's: where two shapes hold it, where the mark drew twice in what reads as one
  * facet, or where a render transform has drawn the mark again since, as Plot's pointer
- * does, replacing what it drew first. Each ask reads the shapes as they stand, since a
- * transform may join other data to the ones it drew. */
-export function drawnOf(
-  { rendered }         ,
-  { order, i, drawn }       ,
-)                 {
+ * does, replacing what it drew first. A transform may join other data to the shapes it
+ * drew, so the shape last found answers only while it holds its datum: Leaf asks for
+ * every commented point on each act, which would otherwise search every shape. */
+export function drawnOf({ rendered }         , point       )                 {
+  const { order, i, drawn, shape } = point;
   const root = rendered[order]?.get(drawn.fi)?.node;
   if (!root?.parentNode) return null;
+  if (shape && boundTo(shape) === i && root.contains(shape)) return shape;
   const held = [...root.querySelectorAll("rect, path, circle")].filter(
     (shape) => boundTo(shape) === i,
   );
-  return held.length === 1 ? held[0]  : null;
+  return (point.shape = held.length === 1 ? held[0]  : null);
 }
 
 const boundTo = (shape         ) => (shape                          ).__data__;

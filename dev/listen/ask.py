@@ -12,7 +12,11 @@ elif command == "look" or not arguments:
         'hear press KEY… | hear type "words" | hear wait SECONDS\nopen URL [chrome|firefox]\nlook NAME'
     )
 
-with Client(("127.0.0.1", 7001)) as desk:
+try:
+    desk = Client(("127.0.0.1", 7001))
+except ConnectionRefusedError:
+    sys.exit("the desk isn't running: C:\\listen\\desk.err says why")
+with desk:
     desk.send((command, *arguments))
     answer = desk.recv()
 if isinstance(answer, Exception):

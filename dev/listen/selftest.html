@@ -12,7 +12,9 @@
       <label><input type="radio" name="fruit" /> Apples</label>
       <label><input type="radio" name="fruit" /> Pears</label>
     </p>
-    <p><label>Note <input id="note" size="40" /></label></p>
+    <p>
+      <label>Note <input id="note" size="40" /></label>
+    </p>
     <table>
       <tr>
         <th>Fruit</th>
@@ -34,7 +36,9 @@
         ? "A script drives this browser."
         : "A person drives this browser.";
       document.querySelector("button").onclick = () => {
-        const fruit = document.querySelector(":checked")?.parentElement.textContent.trim();
+        const fruit = document
+          .querySelector(":checked")
+          ?.parentElement.textContent.trim();
         const note = document.getElementById("note").value;
         document.getElementById("saved").textContent = `Saved ${fruit}: ${note}`;
       };

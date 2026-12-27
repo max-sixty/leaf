@@ -44,6 +44,16 @@ jobs:
             if ($desk.HasExited) { Get-Content C:\listen\desk.err; exit 1 }
             Start-Sleep 1
           }
+          Start-Process python '-c','"import time; time.sleep(901)"'
+          Start-Process python '-c','"import time; time.sleep(902)"' -WindowStyle Hidden
+          python -c "import subprocess,sys; subprocess.Popen([sys.executable,'-c','import time; time.sleep(903)'],creationflags=8|0x200,stdout=open(r'C:\listen\o','w'),stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL)"
+          python -c "import subprocess,sys; subprocess.Popen([sys.executable,'-c','import time; time.sleep(904)'],creationflags=8|0x200|0x01000000,stdout=open(r'C:\listen\o','w'),stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL)"
+          Get-CimInstance Win32_Process | Where-Object Name -match 'python|nvda' | Format-Table ProcessId, SessionId, CommandLine | Out-String -Width 200
+      - name: Who lives
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Process | Where-Object Name -match 'python|nvda' | Format-Table ProcessId, SessionId, CommandLine | Out-String -Width 200
+          Get-Content C:\listen\desk.log, C:\listen\desk.err
 
       - name: Let in the key's holder
         env:
@@ -91,11 +101,11 @@ jobs:
             StrictHostKeyChecking yes
           END
           PYTHONUTF8=1 python 'C:\listen\selftest.py' ssh
-      - if: inputs.selftest && !cancelled()
+      - if: inputs.selftest && always()
         run: |
           cat /c/listen/desk.log /c/listen/desk.err || true
           tail -c 60000 /c/listen/nvda.log
-      - if: inputs.selftest && !cancelled()
+      - if: inputs.selftest && always()
         uses: actions/upload-artifact@v7
         with:
           name: tried

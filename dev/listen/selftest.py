@@ -46,9 +46,13 @@ STEPS: list[tuple[list[str], list[str]]] = [
 ]
 
 
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
 def serve(folder: Path) -> int:
-    handler = partial(SimpleHTTPRequestHandler, directory=str(folder))
-    handler.func.log_message = lambda *_: None  # ty: ignore[unresolved-attribute]
+    handler = partial(Quiet, directory=str(folder))
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server.server_port
@@ -71,7 +75,7 @@ def visit(shell: list[str], port: int, browser: str, name: str) -> list[str]:
     missed = []
     opened = run(shell, ["open", f"http://127.0.0.1:{port}/selftest.html", browser])
     if "is open" not in opened:
-        missed.append(f"{name}: open")
+        return [f"{name}: open"]
     for command, expected in STEPS:
         said = run(shell, command)
         for words in expected:

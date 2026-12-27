@@ -8,8 +8,8 @@ voice that answers at once would race through the page before any key could stop
 import queue
 import threading
 
-import synthDriverHandler as handler  # ty: ignore[unresolved-import]
-from speech.commands import IndexCommand  # ty: ignore[unresolved-import]
+import synthDriverHandler as handler  # ty: ignore[import-not-found]
+from speech.commands import IndexCommand  # ty: ignore[import-not-found]
 
 # About 300 words a minute, an unhurried pace for someone who uses a screen reader daily.
 CHARACTERS_PER_SECOND = 25

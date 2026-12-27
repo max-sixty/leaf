@@ -1,11 +1,10 @@
 """Read and prepare one complete authored page fixture.
 
 The source owns its package selection, versions, history, data and media addresses.
-A product document's markup is read with the parts other sources own composed into it
-(`leaf_dev.docs`). Preparation supplies local companion media and resolves any
-remaining addresses from the checkout's pinned asset tree, or a build's explicit draft
-tree. Preview, publication and render probes share this boundary rather than adding
-content inputs in their callers.
+Preparation supplies local companion media and resolves any remaining addresses from
+the checkout's pinned asset tree, or a build's explicit draft tree. Preview,
+publication and render probes share this boundary rather than adding content inputs in
+their callers.
 """
 
 import functools
@@ -21,10 +20,9 @@ from typing import Literal, Protocol
 
 import click
 
-from leaf_dev import ROOT, docs
+from leaf_dev import ROOT
 from leaf_dev.example_data import (
     DEVELOPER_GALLERIES,
-    PRODUCT_DOCS,
     bound_files,
     data_operations,
     example_versions,
@@ -184,37 +182,9 @@ def media_source(source: Path) -> Path:
     return layer_media(manifest) or media
 
 
-def product_document(path: Path) -> bool:
-    """Whether `path` is a product document of a checkout, this one or an arm's copy,
-    which its builder composes from this checkout's owners (`leaf_dev.docs`)."""
-    checkout = assets_checkout(path)
-    return checkout is not None and path.parent == checkout / PRODUCT_DOCS
-
-
-def authored_markup(path: Path, assets: Path | None = None) -> str:
-    """The markup a builder installs for one authored version: the file as written, and
-    for a product document, with what other sources own composed into it."""
-    markup = path.read_text(encoding="utf-8")
-    if not product_document(path):
-        return markup
-    return docs.compose(path, markup, assets=assets)
-
-
-def composition_inputs(path: Path) -> tuple[list[Path], list[Path]]:
-    """Composition inputs besides `path` and the asset pin, including discovery trees."""
-    from leaf_dev import corpus
-
-    if root := corpus.source_root(path):
-        return corpus.composition_inputs(root)
-    return (docs.inputs(path) if product_document(path) else []), []
-
-
-def refresh_composition(source: Path) -> None:
-    """Materialize a generated fixture before reading its markup and companions."""
-    from leaf_dev import corpus
-
-    if root := corpus.source_root(source):
-        corpus.generate(root)
+def authored_markup(path: Path) -> str:
+    """The markup a builder installs for one authored version: the file as written."""
+    return path.read_text(encoding="utf-8")
 
 
 def read_fixture(
@@ -432,7 +402,7 @@ def prepare_page(
         shutil.copytree(fixture.bound_files, page / PAGE_FILES_DIR, dirs_exist_ok=True)
     for binding, path in fixture.bindings.items():
         run_leaf("file", "bind", str(page), binding, str(page / PAGE_FILES_DIR / path))
-    markup = {version: authored_markup(version, assets) for version in fixture.versions}
+    markup = {version: authored_markup(version) for version in fixture.versions}
     if dressed is not None:
         markup = {version: dressed(written) for version, written in markup.items()}
     (page / "index.html").write_text(markup[fixture.source], encoding="utf-8")

@@ -8,8 +8,6 @@ import re
 
 import turbohtml
 
-_ASCII_WHITESPACE = frozenset("\t\n\f\r ")
-
 
 def source_index(source: str):
     """Map the parser's (line, column) positions back to offsets in `source`."""
@@ -29,13 +27,6 @@ def splice(source, edits):
     return source[:0].join(pieces)
 
 
-def rel_tokens(attrs: dict) -> frozenset[str]:
-    """The case-insensitive token set carried by one parsed `rel` attribute."""
-    value = attrs.get("rel") or []
-    tokens = value.split() if isinstance(value, str) else value
-    return frozenset(token.lower() for token in tokens)
-
-
 class SourceDocument:
     """Structural reading of authored HTML backed by `turbohtml`."""
 
@@ -44,50 +35,6 @@ class SourceDocument:
         tree = turbohtml.parse(source, scripting=True, source_locations=True)
         assert isinstance(tree, turbohtml.Document)
         self.tree: turbohtml.Document = tree
-
-    @functools.cached_property
-    def _source_index(self):
-        return source_index(self.html)
-
-    def offsets(self, span) -> tuple[int, int]:
-        """Character offsets `(start, end)` of a `turbohtml` span in `self.html`."""
-        return (
-            self._source_index(span.start_line, span.start_col),
-            self._source_index(span.end_line, span.end_col),
-        )
-
-    @property
-    def title(self) -> str:
-        """The text of the document's first HTML `<title>` outside `<template>`."""
-        for title in self.tree.find_all("title"):
-            if title.namespace is turbohtml.Namespace.HTML and not title.closest(
-                "template"
-            ):
-                words = re.split(f"[{''.join(_ASCII_WHITESPACE)}]", title.text)
-                return " ".join(filter(None, words))
-        return ""
-
-    @property
-    def all_ids(self) -> list[str]:
-        """Every non-empty authored `id` attribute outside `<template>` descendants."""
-        return [
-            identity
-            for element in self.tree.select("[id]")
-            if element.source_location is not None
-            and not (element.parent and element.parent.closest("template"))
-            and isinstance(identity := element.attrs.get("id"), str)
-            and identity
-        ]
-
-    def meta_content(self, name: str) -> str:
-        """Trimmed `content` of the first `<meta name=…>` matching `name`."""
-        target = name.lower()
-        for meta in self.tree.find_all("meta"):
-            meta_name = meta.attrs.get("name")
-            if isinstance(meta_name, str) and meta_name.lower() == target:
-                content = meta.attrs.get("content")
-                return content.strip() if isinstance(content, str) else ""
-        return ""
 
 
 @functools.cache

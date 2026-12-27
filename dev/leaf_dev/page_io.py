@@ -19,8 +19,7 @@ import re
 import shutil
 import stat
 import subprocess
-import tempfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -29,7 +28,6 @@ from typing import Any
 # `bin/leaf` even when a test overrides `leaf_dev.ROOT` to a scratch checkout.
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 ASSETS = PLUGIN_ROOT / "browser"
-BUNDLED_PACKAGES = PLUGIN_ROOT / "packages"
 KERNEL_REGISTRY = ASSETS / "runtime" / "kernel-registry.json"
 
 EVENTS_FILE = "events.jsonl"
@@ -95,11 +93,6 @@ def kernel_registry() -> dict:
 def kernel_event_kinds() -> dict:
     """The fixed event records declared in `$events.kinds`."""
     return kernel_registry()["$events"]["kinds"]
-
-
-def kernel_event_ownership() -> dict:
-    """Fields derived at admission or discarded at browser ingress."""
-    return kernel_registry()["$events"]["ownership"]
 
 
 @functools.cache
@@ -176,25 +169,6 @@ def flocked(path: Path):
             yield
         finally:
             fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
-
-
-def replace_bytes(writes: Iterable[tuple[Path, bytes]]) -> None:
-    """Stage bytes beside each target and replace them atomically."""
-    staged: list[tuple[Path, Path]] = []
-    try:
-        for target, data in writes:
-            fd, name = tempfile.mkstemp(
-                prefix=".leaf-", suffix=".tmp", dir=target.parent
-            )
-            tmp = Path(name)
-            staged.append((tmp, target))
-            with os.fdopen(fd, "wb") as stream:
-                stream.write(data)
-        for tmp, target in staged:
-            os.replace(tmp, target)
-    finally:
-        for tmp, _ in staged:
-            tmp.unlink(missing_ok=True)
 
 
 def now_iso() -> str:

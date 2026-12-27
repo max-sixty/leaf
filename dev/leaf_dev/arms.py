@@ -11,11 +11,9 @@ this checkout's authored sources, read as each page is built, so an edit to a pa
 source, its companions or its layer still reaches the pages built after it. Only with
 `--authored` does the base read its own copy of each source (`arm_source`). This
 checkout's tooling builds that copy as it builds any source in a checkout that pins its
-assets (`leaf_assets.assets_checkout`). It fills a product document's slots from this
-checkout's owners, so a slot that names an owner this checkout lacks, such as a removed
-prompt, fails the build. Images come from the asset tree the copy's checkout pins
-(`page_fixtures.product_document`, `media_source`). `preview --base` instead builds
-each arm's pages with that arm's own tooling (`start_preview_worker`), and serves its
+assets (`leaf_assets.assets_checkout`), with images from the asset tree the copy's
+checkout pins (`page_fixtures.media_source`). `preview --base` instead builds each
+arm's pages with that arm's own tooling (`dev/ts/commands/preview.ts`), and serves its
 head from this working tree in place, since a preview follows the edits made to it.
 
 An eval's `base` and `head` are instead each a copy of the plugin payload (`PAYLOAD`)
@@ -45,7 +43,6 @@ import click
 
 from leaf_dev import LEAF_COMMAND, ROOT, ensure_typescript
 from leaf_dev.browser import shell_executable
-from leaf_dev.page_fixtures import refresh_composition
 from leaf_dev.page_io import (
     ANTIGRAVITY,
     BROWSER_EXECUTABLE_VAR,
@@ -500,16 +497,10 @@ def describe(arms: dict[str, Arm]) -> str:
 def arm_source(arms: dict[str, Arm], arm: str, source: Path, *, authored: bool) -> Path:
     """The authored page `source` as arm `arm` builds it: `source` itself, read as
     that arm builds its page, unless `authored` (`authored_option`) has the base read
-    the base commit's copy, with that copy's companions and asset pin beside it.
-    The base holds only tracked files, so a generated source, such as the corpus, is
-    generated there when it is missing (`refresh_composition`); its readers
-    regenerate it as they read it."""
+    the base commit's copy, with that copy's companions and asset pin beside it."""
     if not (authored and arm == "base"):
         return source
-    own = arms[arm].directory / source.relative_to(ROOT)
-    if not own.exists():
-        refresh_composition(own)
-    return own
+    return arms[arm].directory / source.relative_to(ROOT)
 
 
 def load_average() -> str:

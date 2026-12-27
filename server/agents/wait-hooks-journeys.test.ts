@@ -171,116 +171,119 @@ describe("agents/wait-hooks-journeys", () => {
       ),
   );
 
-  it.live("Stop guard gates only claimed pages, and Codex Stop guides recovery", () =>
-    withJourney(
-      "leaf-stop-guard-journeys-",
-      ({ root, env, p }) =>
-        Effect.gen(function* () {
-          const page = yield* createJourneyPage(p.join(root, "page"));
-          yield* leafOk(["page", "check", page], env);
-          assert.deepStrictEqual(yield* (yield* Claims).held("s7"), []);
-          assert.strictEqual(yield* hook("claude-code", "Stop", "s7"), "");
-          yield* appendComment(page, "hi");
+  it.live(
+    "Stop guard gates only claimed pages, and Codex Stop guides recovery",
+    () =>
+      withJourney(
+        "leaf-stop-guard-journeys-",
+        ({ root, env, p }) =>
+          Effect.gen(function* () {
+            const page = yield* createJourneyPage(p.join(root, "page"));
+            yield* leafOk(["page", "check", page], env);
+            assert.deepStrictEqual(yield* (yield* Claims).held("s7"), []);
+            assert.strictEqual(yield* hook("claude-code", "Stop", "s7"), "");
+            yield* appendComment(page, "hi");
 
-          assert.strictEqual((yield* runLeaf(["wait", page], { env })).exitCode, 2);
-          assert.deepStrictEqual(yield* (yield* Claims).held("s7"), []);
-          yield* leafOk(["page", "claim", page], env);
-          yield* leafOk(["wait", page], env);
-          assert.deepStrictEqual(
-            (yield* (yield* Claims).held("s7")).map((r) => r.claim.page),
-            [page],
-          );
-          const evs = deliveredBatch(hookContext(yield* promptHook("s7"))).events;
-          assert.deepStrictEqual(
-            evs.map((e) => e["text"]),
-            ["hi"],
-          );
+            assert.strictEqual((yield* runLeaf(["wait", page], { env })).exitCode, 2);
+            assert.deepStrictEqual(yield* (yield* Claims).held("s7"), []);
+            yield* leafOk(["page", "claim", page], env);
+            yield* leafOk(["wait", page], env);
+            assert.deepStrictEqual(
+              (yield* (yield* Claims).held("s7")).map((r) => r.claim.page),
+              [page],
+            );
+            const evs = deliveredBatch(hookContext(yield* promptHook("s7"))).events;
+            assert.deepStrictEqual(
+              evs.map((e) => e["text"]),
+              ["hi"],
+            );
 
-          const codexPage = yield* createJourneyPage(p.join(root, "codex-page"));
-          const codex = yield* buildLiveContext({
-            ...env,
-            ...SCRUBBED_ENV,
-            CODEX_THREAD_ID: "codex-thread",
-          });
-          yield* Effect.gen(function* () {
-            yield* claimSession(codexPage, { id: "codex-thread", harness: "codex" });
-            yield* fakeServing(codexPage, { serverId: "fixture-server-1", port: 1 });
-            const home = yield* StateHome;
-            const leases = yield* Leases;
-            const harnesses = yield* Harnesses;
-            yield* handoffPage(codexPage);
+            const codexPage = yield* createJourneyPage(p.join(root, "codex-page"));
+            const codex = yield* buildLiveContext({
+              ...env,
+              ...SCRUBBED_ENV,
+              CODEX_THREAD_ID: "codex-thread",
+            });
+            yield* Effect.gen(function* () {
+              yield* claimSession(codexPage, { id: "codex-thread", harness: "codex" });
+              yield* fakeServing(codexPage, { serverId: "fixture-server-1", port: 1 });
+              const home = yield* StateHome;
+              const leases = yield* Leases;
+              const harnesses = yield* Harnesses;
+              yield* handoffPage(codexPage);
 
-            const codexStop = (extra: Readonly<Record<string, unknown>> = {}) =>
-              hook("codex", "Stop", "codex-thread", extra).pipe(
-                Effect.map((s) =>
-                  s ? (JSON.parse(s) as { decision: string; reason: string }) : null,
+              const codexStop = (extra: Readonly<Record<string, unknown>> = {}) =>
+                hook("codex", "Stop", "codex-thread", extra).pipe(
+                  Effect.map((s) =>
+                    s ? (JSON.parse(s) as { decision: string; reason: string }) : null,
+                  ),
+                );
+
+              assert.deepStrictEqual(yield* codexStop(), {
+                decision: "block",
+                reason:
+                  "Leaf needs attention:\n" +
+                  `- ${codexPage}: no delivery adapter. Start \`leaf page claim ${codexPage}\` so this turn can finish and later updates start new turns; or run \`leaf page close <page>\` if the page is done.`,
+              });
+
+              const waitScope = yield* Scope.make();
+              const waitLease = home.sessionLeasePath("codex-thread", "wait");
+              assert.isTrue(
+                Option.isSome(
+                  yield* leases.takeLease(waitLease).pipe(Scope.provide(waitScope)),
                 ),
               );
+              assert.deepStrictEqual(yield* codexStop(), {
+                decision: "block",
+                reason:
+                  "Leaf needs attention:\n" +
+                  `- ${codexPage}: the Codex page is still live. Keep this turn active and poll the existing shell session running \`leaf wait\`, alone or after \`leaf delivery ack\`, with \`write_stdin\`.`,
+              });
+              assert.isNull(yield* codexStop({ stop_hook_active: true }));
 
-            assert.deepStrictEqual(yield* codexStop(), {
-              decision: "block",
-              reason:
-                "Leaf needs attention:\n" +
-                `- ${codexPage}: no delivery adapter. Start \`leaf page claim ${codexPage}\` so this turn can finish and later updates start new turns; or run \`leaf page close <page>\` if the page is done.`,
-            });
+              yield* (yield* Sessions).promptTurn("codex-thread");
+              const c = yield* appendComment(codexPage, "Check this.");
+              const withInput = (yield* codexStop())!;
+              assert.deepStrictEqual(
+                deliveredBatch(withInput.reason).events.map((e) => e["id"]),
+                [c.id],
+              );
+              assert.include(
+                withInput.reason,
+                "running `leaf wait`, alone or after `leaf delivery ack`",
+              );
+              assert.notInclude(withInput.reason, "background");
 
-            const waitScope = yield* Scope.make();
-            const waitLease = home.sessionLeasePath("codex-thread", "wait");
-            assert.isTrue(
-              Option.isSome(
-                yield* leases.takeLease(waitLease).pipe(Scope.provide(waitScope)),
-              ),
-            );
-            assert.deepStrictEqual(yield* codexStop(), {
-              decision: "block",
-              reason:
-                "Leaf needs attention:\n" +
-                `- ${codexPage}: the Codex page is still live. Keep this turn active and poll the existing shell session running \`leaf wait\`, alone or after \`leaf delivery ack\`, with \`write_stdin\`.`,
-            });
-            assert.isNull(yield* codexStop({ stop_hook_active: true }));
+              const ack = waitAcknowledgement(
+                { name: "codex", session: "codex-thread", agent: "Codex" },
+                codexPage,
+                "0a1b2c3d",
+                (cmd) => harnesses.runAck("codex", cmd),
+              );
+              assert.include(ack, "run `leaf delivery ack 0a1b2c3d`");
+              assert.include(ack, "run `leaf wait` in unified exec");
+              assert.notInclude(ack, "background");
 
-            yield* (yield* Sessions).promptTurn("codex-thread");
-            const c = yield* appendComment(codexPage, "Check this.");
-            const withInput = (yield* codexStop())!;
-            assert.deepStrictEqual(
-              deliveredBatch(withInput.reason).events.map((e) => e["id"]),
-              [c.id],
-            );
-            assert.include(
-              withInput.reason,
-              "running `leaf wait`, alone or after `leaf delivery ack`",
-            );
-            assert.notInclude(withInput.reason, "background");
+              const adapterScope = yield* Scope.make();
+              const adLease = home.sessionLeasePath("codex-thread", "adapter");
+              yield* leases.takeLease(adLease).pipe(Scope.provide(adapterScope));
+              assert.isNull(yield* codexStop());
+              yield* Scope.close(adapterScope, Exit.void);
+              yield* Scope.close(waitScope, Exit.void);
 
-            const ack = waitAcknowledgement(
-              { name: "codex", session: "codex-thread", agent: "Codex" },
-              codexPage,
-              "0a1b2c3d",
-              (cmd) => harnesses.runAck("codex", cmd),
-            );
-            assert.include(ack, "run `leaf delivery ack 0a1b2c3d`");
-            assert.include(ack, "run `leaf wait` in unified exec");
-            assert.notInclude(ack, "background");
-
-            const adapterScope = yield* Scope.make();
-            const adLease = home.sessionLeasePath("codex-thread", "adapter");
-            yield* leases.takeLease(adLease).pipe(Scope.provide(adapterScope));
-            assert.isNull(yield* codexStop());
-            yield* Scope.close(adapterScope, Exit.void);
-            yield* Scope.close(waitScope, Exit.void);
-
-            yield* receiveThrough(codexPage, c.seq);
-            yield* (yield* Thread).postReply(
-              codexPage,
-              { parent: c.id, responds: c.id },
-              { text: "so it does" },
-            );
-            yield* (yield* Claims).remove(codexPage);
-            assert.isNull(yield* codexStop());
-          }).pipe(Effect.provide(codex));
-        }),
-      { CLAUDE_CODE_SESSION_ID: "s7" },
-    ),
+              yield* receiveThrough(codexPage, c.seq);
+              yield* (yield* Thread).postReply(
+                codexPage,
+                { parent: c.id, responds: c.id },
+                { text: "so it does" },
+              );
+              yield* (yield* Claims).remove(codexPage);
+              assert.isNull(yield* codexStop());
+            }).pipe(Effect.provide(codex));
+          }),
+        { CLAUDE_CODE_SESSION_ID: "s7" },
+      ),
+    { tags: ["integration"] },
   );
 
   it.live(

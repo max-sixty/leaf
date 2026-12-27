@@ -360,4 +360,39 @@ process 20:"/usr/bin/python3 -m leaf serve /tmp/page";serve (src/leaf/serve.py:5
     );
     expect(report).not.toContain("skipped journey");
   });
+
+  it("lists server tests over budget unless they are tagged integration", async () => {
+    const server = (
+      fullName: string,
+      duration: number,
+      tags: ReadonlyArray<string>,
+    ) => ({
+      fullName,
+      status: "passed",
+      duration,
+      tags,
+    });
+    write(
+      "server-results.json",
+      JSON.stringify({
+        testResults: [
+          {
+            name: "/home/runner/work/leaf/leaf/worker/server/storage.test.ts",
+            assertionResults: [
+              server("slow", 6400, []),
+              server("starts a server", 12_000, ["integration"]),
+              server("quick", 200, []),
+            ],
+          },
+        ],
+      }),
+    );
+    const report = await run(formatProfileReport(dir, { top: 5 }));
+    expect(report).toContain(
+      "3 server tests, 0.3 worker-minutes, 1 of them `integration` with 0.2",
+    );
+    expect(report).toContain("6.4       3  worker/server/storage.test.ts::slow");
+    expect(report).not.toContain("::starts a server");
+    expect(report).not.toContain("::quick");
+  });
 });

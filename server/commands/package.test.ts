@@ -611,6 +611,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           assert.notInclude(codes, "js-widget-state");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live("`page init --package ./kit` keeps the whole package a page draws with", () =>

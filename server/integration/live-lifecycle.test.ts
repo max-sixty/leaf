@@ -6,6 +6,8 @@
  * Uses the real production `LiveServingLayer` and `LiveLayer` with zero no-op
  * layers, real TCP sockets on `127.0.0.1:0`, a real Unix domain socket for
  * Claude Code peer wake delivery, real hook dispatch, and live SSE streaming.
+ *
+ * @module-tag integration
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";

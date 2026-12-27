@@ -714,7 +714,7 @@ describe("site verify", () => {
       const slept: Array<number> = [];
       const [session] = await Effect.runPromise(
         withClock(
-          [0, 0, 12_000, 12_000],
+          [0, 12_000],
           slept,
           websiteSession(site.browser, release, {
             origin: "https://leaf.page",
@@ -737,7 +737,7 @@ describe("site verify", () => {
       const slept: Array<number> = [];
       const [session] = await Effect.runPromise(
         withClock(
-          [0, 0, 12_000, 12_000],
+          [0, 12_000],
           slept,
           websiteSession(site.browser, release, {
             origin: "https://leaf.page",
@@ -759,7 +759,7 @@ describe("site verify", () => {
       const slept: Array<number> = [];
       const failure = await Effect.runPromise(
         withClock(
-          [0, 0, 400_000],
+          [0, 400_000],
           slept,
           websiteSession(site.browser, release, {
             origin: "https://leaf.page",

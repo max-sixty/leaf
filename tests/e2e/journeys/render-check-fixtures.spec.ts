@@ -61,7 +61,7 @@ const AXE_RULES_A_DEPENDENCY_FAILS: Readonly<Record<string, readonly string[]>> 
 const ONE_OF_EACH_KIND: ReadonlySet<string> = new Set([
   "alert-review", // a workspace with a side list of tabs
   "deploy-config", // a tree and an editor, which keep letters
-  "feature-gallery", // a column with threads and every default widget
+  "feature-gallery", // a column with threads and most kinds of widget
   "fleet", // a widget that takes the focus and Leaf's keys
   "orders-store", // a page with its own layout and script
   "review-queue", // a workspace with threads

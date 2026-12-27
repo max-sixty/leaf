@@ -70,12 +70,6 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
       place === "text in a playground" &&
       arrival === "deletes another comment there" &&
       verdict === "split",
-  "another device sends the draft being typed, which shuts its comment box": ({
-    place,
-    arrival,
-  }) =>
-    /^(note on a table|comment on (a suggestion|words))/.test(place) &&
-    arrival === "sends the same draft there",
   "a rejected suggestion hides the passage, and its comment box goes to the window's corner":
     ({ place, arrival }) =>
       place === "comment on a suggestion" && arrival === "rejects a suggestion",
@@ -100,8 +94,6 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
     /^(long )?letter/.test(place) &&
     arrival === "sends the same draft there" &&
     verdict === "lost",
-  "a comment box beside the page closes as another device sends the comment being written in it":
-    ({ arrival, ran }) => arrival === "sends the same draft there" && ran !== "",
   "an input method puts its unfinished word in again after another device's words replace it":
     ({ place, arrival, doubled }) =>
       place.includes("by an input method") &&
@@ -115,14 +107,31 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
     place === "comment on a line of a diff" &&
     arrival === "new data" &&
     verdict === "kept",
-  "a reply in a card goes into the panel, with its words, as what it is about leaves the page":
+  "a reply in a card goes into the panel, with its words, as what it is about leaves the page or the window has no room beside it":
     ({ place, arrival, verdict }) =>
       place.startsWith("reply in a card") &&
-      /^(removes|suggests)/.test(arrival) &&
+      /^(removes|suggests|window)/.test(arrival) &&
       verdict === "kept",
   "a card that gains a heading or a message moves its reply box down while that is empty":
     ({ place, verdict, moved }) =>
       place.startsWith("reply in a card") && verdict === "kept" && (moved ?? 0) > 0,
+  "a picture whose upload fails isn't added, which a notice says": ({
+    place,
+    arrival,
+    ran,
+  }) =>
+    place === "comment with a picture uploading" &&
+    /^(server gone|key refused|they reload)/.test(arrival) &&
+    ran === "",
+  "their own reload leaves them out of the box, or puts it elsewhere on the screen": ({
+    arrival,
+    ran,
+    moved,
+  }) => arrival === "they reload" && (ran !== "" || moved !== 0),
+  "a page opened afresh holds nothing of the fields its author wrote": ({
+    place,
+    arrival,
+  }) => place.startsWith("own ") && arrival === "key refused, opened again",
   "both devices' texts kept in one draft, by design": ({ joined }) => joined,
 };
 const UNTRACED = "not traced";

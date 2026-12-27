@@ -127,7 +127,7 @@ test("structural questions own their thread question and are news again when reo
     ["user_question", null],
     ["user_question", "t"],
   ]);
-  assert.equal(said(first.news), "Words of question. · 2 new questions");
+  assert.equal(said(first.news), "Agent: Words of question. · 2 new questions");
   const answered = observeSemanticNews(
     first.observed,
     reading({
@@ -192,7 +192,7 @@ test("current content versions and admitted messages determine arrivals", () => 
   });
   const changed = observeSemanticNews(baseline.observed, next);
   assert.deepEqual(kinds(changed), ["agent_content", "response_failure"]);
-  assert.equal(said(changed.news), "Edited: Words of original. · Not answered");
+  assert.equal(said(changed.news), "Agent, edited: Words of original. · Not answered");
   const same = observeSemanticNews(
     changed.observed,
     reading({
@@ -334,7 +334,7 @@ test("a new message speaks for itself, with what it asks of the user", () => {
     ],
   });
   const result = observeSemanticNews(baseline.observed, current);
-  assert.equal(said(result.news), "Does this answer your question?");
+  assert.equal(said(result.news), "Sam: Does this answer your question?");
   // Something else new on the user's list is its own fact, counted by the list's name.
   const more = reading({
     pageQuestions: [item("elsewhere")],
@@ -342,7 +342,7 @@ test("a new message speaks for itself, with what it asks of the user", () => {
     threads: current.thread.threads,
   });
   const both = observeSemanticNews(baseline.observed, more);
-  assert.equal(said(both.news), "Does this answer your question? · New question");
+  assert.equal(said(both.news), "Sam: Does this answer your question? · New question");
 });
 
 test("agent content is news while it is unread, including on the first reading", () => {
@@ -356,7 +356,7 @@ test("agent content is news while it is unread, including on the first reading",
   });
   const opened = observeSemanticNews(null, waiting);
   assert.deepEqual(about(opened), [["agent_content", "away"]]);
-  assert.equal(said(opened.news), "Words of away.");
+  assert.equal(said(opened.news), "Agent: Words of away.");
   // A reply another tab already read arrives read, and is no news here.
   const later = observeSemanticNews(
     opened.observed,
@@ -387,7 +387,7 @@ test("content this tab saw read is no news when an undo makes it unread again", 
   });
   assert.equal(
     said(observeSemanticNews(seen.observed, rewritten).news),
-    "Edited: Words of answer.",
+    "Agent, edited: Words of answer.",
   );
 });
 
@@ -466,4 +466,21 @@ test("a notice of the user's own command, and an error about no field, each give
   step(() => raiseError("Not sent", { subject: document.createElement("textarea") }));
   dismissErrors();
   assert.deepEqual(moments, ["notice", "notice", "error"]);
+});
+
+test("a message is heard by its agent's name and whole sentences of its first line", () => {
+  const heard = (text) =>
+    said([{ kind: "agent_content", thread: "t", message: message("m", { text }) }]);
+  const long =
+    "The Corn Hall has confirmed the booking for the third, with the piano tuned and the side room open.";
+  assert.equal(heard(`${long} It costs more.`), `Agent: ${long}`);
+  assert.equal(
+    heard("It is booked. Is that right?"),
+    "Agent: It is booked. Is that right?",
+  );
+  assert.equal(heard(`It is booked. ${long}`), "Agent: It is booked.");
+  const endless = heard(`${"word ".repeat(60)}end.`);
+  assert.ok(endless.endsWith("word…") && endless.length <= "Agent: ".length + 120);
+  assert.equal(heard("- **Corn Hall**\n- The barn"), "Agent: Corn Hall");
+  assert.equal(heard("```py\nrun(1)\nstop()\n```"), "Agent: run(1)");
 });

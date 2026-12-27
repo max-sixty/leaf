@@ -35,6 +35,9 @@
    view's. */
 import { announces } from "../state/thread/model.js";
 import { NOT_ANSWERED } from "../records/thread/workflow.js";
+import { openingLine } from "../records/thread/messages.js";
+import { inlineText } from "../lib/inline.js";
+import { sentenceUnits } from "../lib/text-alignment.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { NO_QUESTIONS } from "../state/work-lists.js";
 
@@ -156,11 +159,24 @@ export function newsMoment(news: readonly SemanticNews[]): Moment | null {
 
 // What the live region says of a reading's news: one clause per fact, joined by the
 // middle dot the panel's line joins every fact with. A single new message speaks for
-// itself by its opening words ("I changed the route."), with whatever it asks of the
-// user, since the question and the message are one piece of news. The rest are what
-// became of an answer, the counts, and what else is new on the user's list by the
-// list's name.
+// itself by its agent's name and its opening words ("Claude: I changed the route."),
+// with whatever it asks of the user, since the question and the message are one piece of
+// news. The rest are what became of an answer, the counts, and what else is new on the
+// user's list by the list's name.
+//
+// The opening words are the sentences of the message's first line that end within
+// `MESSAGE_WORDS` characters, or its first sentence where that is longer, cut only past
+// `SENTENCE_WORDS`, about eight seconds of speech over whatever the user is reading.
 const MESSAGE_WORDS = 60;
+const SENTENCE_WORDS = 120;
+function openingWords(message: Parameters<typeof openingLine>[0]) {
+  let words = "";
+  for (const { segment } of sentenceUnits.segment(inlineText(openingLine(message)))) {
+    if (words && (words + segment).trimEnd().length > MESSAGE_WORDS) break;
+    words += segment;
+  }
+  return excerptWords(words, SENTENCE_WORDS);
+}
 export function semanticNewsWords(news: readonly SemanticNews[]): string {
   const content = news.filter((item) => item.kind === "agent_content");
   let questions = news.filter((item) => item.kind === "user_question");
@@ -170,9 +186,9 @@ export function semanticNewsWords(news: readonly SemanticNews[]): string {
   if (single) {
     const { message } = single;
     questions = questions.filter((item) => item.message !== message.id);
-    const words = excerptWords(message.text, MESSAGE_WORDS);
-    if (!words) clauses.push(message.kind === "reply" ? "Replied" : "Commented");
-    else clauses.push(message.edited ? `Edited: ${words}` : words);
+    const words =
+      openingWords(message) || (message.kind === "reply" ? "Replied" : "Commented");
+    clauses.push(`${message.agent}${message.edited ? ", edited" : ""}: ${words}`);
   } else if (content.length) {
     const replies = content.every(({ message }) => message.kind === "reply");
     const threads = new Set(content.map((item) => item.thread)).size;

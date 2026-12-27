@@ -12,6 +12,7 @@ import {
   SETTLED_PAGE,
 } from "../../harness/pages.ts";
 import {
+  contrastRatio,
   markEdges,
   readMark,
   type Rgb,
@@ -137,15 +138,7 @@ const NO_EDGE = {
 };
 
 async function contrast(page: Page, one: string, other: string): Promise<number> {
-  const luminance = async (colour: string) =>
-    (await paintedRgb(page, colour))
-      .map((channel) => channel / 255)
-      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
-      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
-  const [dark, light] = [await luminance(one), await luminance(other)].sort(
-    (a, b) => a - b,
-  );
-  return (light! + 0.05) / (dark! + 0.05);
+  return contrastRatio(await paintedRgb(page, one), await paintedRgb(page, other));
 }
 
 test.describe("marks at rest and picked", () => {

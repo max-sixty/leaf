@@ -342,11 +342,22 @@ export function cielabApart(one: Rgb, other: Rgb): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
-/** The ground behind a passage's words and their glyph ink, by `[element id, words]`.
+/** The WCAG contrast ratio of two sRGB colours. */
+export function contrastRatio(one: Rgb, other: Rgb): number {
+  const luminance = (rgb: Rgb) =>
+    rgb
+      .map((channel) => channel / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
+  const [a, b] = [luminance(one), luminance(other)];
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+/** The ground behind a passage's words, their glyph ink and their computed colour, by `[element id, words]`.
  *  Read from screenshots, since Chromium has painted a highlight in another scheme
  *  than its computed style says (browser/browser-support.md). */
 export async function drawnPassage(page: Page, passage: readonly [string, string]) {
-  const box = await page.evaluate(([id, text]: readonly [string, string]) => {
+  const { box, own } = await page.evaluate(([id, text]: readonly [string, string]) => {
     const walker = document.createTreeWalker(
       document.getElementById(id)!,
       NodeFilter.SHOW_TEXT,
@@ -360,10 +371,13 @@ export async function drawnPassage(page: Page, passage: readonly [string, string
     r.setEnd(node!, start + text.length);
     const b = r.getBoundingClientRect();
     return {
-      x: Math.round(b.x),
-      y: Math.round(b.y),
-      width: Math.round(b.width),
-      height: Math.round(b.height),
+      box: {
+        x: Math.round(b.x),
+        y: Math.round(b.y),
+        width: Math.round(b.width),
+        height: Math.round(b.height),
+      },
+      own: getComputedStyle(node!.parentElement!).color,
     };
   }, passage);
   const points: [number, number][] = [];
@@ -391,5 +405,5 @@ export async function drawnPassage(page: Page, passage: readonly [string, string
   const inkKey = dists
     .filter(([, d]) => d >= 0.85 * top)
     .reduce((a, b) => (counts.get(b[0])! > counts.get(a[0])! ? b : a))[0];
-  return { ground, ink: unpack(inkKey) };
+  return { ground, ink: unpack(inkKey), own: parseRgb(own), box };
 }

@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   publicRuntimeEntries,
   runtimeEntries,
-} from "../../server/platform/join-runtime.ts";
+} from "../../server/platform/runtime-entries";
 import { bundleLayer, bundleSite } from "../bundle-runtime.mjs";
 
 const temporary: string[] = [];

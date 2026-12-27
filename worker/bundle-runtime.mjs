@@ -17,7 +17,7 @@ import { brotliCompress } from "node:zlib";
 import { JSDOM } from "jsdom";
 
 import { EFFECT_UI, bundleRuntime } from "../build/runtime-bundle.mjs";
-import { OVERLAY, runtimeEntries } from "../server/platform/join-runtime.ts";
+import { OVERLAY, runtimeEntries } from "../server/platform/runtime-entries.ts";
 import { widgetImports } from "../browser/runtime/state/widget-imports.js";
 
 // Brotli's highest quality is its default.

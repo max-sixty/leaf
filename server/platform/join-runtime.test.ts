@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "vitest";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { OVERLAY, runtimeEntries } from "./join-runtime";
+import { OVERLAY, runtimeEntries } from "./runtime-entries";
 
 const script = join(import.meta.dirname, "join-runtime.ts");
 

@@ -54,7 +54,6 @@ import {
   Renderer,
   Schema,
   Stream,
-  Subscription,
   Tooltip,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -78,10 +77,8 @@ const Keys = Schema.Array(Schema.Array(Schema.String));
 /** What the page knows of `control` as its tooltip asks to open, which the document
  *  root provides: whether it may open, since focus a command placed opens none, and the
  *  keys that press the control now and that it doesn't already show, each as its chip
- *  spells it; and the keys that comment on what the user chose, while no box beside it
- *  says them. The library can't read the page itself, so it asks through this. */
+ *  spells it. The library can't read the page itself, so it asks through this. */
 export class TooltipReading extends Context.Service
-
 
 
 
@@ -310,14 +307,6 @@ export const placeLink =                 (
 
 
 
-// The chips of `keys`, one group for each press.
-const keyChips =      (h             , keys             ) =>
-  keys.map((steps) =>
-    h.span
-      .class("lf-preview-keys")
-      .children(steps.map((key) => h.kbd.class("lf-key-badge").children(key))),
-  );
-
 /** The face every preview wears (styles/components/preview.css): its name with its key
  *  chips, then each line of detail. */
 export const tooltipFace =                 (
@@ -336,7 +325,14 @@ export const tooltipFace =                 (
     ? h.span
         .class("lf-preview-name")
         .attr("part", "lf-preview-name")
-        .children(h.span.class("lf-preview-word").children(name), keyChips(h, keys))
+        .children(
+          h.span.class("lf-preview-word").children(name),
+          keys.map((steps) =>
+            h.span
+              .class("lf-preview-keys")
+              .children(steps.map((key) => h.kbd.class("lf-key-badge").children(key))),
+          ),
+        )
     : null,
   ...detail.map((line) =>
     line ? h.span.class("lf-preview-detail").children(line) : null,
@@ -571,54 +567,36 @@ export const tooltip =                                                          
   });
 
 const PlacedTooltipEvents = UiSchema.TaggedEnum({ Dismissed: {} });
-const PlacedTooltipMessage = UiSchema.TaggedEnum({
-  PutAway: { below: Schema.Number },
-  ReadKeys: { keys: Keys },
-});
-const CommentKeys = Subscription.make("comment-keys", null, () =>
-  Stream.unwrap(
-    Effect.map(
-      Effect.serviceOption(TooltipReading),
-      Option.match({
-        onNone: () => Stream.empty,
-        onSome: ({ commentKeys }) =>
-          Stream.map(commentKeys, (keys) => PlacedTooltipMessage.ReadKeys({ keys })),
-      }),
-    ),
-  ),
-);
-// Its turn, which it takes as its drawer draws it, and the keys that comment now.
+const PlacedTooltipMessage = UiSchema.TaggedEnum({ PutAway: { below: Schema.Number } });
+// Its model is its turn, which it takes as its drawer draws it.
 const PlacedTooltip = Html.component({
   name: "leaf/PlacedTooltip",
   props: Schema.Struct({
     at: Schema.Union([Schema.String, Positioning.Rect]),
     side: Schema.optional(Positioning.Side),
     hoverable: Schema.optional(Schema.Boolean),
-    comments: Schema.optional(Schema.Boolean),
   }),
-  model: Schema.Struct({ turn: Schema.Number, keys: Keys }),
+  model: Schema.Number,
   message: PlacedTooltipMessage,
   events: PlacedTooltipEvents,
   reads: {
     putAway: {
       provider: StandingTooltips,
       optional: true,
-      report: ({ turn }) => turn,
+      report: (turn) => turn,
       onChange: (below) => PlacedTooltipMessage.PutAway({ below }),
     },
   },
   slots: ["face"],
   restore: false,
 }).make({
-  init: () => ({ turn: nextTurn(), keys: [] }),
-  subscriptions: ({ props }) => (props.comments ? [CommentKeys] : []),
+  init: () => nextTurn(),
   update: {
     PutAway: ($, { below }) =>
-      $.model.turn < below ? $.emit(PlacedTooltipEvents.Dismissed()) : $,
-    ReadKeys: ($, { keys }) => $.evolve({ keys }),
+      $.model < below ? $.emit(PlacedTooltipEvents.Dismissed()) : $,
   },
-  view: (h, { keys }) => {
-    const { at, side = "top", hoverable = false, comments = false } = h.props;
+  view: (h) => {
+    const { at, side = "top", hoverable = false } = h.props;
     return (
       tooltipBox(h)
         // The age draws its tooltip in a shadow root of its own, which the sheet reaches by
@@ -641,14 +619,7 @@ const PlacedTooltip = Html.component({
           h.div
             .class("lf-preview-face")
             .attr("part", "lf-preview-face")
-            .children(
-              h.slots.face,
-              comments && keys.length
-                ? h.span
-                    .class("lf-preview-comment")
-                    .children("Comment", keyChips(h, keys))
-                : null,
-            ),
+            .children(h.slots.face),
         )
     );
   },
@@ -658,8 +629,7 @@ const PlacedTooltip = Html.component({
  *  a box in the window, for as long as the view draws it. It stands on the kit's own
  *  side, above, unless `side` names another, as `tooltip`'s does. It takes no pointer
  *  unless it is `hoverable`, as one a control opens is, which the pointer can move onto
- *  while its drawer keeps it. One that `comments` ends with the key that comments on
- *  what it is about, where the page shows keys. `dismissed` is the message its drawer hears as Escape, a
+ *  while its drawer keeps it. `dismissed` is the message its drawer hears as Escape, a
  *  press or another tooltip opening under its root puts it away (`StandingTooltips`). */
 export const placedTip =                 (
   h             ,
@@ -667,7 +637,6 @@ export const placedTip =                 (
     at,
     side,
     hoverable,
-    comments,
     dismissed,
     ...words
   }
@@ -679,12 +648,7 @@ export const placedTip =                 (
    ,
 )                              =>
   PlacedTooltip(h, {
-    props: {
-      at,
-      ...(side && { side }),
-      ...(hoverable && { hoverable }),
-      ...(comments && { comments }),
-    },
+    props: { at, ...(side && { side }), ...(hoverable && { hoverable }) },
     onEmit: { Dismissed: () => dismissed },
     slots: { face: tooltipFace(h, words) },
   });

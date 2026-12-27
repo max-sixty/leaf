@@ -430,7 +430,10 @@ function pressedAway([origin]               ) {
     !anchor?.quote &&
     anchor?.element === visual.id &&
     anchor.part === visual.part?.id;
-  return !onIt && !target?.closest(".lf-anchored-comment-box, .lf-react-surface");
+  return (
+    !onIt &&
+    !target?.closest(".lf-anchored-comment-box, .lf-react-surface, .lf-comment-press")
+  );
 }
 
 /** The selection gesture and the press away from the box, for as long as a live page's

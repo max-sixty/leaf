@@ -22,7 +22,6 @@ import {
   AtomRegistry,
   Context,
   Effect,
-  Equal,
   FiberHandle,
   Layer,
   Option,
@@ -475,13 +474,6 @@ export const commentKeys = (get: AtomRead) => {
     to.scope === "page" && to.command === "comment.create" ? [spell(binding)] : [],
   );
 };
-
-/** `commentKeys` while `c` would open the box on the target it rests beside, but the
- *  margin has no room to show it resting there, so nothing else says them. */
-export const unshownCommentKeys = Atom.make((get) => {
-  const placed = get(placement.atom)?.placed;
-  return get(resting) && placed && !get(placed.atom) ? commentKeys(get) : [];
-}).pipe(Atom.withEquality<string[]>(Equal.equals));
 
 // ---------------------------------------------------------------------------
 // What it does

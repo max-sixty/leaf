@@ -104,7 +104,6 @@ import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
 import { goToWords } from "./panel/page-keys/go-to-state.js";
 import { PickerKeys } from "./annotations/composing/page-search.js";
 import { PickerHints } from "./annotations/composing/select-mode.js";
-import { documentRuntime } from "./base/effect-runtime.js";
 import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
 import {                            drawNodes } from "./readings/authored-tree.js";
@@ -123,11 +122,7 @@ import {
   BoxStands,
   LeaveBox,
 } from "./annotations/composing/box-view.js";
-import {
-  CommentBox,
-  CommentSeat,
-  unshownCommentKeys,
-} from "./annotations/composing/box.js";
+import { CommentBox, CommentSeat } from "./annotations/composing/box.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -563,9 +558,6 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
       (steps) => !steps.every((key) => drawn.has(key)),
     );
   },
-  commentKeys: AtomRegistry.toStream(documentRuntime.registry, unshownCommentKeys).pipe(
-    Stream.map((keys) => keys.map((key) => [key])),
-  ),
 });
 
 // The document's root and the state it hosts for every view it draws.

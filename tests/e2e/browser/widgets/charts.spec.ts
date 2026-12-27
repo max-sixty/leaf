@@ -1580,6 +1580,32 @@ test(
 );
 
 test(
+  "a finger comments on the point it tapped, from the point's preview",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(VALUES_PAGE);
+    const page = await mobilePage(browser, served.baseUrl);
+    await expect(page.locator("#hours svg[role=img]")).toBeVisible();
+    await page.touchscreen.tap(...(await column(page, "hours", "w2", 0.2)));
+    await page.locator(PREVIEW).getByRole("button", { name: "Comment" }).tap();
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await page.keyboard.insertText("Why so few?");
+    await sending(page, "the comment", () =>
+      page
+        .locator(".lf-anchored-comment-box")
+        .getByRole("button", { name: "Comment", exact: true })
+        .tap(),
+    );
+    expect(await commentAnchors(served)).toEqual([
+      expect.objectContaining({
+        element: "hours",
+        part: expect.stringContaining("w2") as string,
+      }),
+    ]);
+  },
+);
+
+test(
   "a finger on a bar selects no other bar's words",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
@@ -1628,6 +1654,53 @@ test(
     await expect(details).toHaveText(["hours 21", "week w1"]);
   },
 );
+
+// Two charts side by side leave the comment box no margin to rest in.
+const BESIDE_PAGE = leafPage(
+  "beside",
+  `<style>main { max-width: none; } .beside { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }</style>
+<h1 id="t">Hours</h1><div class="beside">${HOURS}<p id="note">Counted each Friday.</p></div>`,
+);
+
+test(
+  "where the comment box has no room beside a clicked point, a press in its preview opens it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(BESIDE_PAGE);
+    await openPage(page, served.url);
+    const chart = page.locator("#hours");
+    const press = page.locator(PREVIEW).getByRole("button", { name: "Comment" });
+    await expect(chart.locator("svg[role=img]")).toBeVisible();
+
+    await aimAt(page, ...(await column(page, "hours", "w2", 0.15)));
+    await expect(page.locator(PREVIEW)).toBeVisible();
+    await expect(press).toHaveCount(0);
+    await page.mouse.click(...(await column(page, "hours", "w2", 0.15)));
+    await press.click();
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await expect(page.locator(PREVIEW)).toHaveCount(0);
+    await page.keyboard.type("Why so few?");
+    await sending(page, "the comment", () => page.keyboard.press("Enter"));
+    expect(await commentAnchors(served)).toEqual([
+      expect.objectContaining({
+        element: "hours",
+        part: expect.stringContaining("w2") as string,
+      }),
+    ]);
+  },
+);
+
+test("a clicked point's preview leaves the comment to the box resting beside it", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(VALUES_PAGE)).url);
+  await expect(page.locator("#hours svg[role=img]")).toBeVisible();
+  await page.mouse.click(...(await column(page, "hours", "w2", 0.15)));
+  await expect(page.locator(".lf-anchored-comment-box-rest")).toBeVisible();
+  await expect(page.locator(PREVIEW)).toBeVisible();
+  await expect(page.locator(PREVIEW).getByRole("button")).toHaveCount(0);
+});
 
 test("a chart says a datum's facts and leaves out what its mark is painted with", async ({
   page,

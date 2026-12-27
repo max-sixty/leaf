@@ -36,6 +36,7 @@ import {
 import {
   Announce,
   Busy,
+  CommentPress,
   declare,
   defineWidget,
   drawRoot,
@@ -639,7 +640,7 @@ export const Chart = Html.component({
         dismissed: Message.Dismissed(),
         name: said.name,
         detail: said.detail,
-        comments: said.chosen,
+        face: said.chosen && CommentPress(h, {}),
       });
     // The keys stand on the chart's own element, so they work wherever in it the user is.
     return drawRoot(h, (root) =>

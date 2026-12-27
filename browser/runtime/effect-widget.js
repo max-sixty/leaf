@@ -1,7 +1,7 @@
 /* Compiled from effect-widget.ts by build/typescript.mjs; edit that file. */ /* Public widget runtime API (`defineWidget`, `drawRoot`, `widgetProps`, `WidgetOutput`,
    `ShowFailure`, `InputReading`, `datumMarks`, `WidgetReveal`, `withKeys`, `Contribute`,
    `declare`, `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
-   `PageSearch`, `WalkStop`, and Leaf Command services). Leaf's `Seat`
+   `PageSearch`, `CommentPress`, `WalkStop`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) places each widget component on a Leaf page, and the widget
    draws its own `<tag>`. */
 
@@ -80,6 +80,7 @@ export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
 
+export { CommentPress } from "./annotations/composing/comment-press.js";
 export { PageSearch } from "./annotations/composing/page-search.js";
 
 export { Clock } from "./state/clock.js";

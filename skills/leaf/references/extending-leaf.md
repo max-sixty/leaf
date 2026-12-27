@@ -371,7 +371,9 @@ question's thread, where the row's `contextKeys` work too.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from
-`/runtime/lib/tooltip.js` while the pointer is on it.
+`/runtime/lib/tooltip.js` while the pointer is on it. Once the user has chosen the part, by
+a click, a tap or the keys, pass it `CommentPress(h, {})` as `face`: a Comment button,
+which shows where Leaf's comment box can't stand beside the part.
 
 ### Focus, step landings, and popovers
 

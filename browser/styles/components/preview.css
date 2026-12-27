@@ -62,11 +62,20 @@
   margin-block-start: 2px;
   color: color-mix(in srgb, var(--lf-ink) 76%, transparent);
 }
-.lf-preview-comment {
+/* The press that comments on what a placed tooltip is about
+   (annotations/composing/comment-press.js), the tooltip's last row, from edge to edge. It
+   takes the pointer its tooltip doesn't. */
+.lf-preview .lf-comment-press {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 8px;
-  margin-block-start: 4px;
+  gap: 16px;
+  inline-size: calc(100% + 20px);
+  min-block-size: var(--lf-aim-floor);
+  margin: 6px -10px -6px;
+  padding: 4px 10px 4px 8px;
+  border-block-start: 1px solid var(--lf-border);
+  pointer-events: auto;
 }
 /* A thread's line in the user's turn takes the turn's colour
    (records/thread/messages.js, `ThreadsSay`). */

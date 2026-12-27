@@ -27,7 +27,7 @@ import { threadQuestion } from "../records/thread/thread-keys.js";
 import { threadHeadingWords } from "../records/thread/messages.js";
 import { resolutionProps } from "../records/thread/thread-card.js";
 import { panelDrawnAtom } from "../records/thread/card.js";
-import { landSent } from "../records/thread/landing.js";
+import { landInThread, landSent } from "../records/thread/landing.js";
 import { dismissReply } from "../records/thread/replies.js";
 import type { createReadTracking } from "../records/thread/read.js";
 import {
@@ -556,9 +556,15 @@ export function createPanelThread({
     if (target) void showElement(target, retainUserIntent());
     else moveThread(thread.key, "page");
   }
+  // Enter on the open thread lands the user in its reply as a card's does.
+  function enterReply() {
+    modes.leaveAll();
+    landInThread(fieldEditor(REPLY));
+  }
   return {
     head,
     openRow,
+    enterReply,
     nextUnread: firstUnread,
     showNews,
     replySent,

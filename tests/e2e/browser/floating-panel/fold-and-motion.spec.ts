@@ -1,9 +1,9 @@
 /** Floating-panel folding, corner minimize, fold/badge/focus-ring paint motion,
  *  More/Less room transitions, send/close/tab height motion, and tall thread expand. */
-import type { Locator, Page } from "playwright/test";
+import { type Browser, firefox, type Locator, type Page } from "playwright/test";
 import { openQuestions, openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   oneFrame,
   panelMenu,
@@ -12,9 +12,12 @@ import {
   putPreviewAway,
   rendered,
   resized,
+  scrollSettled,
   sending,
 } from "../../harness/waits.ts";
+import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
 import { pasteImage, solidPng } from "../drafts/helpers.ts";
+import { LONG_THREAD_ROOT, LOW_PASSAGE_PAGE } from "../margin/helpers.ts";
 import { appendComment, expectClose } from "../threads/support.ts";
 import { boxOf } from "../widgets/helpers.ts";
 import {
@@ -47,6 +50,17 @@ import {
   viewOf,
   waitTwoFrames,
 } from "./helpers.ts";
+import {
+  aroundLast,
+  boxAtRest,
+  expectOneWay,
+  framesDrawn,
+  type MotionFrame,
+  openFloatingBox,
+  openRecorded,
+  recordMotion,
+  SLACK,
+} from "./motion.ts";
 
 type Rgb = readonly [number, number, number];
 type Box4 = readonly [number, number, number, number];
@@ -151,6 +165,236 @@ async function typeLines(
     await page.keyboard.press("Shift+Enter");
     await page.keyboard.type(line);
   }
+}
+
+/** A script under which each finite motion started while `__lfLate.on` waits for its start,
+ *  as Chrome can resolve a start after the frame that first draws the motion. `drawnHeld`
+ *  says when a frame has been drawn since the last was held; `release` starts them and
+ *  returns the recorded frames between which all were waiting. */
+const LATE_START = `(() => {
+  const late = (window.__lfLate = { on: false, held: [], from: null, last: null });
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (...args) {
+    const played = animate.apply(this, args);
+    if (
+      late.on &&
+      played.timeline === document.timeline &&
+      played.effect?.getComputedTiming().endTime !== Infinity
+    ) {
+      played.startTime = document.timeline.currentTime + 1e9;
+      late.held.push(played);
+      late.last = lfMotionFrames.count();
+      late.from ??= late.last;
+    }
+    return played;
+  };
+  late.drawnHeld = () => late.held.length > 0 && lfMotionFrames.count() >= late.last + 2;
+  late.release = () => {
+    late.on = false;
+    const now = document.timeline.currentTime;
+    for (const played of late.held) played.startTime = now;
+    return [late.from, lfMotionFrames.count()];
+  };
+})();`;
+
+interface LateWindow extends Window {
+  __lfLate: { on: boolean; drawnHeld(): boolean; release(): [number, number] };
+}
+
+const longThread = (root: Omit<typeof LONG_THREAD_ROOT, "anchor">, turns: number) => [
+  root,
+  ...Array.from({ length: turns }, (_, turn) => ({
+    kind: "reply",
+    author: turn % 2 === 0 ? ("agent" as const) : ("user" as const),
+    ...(turn % 2 === 0 ? { agent: "Claude" } : {}),
+    parent: root.id,
+    revision: 1,
+    text: `Turn ${turn}. ${"Forty-eight hours covers the first cohort. ".repeat(6)}`,
+  })),
+];
+
+const readRoom = (page: Page) =>
+  page.evaluate(() => {
+    const host = document.querySelector(".lf-floating-panel")!;
+    const at = (selector: string) =>
+      host.querySelector(selector)!.getBoundingClientRect();
+    const expand = at(
+      host.getAttribute("data-lf-open") ? ".lf-fp-head-expand" : ".lf-fp-expand",
+    );
+    const [card, row, icon] = [at(".lf-fp-card"), at(".lf-fp-row"), at(".lf-fp-icon")];
+    const words = host.querySelector(".lf-fp-field leaf-text")!;
+    const opacity = (selector: string) =>
+      Number(getComputedStyle(host.querySelector(selector)!).opacity);
+    return {
+      left: host.getBoundingClientRect().left,
+      width: host.getBoundingClientRect().width,
+      top: card.top,
+      height: card.height,
+      bottom: card.bottom,
+      rowHeight: row.height,
+      rowBottom: row.bottom,
+      iconLeft: icon.left,
+      iconBottom: icon.bottom,
+      expandLeft: expand.left,
+      expandTop: expand.top,
+      scrollTop: words.scrollTop,
+      key: opacity(".lf-fp-field .lf-compose-key"),
+      send: opacity(".lf-fp-field .lf-compose-submit"),
+      sendCorner: words.matches(":state(corner-taken)"),
+      keyCorner: words.matches(":state(key-corner-taken)"),
+    };
+  });
+type Room = Awaited<ReturnType<typeof readRoom>>;
+
+/** Press `trigger` and read the panel from its change of size's first frame to rest. */
+async function roomFrames(page: Page, trigger: Locator): Promise<Room[]> {
+  await holdPanelHeight(page);
+  await trigger.click();
+  const sizing = await page.waitForFunction(() => {
+    const lasts = document
+      .querySelector(".lf-floating-panel")!
+      .getAnimations({ subtree: true })
+      .flatMap((a) => {
+        const effect = a.effect as KeyframeEffect | null;
+        return effect?.getKeyframes().some((k) => "width" in k || "height" in k)
+          ? [Number(effect.getComputedTiming().duration)]
+          : [];
+      });
+    return Math.max(0, ...lasts);
+  });
+  const lasts = (await sizing.jsonValue()) as number;
+  const frames: Room[] = [];
+  for (const share of [0, 0.1, 0.25, 0.5, 0.75, 0.95]) {
+    await seekPanelMs(page, lasts * share);
+    frames.push(await readRoom(page));
+  }
+  await finishPanelTransitions(page);
+  return [...frames, await readRoom(page)];
+}
+
+function expectOneDirection(
+  frames: readonly Room[],
+  parts: readonly {
+    [K in keyof Room]: Room[K] extends number ? K : never;
+  }[keyof Room][],
+): void {
+  for (const part of parts) {
+    const drawn = frames.map((frame) => frame[part]);
+    const travel = drawn
+      .slice(1)
+      .reduce((sum, at, i) => sum + Math.abs(at - drawn[i]!), 0);
+    expect(
+      travel - Math.abs(drawn.at(-1)! - drawn[0]!),
+      `${part}: ${drawn.join(", ")}`,
+    ).toBeLessThanOrEqual(SLACK);
+  }
+}
+
+/** Widen and narrow the panel over each draft that meets a different rule: every edge and
+ *  control travels one way. */
+async function expectRoomMovesTogether(
+  browser: Pick<Browser, "newPage">,
+  serve: ServeFixture,
+): Promise<void> {
+  const served = await serve(LOW_PASSAGE_PAGE, {
+    events: longThread(LONG_THREAD_ROOT, 18),
+  });
+  const page = await openRecorded(browser, served.url, {
+    viewport: { width: 1280, height: 800 },
+  });
+  const [rowExpand, headExpand] = [
+    page.locator(".lf-fp-expand"),
+    page.locator(".lf-fp-head-expand"),
+  ];
+  const draft = async (words: string) => {
+    await writeField(field(page), words);
+    await settled(page);
+  };
+  const leaveField = async () => {
+    await page.mouse.click(20, 20);
+    await settled(page);
+  };
+  const EDGES = [
+    ...["left", "width", "top", "height", "expandTop", "expandLeft", "iconLeft"],
+    "iconBottom",
+  ] as Parameters<typeof expectOneDirection>[1];
+
+  await test.step("a wrapped draft changes width and height along one curve", async () => {
+    await draft(
+      `${"A long line that wraps in the narrow panel and straightens out once it widens. ".repeat(3)}\n`.repeat(
+        4,
+      ),
+    );
+    await leaveField();
+    for (const wider of [true, false]) {
+      const frames = await roomFrames(page, rowExpand);
+      const [first, second, last] = [frames[0]!, frames[1]!, frames.at(-1)!];
+      expect(last.width > first.width + 200).toBe(wider);
+      expect(last.height < first.height - 40).toBe(wider);
+      expectOneDirection(frames, EDGES);
+      const gone = (part: "width" | "height") =>
+        (second[part] - first[part]) / (last[part] - first[part]);
+      expect(gone("width")).toBeGreaterThan(0.1);
+      expect(gone("width")).toBeLessThan(0.9);
+      expectClose(gone("width"), gone("height"), 0.05);
+      for (const frame of frames) {
+        expect(frame.iconBottom).toBeLessThanOrEqual(frame.bottom + SLACK);
+        expect(frame.keyCorner || frame.key === 1).toBe(true);
+        if (wider) expectClose(frame.rowBottom, frame.bottom, SLACK);
+      }
+      for (const { key, send, sendCorner, keyCorner } of [first, last])
+        expect({ key, send, sendCorner, keyCorner }).toEqual({
+          ...{ key: 1, send: 1 },
+          ...{ sendCorner: false, keyCorner: false },
+        });
+    }
+  });
+
+  await test.step("a scrolled draft starts from where it stood scrolled", async () => {
+    await draft(
+      `Above a long quoted block.\n\n\`\`\`\n${"Fixed-width line wrapping into two visual rows at 540 pixels and settling cleanly wide.\n".repeat(9)}\`\`\``,
+    );
+    await leaveField();
+    const { scrollTop } = await readRoom(page);
+    expect(scrollTop).toBeGreaterThan(5);
+    const widening = await roomFrames(page, rowExpand);
+    expectClose(widening[0]!.scrollTop, scrollTop, 1);
+    expectOneDirection(widening, EDGES);
+    expectOneDirection(await roomFrames(page, rowExpand), EDGES);
+  });
+
+  await test.step("a draft as tall at either width holds its height", async () => {
+    await draft(`a\nb\nc\nd\n${"longword ".repeat(9)}`);
+    const frames = await roomFrames(page, rowExpand);
+    expectClose(frames[0]!.height, frames.at(-1)!.height, SLACK);
+    expectOneDirection(frames, ["height", "top", "width"]);
+    await rowExpand.click();
+    await settled(page);
+  });
+
+  await test.step("a tall thread keeps its head's control inside the card", async () => {
+    await draft("");
+    await threadsInPanel.call("choose", page);
+    await openThreads(page);
+    await page.locator(".lf-fp-thread").first().click();
+    await expect(viewOf(page, "thread")).toBeVisible();
+    await draft("replyword ".repeat(11));
+    for (const wider of [true, false]) {
+      const frames = await roomFrames(page, headExpand);
+      const grew = frames.at(-1)!.height - frames[0]!.height;
+      expect(wider ? grew : -grew).toBeGreaterThan(40);
+      expectOneDirection(frames, ["width", "height", "rowHeight", "expandTop"]);
+      for (const frame of frames)
+        expect(frame.expandTop).toBeGreaterThanOrEqual(frame.top - SLACK);
+    }
+  });
+
+  await test.step("a reply past its cap keeps the cap as the thread widens", async () => {
+    await draft(Array.from({ length: 25 }, (_, i) => `Reply line ${i}`).join("\n"));
+    expectOneDirection(await roomFrames(page, headExpand), [
+      ...(["width", "height", "rowHeight"] as const),
+    ]);
+  });
 }
 
 test("folding persists across reload and writes the Leaf error dot once from Menu", async ({
@@ -1042,42 +1286,246 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
   });
 });
 
-test("a tall thread view expands from its head and collapses from its wide height", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  const threadId = appendComment(served, "Opening turn in a tall thread.", {
-    anchor: { element: "p0" },
+test.describe("motion of each painted part", () => {
+  test.use({ watchShifts: false });
+
+  for (const name of ["card", "comment", "panel"] as const) {
+    test(
+      `a line removed among the ${name}'s words lands them all in one frame`,
+      { tag: "@firefox" },
+      async ({ browser, serve }) => {
+        const served = await serve(LOW_PASSAGE_PAGE, {
+          events: [LONG_THREAD_ROOT],
+        });
+        const page = await openRecorded(browser, served.url);
+        const box = await openFloatingBox(page, name);
+        const overflow = () => box.evaluate((b) => b.scrollHeight - b.clientHeight);
+
+        /** Add a line, then take it away with any motion that starts held still. */
+        const removal = async (scrolled = false) => {
+          await boxAtRest(page, name);
+          const { frames, marks } = await recordMotion(page, name, async (mark) => {
+            if (!scrolled) await mark();
+            await press(page, "Shift+Enter");
+            await boxAtRest(page, name);
+            if (scrolled) {
+              // The line that takes the field to its cap goes unjudged: the field draws
+              // the words after it a frame before its scroll takes them back up.
+              expect(await overflow()).toBeGreaterThan(0);
+              await box.evaluate((b) => {
+                b.scrollTop = b.scrollHeight;
+              });
+              await rendered(page);
+            }
+            await holdPanelHeight(page);
+            await mark();
+            await press(page, "Backspace");
+            await rendered(page);
+            await framesDrawn(page, 3);
+            expect(
+              await page.evaluate(() => (window as EditorRootsWindow).__lfHeld!.length),
+            ).toBe(0);
+            await finishPanelTransitions(page);
+          });
+          if (scrolled) expect(await overflow()).toBeLessThanOrEqual(0);
+          expectOneWay(frames, marks);
+          const { stood, after } = aroundLast(frames, marks);
+          const [first, last] = [after[0]!.parts, after.at(-1)!.parts];
+          const words = Object.keys(stood.parts).filter(
+            (part) => part.startsWith("words") && part in first,
+          );
+          const apart = (one: typeof first, other: typeof first) =>
+            words.filter((part) => Math.abs(one[part]! - other[part]!) > SLACK);
+          expect(apart(last, stood.parts), "the line moved no words").not.toEqual([]);
+          expect(apart(last, first)).toEqual([]);
+        };
+
+        await writeField(
+          box,
+          "waits waits while while\nwaits\nwaits waits while\nwaits",
+        );
+        // Where the change ends inside a line, then where it ends at a line's start.
+        for (const key of ["ControlOrMeta+Home", "ArrowDown", "End"])
+          await press(page, key);
+        await removal();
+        for (const key of ["ArrowDown", "Home"]) await press(page, key);
+        await removal();
+        // Only the panel's field has a cap short of the window's edge. Fill it to a line
+        // short of its cap, so the added line starts it scrolling and the removal ends it.
+        if (name !== "panel") return;
+        await press(page, "ControlOrMeta+End");
+        while ((await overflow()) <= 0) {
+          await press(page, "Shift+Enter");
+          await page.keyboard.insertText("waits");
+        }
+        for (const key of [
+          "Shift+Home",
+          "Backspace",
+          "Backspace",
+          "ArrowUp",
+          "ArrowUp",
+        ])
+          await press(page, key);
+        await press(page, "End");
+        await removal(true);
+      },
+    );
+  }
+
+  for (const [name, label] of [
+    ["uncapped", "in a short thread"],
+    ["capped", "in a thread at its cap"],
+    ["more-room", "in a widened thread"],
+    ["late-start", "whose motion starts late"],
+    ["card", "from the margin card"],
+  ] as const) {
+    test(
+      `a reply sent ${label} moves every part one way`,
+      { tag: "@firefox" },
+      async ({ browser, serve }) => {
+        const boxName = name === "card" ? "card" : "panel";
+        const { anchor: _, ...pageThread } = LONG_THREAD_ROOT;
+        const root = name === "card" ? LONG_THREAD_ROOT : pageThread;
+        const served = await serve(LOW_PASSAGE_PAGE, {
+          events: name === "capped" ? longThread(root, 9) : [root],
+        });
+        const page = await openRecorded(browser, served.url, {}, LATE_START);
+        const expand = page.locator(".lf-fp-head-expand");
+        let reply: Locator;
+        if (boxName === "card") {
+          await page
+            .locator("#open")
+            .evaluate((n) =>
+              n.scrollIntoView({ block: "center", behavior: "instant" }),
+            );
+          await scrollSettled(page);
+          reply = await openFloatingBox(page, "card");
+        } else {
+          await openThreads(page);
+          await page.locator(".lf-fp-thread").first().click();
+          await expect(viewOf(page, "thread")).toBeVisible();
+          await settled(page);
+          if (name === "more-room") {
+            await expand.click();
+            await settled(page);
+          }
+          reply = field(page);
+          await reply.click();
+        }
+        // The widened box collapses from seven lines to one as its trimmed reply goes.
+        await writeField(
+          reply,
+          name === "more-room"
+            ? "Short reply from expanded view.\n\n\n\n\n\n"
+            : "First reply line.\nSecond reply line.\nThird reply line.",
+        );
+        await boxAtRest(page, boxName);
+
+        let held: [number, number] | null = null;
+        const { frames, marks } = await recordMotion(page, boxName, async (mark) => {
+          await mark();
+          if (name === "late-start")
+            await page.evaluate(() => {
+              (window as unknown as LateWindow).__lfLate.on = true;
+            });
+          await sending(page, "the reply", () => press(page, "ControlOrMeta+Enter"));
+          if (name === "late-start") {
+            await page.waitForFunction(() =>
+              (window as unknown as LateWindow).__lfLate.drawnHeld(),
+            );
+            held = await page.evaluate(() =>
+              (window as unknown as LateWindow).__lfLate.release(),
+            );
+          }
+        });
+        expectOneWay(frames, marks);
+        const { stood, after } = aroundLast(frames, marks);
+        const top = (frame: MotionFrame) => frame.parts["outline top"]!;
+        const topMoved = (some: readonly MotionFrame[]) =>
+          some.map(top).filter((at) => Math.abs(at - top(stood)) > SLACK);
+
+        if (name === "late-start") {
+          // A frame drawn before a motion's start shows its first keyframe, where the
+          // panel stood, rather than its destination.
+          const drawn = frames.slice(...held!);
+          expect(drawn.length).toBeGreaterThan(0);
+          expect(topMoved(drawn)).toEqual([]);
+        }
+        if (name === "uncapped" || name === "capped")
+          expect(
+            after.flatMap((f) =>
+              Object.values(f.cuts).filter((c) => c.bottom >= SLACK),
+            ),
+          ).toEqual([]);
+        if (name === "capped") expect(topMoved(after)).toEqual([]);
+        if (name !== "more-room") return;
+
+        const firstMessageCut = (some: readonly MotionFrame[]) =>
+          some.flatMap((f) =>
+            Object.values(f.cuts).filter(
+              (c) => c.firstMsgTop !== null && c.firstMsgTop < c.viewTop - SLACK,
+            ),
+          );
+        expect(top(after.at(-1)!)).toBeGreaterThan(top(stood) + 5);
+        expect(firstMessageCut(after)).toEqual([]);
+
+        // Narrowing wraps this draft onto another line, so the panel's top rises as its
+        // side comes in, and the messages keep their place inside it.
+        await reply.click();
+        await writeField(
+          reply,
+          "A wrapped draft long enough to take an extra line once the panel narrows back to rest width.",
+        );
+        await settled(page);
+        const narrowing = await recordMotion(page, "panel", async (mark) => {
+          await mark();
+          await expand.click();
+        });
+        expectOneWay(narrowing.frames, narrowing.marks);
+        const narrowed = aroundLast(narrowing.frames, narrowing.marks);
+        const [from, to] = [narrowed.stood, narrowed.after.at(-1)!];
+        expect(to.parts["outline left"]).toBeGreaterThan(
+          from.parts["outline left"]! + 5,
+        );
+        expect(top(to)).toBeLessThan(top(from) - 5);
+        expect(firstMessageCut(narrowed.after)).toEqual([]);
+        const insets = narrowed.after.flatMap((f) =>
+          Object.values(f.cuts).flatMap((c) =>
+            c.firstMsgLeft === null ? [] : [c.firstMsgLeft - f.parts["outline left"]!],
+          ),
+        );
+        expect(Math.max(...insets) - Math.min(...insets)).toBeLessThanOrEqual(SLACK);
+      },
+    );
+  }
+
+  test("widening and narrowing the panel moves its edges and controls in one motion", async ({
+    browser,
+    serve,
+  }) => {
+    await expectRoomMovesTogether(browser, serve);
   });
-  for (let i = 0; i < 18; i += 1) agentSaid(served, threadId, `Turn ${i}.`);
-  await floating(page, served.url);
-  await resized(page, 1280, 800);
-  await threadsInPanel.call("choose", page);
-  await openThreads(page);
-  await page.locator(".lf-fp-thread").first().click();
-  await expect(viewOf(page, "thread")).toBeVisible();
-  await settled(page);
 
-  const headExpand = page.locator(".lf-fp-head-expand");
-  const card = page.locator(".lf-fp-card");
-  const narrow = await boxOf(card);
-  const checkHeadInCard = async () => {
-    const [c, h] = [await boxOf(card), await boxOf(headExpand)];
-    expect(h.y).toBeGreaterThanOrEqual(c.y - 1);
-    return c.height;
-  };
-
-  await holdPanelHeight(page);
-  await headExpand.click();
-  await pausePanelTransitions(page);
-  await checkHeadInCard();
-  await finishPanelTransitions(page);
-  expect((await boxOf(card)).height).toBeGreaterThan(narrow.height + 40);
-
-  await holdPanelHeight(page);
-  await headExpand.click();
-  await pausePanelTransitions(page);
-  expect(await checkHeadInCard()).toBeGreaterThan(narrow.height + 40);
-  await finishPanelTransitions(page);
+  test(
+    "widening and narrowing the panel moves its edges and controls in one motion at 2x",
+    { tag: "@firefox" },
+    async ({ browserName, cpuThrottle, launchOptions, serve, watchShifts }) => {
+      test.skip(
+        browserName !== "firefox",
+        "Firefox's 2x layout, whose pixels differ from an emulated scale's",
+      );
+      await withLaunchedWatchedBrowser(
+        () =>
+          firefox.launch({
+            ...launchOptions,
+            firefoxUserPrefs: {
+              ...launchOptions.firefoxUserPrefs,
+              "layout.css.devPixelsPerPx": "2",
+            },
+          }),
+        { watchShifts, cpuThrottle },
+        (watched) => expectRoomMovesTogether(watched, serve),
+      );
+    },
+  );
 });

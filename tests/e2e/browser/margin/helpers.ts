@@ -97,6 +97,13 @@ export const LONG_THREAD_PAGE = leafPage(
 `,
 );
 
+/** A passage with a window of page above it, so a box beside it can stand anywhere in the
+ *  window. */
+export const LOW_PASSAGE_PAGE = leafPage(
+  "A box at the window's foot",
+  '<div style="height: 100vh"></div><p id="open">Review the open questions.</p><div style="height: 200vh"></div>',
+);
+
 export const LONG_THREAD_ROOT = {
   kind: "comment",
   author: "user" as const,

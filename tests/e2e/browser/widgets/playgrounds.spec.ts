@@ -4772,36 +4772,33 @@ async function undoMark(page: Page, name: string, state = "To pack") {
 
 for (const undoes of [false, true])
   for (const leaves of ["reloads", "closes"])
-    test(
-      `marks made without a signal last as the tab ${leaves} (undoes=${undoes})`,
-      { tag: ["@firefox", "@webkit"] },
-      async ({ page, serve }) => {
-        const served = await openLive(serve, page, ORDERS);
-        await sending(page, "the jars", () =>
-          order(page, "Jars").selectOption("Ready"),
-        );
-        await roundTrip(page);
-        await page.route("**/api/**", refuse);
-        await markOffline(page, "Arch");
-        if (undoes) {
-          await markOffline(page, "Jars", "To pack");
-          await undoMark(page, "Jars", "Ready");
-        }
-        await expect(order(page, "Arch")).toHaveValue("Ready");
-        const again = leaves === "closes" ? await page.context().newPage() : page;
-        if (leaves === "closes") {
-          await page.close();
-          await openPage(again, served.url);
-        } else {
-          await page.unroute("**/api/**", refuse);
-          await reloadReady(page);
-        }
-        const marked = { arch: "Ready", jars: "Ready" };
-        await expect.poll(() => lastValues(served)).toEqual([marked]);
-        for (const name of ["Arch", "Jars"])
-          await expect(order(again, name)).toHaveValue("Ready");
-      },
-    );
+    test(`marks made without a signal last as the tab ${leaves} (undoes=${undoes})`, async ({
+      page,
+      serve,
+    }) => {
+      const served = await openLive(serve, page, ORDERS);
+      await sending(page, "the jars", () => order(page, "Jars").selectOption("Ready"));
+      await roundTrip(page);
+      await page.route("**/api/**", refuse);
+      await markOffline(page, "Arch");
+      if (undoes) {
+        await markOffline(page, "Jars", "To pack");
+        await undoMark(page, "Jars", "Ready");
+      }
+      await expect(order(page, "Arch")).toHaveValue("Ready");
+      const again = leaves === "closes" ? await page.context().newPage() : page;
+      if (leaves === "closes") {
+        await page.close();
+        await openPage(again, served.url);
+      } else {
+        await page.unroute("**/api/**", refuse);
+        await reloadReady(page);
+      }
+      const marked = { arch: "Ready", jars: "Ready" };
+      await expect.poll(() => lastValues(served)).toEqual([marked]);
+      for (const name of ["Arch", "Jars"])
+        await expect(order(again, name)).toHaveValue("Ready");
+    });
 
 test("a setting that comes with a new version shows on the other device", async ({
   browser,

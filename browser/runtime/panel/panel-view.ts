@@ -267,8 +267,8 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
 type FloatingPanelMessage = (typeof FloatingPanelMessage)["Type"];
 type H = Html.H<FloatingPanelMessage>;
 
-// Derives the open view's ordered list-walk stops, roving set, default opening stop, and
-// Versions column map by delegating to each view's own walk helper beside its renderer.
+// Derives the open view's ordered list-walk stops, roving set and default opening stop by
+// delegating to each view's own walk helper beside its renderer.
 // Views driven by the combobox search (`menu`, `threads` while searching) walk through
 // `PanelSearchField` rather than roving DOM focus, while still reporting `rovingKeys` so
 // `PanelWalk` keeps newly mounted combobox options at `tabindex="-1"`.

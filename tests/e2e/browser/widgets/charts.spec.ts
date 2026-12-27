@@ -1629,6 +1629,35 @@ test(
   },
 );
 
+test(
+  "a press on a clicked point's figures comments on the point",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(VALUES_PAGE);
+    await openPage(page, served.url);
+    const figures = page.locator(PREVIEW);
+    const sign = figures.getByRole("button", { name: "Comment on this point" });
+    await expect(page.locator("#hours svg[role=img]")).toBeVisible();
+
+    await aimAt(page, ...(await column(page, "hours", "w2", 0.15)));
+    await expect(figures).toBeVisible();
+    await expect(sign).toHaveCount(0);
+    await page.mouse.click(...(await column(page, "hours", "w2", 0.15)));
+    await expect(sign).toBeVisible();
+    const box = (await figures.boundingBox())!;
+    await page.mouse.move(box.x + 12, box.y + box.height - 8, { steps: 12 });
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await expect(figures).toHaveCount(0);
+    await page.keyboard.type("Why so few?");
+    await sending(page, "the comment", () => page.keyboard.press("Enter"));
+    const [anchor] = await commentAnchors(served);
+    expect(anchor?.element).toBe("hours");
+    expect(anchor?.part).toContain("w2");
+  },
+);
+
 test("a chart says a datum's facts and leaves out what its mark is painted with", async ({
   page,
   serve,

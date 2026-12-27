@@ -23,6 +23,7 @@
  * inside the chart that comments on the whole chart.
  */
 import {
+  Atom,
   Effect,
   FiberHandle,
   Html,
@@ -31,6 +32,7 @@ import {
   Queue,
   Schema,
   Stream,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -52,7 +54,7 @@ import { measure } from "/runtime/lib/shown-box.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { ComposeThread } from "/runtime/threads.js";
+import { ComposeThread, readThreads } from "/runtime/threads.js";
 import {
   AXIS,
   axisName,
@@ -596,6 +598,11 @@ const rows = (info                             ) => {
   }));
 };
 
+// Whether the chart named `id` takes comments, as one in an exported page doesn't.
+const Commentable = UiAtom.family(
+  Atom.family((id        ) => Atom.make((get) => readThreads(get, id).commentable)),
+  { name: "Chart.commentable" },
+);
 // The press takes the whole tooltip (chart.css). Focus stays on the chart, whose blur
 // lets go of the point.
 const commentPress = (h             , part        ) =>
@@ -612,6 +619,12 @@ export const Chart = Html.component({
   props: Props,
   model: Model,
   message: Message,
+  reads: {
+    commentable: {
+      provider: Commentable,
+      select: (_model, props) => props.id ?? "",
+    },
+  },
 }).make({
   init: () => ({
     waiting: true,
@@ -649,13 +662,14 @@ export const Chart = Html.component({
       .attr("data-lf-gen", "1")
       .onMount(ChartSurface({ source, ring, action }));
     const hold = waiting && Busy(h, {});
+    const part = h.reads.commentable ? said?.part : null;
     const tip =
       said &&
       placedTip(h, {
         at: `#${CSS.escape(ring)}`,
         dismissed: Message.Dismissed(),
-        hoverable: said.part !== null,
-        name: [said.name, said.part !== null && commentPress(h, said.part)],
+        hoverable: Boolean(part),
+        name: [said.name, part && commentPress(h, part)],
         detail: said.detail,
       });
     // The keys stand on the chart's own element, so they work wherever in it the user is.

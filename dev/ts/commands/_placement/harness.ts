@@ -2,14 +2,12 @@
  * Shared arm-building, page-serving, canvas PNG marking/cropping, and gallery
  * helpers for `leaf-dev placement` (`cards`, `marks`, `pins`).
  */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Cause, Effect, Exit } from "effect";
 import { type CliError, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { firstLine, scopedRenderPage } from "../../../../server/render/probes.ts";
-import { escapeHtml } from "../../../../server/source/html.ts";
 import {
   type Arm,
   armEntries,
@@ -50,24 +48,6 @@ export const browserFlag = Flag.Literals("browser", ENGINES).pipe(
 export const capitalize = (word: string): string =>
   word ? word[0]!.toUpperCase() + word.slice(1) : word;
 
-export const media = (directory: string, data: Uint8Array): string => {
-  const name = `${crypto.createHash("sha256").update(data).digest("hex").slice(0, 16)}.png`;
-  const target = path.join(directory, name);
-  fs.mkdirSync(directory, { recursive: true });
-  if (!fs.existsSync(target)) fs.writeFileSync(target, data);
-  return `/media/${name}`;
-};
-
-export const shot = (
-  id: string,
-  alt: string,
-  before: string | null,
-  after: string,
-): string =>
-  before === null
-    ? `<a href="${after}"><img src="${after}" alt="${escapeHtml(alt)}"></a>`
-    : `<lf-shot id="${id}" before="${before}" after="${after}" alt="${escapeHtml(alt)}"></lf-shot>`;
-
 export const frame = (
   boxes: ReadonlyArray<Box>,
   pad: number,
@@ -79,16 +59,6 @@ export const frame = (
   Math.min(width, Math.max(...boxes.map((b) => b.right)) + pad),
   Math.min(height, Math.max(...boxes.map((b) => b.bottom)) + pad),
 ];
-
-export const galleryPage = (
-  title: string,
-  description: string,
-  body: string,
-  opts?: { readonly head?: string; readonly layout?: string },
-): string =>
-  `<!doctype html>\n<html lang="en">\n<head>\n<title>${escapeHtml(title)}</title>\n` +
-  `<meta name="description" content="${escapeHtml(description)}">\n${opts?.head ?? ""}\n</head>\n` +
-  `<body>\n<main class="${opts?.layout ?? "layout-column"}">\n${body}\n</main>\n</body>\n</html>\n`;
 
 // --- Page serving ---
 

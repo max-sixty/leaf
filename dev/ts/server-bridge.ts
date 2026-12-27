@@ -419,12 +419,8 @@ const dispatch = async (
           const leasePath =
             kind === "fork-lane"
               ? home.sessionLeasePath(target, "fork-lane")
-              : kind === "wait"
-                ? path.join(target, leasesMod.WAITER_LOCK)
-                : yield* Effect.die(new Error(`unknown lease kind: ${kind}`));
-          const held = yield* leases.takeLease(leasePath, {
-            supersede: kind === "fork-lane",
-          });
+              : yield* Effect.die(new Error(`unknown lease kind: ${kind}`));
+          const held = yield* leases.takeLease(leasePath, { supersede: true });
           if (Option.isNone(held)) {
             throw new Error(`lease ${leasePath} is already held`);
           }

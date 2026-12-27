@@ -1,5 +1,6 @@
 /** PR review package, diffs, call diffs, and text-document sources: their identities,
  *  navigation, filtering, and drafts kept when a source changes. */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator } from "playwright/test";
@@ -28,7 +29,7 @@ import {
   wordBox,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { rootOverflow, suggestionControl } from "./helpers.ts";
+import { rootOverflow, suggestionControl, ticked } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -115,6 +116,9 @@ function callNode(
     ...(line !== undefined ? { line } : {}),
   };
 }
+
+const valueDigest = (value: unknown): string =>
+  crypto.createHash("md5").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 
 function callDiff(...roots: readonly CallNode[]): CallDiffJson {
   return {
@@ -359,10 +363,6 @@ test("PR review package keeps the author's brief distinct, formatted, and stable
   await expect(card.locator(".pr-checks tr", { hasText: "Unit suite" })).toContainText(
     "passed",
   );
-  await expect(card.locator(".pr-observed lf-age")).toHaveAttribute(
-    "datetime",
-    record.observedAt,
-  );
 
   const projectedFace = await card.evaluate((el) => ({
     thAlign: getComputedStyle(el.querySelector("table.pr-checks th")!).textAlign,
@@ -426,6 +426,58 @@ test("PR review package keeps the author's brief distinct, formatted, and stable
   await page.emulateMedia({ media: "print" });
   await expect(description).toBeVisible();
   await page.emulateMedia({ media: "screen" });
+});
+
+test("PR review observed age refreshes without a data change", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "pull request clock",
+      '<lf-pr-brief id="reviewed-pr" source="pr-1842"></lf-pr-brief>',
+    ),
+    { packages: [path.join(REPO_ROOT, "examples", "pr-walkthrough.page")] },
+  );
+  await served.setData("pr-1842", {
+    repository: "acme/leaf",
+    number: 1842,
+    title: "Keep observed review evidence current",
+    author: "mara",
+    base: "main",
+    head: "clocked-render",
+    revision: "8f3b2cd",
+    status: "open",
+    description: "The description stays unchanged.",
+    observedAt: new Date().toISOString(),
+    diff: { files: 1, additions: 1, deletions: 0, commits: 1 },
+    checks: { "Unit suite": "passed" },
+  });
+
+  await openPage(page, served.url);
+  const observed = page.locator(".pr-observed");
+  await expect(observed).toHaveText("Observed just now");
+
+  // Only the browser's clock can be moved from here, and every state answer recalibrates
+  // the page's measured offset against the server's real `now` (observeServerNow), which
+  // would undo the jump. Refusing `/api/state` ensures the refresh happens without a data
+  // change or server timestamp recalibration.
+  await page.route("**/api/state*", (route) => route.abort());
+  await page.clock.setFixedTime(new Date(Date.now() + 3 * 60 * 60 * 1000));
+  await ticked(page);
+  await expect(observed).toHaveText("Observed 3h ago");
+
+  await page.locator("#reviewed-pr").evaluate(async (element) => {
+    const parent = element.parentNode!;
+    const next = element.nextSibling;
+    element.remove();
+    await new Promise((resolve) => setTimeout(resolve));
+    parent.insertBefore(element, next);
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  await page.clock.setFixedTime(new Date(Date.now() + 6 * 60 * 60 * 1000));
+  await ticked(page);
+  await expect(observed).toHaveText("Observed 6h ago");
 });
 
 test("native CallDiff JSON preserves spaced paths and exact patch destinations", async ({
@@ -1955,17 +2007,26 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
   expect(selected).toBe("└─ if request.token");
   await expect(selectionField(page)).toBeVisible();
 
-  const kept = (await lines.nth(2).getAttribute("data-lf-value"))!;
-  const updated = callDiff(
-    capture.trees[0]!.tree,
-    callNode("Limiter.secondary(self)", "gateway/limits.py", 50, {
-      children: [callNode("return True", "gateway/limits.py", 51, { status: "added" })],
-    }),
-  );
+  const updated = {
+    ...callDiff(
+      capture.trees[0]!.tree,
+      callNode("Limiter.secondary(self)", "gateway/limits.py", 50, {
+        children: [
+          callNode("return True", "gateway/limits.py", 51, { status: "added" }),
+        ],
+      }),
+    ),
+    to: "feature-2",
+  };
   await served.setData("request-call-diff", updated);
   await told(page);
   await expect(groups).toHaveCount(2);
-  await expect(lines.nth(2)).toHaveAttribute("data-lf-value", kept);
+  // A row of a tree the capture left as it was names that tree still, even when the
+  // capture's own metadata (`to`) moves.
+  await expect(lines.nth(2)).toHaveAttribute(
+    "data-lf-value",
+    valueDigest(updated.trees[0]!.tree),
+  );
   await expect(group).toHaveAttribute("open", "");
   await expect(groups.nth(1)).toHaveAttribute("open", "");
   await expect(widget.locator(".lf-call-toggle")).toHaveAttribute(

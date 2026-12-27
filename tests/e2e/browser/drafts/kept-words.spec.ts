@@ -875,6 +875,47 @@ test.describe(
       });
     });
 
+    test("an answer in words still on its way outlives a word selected in an option and a reload", async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(TRIP_PAGE);
+      await withContext(browser, async (user) => {
+        const page = await openPage(await user.newPage(), served.url);
+        // The log never answers, and the draft's write is still out as the user goes on.
+        await user.route("**/api/event", refuse);
+        const taken = Promise.withResolvers<void>();
+        const heard = Promise.withResolvers<void>();
+        await user.route(
+          "**/api/draft",
+          async (route) => {
+            const response = await route.fetch();
+            taken.resolve();
+            await heard.promise;
+            await route.fulfill({ response });
+          },
+          { times: 1 },
+        );
+        await page.locator("#where leaf-text").click();
+        await page.keyboard.insertText("By boat");
+        await taken.promise;
+        await page.keyboard.press("Enter");
+        // Selecting a word of an option presses it first, and takes that pick back.
+        await page.getByText("North", { exact: true }).dblclick();
+        await expect(page.locator("#north")).not.toHaveAttribute("selected", "");
+        const putAway = page.waitForResponse((response) =>
+          Boolean(response.request().postData()?.includes('"settled":true')),
+        );
+        heard.resolve();
+        await (await putAway).finished();
+        await page.reload();
+        await expect(page.locator("#where leaf-text")).toHaveJSProperty(
+          "value",
+          "By boat",
+        );
+      });
+    });
+
     test("picks left unsent in two tabs are both named", ({
       browser,
       isolatedSession,
@@ -1471,7 +1512,7 @@ test.describe(
         await page.getByRole("heading", { name: "Orders" }).click();
         await page.keyboard.press("ControlOrMeta+z");
         await expect(line(page, 14)).toHaveValue("");
-        await keeps(page, "Not undone");
+        await keeps(page, '"undoes":"');
         await page.close();
         const p = await openOrders(user, served);
         await expect(lost(p)).toContainText("Not undone: Changed “Packing”");

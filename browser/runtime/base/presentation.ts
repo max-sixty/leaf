@@ -10,7 +10,6 @@
  * region (`widget:id:render`) waits for that region and every region under it
  * (`widget:id:render:<drawing>`). */
 
-type PresentationOutcome = "presented" | "superseded";
 type Work = { readonly region: string };
 
 const standing: Set<Work> = new Set();
@@ -20,7 +19,6 @@ const standing: Set<Work> = new Set();
 const covering: Map<string, number> = new Map();
 const prefixes = (region: string) =>
   region.split(":").map((_, at, parts) => parts.slice(0, at + 1).join(":"));
-const subscribers: Set<() => void> = new Set();
 let wake: PromiseWithResolvers<void> = Promise.withResolvers();
 
 // The regions with work standing.
@@ -35,20 +33,11 @@ export function presented(wanted?: Iterable<string>) {
   return true;
 }
 
-// Each change wakes the waiters. Subscribers hear once each time the page comes to be
-// presented, a microtask later and only where it still is then.
-let telling = false;
+// Each change wakes the waiters.
 function changed() {
   const previous = wake;
   wake = Promise.withResolvers();
   previous.resolve();
-  if (standing.size || telling) return;
-  telling = true;
-  queueMicrotask(() => {
-    telling = false;
-    if (standing.size) return;
-    for (const entry of [...subscribers]) if (subscribers.has(entry)) entry();
-  });
 }
 
 /** Holds `region` unfinished until the returned release, which ends this piece of work
@@ -70,33 +59,12 @@ export function hold(region: string): () => void {
   };
 }
 
-/** Waits until no work stands on `wanted` (read again at each wake, so a live
- *  collection names the regions wanted then), or until `current` says the wait no
- *  longer matters. */
-export async function whenPresented(
-  wanted?: Iterable<string>,
-  current: () => boolean = () => true,
-): Promise<PresentationOutcome> {
+/** Waits until no work stands on `wanted`, or on the page. */
+export async function whenPresented(wanted?: Iterable<string>): Promise<void> {
   await Promise.resolve();
-  for (;;) {
-    const next = wake.promise;
-    if (!current()) return "superseded";
-    if (presented(wanted)) return "presented";
-    await next;
-  }
+  while (!presented(wanted)) await wake.promise;
 }
 
 /** The regions whose work stands, which a reader outside the page whose wait ran out
  *  names. */
 export const read = () => Object.freeze({ pending: Object.freeze(pending()) });
-
-/** Calls `callback` once now, with the page as it stands, and once each time the page
- *  comes to be presented, until the returned stop. */
-export function subscribe(callback: () => void) {
-  const entry = () => callback();
-  entry();
-  subscribers.add(entry);
-  return () => {
-    subscribers.delete(entry);
-  };
-}

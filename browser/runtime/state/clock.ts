@@ -14,7 +14,6 @@ const clock = createStateAtom(Date.now());
 const clockAtom = clock.atom;
 
 export type ServerClockService = Readonly<{
-  clockNow: () => number;
   saidNow: () => string;
   tickClock: (reportError: (reason: unknown, context: string) => unknown) => void;
   observeServerNow: (
@@ -32,7 +31,6 @@ function createServerClock(): ServerClockService {
   const wallNow = () => Date.now() + skew;
   clock.set(wallNow());
   return {
-    clockNow: wallNow,
     // When a gesture was made, on the clock every other reading of a message uses. A
     // message this page paints before the log names it still has to say when it was said,
     // and the browser's own clock is the one reading that can disagree with the rest.
@@ -54,7 +52,7 @@ function createServerClock(): ServerClockService {
       // Every reading carries the server's time to the millisecond, so the measured skew
       // jitters with each one. No reading shows a time finer than a second, so the clock
       // is set again only once the skew is a whole second from the one it was set
-      // against; `clockNow` and `saidNow` still use the exact skew.
+      // against; `saidNow` still uses the exact skew.
       skew = next;
       if (first || Math.abs(next - notifiedSkew) >= 1000) {
         notifiedSkew = next;
@@ -89,7 +87,7 @@ export const Clock: UiAtom.Shared<"Clock", number> = UiAtom.share(clockAtom, {
 // same way under 30 days so two seats never give one moment two different ages. A
 // timestamp that names no moment has no age. A reader that follows the clock reads each
 // through `get`; one that reads an age once, as a tooltip does, says at which moment
-// (`agoAt`, with `clockNow()`).
+// (`agoAt`).
 const DATE_AFTER_DAYS = 30;
 const formatAge = (ts: string | null | undefined, now: number, compact: boolean) => {
   const then = Date.parse(ts ?? "");

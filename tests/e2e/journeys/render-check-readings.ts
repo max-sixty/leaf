@@ -505,10 +505,17 @@ export async function surfaceFindings(
   for (const surface of SURFACES) {
     if (surface.door && !(await surface.door(page))) continue;
     await press(surface.keys);
-    const afterOpen = await readerState(page);
+    // On some pages the words Leaf speaks, a moment after a surface opens, are all this
+    // reading sees of it.
+    const closed = JSON.stringify(left);
     const opened =
-      JSON.stringify(afterOpen) !== JSON.stringify(left) &&
-      (surface.shown ? await surface.shown(page) : true);
+      (await expect
+        .poll(async () => JSON.stringify(await readerState(page)) !== closed)
+        .toBe(true)
+        .then(
+          () => true,
+          () => false,
+        )) && (surface.shown ? await surface.shown(page) : true);
     let home = await renderCheckInPage.call("focusedThread", page);
     left = await unwind();
     let first = await settledState(left);

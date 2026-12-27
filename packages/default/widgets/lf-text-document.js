@@ -844,6 +844,10 @@ function drawLater(draw            ) {
     }
     drawingAfterPresentation = null;
   });
+  return () => {
+    const at = drawingLater.indexOf(draw);
+    if (at >= 0) drawingLater.splice(at, 1);
+  };
 }
 
 // The input's reading to draw, its value and where the value came from, compared as
@@ -1114,6 +1118,8 @@ class Readings {
   #controller = new AbortController();
   // Whether the document may draw, once it has come to draw first (`follow`).
   turn                   = null;
+  // Removes a queued first draw (`drawLater`) if this root unmounts before it runs.
+  cancelDraw                      = null;
   // Whether the preview has shown, which gives the Source tab its height (`holdSource`).
   previewShown = false;
   // The value the view names, from the Model.
@@ -1154,6 +1160,8 @@ class Readings {
 
   close() {
     this.#controller.abort();
+    this.cancelDraw?.();
+    this.cancelDraw = null;
     this.sizes.disconnect();
   }
 
@@ -1227,7 +1235,10 @@ class Readings {
       if (this.turn || this.host.checkVisibility()) this.draw("now");
       else {
         this.draw("later");
-        drawLater(() => this.draw("now"));
+        this.cancelDraw = drawLater(() => {
+          this.cancelDraw = null;
+          this.draw("now");
+        });
       }
     }
     if (drawn === this.named) return;

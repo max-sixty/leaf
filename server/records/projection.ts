@@ -471,9 +471,7 @@ export const markupValue = (
 ): unknown => {
   const record = spec.record;
   if (record === undefined) return NO_RECORD;
-  if (record.kind === "position") {
-    throw new Error("a position is read against the whole fold: foldedPositions");
-  }
+  if (record.kind === "position") return byId.get(unit)?.holder?.attrs.id;
   if (record.kind === "attribute") {
     return [...(marks.get(record.attr!)?.get(unit) ?? [])];
   }

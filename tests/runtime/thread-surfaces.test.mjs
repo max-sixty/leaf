@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { seatWidgets } from "./test-widgets.mjs";
 import test from "node:test";
 import { placeThreads } from "./boot.mjs";
 import {
@@ -179,6 +180,7 @@ test("composeThread opens on the page widget that asks, or on the one row it dra
     `<div class="lf-chrome"><div class="lf-msg-body"><div data-lf-drawing="1">
       <lf-owner id="owner">${row("a")}${row("b")}</lf-owner></div></div></div>` +
     `<main><lf-owner id="owner">${row("a")}${row("twice")}${row("twice")}</lf-owner></main>`;
+  seatWidgets(document.querySelectorAll("lf-owner"));
   const page = document.querySelector("main lf-owner");
   /** @type {any[]} */
   const opened = [];

@@ -73,37 +73,35 @@ const Message = UiSchema.TaggedEnum({
   RevealedView: { index: Schema.Number },
   Revised: { before: Schema.Array(Schema.String) },
   ChoseMoment: { id: Schema.String, key: Schema.String },
-  CollectedTraces: { reports: Schema.Array(TraceCompareReport) },
   MeasuredHeader: { height: Schema.Number },
 });
 type Msg = typeof Message.Type;
 
 const ScopeMessage = UiSchema.TaggedEnum({
   ChoseMoment: { id: Schema.String, key: Schema.String },
-  Collected: { reports: Schema.Array(TraceCompareReport) },
 });
 const TraceCompareScope = Html.component({
   name: "TraceCompare",
-  props: TraceCompareState,
+  props: Schema.Struct({
+    activeId: TraceCompareState.fields.activeId,
+    paired: TraceCompareState.fields.paired,
+  }),
   model: Schema.Null,
   message: ScopeMessage,
   events: ScopeMessage,
   shares: {
     key: TraceCompareShare,
     schema: TraceCompareState,
-    value: ({ props }) => props,
+    value: ({ props, collected }) => ({
+      ...props,
+      view: collected.find(({ id }) => id === props.activeId)?.view ?? null,
+    }),
     receives: ["ChoseMoment"],
-    collects: {
-      schema: TraceCompareReport,
-      onChange: (reports) => ScopeMessage.Collected({ reports }),
-    },
+    collects: { schema: TraceCompareReport },
   },
 }).make({
   init: () => null,
-  update: {
-    ChoseMoment: ($, message) => $.emit(message),
-    Collected: ($, message) => $.emit(message),
-  },
+  update: { ChoseMoment: ($, message) => $.emit(message) },
   parts: () => ({}),
 });
 
@@ -148,7 +146,6 @@ export const TraceComparison = Html.component({
   model: Schema.Struct({
     selected: Schema.NullOr(Schema.String),
     paired: TraceCompareState.fields.paired,
-    reports: Schema.Array(TraceCompareReport),
     headHeight: Schema.NullOr(Schema.Number),
   }),
   message: Message,
@@ -163,7 +160,6 @@ export const TraceComparison = Html.component({
     return $.set({
       selected: views[index]?.id ?? null,
       paired: null,
-      reports: [],
       headHeight: null,
     }).run(ShowRecording.make({ index, revealed: false }));
   },
@@ -200,10 +196,9 @@ export const TraceComparison = Html.component({
       $.evolve({
         paired: { sourceId: id, key, seq: ($.model.paired?.seq ?? 0) + 1 },
       }),
-    CollectedTraces: ($, { reports }) => $.evolve({ reports }),
     MeasuredHeader: ($, { height }) => $.evolve({ headHeight: height }),
   },
-  view: (h, { selected, paired, reports, headHeight }) => {
+  view: (h, { selected, paired, headHeight }) => {
     const views = recordingViews(h.props.children);
     return drawRoot(h, (root) =>
       root
@@ -231,15 +226,8 @@ export const TraceComparison = Html.component({
             ),
           views.length
             ? TraceCompareScope(h, {
-                props: {
-                  activeId: selected,
-                  view: reports.find(({ id }) => id === selected)?.view ?? null,
-                  paired,
-                },
-                onEmit: {
-                  ChoseMoment: Message.ChoseMoment,
-                  Collected: Message.CollectedTraces,
-                },
+                props: { activeId: selected, paired },
+                onEmit: { ChoseMoment: Message.ChoseMoment },
                 view: () =>
                   contents(
                     h,

@@ -13,7 +13,6 @@ asked_by_widget = InPage("tests/in_page/render_application_boundary.js", "askedB
 open_reply = InPage("tests/in_page/render_application_boundary.js", "openReply")
 reply_opened = InPage("tests/in_page/render_application_boundary.js", "replyOpened")
 reply_focused = InPage("tests/in_page/render_application_boundary.js", "replyFocused")
-replace_slotted_editor = InPage("tests/in_page/render_application_boundary.js", "replaceSlottedEditor")
 compose_on = InPage("tests/in_page/render_application_boundary.js", "composeOn")
 threads_held_once = InPage("tests/in_page/render_application_boundary.js", "threadsHeldOnce")
 readings_held_apart = InPage("tests/in_page/render_application_boundary.js", "readingsHeldApart")

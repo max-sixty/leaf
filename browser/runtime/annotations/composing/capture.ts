@@ -33,10 +33,9 @@ import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { PageNavigation } from "../../host/app-services.js";
 import type { Anchor, CapturedAnchor } from "../../readings/anchor-resolution.js";
-import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
-import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { Atom, type Context, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { GO_TO_OPEN } from "../../dom/keyboard/key-reading.js";
+import { declarePageCommand } from "../../dom/keyboard/outside-keys.js";
+import { type Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import type { PageReading } from "../../readings/passages.js";
 
@@ -119,29 +118,16 @@ export const restoreSelectionLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const { restoreSelection: restore } = yield* PageNavigation;
     yield* registered(() =>
-      declareKeys(
-        Atom.make((get): readonly KeyScope[] => [
-          {
-            scope: "page",
-            stands: "page",
-            title: null,
-            rows: [
-              {
-                command: "selection.restore",
-                title: "Restore selection",
-                keys: [],
-                through: { command: GO_TO_OPEN, binding: "v" },
-                does: get(previous.atom) !== null ? "runs" : "unavailable",
-                touch: { words: "Restore selection", group: "navigate" },
-              },
-            ],
-          },
-        ]).pipe(Atom.withEquality(Equal.equals)),
-        (row, _scope, binding) => {
-          if (row.does !== "runs") return;
-          sayRan(row, binding);
-          void restoreSelection(restore);
-        },
+      declarePageCommand(
+        (get) => ({
+          command: "selection.restore",
+          title: "Restore selection",
+          keys: [],
+          through: { command: GO_TO_OPEN, binding: "v" },
+          does: get(previous.atom) !== null ? "runs" : "unavailable",
+          touch: { words: "Restore selection", group: "navigate" },
+        }),
+        () => void restoreSelection(restore),
       ),
     );
   }),

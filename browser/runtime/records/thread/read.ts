@@ -70,10 +70,9 @@ import type { ContentVersion } from "../../../types/domain.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { Box } from "../../base/box.js";
 import type { OpenThread } from "./destination.js";
-import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
-import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { Atom, AtomRegistry, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { GO_TO_OPEN } from "../../dom/keyboard/key-reading.js";
+import { declarePageCommand } from "../../dom/keyboard/outside-keys.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import type { SampleVisibility } from "../../base/frame-visibility.js";
 
@@ -233,27 +232,16 @@ export function createReadTracking({
   // The first unread's row, for as long as the document's root stands.
   const layer = Layer.effectDiscard(
     registered(() =>
-      declareKeys(
-        Atom.make((get): readonly KeyScope[] => [
-          {
-            scope: "page",
-            stands: "page",
-            title: null,
-            rows: [
-              {
-                command: "thread.unread.first",
-                title: "first unread",
-                keys: [],
-                through: { command: GO_TO_OPEN, binding: "u" },
-                does: threadList(get).some(hasUnread) ? "runs" : "unavailable",
-                travels: true,
-              },
-            ],
-          },
-        ]).pipe(Atom.withEquality(Equal.equals)),
-        (row, _scope, binding) => {
-          if (row.does !== "runs") return;
-          sayRan(row, binding);
+      declarePageCommand(
+        (get) => ({
+          command: "thread.unread.first",
+          title: "first unread",
+          keys: [],
+          through: { command: GO_TO_OPEN, binding: "u" },
+          does: threadList(get).some(hasUnread) ? "runs" : "unavailable",
+          travels: true,
+        }),
+        () => {
           modes.leaveAll();
           void firstUnread();
         },

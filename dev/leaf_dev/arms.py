@@ -503,11 +503,6 @@ def arm_source(arms: dict[str, Arm], arm: str, source: Path, *, authored: bool) 
     return own
 
 
-def load_average() -> str:
-    """The machine's 1, 5 and 15 minute load averages."""
-    return " ".join(f"{value:.1f}" for value in os.getloadavg())
-
-
 if __name__ == "__main__":
     # The pins and interpreter as JSON, for an experiment's Node code (`arms.mjs`).
     print(

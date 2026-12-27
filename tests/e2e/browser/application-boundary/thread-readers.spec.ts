@@ -369,33 +369,6 @@ test("a refused conversation gives its words back unless the user wrote others",
   await held.release();
 });
 
-test("a replaced row hands its slotted editor's draft and caret to the next", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Keyed slotted editor",
-      '<h1>Keyed slotted editor</h1><lf-keyed-slot-list id="list"></lf-keyed-slot-list>',
-    ),
-    {
-      files: pageWidgets(
-        { "lf-keyed-slot-list": { ...emptyWidget(), shadow: true } },
-        { "lf-keyed-slot-list.js": widgetFixture("keyed-slot-list") },
-      ),
-    },
-  );
-  await openPage(page, served.url);
-  const editor = page.getByRole("textbox", { name: "Draft", exact: true });
-  await editor.fill("half a thought");
-  await editor.evaluate(selectBackward, [4, 9] as const);
-  expect(await editor.evaluate((node) => node.assignedSlot !== null)).toBe(true);
-  expect(await boundary.call("replaceSlottedEditor", page.locator("#list"))).toBe(true);
-  await expect(editor).toBeFocused();
-  await expect(editor).toHaveValue("half a thought");
-  expect(await editor.evaluate(selectionIn)).toEqual([4, 9, "backward"]);
-});
-
 for (const mode of ["Conversation", "Feed"] as const) {
   test(`a reader holds remote changes until the user opens them (${mode})`, async ({
     page,

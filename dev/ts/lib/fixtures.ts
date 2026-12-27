@@ -57,7 +57,7 @@ export { PRODUCT_DOCS, WORKED_EXAMPLES };
 export const DEVELOPER_GALLERIES = path.join(WORKED_EXAMPLES, "developer");
 export const CORPUS = path.join(WORKED_EXAMPLES, "corpus.html");
 export const DEFAULT_PACKAGES = path.join(REPO_ROOT, WORKED_EXAMPLES, "layer.json");
-const PAGE_FILES_DIR = "files";
+export const PAGE_FILES_DIR = "files";
 
 export const SOURCE_DIRS = [
   WORKED_EXAMPLES,

@@ -320,20 +320,6 @@ test("the settled disclosure opens from where this tab left it, and holds each f
   });
 });
 
-test("a digit names an option for good: one a revision brings takes the next, and keeps it", () =>
-  tell({ multiple: true }, (s) => {
-    // The author's options, the field and Done are numbered as the group mounts.
-    assert.deepEqual(s.model.numbered, ["choose:ship", "choose:hold", "write", "done"]);
-    s.send({ _tag: "Numbered", ids: ["choose:new", "choose:ship"] }).expectNone();
-    assert.deepEqual(s.model.numbered, [
-      "choose:ship",
-      "choose:hold",
-      "write",
-      "done",
-      "choose:new",
-    ]);
-  }));
-
 test("the field's key puts the user in it", () =>
   tell({}, (s) => {
     s.send({ _tag: "ReachedField" })

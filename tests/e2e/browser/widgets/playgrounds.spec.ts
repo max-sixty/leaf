@@ -4094,12 +4094,13 @@ test("Questions offers a form's answers only with all they would send", async ({
     budget: slider + answers,
     survey: note + "<button>Send my answers</button>",
     approve: "<button>Approve</button>",
+    mixed: note + "<button>Send my note</button>" + answers,
   };
   const served = await openDoc(
     serve,
     page,
-    "Four questions",
-    "<h1>Four questions</h1>" +
+    "Five questions",
+    "<h1>Five questions</h1>" +
       Object.entries(asks)
         .map(
           ([name, form]) =>
@@ -4115,10 +4116,9 @@ test("Questions offers a form's answers only with all they would send", async ({
 
   await expect(offered("ticket")).toHaveText([/Refund/, /Fix/, /Escalate/, /Close/]);
   await expect(offered("approve")).toHaveText([/Approve/]);
-  await expect(card).toHaveCount(4);
-  expect([await offered("budget").count(), await offered("survey").count()]).toEqual([
-    0, 0,
-  ]);
+  await expect(card).toHaveCount(5);
+  for (const name of ["budget", "survey", "mixed"])
+    await expect(offered(name)).toHaveCount(0);
 
   // A digit gives the answer the page's own button gives, as a press on it does, and the
   // card then takes it back with its Undo.
@@ -4138,7 +4138,7 @@ test("Questions offers a form's answers only with all they would send", async ({
     await sending(page, "the third answer", press);
     expect((await lastAction(served)).detail).toEqual(answer);
     await expect(third).toHaveAttribute("aria-pressed", "true");
-    expect(await onUser(page)).toHaveLength(3);
+    expect(await onUser(page)).toHaveLength(4);
     const ticket = card.filter({ hasText: "The ticket?" });
     await expect(ticket).toContainText("Escalate");
     await sending(page, "the undo", () => btn(ticket, "Undo").click());
@@ -4154,6 +4154,9 @@ test("Questions offers a form's answers only with all they would send", async ({
     pounds: 5,
     act: "fix",
   });
+  await page.locator('#mixed [value="refund"]').focus();
+  await sending(page, "mixed answer", () => page.keyboard.press("2"));
+  expect((await lastAction(served)).detail.values).toEqual({ note: "", act: "refund" });
 });
 
 test("Questions and the digits send only what the form would", async ({

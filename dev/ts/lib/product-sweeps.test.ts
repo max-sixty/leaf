@@ -2,19 +2,13 @@
  *  seed validation through `leaf thread reply`, and bundled `leaf package check --render`.
  *  Runs in `pnpm run test:dev` (daily `dev-tests`) without spawning Playwright test browsers. */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
-import { chromium } from "playwright";
 import { describe, expect, it } from "vitest";
-import {
-  HARNESS_IDENTITY_ENV_VARS,
-  SANDBOX_ENV_VARS,
-} from "../../../server/platform/env.ts";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
-import { linuxFontEnv } from "./browser.ts";
+import { createIsolatedSession } from "../../../tests/e2e/harness/session.ts";
 import {
   type LeafRunner,
   SOURCE_DIRS,
@@ -28,18 +22,6 @@ import { runChecked } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 const LEAF = path.join(REPO_ROOT, "bin", "leaf");
-const FAILING_HARNESS_PROGRAMS = path.join(
-  REPO_ROOT,
-  "tests",
-  "fixtures",
-  "programs",
-  "failing",
-);
-const SCRUBBED_ENV = new Set<string>([
-  ...HARNESS_IDENTITY_ENV_VARS,
-  ...SANDBOX_ENV_VARS,
-  "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
-]);
 const appLayer = Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
   Layer.provideMerge(BunServices.layer),
 );
@@ -62,7 +44,6 @@ const BUNDLED_PACKAGES = fs
 async function withIsolatedSession<T>(
   fn: (session: {
     readonly dir: string;
-    readonly env: Record<string, string>;
     readonly runLeaf: LeafRunner;
     readonly runLeafPromise: (
       args: ReadonlyArray<string>,
@@ -70,38 +51,15 @@ async function withIsolatedSession<T>(
     ) => Promise<string>;
   }) => Promise<T>,
 ): Promise<T> {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "leaf-sweep-")));
-  const stateDir = path.join(dir, "state");
-  const configDir = path.join(dir, "config");
-  const codexDir = path.join(dir, "codex");
-  const claudeDir = path.join(dir, "claude");
-  for (const sub of [stateDir, configDir, codexDir, claudeDir]) {
-    fs.mkdirSync(sub);
-  }
-
+  const session = createIsolatedSession();
   const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(Bun.env)) {
-    if (value !== undefined && !SCRUBBED_ENV.has(key)) env[key] = value;
+  for (const [key, value] of Object.entries(session.env)) {
+    if (value !== undefined) env[key] = value;
   }
-  const currentPath = env["PATH"] ?? "";
-  env["PATH"] = currentPath
-    ? `${FAILING_HARNESS_PROGRAMS}${path.delimiter}${currentPath}`
-    : FAILING_HARNESS_PROGRAMS;
-  env["XDG_STATE_HOME"] = stateDir;
-  env["XDG_CONFIG_HOME"] = configDir;
-  env["CODEX_HOME"] = codexDir;
-  env["CLAUDE_CONFIG_DIR"] = claudeDir;
-  env["CLAUDE_CODE_SESSION_ID"] = `dev-sweep-${process.pid}`;
-  env["CLAUDE_PID"] = String(process.pid);
-  env["LEAF_DELIVERS"] = String(process.pid);
-  env["LEAF_RENDER_VIEWPORT"] = "fixed";
-  env["LEAF_RENDER_PASS"] = "off";
-  env["LEAF_BROWSER_EXECUTABLE"] = chromium.executablePath();
-  Object.assign(env, await Effect.runPromise(linuxFontEnv));
 
   const runLeaf: LeafRunner = (args, stdin) =>
     runChecked(LEAF, args, {
-      cwd: dir,
+      cwd: session.dir,
       env,
       label: `leaf ${args.join(" ")}`,
       ...(stdin !== undefined ? { stdin } : {}),
@@ -111,9 +69,9 @@ async function withIsolatedSession<T>(
     Effect.runPromise(runLeaf(args, stdin).pipe(Effect.provide(BunServices.layer)));
 
   try {
-    return await fn({ dir, env, runLeaf, runLeafPromise });
+    return await fn({ dir: session.dir, runLeaf, runLeafPromise });
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    session.cleanup();
   }
 }
 
@@ -185,7 +143,9 @@ describe("product fixture sweeps", () => {
           .split("\n")
           .filter((line) => line.trim().length > 0)
           .map((line) => JSON.parse(line) as { text?: string; question?: boolean })
-          .filter((event) => /<[a-z]/.test(event.text ?? "") || Boolean(event.question));
+          .filter(
+            (event) => /<[a-z]/.test(event.text ?? "") || Boolean(event.question),
+          );
         if (fragments.length === 0) continue;
 
         const pageDir = path.join(dir, `door-${path.basename(example, ".html")}`);
@@ -267,25 +227,22 @@ describe("product fixture sweeps", () => {
 
 describe("bundled widget quality sweeps", () => {
   for (const pkg of BUNDLED_PACKAGES) {
-    it.concurrent(
-      `bundled widgets meet the widget quality checks (${pkg})`,
-      async () => {
-        await withIsolatedSession(async ({ runLeafPromise }) => {
-          const packageDir = path.join(REPO_ROOT, "packages", pkg);
-          const stdout = await runLeafPromise([
-            "package",
-            "check",
-            packageDir,
-            "--render",
-          ]);
-          const report = JSON.parse(stdout) as {
-            browser: { ran: Array<string> };
-            findings: Array<unknown>;
-          };
-          expect(report.browser.ran).toEqual(["widget quality"]);
-          expect(report.findings).toEqual([]);
-        });
-      },
-    );
+    it.concurrent(`bundled widgets meet the widget quality checks (${pkg})`, async () => {
+      await withIsolatedSession(async ({ runLeafPromise }) => {
+        const packageDir = path.join(REPO_ROOT, "packages", pkg);
+        const stdout = await runLeafPromise([
+          "package",
+          "check",
+          packageDir,
+          "--render",
+        ]);
+        const report = JSON.parse(stdout) as {
+          browser: { ran: Array<string> };
+          findings: Array<unknown>;
+        };
+        expect(report.browser.ran).toEqual(["widget quality"]);
+        expect(report.findings).toEqual([]);
+      });
+    });
   }
 });

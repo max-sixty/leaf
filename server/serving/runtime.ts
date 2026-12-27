@@ -795,7 +795,9 @@ export class ServingRuntime extends Context.Service<
       return {
         identity: runtimeIdentity,
         producer: yield* Effect.cached(
-          provideFs(payloadProvenance({ root: rootDir })).pipe(Effect.orElseSucceed(() => ({}))),
+          provideFs(payloadProvenance({ root: rootDir })).pipe(
+            Effect.orElseSucceed(() => ({})),
+          ),
         ),
         source,
         probes,

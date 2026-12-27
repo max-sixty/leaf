@@ -309,6 +309,7 @@ test("a resolved thread keeps reactions on agent messages and stays resolved whe
     messages: source.turns,
     resolved: Boolean(source.resolved),
     summaries: source.summaries,
+    rewriting: new Set(),
     working: null,
     source,
   });

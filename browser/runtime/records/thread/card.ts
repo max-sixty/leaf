@@ -36,8 +36,8 @@
    read what it shows, from one decided reading. The card measures again as it leaves
    the reader's sight or the reading breaks, which ends its own hold alone, and as a
    press puts the user in it. The user arriving at the card from outside it, a press on
-   its notice or resolution, a reply's reactions and opening a rewrite show what every
-   place of the thread holds (`showHeld`). */
+   its notice or resolution and a reply's reactions show what every place of the thread
+   holds (`showHeld`). */
 import {
   Atom,
   AtomRegistry,

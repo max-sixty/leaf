@@ -32,7 +32,8 @@ def linux(*command: str) -> str:
 
 def clean(text: str) -> str:
     """The text without a page's address, whose key lets anyone in who can reach it."""
-    return re.sub(r"(127\.0\.0\.1|localhost):\d+\S*", "ADDRESS", text)
+    # NVDA may say the address in pieces, so any port or key with a path is enough.
+    return re.sub(r"\S*(:\d{4,5}/|[0-9a-f]{16}|[?&]t=)\S*", "ADDRESS", text)
 
 
 def desk(*command: str) -> str | tuple[bytes, str]:
@@ -301,9 +302,10 @@ def h(p: Person) -> None:
     for _ in range(3):
         p.press("Ctrl+Alt+Right")
     p.press("Ctrl+Home")
-    p.press("t")
     p.press("NVDA+Space", note="focus mode")
-    p.press("Tab")
+    for _ in range(10):
+        if "Keep" in p.press("Tab"):
+            break
     p.press("Tab")
     p.press("NVDA+Space", note="browse mode")
     p.press("Ctrl+Home")
@@ -350,6 +352,7 @@ def b_focus(p: Person) -> None:
 @check
 def b_near(p: Person) -> None:
     """B, where the group holds words and no control between them and the button."""
+    p.to("The piano", "h")
     p.select("The piano is out", "The piano is out")
     p.press("NVDA+Space")
     p.press("Tab")
@@ -359,6 +362,7 @@ def b_near(p: Person) -> None:
 
 @check
 def b_near_browse(p: Person) -> None:
+    p.to("The piano", "h")
     p.select("The piano is out", "The piano is out")
     p.press("Tab")
     p.press("Enter")

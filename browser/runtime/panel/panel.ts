@@ -1095,7 +1095,7 @@ export function createPanel(options: PanelOptions) {
           const registry = yield* AtomRegistry.AtomRegistry;
           yield* registered(() =>
             registry.subscribe(entersPanel, (enters) => {
-              if (enters) clearPanelRow();
+              if (enters) closePanel();
             }),
           );
         }),

@@ -2114,6 +2114,7 @@ test("taking a hint leaves a pressed chip afterimage without delay", async ({
   await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
   expect(await readConfirms()).toEqual([]);
   await page.keyboard.press("Escape");
+  await page.keyboard.press(".");
 
   await page.keyboard.press("g");
   await page.keyboard.press("h");

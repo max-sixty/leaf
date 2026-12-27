@@ -36,6 +36,7 @@ import {
   holdPanelHeight,
   leafBtn,
   openWithScript,
+  PAGE_ANNOTATED,
   panel,
   pausePanelTransitions,
   press,
@@ -223,6 +224,7 @@ test("a comment on the page leaves a folded panel folded once it is done", async
   await page.keyboard.type("Half a thought");
   await press(page, "Escape");
   await expectRest(page, "mark");
+  await settled(page);
 
   await fromBody(page, "c");
   await expectValue(page, "Half a thought");
@@ -233,6 +235,31 @@ test("a comment on the page leaves a folded panel folded once it is done", async
   await expect(viewOf(page, "thread")).toHaveCount(0);
   await expectRest(page, "mark");
   expect(await preferredRest(page)).toBe(rest);
+});
+
+test("a comment box in the row holds a folded panel up until the box goes", async ({
+  page,
+  serve,
+}) => {
+  const map =
+    '<figure><svg id="map" role="img" aria-label="Map" width="300" height="120"><rect width="300" height="120" fill="#cde"/></svg></figure>';
+  const html = PAGE_ANNOTATED.replace("<p id='p0'>", `${map}<p id='p0'>`);
+  expect(html).not.toBe(PAGE_ANNOTATED);
+  await floating(page, (await serve(html)).url);
+  await fromBody(page, ".");
+  await expectRest(page, "mark");
+
+  await fromBody(page, "s");
+  await page.locator("#map").click();
+  const box = page.locator(".lf-fp-response leaf-text");
+  await expect(box).toBeFocused();
+  await page.keyboard.type("Why this?");
+  await page.locator("#map").click({ position: { x: 20, y: 20 } });
+  await expectRest(page, "row");
+  await expect(box).toBeVisible();
+  await box.focus();
+  await press(page, "Escape");
+  await expectRest(page, "mark");
 });
 
 test("corner minimize button shows only near bottom-left and runs panel.floating.fold", async ({

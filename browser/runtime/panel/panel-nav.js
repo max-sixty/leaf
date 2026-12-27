@@ -46,6 +46,7 @@ import {
   closeThreadsSearch,
   popRoute,
   pushRoute,
+  restAtom,
   restRoutes,
   selectWorkListTab,
   setQuery,
@@ -246,7 +247,7 @@ function entering(back                        = null)                {
 export function clearPanelRow() {
   Atom.batch(() => {
     place.set(null);
-    if (panelRow().restsFolded && !isPanelAnchored()) return showPageDraft(true);
+    if (readAtom(restAtom) === "mark" && !isPanelAnchored()) return showPageDraft(true);
     restPanel("row");
     clearRoutes();
   });

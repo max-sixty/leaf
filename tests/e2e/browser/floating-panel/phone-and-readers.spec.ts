@@ -503,6 +503,29 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
   });
 });
 
+test("a comment on the page over selected words leaves a folded panel folded", async ({
+  browser,
+  serve,
+}) => {
+  const html = leafPage(
+    "ferry",
+    '<h1 id="title">Harbour notes</h1><p id="passage">The ferry leaves at noon.</p>',
+    { layout: null },
+  );
+  const page = await openPhone(browser, (await serve(html)).url);
+  await selectOnTap(page.locator("#passage"));
+  await expectRest(page, "mark");
+  await page.locator("#passage").tap();
+  await expectRest(page, "row");
+  await (await phoneMenu(page))
+    .locator('.lf-fp-item[data-lf-row="command:comment.page"]')
+    .tap();
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("Say which pier");
+  await page.locator("#title").tap();
+  await expectRest(page, "mark");
+});
+
 test("touch selection unfolds folded panel unless over selected words or holding a draft", async ({
   browser,
   serve,
@@ -596,7 +619,7 @@ test("touch selection unfolds folded panel unless over selected words or holding
     await leafBtn(page).tap();
     await field(page).tap();
     await page.keyboard.type("Ask about the tide");
-    await (await phoneMenu(page)).locator(FOLD_ROW).tap();
+    await press(page, "Escape");
     await expectRest(page, "mark");
 
     const passage = page.locator("#passage");

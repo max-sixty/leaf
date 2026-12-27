@@ -509,7 +509,7 @@ const anchoredRest = createStateAtom<ChromeRest>("mark");
 // The words the user folded the panel over, which don't unfold it again until they are
 // let go and selected afresh.
 const foldedOver = createStateAtom<Atom.Type<typeof offeredWords>>(null);
-const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
+export const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
   (get) =>
     get(panelAnchoredAtom) || get(anchoredRest.atom) === "row"
       ? get(anchoredRest.atom)
@@ -625,7 +625,8 @@ export const panelRow = (get: AtomRead = readAtom) => {
   // Not with a draft in the field, whose lines can make the row tall enough to cover them.
   const offersWords = get(unfoldsToOffer) && !hasFieldDraft(get);
   const restsFolded = get(restAtom) === "mark" && !held && !offersWords;
-  const folded = restsFolded && bare && !get(panelAtom).draftShown && !lineError(get);
+  const folded =
+    restsFolded && bare && !response && !get(panelAtom).draftShown && !lineError(get);
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   return {

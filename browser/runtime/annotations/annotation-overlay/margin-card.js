@@ -255,7 +255,7 @@ import {
   passageGeometry,
   targetRange,
 } from "../../readings/resolved-target.js";
-import { floatingPlacement, floatingUi, floatingGeometry } from "./floating.js";
+import { floatingPlacement, floatingUi } from "./floating.js";
 import { surfaceGrip } from "./surface-grip.js";
 import { Writing, WritingBeacon } from "./writing-beacon.js";
 import { DRAG_TITLE } from "../../base/voice.js";
@@ -291,6 +291,7 @@ import {
 
 
 } from "./margin-place.js";
+
 
 
 
@@ -448,6 +449,26 @@ const CUT_EDGES = [
   "--lf-cut-bottom",
   "--lf-cut-left",
 ];
+
+// What moves the card besides the scrolls and covers its driver hears: the window's size,
+// a shift of what it stands by, and that element's size.
+const cardAutoUpdate = (
+  reference                                              ,
+  card             ,
+  update            ,
+  options                   ,
+) => {
+  const stopAuto = floatingUi.autoUpdate(reference, card, update, {
+    ...options,
+    elementResize: false,
+  });
+  const sizes = sizeObserver(() => update());
+  sizes.observe(reference.contextElement);
+  return () => {
+    sizes.disconnect();
+    stopAuto();
+  };
+};
 
 const THREAD_SIDES = { right: "right", left: "left", bottom: "below", top: "above" };
 
@@ -732,7 +753,6 @@ export function createMarginCard({
         place: {
           ...near,
           contextNode: cluster,
-          geometry: floatingGeometry([cluster]),
           row: extent.top,
           firstRow: extent.top,
           lastRow: extent.top,
@@ -942,38 +962,6 @@ export function createMarginCard({
                 return drop + 2 * blur;
               };
 
-              const autoUpdates = new WeakMap
-
-
-
-
-
-
-
-               ();
-              const cardAutoUpdate = (base                              ) => {
-                let wrapped = autoUpdates.get(base);
-                if (!wrapped) {
-                  wrapped = (ref, fl, upd, opts) => {
-                    const stopAuto = base(ref, fl, upd, {
-                      ...opts,
-                      elementResize: false,
-                    });
-                    const context = "contextElement" in ref ? ref.contextElement : ref;
-                    const refSizes =
-                      context instanceof Element ? sizeObserver(() => upd()) : null;
-                    if (context instanceof Element && refSizes)
-                      refSizes.observe(context);
-                    return () => {
-                      refSizes?.disconnect();
-                      stopAuto();
-                    };
-                  };
-                  autoUpdates.set(base, wrapped);
-                }
-                return wrapped;
-              };
-
               function placeNow(active                  ) {
                 cancelRender(active.positionFrame);
                 active.positionFrame = 0;
@@ -1149,8 +1137,7 @@ export function createMarginCard({
                         return new DOMRect(box.left, box.top, box.width, box.height);
                       },
                     },
-                    cardAutoUpdate(floatingUi.autoUpdate),
-                    floatingUi.getOverflowAncestors,
+                    cardAutoUpdate,
                   );
                 if (!place) {
                   const withhold = () => {
@@ -1185,176 +1172,149 @@ export function createMarginCard({
                 }
                 const { scroller } = boundary;
                 const seat = active.side.choose({
-                  clear: place.clear,
-                  room: place.room,
-                  row: place.row,
-                  column: place.column,
-                  extent: place.extent,
+                  ...place,
                   boundary,
                   scroller,
-                  element: place.element,
-                  context: place.contextNode,
                   coarse: coarsePointer.matches,
                 });
                 const { side, fresh, opening } = seat;
-                void Promise.resolve(floatingUi)
-                  .then((ui) => {
-                    if (!stillCurrent()) return null;
-                    const kept = keptLine(card, side);
-                    const line = seat.adopted ? attachedEdge(side) : kept.line;
-                    const rises =
-                      !seat.adopted &&
-                      (line === "top"
-                        ? kept.beside || seat.cramped
-                        : line === "foot" && !kept.writing);
-                    keeps(card, "data-lf-rises", line !== "top" || rises ? "" : null);
-                    const { reference, placement, middleware, plane } = seat.options(
-                      ui,
-                      {
-                        clear: place.clear,
-                        extent: place.extent,
-                        room: place.room,
-                        row: place.row,
-                        firstRow: place.firstRow,
-                        lastRow: place.lastRow,
-                        column: place.column,
-                        direction: place.direction,
-                        margin: place.margin,
-                        boundary,
-                        fit({ width, height, stood: room, scale, stationary }) {
-                          if (!stillCurrent()) return;
-                          cardMotion.suspendForFit(Math.max(room, height));
-                          const prior =
-                            held?.key === active.threadKey &&
-                            held.input === inputCount()
-                              ? held
-                              : null;
-                          const transcript = transcriptOf(card);
-                          reading ??= transcript && {
-                            scroll: prior?.scroll ?? transcript.scrollTop,
-                            keepTop:
-                              stationary && !fresh && line === "top" && !kept.typing,
-                            latest: active.arriving,
-                            transcript,
-                          };
-                          if (fresh) active.width = null;
-                          const carried = (active.width ?? Infinity) / scale.x;
-                          const narrow = Math.min(
-                            Math.max(cardMinimum(), active.sent?.width ?? 0),
-                            cardMeasure(),
-                            width,
-                            carried,
-                          );
-                          const roomFor = () =>
-                            active.wide
-                              ? Math.min(cardMeasure(), width, carried)
-                              : narrow;
-                          const outgrown = () =>
-                            !kept.writing &&
-                            standsTall(
-                              card.querySelectorAll(".lf-msg-text:not([hidden] *)"),
-                            );
-                          const stoodNarrow = Math.abs(card.offsetWidth - narrow) < 0.5;
-                          if (!active.wide && stoodNarrow && outgrown())
-                            active.wide = true;
-                          const measure = () =>
-                            measureThreadCard(
-                              roomFor(),
-                              Math.max(room, height),
-                              reading,
-                              active,
-                              thread,
-                              line === "line",
-                            );
-                          let fitted = measure();
-                          if (!active.wide && !stoodNarrow && outgrown()) {
-                            active.wide = true;
-                            fitted = measure();
-                          }
-                          keeps(
-                            card,
-                            "data-lf-widens",
-                            roomFor() === narrow && narrow < cardMeasure() ? "" : null,
-                          );
-                          if (
-                            opening &&
-                            scroll &&
-                            (side === "top" || side === "bottom") &&
-                            makeRoom(
-                              side,
-                              threadCardClearance(subject),
-                              fitted,
-                              boundary,
-                              scroller,
-                            )
-                          ) {
-                            active.side.scrolled();
-                            placeThread();
-                          }
-                        },
-                        keeps: line,
-                        under: () =>
-                          list
-                            .querySelector(".lf-thread-reply .lf-compose-field")
-                            ?.getBoundingClientRect().height ?? 0,
-                        rises,
-                      },
-                    );
-                    watch();
-                    return driver.position(
-                      ui.computePosition,
-                      commentReference(place, reference),
-                      { placement, middleware },
-                      plane,
-                      place.element,
-                    );
-                  })
-                  .then((position) => {
-                    if (!position || !stillCurrent()) return;
-                    active.arriving = false;
-                    if (held?.key === active.threadKey) held = null;
-                    const { scale } = active.side.landed(position);
-                    const anew = !active.followed;
-                    if (anew) active.followed = true;
-                    const region = boundary.cut;
-                    const reach = region ? shadowReach() : 0;
-                    driver.stand(position);
-                    carryPlaced?.();
-                    keeps(card, "data-lf-thread-placement", THREAD_SIDES[side]);
-                    const box = driver.clientBox(position);
-                    if (anew && active.sent)
-                      cardMotion.play(box, scale.y, active.sent.field);
-                    card.style.removeProperty("visibility");
-                    if (region) {
-                      const cuts = {
-                        "--lf-cut-top": (region.top - box.top) / scale.y,
-                        "--lf-cut-right": (box.right - region.right) / scale.x,
-                        "--lf-cut-bottom": (box.bottom - region.bottom) / scale.y,
-                        "--lf-cut-left": (region.left - box.left) / scale.x,
+                const land = async () => {
+                  const kept = keptLine(card, side);
+                  const line = seat.adopted ? attachedEdge(side) : kept.line;
+                  const rises =
+                    !seat.adopted &&
+                    (line === "top"
+                      ? kept.beside || seat.cramped
+                      : line === "foot" && !kept.writing);
+                  keeps(card, "data-lf-rises", line !== "top" || rises ? "" : null);
+                  const { reference, placement, middleware, plane } = seat.options({
+                    ...place,
+                    boundary,
+                    fit({ width, height, stood: room, scale, stationary }) {
+                      if (!stillCurrent()) return;
+                      cardMotion.suspendForFit(Math.max(room, height));
+                      const prior =
+                        held?.key === active.threadKey && held.input === inputCount()
+                          ? held
+                          : null;
+                      const transcript = transcriptOf(card);
+                      reading ??= transcript && {
+                        scroll: prior?.scroll ?? transcript.scrollTop,
+                        keepTop: stationary && !fresh && line === "top" && !kept.typing,
+                        latest: active.arriving,
+                        transcript,
                       };
-                      for (const [edge, cut] of Object.entries(cuts))
-                        card.style.setProperty(edge, layoutPx(Math.max(cut, -reach)));
-                    } else
-                      for (const edge of CUT_EDGES) card.style.removeProperty(edge);
-                    active.withheldFocus?.();
-                    active.withheldFocus = null;
-                    cardAway.set(
-                      box.bottom <= boundary.top || box.top >= boundary.bottom,
-                    );
-                    // Its thread fits its answer to where the card stands in this task,
-                    // which may follow a draw that changed the card's content.
-                    landed.set({
-                      route,
-                      key: active.threadKey,
-                      side,
-                      entry: subject.entry.key,
-                    });
-                    if (driver.resized()) placeNow(active);
-                  })
-                  .catch((error) => {
-                    if (stillCurrent()) close();
-                    throw error;
+                      if (fresh) active.width = null;
+                      const carried = (active.width ?? Infinity) / scale.x;
+                      const narrow = Math.min(
+                        Math.max(cardMinimum(), active.sent?.width ?? 0),
+                        cardMeasure(),
+                        width,
+                        carried,
+                      );
+                      const roomFor = () =>
+                        active.wide ? Math.min(cardMeasure(), width, carried) : narrow;
+                      const outgrown = () =>
+                        !kept.writing &&
+                        standsTall(
+                          card.querySelectorAll(".lf-msg-text:not([hidden] *)"),
+                        );
+                      const stoodNarrow = Math.abs(card.offsetWidth - narrow) < 0.5;
+                      if (!active.wide && stoodNarrow && outgrown()) active.wide = true;
+                      const measure = () =>
+                        measureThreadCard(
+                          roomFor(),
+                          Math.max(room, height),
+                          reading,
+                          active,
+                          thread,
+                          line === "line",
+                        );
+                      let fitted = measure();
+                      if (!active.wide && !stoodNarrow && outgrown()) {
+                        active.wide = true;
+                        fitted = measure();
+                      }
+                      keeps(
+                        card,
+                        "data-lf-widens",
+                        roomFor() === narrow && narrow < cardMeasure() ? "" : null,
+                      );
+                      if (
+                        opening &&
+                        scroll &&
+                        (side === "top" || side === "bottom") &&
+                        makeRoom(
+                          side,
+                          threadCardClearance(subject),
+                          fitted,
+                          boundary,
+                          scroller,
+                        )
+                      ) {
+                        active.side.scrolled();
+                        placeThread();
+                      }
+                    },
+                    keeps: line,
+                    under: () =>
+                      list
+                        .querySelector(".lf-thread-reply .lf-compose-field")
+                        ?.getBoundingClientRect().height ?? 0,
+                    rises,
                   });
+                  watch();
+                  const position = await driver.position(
+                    floatingUi.computePosition,
+                    commentReference(place, reference),
+                    { placement, middleware },
+                    plane,
+                    place.element,
+                  );
+                  if (!position || !stillCurrent()) return;
+                  active.arriving = false;
+                  if (held?.key === active.threadKey) held = null;
+                  const { scale } = active.side.landed(position);
+                  const anew = !active.followed;
+                  if (anew) active.followed = true;
+                  const region = boundary.cut;
+                  const reach = region ? shadowReach() : 0;
+                  driver.stand(position);
+                  carryPlaced?.();
+                  keeps(card, "data-lf-thread-placement", THREAD_SIDES[side]);
+                  const box = driver.clientBox(position);
+                  if (anew && active.sent)
+                    cardMotion.play(box, scale.y, active.sent.field);
+                  card.style.removeProperty("visibility");
+                  if (region) {
+                    const cuts = {
+                      "--lf-cut-top": (region.top - box.top) / scale.y,
+                      "--lf-cut-right": (box.right - region.right) / scale.x,
+                      "--lf-cut-bottom": (box.bottom - region.bottom) / scale.y,
+                      "--lf-cut-left": (region.left - box.left) / scale.x,
+                    };
+                    for (const [edge, cut] of Object.entries(cuts))
+                      card.style.setProperty(edge, layoutPx(Math.max(cut, -reach)));
+                  } else for (const edge of CUT_EDGES) card.style.removeProperty(edge);
+                  active.withheldFocus?.();
+                  active.withheldFocus = null;
+                  cardAway.set(
+                    box.bottom <= boundary.top || box.top >= boundary.bottom,
+                  );
+                  // Its thread fits its answer to where the card stands in this task,
+                  // which may follow a draw that changed the card's content.
+                  landed.set({
+                    route,
+                    key: active.threadKey,
+                    side,
+                    entry: subject.entry.key,
+                  });
+                  if (driver.resized()) placeNow(active);
+                };
+                void land().catch((error) => {
+                  if (stillCurrent()) close();
+                  throw error;
+                });
                 return true;
               }
 

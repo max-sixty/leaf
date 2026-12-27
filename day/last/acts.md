@@ -52,3 +52,5 @@
 48. 14:11:44.632 rig: badges 6 and 2 move
 49. 14:12:06.385 rig: circle four badges on the map, old
 50. 14:12:06.906 rig: badges 6 and 2 move
+51. 14:12:34.623 rig: circle Ridge path in a plain table n7 firefox
+52. 14:12:45.538 rig: circle Ridge path in a plain table n8 chromium

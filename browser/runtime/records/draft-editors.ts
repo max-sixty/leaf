@@ -33,10 +33,12 @@ import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { setScroll } from "../dom/arrivals.js";
+import { elementById } from "../readings/passages.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import {
   activeDraftRecord,
   draftAtom,
+  draftWidget,
   draftsAtom,
   keepWritingPlace,
   savedWritingSelection,
@@ -249,7 +251,9 @@ export function findDraftHost(ctx: string): DraftHost | null {
     if (input && !mirrored)
       return { destination: () => ({ where: input, input: () => input }) };
   }
-  return null;
+  // A widget that draws no box for the draft now, as one whose form is shut, holds it.
+  const widget = elementById(draftWidget(ctx));
+  return widget && { destination: () => ({ where: widget, input: () => null }) };
 }
 
 const writingEditor = (get: AtomRead = readAtom) => editorForField(focused(get));

@@ -181,9 +181,8 @@ options, or the lists say only "Answered".
 Friday"`, and Undo names the press by it in every tab. Without one, Undo says only
 `recorded “ask”`, with the verb's name.
 
-**Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
-verb's draft, so half-typed words survive a reload and its keys, errors and Send are
-Leaf's. The widget needs an `id`:
+**Typed words.** Draw the field with `WidgetField`, Leaf's comment box on the verb's
+draft, which keeps words over a reload. The widget needs an `id`:
 
 ```js
 import { Command, Component, Effect, Schema, UiSchema } from "/vendor/effect-ui.js";
@@ -232,6 +231,9 @@ WidgetField(h, {
 })
 ```
 
+Where a press opens the field, `open: Boolean(draft(id, "answer").read()?.text)` in
+`init` puts the user back in their words after a reload.
+
 Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
 own: pass `unit`, the value the action's `detail` will name, in `WidgetField`'s props
 and as the third argument of each `draft`, or every row shows the same words. Leave it
@@ -243,10 +245,10 @@ only where the verb declares `record: { kind: "body" }`, or `words: true` for wo
 beside what it records.
 
 In a field of your own, call `save(value)` on input and pass the field to
-`watch(callback, { input: field })`, so that Resume writing (`g i`) finds it. Set it
-from `draft(id, verb).read()?.text` as it mounts, since `watch` calls back only with
-later changes, and a key pressed in the empty field would replace the words kept. A
-Discard button calls `discard()`, which Undo reverses. `clear()` can't be undone.
+`watch(callback, { input: field })`, so Resume writing (`g i`) finds it. Fill it
+from `draft(id, verb).read()?.text` as it mounts: `watch` tells only of later
+changes. A Discard button calls `discard()`, which Undo reverses. `clear()` can't be
+undone.
 
 **Rows of data.** Spread `datumMarks(key, origin, { label, identity })` into each row's
 `.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and Undo of

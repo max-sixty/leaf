@@ -24,6 +24,7 @@ import {
   PAGE_DRAFT,
   atEnd,
   draftHoldsWork,
+  draftWidget,
   dropWritingPlace,
   hasWritingPlaceAtom,
   isSavedPageDraft,
@@ -162,6 +163,10 @@ export function createWritingResume({
   // browser quit before the server had them; it goes once a press finds none.
   const refuse = (ctx: string) => {
     if (draftHoldsWork(ctx)) {
+      if (draftWidget(ctx)) {
+        getService(Notifications).notice("Your words are kept here");
+        return;
+      }
       getService(Errors).raiseError(
         `Draft kept; can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
       );

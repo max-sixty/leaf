@@ -175,7 +175,13 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { focusThread } from "./focus.js";
-import { isReaction, messageKey, threadKey, turns } from "../../state/thread/model.js";
+import {
+  editable,
+  isReaction,
+  messageKey,
+  threadKey,
+  turns,
+} from "../../state/thread/model.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { THREAD, wholeThread } from "./selectors.js";
 import { runtimeAtoms } from "../../state/context.js";
@@ -218,14 +224,24 @@ function drawnFolds({ summaries, messages }               ) {
 const rewritten = (message                                     ) =>
   message.base === message.id ? null : message.base;
 
+// The messages being rewritten, by id (message-edit.js, `rewritesAtom`). A new revision of
+// one is never held back while it is still the user's to rewrite, since its box writes
+// over the words the message says now.
+
+
 // How the seat would draw `message` differently in its words from `prior`, the same
 // message as it drew it, or null where they stand as drawn:
 // - "joined": a turn new to the thread, the agent's reply or a message of the user's
 //   such as one from another tab;
 // - "rewritten": words a new revision changed, an edit;
 // - "grew": words that changed under the same revision, still that message arriving.
-function messageChange(prior                            , message                ) {
+function messageChange(
+  prior                            ,
+  message                ,
+  rewriting           ,
+) {
   if (!prior) return "joined";
+  if (rewriting.has(message.id) && message.editable) return null;
   if (JSON.stringify(prior.body) === JSON.stringify(message.body)) return null;
   return rewritten(prior) === rewritten(message) ? "grew" : "rewritten";
 }
@@ -255,7 +271,11 @@ function messageChange(prior                            , message               
 // what was said: the reply, the work under way on it and that work's fold. The floating
 // panel's view shows such news at once (`decide`). A message the log took back is no
 // news: it goes. Null where nothing differs.
-export function threadChange(was               , now               ) {
+export function threadChange(
+  was               ,
+  now               ,
+  rewriting           ,
+) {
   const drawn = new Map(was.messages.map((message) => [message.key, message]));
   const settled =
     Boolean(was.resolved) === Boolean(now.resolved)
@@ -277,7 +297,7 @@ export function threadChange(was               , now               ) {
   const arrived = new Set        ();
   for (const message of now.messages) {
     const prior = drawn.get(message.key);
-    const change = messageChange(prior, message);
+    const change = messageChange(prior, message, rewriting);
     if (!prior) arrived.add(message.id);
     // A step joins the thread as its working message, not as a reply, so it is the
     // working message's news (`news.working`), which the notice doesn't say.
@@ -380,7 +400,7 @@ export function threadChange(was               , now               ) {
     !folds.summaries.length &&
     (!news.appended || appendedAtEnd) &&
     said.isDisjointFrom(new Set([...changed, ...folds.messages]));
-  return { news, changed, folds, appendedAtEnd, footFold, answers };
+  return { news, changed, folds, appendedAtEnd, footFold, answers, rewriting };
 }
 
 // The thread `now` with what `was`, the thread as the seat drew it, did not show held
@@ -395,7 +415,7 @@ export function threadChange(was               , now               ) {
 // derives them: they change the title's status and a message's head row in place, as
 // in a thread that holds nothing, so a resolution held from the card already takes its
 // turn off the title.
-export function withheld(was              , now              ) {
+export function withheld(was              , now              , rewriting           ) {
   const current = new Map(now.msgs.map((message) => [messageKey(message), message]));
   // How the drawn reading ended each message held from it, by the held message.
   const drawnEnd = new Map                                   ();
@@ -406,7 +426,9 @@ export function withheld(was              , now              ) {
     if (isReaction(prior) && !isReaction(message)) return [prior];
     // Its content version is the one its drawn words are, so the words a rewrite holds
     // back are neither marked read nor taken for the rewrite.
-    const { text, body, edited, content_version, reactions } = prior;
+    const words = rewriting.has(message.id) && editable(message) ? message : prior;
+    const { text, body, edited, content_version } = words;
+    const { reactions } = prior;
     const held = { ...message, text, body, edited, content_version, reactions };
     drawnEnd.set(held, prior.completed_by);
     return [held];
@@ -729,7 +751,10 @@ function heldReading(
   change              ,
   agent        ,
 )              {
-  const held = threadReading(withheld(drawn.source, reading.source), agent);
+  const held = threadReading(
+    withheld(drawn.source, reading.source, change.rewriting),
+    agent,
+  );
   return Object.freeze({
     ...held,
     working: change.news.working ? drawn.working : reading.working,

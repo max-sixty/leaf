@@ -156,17 +156,17 @@ import { sessionAt } from "../editor-sessions.js";
 // `detail.walked` is true when ↑ reached the message from the reply box or another rewrite.
 export const OPEN_MESSAGE_EDIT = "lf-open-message-edit";
 
-// The open rewrites, each by its message's id.
-const openRewrites = Atom.make                                  (new Map()).pipe(
+/** The open rewrites, each by its message's id. */
+export const rewritesAtom = Atom.make                                  (new Map()).pipe(
   Atom.keepAlive,
 );
 const rewriteOwnerAtom = Atom.family((id        ) =>
-  Atom.make((get) => get(openRewrites).get(id) ?? null),
+  Atom.make((get) => get(rewritesAtom).get(id) ?? null),
 );
 /** Whether a message of thread `thread` is being rewritten. */
 export const rewritingAtom = Atom.family((thread        ) =>
   Atom.make((get) =>
-    [...get(openRewrites).values()].some((open) => open.thread === thread),
+    [...get(rewritesAtom).values()].some((open) => open.thread === thread),
   ),
 );
 /** Whether `node` stands in a message being rewritten: in its box, or on its Save or
@@ -202,7 +202,7 @@ export const KeptRewrite = UiAtom.family(keptRewriteAtom, {
 const isUnchanged = (id        ) => !draftHasContent(rewriteContext(id));
 
 function setOpen(id        , state                    ) {
-  documentRuntime.registry.update(openRewrites, (open) => {
+  documentRuntime.registry.update(rewritesAtom, (open) => {
     const next = new Map(open);
     if (state) next.set(id, state);
     else next.delete(id);
@@ -238,7 +238,7 @@ export function releaseRewrite(id        , surface        ) {
  *  writing the thread's reply, which keeps its words. */
 export function openRewrite(id        , surface        , thread        ) {
   Atom.batch(() => {
-    for (const [other, open] of readAtom(openRewrites))
+    for (const [other, open] of readAtom(rewritesAtom))
       if (other !== id && open.thread === thread && isUnchanged(other))
         closeRewrite(other, { discard: true });
     setOpen(id, { owner: surface, thread });

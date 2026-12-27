@@ -836,16 +836,26 @@ const AttachEditor = Mount.makeStream(
             // presenting the session came from elsewhere, as another tab or a refusal
             // giving words back, and stop a dictation there, which would write its words
             // over them; a second box on the draft only follows them.
-            const follow = (now: DraftReading | null) => {
+            // A draft of the words a message says, saved or discarded elsewhere, leaves them
+            // in the editor the user is in, as they may be typing there yet.
+            const follow = (now: DraftReading | null, blank = current.blank.text) => {
               const { text, ahead } = shownDraft(current, now);
               if (text === editor.value) return;
+              const changed = blank && editor.value !== blank;
+              if (
+                !now &&
+                changed &&
+                focused(readAtom) === editor &&
+                document.hasFocus()
+              )
+                return;
               if (sessions.field(current.draft) === editor)
                 sessions.cancelDictation(current.draft);
               if (ahead && text === ahead + editor.value) editor.putAhead(ahead);
               else editor.value = text;
             };
             yield* Effect.acquireRelease(
-              Effect.sync(() => registry.subscribe(reading, follow)),
+              Effect.sync(() => registry.subscribe(reading, (now) => follow(now))),
               (stop) => Effect.sync(stop),
             );
             // The box stood holding what its draft held, which were the user's words.
@@ -863,7 +873,8 @@ const AttachEditor = Mount.makeStream(
                 const was = current;
                 current = next;
                 closeBox(editor, next.closed);
-                if (next.blank.text !== was.blank.text) follow(registry.get(reading));
+                if (next.blank.text !== was.blank.text)
+                  follow(registry.get(reading), was.blank.text);
               }),
             ).pipe(Effect.forkScoped);
           }),

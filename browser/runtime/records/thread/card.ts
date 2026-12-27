@@ -114,7 +114,12 @@ import {
 } from "./held-news.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
-import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit.js";
+import {
+  openWalkedRewrite,
+  rewritesAtom,
+  rewritingAtom,
+  threadRewrites,
+} from "./message-edit.js";
 import { changeResolution, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
@@ -543,7 +548,9 @@ const CardWork = Mount.makeStream(
             const report = (next: typeof args) => {
               decided = next.reading;
               const drawn = next.shown;
-              const change = drawn ? threadChange(drawn, next.reading) : null;
+              const change = drawn
+                ? threadChange(drawn, next.reading, readAtom(rewritesAtom))
+                : null;
               const resolution = node.querySelector(THREAD_SAY_ROW);
               registry.set(placesAtom(key), {
                 _tag: "Measured",

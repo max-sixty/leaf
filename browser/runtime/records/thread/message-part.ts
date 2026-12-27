@@ -54,7 +54,7 @@ import {
   type ShownThread,
   type ThreadChange,
 } from "./held-news.js";
-import { threadRewrites } from "./message-edit.js";
+import { rewritesAtom, threadRewrites } from "./message-edit.js";
 import { drawingLink } from "./message-links.js";
 import { messageReading } from "./messages.js";
 import type { ThreadCommands } from "./thread-card.js";
@@ -106,7 +106,7 @@ const measureParts = (
   const { registry } = documentRuntime;
   const places = placesAtom(reading.key);
   const drawn = shownIn(registry.get(places), PARTS);
-  const change = drawn && threadChange(drawn, reading);
+  const change = drawn && threadChange(drawn, reading, registry.get(rewritesAtom));
   registry.set(places, {
     _tag: "Measured",
     place: PARTS,

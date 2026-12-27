@@ -73,6 +73,17 @@ import {
 test.use({ watchShifts: false });
 
 const SEAT_THREAD = "seat-thread";
+
+/** The box of a rewrite of the message `said`, opened in the panel's view of its thread. */
+const openRewrite = async (page: Page, said: string) => {
+  const message = (await openPanelThread(page, said)).locator(
+    `.lf-msg[data-lf-event="${said}"]`,
+  );
+  await message.locator(".lf-msg-text").dblclick();
+  const box = message.locator("leaf-text");
+  await expect(box).toBeFocused();
+  return box;
+};
 const SEAT_DRAFT = `reply:${SEAT_THREAD}`;
 
 const ANDROID =
@@ -404,6 +415,79 @@ for (const [act, ended] of [
       `${words} Then tea.`,
     ]);
   });
+
+for (const [act, ended] of [
+  ["Save", "saved"],
+  ["Discard", "discarded"],
+] as const)
+  test(
+    `a rewrite ${ended} on another device stays as it is under the user's typing`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ browser, page, serve }) => {
+      const served = await serve(JOURNEY_V1);
+      const said = appendComment(served, "Fit the north bracket.", { id: "said" });
+      await openPage(page, served.url);
+      const box = await openRewrite(page, said);
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.type(" Then the south.");
+      const words = "Fit the north bracket. Then the south.";
+
+      const phone = await openPage(
+        await (await browser.newContext()).newPage(),
+        served.url,
+      );
+      const there = await openRewrite(phone, said);
+      await expect(there).toHaveJSProperty("value", words);
+      await page.keyboard.press("ArrowLeft");
+      await phone.getByRole("button", { name: act, exact: true }).click();
+      await roundTrip(phone);
+      await expect.poll(() => storedDraft(page, `rewrite:${said}`)).toBeNull();
+      await told(page);
+
+      await expect(box).toHaveJSProperty("value", words);
+      await page.keyboard.type(" one");
+      await expect(box).toHaveJSProperty(
+        "value",
+        "Fit the north bracket. Then the south one.",
+      );
+      await page.keyboard.press("Enter");
+      await roundTrip(page);
+      await expect(box).toHaveCount(0);
+      const edits = (await served.readEvents()).filter(({ kind }) => kind === "edit");
+      expect(edits.map((event) => event["text"])).toEqual([
+        ...(act === "Save" ? [words] : []),
+        "Fit the north bracket. Then the south one.",
+      ]);
+    },
+  );
+
+test(
+  "a rewrite not yet begun starts from the words another device saves",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(JOURNEY_V1);
+    const said = appendComment(served, "Fit the north bracket.", { id: "said" });
+    await openPage(page, served.url);
+    const box = await openRewrite(page, said);
+    await served.postEvent({
+      kind: "edit",
+      message: said,
+      text: "Fit the west bracket.",
+      base: said,
+    });
+    await expect(box).toHaveJSProperty("value", "Fit the west bracket.");
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(" Twice.");
+    await page.keyboard.press("Enter");
+    await roundTrip(page);
+    await expect(box).toHaveCount(0);
+    const edits = (await served.readEvents()).filter(({ kind }) => kind === "edit");
+    expect(edits.map((event) => event["text"])).toEqual([
+      "Fit the west bracket.",
+      "Fit the west bracket. Twice.",
+    ]);
+  },
+);
 
 test("a comment sent from another device leaves its box to the user typing in it", async ({
   browser,

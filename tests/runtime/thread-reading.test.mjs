@@ -30,6 +30,7 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 // A step to a thread records the place left, which reads the page's words.
 provideDocumentLayer(document, coreServicesLayer);
 document.elementsFromPoint = () => [];
+const NO_REWRITES = new Set();
 
 test("Thread destinations without a page preview retain canonical targets and shadow-held identity", async () => {
   const owner = document.createElement("div");
@@ -312,7 +313,7 @@ test("a resolved thread keeps reactions on agent messages and stays resolved whe
     working: null,
     source,
   });
-  const change = threadChange(reading(open), reading(record));
+  const change = threadChange(reading(open), reading(record), NO_REWRITES);
   assert.equal(change?.news.settled, "Resolved");
   assert.equal(change?.news.reactions, 1);
 });
@@ -1273,7 +1274,7 @@ const placesOf = async () => {
         by,
         reading: now,
         against,
-        change: against && threadChange(against, now),
+        change: against && threadChange(against, now, NO_REWRITES),
         measure,
       },
       facts(now, more),
@@ -1506,7 +1507,7 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
     );
     return source;
   };
-  const drawn = withheld(record(false), record(true));
+  const drawn = withheld(record(false), record(true), NO_REWRITES);
   const mark = drawn.msgs.find(({ id }) => id === "mark");
   assert.equal(mark?.emoji, "👍");
   assert.equal(mark?.withdrawn, undefined);
@@ -1544,7 +1545,10 @@ test("news answers what the agent owes the thread or the user's last words", asy
     working: { words },
   });
   const before = reading([root, turn], "Working");
-  assert.equal(threadChange(before, reading([root, turn], "More work")).answers, true);
+  assert.equal(
+    threadChange(before, reading([root, turn], "More work"), NO_REWRITES).answers,
+    true,
+  );
   // Work the agent put on its own list is no answer the user waits for, and a reply is
   // where the user spoke last.
   const own = { id: "own", source: { kind: "task" } };
@@ -1552,6 +1556,7 @@ test("news answers what the agent owes the thread or the user's last words", asy
     threadChange(
       reading(before, "Working", own),
       reading(after, "More work", { ...own, ...ended }),
+      NO_REWRITES,
     ).answers;
   const reply = { id: "reply", key: "reply", author: "agent", body: "It's built." };
   assert.equal(answers([root, turn], [root, turn]), false);
@@ -1565,7 +1570,10 @@ test("news answers what the agent owes the thread or the user's last words", asy
   assert.equal(answers(said, [...said, reply]), true);
   assert.equal(answers(said, said, { next_actor: null }), true);
   // Undo removes the interjection while work on the original question continues.
-  assert.equal(threadChange(before, reading([root], "More work")).answers, false);
+  assert.equal(
+    threadChange(before, reading([root], "More work"), NO_REWRITES).answers,
+    false,
+  );
 });
 
 test("a step its turn ended above the user's message is news a seat can hold", async () => {
@@ -1597,7 +1605,7 @@ test("a step its turn ended above the user's message is news a seat can hold", a
     messages: [root, turn, later],
     source: { msgs: [root, { ...step, completed_by: null }, turn, later] },
   };
-  const change = threadChange(was, now);
+  const change = threadChange(was, now, NO_REWRITES);
   assert.deepEqual(change?.folds.messages, ["step"]);
   assert.equal(change?.footFold, false);
 });

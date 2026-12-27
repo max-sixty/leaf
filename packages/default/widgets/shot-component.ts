@@ -86,6 +86,7 @@ import {
   Queue,
   Renderer,
   Schema,
+  Semaphore,
   Slider,
   Stream,
   UiSchema,
@@ -225,29 +226,25 @@ export function readAttributes(
 }
 
 const loads = new Set<Promise<unknown>>();
-const turns: (() => Promise<void>)[] = [];
-let comparing = false;
-async function takeTurns() {
-  comparing = true;
-  while (turns.length) {
-    await new Promise<void>((resolve) => nextFrame(() => nextFrame(() => resolve())));
-    await turns.shift()?.();
-  }
-  comparing = false;
-}
-function inTurn<T>(work: () => T | PromiseLike<T>) {
-  return new Promise<T>((resolve, reject) => {
-    turns.push(() => Promise.resolve().then(work).then(resolve, reject));
-    if (!comparing) void takeTurns();
-  });
-}
+const reasonOf = (reason: unknown) =>
+  reason instanceof Error ? reason.message : String(reason);
+const attempt = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: reasonOf });
+// Each comparison waits for the last, and then for a frame to draw what asked for it.
+const comparing = Semaphore.makeUnsafe(1);
+const drawnFrame = Effect.callback<void>((resume) => {
+  nextFrame(() => nextFrame(() => resume(Effect.void)));
+});
+const inTurn = <A>(work: () => Promise<A>) =>
+  comparing.withPermit(Effect.andThen(drawnFrame, attempt(work)));
 
 type Images = [HTMLImageElement, HTMLImageElement];
 const imageUrl = (source: string) =>
   source.startsWith("/media/") ? scopedMediaUrl(source) : source;
 /* A capture's own copy of its image, which the page never draws. Safari 27 can give every
- * image at a URL the size the page last drew one of them (webkit.org/b/325301). The
- * address names the image's bytes, so the request names no page, as an `<img>`'s doesn't. */
+ * image at a URL the size the page last drew one of them (webkit.org/b/325301).
+ * It needs no `pageFetch`, which says the page so that another page's server refuses: the
+ * address is made from the image's bytes, so any server that has it has the same image. */
 function loadImage(source: string) {
   const load = (async () => {
     if (!source) throw new Error("Missing capture");
@@ -295,12 +292,6 @@ function inspectCapture(sources: Sources, metadata: Metadata, images: Images): C
     widths,
   };
 }
-const reasonOf = (reason: unknown) =>
-  reason instanceof Error ? reason.message : String(reason);
-const superseded = (signal: AbortSignal) => {
-  if (signal.aborted) throw new Error("superseded");
-};
-
 /** The pair the markup names, decoded and checked against its facts. */
 class LoadCapture extends Query.Service<LoadCapture>()("lf-shot/LoadCapture", {
   args: { sources: Sources, metadata: Metadata },
@@ -356,47 +347,36 @@ export const shotQueries = Layer.suspend(() => {
     ) as Promise<Images>;
   return Layer.mergeAll(
     LoadCapture.toLayer(({ sources, metadata }) =>
-      Effect.tryPromise({
-        try: async () => {
-          const images = await loadPair(sources).catch(() => {
-            throw new Error("a screenshot didn't load");
-          });
-          return inspectCapture(sources, metadata, images);
-        },
-        catch: reasonOf,
+      attempt(async () => {
+        const images = await loadPair(sources).catch(() => {
+          throw new Error("a screenshot didn't load");
+        });
+        return inspectCapture(sources, metadata, images);
       }),
     ),
     ReadDifference.toLayer(({ sources }) =>
-      Effect.tryPromise({
-        try: async (signal) => {
-          await Promise.allSettled(loads);
-          return inTurn(async () => {
-            superseded(signal);
+      Effect.promise(() => Promise.allSettled(loads)).pipe(
+        Effect.andThen(
+          inTurn(async () => {
             const reading = compareImages(...(await loadPair(sources)));
             return { ...reading, description: describeDifference(reading) };
-          });
-        },
-        catch: reasonOf,
-      }),
+          }),
+        ),
+      ),
     ),
     DrawMask.toLayer(({ sources }) =>
-      Effect.tryPromise({
-        try: (signal) =>
-          inTurn(async () => {
-            superseded(signal);
-            const images = await loadPair(sources);
-            const { width, height, data } = compareImagePixels(...images);
-            const canvas = new OffscreenCanvas(width, height);
-            canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
-            const url = await maskDataUrl(
-              await canvas.convertToBlob({ type: "image/png" }),
-            );
-            const image = document.createElement("img");
-            image.src = url;
-            await image.decode();
-            return { url, paper: paperOf(images[1]) };
-          }),
-        catch: reasonOf,
+      inTurn(async () => {
+        const images = await loadPair(sources);
+        const { width, height, data } = compareImagePixels(...images);
+        const canvas = new OffscreenCanvas(width, height);
+        canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
+        const url = await maskDataUrl(
+          await canvas.convertToBlob({ type: "image/png" }),
+        );
+        const image = document.createElement("img");
+        image.src = url;
+        await image.decode();
+        return { url, paper: paperOf(images[1]) };
       }),
     ),
   );
@@ -454,10 +434,6 @@ const SyncPanes = Mount.makeStream("SyncShotPanes", {}, (canvas: HTMLDivElement)
   }),
 );
 
-function isView(view: unknown): view is typeof View.Type {
-  return view === "slider" || view === "pair" || view === "pixels";
-}
-
 // The reader's inspection choices that differ from where the pair opens, as this tab
 // keeps them.
 const Inspection = Schema.Struct({
@@ -470,12 +446,8 @@ const Inspection = Schema.Struct({
 type Inspection = typeof Inspection.Type;
 type Choices = Required<Inspection>;
 // Where a pair opens before the reader chooses anything.
-const openingViewOf = (props: Props): typeof View.Type => {
-  const raw = props.attrs?.view;
-  return isView(raw) ? raw : "pair";
-};
 const opening = (props: Props): Choices => ({
-  view: openingViewOf(props),
+  view: Schema.is(View)(props.attrs?.view) ? props.attrs.view : "pair",
   scale: "fit",
   full: false,
   outlines: props.attrs?.outlines !== undefined,
@@ -517,6 +489,12 @@ const keepInspection = (model: Model, props: Props) =>
     { id: props.id ?? "", name: "inspection", scope: props.scope },
     inspectionOf(model, props),
   );
+
+type Step = Component.Step<Model, Msg, never> & { readonly props: Props };
+const choose = ($: Step, choices: Partial<Model>) => {
+  const next = { ...$.model, ...choices };
+  return $.set(next).run(keepInspection(next, $.props));
+};
 
 // What the view draws from: the frames the capture query holds, and the reading and
 // mask read for them.
@@ -642,42 +620,21 @@ export const Shot = Html.component({
   update: {
     NamesMoved: ($, { named }) => (named === $.model.named ? $ : $.evolve({ named })),
     FitRead: ($, { fit }) => $.evolve({ fit }),
-    ViewChosen: ($, { view }) => {
-      if (view === $.model.view) return $;
-      const next: Model = {
-        ...$.model,
+    ViewChosen: ($, { view }) =>
+      choose($, {
         view,
         pixelsVisited: $.model.pixelsVisited || view === "pixels",
-      };
-      return $.set(next).run(keepInspection(next, $.props));
-    },
-    ScaleChosen: ($, { scale }) => {
-      const next: Model = { ...$.model, scale };
-      return $.set(next).run(
-        HtmlCommand.focus(Trigger, noop),
-        keepInspection(next, $.props),
-      );
-    },
+      }),
+    ScaleChosen: ($, { scale }) =>
+      choose($, { scale }).run(HtmlCommand.focus(Trigger, noop)),
     OptionsOpened: ($) =>
       $.run(ReadFit.make(), HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
-    FullFrameChanged: ($, { full }) => {
-      const next: Model = { ...$.model, full };
-      return $.set(next).run(ReadFit.make(), keepInspection(next, $.props));
-    },
-    OutlinesChanged: ($, { outlines }) => {
-      const next: Model = { ...$.model, outlines };
-      return $.set(next).run(keepInspection(next, $.props));
-    },
+    FullFrameChanged: ($, { full }) => choose($, { full }).run(ReadFit.make()),
+    OutlinesChanged: ($, { outlines }) => choose($, { outlines }),
     DividerPressed: ($) => $.evolve({ dragged: false }),
-    DividerRead: ($, { position }) => {
-      const next: Model = { ...$.model, position, dragged: true };
-      return $.set(next).run(keepInspection(next, $.props));
-    },
-    SliderClicked: ($) => {
-      if ($.model.dragged) return $;
-      const next: Model = { ...$.model, position: $.model.position > 50 ? 0 : 100 };
-      return $.set(next).run(keepInspection(next, $.props));
-    },
+    DividerRead: ($, { position }) => choose($, { position, dragged: true }),
+    SliderClicked: ($) =>
+      $.model.dragged ? $ : choose($, { position: $.model.position > 50 ? 0 : 100 }),
   },
   view: (h, inspected) => {
     // The options popover, named by an id no other shot gives its own.

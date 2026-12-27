@@ -150,3 +150,15 @@
 146. 14:31:26.309 rig: circle, send, Escape, ctrl+z in draw mode new
 147. 14:31:39.280 rig: circle, send, ctrl+z in draw mode, card open old
 148. 14:31:43.687 rig: circle, send, Escape, ctrl+z in draw mode old
+149. 14:31:59.447 quit Claude with a drawing and two half-written comments open
+150. 14:32:01.312 prt: type on with Claude gone
+151. 14:32:07.129 prt: send the circle while Claude is gone
+152. 14:33:58.989 rig: words selected, / Sources, Escape 
+153. 14:34:02.630 rig: words selected, / Sources, Enter, n, Escape 
+154. 14:34:05.855 rig: words selected, / Sources, Escape 
+155. 14:34:14.926 rig: words selected, / Sources, Escape 
+156. 14:34:18.436 rig: words selected, / Sources, Enter, n, Escape 
+157. 14:34:21.656 rig: words selected, / Sources, Escape 
+158. 14:34:42.666 rig: words selected, / Sources, Escape 
+159. 14:34:46.351 rig: words selected, / Sources, Enter, n, Escape 
+160. 14:34:49.690 rig: words selected, / Sources, Escape 

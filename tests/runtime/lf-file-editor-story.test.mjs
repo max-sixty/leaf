@@ -52,6 +52,7 @@ test("a lost receipt is settled by a read before sending later typing", () =>
       SaveFile.make({ binding, revision: written.revision, text: later }),
     );
     story.resolve(SaveFile, { ...written, revision: "later", text: later });
+    story.resolve(Announce, Component.noop);
     story.expectNone();
     assert.equal(story.model.open.sent, null);
   }).pipe(Effect.scoped, Effect.runSync));
@@ -162,12 +163,19 @@ test("words a save hasn't put in the file are kept until one has", () =>
       .fail(SaveFile, new Error("No signal."))
       .resolve(Announce, Component.noop);
 
-    // A save that lands takes them off again.
+    // One that reads the file first and saves again keeps them as it does.
     story
       .send(Msg.RetryPressed())
-      .resolve(ReadFile, { ...base, revision: "written", text: words.text })
+      .resolve(ReadFile, base)
+      .expectHas(SaveFile.make({ binding, revision: base.revision, text: words.text }));
+    assert.ok(!story.pending.some(({ command }) => command.name === KeepWords.key));
+
+    // A save that lands takes them off again.
+    story
+      .resolve(SaveFile, { ...base, revision: "written", text: words.text })
       .expectHas(keep(null))
-      .resolve(KeepWords, Component.noop);
+      .resolve(KeepWords, Component.noop)
+      .resolve(Announce, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("unsaved typed words survive every interleaving of reads, saves, conflicts and retries", () => {
@@ -306,6 +314,24 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
       yield* play.expect(Locator.text("Not saved")).toBeAbsent();
       yield* play.expect(status).toHaveText(/Auto-saves/);
       assert.equal(stored.text, "Updated notes\n");
+
+      // A save that starts as the last one lands says it's slow after its own second.
+      play.root.send(Msg.Typed({ binding, text: "Updated notes\nOne more\n" }));
+      yield* TestHost.settle;
+      yield* TestClock.adjust("500 millis");
+      yield* TestHost.settle;
+      play.root.send(Msg.Typed({ binding, text: "Updated notes\nOne more\nLast\n" }));
+      yield* TestHost.settle;
+      yield* TestClock.adjust("500 millis");
+      const land = releaseSave;
+      releaseSave = null;
+      land();
+      yield* TestHost.settle;
+      assert.ok(releaseSave !== null, "the later words' save started");
+      yield* play.expect(status).toHaveText(/Auto-saves/);
+      yield* TestClock.adjust("1 second");
+      yield* play.expect(status).toHaveText(/Saving changes…/);
+      releaseSave();
 
       // A read-only editor shows no auto-save cue.
       const readOnlyPlay = yield* HtmlPlay.make(FileEditor, {

@@ -2,7 +2,7 @@
  *  from the user's own unanswered act, so it doesn't show another device's change that
  *  has reached the tab since. The widgets here are a seating plan, with one state for the
  *  whole widget, and a table, with one for each row. */
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import { openPage, refuse, sending, told } from "../../harness/waits.ts";

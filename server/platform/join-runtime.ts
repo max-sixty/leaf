@@ -1,7 +1,7 @@
 /**
  * Joins the browser runtime's modules into fewer files, in `dist/kernel/`. A browser asks
- * a plain HTTP address for six files at a time, and the runtime is some 400 modules, so
- * on a phone away from home most of a page's first wait is for them.
+ * a plain HTTP address for six files at a time, and the runtime is hundreds of modules,
+ * so on a phone away from home most of a page's first wait is for them.
  *
  * `build.ts` runs this for an installed copy, and `leaf-dev site distribution` for the one
  * leaf.page installs. A server serves the joined copy while `kernel.json` matches the

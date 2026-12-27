@@ -238,8 +238,9 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 - The user's other input has it when its verb declares `attention: true`, or when it
   changes a question, an owed answer, work the agent has in hand or that work's inputs
   (`attentionReading` in `workflows.ts`).
-- An `undo` has it whenever the event it withdraws did, since the agent may have been
-  told of that event. The withdrawn event itself is no longer input (`unacknowledged`).
+- An `undo` has it whenever the event it withdraws did, or was an edit a revision `kept`,
+  since the agent may have been told of that event. The withdrawn event itself is no
+  longer input (`unacknowledged`).
   It also has it when it withdraws an action the user sent on a widget whose data was
   written after the action (`writtenSince`). That data may hold what the action said,
   and then only the agent can take it back.

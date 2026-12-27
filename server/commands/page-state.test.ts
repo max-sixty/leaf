@@ -1733,8 +1733,33 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           expect(yield* draftEdits()).toEqual([]);
         }
 
+        // Telling it of the edit the user saved in that one's place is enough, unless they
+        // undo it, which brings back the one it hasn't been told of.
+        yield* writeDraft("Ship it in August.");
+        const august = (yield* d.state()).active!.revision;
+        yield* d.act("d1", "edit", { value: "Ship it in August, late." }, true, august);
+        yield* writeDraft("Ship it by the end of August.", " restated");
+        const again = yield* d.act(
+          "d1",
+          "edit",
+          { value: "Ship it in August, early." },
+          true,
+          (yield* d.state()).active!.revision,
+        );
+        expect(yield* waiting()).toBe(1);
+        yield* tell(again.id);
+        expect(yield* waiting()).toBe(0);
+        yield* d.post({
+          kind: "undo",
+          author: "user",
+          undoes: again.id,
+          answered: false,
+        });
+        expect(yield* draftEdits()).toEqual(["Ship it in August, late."]);
+        expect(yield* waiting()).toBe(1);
+
         // Undoing such an edit leaves the draft as the agent wrote it, not the older edit
-        // that the agent had been told of and wrote over.
+        // that the agent had been told of and wrote over, and the agent hears of the undo.
         yield* writeDraft("Ship it in May, late.");
         const { revision } = (yield* d.state()).active!;
         const edit = (value: string) => d.act("d1", "edit", { value }, true, revision);
@@ -1749,7 +1774,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           answered: false,
         });
         expect(yield* draftEdits()).toEqual([]);
-        expect(yield* waiting()).toBe(0);
+        expect(yield* waiting()).toBe(1);
 
         // 5. Revisions drop lost visual part, then drop anchor when element disappears
         const flowHtml = TEST_PAGE.replace(

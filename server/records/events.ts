@@ -117,8 +117,9 @@ export const knownInput = (events: ReadonlyArray<EventRecord>): Set<string> =>
   );
 
 /**
- * Attention-marked events past `cursor`, with the edits a revision kept that the agent
- * hasn't been told of, less those the user has undone since, whose undo says so.
+ * Attention-marked events past `cursor`, with the edits a revision kept until the agent
+ * has been told of them or of a later edit in their place, less those the user has undone
+ * since, whose undo says so.
  */
 export const unacknowledged = (
   events: ReadonlyArray<EventRecord>,
@@ -126,14 +127,23 @@ export const unacknowledged = (
 ): Array<EventRecord> => {
   const told = knownInput(events);
   const kept = new Set(events.flatMap((event) => Object.values(event.kept ?? {})));
-  const pending = events.filter(
-    (event) =>
-      (event.seq > cursor && requiresAgentAttention(event)) ||
-      (kept.has(event.id) && !told.has(event.id)),
-  );
   const undone = new Set<string>();
   for (const event of events) if (event.kind === "undo") undone.add(event.undoes);
-  return pending.filter((event) => !undone.has(event.id));
+  const standing = events.filter((event) => !undone.has(event.id));
+  const lastTold = new Map<string, number>();
+  for (const event of standing) {
+    if (event.kind !== "action" || !told.has(event.id)) continue;
+    if (event.meaning.state?.record?.kind === "body") {
+      lastTold.set(event.widget, event.seq);
+    }
+  }
+  return standing.filter(
+    (event) =>
+      (event.seq > cursor && requiresAgentAttention(event)) ||
+      (event.kind === "action" &&
+        kept.has(event.id) &&
+        event.seq > (lastTold.get(event.widget) ?? 0)),
+  );
 };
 
 export class LogGoneError extends Schema.TaggedError<

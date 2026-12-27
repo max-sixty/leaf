@@ -1962,6 +1962,8 @@ test(
     const search = page.getByRole("dialog", { name: "Search page" });
     await expect(search.getByRole("searchbox")).toBeFocused();
     await page.keyboard.type("booked");
+    // A listener reading on from the field finds the rest of the search in the dialog.
+    await expect(search.getByRole("button", { name: "Next match" })).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(page.locator("body")).toBeFocused();
     expect(await page.evaluate(() => String(getSelection()))).toBe("booked");

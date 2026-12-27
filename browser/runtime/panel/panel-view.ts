@@ -2205,17 +2205,25 @@ export const FloatingPanelView = (
                         .key("field")
                         .class("lf-fp-field")
                         .attr("data-lf-focus-face", "over")
+                        // Enter lands the user on the page's words, so the page's search,
+                        // its count and steps included, is a dialog, as the comment box is
+                        // (annotations/composing/box-view.ts).
+                        .attr("role", searchMode === "page" ? "dialog" : undefined)
+                        .attr(
+                          "aria-label",
+                          searchMode === "page" ? searchLabel : undefined,
+                        )
                         .children(
                           editors,
                           h.div
                             .class(
                               `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
                             )
-                            // Enter lands the user on the page's words, so the page's
-                            // search is a dialog, as the comment box is
-                            // (annotations/composing/box-view.ts).
-                            .attr("role", searchMode === "page" ? "dialog" : "search")
-                            .attr("aria-label", searchMode ? searchLabel : undefined)
+                            .attr("role", searchMode === "page" ? undefined : "search")
+                            .attr(
+                              "aria-label",
+                              isListSearch(searchMode) ? searchLabel : undefined,
+                            )
                             .children(searchField),
                           h.span
                             .class("lf-fp-mode")

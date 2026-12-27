@@ -27,7 +27,7 @@ the cache. A writer stages its files in a clone of the revision its checkout pin
 what it adds, replaces or removes is measured against the set its own branch reads.
 `publish` replays that change onto the repository's head, which keeps files other
 branches published since, then moves the pin. The site's pages name catalog previews
-by example (`leaf_dev.docs`), so a moved pin changes no page source; only the README,
+by example (`dev/ts/lib/docs.ts`), so a moved pin changes no page source; only the README,
 which GitHub renders without a build, names the pinned commit. Staging and refused
 publication leave Leaf's consumers unchanged.
 

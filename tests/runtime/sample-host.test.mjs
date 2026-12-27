@@ -30,9 +30,14 @@ markPagePresented();
 await whenArrived();
 
 let fetchHandler = () => new Response(JSON.stringify({}), { status: 200 });
+/** @type {((entries: Record<string, unknown>[]) => void) | null} */
+let onInteraction = null;
 globalThis.fetch = async (input, init) => {
   const url = String(input);
-  if (url.includes("api/interaction")) return new Response(null, { status: 204 });
+  if (url.includes("api/interaction")) {
+    onInteraction?.(JSON.parse(init.body).entries);
+    return new Response(null, { status: 204 });
+  }
   return fetchHandler(url, init);
 };
 
@@ -123,39 +128,89 @@ function jsonResponse(body, status = 200) {
   });
 }
 
-test("failed release during reset clears loading arrival instead of wedging readiness", async (t) => {
-  const { frame, fakeWindow, posted, waitForSrc, signal } = setupFrame(t);
-  let allocCount = 0;
-  let failRelease = false;
-  fetchHandler = async (url, init) => {
-    if (url.includes("api/samples")) {
-      allocCount++;
-      return jsonResponse({ url: `/s/${allocCount}/`, page: `p-${allocCount}` });
-    }
-    if (init?.method === "HEAD")
-      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
-    if (url.includes("api/release"))
-      return failRelease ? new Response("boom", { status: 500 }) : jsonResponse({});
-    return new Response(null, { status: 404 });
-  };
+for (const [responseType, body, contentType, expectedMessage] of [
+  [
+    "json",
+    JSON.stringify({ error: "Release unavailable" }),
+    "application/json",
+    "Release unavailable",
+  ],
+  ["html", "<h1>Proxy unavailable</h1>", "text/html", "sample: HTTP 503"],
+]) {
+  test(`failed release during reset clears loading arrival and records the retired allocation (${responseType})`, async (t) => {
+    const { frame, fakeWindow, posted, waitForSrc, signal } = setupFrame(t);
+    const template = `release-${responseType}`;
+    const samplePage = `p-rel-${responseType}-1`;
+    const nonce = `n-rel-${responseType}`;
+    const records = [];
+    const failedSeen = Promise.withResolvers();
+    onInteraction = (entries) => {
+      for (const entry of entries) {
+        if (entry.type === "sample" && entry.template === template) {
+          records.push(entry);
+          if (entry.phase === "failed") failedSeen.resolve();
+        }
+      }
+    };
+    t.after(() => {
+      onInteraction = null;
+    });
 
-  const firstSrc = waitForSrc("/s/1/");
-  const host = mountSample(frame, { template: "demo", signal });
-  await firstSrc;
-  const child = connectChild(fakeWindow, posted, "/s/1/", "n1");
-  await child.send({ type: "connected", nonce: "n1" });
-  await child.send({ type: "ready", detail: { block: true, height: 120 } });
-  await host.ready;
-  await child.send({ type: "arrived" });
-  assert.equal(arrivalsOutstanding(), 0);
+    let allocCount = 0;
+    let failRelease = false;
+    fetchHandler = async (url, init) => {
+      if (url.includes("api/samples")) {
+        allocCount++;
+        return jsonResponse({
+          url: `/s/rel-${responseType}-${allocCount}/`,
+          page: `p-rel-${responseType}-${allocCount}`,
+        });
+      }
+      if (init?.method === "HEAD")
+        return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+      if (url.includes("api/release")) {
+        return failRelease
+          ? new Response(body, {
+              status: 503,
+              headers: { "Content-Type": contentType },
+            })
+          : jsonResponse({});
+      }
+      return new Response(null, { status: 404 });
+    };
 
-  failRelease = true;
-  await assert.rejects(() => host.reset());
-  assert.equal(arrivalsOutstanding(), 0);
+    const firstSrc = waitForSrc(`/s/rel-${responseType}-1/`);
+    const host = mountSample(frame, { template, signal });
+    await firstSrc;
+    const child = connectChild(fakeWindow, posted, `/s/rel-${responseType}-1/`, nonce);
+    await child.send({ type: "connected", nonce });
+    await child.send({ type: "ready", detail: { block: true, height: 120 } });
+    await host.ready;
+    await child.send({ type: "arrived" });
+    assert.equal(arrivalsOutstanding(), 0);
 
-  failRelease = false;
-  await host.destroy();
-});
+    failRelease = true;
+    await assert.rejects(() => host.reset());
+    assert.equal(arrivalsOutstanding(), 0);
+    await failedSeen.promise;
+
+    const failure = records.find((row) => row.phase === "failed");
+    assert.ok(failure, "expected a failed sample observation");
+    assert.equal(failure.operation, "release");
+    assert.equal(failure.error.name, "RequestError");
+    assert.equal(failure.error.status, 503);
+    assert.equal(failure.error.message, expectedMessage);
+    assert.equal(failure.sample, samplePage);
+    assert.equal(records.find((row) => row.phase === "allocated")?.sample, samplePage);
+    assert.equal(failure.error.body, body);
+    assert.equal(failure.allocation, 1);
+    assert.equal(failure.document, nonce);
+    assert.equal(records.find((row) => row.phase === "connected")?.document, nonce);
+
+    failRelease = false;
+    await host.destroy();
+  });
+}
 
 test("departed allocation settling after reset does not clear the newer allocation's loading arrival", async (t) => {
   const { frame, fakeWindow, posted, waitForSrc, signal } = setupFrame(t);

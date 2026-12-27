@@ -1671,15 +1671,38 @@ describe("commands/page-state — behavioral contract & CLI", () => {
                 s.state.filter((i) => i.verb === "edit").map((i) => i.detail["value"]),
               ),
             );
+        const tell = (id: string) =>
+          d.post({
+            kind: "pickup",
+            author: "page",
+            events: [id],
+            phase: "opened",
+            session: null,
+            turn: null,
+          });
+        const waiting = () => d.state().pipe(Effect.map((s) => s.unacknowledged));
         yield* writeDraft("Ship the flag dark, then backfill.");
         yield* d.stamp("v1");
-        yield* d.act("d1", "edit", { value: "Cut the flag; backfill first." }, true);
+        const cut = yield* d.act(
+          "d1",
+          "edit",
+          { value: "Cut the flag; backfill first." },
+          true,
+        );
+        yield* tell(cut.id);
         yield* writeDraft("A new authored draft.");
         yield* d.stamp("revise draft");
         expect(yield* draftEdits()).toEqual(["Cut the flag; backfill first."]);
         yield* writeDraft("Ship it to everyone.", " restated");
         expect(yield* draftEdits()).toEqual([]);
-        yield* d.act("d1", "edit", { value: "Ship it on Monday." }, true, 3);
+        const monday = yield* d.act(
+          "d1",
+          "edit",
+          { value: "Ship it on Monday." },
+          true,
+          3,
+        );
+        yield* tell(monday.id);
         for (const [words, attrs, standing] of [
           ["Ship it to a tenth.", " restated", ["Ship it on Monday."]],
           ["Ship it to a tenth.", "", ["Ship it on Monday."]],
@@ -1688,6 +1711,70 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           yield* writeDraft(words, attrs);
           expect(yield* draftEdits()).toEqual([...standing]);
         }
+
+        // An edit saved while the agent writes stands over its rewrite, marked or not,
+        // until it has been told; its next version then takes effect.
+        for (const [mark, words] of [
+          [" restated", "Ship it in June."],
+          ["", "Ship it in July."],
+        ] as const) {
+          yield* writeDraft(`${words} Then rest.`);
+          const { revision } = (yield* d.state()).active!;
+          const value = `${words} My own.`;
+          const saved = yield* d.act("d1", "edit", { value }, true, revision);
+          expect(yield* waiting()).toBe(0);
+          yield* writeDraft(`${words} Rest then.`, mark);
+          yield* writeDraft(`${words} Rest, then.`, " restated");
+          expect(yield* draftEdits()).toEqual([value]);
+          expect(yield* waiting()).toBe(1);
+          yield* tell(saved.id);
+          expect(yield* waiting()).toBe(0);
+          yield* writeDraft(`${words} Rest. My own.`, " restated");
+          expect(yield* draftEdits()).toEqual([]);
+        }
+
+        // Telling it of the edit the user saved in that one's place is enough, unless they
+        // undo it, which brings back the one it hasn't been told of.
+        yield* writeDraft("Ship it in August.");
+        const august = (yield* d.state()).active!.revision;
+        yield* d.act("d1", "edit", { value: "Ship it in August, late." }, true, august);
+        yield* writeDraft("Ship it by the end of August.", " restated");
+        const again = yield* d.act(
+          "d1",
+          "edit",
+          { value: "Ship it in August, early." },
+          true,
+          (yield* d.state()).active!.revision,
+        );
+        expect(yield* waiting()).toBe(1);
+        yield* tell(again.id);
+        expect(yield* waiting()).toBe(0);
+        yield* d.post({
+          kind: "undo",
+          author: "user",
+          undoes: again.id,
+          answered: false,
+        });
+        expect(yield* draftEdits()).toEqual(["Ship it in August, late."]);
+        expect(yield* waiting()).toBe(1);
+
+        // Undoing such an edit leaves the draft as the agent wrote it, not the older edit
+        // that the agent had been told of and wrote over, and the agent hears of the undo.
+        yield* writeDraft("Ship it in May, late.");
+        const { revision } = (yield* d.state()).active!;
+        const edit = (value: string) => d.act("d1", "edit", { value }, true, revision);
+        yield* tell((yield* edit("Ship it in May.")).id);
+        const late = yield* edit("Ship it in May, early.");
+        yield* writeDraft("Ship it by the end of May.", " restated");
+        expect(yield* draftEdits()).toEqual(["Ship it in May, early."]);
+        yield* d.post({
+          kind: "undo",
+          author: "user",
+          undoes: late.id,
+          answered: false,
+        });
+        expect(yield* draftEdits()).toEqual([]);
+        expect(yield* waiting()).toBe(1);
 
         // 5. Revisions drop lost visual part, then drop anchor when element disappears
         const flowHtml = TEST_PAGE.replace(

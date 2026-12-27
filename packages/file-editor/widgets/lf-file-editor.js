@@ -30,9 +30,10 @@
  * file is open is how this tab looks at the files, not a change to them, so it enters
  * no log; a reload opens the one its address names, else the first. Each file keeps
  * its own text, selection, history and scroll while another is open, and leaving a
- * file saves what it holds at once. A file the reader has left settles its requests as
- * the open one does; a failure or conflict there is announced by the file's name and
- * stands in the status when it is opened.
+ * file, or the words, saves what it holds at once, since a version that waited for the
+ * reader to leave may take the editor out. A file the reader has left settles its
+ * requests as the open one does; a failure or conflict there is announced by the file's
+ * name and stands in the status when it is opened.
  *
  * Autosave serializes snapshots, retaining later typing while each receipt adopts
  * exactly the submitted snapshot. A clean editor follows external revisions through
@@ -1088,7 +1089,7 @@ function draw(h             , model       , props       ) {
   const choicesId = h.id("choices");
   const { id = "", writable } = props;
   const comparedId = `${id}--compared`;
-  const { latest, failure, base, comparing } = open;
+  const { latest, failure, base, comparing, generation } = open;
   const busy = open.request !== null && writable;
   const name = label(props, open);
   const folders = name.slice(0, name.lastIndexOf("/") + 1);
@@ -1255,6 +1256,7 @@ function draw(h             , model       , props       ) {
         h.div
           .class("lf-file-editor-edit")
           .attr("data-lf-said", "")
+          .on("focusout", Msg.Rested({ binding: open.binding, generation }))
           .onMount(
             BindEditor({
               keys: keys.field,

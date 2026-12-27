@@ -553,30 +553,6 @@ test("one shared answer is recorded once across tabs", async ({ context, serve }
   }
 });
 
-test("a general comment appends one event across tabs", async ({ context, serve }) => {
-  const served = await serve(LONG_PAGE);
-  const first = await openPage(await context.newPage(), served.url);
-  const second = await openPage(await context.newPage(), served.url);
-  const raw = "One general comment, however many tabs show its draft.";
-  await writeField(await pageComment(first), raw);
-  await expect(await pageComment(second)).toHaveJSProperty("value", raw);
-
-  const held = await holdMatching(first, () => true);
-  await first.locator(".lf-fp-send").click();
-  const firstRoute = await held.next();
-  await second.locator(".lf-fp-send").click();
-  await roundTrip(second);
-
-  await firstRoute.continue();
-  await held.release();
-  await roundTrip(first);
-  const roots = (await served.readEvents()).filter((event) => event.kind === "comment");
-  expect(roots.map((event) => event["text"])).toEqual([raw]);
-  expect(roots[0]!["attempt"]).toBeTruthy();
-  expect((await readTraffic(first)).sends).toBe(1);
-  expect((await readTraffic(second)).sends).toBe(1);
-});
-
 test("words sent while the server refuses drafts settle when it answers", async ({
   context,
   serve,
@@ -646,7 +622,10 @@ test("a stale question reply cannot append across tabs", async ({ context, serve
   ]);
 });
 
-test("a question reply appends one event across tabs", async ({ context, serve }) => {
+test("a question reply and a general comment each append one event across tabs", async ({
+  context,
+  serve,
+}) => {
   const served = await serve(SEATED_QUESTION_PAGE);
   const root = served.appendEvent({
     kind: "comment",
@@ -657,28 +636,51 @@ test("a question reply appends one event across tabs", async ({ context, serve }
   });
   const first = await openPage(await context.newPage(), served.url);
   const second = await openPage(await context.newPage(), served.url);
-  const selector = `#jobs .lf-page-thread[data-lf-thread="${root.id}"]`;
-  const firstThread = first.locator(selector);
-  const secondThread = second.locator(selector);
-  const raw = "  The camera, then the mounting work.  ";
-  await writeField(firstThread.locator("leaf-text"), raw);
-  await expect(secondThread.locator("leaf-text")).toHaveJSProperty("value", raw);
+  const written = async (kind: string) =>
+    (await served.readEvents()).filter(
+      (event) => event.kind === kind && event.id !== root.id,
+    );
+  const sends = async () => [
+    (await readTraffic(first)).sends,
+    (await readTraffic(second)).sends,
+  ];
+  /** Send in the first tab, then in the second while the first's send is held. */
+  const sendInBoth = async (press: (tab: Page) => Promise<void>) => {
+    const held = await holdMatching(first, () => true);
+    await press(first);
+    const firstRoute = await held.next();
+    await press(second);
+    await roundTrip(second);
+    await firstRoute.continue();
+    await held.release();
+    await roundTrip(first);
+  };
 
-  const held = await holdMatching(first, () => true);
-  await firstThread.getByRole("button", { name: "Send", exact: true }).click();
-  const firstRoute = await held.next();
-  await secondThread.getByRole("button", { name: "Send", exact: true }).click();
-  await roundTrip(second);
+  await test.step("a reply in the question's thread", async () => {
+    const thread = (tab: Page) =>
+      tab.locator(`#jobs .lf-page-thread[data-lf-thread="${root.id}"]`);
+    const raw = "  The camera, then the mounting work.  ";
+    await writeField(thread(first).locator("leaf-text"), raw);
+    await expect(thread(second).locator("leaf-text")).toHaveJSProperty("value", raw);
+    await sendInBoth((tab) =>
+      thread(tab).getByRole("button", { name: "Send", exact: true }).click(),
+    );
+    expect(
+      (await written("reply")).map((event) => [event["parent"], event["text"]]),
+    ).toEqual([[root.id, raw]]);
+    expect(await sends()).toEqual([1, 1]);
+  });
 
-  await firstRoute.continue();
-  await held.release();
-  await roundTrip(first);
-  const replies = (await served.readEvents()).filter((event) => event.kind === "reply");
-  expect(replies.map((event) => [event["parent"], event["text"]])).toEqual([
-    [root.id, raw],
-  ]);
-  expect((await readTraffic(first)).sends).toBe(1);
-  expect((await readTraffic(second)).sends).toBe(1);
+  await test.step("a general comment", async () => {
+    const raw = "One general comment, however many tabs show its draft.";
+    await writeField(await pageComment(first), raw);
+    await expect(await pageComment(second)).toHaveJSProperty("value", raw);
+    await sendInBoth((tab) => tab.locator(".lf-fp-send").click());
+    const comments = await written("comment");
+    expect(comments.map((event) => event["text"])).toEqual([raw]);
+    expect(comments[0]!["attempt"]).toBeTruthy();
+    expect(await sends()).toEqual([2, 2]);
+  });
 });
 
 for (const newer of [null, "A newer thought must survive."] as const) {

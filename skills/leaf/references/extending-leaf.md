@@ -16,8 +16,7 @@ tells you. The rest is in the code under `leaf --root`:
   (`/runtime/widget-api.js`): `browser/runtime/widget-api.ts`.
 - **Threads** (`/runtime/threads.js`): `browser/runtime/threads.ts`.
 - **Shared web code** (`/runtime/lib/*.js`): the header of each module in
-  `browser/runtime/lib/`, such as `controls.ts`, `tooltip.ts`, `symbols.ts` and
-  `digest.ts`.
+  `browser/runtime/lib/`, such as `controls.ts` and `digest.ts`.
 - **Tokens**: `$public-styling` in `browser/runtime/kernel-registry.json`, with values
   in `browser/styles/tokens.css`.
 - **Widgets to copy from**, in `packages/`: `lf-options.ts` for a choice and typed
@@ -364,7 +363,7 @@ the scopes around it, so for such a key put the scope on the field.
 Those keys work once the user has focused or clicked in that part, until they focus or
 click elsewhere. Where the widget is the page's one tool, use `at: "host"` and write
 `<lf-name autofocus tabindex="-1">`, so that they work as the page opens and after a press
-on the widget's own words. Escape or a press outside it ends that.
+on the widget's own words.
 
 In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
 `chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the

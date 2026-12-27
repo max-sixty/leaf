@@ -1,8 +1,8 @@
 /**
- * Prepare installation trees with a compiled kernel (`leaf-dev site distribution`).
+ * Prepare installation trees with a joined runtime (`leaf-dev site distribution`).
  *
  * The website's container installs a prepared payload: the tree with the browser
- * runtime compiled into `dist/kernel/` by `build/runtime-bundle.mjs`, plus
+ * runtime joined into `dist/kernel/` (`server/platform/join-runtime.ts`), plus
  * `leaf-distribution.json` recording the producer provenance.
  */
 import fs from "node:fs";
@@ -58,7 +58,7 @@ const copyWorking = Effect.fn("site.distribution.copyWorking")(function* (
   }
 });
 
-/** Build a new installation tree from this checkout, with its kernel compiled. */
+/** Build a new installation tree from this checkout, with its runtime joined. */
 export const prepareDistribution = Effect.fn("site.distribution.prepare")(function* (
   output: string,
 ) {
@@ -69,13 +69,12 @@ export const prepareDistribution = Effect.fn("site.distribution.prepare")(functi
   fs.mkdirSync(output, { recursive: true });
   yield* copyWorking(PAYLOAD, output, REPO_ROOT);
   yield* runInherited(
-    "node",
+    "bun",
     [
-      path.join(REPO_ROOT, "build", "runtime-bundle.mjs"),
-      path.join(output, "browser"),
-      path.join(output, "dist", "kernel"),
+      ...["--no-install", "--no-env-file", "--config=/dev/null"],
+      path.join(output, "server", "platform", "join-runtime.ts"),
     ],
-    { cwd: REPO_ROOT },
+    { cwd: path.join(output, "browser") },
   );
   const producer = yield* payloadProvenance({ root: REPO_ROOT }).pipe(
     Effect.mapError(asUserError),

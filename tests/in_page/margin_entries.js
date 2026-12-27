@@ -1,7 +1,7 @@
 /* Compiled from margin_entries.ts by build/typescript.mjs; edit that file. */ /* The contributed controls tests/e2e/browser/margin/entries.spec.ts stands on its page's
    elements (contributions.ts, `stand`), the changes it makes to them, and what it hears
    the page say as they change: a picture's word that its parts moved (`LAYOUT`) and the
-   margin's that it laid out its rows (`lf-margin-layout`). */
+   margin's that it laid out its rows (`marginLaidOut`). */
 import {
   byId,
 

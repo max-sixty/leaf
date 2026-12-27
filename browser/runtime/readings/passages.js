@@ -1637,13 +1637,6 @@ const filedHere = (element      ) =>
 const some = (nodes          , test                         ) =>
   Array.prototype.some.call(nodes, test);
 
-/** The widget whose data `node` is part of: the nearest element up the composed tree,
- *  `node` aside, whose tag declares bound data (records/projection/data.js). */
-export const dataOwner = (node         ) => {
-  for (let at = composedParentNode(node); at; at = composedParentNode(at))
-    if (isElement(at) && registry[at.localName]?.inputs) return at;
-  return null;
-};
 /** The data a widget drew, by key and by identity. */
 
 
@@ -1652,7 +1645,7 @@ export const dataOwner = (node         ) => {
 // The data `source` draws as it stands, found in one search of the widget.
 function drawnData(source         )            {
   const datums = queryAllUnder(source, DATUM).filter(
-    (datum) => dataOwner(datum) === source,
+    (datum) => drawingWidget(datum) === source,
   );
   const by = (mark        ) =>
     Map.groupBy(
@@ -1784,7 +1777,7 @@ function hear(walker      , records                           ) {
     if (marked.has(node)) data.add(at);
     for (const tree of trees)
       for (const datum of elementsIn(tree, DATUM)) {
-        const owner = dataOwner(datum);
+        const owner = drawingWidget(datum);
         data.add(owner && under(owner, node) ? owner : at);
       }
   };

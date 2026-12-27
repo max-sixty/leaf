@@ -308,6 +308,56 @@ test("a text document keeps comments on their lines across updates", async ({
   expect(await readRowState(310 + offset)).toEqual({ count: 1, ok: true });
 });
 
+// A widget that draws rows of its own binds no data, so its tag declares no `inputs`.
+const DERIVED_ENTRY = {
+  description: "Readiness rows.",
+  attributes: { properties: {}, required: ["id"] },
+  content: "empty",
+  example: '<lf-derived id="example-derived"></lf-derived>',
+};
+
+test("a comment on a row stays on it where its widget binds no data, on the page and in an exhibit, through a version that moves the widget", async ({
+  page,
+  serve,
+}) => {
+  const rows = '<lf-derived id="rows"></lf-derived>';
+  const shown =
+    '<lf-sample id="sample"><lf-derived id="shown"></lf-derived></lf-sample>';
+  const html = (body: string) => leafPage("Rows", `<h1 id="title">Rows</h1>${body}`);
+  const served = await serve(html(rows + shown), {
+    files: {
+      "page/registry.json": JSON.stringify({ "lf-derived": DERIVED_ENTRY }),
+      "page/widgets/lf-derived.js": widgetFixture("derived-rows.js"),
+    },
+  });
+  await openPage(page, served.baseUrl);
+  const row = (id: string) => `#${id} [data-lf-datum="api"]`;
+  for (const id of ["rows", "shown"]) {
+    await page.locator(row(id)).click({ modifiers: ["Alt"], position: { x: 2, y: 2 } });
+    await writeField(
+      page.locator(".lf-anchored-comment-box-draft leaf-text"),
+      `Is ${id} right?`,
+    );
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await roundTrip(page);
+  }
+  const anchors = (await served.readEvents())
+    .filter((event) => event.kind === "comment")
+    .map((event) => event["anchor"]);
+  expect(anchors).toEqual([
+    expect.objectContaining({ element: "rows", datum: "api" }),
+    expect.objectContaining({ element: "shown", datum: "api" }),
+  ]);
+
+  await served.publish(
+    2,
+    html(`${shown}<section><h2>Moved</h2>${rows}</section>`),
+    "moved the rows",
+  );
+  await waitForRevision(page, 2);
+  for (const id of ["rows", "shown"]) await expectCommentNotes(page, row(id), 1);
+});
+
 test("derived comments follow keys, held readings survive moves, and failing paints report per join", async ({
   page,
   serve,
@@ -320,26 +370,12 @@ test("derived comments follow keys, held readings survive moves, and failing pai
     {
       files: {
         "page/registry.json": JSON.stringify({
-          "lf-derived": feedEntry(
-            "lf-derived",
-            "derived-rows",
-            ["id"],
-            "rows",
-            "value",
-          ),
+          "lf-derived": DERIVED_ENTRY,
           "lf-held-probe": {
             description: "A held-reading probe widget.",
             attributes: { properties: {}, required: ["id"] },
             content: "empty",
             example: '<lf-held-probe id="held-probe"></lf-held-probe>',
-          },
-          $data: {
-            contracts: {
-              "derived-rows": {
-                description: "Readiness rows.",
-                schema: { type: "array" },
-              },
-            },
           },
         }),
         "page/widgets/lf-derived.js": widgetFixture("derived-rows.js"),

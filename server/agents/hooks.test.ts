@@ -757,7 +757,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-heard-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-heard-",
+        });
 
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
@@ -818,7 +820,11 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
                   emit: () => Effect.void,
                 })
               : watchBetweenTurns(
-                  { name: "antigravity", session: "sess-own", agent: "Antigravity" },
+                  {
+                    name: "antigravity",
+                    session: "sess-own",
+                    agent: "Antigravity",
+                  },
                   { hook_event_name: "Stop" },
                   { maxPasses: 10 },
                 ),
@@ -922,7 +928,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-idle-" });
+      const dir = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-codex-idle-",
+      });
       const page = yield* canonicalPath(pathService.join(dir, "page"));
       yield* fs.makeDirectory(page);
       yield* fs.writeFileString(pathService.join(page, EVENTS_FILE), "");
@@ -1016,7 +1024,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const stateHome = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-resume-" });
+        const stateHome = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-resume-",
+        });
 
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
@@ -1034,7 +1044,10 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           yield* reconnect.serveResumed(harness);
           const resumed = yield* sessions.readLifecycle(harness.session);
           assert.strictEqual(resumed?.generation, left.generation);
-          assert.deepStrictEqual(resumed?.owner, { kind: "pid", pid: process.pid });
+          assert.deepStrictEqual(resumed?.owner, {
+            kind: "pid",
+            pid: process.pid,
+          });
           assert.isTrue(isTurnClosed(resumed));
 
           const prompted = yield* sessions.promptTurn(harness.session, "p-1");
@@ -1147,7 +1160,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
   );
 
   it.live(
-    "takeMoved preserves the prior session and fails when owner lookup fails",
+    "a start in place of another session preserves that one and fails when owner lookup fails",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1191,15 +1204,12 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           ),
         );
 
-        // 1. Real Claude Code harness: missing job state propagates from `movedFrom`.
+        // 1. Real Claude Code harness: a missing job state fails `movedFrom`.
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
           const sessions = yield* Sessions;
-          const reconnect = yield* Reconnect;
 
-          const err = yield* reconnect
-            .takeMoved(newHarness, yield* Clock.currentTimeMillis, dir)
-            .pipe(Effect.flip);
+          const err = yield* (yield* Harnesses).movedFrom(newHarness).pipe(Effect.flip);
           assert.instanceOf(err, RefusedError);
           assert.include(err.reason, "CLAUDE_JOB_DIR names no job record");
           assert.isTrue(isSessionLive(yield* sessions.readLifecycle("sess-old")));
@@ -1217,15 +1227,14 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           ),
         );
 
-        // 2. Direct reorder check: `movedFrom` resolves `"sess-old"`, then `owner` fails
-        //    before `endSession("sess-old")` would run.
+        // 2. Direct reorder check: `owner` fails before `endSession("sess-old")` would run.
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
           const sessions = yield* Sessions;
           const reconnect = yield* Reconnect;
 
           const err = yield* reconnect
-            .takeMoved(newHarness, yield* Clock.currentTimeMillis, dir)
+            .serveResumed(newHarness, { replaced: "sess-old", directory: dir })
             .pipe(Effect.flip);
           assert.instanceOf(err, RefusedError);
           assert.include(err.reason, "owner unavailable");
@@ -1243,7 +1252,6 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
                 wrapHarnesses: (real) =>
                   Harnesses.of({
                     ...real,
-                    movedFrom: () => Effect.succeed("sess-old"),
                     owner: () =>
                       Effect.fail(new RefusedError({ reason: "owner unavailable" })),
                   }),
@@ -1258,7 +1266,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-trace-held-" });
+      const dir = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-trace-held-",
+      });
 
       yield* Effect.gen(function* () {
         const harness = (yield* (yield* Harnesses).fromEnv)!;
@@ -1319,11 +1329,17 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-uncounted-" });
+      const dir = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-uncounted-",
+      });
       yield* fs.makeDirectory(pathService.join(dir, "sessions"));
       yield* fs.writeFileString(
         pathService.join(dir, "sessions", `${process.pid}.json`),
-        JSON.stringify({ pid: process.pid, sessionId: "sess-count", name: "🍃1 Work" }),
+        JSON.stringify({
+          pid: process.pid,
+          sessionId: "sess-count",
+          name: "🍃1 Work",
+        }),
       );
 
       yield* Effect.gen(function* () {
@@ -1419,7 +1435,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hook-faults-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-hook-faults-",
+        });
         const pageDir = pathService.join(dir, "page");
 
         const layer = makeAgentTestLayer({
@@ -1592,7 +1610,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-proto-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-codex-proto-",
+        });
 
         yield* Effect.gen(function* () {
           const pageDir = pathService.join(dir, "page");
@@ -1638,9 +1658,13 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-retry-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-codex-retry-",
+        });
         const codex = pathService.join(dir, "codex");
-        yield* fs.writeFileString(codex, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+        yield* fs.writeFileString(codex, "#!/bin/sh\nexit 0\n", {
+          mode: 0o755,
+        });
 
         yield* Effect.gen(function* () {
           const pageDir = pathService.join(dir, "page");

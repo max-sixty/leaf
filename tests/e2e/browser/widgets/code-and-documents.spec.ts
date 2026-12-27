@@ -2717,18 +2717,7 @@ test("a closed tab's document marks its data while later ones wait", async ({
 }) => {
   const served = await closedDocuments(serve, 4);
   await holdDraws(page);
-  // Hold `lf-tabs.js` until the documents inside `SeatLoading` have queued their
-  // deferred draws (`data-lf-rendered`), then release it so `SeatLoading` unmounts
-  // before presentation. `Readings.close()` must cancel its queued `drawLater`
-  // callbacks so the first `drawNext` still draws `#doc-1` instead of a dead closure.
-  await confirmingResizeNotices(page, async () => {
-    await holdRoutes(page, "**/widgets/lf-tabs.js", async (heldTabs) => {
-      await page.goto(served.url, { waitUntil: "commit" });
-      await heldTabs;
-      await expect(page.locator("lf-text-document[data-lf-rendered]")).toHaveCount(4);
-    });
-    await page.waitForFunction(() => document.body.hasAttribute("data-lf-presented"));
-  });
+  await openHeld(page, served.url);
 
   const waiting = page.locator("#doc-3 [data-lf-source]");
   await drawNext(page);
@@ -2750,6 +2739,37 @@ test("a closed tab's document marks its data while later ones wait", async ({
   await expect(page.locator("#doc-3 figure")).toHaveAttribute(
     "data-lf-source",
     "text-3",
+  );
+});
+
+test("an unmounted closed document does not spend a deferred draw turn", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("Documents", `<lf-group id="docs-group">${documentTabs(2)}</lf-group>`),
+  );
+  for (let at = 0; at < 2; at += 1) {
+    await served.setData(`text-${at}`, `line 0 of document ${at}\n`);
+  }
+  await holdDraws(page);
+  // Hold an outer widget (`lf-group`, which `lf-text-document` does not import) until
+  // the nested documents mount inside its `SeatLoading` placeholder, then release it so
+  // `SeatLoading` unmounts before presentation. `Readings.close()` must cancel its
+  // queued `drawLater` entry so the first `drawNext` draws `#doc-1`.
+  await confirmingResizeNotices(page, async () => {
+    await holdRoutes(page, "**/widgets/lf-group.js", async (heldGroup) => {
+      await page.goto(served.url, { waitUntil: "commit" });
+      await heldGroup;
+      await expect(page.locator("lf-text-document[data-lf-rendered]")).toHaveCount(2);
+    });
+    await page.waitForFunction(() => document.body.hasAttribute("data-lf-presented"));
+  });
+
+  await drawNext(page);
+  await expect(page.locator("#doc-1 figure")).toHaveAttribute(
+    "data-lf-source",
+    "text-1",
   );
 });
 

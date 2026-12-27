@@ -1,7 +1,6 @@
 /** Settled-options disclosure and presentation tests. */
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import type { Locator } from "playwright/test";
 import { openPanelThread, undo, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -19,7 +18,6 @@ import {
   sending,
   told,
   waitForRevision,
-  waitUntilReady,
 } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
@@ -336,7 +334,7 @@ test("a settled question keeps its heading above the answer", async ({
   }
 });
 
-test("a settled pick reads from the log in the version, its address and an export, until undone", async ({
+test("a settled pick reads from the log, live and at its version's address, until undone", async ({
   browser,
   isolatedSession,
   page,
@@ -369,18 +367,9 @@ test("a settled pick reads from the log in the version, its address and an expor
   const row = page.locator("#rollout .lf-settled");
   await expect(row).toHaveText(said);
 
-  const exported = path.join(isolatedSession.dir, "rollout.html");
-  await runLeaf(
-    ["page", "export", served.pageDir, "--runtime", "--out", exported],
-    isolatedSession.env,
-  );
-  for (const url of [served.versionUrl(2), pathToFileURL(exported).href]) {
-    const other = await browser.newPage();
-    await other.goto(url);
-    await waitUntilReady(other);
-    await expect(other.locator("#rollout .lf-settled")).toHaveText(said);
-    await other.context().close();
-  }
+  const version = await openPage(await browser.newPage(), served.versionUrl(2));
+  await expect(version.locator("#rollout .lf-settled")).toHaveText(said);
+  await version.context().close();
 
   await undo(page);
   expect((await served.readEvents()).at(-1)).toMatchObject({

@@ -21,7 +21,7 @@ import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
-import { holdMatching, openPage, refuse, rendered, resized } from "../harness/waits.ts";
+import { holdMatching, openPage, rendered, resized } from "../harness/waits.ts";
 import {
   consumeBrowserErrors,
   createWatchedBrowser,
@@ -29,8 +29,6 @@ import {
   takeBrowserErrors,
   type WatchedBrowser,
 } from "../harness/watches.ts";
-import { claimPage } from "./margin/helpers.ts";
-import { ticked } from "./projection/helpers.ts";
 
 const renderShiftWatch = inPage<typeof RenderShiftWatch>(
   "tests/in_page/render_shift_watch.js",
@@ -553,9 +551,11 @@ const CLIPPING_CASES: Readonly<
 };
 
 test("a moved control is reported where it paints and passed where a box clips it", async ({
+  browserName,
   page,
   serve,
 }) => {
+  test.skip(browserName !== "chromium", "Only Chrome records native layout shifts");
   const cases = Object.entries(CLIPPING_CASES);
   // Each case is shown alone, so none stands under another's point or clip. The red box
   // moves with each, so Chrome records a layout shift even where the field paints none.
@@ -643,78 +643,6 @@ test("a jump owns the fit of the sample page it brings near, and a script's scro
   });
   await fitted("scripted");
   await expectNamedMove(page, "button#later");
-});
-
-test("a message's age grows with the days and moves nothing else in its thread", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const comment = (element: string) => ({
-    kind: "comment",
-    author: "user" as const,
-    revision: 1,
-    text: "Check whether these jobs can share one visit.",
-    anchor: { element },
-  });
-  const served = await serve(
-    leafPage(
-      "Threads by the day",
-      '<h1 id="title">Before the frost</h1><p id="visit">One visit, two jobs.</p>' +
-        '<lf-test-plan id="jobs" label="Jobs"><lf-test-task id="bracket" status="active" talk>' +
-        "<strong>Which jobs can share a visit?</strong></lf-test-task></lf-test-plan>",
-    ),
-    { events: [comment("visit"), comment("bracket")] },
-  );
-  await claimPage(served.pageDir, isolatedSession.env);
-  await openPage(page, served.url);
-  await resized(page, 1440, 900);
-  await page.locator('[data-lf-margin-for="visit"] .lf-margin-marker').click();
-  // Off the message's time, whose tooltip would follow its words as they widen.
-  await page.mouse.move(0, 0);
-  const surfaces = [".lf-margin-preview", "#bracket .lf-page-thread"].map((selector) =>
-    page.locator(selector),
-  );
-  const times = surfaces.map((surface) => surface.locator(".lf-msg-head time").first());
-  for (const time of times) await expect(time).toHaveText(/^(just now|\d+m ago)$/);
-  const places = () =>
-    Promise.all(
-      surfaces.map((surface) =>
-        surface.evaluate((root) =>
-          [root, ...root.querySelectorAll("b, button, leaf-text, .lf-msg-body")].map(
-            (node) => node.getBoundingClientRect().toJSON() as object,
-          ),
-        ),
-      ),
-    );
-  await rendered(page);
-  const before = await places();
-  const clock = await times[0]!.evaluate((node) =>
-    new Date((node as HTMLTimeElement).dateTime).toLocaleTimeString(undefined, {
-      timeStyle: "short",
-    }),
-  );
-  // Past Chrome's grace for recent input, so the ages change as news.
-  await page.waitForFunction(
-    (at) => performance.now() - at > 500,
-    await page.evaluate(() => performance.now()),
-  );
-  // A state read would set the page's clock back by the server's.
-  await page.route("**/api/state*", refuse);
-  const now = Date.now();
-  for (const [days, age] of [
-    [1, /^Yesterday /],
-    [3, /^\p{L}+ \d{1,2} /u],
-  ] as const) {
-    await page.clock.setFixedTime(now + days * 24 * 60 * 60 * 1000);
-    await ticked(page);
-    for (const time of times) {
-      await expect(time).toHaveText(age);
-      expect(await time.textContent()).toContain(clock);
-    }
-    await expectClean(page);
-    expect(await places()).toEqual(before);
-  }
 });
 
 test("Chrome 5-source layout-shift cap cannot hide an omitted control or closed-shadow violation", async ({

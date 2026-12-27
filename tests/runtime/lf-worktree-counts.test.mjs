@@ -37,7 +37,13 @@ for (const [name, attrs, expectedDiffs, reports, expected] of [
     [summary(1, 4, 2), summary(2, 1, 0, 1)],
     counts(9, 5, 2, 1),
   ],
-  ["a clean worktree counts nothing changed", { status: "clean" }, 0, [], counts(0, 0, 0)],
+  [
+    "a clean worktree counts nothing changed",
+    { status: "clean" },
+    0,
+    [],
+    counts(0, 0, 0),
+  ],
   [
     "an unavailable worktree is unknown, whatever it says",
     { status: "unavailable", files: "2", additions: "3", deletions: "1" },
@@ -45,9 +51,27 @@ for (const [name, attrs, expectedDiffs, reports, expected] of [
     [],
     null,
   ],
-  ["a changed one with neither counts nor a diff is unknown", { status: "changed" }, 0, [], null],
-  ["one whose diff is still drawing is unknown", { status: "changed" }, 2, [summary(1, 1, 1)], null],
-  ["one whose diff failed is unknown", { status: "changed" }, 1, [{ summary: null }], null],
+  [
+    "a changed one with neither counts nor a diff is unknown",
+    { status: "changed" },
+    0,
+    [],
+    null,
+  ],
+  [
+    "one whose diff is still drawing is unknown",
+    { status: "changed" },
+    2,
+    [summary(1, 1, 1)],
+    null,
+  ],
+  [
+    "one whose diff failed is unknown",
+    { status: "changed" },
+    1,
+    [{ summary: null }],
+    null,
+  ],
 ])
   test(name, () => {
     assert.deepEqual(resolveWorktreeCounts(attrs, expectedDiffs, reports), expected);

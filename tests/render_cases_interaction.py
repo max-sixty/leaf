@@ -3,10 +3,7 @@
 import json
 from typing import Any
 
-from interact_support import (
-    WIDGET_FIXTURES,
-    append_carried_log_record,
-)
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_harness import (
     ROOT,

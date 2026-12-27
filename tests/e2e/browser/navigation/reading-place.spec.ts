@@ -1413,6 +1413,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     // selection then holds the revision, whose first paragraph it changes.
     await waitNavIdle(page);
     await page.evaluate(() => getSelection()?.removeAllRanges());
+    await expect(page.getByText("“words to select”")).toHaveCount(0);
     await served.publish(
       2,
       leafPage(

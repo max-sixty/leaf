@@ -43,7 +43,9 @@ In order.
    taking out what it kept in step doesn't count.
 2. **Remaining `application.ts` factories.** Move any remaining synchronous controllers
    into `Layer.effect` only when their internals are rebuilt.
-3. **A last look.** For each boundary still standing, name what a user or a package relies
+3. **Back and Forward.** They can now be tried on Effect UI's Router in place of
+   `records/history.ts`: Effect 4.2.2 has `Effect-TS/effect#11909` and `#11931`.
+4. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions
@@ -72,10 +74,6 @@ Decisions about one module are in that module's header.
 **Not part of this work:** widgets' own Mounts, unless a user meets a fault; the transport
 (`host/state-feed.ts`, `host/delivery.ts`); the algorithms that read the authored page;
 CodeMirror's editing; the frame pass and the test harness.
-
-**Waiting on an Effect release after 4.2.1:** Back and Forward stay in
-`records/history.ts` until it ships `Effect-TS/effect#11909`. It also brings `#11584`,
-`#11760` and `#11931`; `#11759` is still open.
 
 **Left open by the maintainer:** whether the published site also ships HTML that shows
 before any script runs.

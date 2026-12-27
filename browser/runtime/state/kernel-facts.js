@@ -9,10 +9,9 @@
 
    Imported as a JSON module, the table is part of the module graph: it has arrived
    before any module here evaluates, so the pure folds read it synchronously. The
-   kernel a prepared installation compiles holds this module's exports as literals
-   rather than the whole table (`build/runtime-bundle.mjs`, `kernelFacts`), and records
-   the table's hash, so a tree whose table differs serves the source modules, which
-   read it here. */
+   joined runtime (`server/platform/join-runtime.ts`) holds this module's exports as
+   literals rather than the whole table, so an export is a regular expression, a `Set`
+   of JSON values or a JSON value. */
 import kernel from "../kernel-registry.json" with { type: "json" };
 
 const { collapse, blocks, context, phrasing, closing, opening } = kernel.$passages;

@@ -129,8 +129,8 @@ const WriteDraftPayloadSchema = Schema.Struct({
   context: Schema.String.check(Schema.isMinLength(1)),
   /** The generations the write may replace. */
   expect: Schema.Array(AttemptSchema),
-  /** The browser's own earlier writes that it had no answer to, which this one replaces
-   *  and the store refuses from then on. */
+  /** The generations whose words the browser is done with, which the store refuses from
+   *  then on: its own writes that it had no answer to, and the one this puts away. */
   unanswered: Schema.optionalKey(Schema.Array(AttemptSchema)),
   record: Schema.Union([ActiveDraftInputSchema, SettledDraftInputSchema]),
 });
@@ -386,9 +386,6 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
           current.heldAttempt !== effectiveRecord.heldAttempt
         ) {
           written = false;
-        }
-        if (written && current !== null) {
-          for (const key of cancelledKeys(current)) keys.add(key);
         }
         for (const key of keys) late.add(key);
       }

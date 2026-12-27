@@ -74,7 +74,6 @@ import { fieldCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
 import { scrollAimLayer } from "./readings/scroll-containers.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
-import { CommentMarks } from "./annotations/comment-marks.js";
 import { MarginChrome } from "./annotations/margin-chrome.js";
 import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
@@ -341,7 +340,6 @@ const ChromeRoot = Html.component({
         BlockControls(h, {}),
         LinkPreview(h, {}),
         WordsPreview(h, {}),
-        CommentMarks(h, {}),
         CommentNotes(h, {}),
         VisualActions(h, {}),
         DrawKeys(h, {}),

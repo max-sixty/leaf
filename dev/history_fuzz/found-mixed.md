@@ -1,5 +1,15 @@
 # Found on `main` by the mixed histories
 
+## Words typed in a file go as the page is loaded again, if another device's come back then
+
+- **Doing**: typing in a file with no signal on one device, then in the same place on
+  another. The signal comes back on the first, and within half a second the page is loaded
+  again on the other.
+- **Wrong**: at times what was typed there since the last pause is nowhere: not in the file,
+  a box or a draft. No crash is needed, and nothing says so.
+- **Steps**: `python dev/history_fuzz/mixed_file_two_devices.py TREE webkit 20 reload`, on
+  d51566fb54, about 1 try in 30. None in 19 on 09729e9a84. Seed 800441 lost a whole phrase.
+
 ## A tab in view that crashes as nothing answers loses what was typed since
 
 A phone that is locked, or shows another app, tells the page first, and every box then keeps

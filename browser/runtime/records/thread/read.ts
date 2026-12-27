@@ -33,9 +33,8 @@
    fold, and a message shown in part at the first part not yet shown, so each press shows
    something new. Ordinary `u` stays paired with `d` in the current reading region.
 
-   Its Layers hold what it hears in the document's scope: `layer` the first unread's
-   row, which every page offers, and `watching` the passes' watches, which a live page
-   keeps. */
+   `layer` provides the first unread's press, and `watching` holds the passes' watches,
+   which a live page keeps, in the document's scope. */
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import type { PageModesService } from "../../dom/page-modes.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -71,9 +70,8 @@ import type { ClipCache } from "../../dom/geometry.js";
 import type { Box } from "../../base/box.js";
 import type { OpenThread } from "./destination.js";
 import { GO_TO_OPEN } from "../../dom/keyboard/key-reading.js";
-import { declarePageCommand } from "../../dom/keyboard/outside-keys.js";
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
-import { registered } from "../../lib/effect-helpers.js";
+import { pageCommand } from "../../dom/keyboard/key-scopes.js";
+import { Atom, AtomRegistry, Command, Effect, Layer } from "/vendor/effect-ui.js";
 import type { SampleVisibility } from "../../base/frame-visibility.js";
 
 type Interval = [number, number];
@@ -133,6 +131,23 @@ function visibleInterval(
     contentHeight: body.scrollHeight,
   };
 }
+
+class OpenFirstUnread extends Command.Service<OpenFirstUnread>()(
+  "leaf/OpenFirstUnread",
+  { args: {} },
+) {}
+export const FirstUnreadKeys = pageCommand(
+  "FirstUnreadKeys",
+  (get) => ({
+    command: "thread.unread.first",
+    title: "first unread",
+    keys: [],
+    through: { command: GO_TO_OPEN, binding: "u" },
+    does: threadList(get).some(hasUnread) ? "runs" : "unavailable",
+    travels: true,
+  }),
+  () => OpenFirstUnread.make({}),
+);
 
 export function createReadTracking({
   modes,
@@ -229,24 +244,11 @@ export function createReadTracking({
     moveScrollerBy(scrollerFor(body), Math.max(from - line, 0) - top);
   }
 
-  // The first unread's row, for as long as the document's root stands.
-  const layer = Layer.effectDiscard(
-    registered(() =>
-      declarePageCommand(
-        (get) => ({
-          command: "thread.unread.first",
-          title: "first unread",
-          keys: [],
-          through: { command: GO_TO_OPEN, binding: "u" },
-          does: threadList(get).some(hasUnread) ? "runs" : "unavailable",
-          travels: true,
-        }),
-        () => {
-          modes.leaveAll();
-          void firstUnread();
-        },
-      ),
-    ),
+  const layer = OpenFirstUnread.toLayer(() =>
+    Effect.sync(() => {
+      modes.leaveAll();
+      void firstUnread();
+    }),
   );
 
   // What a pass reads of the page's reading (`watching`).

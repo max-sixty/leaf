@@ -37,11 +37,18 @@ import { focusElement } from "../../dom/focus-targets.js";
 import { rove } from "../../lib/roving.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { rowWalk } from "../../records/walk-position.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
-import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 
-import { Atom, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Equal,
+  Layer,
+  Schema,
+} from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
@@ -437,23 +444,40 @@ export function createMarginRoving({
       },
     ];
   }).pipe(Atom.withEquality(Equal.equals));
-  const declareMarginKeys = () =>
-    declareKeys(scopes, (row, { scope, of }, binding) => {
-      if (row.does !== "runs") return;
-      const key = binding ?? row.keys[0] ?? "";
-      if (scope === MARKER_SCOPE) walk(key);
-      else if (of !== undefined)
-        stepClusterMarginEntries(marginLayoutNow()?.row(of), key);
-      sayRan(row, binding);
-    });
+  // A press from a menu names no key, so it runs its row's first.
+  const firstKey = (command        ) =>
+    readAtom(scopes)
+      .flatMap(({ rows }) => rows)
+      .find((row) => row.command === command)?.keys[0] ?? "";
+  const PressMargin = Command.make(
+    "Margin.press",
+    {
+      args: {
+        scope: Schema.String,
+        of: Schema.optional(Schema.String),
+        key: Schema.String,
+      },
+    },
+    ({ scope, of, key }) =>
+      Effect.sync(() => {
+        if (scope === MARKER_SCOPE) walk(key);
+        else if (of !== undefined)
+          stepClusterMarginEntries(marginLayoutNow()?.row(of), key);
+        return Component.noop;
+      }),
+  );
+  const MarginKeys = reportedKeys(
+    "MarginKeys",
+    scopes,
+    ({ scope, of, command, binding }) =>
+      PressMargin.make({ scope, of, key: binding ?? firstKey(command) }),
+  );
 
-  // Where the user is, and the margin's keys, followed for as long as the document's
-  // root stands.
+  // Where the user is, followed for as long as the document's root stands.
   const layer = Layer.effectDiscard(
     Effect.gen(function* () {
       for (const follow of [leaveRevealed, enterCluster, followStop, leaveCluster])
         yield* registered(follow);
-      yield* registered(declareMarginKeys);
     }),
   );
   // The room moving reads the rows again, for as long as a live page's root stands.
@@ -466,6 +490,7 @@ export function createMarginRoving({
     sync: syncRoving,
     clearReveal: () => revealHost(null),
     focusForNavigation,
+    MarginKeys,
     layer,
     watching,
   };

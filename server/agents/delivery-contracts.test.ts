@@ -2545,7 +2545,7 @@ describe("delivery contracts — pure-fold unsent narrowing, untitled lists & re
               kind: "action",
               widget: "fleet",
               verb: "park",
-              detail: { parked: { start: "Water the beans" } },
+              detail: { entry: "start", as: "Water the beans" },
             },
             {
               kind: "action",

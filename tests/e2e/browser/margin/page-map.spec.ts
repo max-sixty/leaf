@@ -1180,6 +1180,12 @@ test("a version comparison joins the same map and leaves with it", async ({
   await expect(
     page.locator('.lf-margin-marker[data-lf-kinds~="change"]'),
   ).not.toHaveCount(0);
+  const dialog = await openMapDialog(page);
+  await expect(
+    dialog.locator('[data-lf-map-item^="change:"] .lf-page-map-action-context'),
+  ).toHaveText("v1 → v2");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
   await compareWith(page, 1);
   await expect(page.locator('.lf-margin-marker[data-lf-kinds~="change"]')).toHaveCount(
     0,

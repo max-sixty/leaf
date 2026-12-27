@@ -9,15 +9,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import { Atom, Effect, Exit, Layer, Scope, Stream } from "/vendor/effect-ui.js";
-import { documentContextFor, getService } from "/runtime/base/document-context.js";
+import { Atom, Layer, Stream } from "/vendor/effect-ui.js";
+import { getService } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { handKey } from "/runtime/base/field-keys.js";
-import {
-  askKey,
-  declareKeys,
-  OutsideScopes,
-} from "/runtime/dom/keyboard/outside-keys.js";
+import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
+import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { PageNavigation } from "/runtime/host/app-services.js";
 import { Draw, DrawKeys } from "/runtime/annotations/composing/drawing.js";
@@ -27,12 +24,17 @@ import {
   captureAreaCommands,
 } from "/runtime/annotations/composing/capture-area.js";
 import { PointerClaim } from "/runtime/annotations/composing/pointer-claim.js";
-import { annotationsHidden } from "/runtime/annotations/annotation-layer.js";
+import {
+  AnnotationLayerKeys,
+  annotationLayerCommands,
+  annotationsHidden,
+} from "/runtime/annotations/annotation-layer.js";
 import {
   rememberPassage,
-  restoreSelectionLayer,
+  restoreSelectionCommand,
+  RestoreSelectionKeys,
 } from "/runtime/annotations/composing/capture.js";
-import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { hostKeyboard, offerKeys, settled } from "./keyboard-host.mjs";
 import "./first-answer.mjs";
 
 // A reading kept as the register keeps its own: an atom over `read`, mounted, so it is
@@ -44,17 +46,6 @@ function follow(read) {
 }
 const { registry } = documentRuntime;
 const read = (atom) => registry.get(atom);
-// What `layer` holds, such as an owner's keys, for the length of the test, as the
-// document's root holds it for the page.
-function hold(t, layer) {
-  const scope = Scope.makeUnsafe();
-  Effect.runSync(
-    Layer.buildWithScope(layer, scope).pipe(
-      Effect.provideContext(documentContextFor(document)),
-    ),
-  );
-  t.after(() => Effect.runPromise(Scope.close(scope, Exit.void)));
-}
 
 // The keyboard as the document's root hosts it, for the length of the test, with `view`
 // and the services `layer` gives it: what each key runs and what Escape closes, read as
@@ -83,7 +74,7 @@ async function keyboard(t, view, layer) {
 test("Draw mode's door, its keys and its Escape follow the mode and anchoring", async (t) => {
   const keys = await keyboard(t, DrawKeys, Draw.layer);
   // The page's own undo, which the mode keeps `z` from.
-  const withdraw = declareKeys(
+  const withdraw = offerKeys(
     Atom.make(() => [
       {
         scope: "page",
@@ -124,13 +115,13 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
 
 // The page's row an owner reports for `command`, as the keyboard takes it.
 const pageRow = (get, command) =>
-  get(OutsideScopes.atom)
-    .filter(({ scope }) => scope === "page")
+  keyReading(get)
+    ?.input.scopes.filter(({ scope }) => scope === "page")
     .flatMap(({ rows }) => rows)
     .find((row) => row.command === command);
 
 test("the annotations toggle's words follow the layer", async (t) => {
-  const keys = await keyboard(t);
+  const keys = await keyboard(t, AnnotationLayerKeys, annotationLayerCommands);
   const words = follow((get) => {
     const row = pageRow(get, "annotations.toggle");
     return [row?.title, row?.touch?.words];
@@ -147,13 +138,14 @@ test("the annotations toggle's words follow the layer", async (t) => {
   }
 });
 
-test("Restore selection follows the first passage remembered", (t) => {
+test("Restore selection follows the first passage remembered", async (t) => {
   document.body.innerHTML = "<main><p>Alpha beta gamma</p></main>";
   const words = document.querySelector("p").firstChild;
   // The page's navigation, which restores no selection here (host/app-services.js).
-  hold(
+  await keyboard(
     t,
-    restoreSelectionLayer.pipe(
+    RestoreSelectionKeys,
+    restoreSelectionCommand.pipe(
       Layer.provide(Layer.succeed(PageNavigation, /** @type {any} */ ({}))),
     ),
   );
@@ -167,6 +159,7 @@ test("Restore selection follows the first passage remembered", (t) => {
     getSelection().removeAllRanges();
     getSelection().addRange(range);
     rememberPassage();
+    await settled();
     assert.equal(restores.now(), true);
   } finally {
     restores.stop();

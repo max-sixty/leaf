@@ -42,12 +42,18 @@ jobs:
           Start-Process pythonw C:\listen\desk.py, C:\listen, $nvda
           do { Start-Sleep 1 } until (Select-String ready C:\listen\desk.log)
 
-      # A browser's first start is slow, and NVDA then says less of the page.
+      # A browser that is still starting can take the keyboard back from a page opened next.
       - name: Start the browsers
+        timeout-minutes: 5
         run: |
-          open about:blank firefox
-          open about:blank chrome
-          hear wait 1
+          for browser in firefox chrome; do
+            open file:///C:/listen/ready.html $browser
+            until [[ $said == *'The browser is ready.'* ]]; do
+              said=$(hear wait 5)
+              echo "$said"
+            done
+            said=
+          done
 
       - name: Let in the key's holder
         env:

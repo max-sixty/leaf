@@ -247,9 +247,8 @@ function entering(back: PanelEntering["back"] = null): PanelEntering {
 export function clearPanelRow() {
   Atom.batch(() => {
     place.set(null);
-    if (readAtom(restAtom) === "mark" && !isPanelAnchored()) return showPageDraft(true);
-    restPanel("row");
-    clearRoutes();
+    if (readAtom(restAtom) === "mark") showPageDraft(true);
+    else clearRoutes();
   });
 }
 // The history entry of the list standing behind the open thread, when the thread opened

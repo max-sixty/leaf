@@ -860,12 +860,7 @@ export function createField({
               input,
               frame: () => input()?.closest<HTMLElement>(".lf-compose-field") ?? null,
               close: () => showPageDraft(false),
-              open: () => {
-                modes.leaveAll();
-                if (panelRow().restsFolded) showPageDraft(true);
-                else clearPanelRow();
-                goesToPage();
-              },
+              open: openPageField,
               present: () => until((get) => get(pageBox.atom)),
             }
           : null,

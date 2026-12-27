@@ -292,7 +292,7 @@ export function standBox({ host, card, restBox, field }            , read       
   // outgoing open view so commands like Align measure the cleared page immediately.
   const closedRowRect = (goes = !panelTop()) =>
     goes && host.hasAttribute("data-lf-open")
-      ? isPanelAnchored() && panelRow().restsFolded
+      ? isPanelAnchored() && panelRow().restsFolded && !panelNow().draftShown
         ? new DOMRect()
         : (host.querySelector(".lf-fp-row")?.getBoundingClientRect() ?? null)
       : null;

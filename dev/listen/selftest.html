@@ -36,7 +36,8 @@
     <script>
       for (let n = 1; n <= 60; n++) {
         document.getElementById("rules").append(document.createElement("p"));
-        document.getElementById("rules").lastChild.textContent = `Rule ${n}: wash the fruit.`;
+        document.getElementById("rules").lastChild.textContent =
+          `Rule ${n}: wash the fruit.`;
       }
       document.getElementById("driven").textContent = navigator.webdriver
         ? "A script drives this browser."

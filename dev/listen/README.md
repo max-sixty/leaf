@@ -49,7 +49,7 @@ The player gets `hear` alone; whoever sets up or judges has the other two.
 - **`look NAME`** saves `NAME.png`, the screen, and `NAME.txt`, the accessibility tree of the
   window in front, in the session's folder. Fetch them with `scp -F ssh 'phone:NAME.*' .`
 
-Each `hear` waits until NVDA has been quiet for 1.5 seconds, or for 15 seconds while it
+Each `hear` waits until NVDA has been quiet for 1.5 seconds, or for 10 seconds while it
 reads on. It then prints every phrase since the last `hear`, with seconds since the start,
 and the number of keys so far. What NVDA says later is in the next `hear`.
 

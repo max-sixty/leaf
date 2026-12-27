@@ -47,9 +47,7 @@ New-Item -ItemType Directory -Force $firefox | Out-Null
 } | ConvertTo-Json -Depth 4 | Set-Content $firefox\policies.json
 
 # Windows and Firefox otherwise offer things in notices, which NVDA reads out.
-$notices = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'
-New-Item -Force $notices | Out-Null
-Set-ItemProperty $notices ToastEnabled 0 -Type DWord
+reg add HKCU\Software\Microsoft\Windows\CurrentVersion\PushNotifications /v ToastEnabled /t REG_DWORD /d 0 /f | Out-Null
 
 # `phone.ts` comes in as `runner`, whom only a key lets in: nobody learns this password.
 $password = ConvertTo-SecureString "$(New-Guid)Aa1" -AsPlainText -Force

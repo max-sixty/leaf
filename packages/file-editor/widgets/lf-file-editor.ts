@@ -4,15 +4,14 @@
  * CodeMirror owns editing mechanics.
  *
  * The file on disk is what editors share. Every one autosaves to it within half a
- * second, so words are kept as a draft (`draft`) only while no save has put them there:
- * once one fails, waits a second or meets a conflict, and as the page is hidden, since
- * a phone can end a hidden page (`wordsAtRisk`). The draft outlives the page, and
- * another device can open on it. An editor reads one only as it takes a file up, and
- * clears only what it kept itself, so two live buffers never meet in it, with no log to
- * settle between them. Where two editors leave words of one file unsaved, the next to
- * open has both, but for a line they each changed, which a later one asks about
- * (`keptWords`). Kept isn't saved, as the agent reads the file, so leaving the page
- * asks first.
+ * second, so words are kept as a draft (`draft`) only while no save has put them there,
+ * from each pause in the typing until a save lands (`wordsAtRisk`). The draft outlives
+ * the page, and another device can open on it. An editor reads one only as it takes a
+ * file up, and clears only what it kept itself, so two live buffers never meet in it,
+ * with no log to settle between them. Where two editors leave words of one file
+ * unsaved, the next to open has both, but for a line they each changed, which a later
+ * one asks about (`keptWords`). Kept isn't saved, as the agent reads the file, so
+ * leaving the page asks first.
  * A save can reach the file while its answer never reaches the page, as when a reload
  * cancels the request, so the draft also records the text it sent; a read or a stale
  * answer that then finds that text on disk takes it as the version the draft stands
@@ -305,14 +304,15 @@ function withFile(model: Model, file: OpenFile): Model {
 }
 
 // The words of a file that a closed page would lose, as Leaf keeps them for its next
-// opening, here or on another device: those a save hasn't put in the file soon after they
-// were typed, and any the page holds as it's hidden, since a phone can end one then.
-const wordsAtRisk = ({ open, closed, visible }: Model): Model["kept"] =>
+// opening, here or on another device: those no save has put in the file, as of the last
+// pause in the typing, or what came of a request or the page being hidden since. Kept at
+// each letter, a page opened elsewhere meanwhile takes up and saves half a line, over
+// which the reader's own next save then stands as a conflict.
+const wordsAtRisk = ({ open, closed }: Model): Model["kept"] =>
   Object.fromEntries(
     [open, ...Object.values(closed)].flatMap((file) => {
-      const { binding, base, text, sent, failure, latest, slow, recovering } = file;
-      const late = failure || latest || slow || recovering || visible === false;
-      return base && late && unsettled(file) ? [[binding, { base, text, sent }]] : [];
+      const { binding, base, text, sent } = file;
+      return base && unsettled(file) ? [[binding, { base, text, sent }]] : [];
     }),
   );
 // Each document keeps its words in a field of the draft's payload named for it, so none
@@ -528,7 +528,9 @@ function ended(
 ) {
   const { model, props } = $;
   const open = model.open.binding === file.binding;
-  const slow = next.slow && dirty(next) && !next.failure && !next.latest;
+  // Words whose last save failed are late until one lands.
+  const late = next.slow || Boolean(file.failure);
+  const slow = late && dirty(next) && !next.failure && !next.latest;
   const settled = {
     ...next,
     slow,
@@ -536,7 +538,7 @@ function ended(
     request: null,
     comparing: Boolean(next.latest && next.comparing),
   };
-  const commands: (FileCommand | Command.Interrupt)[] = [
+  const commands: FileCommand[] = [
     Command.interrupt(WaitForFile, { binding: file.binding }),
   ];
   if (open && next.slow && !slow && !settled.failure && !settled.latest)
@@ -592,7 +594,8 @@ function ended(
     : settled.failure
       ? { model: updated, commands: [] }
       : begin(updated, settled, props, "save");
-  return step($, follow, ...commands);
+  // The old request's wait ends before the next one's begins.
+  return step($, { ...follow, commands: [...commands, ...follow.commands] });
 }
 
 // Settles the open file's conflict: `text` stands over the version on disk.

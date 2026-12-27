@@ -3151,6 +3151,7 @@ test("a card offers Next unread for a reply its opening left unread", async ({
   const opened = await transcript.evaluate((list) => list.scrollTop);
   await press.click();
   await expect(reply).toBeFocused();
+  expect(await reply.evaluate((node) => node.matches(":focus-visible"))).toBe(false);
   await expect(reply).toBeInViewport();
   await rendered(page);
   const pressed = await transcript.evaluate((list) => list.scrollTop);

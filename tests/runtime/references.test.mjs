@@ -13,10 +13,11 @@ import { registry } from "/runtime/state/registry.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   EMPTY_SOURCE,
+  indexSource,
   PAGE_OUTPUT_SCOPE,
   pageSourceAtom,
 } from "/runtime/state/page-source.js";
-import { dropSourceIndex, setSourceIndex } from "/runtime/state/widget-output.js";
+import { setMessageIndexes } from "/runtime/state/widget-output.js";
 
 beforeEach(() => {
   for (const tag of Object.keys(registry)) delete registry[tag];
@@ -84,13 +85,15 @@ test("a reference resolves from Source in its own drawing of its message before 
   ];
   // The message's Source holds the `code` both its drawings draw.
   const setMessageFor = (id, refers) =>
-    setSourceIndex(
-      msgScope,
-      new Map([
-        [id, { tag: "lf-driver", key: `id:${id}`, attrs: { id, for: refers } }],
-        ["code", { tag: "lf-target", key: "id:code", attrs: { id: "code" } }],
-      ]),
-    );
+    setMessageIndexes([
+      [
+        msgScope,
+        indexSource([
+          ...pageDriverNodes(id, refers),
+          { tag: "lf-target", key: "id:code", attrs: { id: "code" }, children: [] },
+        ]),
+      ],
+    ]);
 
   const msgCaller = { id: "d", tag: "lf-driver", scope: msgScope, key: "id:d" };
   const pageCaller = {
@@ -99,7 +102,7 @@ test("a reference resolves from Source in its own drawing of its message before 
     scope: PAGE_OUTPUT_SCOPE,
     key: "id:p",
   };
-  let msgToken = setMessageFor("d", "code");
+  setMessageFor("d", "code");
   documentRuntime.registry.set(pageSourceAtom, pageDriverNodes("p", "code"));
   try {
     // Clearing live attributes proves resolution reads Source, not the DOM element.
@@ -109,9 +112,9 @@ test("a reference resolves from Source in its own drawing of its message before 
     assert.equal(home(msgCaller), "mine");
     const drawnAgain = { ...msgCaller, scope: { ...msgScope, drawing: "again" } };
     assert.equal(home(drawnAgain), "again");
-    msgToken = setMessageFor("d", "page-only");
+    setMessageFor("d", "page-only");
     assert.equal(home(msgCaller), "page");
-    msgToken = setMessageFor("d", "elsewhere");
+    setMessageFor("d", "elsewhere");
     assert.equal(home(msgCaller), "nothing");
 
     assert.equal(home(pageCaller), "page");
@@ -121,13 +124,13 @@ test("a reference resolves from Source in its own drawing of its message before 
         pageDriverNodes("p", `${name}-only`),
       );
       assert.equal(home(pageCaller), name);
-      msgToken = setMessageFor("d", `${name}-only`);
+      setMessageFor("d", `${name}-only`);
       assert.equal(home(msgCaller), name);
     }
     documentRuntime.registry.set(pageSourceAtom, pageDriverNodes("p", "elsewhere"));
     assert.equal(home(pageCaller), "nothing");
   } finally {
-    dropSourceIndex(msgScope, msgToken);
+    setMessageIndexes([[msgScope, null]]);
     documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
   }
 });

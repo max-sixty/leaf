@@ -33,7 +33,7 @@ import {
 import { Atom } from "/vendor/effect-ui.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { readPageSourceIndex } from "../../state/widget-output.js";
-import { sourceParentsOf, type SourceElement } from "../../state/page-source.js";
+import type { SourceElement } from "../../state/page-source.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { builtIn, composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
@@ -179,7 +179,7 @@ export const partLanding = (at: LandingTarget, part: ThreadPart) => {
 export function threadLanding(
   id: string,
   target: FocusDestination | null,
-  block: "center" | "nearest" = "center",
+  block: "center" | "nearest" | "start" = "center",
   part: ThreadPart = null,
 ) {
   const where = threadDestination(id);
@@ -357,12 +357,11 @@ const filedThreads = Atom.make((get) => {
     places.set(thread.id, place);
     placed.push(thread);
   }
-  const sourceParents = sourceParentsOf(readPageSourceIndex(get));
   const regions = filedForRegions(
     placed,
     (thread) => places.get(thread.id) ?? null,
     undefined,
-    sourceParents,
+    readPageSourceIndex(get).parents,
   );
   return { regions, places };
 }).pipe(Atom.keepAlive);

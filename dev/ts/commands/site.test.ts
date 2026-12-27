@@ -20,7 +20,7 @@ import { LiveLayer } from "../../../server/live-layer.ts";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { readEvents } from "../../../server/records/events.ts";
 import { collectPageErrors } from "../../../server/render/console.ts";
-import type { RenderFinding } from "../../../server/render/findings.ts";
+import { makeFinding, type RenderFinding } from "../../../server/render/findings.ts";
 import { waitUntilReady } from "../../../server/render/probes.ts";
 import { LiveServingLayer } from "../../../server/serving-layer.ts";
 import {
@@ -38,6 +38,7 @@ import {
   codexHome,
   installCodexPlugin,
   makeBrowserEnd,
+  saidErrors,
   waitForHostNetwork,
   websiteSession,
 } from "./_journey/website.ts";
@@ -52,7 +53,13 @@ import {
 import { assetSite, makeLeafRunner } from "./_site/common.ts";
 import { makeDemoWaiter, type WaitProcessHandle } from "./_site/demo.ts";
 import { bootstrapAssets, serveExamples } from "./_site/previews.ts";
-import { builtRelease, shownIds, startupLine, verifySite } from "./_site/verify.ts";
+import {
+  builtRelease,
+  savedStateFixture,
+  shownIds,
+  startupLine,
+  verifySite,
+} from "./_site/verify.ts";
 
 const mockNetworkInterfaces = vi.hoisted(() => ({
   fn: null as (() => ReturnType<typeof os.networkInterfaces>) | null,
@@ -486,6 +493,13 @@ describe("site verify", () => {
     });
     expect(line).toContain("HTML first byte 12 ms, complete 34 ms");
     expect(line).toContain("0 initial layout shifts (diagnostic)");
+    expect(
+      saidErrors([
+        makeFinding("console-error", {
+          values: { text: "boom", url: "https://leaf.page/app.js" },
+        }),
+      ]),
+    ).toBe("boom — https://leaf.page/app.js");
 
     const unobserved = startupLine("page", {
       first_byte: 20,
@@ -944,74 +958,7 @@ console.log(JSON.stringify(response));
             host: "127.0.0.1",
             port: 0,
           }).pipe(Effect.provideService(WebsiteCodexHarness, harness));
-          const fixtureScript = `
-import fs from "node:fs";
-import path from "node:path";
-const root = process.env.LEAF_SITE_ROOT;
-const manifest = JSON.parse(fs.readFileSync(path.join(root, ${JSON.stringify(SITE_MANIFEST)}), "utf8"));
-const page = path.join(root, manifest.pages["/examples/heat-loss"].directory);
-const url = ${JSON.stringify(`${server.origin}/examples/heat-loss/`)};
-const ask = async (endpoint, body) => {
-  const response = await fetch(
-    url + endpoint,
-    body === undefined
-      ? undefined
-      : {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        },
-  );
-  if (!response.ok) {
-    throw new Error(\`\${endpoint} returned \${response.status}: \${await response.text()}\`);
-  }
-  return response.json();
-};
-const before = (await ask("api/state")).active.revision;
-const stylesheet = "#saved-state-recall { font-weight: 600; }\\n";
-fs.mkdirSync(path.join(page, "page"), { recursive: true });
-fs.writeFileSync(path.join(page, "page", "saved-state-recall.css"), stylesheet);
-let source = fs.readFileSync(path.join(page, "index.html"), "utf8");
-source = source.replaceAll("</head>", '<link rel="stylesheet" href="/page/saved-state-recall.css"></head>');
-source = source.replaceAll("</main>", '<p id="saved-state-recall">Saved private document</p></main>');
-fs.writeFileSync(path.join(page, "index.html"), source);
-const state = await ask("api/state");
-let active = state.active;
-if (active.revision === before) {
-  throw new Error(\`the revised document did not activate: \${state.source_error}\`);
-}
-const write = async (name, event) => {
-  const answer = await ask("api/event", {
-    attempt: \`saved-state-\${name}\`,
-    revision: active.revision,
-    ...event,
-  });
-  await ask("_leaf/agent/fail", {
-    event: answer.event.id,
-    failure: "startup_failed",
-  });
-  return answer.event.id;
-};
-const choice = await write("choice", {
-  kind: "action",
-  widget: "heat-first",
-  verb: "choose",
-  detail: { value: ["heat-opt-window"] },
-  answered: true,
-});
-const comment = await write("comment", {
-  kind: "comment",
-  text: "Saved before the container stopped.",
-});
-active = (await ask("api/state")).active;
-console.log(JSON.stringify({
-  revision: active.revision,
-  revision_name: path.posix.basename(active.url),
-  comment,
-  choice,
-  stylesheet,
-}));
-`;
+          const fixtureScript = savedStateFixture(server.origin);
           return yield* Effect.promise(async () => {
             const proc = Bun.spawn([process.execPath, "-"], {
               stdin: "pipe",
@@ -1418,7 +1365,7 @@ describe("website verifier browser probes", () => {
       ).toBe(true);
     }));
 
-  it("sentGesture finds an admitted gesture even when the page cancels its POST", async () => {
+  it("sending a comment finds an admitted gesture even when the page cancels its POST", async () => {
     let admitted = false;
     let releasePost!: () => void;
     const postReleased = new Promise<void>((resolve) => {

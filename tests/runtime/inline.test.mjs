@@ -19,7 +19,6 @@ import {
   joinInline,
   normalizeInline,
   quotedInline,
-  sameInline,
 } from "/runtime/lib/inline.js";
 import {
   excerptInlineOf,
@@ -82,8 +81,7 @@ test("normalizeInline collapses whitespace, keeps plain runs as strings, and dro
   );
   const a = inlineFromHtml("See <code>--render</code>");
   const b = inlineFromHtml("  See   <code>--render</code>  ");
-  assert.equal(sameInline(a, b), true);
-  assert.equal(sameInline(a, "See --render"), false);
+  assert.deepEqual(a, b);
   assert.equal(inlineText(a), "See --render");
 });
 

@@ -15,7 +15,6 @@ from leaf_dev.page_io import (
     IDENTITY_VARIABLES,
     OBSERVATIONS_ARCHIVE_DIR,
     append_observations,
-    hold_wait_lease,
     launcher,
     now_iso,
     page_claim,
@@ -176,46 +175,6 @@ def test_page_claim_reads_real_server_claim_and_turn_state(tmp_path):
     assert reopened["turn"] != claim["turn"]
     assert turn_open(reopened)
     assert not turn_closed(reopened)
-
-
-def test_waiter_lock_is_observed_by_real_server(tmp_path):
-    """Holding `hold_wait_lease(page)` is observed as `here / running` by `leaf page state`."""
-    state_root = tmp_path / "state"
-    env = _clean_leaf_env(state_root)
-    page = tmp_path / "page"
-    _init_stamped_page(page, env)
-    status, comment = run_server_bridge(
-        ROOT,
-        "admit-event",
-        str(page),
-        input_data={
-            "kind": "comment",
-            "author": "user",
-            "revision": 1,
-            "text": "Check status",
-        },
-        env=env,
-    )
-    assert status == 200, comment
-    _run_leaf(
-        "task",
-        "status",
-        str(page),
-        comment["event"]["id"],
-        "running",
-        "--text",
-        "Working on it",
-        env=env,
-    )
-
-    with hold_wait_lease(page):
-        held_state = json.loads(_run_leaf("page", "state", str(page), env=env).stdout)
-
-    assert held_state["activity"]["presence"] == "here"
-    assert held_state["activity"]["state"] == "running"
-
-    released_state = json.loads(_run_leaf("page", "state", str(page), env=env).stdout)
-    assert released_state["activity"]["presence"] != "here"
 
 
 def test_take_session_lane_supersedes_live_holder(tmp_path):

@@ -1,10 +1,11 @@
-/* Where a draft's box draws its caret and its glyphs, read for render_harness.py's
-   `caret_truthful_probe` and `moved_glyphs`. */
+/* Where a draft's box draws its caret and its glyphs, read for
+   `tests/e2e/browser/drafts/probes.ts`'s `caretTruthfulProbe` and `movedGlyphs`. */
 import { type Decoration, EditorView, isolateHistory } from "/vendor/codemirror.esm.js";
 import { markdownSourceOffset } from "/runtime/lib/markdown.js";
 
 /** The closed shadow root `field` attached, which the suite's init script records as
- *  each field attaches it (`MARGIN_EDITOR_ROOTS` in tests/browser/margin/__init__.py).
+ *  each field attaches it (`MARGIN_EDITOR_ROOTS` in
+ *  `tests/e2e/browser/drafts/helpers.ts`).
  *  The global is the init script's, so it is read by narrowing rather than declared
  *  for the whole program the runtime type-checks in. */
 function editorRoot(field: Element): ShadowRoot {

@@ -1,9 +1,9 @@
 """Compatibility subset of UI states for remaining Python callers.
 
 The canonical catalogue used by `leaf-dev stills` and `leaf-dev probe --state` lives in
-`dev/ts/lib/states/index.ts`. Keep only what `marks.py`, `margin_entries.py`,
-`evals/control-legibility/views.py`, `tests/drawn_parts.py`, and
-`tests/journeys/test_old_safari.py` still import, and delete this module once they move.
+`dev/ts/lib/states/index.ts`. Keep only what `evals/control-legibility/views.py`,
+`tests/drawn_parts.py`, and `tests/journeys/test_old_safari.py` still import, and delete
+this module once they move.
 """
 
 import re
@@ -23,22 +23,11 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.in_page import threads_in_panel
-from leaf_dev.page_io import hold_wait_lease
-from leaf_dev.serving import PageClient, served_page
 
 THREAD = ":is(.lf-margin-preview, .lf-fp-opened)"
 
 
 THREAD_REGION = ".lf-margin-preview:visible, .lf-fp-opened:visible"
-
-
-def keyboard_modality(page: Page) -> None:
-    """Press Tab, so focus placed next draws as the keyboard's, and wait until the Tab's
-    step has ended. Focus arriving before then is the step's own, which opens the
-    focused control's preview (dom/focus.js, `steppedOnto`). The step ends in a timer the
-    Tab's keydown queued, and a timer queued now runs after it."""
-    page.keyboard.press("Tab")
-    page.evaluate("() => new Promise((done) => setTimeout(done))")
 
 
 def drawing_comment(page: Page) -> None:
@@ -88,20 +77,6 @@ def card_reply_empty(page: Page) -> None:
     )
 
 
-def as_agent(command: str, verb: str, *args: str, voiced: bool = False) -> None:
-    """Run `leaf COMMAND VERB PAGE ARGS` as the agent on the page being served, with
-    its arm's launcher. `voiced` runs it in an agent session, for a command whose
-    event must carry the agent's name, as a summary or a thread's title does."""
-    served = served_page.get()
-    served.leaf(
-        command,
-        verb,
-        str(served.directory),
-        *args,
-        session="stills-agent" if voiced else None,
-    )
-
-
 def leaf_folded(page: Page) -> None:
     """The panel folded to the icon while something waits on the user and a thread
     has news, so the icon wears its count and its news dot."""
@@ -144,18 +119,6 @@ def questions_choice_answered(page: Page) -> None:
     )
     card.locator(".lf-fp-answer").first.click()
     expect(card.locator(".lf-fp-said")).to_contain_text("Answered:")
-
-
-_watching: list = []
-
-
-def watched() -> PageClient:
-    """The served page, held by this process's wait lease. Only a page something holds
-    reads a start as standing (`activity.canonical_activity`), and the served page has
-    no session."""
-    served = served_page.get()
-    _watching.append(hold_wait_lease(served.directory))
-    return PageClient(served.address)
 
 
 def search_for(page: Page, words: str) -> None:

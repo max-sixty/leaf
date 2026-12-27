@@ -54,8 +54,11 @@ export const authoredFlag = Flag.Boolean("authored").pipe(
   Flag.withDescription("Build the base's pages from its own authored sources."),
 );
 
-export const armEntries = (arms: Arms): ReadonlyArray<readonly [ArmName, Arm]> =>
-  arms.base
+export const armEntries = <T>(arms: {
+  readonly base?: T;
+  readonly head: T;
+}): ReadonlyArray<readonly [ArmName, T]> =>
+  arms.base !== undefined
     ? [
         ["base", arms.base],
         ["head", arms.head],

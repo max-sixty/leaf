@@ -436,16 +436,6 @@ def media_name(data: bytes, suffix: str) -> str:
     return hashlib.sha256(data).hexdigest()[:MEDIA_DIGEST] + suffix.lower()
 
 
-def write_media(directory: Path, data: bytes, suffix: str) -> str:
-    """Write `data` into `directory` under `media_name` if not already present."""
-    name = media_name(data, suffix)
-    target = directory / name
-    directory.mkdir(exist_ok=True)
-    if not target.exists():
-        target.write_bytes(data)
-    return name
-
-
 def _state_home_env(state_home: Path | None) -> dict[str, str] | None:
     if state_home is None:
         return None
@@ -569,11 +559,6 @@ def take_session_lane(
         "fork-lane", session_id, state_home=state_home, arm=arm
     ) as lease_path:
         yield lease_path
-
-
-def hold_wait_lease(page_dir: Path) -> _HeldLease:
-    """Hold `page_dir`'s page-local wait lease until closed."""
-    return _hold_lease("wait", str(page_dir))
 
 
 def running_server(page_dir: Path) -> dict | None:

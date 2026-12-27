@@ -1,6 +1,7 @@
 /* One native disclosure from delivery through live updates, drawn by an Effect UI
  * component (runtime/effect-widget.js) from the snapshot's attributes and any child
- * `<lf-diff>` summary collected via `DiffSummaryShare`. The disclosure owns its open
+ * `<lf-diff>` summary collected via `DiffSummaryShare`, through which it reports its own
+ * counts to the collection around it (`WorktreeCounts`). The disclosure owns its open
  * state: the view writes `open` from the markup and never again while the markup says
  * the same, so the user's toggle stands. The author's evidence stands in the
  * disclosure's body, drawn via `drawAuthored`. */
@@ -21,25 +22,10 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { reportFailure } from "/runtime/lib/failure.js";
+import { counted } from "/runtime/lib/words.js";
 import { DiffSummaryReport, DiffSummaryShare, type DiffSummary } from "./lf-diff.js";
 
 const COUNT_ATTRS = ["files", "additions", "deletions", "binary-files"] as const;
-
-export const WorktreeSummaryReport = Schema.Struct({
-  known: Schema.Boolean,
-  files: Schema.Number,
-  additions: Schema.Number,
-  deletions: Schema.Number,
-  binaryFiles: Schema.Number,
-});
-export type WorktreeSummaryReport = typeof WorktreeSummaryReport.Type;
-
-/** Shared upward report from `<lf-worktree>` to its enclosing `<lf-worktree-diffs>`. */
-export const WorktreeSummaryShare = Component.sharedKey({
-  name: "WorktreeSummary",
-  schema: Schema.Null,
-  reports: WorktreeSummaryReport,
-});
 
 function countChildDiffs(children: readonly SourceNode[] | undefined): number {
   if (!children) return 0;
@@ -56,45 +42,6 @@ function countChildDiffs(children: readonly SourceNode[] | undefined): number {
   }
   return total;
 }
-
-const DiffScopeMsg = UiSchema.TaggedEnum({
-  Collected: { reports: Schema.Array(DiffSummaryReport) },
-});
-
-const DiffSummaryScope = Html.component({
-  name: "DiffSummary",
-  props: Schema.Struct({}),
-  model: Schema.Null,
-  message: DiffScopeMsg,
-  events: DiffScopeMsg,
-  shares: {
-    key: DiffSummaryShare,
-    schema: Schema.Null,
-    value: () => null,
-    collects: {
-      schema: DiffSummaryReport,
-      onChange: (reports) => DiffScopeMsg.Collected({ reports }),
-    },
-  },
-}).make({
-  init: () => null,
-  update: {
-    Collected: ($, { reports }) => $.emit(DiffScopeMsg.Collected({ reports })),
-  },
-  parts: () => ({}),
-});
-
-const WorktreeProps = Schema.Struct(widgetProps);
-type WorktreeProps = typeof WorktreeProps.Type;
-
-const WorktreeModel = Schema.Struct({
-  diffs: Schema.Array(DiffSummaryReport),
-});
-type WorktreeModel = typeof WorktreeModel.Type;
-
-const WorktreeMsg = UiSchema.TaggedEnum({
-  CollectedDiffs: { reports: Schema.Array(DiffSummaryReport) },
-});
 
 /** Effective counts for an `<lf-worktree>` from its authored attributes and collected
  *  child `<lf-diff>` summaries: null when `unavailable`, when `changed` has neither count
@@ -137,17 +84,53 @@ export function resolveWorktreeCounts(
   };
 }
 
-function worktreeSummaryOf(
-  model: WorktreeModel,
-  props: WorktreeProps,
-): WorktreeSummaryReport {
-  const attrs = props.attrs ?? {};
-  const expectedDiffs = countChildDiffs(props.children);
-  const counts = resolveWorktreeCounts(attrs, expectedDiffs, model.diffs);
-  return counts
-    ? { known: true, ...counts }
-    : { known: false, files: 0, additions: 0, deletions: 0, binaryFiles: 0 };
-}
+const CountsMsg = UiSchema.TaggedEnum({ Collected: {} });
+
+/** Holds the summaries of the `<lf-diff>`s below it, and reports the worktree's counts
+ *  to the collection above it. */
+const WorktreeCounts = Html.component({
+  name: "DiffSummary",
+  props: Schema.Struct({
+    attrs: Schema.Record(Schema.String, Schema.String),
+    expectedDiffs: Schema.Number,
+  }),
+  model: Schema.Array(DiffSummaryReport),
+  message: CountsMsg,
+  reads: {
+    collection: {
+      provider: DiffSummaryShare,
+      optional: true,
+      report: (reports, { attrs, expectedDiffs }) => ({
+        summary: resolveWorktreeCounts(attrs, expectedDiffs, reports),
+      }),
+    },
+  },
+  shares: {
+    key: DiffSummaryShare,
+    schema: Schema.Null,
+    value: () => null,
+    collects: { schema: DiffSummaryReport, onChange: () => CountsMsg.Collected() },
+  },
+}).make({
+  init: () => [],
+  update: { Collected: ($) => $.set($.collected) },
+  parts: ({ props: { attrs, expectedDiffs } }, reports) => ({
+    counts: resolveWorktreeCounts(attrs, expectedDiffs, reports),
+  }),
+});
+
+/** Counts as a worktree's row and its collection's total both say them. */
+export const drawCounts = <Msg>(h: Html.H<Msg>, counts: DiffSummary | null) =>
+  h.span
+    .class("lf-worktree-stats")
+    .children(
+      counts && [
+        h.span.children(counted(counts.files, "file")),
+        h.span.class("lf-diff-additions").children(`+${counts.additions}`),
+        h.span.class("lf-diff-deletions").children(`−${counts.deletions}`),
+        counts.binaryFiles ? h.span.children(`${counts.binaryFiles} binary`) : null,
+      ],
+    );
 
 // Tells the page, with an `error` event on the worktree's own element, once its markup
 // says it changed and gives neither counts nor an `<lf-diff>` to count.
@@ -177,100 +160,65 @@ const ReportMissingCounts = Mount.make(
 
 export const Worktree = Html.component({
   name: "Worktree",
-  props: WorktreeProps,
-  model: WorktreeModel,
-  message: WorktreeMsg,
-  reads: {
-    collection: {
-      provider: WorktreeSummaryShare,
-      optional: true,
-      report: (model, props) => worktreeSummaryOf(model, props),
-    },
-  },
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
 }).make({
-  init: () => ({ diffs: [] }),
-  update: {
-    CollectedDiffs: ($, { reports }) => $.evolve({ diffs: () => reports }),
-  },
-  view: (h, model) => {
+  init: () => null,
+  update: {},
+  view: (h) => {
     const attrs = h.props.attrs ?? {};
-    const label = attrs.label ?? "";
-    const path = attrs.path ?? "";
-    const branch = attrs.branch;
-    const head = attrs.head;
+    const { label = "", path = "", branch, head, status } = attrs;
     const identity = [branch || (head ? "Detached HEAD" : null), head?.slice(0, 8)]
       .filter(Boolean)
       .join(" · ");
-    const status = attrs.status ?? "";
     const expectedDiffs = countChildDiffs(h.props.children);
-    const counts = resolveWorktreeCounts(attrs, expectedDiffs, model.diffs);
-    const missingCounts =
-      status === "changed" && counts === null && expectedDiffs === 0;
-    const known = counts !== null;
-    const files = counts?.files ?? 0;
-    const binary = counts?.binaryFiles ?? 0;
-    const additions = String(counts?.additions ?? 0);
-    const deletions = String(counts?.deletions ?? 0);
-    const open = Object.hasOwn(attrs, "open");
+    const missing =
+      status === "changed" &&
+      expectedDiffs === 0 &&
+      resolveWorktreeCounts(attrs, 0, []) === null;
     // Counts already say a row changed; only Clean/Unavailable need another word.
     const word =
       status === "clean" ? "Clean" : status === "unavailable" ? "Unavailable" : null;
     return drawRoot(h, (root) =>
-      root.onMount(ReportMissingCounts({ missing: missingCounts })).children(
-        h.details
-          .class("lf-worktree-disclosure")
-          .attr("data-lf-gen", "1")
-          .attr("open", open ? "" : undefined)
-          .attr("data-lf-open-key", "fold")
-          .children(
-            h.summary
-              .class("lf-worktree-summary lf-disclosure-marker")
+      root.onMount(ReportMissingCounts({ missing })).children(
+        WorktreeCounts(h, {
+          key: "counts",
+          props: { attrs, expectedDiffs },
+          view: ({ counts }) =>
+            h.details
+              .class("lf-worktree-disclosure")
               .attr("data-lf-gen", "1")
-              .attr("data-lf-said", "")
+              .attr("open", attrs.open)
+              .attr("data-lf-open-key", "fold")
               .children(
-                h.span
-                  .class("lf-worktree-identity")
+                h.summary
+                  .class("lf-worktree-summary lf-disclosure-marker")
+                  .attr("data-lf-gen", "1")
+                  .attr("data-lf-said", "")
                   .children(
-                    h.strong.class("lf-worktree-label").children(label),
+                    h.span
+                      .class("lf-worktree-identity")
+                      .children(
+                        h.strong.class("lf-worktree-label").children(label),
+                        " ",
+                        h.span.class("lf-worktree-ref").children(identity),
+                      ),
+                    word && h.span.class("lf-worktree-status").children(word),
+                    drawCounts(h, counts),
+                  ),
+                h.div
+                  .class("lf-worktree-path")
+                  .attr("data-lf-gen", "1")
+                  .attr("data-lf-said", "")
+                  .children(
+                    h.span.children("Worktree"),
                     " ",
-                    h.span.class("lf-worktree-ref").children(identity),
+                    h.code.class("lf-worktree-dir").children(path),
                   ),
-                word && h.span.class("lf-worktree-status").children(word),
-                h.span
-                  .class("lf-worktree-stats")
-                  .children(
-                    !known
-                      ? []
-                      : [
-                          h.span.children(`${files} ${files === 1 ? "file" : "files"}`),
-                          h.span.class("lf-diff-additions").children(`+${additions}`),
-                          h.span.class("lf-diff-deletions").children(`−${deletions}`),
-                          binary
-                            ? h.span
-                                .class("lf-worktree-binary")
-                                .children(`${binary} binary`)
-                            : null,
-                        ],
-                  ),
+                drawAuthored(h, h.props.children ?? []),
               ),
-            h.div
-              .class("lf-worktree-path")
-              .attr("data-lf-gen", "1")
-              .attr("data-lf-said", "")
-              .children(
-                h.span.children("Worktree"),
-                " ",
-                h.code.class("lf-worktree-dir").children(path),
-              ),
-            DiffSummaryScope(h, {
-              key: "diffs",
-              props: {},
-              onEmit: {
-                Collected: ({ reports }) => WorktreeMsg.CollectedDiffs({ reports }),
-              },
-              view: () => drawAuthored(h, h.props.children ?? []),
-            }),
-          ),
+        }),
       ),
     );
   },

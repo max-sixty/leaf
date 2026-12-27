@@ -163,7 +163,7 @@ function walkPlace(drawing              , landed       , ring        ) {
   const position = landed.n + 1;
   const total = series.length;
   const end = (point                   , which        ) => {
-    const element = point && drawing.part(POINT + datumOf(point), () => point)?.element;
+    const element = point && drawing.partAt(point).element;
     return element ? (element.id ||= `lf-${ring}-${landed.series}-${which}`) : "";
   };
   const place = {
@@ -391,9 +391,8 @@ const ChartSurface = Mount.makeStream(
             find: (id) => {
               const plot = drawing;
               if (!id.startsWith(POINT)) return plot?.named(id);
-              return plot?.part(id, () =>
-                at && POINT + datumOf(at) === id ? at : plot.datum(id),
-              );
+              const point = at && POINT + datumOf(at) === id ? at : plot?.datum(id);
+              return point && plot?.partAt(point);
             },
             at: (target) => {
               if (!drawing) return null;

@@ -272,6 +272,29 @@ test("a redraw removing a section moves none of the sections after it", () => {
   assert.equal(words.innerHTML, after);
 });
 
+test("a link drawn into a sentence moves none of the words around it", () => {
+  const words = document.createElement("div");
+  document.body.replaceChildren(words);
+  drawMarkup(words, "See <b>this</b> now.");
+  const nodes = [...words.childNodes];
+  const nativeMove = Element.prototype.moveBefore;
+  const moved = [];
+  Element.prototype.moveBefore = function (node, before) {
+    moved.push(node);
+    return this.insertBefore(node, before);
+  };
+  try {
+    drawMarkup(words, 'See <a href="/a">A</a><b>this</b> now.');
+  } finally {
+    Element.prototype.moveBefore = nativeMove;
+  }
+  assert.deepEqual(moved, []);
+  assert.deepEqual(
+    [...words.childNodes].filter((node) => nodes.includes(node)),
+    nodes,
+  );
+});
+
 test("rendered markup redrawn keeps the nodes an edit leaves and its rewritten words' node", () => {
   const words = document.createElement("div");
   document.body.replaceChildren(words);

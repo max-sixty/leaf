@@ -1386,7 +1386,8 @@ const parentError = (
       logged.id === event.parent && msgKinds.has(logged.kind) && !logged.no_reply,
   );
   if (!exists) return makeFinding("unknown-parent", { parent: event.parent });
-  if (unshown(readings.events, readings.withdrawn).has(event.parent)) {
+  const says = event.author === "user" && Predicate.isString(event.text);
+  if (!says && unshown(readings.events, readings.withdrawn).has(event.parent)) {
     return makeFinding("withdrawn-parent", { parent: event.parent });
   }
   return null;

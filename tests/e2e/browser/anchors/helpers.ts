@@ -27,6 +27,7 @@ export {
   pendingText,
   solidPng,
 } from "../drafts/helpers.ts";
+export { expectOpenThreads } from "../../harness/actions.ts";
 export { PANEL, userComment } from "../navigation/helpers.ts";
 export { suggestionControl, widgetFixture } from "../projection/helpers.ts";
 export { pageWidgets } from "../widgets/helpers.ts";
@@ -253,12 +254,6 @@ export async function commentIds(served: ServedPage): Promise<string[]> {
   return (await served.readEvents())
     .filter((e) => e.kind === "comment")
     .map((e) => String(e["id"]));
-}
-
-export async function expectOpenThreads(page: Page, count: number): Promise<void> {
-  await threadReadingInPage.waitFor("holdsOpenThreads", page, [count], {
-    polling: PROBE_POLL_MS,
-  });
 }
 
 export async function threadHead(page: Page, threadId: string): Promise<Locator> {

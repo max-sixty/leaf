@@ -209,30 +209,6 @@ SUGGESTION_PAGE = leaf_page(
 </lf-board>
 """,
 )
-# All three shapes, because what says "nobody has decided this" differs in each and
-# only one of them has a second half to lean on. A replace shows the pair, an insert
-# shows a tint against the prose around it, and a pending deletion is a struck line
-# with an empty margin beside it — which is also exactly what a deletion looks like
-# once it has happened.
-PROPOSED_PAGE = leaf_page(
-    "proposed",
-    """
-<h1 id="h">Feeder notes</h1>
-<p id="replace">The camera survey found two dead zones.
-  <lf-suggestion id="sug-replace">
-    <lf-old>Refill every feeder each morning.</lf-old>
-    <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
-  </lf-suggestion></p>
-<p id="insert">Seed mix stays through the migration.
-  <lf-suggestion id="sug-insert">
-    <lf-new>Switch the north feeder to thistle in autumn.</lf-new>
-  </lf-suggestion></p>
-<p id="delete">The heater runs from the porch circuit.
-  <lf-suggestion id="sug-delete">
-    <lf-old>Check the thermostat every Sunday.</lf-old>
-  </lf-suggestion></p>
-""",
-)
 # Every animation the page starts, held at time zero so a test can read it rather than
 # race it. What it catches is every `Element.animate` call: `motion()`'s folds, each
 # started synchronously inside the gesture that causes it, and the floating panel's own
@@ -369,27 +345,6 @@ QUESTION_WITH_CONTEXT_PAGE = leaf_page(
   </lf-options>
 </lf-group>
 {"".join(f"<p id='tail-{i}'>Later finding {i}. " + "Background. " * 18 + "</p>" for i in range(8))}
-""",
-)
-CHANGE_SHAPES_PAGE = leaf_page(
-    "retry policy",
-    """
-<h1 id="title">Retry policy</h1>
-<lf-suggestion id="sug-rewrite">
-  <lf-old><p id="p-job">The worker retries a failed job three times.</p></lf-old>
-  <lf-new><p>The worker retries a failed job, then parks it.</p></lf-new>
-</lf-suggestion>
-<lf-suggestion id="sug-insert">
-  <lf-new><p>Parked jobs are listed on the run page.</p></lf-new>
-</lf-suggestion>
-<lf-suggestion id="sug-delete">
-  <lf-old><p id="p-logs">Retries are logged at debug level.</p></lf-old>
-</lf-suggestion>
-<lf-group id="shapes-decision" label="How long should a parked job wait?"><h2 id="shapes-decision-h">How long should a parked job wait?</h2>
-<lf-options id="shapes-q">
-  <lf-option id="wait-day" label="A day"><strong>A day</strong></lf-option>
-  <lf-option id="wait-week" label="A week"><strong>A week</strong></lf-option>
-</lf-options></lf-group>
 """,
 )
 # A group that takes a pick and a paragraph beside it, so the diff below has one real

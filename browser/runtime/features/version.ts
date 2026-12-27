@@ -92,6 +92,7 @@ import {
   pageSourceAtom,
   pageSourceDrawn,
   sealed,
+  sourceHolds,
   type SourceElement,
   type SourceNode,
 } from "../state/page-source.js";
@@ -725,17 +726,6 @@ export const pressComparison = (revision: number) => {
     : showComparison(revisionBase(entry));
 };
 
-const underSource = (
-  node: SourceElement | null,
-  ancestor: SourceElement,
-  parents: ReadonlyMap<SourceElement, SourceElement>,
-  strict: boolean,
-): boolean => {
-  for (let cur = strict ? node && parents.get(node) : node; cur; cur = parents.get(cur))
-    if (cur === ancestor) return true;
-  return false;
-};
-
 /** The changes the comparison marks (`changeRuns`), in page order; under `owner` (an
  *  element id string or `SourceElement`), each change with blocks inside it, read
  *  through `get`. */
@@ -747,14 +737,14 @@ export function comparisonChanges(
   if (!owner || !changes.length) return changes;
   const src = typeof owner === "string" ? sourceNodeById(get, owner) : owner;
   if (!src) return [];
-  const { parents } = readPageSourceIndex(get);
-  const hasNode = (el: Element) => underSource(drawnFrom(el), src, parents, true);
+  const index = readPageSourceIndex(get);
+  const hasNode = (el: Element) => {
+    const node = drawnFrom(el);
+    return node !== src && sourceHolds(index, src, node);
+  };
   return changes.flatMap((change) => {
     if (!change.blocks.length) {
-      const holder = gapHolder(change);
-      return underSource(holder ? drawnFrom(holder) : null, src, parents, false)
-        ? [change]
-        : [];
+      return sourceHolds(index, src, drawnFrom(gapHolder(change))) ? [change] : [];
     }
     const blocks = change.blocks.filter(hasNode);
     const [at] = blocks;

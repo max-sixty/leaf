@@ -69,7 +69,7 @@ import { registry } from "../../state/registry.js";
 import { elementById, elementByIdWith } from "../../readings/passages.js";
 import {
   PAGE_OUTPUT_SCOPE,
-
+  sourceHolds,
 
 } from "../../state/page-source.js";
 import {
@@ -379,19 +379,12 @@ function drawnInMessages(
   if (!items.length) return [];
   if (key === null)
     return items.filter((item) => messageElementIn(item.source.id, region));
-  const inSource = (
-    { byId, parents }             ,
-    id                    ,
-  )          => {
-    for (let at = id ? byId.get(id) : undefined; at; at = parents.get(at))
-      if (typeof key === "string" ? at.attrs.id === key : at === key) return true;
-    return false;
-  };
   const scope = typeof key === "string" ? undefined : key.scope;
   if (scope?.kind === "message") {
     const index = readSourceIndex(get, scope);
     return items.filter(
-      (item) => item.message === scope.message && inSource(index, item.source.id),
+      (item) =>
+        item.message === scope.message && sourceHolds(index, key, item.source.id),
     );
   }
   const seated = get(seatedThreadsAtom);
@@ -400,9 +393,7 @@ function drawnInMessages(
   return items.filter((item) => {
     const thread = threadNamed(item.thread ?? "", threads);
     return Boolean(
-      thread &&
-      seated.has(thread.id) &&
-      inSource(page, thread.anchor?.element ?? undefined),
+      thread && seated.has(thread.id) && sourceHolds(page, key, thread.anchor?.element),
     );
   });
 }

@@ -122,6 +122,20 @@ export function indexSource(nodes: readonly SourceNode[]): SourceIndex {
   return sealed({ byId, byKey, parents, labels });
 }
 
+/** Whether `holder`, an element or an id, is `node` (or the element of its id) or holds it
+ *  in the page or message `index` reads. */
+export function sourceHolds(
+  { byId, parents }: SourceIndex,
+  holder: SourceElement | string,
+  node: SourceElement | string | null | undefined,
+): boolean {
+  let at = typeof node === "string" ? byId.get(node) : node;
+  for (; at; at = parents.get(at))
+    if (typeof holder === "string" ? at.attrs.id === holder : at === holder)
+      return true;
+  return false;
+}
+
 /** The live page's `SourceNode[]` tree, kept alive for the document's life. */
 export const pageSourceAtom = Atom.make<readonly SourceNode[]>(EMPTY_SOURCE).pipe(
   Atom.keepAlive,

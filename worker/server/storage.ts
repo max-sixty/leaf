@@ -65,7 +65,11 @@ import { PageRoutesLayer, exactRouter } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { makeSampleRegistry } from "../../server/serving/samples";
 import { shouldCarryDeliveryHeaders } from "../../server/serving/security";
-import { PageServices } from "../../server/serving/service-record";
+import {
+  PageServices,
+  PREVIEW_FILE,
+  SERVICE_FILE,
+} from "../../server/serving/service-record";
 import type { WakeNotifier } from "../../server/serving/services";
 import { DATA_SOURCE_RECORD } from "../../server/source/data";
 import { FILE_BINDINGS_RECORD } from "../../server/source/file-bindings";
@@ -112,9 +116,9 @@ const UNRECORDED: ReadonlySet<string> = new Set([
   SERVING_LOCK,
   READER_FILE,
   DRAFTS_LOCK,
-  "service.json",
+  SERVICE_FILE,
   SERVER_LOCK,
-  "preview.json",
+  PREVIEW_FILE,
   OBSERVATIONS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,
   DRAFTS_FILE,

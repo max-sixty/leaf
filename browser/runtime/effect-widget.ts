@@ -819,7 +819,7 @@ export function defineWidget<
   );
   if (declared && unfilled !== undefined)
     throw new Error(
-      `leaf: nothing fills <${tag}>'s prop "${unfilled}"; an attribute arrives as h.props.attrs.${unfilled}, and bound data under an input's property`,
+      `leaf: nothing fills <${tag}>'s prop "${unfilled}"; h.props.attrs holds the attributes, by the names the tag declares, and bound data arrives under its input's property`,
     );
   if (Object.keys(registry).length > 0 && !declared) {
     const error = new Error(

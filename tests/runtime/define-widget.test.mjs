@@ -27,7 +27,7 @@ test("a widget's prop is one Leaf fills", () => {
   };
   assert.throws(
     () => defineWidget("lf-recipe", takes("steps", "serves")),
-    /<lf-recipe>'s prop "serves"; an attribute arrives as h\.props\.attrs\.serves/,
+    /<lf-recipe>'s prop "serves"; h\.props\.attrs holds the attributes/,
   );
   defineWidget("lf-recipe", takes("steps"));
   assert.throws(() => defineWidget("lf-recipe", takes("value")), /prop "value"/);

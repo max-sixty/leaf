@@ -147,17 +147,8 @@ interface GallerySpec {
   readonly pageDescription: string;
   readonly style: string;
   readonly displaySize: readonly [width: number, height: number];
-  /** How changed tiles present base vs head: expandable `lf-shot` disclosure or side-by-side images. */
-  readonly comparison: "disclosure" | "side-by-side";
-  /** Optional outer container class around all sections (`data-width="available"`). */
-  readonly sectionsClass?: string;
-  /** Optional inner grid class around each section's figures (`data-width="available"`). */
-  readonly figuresClass?: string;
-  /** Placeholder `alt` prefix when an item draws no box without a visit error. */
-  readonly missingAltPrefix?: string;
   readonly sections: ReadonlyArray<GallerySection>;
   readonly intro: (commits: GalleryCommits) => string;
-  readonly footer?: (commits: GalleryCommits) => string;
   readonly visits: (outDir: string, scratch: string) => ReadonlyArray<GalleryVisit>;
 }
 
@@ -180,90 +171,53 @@ export const writeGalleryReport = (
   const { changed, summary } = compared(allNames, head, base);
   const [width, height] = spec.displaySize;
 
-  const imgTag = (
-    bytes: Uint8Array | undefined,
-    alt: string,
-    failedOnArm: boolean,
-  ): string => {
-    if (bytes !== undefined) {
-      const src = media(mediaDir, bytes);
-      return `<img src="${src}" width="${width}" height="${height}" alt="${escapeHtml(alt)}">`;
-    }
-    if (spec.missingAltPrefix !== undefined && !failedOnArm) {
-      return `<img width="${width}" height="${height}" alt="${escapeHtml(`${spec.missingAltPrefix}${alt}`)}">`;
-    }
-    return "";
-  };
-
   const renderFigure = (item: GalleryItem): string => {
-    const reasons = armList
-      .flatMap(([armName, arm]) => {
-        const why = arm.failed[item.name];
-        return why ? [`<p>Not drawn on ${armName}: ${escapeHtml(why)}</p>`] : [];
-      })
-      .join("");
     const headBytes = head[item.name];
     const baseBytes = base?.[item.name];
-
-    if (spec.comparison === "disclosure") {
-      const picture = imgTag(headBytes, item.alt, reasons.length > 0);
-      let comparison = "";
-      if (
-        headBytes !== undefined &&
-        baseBytes !== undefined &&
-        changed.has(item.name)
-      ) {
-        const after = media(mediaDir, headBytes);
-        const before = media(mediaDir, baseBytes);
-        const pair = shot(`${item.name}-shot`, item.alt, before, after);
-        comparison =
-          `<details id="${escapeHtml(item.name)}-comparison">` +
-          `<summary>Changed · compare with base</summary>${pair}</details>`;
-      }
-      return (
-        `<figure id="${escapeHtml(item.name)}">${picture}` +
-        `<figcaption>${escapeHtml(item.caption)}${comparison}${reasons}</figcaption></figure>`
-      );
+    const reasons = armList.flatMap(([armName, arm]) => {
+      const why = arm.failed[item.name];
+      return why ? [`<p>Not drawn on ${armName}: ${escapeHtml(why)}</p>`] : [];
+    });
+    if (headBytes === undefined && reasons.length === 0) {
+      reasons.push("<p>Not drawn.</p>");
     }
 
-    const pictures =
-      base !== undefined && changed.has(item.name)
-        ? imgTag(headBytes, item.alt, arms.head.failed[item.name] !== undefined) +
-          imgTag(baseBytes, item.alt, arms.base?.failed[item.name] !== undefined)
-        : imgTag(headBytes, item.alt, arms.head.failed[item.name] !== undefined);
-    const badge = changed.has(item.name) ? " <strong>(changed)</strong>" : "";
+    let picture = "";
+    let comparison = "";
+    if (headBytes !== undefined) {
+      const after = media(mediaDir, headBytes);
+      picture = `<img src="${after}" width="${width}" height="${height}" alt="${escapeHtml(item.alt)}">`;
+      if (baseBytes !== undefined && changed.has(item.name)) {
+        const before = media(mediaDir, baseBytes);
+        comparison =
+          `<details id="${escapeHtml(item.name)}-comparison">` +
+          `<summary>Changed · compare with base</summary>` +
+          `${shot(`${item.name}-shot`, item.alt, before, after)}</details>`;
+      }
+    }
     return (
-      `<figure id="${escapeHtml(item.name)}">${pictures}` +
-      `<figcaption>${escapeHtml(item.caption)}${badge}${reasons}</figcaption></figure>`
+      `<figure id="${escapeHtml(item.name)}">${picture}` +
+      `<figcaption>${escapeHtml(item.caption)}${comparison}${reasons.join("")}</figcaption></figure>`
     );
   };
 
   const sectionsHtml = spec.sections
     .map((section) => {
-      const heading =
-        section.lede !== undefined
-          ? `<header><h2>${escapeHtml(section.title)}</h2><p>${escapeHtml(section.lede)}</p></header>`
-          : `<h2>${escapeHtml(section.title)}</h2>`;
-      const figures = section.items.map(renderFigure).join("\n");
-      const content =
-        spec.figuresClass !== undefined
-          ? `<div class="${spec.figuresClass}" data-width="available">\n${figures}\n</div>`
-          : figures;
-      return `<section id="${escapeHtml(section.id)}">${heading}\n${content}\n</section>`;
+      const lede =
+        section.lede !== undefined ? `<p>${escapeHtml(section.lede)}</p>` : "";
+      return (
+        `<section id="${escapeHtml(section.id)}">` +
+        `<header><h2>${escapeHtml(section.title)}</h2>${lede}</header>\n` +
+        `${section.items.map(renderFigure).join("\n")}\n</section>`
+      );
     })
     .join("\n");
-
-  const wrappedSections =
-    spec.sectionsClass !== undefined
-      ? `<div class="${spec.sectionsClass}" data-width="available">${sectionsHtml}</div>`
-      : sectionsHtml;
 
   const commits: GalleryCommits = {
     head: arms.head.commit,
     ...(arms.base ? { base: arms.base.commit } : {}),
   };
-  const footer = spec.footer ? `\n<footer><p>${spec.footer(commits)}</p></footer>` : "";
-  const body = `<header>\n<h1>${escapeHtml(spec.title)}</h1>\n<p>${spec.intro(commits)}</p>\n${summary}\n</header>\n${wrappedSections}${footer}`;
+  const body = `<header>\n<h1>${escapeHtml(spec.title)}</h1>\n<p>${spec.intro(commits)}</p>\n${summary}\n</header>\n<div class="gallery" data-width="available">\n${sectionsHtml}\n</div>`;
 
   const pagePath = path.join(reportDir, "index.html");
   fs.writeFileSync(

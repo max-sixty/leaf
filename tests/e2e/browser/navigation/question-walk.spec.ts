@@ -2008,13 +2008,13 @@ test("a click on an answer in a thread leaves the user on the thread", async ({
   await expect(page.locator("#below-ask")).toBeFocused();
 });
 
-const askedAt = (id: string, anchor: Readonly<Record<string, string>>) => ({
+const askedAt = (id: string, anchor?: Readonly<Record<string, string>>) => ({
   kind: "comment",
   author: "agent" as const,
   agent: "Claude",
   revision: 1,
   id: `about-${id}`,
-  anchor,
+  ...(anchor && { anchor }),
   text: `Is ${id} right?\n\n<lf-options id="${id}-ask"><lf-option id="${id}-yes">Yes</lf-option><lf-option id="${id}-no">No</lf-option></lf-options>`,
 });
 
@@ -2069,6 +2069,56 @@ test("q goes on from a question answered in a thread, and a comment lands where 
     parent: "about-four",
     text: "Not yet",
   });
+});
+
+test("q goes on in Questions' order from an answer in a thread about the whole page", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Whole-page asks", "<h1>Whole-page asks</h1>"), {
+    events: ["one", "two", "three"].map((id) => askedAt(id)),
+  });
+  await openPage(page, served.url);
+  for (const id of ["one", "two"]) {
+    await page.keyboard.press("q");
+    await expect(page.locator(`#${id}-ask`)).toBeFocused();
+  }
+  await page.keyboard.press("1");
+  await expect(page.locator("#two-yes")).toHaveAttribute("selected", "");
+  await roundTrip(page);
+  // Three presses, so the walk passes over the answered seat both ways.
+  for (const [key, id] of [
+    ["q", "three"],
+    ["Shift+q", "one"],
+    ["q", "three"],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(page.locator(`#${id}-ask`)).toBeFocused();
+  }
+});
+
+test("a tally's Next question goes on from a question answered in a thread", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Tallied asks",
+      '<h1>Tallied asks</h1><p><lf-tally id="left" for="queue" next></lf-tally></p>' +
+        '<section id="queue"><p id="one">One.</p><p id="two">Two.</p><p id="three">Three.</p></section>',
+    ),
+    { events: ["one", "two", "three"].map((id) => askedAt(id, { element: id })) },
+  );
+  await openPage(page, served.url);
+  for (const id of ["one", "two"]) {
+    await page.keyboard.press("q");
+    await expect(page.locator(`#${id}-ask`)).toBeFocused();
+  }
+  await page.keyboard.press("1");
+  await expect(page.locator("#two-yes")).toHaveAttribute("selected", "");
+  await roundTrip(page);
+  await page.locator("#left").getByRole("button", { name: "Next question" }).click();
+  await expect(page.locator("#three-ask")).toBeFocused();
 });
 
 test("h from a question in a thread goes on from the thread's passage", async ({

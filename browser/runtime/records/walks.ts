@@ -7,7 +7,8 @@
    location, which is focus, then the caret, then the page place the floating panel holds
    while the user is in it (`pagePlace`); else what they let go of while they still see it
    (`parked`); else what the window shows. Only a current location can be on a stop, and
-   the press then steps to that stop's neighbour, round either end. From anywhere else
+   the press then steps to that stop's neighbour, round either end. A walk that keeps
+   seats for what the user finished steps from one of those the same way. From anywhere else
    the press arrives at the stop at the user's place, else at the nearest one in its
    direction (`stepFrom`).
 
@@ -111,6 +112,16 @@ export const heldPagePlace = (get: AtomRead) => heldPlace(get)?.focus?.deref() ?
 const PLACELESS = `${THREAD}, ${QUESTION_CARD}`;
 const threadOf = (node: Element | null) => drawnThreadId(closestAcross(node, THREAD));
 
+/** The page place a walk reads for a user at `node`: in a question a thread asks, the
+ *  thread's own, null where it has none, since `placeOf` answers with the question. */
+export function walkPlace(get: AtomRead, node: Element) {
+  const place = placeOf(get, node);
+  const thread = threadOf(place);
+  return thread
+    ? resolveThreadPlace(get, threadNamed(thread, get(threadStateAtom)))
+    : place;
+}
+
 /** A current location at `node`, standing for `place`, in the thread drawn around it. */
 export const locationAt = (
   node: Element,
@@ -138,7 +149,7 @@ function* locations(get: AtomRead): Generator<
     at === document.body ? null : at,
     caret && !inChrome(caret) && !excludedByInert(caret) ? caret : null,
   ])
-    if (node) yield { node, place: placeOf(get, node), thread: threadOf(node) };
+    if (node) yield { node, place: walkPlace(get, node), thread: threadOf(node) };
   const held = heldPlace(get);
   if (!held) return;
   const node = held.focus?.deref() ?? null;
@@ -179,11 +190,10 @@ const flight = createStateAtom<Flight | null>(null);
 // question drawn in a thread is kept by its id with the thread's place, since closing
 // the thread's view can take the question away.
 function parkingAt(get: AtomRead, node: Element): Parked | null | undefined {
-  const view = closestAcross(node, THREAD);
-  const thread = drawnThreadId(view);
+  const thread = threadOf(node);
   const asked = thread && questionIn(get, node);
   const question = asked && asked.thread === thread ? asked.id : null;
-  const place = placeOf(get, question ? view : node);
+  const place = walkPlace(get, node);
   if (place ? !seenAtRest(place) : !thread)
     return !place && inChrome(node) ? undefined : null;
   return {
@@ -228,15 +238,6 @@ export function walkOrigin(): WalkOrigin {
   if (at) return at;
   const block = pageReadingBlock();
   return { node: block, place: block, kind: "view" };
-}
-
-// The place a step from `at` is measured from. In a thread's question that is the passage
-// the thread is on, if any, since `placeOf` answers with the question itself, which Leaf's
-// chrome draws after the whole page. `at` keeps its own place, or a question holding the
-// passage would count as the stop the user is on, and the step would pass it.
-function measuredPlace(get: AtomRead, { place, thread }: WalkOrigin) {
-  if (!thread || !inChrome(place)) return place;
-  return resolveThreadPlace(get, threadNamed(thread, get(threadStateAtom))) ?? place;
 }
 
 /** Whether a walk's arrival is on its way. */
@@ -310,12 +311,15 @@ export type Walk<S extends Stop = Stop> = Readonly<{
   /** What the panel's field offers beside its pips. */
   press: FieldPress | null;
   stops: Atom.Atom<readonly S[]>;
+  /** The stops in their order with those the user has finished, which a step goes on
+   *  from and never to, where the walk keeps them. */
+  seats?: Atom.Atom<readonly S[]>;
   /** What its position calls a stop, null for a mixed list, and what it says after the
    *  count. */
   names: (get: AtomRead) => { noun: string | null; qualifier: string };
-  /** The stop the user is on, by its key. */
+  /** The stop the user is on, or the seat, by its key. */
   on(get: AtomRead, at: WalkOrigin | null): string | null;
-  /** The stop at a place that is on none, where the walk has a reading of its own. */
+  /** The same at a place that is on none, where the walk has a reading of its own. */
   near?(at: WalkOrigin): string | null;
   /** Whether its position stands while the user is on none of its stops. */
   stands?(get: AtomRead, at: WalkOrigin | null): boolean;
@@ -342,9 +346,10 @@ export function positionOf(walk: Walk, get: AtomRead): WalkPosition | null {
   const on = walk.on(get, at);
   if (on === null && !walk.stands?.(get, at) && !holds(walk, get)) return null;
   const labelled = stops.length <= CLICKABLE_PIPS_AT_MOST;
+  const index = stops.findIndex((stop) => stop.key === on);
   return {
-    target: on,
-    position: stops.findIndex((stop) => stop.key === on) + 1,
+    target: stops[index]?.key ?? null,
+    position: index + 1,
     total: stops.length,
     ...walk.names(get),
     marks: stops.map(({ mark, name }) => {
@@ -360,7 +365,7 @@ export function positionOf(walk: Walk, get: AtomRead): WalkPosition | null {
 export function walkLeads(walk: Pick<Walk, "stops" | "on">, get: AtomRead) {
   const stops = get(walk.stops);
   return stops.length === 1
-    ? walk.on(get, currentLocationOrigin(get)) === null
+    ? walk.on(get, currentLocationOrigin(get)) !== stops[0]!.key
     : stops.length > 1;
 }
 
@@ -481,11 +486,17 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
       return Walks.of({
         step(walk, dir, from) {
           const stops = read(walk.stops);
+          const seats = read(walk.seats ?? walk.stops);
+          const stopAt = (key: string | null | undefined) =>
+            stops.find((stop) => stop.key === key) ?? null;
+          // The next stop round from the seat `key`, or null where the walk has none.
           const neighbour = (key: string | null | undefined) => {
-            const index = stops.findIndex((stop) => stop.key === key);
-            return index < 0
-              ? null
-              : stops[ListNavigation.step(index, stops.length - 1, dir)]!;
+            const from = seats.findIndex((seat) => seat.key === key);
+            if (from < 0) return null;
+            let index = from;
+            do index = ListNavigation.step(index, seats.length - 1, dir);
+            while (index !== from && !stopAt(seats[index]!.key));
+            return stopAt(seats[index]!.key);
           };
           const pending = read(flight.atom);
           const ahead = pending?.walk === walk ? neighbour(pending.key) : null;
@@ -495,19 +506,11 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
             return next ? go(walk, next) : Promise.resolve(false);
           }
           const at = from ?? walkOrigin();
-          const near = () => {
-            const key = walk.near?.(at);
-            return stops.find((stop) => stop.key === key) ?? null;
-          };
+          const near = walk.near?.(at);
           const next =
             neighbour(walk.on(read, at)) ??
-            stepFrom(
-              stops,
-              { ...at, place: measuredPlace(read, at) },
-              dir,
-              (stop) => stop.place,
-              near(),
-            );
+            (stopAt(near) ? null : neighbour(near)) ??
+            stepFrom(stops, at, dir, (stop) => stop.place, stopAt(near));
           return next ? go(walk, next) : Promise.resolve(false);
         },
         join(walk, key) {

@@ -22,7 +22,6 @@ import {
   workListsAtom,
 
 
-
 } from "../state/work-list-api.js";
 import { asksQuestion, itemNoun } from "../state/work-lists.js";
 import { isTask,               } from "../state/work/source.js";
@@ -200,11 +199,17 @@ export const placeWith = (get          , item              )         => {
 };
 // Everything Questions has held on this page: what waits on the user and what the user
 // finished. It only grows as they answer, so an order read from it holds still while
-// the list empties.
-const heldQuestions = (reading           ) => [
-  ...reading.questions,
-  ...reading.done.filter((item) => item.owner === "user"),
-];
+// the list empties. They come as they were asked, the user's own tasks last, so one with
+// no place on the page keeps its seat too.
+export function heldQuestions(get          ) {
+  const { questions, done } = get(workListsAtom);
+  const asked = new Map([...get(workAtom).byId.keys()].map((id, at) => [id, at]));
+  const seat = (item              ) =>
+    asked.get(item.id)  + (item.kind === "task" ? asked.size : 0);
+  return [...questions, ...done.filter((item) => item.owner === "user")].sort(
+    (a, b) => seat(a) - seat(b),
+  );
+}
 // `items` in Questions' groups (`grouping`), each a `title` over its items, and `leads`,
 // the items that lead their walk stops: the list's one order, which the walk follows
 // too. The groups and their order are read from
@@ -224,7 +229,7 @@ export function questionGroupsWith(
   by          ,
   carrying           = NO_CARDS,
 ) {
-  const heldItems = heldQuestions(get(workListsAtom));
+  const heldItems = heldQuestions(get);
   const carried = new Set([...carrying.values()].flat());
   const keyed = new Map(
     [...heldItems.filter((item) => !carried.has(item.id)), ...items].map((item) => [

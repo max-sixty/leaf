@@ -1,5 +1,6 @@
-/* Compiled from widget_audit.ts by build/typescript.mjs; edit that file. */ /* What the suite asks of each widget Leaf ships (tests/render_check_readings.py): that it
-   shows every key it answers to, and grows with its content. */
+/* Compiled from widget_audit.ts by build/typescript.mjs; edit that file. */ /* What the suite asks of each widget Leaf ships
+   (tests/e2e/journeys/render-check-readings.ts): that it shows every key it answers to,
+   and grows with its content. */
 import { at as locate } from "/probes/locate.js";
 import { openRoots } from "/probes/open-roots.js";
 import {

@@ -2,6 +2,7 @@ import {
   elementBorderFrame,
   innerBox,
   layoutBox,
+  LEAF_DRAWN,
   pageDocument,
   pageScroller,
   inPage,
@@ -30,16 +31,13 @@ import { drawnPage, memo } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";
 import { coveredWords, shrunkLabelReading } from "./words.js";
 
-// What Leaf and its modules draw among the page's own elements.
-export const GENERATED = ".lf-ui, [data-lf-gen]";
-
 // The items a flex or grid box lays out: its children the page put there and the box
 // places, which leaves out what is not drawn, what is out of flow, and the layer's own
 // generated boxes. `tests/in_page/framing.ts` reads the same items.
 /** @param {Element} box */
 export const laidOutItems = (box) =>
   [...builtIn(box, "children")].filter((child) => {
-    if (child.matches(GENERATED)) return false;
+    if (child.matches(LEAF_DRAWN)) return false;
     const c = getComputedStyle(child);
     return c.display !== "none" && c.position !== "absolute" && c.position !== "fixed";
   });
@@ -318,7 +316,7 @@ function arrangedBoxes(open) {
     return basePath + steps.reverse().join("");
   };
   const walk = (/** @type {Element} */ el, /** @type {string} */ path) => {
-    if (!inPage(el) || el.matches(GENERATED)) return;
+    if (!inPage(el) || el.matches(LEAF_DRAWN)) return;
     const widget = el.localName.includes("-");
     if (widget && !opens.has(el.localName)) return;
     if (!widget) boxes.push([el, path]);

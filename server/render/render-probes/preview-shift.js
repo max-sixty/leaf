@@ -17,7 +17,13 @@
  * press's growth move what lies past it. Candidate radios beside a preview, and stage
  * blocks and sibling controls inside a tuning host, are held stiller than that rule asks,
  * because the user switches states specifically to compare them. */
-import { authorWrote, inPage, pageDocument, readAtom } from "/runtime/check-api.js";
+import {
+  authorWrote,
+  inPage,
+  LEAF_DRAWN,
+  pageDocument,
+  readAtom,
+} from "/runtime/check-api.js";
 import { carriedBy } from "/runtime/lib/rect.js";
 import { builtIn, skipped } from "/runtime/lib/shadow-tree.js";
 import { says } from "/runtime/widget-api.js";
@@ -93,7 +99,7 @@ const inTargetTree = (el, host) =>
     host &&
     host.contains(el) &&
     !el.matches("[data-lf-offer]") &&
-    !el.closest(".lf-ui, [data-lf-gen]"),
+    !el.closest(LEAF_DRAWN),
   );
 
 /** @param {Element} el */

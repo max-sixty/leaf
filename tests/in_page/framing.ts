@@ -1,11 +1,16 @@
 /* Whether a page's frames show the insets their stylesheets state, and whether anything
    the runtime draws stands among the page's own elements: questions the suite asks of
    Leaf's own theme and widgets, in tests/e2e/browser/check/margins.spec.ts and
-   tests/journeys/test_render_check.py. */
-import { GENERATED, laidOutItems } from "/probes/layout.js";
+   tests/e2e/journeys/render-check-fixtures.spec.ts. */
+import { laidOutItems } from "/probes/layout.js";
 import { at, unique } from "/probes/locate.js";
 import { openRoots } from "/probes/open-roots.js";
-import { declarationFor, inChrome, servedElements } from "/runtime/check-api.js";
+import {
+  declarationFor,
+  inChrome,
+  LEAF_DRAWN,
+  servedElements,
+} from "/runtime/check-api.js";
 import { builtIn, upFrom } from "/runtime/lib/shadow-tree.js";
 
 const declared = (el: Element | null) =>
@@ -116,7 +121,7 @@ export function trappedMargins() {
           });
         continue;
       }
-      if (node.matches(GENERATED)) {
+      if (node.matches(LEAF_DRAWN)) {
         out.push({});
         continue;
       }
@@ -313,7 +318,7 @@ export function apparatusAmongAuthored() {
   // An element the page wrote stays the page's, whatever words a module fills it with.
   const served = servedElements();
   const elements: NodeListOf<Element & { parentElement: HTMLElement }> =
-    document.querySelectorAll(`body :is(${GENERATED})`);
+    document.querySelectorAll(`body :is(${LEAF_DRAWN})`);
   for (const el of elements) {
     const parent = el.parentElement;
     if (
@@ -321,7 +326,7 @@ export function apparatusAmongAuthored() {
       (!el.matches(".lf-ui") && inWidgetBox(parent)) ||
       (served.size &&
         ![...builtIn(parent, "children")].some((s) => s !== el && served.has(s))) ||
-      parent.closest(GENERATED) ||
+      parent.closest(LEAF_DRAWN) ||
       inChrome(parent) ||
       declared(parent) ||
       (served.size && !served.has(parent) && declared(upFrom(parent))) ||

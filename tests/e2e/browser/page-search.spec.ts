@@ -456,3 +456,17 @@ test(
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(300);
   },
 );
+
+for (const [source, words] of [
+  ["extending", "window The workspace"],
+  ["internals", "there The quote"],
+] as const)
+  test(`page search reads a caption's title apart from its text on the ${source} page`, async ({
+    page,
+    serve,
+  }) => {
+    await openPage(page, (await serve.authored(source)).url);
+    await page.keyboard.press("/");
+    await page.getByRole("searchbox", { name: "Search page text" }).fill(words);
+    await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 1");
+  });

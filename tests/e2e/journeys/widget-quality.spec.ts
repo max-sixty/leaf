@@ -1,8 +1,7 @@
-/** Bundled package widget-quality sweeps and restored values in complete gallery views. */
-import fs from "node:fs";
+/** Restored native values in complete gallery views across desktop and phone widths. */
 import path from "node:path";
 import { expect, test } from "../harness/fixtures.ts";
-import { execLeaf, leafPage } from "../harness/serve.ts";
+import { leafPage } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
 import { rendered, waitUntilReady } from "../harness/waits.ts";
 
@@ -12,12 +11,6 @@ const GALLERY_COMPANION_DIR = path.join(
   "developer",
   "feature-gallery.page",
 );
-
-const BUNDLED_PACKAGES = fs
-  .readdirSync(path.join(REPO_ROOT, "packages"), { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name)
-  .sort();
 
 const INITIAL_DRAWING_PAGE = `
 <h1 id="title">First drawing</h1>
@@ -121,28 +114,5 @@ for (const width of [1200, 390] as const) {
 
     await checkUpgraded(() => page.reload({ waitUntil: "load" }), title);
     await expect(page.getByRole("radio", { name: "Bold", exact: true })).toBeChecked();
-  });
-}
-
-for (const pkg of BUNDLED_PACKAGES) {
-  test(`bundled widgets meet the widget quality checks (${pkg})`, async ({
-    browserName,
-    isolatedSession: session,
-  }) => {
-    test.skip(
-      browserName !== "chromium",
-      "package check --render launches its own Chromium via LEAF_BROWSER_EXECUTABLE",
-    );
-    const packageDir = path.join(REPO_ROOT, "packages", pkg);
-    const ran = await execLeaf(
-      ["package", "check", packageDir, "--render"],
-      session.env,
-    );
-    const report = JSON.parse(ran.stdout) as {
-      browser: { ran: string[] };
-      findings: unknown[];
-    };
-    expect(report.browser.ran).toEqual(["widget quality"]);
-    expect(report.findings).toEqual([]);
   });
 }

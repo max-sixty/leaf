@@ -13,15 +13,16 @@
       "snooze": {
         "detail": {
           "properties": {
-            "snoozed": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "string"
-              }
+            "decision": {
+              "type": "string"
+            },
+            "as": {
+              "type": ["string", "null"]
             }
           },
-          "required": ["snoozed"]
+          "required": ["decision", "as"]
         },
+        "unit": "decision",
         "unsent": true
       }
     },

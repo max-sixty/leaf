@@ -214,7 +214,6 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
           FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
         >(),
       );
-      const withFsPath = withFsPathLock;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const harnesses = yield* Harnesses;
@@ -232,7 +231,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
           .pipe(Effect.orElseSucceed(() => undefined));
         const thread = reading?.work.durable.threads.get(threadId);
         if (thread === undefined || thread.title !== null) return null;
-        const appended = yield* withFsPath(
+        const appended = yield* withFsPathLock(
           txn.appendAdmitted(titleEvent(threadId, title, identity)),
         );
         return appended.record;
@@ -241,7 +240,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
       const titleRequest: ThreadTitlesService["titleRequest"] = Effect.fn(
         "ThreadTitles.titleRequest",
       )(function* (pageDir, messageId) {
-        return yield* withFsPath(
+        return yield* withFsPathLock(
           Effect.gen(function* () {
             const log = yield* readPageLog(pageDir);
             if (log === undefined) return null;
@@ -299,7 +298,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               }
               const fallback = fallbackTitle(thread);
               if (fallback === null) return;
-              yield* withFsPath(
+              yield* withFsPathLock(
                 txn.appendAdmitted(
                   titleEvent(threadId, fallback, {
                     agent: holder.claim.agent,
@@ -314,7 +313,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
       const runTitleTask: ThreadTitlesService["runTitleTask"] = Effect.fn(
         "ThreadTitles.runTitleTask",
       )(function* (generate, pageDir, messageId, sessionId, record) {
-        const canonical = yield* withFsPath(canonicalPath(pageDir)).pipe(
+        const canonical = yield* withFsPathLock(canonicalPath(pageDir)).pipe(
           Effect.orElseSucceed(() => pageDir),
         );
         const firstAskedMs = yield* Clock.currentTimeMillis;
@@ -445,7 +444,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
         harnessName,
       ) =>
         runTitleTask(generate, pageDir, messageId, sessionId, (event, fields) =>
-          withFsPath(
+          withFsPathLock(
             noteObservation(
               pageDir,
               {
@@ -505,7 +504,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
             return false;
           }
 
-          const events = yield* withFsPath(readEvents(pageDir)).pipe(
+          const events = yield* withFsPathLock(readEvents(pageDir)).pipe(
             Effect.orElseSucceed((): ReadonlyArray<EventRecord> => []),
           );
           const reading = yield* presence

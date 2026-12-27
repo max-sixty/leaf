@@ -73,7 +73,8 @@ const { coreServicesLayer, mountDocument } = await import("/runtime/document-roo
 const { pageSourceAtom, sealed } = await import("/runtime/state/page-source.js");
 const { applicationLayer } = await import("/runtime/application.js");
 const { readPageControls } = await import("/runtime/base/page-controls.js");
-const { OutsideScopes } = await import("/runtime/dom/keyboard/outside-keys.js");
+const { keyReading } = await import("/runtime/dom/keyboard/shown-keys.js");
+const { handKey } = await import("/runtime/base/field-keys.js");
 const annotationRenderer =
   await import("/runtime/annotations/annotation-overlay/index.js");
 
@@ -84,9 +85,9 @@ const unframed = {
 // The commands the owners' keys offer, and the page's controls they add, as the
 // keyboard and the panel's menu read them.
 const commands = () =>
-  documentRuntime.registry
-    .get(OutsideScopes.atom)
-    .flatMap(({ rows }) => rows.map(({ command }) => command));
+  keyReading((atom) => documentRuntime.registry.get(atom))?.input.scopes.flatMap(
+    ({ rows }) => rows.map(({ command }) => command),
+  );
 const rows = () =>
   readPageControls((atom) => documentRuntime.registry.get(atom)).map(({ key }) => key);
 
@@ -126,9 +127,8 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
     );
   };
 
-  // What stands of the page's keys and controls before the root, as its modules declare
-  // them when they load.
-  const commandsBefore = commands();
+  // What stands of the page's controls before the root, as its modules declare them when
+  // they load.
   const rowsBefore = rows();
   // A root settled: its draws done, and the rows a finger reaches the page's commands by,
   // which the keyboard's reading lists once anchoring opens (touch-controls.js), standing.
@@ -149,7 +149,8 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
   // The owners' keys and rows go with the scope, and so do listeners the root added. The
   // page field's row is its module's, offered while the keyboard's last reading names
   // its command (panel/field.js).
-  assert.deepEqual(commands(), commandsBefore);
+  const pressed = new KeyboardEvent("keydown", { key: "?", cancelable: true });
+  assert.equal(handKey(pressed), false, "a closed root runs no key");
   assert.deepEqual(
     rows().filter((key) => key !== "command:comment.page"),
     rowsBefore,

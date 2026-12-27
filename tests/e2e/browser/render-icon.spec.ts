@@ -360,8 +360,7 @@ test("the icon falls back on hide and scroll and keeps editor", async ({
   await expect(sEditor).toBeVisible();
   await wheel(-1000);
   await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
-  await expect(sPanel).toHaveAttribute("data-lf-rest", "row");
-  await expect(sEditor).toBeVisible();
+  await expect(sPanel).toHaveAttribute("data-lf-rest", "mark");
   await sp.keyboard.press("c");
   await expect(sEditor).toBeFocused();
 

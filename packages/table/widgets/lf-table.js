@@ -395,8 +395,8 @@ const Table = Html.component({
         .attr("scope", "col")
         .attr("data-lf-gen", "1")
         .children(
-          // Whose mark a dashed ring is, and the key that agrees with it, said once where
-          // the header stays in view.
+          // What the green proposal ring means, and the key that agrees with it, said once
+          // where the header stays in view.
           index === 0 && list.some(({ proposal }) => proposal)
             ? h.span
                 .class("lf-table-key")

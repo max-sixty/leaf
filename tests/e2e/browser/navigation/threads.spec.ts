@@ -1050,7 +1050,7 @@ test("the thread walk reaches a page draft hidden by a folded panel", async ({
   await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
   const card = page.locator(MARGIN_THREAD);
   await expect(card).toBeFocused();
-  await press(page, "Escape", ".");
+  await press(page, "Escape");
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
   await page.keyboard.press("t");

@@ -28,7 +28,7 @@ import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 
 import { contentTop } from "./box-motion.js";
-import { drawnPanelIcon, isPanelAnchored } from "./icon.js";
+import { drawnPanelIcon } from "./icon.js";
 import {
   panelRouteKey,
 
@@ -41,25 +41,22 @@ import {
 
 } from "./panel-routes.js";
 import {
-  clearRoutes,
   closeRoutes,
   closeThreadsSearch,
   popRoute,
   pushRoute,
-  restRoutes,
   selectWorkListTab,
   setQuery,
+  standRow,
 
   panelAtom,
   panelNow,
-  panelRow,
   panelSearch,
   panelShows,
   panelThread,
   panelTop,
   panelTrail,
   restPanel,
-  restSeated,
   viewStands,
 } from "./panel-state.js";
 import { inPanel, panelNodes, shownView, viewStanding } from "./panel-nodes.js";
@@ -240,11 +237,12 @@ function entering(back                        = null)                {
     back,
   };
 }
+// The row alone, for the user to write on the page. Where they rest the panel folded, it
+// stands until they are done, and folds again.
 export function clearPanelRow() {
   Atom.batch(() => {
     place.set(null);
-    restPanel("row");
-    clearRoutes();
+    standRow();
   });
 }
 // The history entry of the list standing behind the open thread, when the thread opened
@@ -297,7 +295,6 @@ export function closePanel() {
   Atom.batch(() => {
     place.set(null);
     closeRoutes();
-    if (isPanelAnchored() && !panelRow().response) restSeated("mark");
   });
 }
 // A row's press puts away the view it stands in, the menu or a list it leads to, and
@@ -316,14 +313,14 @@ export function putAwayThen(run               ) {
   run();
 }
 // ---------- reactive commit lifecycle ----------
-export function setPanelRest(rest            ) {
+/** The user's fold or unfold, or a fold on this page alone (`here`). */
+export function setPanelRest(rest            , { here = false } = {}) {
   // Folding takes away whatever the user was on in the panel but the icon, so it
   // keeps them on the icon it folds to; from the page they stay where they are.
   const inside = inPanel();
   Atom.batch(() => {
     place.set(null);
-    restPanel(rest);
-    restRoutes(rest);
+    restPanel(rest, here);
   });
   if (inside) focusIcon();
 }

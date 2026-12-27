@@ -803,6 +803,8 @@ export async function questionsChoiceAnswered(
   );
   await card.locator(".lf-fp-answer").first().click();
   await ctx.expect(card.locator(".lf-fp-said")).toContainText("Answered:");
+  // Who the answer goes to, and Undo, follow from the server.
+  await ctx.expect(card.locator(".lf-fp-handoff")).toBeVisible();
 }
 
 export async function questionsLongAnswerHeld(

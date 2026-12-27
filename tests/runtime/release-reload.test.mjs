@@ -34,6 +34,7 @@ window.BroadcastChannel = class extends window.BroadcastChannel {
 // The previous release's assets are gone once the edge has moved on.
 globalThis.fetch = async (url) =>
   new Response(null, { status: String(url) === location.href ? 200 : 404 });
+const { Effect } = await import("/vendor/effect-ui.js");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
@@ -120,7 +121,7 @@ test("a refusal that names another layer reloads the page and its state goes unr
       : Response.json({}, { headers: NEW_LAYER }),
   );
   const event = { kind: "comment", text: "kept", attempt: "attempt-older" };
-  assert.deepEqual(await serverClient.postEvent(event), {
+  assert.deepEqual(await Effect.runPromise(serverClient.postEventEffect(event)), {
     answer: refused,
     state: null,
   });

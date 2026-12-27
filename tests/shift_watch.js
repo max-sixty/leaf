@@ -337,7 +337,7 @@ export function watchShifts({
   // `lateLanding` is the landing a late delivery opened for the input it reports.
   let reportingIntersections = 0;
   let lateLanding = null;
-  const NativeIntersectionObserver = window.IntersectionObserver;
+  const NativeIntersectionObserver = window.lfWatchPlatform.IntersectionObserver;
   window.IntersectionObserver = class extends NativeIntersectionObserver {
     constructor(callback, options) {
       super(function (...args) {
@@ -2318,9 +2318,14 @@ export function watchShifts({
     if (open?.typing?.until === Infinity)
       open.typing.until = read(nativePerformance.now(), false);
   };
-  // When a rendering stopped owning frames: its end, or news sealing it.
+  // When a rendering stopped owning frames: its end, or news sealing it. The one that
+  // closed last outlives its retirement from `renderings`, since a late delivery can
+  // report its frame after the ledger has dropped that frame.
+  let lastClosed = null;
   const close = (rendering) => {
-    if (rendering.closed === Infinity) rendering.closed = nativePerformance.now();
+    if (rendering.closed !== Infinity) return;
+    rendering.closed = nativePerformance.now();
+    lastClosed = rendering;
   };
   const end = () => {
     unwatch();
@@ -2390,7 +2395,9 @@ export function watchShifts({
   // rendering's input (Each trusted gesture, above).
   const reportedLate = (entries) => {
     const time = Math.min(...entries.map((entry) => entry.time));
-    const owner = renderings.findLast(({ start }) => start <= time);
+    const owner = [...renderings, lastClosed]
+      .filter((rendering) => rendering && rendering.start <= time)
+      .reduce((a, b) => (a && a.start >= b.start ? a : b), null);
     return owner && owner.closed !== Infinity && time < owner.closed
       ? land(owner)
       : null;
@@ -5389,7 +5396,7 @@ export function watchShifts({
           "all:initial;position:fixed;inset:0;visibility:hidden;pointer-events:none";
         cameraNodes.add(screen);
         document.documentElement.append(screen);
-        onScreen = new IntersectionObserver((entries) => {
+        onScreen = new NativeIntersectionObserver((entries) => {
           if (!entries.at(-1).isIntersecting) leftScreen();
         });
         onScreen.observe(screen);

@@ -2949,11 +2949,6 @@ function ledger(h, model, all, data) {
 
 export default defineWidget("lf-screening", Screening, {
   kept: ["desk", "pulled", "sought", "draft"],
-  datumLabel: (key, data) => {
-    if (key === "phone-criteria") return "Criteria and standing rules";
-    if (key.startsWith("criterion-")) return CRITERIA[key.slice(10)]?.name ?? null;
-    return data.search?.value?.papers?.find((p) => p.id === key)?.title ?? null;
-  },
   standIn: (key, data) => {
     if (key.startsWith("criterion-")) return [key, "phone-criteria"];
     const rule = data.search?.value?.rules?.find((r) => r.from === key);

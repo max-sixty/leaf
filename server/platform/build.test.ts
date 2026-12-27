@@ -138,11 +138,11 @@ describe("an installed copy", () => {
 
   it("keeps an old version's build out of the version that replaced it", async () => {
     const { follow, home, leaf, root } = install();
-    const main = path.join(root, "server/main.ts");
+    const leafCli = path.join(root, "server/commands/leaf.ts");
     const words = "Build and run interactive pages";
     fs.writeFileSync(
-      main,
-      fs.readFileSync(main, "utf8").replace(words, "The old version"),
+      leafCli,
+      fs.readFileSync(leafCli, "utf8").replace(words, "The old version"),
     );
     copyInto(path.join(home, "next"));
 

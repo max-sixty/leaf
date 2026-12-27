@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, FileSystem, Path, Queue, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { canonicalPath, EVENTS_FILE } from "../storage/files";
-import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
+import { collectStreamText, getMainTs, runMainProcess } from "./cli-test-helpers";
 
 const spawnFollower = (args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -128,7 +128,7 @@ describe("commands/page-events (subprocess)", () => {
         );
 
         // Full log via PAGE directory.
-        const all = yield* runMainCli(["page", "events", dir]);
+        const all = yield* runMainProcess(["page", "events", dir]);
         assert.strictEqual(all.exitCode, 0);
         assert.strictEqual(all.stderr, "");
         const parsedAll = all.stdout
@@ -148,7 +148,7 @@ describe("commands/page-events (subprocess)", () => {
         assert.deepStrictEqual(parsedAll[1]!.extra_nested, { ok: true });
 
         // --after 1 via PAGE/index.html.
-        const after = yield* runMainCli([
+        const after = yield* runMainProcess([
           "page",
           "events",
           pathService.join(dir, "index.html"),
@@ -170,7 +170,13 @@ describe("commands/page-events (subprocess)", () => {
         );
 
         // Invalid --after -1 prints JSON refusal to stderr (printsItself) and exits 2.
-        const badAfter = yield* runMainCli(["page", "events", dir, "--after", "-1"]);
+        const badAfter = yield* runMainProcess([
+          "page",
+          "events",
+          dir,
+          "--after",
+          "-1",
+        ]);
         assert.strictEqual(badAfter.exitCode, 2);
         assert.strictEqual(badAfter.stdout, "");
         const badRefusal = JSON.parse(badAfter.stderr.trim()) as Record<
@@ -190,7 +196,7 @@ describe("commands/page-events (subprocess)", () => {
         const pathService = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ev-ref-" });
 
-        const uninit = yield* runMainCli(["page", "events", dir]);
+        const uninit = yield* runMainProcess(["page", "events", dir]);
         assert.strictEqual(uninit.exitCode, 1);
         assert.strictEqual(uninit.stdout, "");
         const uninitJson = JSON.parse(uninit.stderr.trim()) as Record<string, unknown>;
@@ -204,7 +210,7 @@ describe("commands/page-events (subprocess)", () => {
         yield* fs.makeDirectory(pageWithLink);
         yield* fs.symlink(outside, pathService.join(pageWithLink, EVENTS_FILE));
 
-        const stray = yield* runMainCli(["page", "events", pageWithLink]);
+        const stray = yield* runMainProcess(["page", "events", pageWithLink]);
         assert.strictEqual(stray.exitCode, 1);
         assert.strictEqual(stray.stdout, "");
         const strayJson = JSON.parse(stray.stderr.trim()) as Record<string, unknown>;
@@ -226,7 +232,7 @@ describe("commands/page-events (subprocess)", () => {
         );
         yield* fs.chmod(logPath, 0o000);
 
-        const result = yield* runMainCli(["page", "events", dir]).pipe(
+        const result = yield* runMainProcess(["page", "events", dir]).pipe(
           Effect.ensuring(fs.chmod(logPath, 0o600).pipe(Effect.ignore)),
         );
         assert.notStrictEqual(result.exitCode, 0);

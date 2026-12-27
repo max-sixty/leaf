@@ -1,6 +1,7 @@
 /**
  * The detached Codex adapter (`leaf codex run`) as a Codex task's own commands and
- * hooks start, replace and end it, each run through `bin/leaf`.
+ * hooks start, replace and end it. What asks which process ran it goes through `bin/leaf`
+ * in a process named `codex`; the other commands run in the test's own.
  *
  * @module-tag integration
  */
@@ -22,6 +23,7 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
 import { Delivery, type DeliveryBatch, inlineDelivery } from "../agents/delivery";
+import { runLeaf } from "../agents/journeys-test-helpers";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { claimPage, eventually } from "../agents/test-helpers";
@@ -165,7 +167,7 @@ const codexTask = Effect.fnUntraced(function* (
         Effect.forkScoped,
       );
       /** Run one `leaf` command in the task and return `{ exitCode, out }`. */
-      const leafRun = Effect.fnUntraced(function* (
+      const inCodexRun = Effect.fnUntraced(function* (
         args: ReadonlyArray<string>,
         stdin = "",
         outFile?: string,
@@ -183,18 +185,24 @@ const codexTask = Effect.fnUntraced(function* (
         return { exitCode: Number(exit), out };
       });
       /** Run one `leaf` command in the task and assert exit 0. */
-      const leaf = Effect.fnUntraced(function* (
+      const inCodex = Effect.fnUntraced(function* (
         args: ReadonlyArray<string>,
         stdin = "",
       ) {
-        const { exitCode, out } = yield* leafRun(args, stdin);
+        const { exitCode, out } = yield* inCodexRun(args, stdin);
         assert.strictEqual(exitCode, 0, `leaf ${args.join(" ")}: ${out}`);
         return out;
       });
-      return { host, leaf, leafRun };
+      return { host, inCodex, inCodexRun };
     });
   const codex = startCodex();
-  const { host, leaf, leafRun } = yield* codex;
+  const { host, inCodex, inCodexRun } = yield* codex;
+  /** Run a `leaf` command that doesn't ask which process ran it, and assert exit 0. */
+  const leaf = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
+    const ran = yield* runLeaf(args, { env });
+    assert.strictEqual(ran.exitCode, 0, `leaf ${args.join(" ")}: ${ran.stdout}`);
+    return ran.stdout;
+  });
 
   const context = yield* Layer.build(
     LiveLayer.pipe(
@@ -235,7 +243,7 @@ const codexTask = Effect.fnUntraced(function* (
   );
   let url = "";
   if (autoStart) {
-    const started = yield* leaf(["server", "start", page]);
+    const started = yield* inCodex(["server", "start", page]);
     yield* eventually(adapter);
     url = (JSON.parse(started) as { readonly url: string }).url;
   }
@@ -269,9 +277,10 @@ const codexTask = Effect.fnUntraced(function* (
     context,
     env,
     host,
+    inCodex,
+    inCodexRun,
     leaf,
     leafBin,
-    leafRun,
     noAdapter,
     page,
     server,
@@ -329,10 +338,10 @@ describe.concurrent("integration/codex-adapter", () => {
           session_id: task.session,
           turn_id: "turn-1",
         });
-      yield* task.leaf(["hook", "--harness", "codex"], hook("UserPromptSubmit"));
-      yield* task.leaf(["hook", "--harness", "codex"], hook("Stop"));
-      yield* task.leaf(["session-end"], hook("SessionEnd"));
-      yield* task.leaf(["server", "start", task.page]);
+      yield* task.inCodex(["hook", "--harness", "codex"], hook("UserPromptSubmit"));
+      yield* task.inCodex(["hook", "--harness", "codex"], hook("Stop"));
+      yield* task.inCodex(["session-end"], hook("SessionEnd"));
+      yield* task.inCodex(["server", "start", task.page]);
 
       yield* task.comment("Why thistle?");
 
@@ -347,7 +356,7 @@ describe.concurrent("integration/codex-adapter", () => {
     Effect.gen(function* () {
       const task = yield* codexTask();
       for (const event of ["UserPromptSubmit", "Stop"]) {
-        yield* task.leaf(
+        yield* task.inCodex(
           ["hook", "--harness", "codex"],
           JSON.stringify({
             hook_event_name: event,
@@ -360,7 +369,7 @@ describe.concurrent("integration/codex-adapter", () => {
       yield* eventually(task.noAdapter);
 
       const again = yield* task.codex;
-      yield* again.leaf(["server", "start", task.page]);
+      yield* again.inCodex(["server", "start", task.page]);
       yield* task.comment("Why thistle?");
 
       assert.strictEqual(
@@ -382,16 +391,16 @@ describe.concurrent("integration/codex-adapter", () => {
             turn_id: turn,
           }),
         ] as const;
-      yield* task.leaf(...hook("UserPromptSubmit", "turn-1"));
-      yield* task.leaf(...hook("Stop", "turn-1"));
+      yield* task.inCodex(...hook("UserPromptSubmit", "turn-1"));
+      yield* task.inCodex(...hook("Stop", "turn-1"));
       // A server that only the session kept up would stop soon after Codex does.
-      yield* task.leaf(["server", "start", task.page, "--lifetime", "persistent"]);
+      yield* task.inCodex(["server", "start", task.page, "--lifetime", "persistent"]);
       yield* task.host.kill();
       yield* eventually(task.noAdapter);
       yield* task.comment("Why thistle?");
 
       const again = yield* task.codex;
-      const told = yield* again.leaf(...hook("UserPromptSubmit", "turn-2"));
+      const told = yield* again.inCodex(...hook("UserPromptSubmit", "turn-2"));
       assert.include(told, "Why thistle?");
       const [delivery] =
         inlineDelivery(JSON.parse(told).hookSpecificOutput.additionalContext) ?? [];
@@ -400,8 +409,8 @@ describe.concurrent("integration/codex-adapter", () => {
         readonly batches: ReadonlyArray<DeliveryBatch>;
       };
       const { ref } = batches[0]?.events[0]?.["answer"] as { readonly ref: string };
-      yield* again.leaf(["delivery", "ack", id]);
-      yield* again.leaf([
+      yield* task.leaf(["delivery", "ack", id]);
+      yield* task.leaf([
         "thread",
         "reply",
         ref,
@@ -409,24 +418,20 @@ describe.concurrent("integration/codex-adapter", () => {
         "--text",
         "For the finches.",
       ]);
-      yield* again.leaf(...hook("Stop", "turn-2"));
+      yield* again.inCodex(...hook("Stop", "turn-2"));
 
       // Anything queued for the first comment would stand before this one's in the log.
       yield* task.comment("Which feeder is next?");
       const queued = yield* eventually(
-        again.leaf(["page", "events", task.page]).pipe(
-          Effect.map((out) => {
-            const events = out
-              .trim()
-              .split("\n")
-              .map((line) => JSON.parse(line));
+        readEvents(task.page).pipe(
+          Effect.map((events) => {
             const pickup = events.find(
               ({ kind, phase }) => kind === "pickup" && phase === "queued",
             );
             return pickup === undefined
               ? undefined
               : events
-                  .filter(({ id }) => pickup.events.includes(id))
+                  .filter(({ id }) => pickup.events?.includes(id))
                   .map(({ text }) => text);
           }),
         ),
@@ -452,7 +457,7 @@ describe.concurrent("integration/codex-adapter", () => {
           .acquireForStart(home.sessionStartLockPath(task.session))
           .pipe(Scope.provide(starting));
         // An ending adapter lets go of its own lease, then the wait's, then the start lock.
-        return yield* Effect.forkScoped(task.leaf(["server", "start", task.page]));
+        return yield* Effect.forkScoped(task.inCodex(["server", "start", task.page]));
       }).pipe(Effect.provide(task.context));
 
       yield* Fiber.join(comeBack).pipe(Effect.timeoutOption("3 seconds"));
@@ -468,7 +473,7 @@ describe.concurrent("integration/codex-adapter", () => {
     Effect.gen(function* () {
       const task = yield* codexTask();
       const hook = (event: string, turn: string) =>
-        task.leaf(
+        task.inCodex(
           ["hook", "--harness", "codex"],
           JSON.stringify({
             hook_event_name: event,
@@ -529,7 +534,7 @@ describe.concurrent("integration/codex-adapter", () => {
         const fs = yield* FileSystem.FileSystem;
         const task = yield* codexTask();
         const prompt = (turn: string) =>
-          task.leaf(
+          task.inCodex(
             ["hook", "--harness", "codex"],
             JSON.stringify({
               hook_event_name: "UserPromptSubmit",
@@ -626,7 +631,7 @@ describe.concurrent("integration/codex-adapter", () => {
         const fs = yield* FileSystem.FileSystem;
         const task = yield* codexTask();
         const hook = (payload: Readonly<Record<string, unknown>>) =>
-          task.leaf(["hook", "--harness", "codex"], JSON.stringify(payload));
+          task.inCodex(["hook", "--harness", "codex"], JSON.stringify(payload));
         const queuedIds = readEvents(task.page).pipe(
           Effect.map(
             (events) =>
@@ -860,7 +865,7 @@ describe.concurrent("integration/codex-adapter", () => {
 
         // Fresh Codex process without CODEX_THREAD_ID in env: session comes only from hook payload.
         const resumed = yield* task.startCodex({ CODEX_THREAD_ID: undefined });
-        const out = yield* resumed.leaf(
+        const out = yield* resumed.inCodex(
           ["hook", "--harness", "codex"],
           JSON.stringify({
             hook_event_name: "UserPromptSubmit",
@@ -883,8 +888,8 @@ describe.concurrent("integration/codex-adapter", () => {
       const offline = task.at("offline-page");
       yield* task.leaf(["page", "init", offline]);
       yield* fs.writeFileString(pathService.join(offline, "index.html"), PAGE_HTML);
-      yield* task.leaf(["server", "start", "--alongside", offline]);
-      yield* task.leaf(["server", "stop", offline]);
+      yield* task.inCodex(["server", "start", "--alongside", offline]);
+      yield* task.inCodex(["server", "stop", offline]);
 
       // Stopping offline's server leaves the adapter live and keeps offline disabled.
       assert.isUndefined(
@@ -980,8 +985,8 @@ describe.concurrent("integration/codex-adapter", () => {
         // Start a persistent server first (no claim, no adapter needed), then claim directly and run `leaf wait`.
         yield* task.leaf(["page", "stamp", task.page, "--text", "ready"]);
         yield* Effect.acquireRelease(
-          task.leaf(["server", "start", "--lifetime", "persistent", task.page]),
-          () => task.leafRun(["server", "stop", task.page]).pipe(Effect.ignore),
+          task.inCodex(["server", "start", "--lifetime", "persistent", task.page]),
+          () => task.inCodexRun(["server", "stop", task.page]).pipe(Effect.ignore),
         );
         yield* claimPage(task.page, task.session, "codex", "Codex", {
           kind: "pid",
@@ -1007,14 +1012,14 @@ describe.concurrent("integration/codex-adapter", () => {
         );
 
         for (const subcommand of ["start", "run"] as const) {
-          const out = yield* task.leaf(["server", subcommand, task.page]);
+          const out = yield* task.inCodex(["server", subcommand, task.page]);
           assert.isString((JSON.parse(out) as { readonly url: string }).url);
           assert.isTrue(yield* waitProc.isRunning);
           assert.isUndefined(yield* task.adapter);
         }
 
         const stopped = JSON.parse(
-          yield* task.leaf(
+          yield* task.inCodex(
             ["hook", "--harness", "codex"],
             JSON.stringify({ hook_event_name: "Stop", session_id: task.session }),
           ),
@@ -1041,7 +1046,7 @@ describe.concurrent("integration/codex-adapter", () => {
         yield* fs.writeFileString(pathService.join(second, "index.html"), PAGE_HTML);
         yield* Effect.addFinalizer(() =>
           task
-            .leafRun(["server", "stop", second])
+            .inCodexRun(["server", "stop", second])
             .pipe(
               Effect.andThen(
                 Claims.use((c) => c.remove(second)).pipe(Effect.provide(task.context)),
@@ -1058,7 +1063,7 @@ describe.concurrent("integration/codex-adapter", () => {
           ["server", "run", task.page],
         ];
         for (const args of commands) {
-          const out = yield* task.leaf(args);
+          const out = yield* task.inCodex(args);
           const parsed = JSON.parse(out) as Record<string, unknown>;
           assert.isTrue("url" in parsed || "session" in parsed, out);
           const info = yield* fs.stat(task.adapterLease);
@@ -1070,7 +1075,7 @@ describe.concurrent("integration/codex-adapter", () => {
           .trim()
           .split("\n");
         assert.deepStrictEqual(calls, ["queue --help"]);
-        const stopOut = yield* task.leaf(
+        const stopOut = yield* task.inCodex(
           ["hook", "--harness", "codex"],
           JSON.stringify({ hook_event_name: "Stop", session_id: task.session }),
         );
@@ -1093,7 +1098,7 @@ describe.concurrent("integration/codex-adapter", () => {
           const task = yield* codexTask({ autoStart: false, codexMode });
 
           if (codexMode !== "ok") {
-            const { exitCode, out } = yield* task.leafRun([
+            const { exitCode, out } = yield* task.inCodexRun([
               "server",
               handoff,
               task.page,
@@ -1118,7 +1123,7 @@ describe.concurrent("integration/codex-adapter", () => {
           let url: string;
           let ownerPid: number;
           if (handoff === "start") {
-            const out = yield* task.leaf(["server", "start", task.page]);
+            const out = yield* task.inCodex(["server", "start", task.page]);
             url = (JSON.parse(out) as { readonly url: string }).url;
             ownerPid = task.host.pid;
           } else {
@@ -1126,10 +1131,10 @@ describe.concurrent("integration/codex-adapter", () => {
             ownerPid = runner.host.pid;
             const runOut = task.at("server-run.out");
             yield* Effect.addFinalizer(() =>
-              task.leafRun(["server", "stop", task.page]).pipe(Effect.ignore),
+              task.inCodexRun(["server", "stop", task.page]).pipe(Effect.ignore),
             );
             yield* Effect.forkScoped(
-              runner.leafRun(["server", "run", task.page], "", runOut),
+              runner.inCodexRun(["server", "run", task.page], "", runOut),
             );
             const line = yield* eventually(
               readOrUndefined(runOut).pipe(

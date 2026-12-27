@@ -649,15 +649,10 @@ describe("Settled groups, reply markup, and wire journeys", () => {
     () =>
       J.withJourneyPage("leaf-reply-markup-", (c) =>
         Effect.gen(function* () {
-          const noDiag = J.pagePackages(c.dir).filter((p) => p !== "diagram");
+          const noDiag = J.pagePackages().filter((p) => p !== "diagram");
           yield* c.ok(["page", "init", c.pageDir, ...J.pkgFlags(noDiag)]);
           yield* c.stamp();
-          yield* c.ok([
-            "page",
-            "init",
-            c.pageDir,
-            ...J.pkgFlags(J.pagePackages(c.dir)),
-          ]);
+          yield* c.ok(["page", "init", c.pageDir, ...J.pkgFlags(J.pagePackages())]);
           yield* c.stamp();
           yield* appendRawRecord(c.pageDir, {
             kind: "comment",

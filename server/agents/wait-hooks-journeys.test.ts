@@ -34,6 +34,7 @@ import {
   printedDelivery,
   promptHook,
   receiveThrough,
+  runHook,
   runLeaf,
   runningServerUrl,
   spawnBunProbe,
@@ -75,7 +76,7 @@ describe("agents/wait-hooks-journeys", () => {
             }).pipe(Effect.provide(ctx));
 
             const runIfClaimed = (session_id: string) =>
-              runLeaf(["hook", "--harness", "claude-code", "--if-claimed"], {
+              runHook(["hook", "--harness", "claude-code", "--if-claimed"], {
                 env,
                 stdin: JSON.stringify({ hook_event_name: event, session_id }),
               });
@@ -140,7 +141,7 @@ describe("agents/wait-hooks-journeys", () => {
           }).pipe(Effect.provide(endCtx));
 
           const endOk = Effect.fnUntraced(function* (session_id: string, env = endEnv) {
-            const r = yield* runLeaf(["session-end"], {
+            const r = yield* runHook(["session-end"], {
               env,
               stdin: JSON.stringify({ hook_event_name: "SessionEnd", session_id }),
             });

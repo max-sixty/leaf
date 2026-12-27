@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect } from "playwright/test";
 import { runLeaf } from "../../harness/serve.ts";
-import { compose, pressDraftControl, roundTrip, told } from "../../harness/waits.ts";
-import type { Block, Place, Rig } from "../matrix.ts";
+import { compose, pressDraftControl } from "../../harness/waits.ts";
+import { type Block, type Place, reaches, type Rig } from "../matrix.ts";
 import { byMethod, method } from "./input-method.ts";
 
 const LETTER = [
@@ -88,10 +88,10 @@ function draft(
       const field = page.locator("#letter leaf-text");
       const refused = page.locator("#letter .lf-draft-status:visible");
       await page.waitForTimeout(500);
-      await roundTrip(page);
-      await told(page);
+      const heard = await reaches(page);
       // A letter the agent took away can't be saved, so its box stands with the words.
       if (await refused.count()) return (await field.evaluate(valueOf)) as string;
+      if (!heard) return page.locator("#letter").innerText();
       await expect(field).toHaveCount(0);
       const last = (await served.readEvents()).findLast(
         (event) => event["verb"] === "edit",

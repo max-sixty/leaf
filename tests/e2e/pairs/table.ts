@@ -64,7 +64,8 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
   "a press takes back the same answer, just given on another device": ({
     place,
     arrival,
-  }) => /^(picking|marking|pressing)/.test(place) && arrival === "makes the same pick",
+  }) =>
+    /^(picking|marking|press|click)/.test(place) && arrival === "makes the same pick",
   "another device's undo empties the box being typed in, whose words are the user's newest act":
     ({ place, arrival, verdict }) =>
       place === "text in a playground" &&
@@ -123,15 +124,28 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
     place === "comment with a picture uploading" &&
     /^(server gone|key refused|they reload)/.test(arrival) &&
     ran === "",
-  "their own reload leaves them out of the box, or puts it elsewhere on the screen": ({
-    arrival,
-    ran,
-    moved,
-  }) => arrival === "they reload" && (ran !== "" || moved !== 0),
-  "a page opened afresh holds nothing of the fields its author wrote": ({
+  "their own reload leaves them out of what they were in, or puts it elsewhere on the screen":
+    ({ arrival, verdict, moved, line }) =>
+      arrival === "they reload" && (verdict !== "kept" || moved !== 0 || line !== 0),
+  "a comment box's reactions close as the page reloads for a new Leaf": ({
     place,
     arrival,
-  }) => place.startsWith("own ") && arrival === "key refused, opened again",
+  }) => place === "a comment box's reactions" && arrival === "Leaf updates",
+  "a page opened afresh holds nothing of the fields its author wrote, or of a search":
+    ({ place, arrival }) =>
+      /^(own |page's|filter's|inbox search|(textarea|input) in)/.test(place) &&
+      arrival === "key refused, opened again",
+  "a capture needs the server, which is gone or refuses the page": ({
+    place,
+    arrival,
+  }) => place === "capture an area" && /^(server gone|key refused)/.test(arrival),
+  "a suggestion wraps the question they stand at, and the keyboard's place goes to the page":
+    ({ place, arrival }) =>
+      place.startsWith("walk the ") && arrival === "suggests a change to the block",
+  "a question that settles folds away the option under a hand at rest": ({
+    place,
+    arrival,
+  }) => place === "picking an option" && arrival === "settles the question",
   "both devices' texts kept in one draft, by design": ({ joined }) => joined,
 };
 const UNTRACED = "not traced";

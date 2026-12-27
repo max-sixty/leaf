@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Browser, Page } from "playwright/test";
 import { reviseSource } from "../harness/actions.ts";
-import { openPage, rendered, told } from "../harness/waits.ts";
+import { openPage, rendered, roundTrip, told } from "../harness/waits.ts";
 import { takeBrowserErrors } from "../harness/watches.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
@@ -372,6 +372,18 @@ export async function draftsOf(page: Page): Promise<Record<string, Draft>> {
   return ((await answer.json()) as { drafts: Record<string, Draft> }).drafts;
 }
 
+/** Whether the page's server answers it, which it doesn't while it is down or refuses the
+ *  page's key. What the page sent is in the log once this is true. */
+export async function reaches(page: Page): Promise<boolean> {
+  const answer = await page.request
+    .get(`${new URL(page.url()).origin}/api/state`)
+    .catch(() => null);
+  if (!answer?.ok()) return false;
+  await roundTrip(page);
+  await told(page);
+  return true;
+}
+
 async function shownOf(page: Page, served: ServedPage): Promise<string> {
   const shown = await page.evaluate(
     () =>
@@ -471,7 +483,10 @@ export async function play(
   const set = await settingsOf(page, place.block.id);
   const since = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
   const landed = await arrival.land(rig);
-  if (landed === null) return null;
+  if (landed === null) {
+    takeBrowserErrors(page);
+    return null;
+  }
   const theirs = new Set(landed ?? []);
   if (!arrival.silent) {
     await Promise.race([

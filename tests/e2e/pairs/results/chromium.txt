@@ -1,0 +1,222 @@
+Played on main at 41e50787ff.
+chromium: 4404 pairs, 103 with a fault, 254 where the version waited
+
+| | comment on words | comment on the page | comment on a widget | comment on a line of a diff | comment on an option | comment in Design mode | comment with a picture uploading | comment by an input method | reply in the panel | reply in a card | another reply in a long thread | editing a comment | editing a reply, another begun | reply by an input method | reply in the panel, about a question | reply in a card, about a question | another reply in a long thread, about a question | editing a comment, about a question | editing a reply, another begun, about a question | reply by an input method, about a question | letter, first paragraph | letter, later paragraph | long letter | letter, first paragraph, composing | letter, later paragraph, composing | long letter, composing | comment on a text document | file editor | own textarea | own input | textarea in a plain form | input in a plain form | inbox search | something else | something else, already answered | something else, of several | something else in a deck | reply under a question in a message | note on a table's row | text in a playground | page's field in a question | page's field in a deck | comment on a suggestion | filter's search | filter's number | search over a question's options | diff's search | picking an option | marking a table's row | pressing a question's Done | pressing a table's Done | search the page | search the threads | search the menu | search the shortcuts | search a file tree | search a filtered table | a menu's row | drag a card | a comment box's reactions | move a card by keys | drag a slider | drag over words | draw a circle | words selected, then c | capture an area | walk the threads | walk the questions | walk the Tab stops | a preview under the pointer | press an option | a row in Threads | click an option |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| nothing | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| ends the page | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| signal lost and back | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| server restarts | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| server gone, back later | ·· | ·· | ·· | ·· | ·· | ·· | ✗✗ | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | ✗ | · | · | · | · | · | · | · |
+| server slow | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| tab hidden and shown | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · |  | · | · |  |  |  | · |  | · | · | · | · |  | · | · |
+| Leaf updates | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | ✗ | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| window narrowed and back | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ✗✗ | ·· | ·· | ·· | ·· | ·· | ✗✗ | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · |  | · | · |  |  |  | · |  | · | · | · | · |  | · | · |
+| colours change | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| they reload | ✗· | ·· | ✗· | ✗· | ✗· | ✗· | ✗✗ | ✗· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ✗✗ | ·· | ·· | ✗✗ | ✗· | ✗✗ | ·· | ·· | ·· | ·· | ✗✗ | ·· | ·· | ·· | ·· | ·· | ✗· | ✗✗ | ·· | ·· | ✗· | ✗✗ | ✗✗ | ✗✗ | ✗✗ | · | · | · | · | ✗✗ | ✗✗ | ·✗ | ✗✗ | ✗✗ | ✗✗ | ✗ |  | ✗ | · |  |  |  | · |  | · | · | · | · |  | · | · |
+| saves a broken file | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| key refused | ·· | ·· | ·· | ·· | ·· | ·· | ✗✗ | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | ✗ | · | · | · | · | · | · | · |
+| key refused, opened again | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ✗✗ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ✗✗ | ✗✗ | ✗✗ | ✗✗ | ✗✗ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ○○ | ✗✗ | ✗✗ | ○○ | ○○ | ✗✗ |  | ○○ |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| rewrites the block | == | ·· | ·· | ·· | == | == | == | == | ·· | ✗· | ·· | ·· | ·· | ·= | ·· | ·· | ·· | ·· | ·· | ·= | ·· | ·· | ·· | ·· | ·· | ·· | == | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | == | ·· | ·· | ·· | == | ·· | ·· | ·· | ·· | · | · | · | · | == | ·· | ·· | ·· | ·· | ·· | · | = | = | = | = | = | = | = | = | · | · | · | · | = | · | · |
+| adds above | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·= | ·· | ·· | ·· | ·· | ·· | ·= | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | == | ·· | ·· | ·· | ·· | ·· | · | = | · | = | = | = | = | · | = | · | · | · | · | = | · | · |
+| moves the block | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·= | ·· | ·· | ·· | ·· | ·· | ·= | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | == | ·· | ·· | ·· | ·· | ·· | · | = | · | = | = | = | = | · | = | · | · | · | · | = | · | · |
+| removes the block | == | ·· | == | == | == | == | == | == | ·· | ✗✗ | ·· | ·· | ·· | ·= | ·· | ✗✗ | ·· | ·· | ·· | ·= | == | == | == | == | == | == | == | == | == | == | == | == | == | == | == | == | == | ·· | == | == | == | == | == | == | == | == | == | · | · | · | · | == | ·· | ·· | ·· | == | == | · | = | = | = | = | = | = | = | = | · | · | · | · | = | · | · |
+| opens a thread on the block | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| suggests a change to the block | == | ·· | == | == | == | == | == | == | ·· | ✗✗ | ·· | ·· | ·· | ·= | ·· | ✗✗ | ·· | ·· | ·· | ·= |  |  |  |  |  |  | == | == | == | == | == | == | == | == | == | == | == | ·· | == | == | == | == | == | == | == | == | == | · | · | · | · | == | ·· | ·· | ·· | == | == | · | = | = | = | = | = | = | = | = | · | ✗ | ✗ | · | = | · | · |
+| starts a task on the block | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| two versions at once | == | ·· | ·· | ·· | == | == | == | == | ·· | ✗· | ·· | ·· | ·· | ·= | ·· | ·· | ·· | ·· | ·· | ·= | ·· | ·· | ·· | ·· | ·· | ·· | == | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | == | ·· | ·· | ·· | == | ·· | ·· | ·· | ·· | · | · | · | · | == | ·· | ·· | ·· | ·· | ·· | · | = | = | = | = | = | = | = | = | · | · | · | · | = | · | · |
+| its session ends | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| deletes another comment there | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·✗ | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| types in the same draft there | · | ·· | · | · | · | · | · | ✗ | ·· | ·· | · | · | · | ·✗ | ·· | ·· | · | · | · | ·✗ | ·· | ·· | ·· | ·· | ·· | ·· | · |  |  |  |  |  |  | · | · | · | · | · | · |  |  |  | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| sends the same draft there | · | · | · | · | · | · | · | · | · | ✗ | · |  | · | · | · | ✗ | · |  | · | · | · | · | · | · | · | · | · |  |  |  |  |  |  |  |  |  |  | · | · |  |  |  | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| another tab reloads | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| answers elsewhere | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| moves a card | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| accepts a suggestion | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ✗✗ | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| rejects a suggestion | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ✗✗ | ·· | ·· | ·· | ·· | · | · | · | · | ·· | ·· | ·· | ·· | ·· | ·· | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| answers, then undo here in the box | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  | ·· | ·· | ·· | ·· | ·· |  | ·· | ·· | ·· | ·· | ·· |  | ·· | ·· | ·· |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| answers, then undo here out of the box | ·· | ·· | ·· | ·· | ·· |  | ·· |  | ·· | ·· | ·· | ·· | ·· |  | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  | ·· |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  | ·· | ·· | ·· | ·· |  | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| new data |  |  | ·· | ✗✗ |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| settles the question |  |  |  |  | == | == |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·= |  |  |  |  |  |  |  |  |  |  |  |  |  | == | == | == | == | ·· |  |  | ·· | ·· |  |  |  | ·· |  | ✗ |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | · | · |  | = |  | · |
+| restates the question |  |  |  |  | == | == |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·= |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· |  |  | ·· | ·· |  |  |  | ·· |  | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | · | · |  | = |  | · |
+| answers the question |  |  |  |  | ·· | ·· |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  | ·· |  | · | · |  |  |  |  |  |  |  |  |  | · |  | · |  |  |  |  |  |  | · | · |  | · |  | · |
+| answers in words |  |  |  |  | ·· | ·· |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· |  |  | ·· | ·· |  |  |  | ·· |  | · |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | · | · |  | · |  | · |
+| takes the answer back |  |  |  |  | ·· | ·· |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  | ·· |  | · | · |  |  |  |  |  |  |  |  |  | · |  | · |  |  |  |  |  |  | · | · |  | · |  | · |
+| reply in the thread |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | · |  |  | · |  | · |  |
+| resolves the thread |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | · |  |  | · |  | · |  |
+| edits its message |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | · |  |  | · |  | · |  |
+| asks in the thread |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | · |  |  | · |  | · |  |
+| moves the thread |  |  |  |  |  |  |  |  | ·· | ✗· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | · |  |  | · |  | · |  |
+| resolves the thread there |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | · |  |  | · |  | · |  |
+| reopens the thread there |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | · |  |  | · |  | · |  |
+| replies in the thread there |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | · |  |  | · |  | · |  |
+| edits the message there |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | · |  |  | · |  | · |  |
+| deletes the thread's comment there |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  | · |  |  | · |  | · |  |
+| saves the letter there |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· | ·· | ·· | ·· | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| saves the letter there and undoes it |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·+ | ·+ | ·+ | ·+ | ·+ | ·+ |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| undoes their last edit there |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· | ·· |  | ·· | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| writes in the file there |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| makes the same pick |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· | ·· |  |  | ·· |  |  |  |  |  |  |  |  | ✗ | ✗ | ✗ | ✗ |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✗ |  | ✗ |
+| presses Done |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| sets another part |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  | ·· | ·· |  | ·· |  |  |  |  |  |  | · |  |  |  |  |  |  |  |  |  | · |  | · | · |  |  |  |  |  |  |  |  |  |  |  |
+| sets another part unread |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ·· |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+
+✗ a fault, ○ every letter kept but the box left them, = nothing lost since the version waited, + both devices' texts kept in one draft, as designed, · nothing lost. First mark: before the first letter; second: with words in it.
+
+
+their own reload leaves them out of what they were in, or puts it elsewhere on the screen: chromium 41
+
+- chromium: comment on words × they reload × empty: lost, ran "Giods, q"
+- chromium: comment on a widget × they reload × empty: lost, ran "Giods, q"
+- chromium: comment on a line of a diff × they reload × empty: lost, ran "Giods, q"
+- chromium: comment on an option × they reload × empty: lost, ran "Giods, q"
+- chromium: comment in Design mode × they reload × empty: lost, ran "Giods, q"
+- chromium: comment with a picture uploading × they reload × empty: lost, ran "Giods, q", changed the picture went
+- chromium: comment by an input method × they reload × empty: lost, ran "Giods, q"
+- chromium: long letter × they reload × begun: moved 396px
+- chromium: long letter × they reload × empty: moved 396px
+- chromium: long letter, composing × they reload × begun: moved 396px
+- chromium: long letter, composing × they reload × empty: moved 396px
+- chromium: comment on a text document × they reload × empty: lost, ran "Giods, q"
+- chromium: file editor × they reload × begun: lost, ran "ods, q"
+- chromium: file editor × they reload × empty: lost, ran "Giods, q"
+- chromium: inbox search × they reload × begun: lost, ran "ods, q", moved -55px
+- chromium: inbox search × they reload × empty: lost, ran "Gie e ods, q", moved -55px
+- chromium: note on a table's row × they reload × empty: lost, ran "Giods, q"
+- chromium: text in a playground × they reload × begun: lost, ran "ods, q"
+- chromium: text in a playground × they reload × empty: lost, ran "Giods, q"
+- chromium: comment on a suggestion × they reload × empty: lost, ran "Giods, q"
+- chromium: filter's search × they reload × begun: lost, ran "ods, q"
+- chromium: filter's search × they reload × empty: lost, ran "Giods, q"
+- chromium: filter's number × they reload × begun: lost, ran "ods, q"
+- chromium: filter's number × they reload × empty: lost, ran "Giods, q"
+- chromium: search over a question's options × they reload × begun: lost, ran "ods, q"
+- chromium: search over a question's options × they reload × empty: lost, ran "Giods, q"
+- chromium: diff's search × they reload × begun: lost, ran "ods, q"
+- chromium: diff's search × they reload × empty: lost, ran "Giods, q"
+- chromium: search the page × they reload × empty: lost, ran "Giods, q"
+- chromium: search the page × they reload × begun: lost, ran "ods, q"
+- chromium: search the threads × they reload × begun: lost, ran "ods, qu", moved -174px
+- chromium: search the threads × they reload × empty: lost, ran "Giods, qu", moved -174px
+- chromium: search the menu × they reload × begun: lost
+- chromium: search the shortcuts × they reload × begun: lost, ran "ods, q"
+- chromium: search the shortcuts × they reload × empty: lost, ran "Giods, q"
+- chromium: search a file tree × they reload × begun: lost, ran "ods, q"
+- chromium: search a file tree × they reload × empty: lost, ran "giods, q", changed button treeitem pst_ft_1__tree 2: true became false
+- chromium: search a filtered table × they reload × begun: lost, ran "ods, q"
+- chromium: search a filtered table × they reload × empty: lost, ran "Giods, q"
+- chromium: a menu's row × they reload × begun: broken
+- chromium: a comment box's reactions × they reload × begun: broken
+
+a comment box in a diff leaves it as new data replaces its line, with its words: chromium 2
+
+- chromium: comment on a line of a diff × new data × empty: moved -209px
+- chromium: comment on a line of a diff × new data × begun: moved -209px
+
+a picture whose upload fails isn't added, which a notice says: chromium 7
+
+- chromium: comment with a picture uploading × server gone, back later × begun: changed the picture went
+- chromium: comment with a picture uploading × server gone, back later × empty: changed the picture went
+- chromium: comment with a picture uploading × they reload × begun: changed the picture went
+- chromium: comment with a picture uploading × key refused × begun: changed the picture went
+- chromium: comment with a picture uploading × key refused × empty: changed the picture went
+- chromium: comment with a picture uploading × key refused, opened again × begun: changed the picture went
+- chromium: comment with a picture uploading × key refused, opened again × empty: changed the picture went
+
+an input method puts its unfinished word in again after another device's words replace it: chromium 3
+
+- chromium: comment by an input method × types in the same draft there × begun: doubled ["Give me"]
+- chromium: reply by an input method × types in the same draft there × begun: doubled ["Give me"]
+- chromium: reply by an input method, about a question × types in the same draft there × begun: doubled ["Give me"]
+
+a reply in a card goes into the panel, with its words, as what it is about leaves the page or the window has no room beside it: chromium 12
+
+- chromium: reply in a card × window narrowed and back × empty: moved 247px
+- chromium: reply in a card × window narrowed and back × begun: moved 247px
+- chromium: reply in a card × removes the block × begun: moved 247px
+- chromium: reply in a card × removes the block × empty: moved 247px
+- chromium: reply in a card × suggests a change to the block × begun: moved 247px
+- chromium: reply in a card × suggests a change to the block × empty: moved 247px
+- chromium: reply in a card, about a question × window narrowed and back × begun: moved 285px
+- chromium: reply in a card, about a question × window narrowed and back × empty: moved 285px
+- chromium: reply in a card, about a question × removes the block × begun: moved 285px
+- chromium: reply in a card, about a question × removes the block × empty: moved 285px
+- chromium: reply in a card, about a question × suggests a change to the block × begun: moved 285px
+- chromium: reply in a card, about a question × suggests a change to the block × empty: moved 285px
+
+a card that gains a heading or a message moves its reply box down while that is empty: chromium 5
+
+- chromium: reply in a card × rewrites the block × empty: moved 56px
+- chromium: reply in a card × moves the thread × empty: moved 56px
+- chromium: reply in a card × two versions at once × empty: moved 56px
+- chromium: reply in a card × sends the same draft there × begun: moved 88px
+- chromium: reply in a card, about a question × sends the same draft there × begun: moved 88px
+
+both devices' texts kept in one draft, by design: chromium 6
+
+- chromium: letter, first paragraph × saves the letter there and undoes it × begun: words both held stand twice
+- chromium: letter, later paragraph × saves the letter there and undoes it × begun: words both held stand twice
+- chromium: long letter × saves the letter there and undoes it × begun: words both held stand twice
+- chromium: letter, first paragraph, composing × saves the letter there and undoes it × begun: words both held stand twice
+- chromium: letter, later paragraph, composing × saves the letter there and undoes it × begun: words both held stand twice
+- chromium: long letter, composing × saves the letter there and undoes it × begun: words both held stand twice
+
+a page opened afresh holds nothing of the fields its author wrote, or of a search: chromium 16
+
+- chromium: own textarea × key refused, opened again × begun: lost, dropped ["Ada and Sam"]
+- chromium: own textarea × key refused, opened again × empty: lost, dropped ["Ada and Sam"]
+- chromium: own input × key refused, opened again × begun: lost, dropped ["Ada and Sam"]
+- chromium: own input × key refused, opened again × empty: lost, dropped ["Ada and Sam"]
+- chromium: textarea in a plain form × key refused, opened again × begun: lost, dropped ["Ada and Sam"]
+- chromium: textarea in a plain form × key refused, opened again × empty: lost, dropped ["Ada and Sam"]
+- chromium: input in a plain form × key refused, opened again × begun: lost, dropped ["Ada and Sam"]
+- chromium: input in a plain form × key refused, opened again × empty: lost, dropped ["Ada and Sam"]
+- chromium: inbox search × key refused, opened again × begun: lost
+- chromium: inbox search × key refused, opened again × empty: lost
+- chromium: page's field in a question × key refused, opened again × begun: lost
+- chromium: page's field in a question × key refused, opened again × empty: lost
+- chromium: page's field in a deck × key refused, opened again × begun: lost
+- chromium: page's field in a deck × key refused, opened again × empty: lost
+- chromium: filter's number × key refused, opened again × begun: lost
+- chromium: filter's number × key refused, opened again × empty: lost
+
+another device's undo empties the box being typed in, whose words are the user's newest act: chromium 1
+
+- chromium: text in a playground × deletes another comment there × begun: split
+
+an accepted suggestion's old words go, and the comment box moves up with its passage: chromium 2
+
+- chromium: comment on a suggestion × accepts a suggestion × begun: moved -47px
+- chromium: comment on a suggestion × accepts a suggestion × empty: moved -47px
+
+a rejected suggestion hides the passage, and its comment box goes to the window's corner: chromium 2
+
+- chromium: comment on a suggestion × rejects a suggestion × begun: moved -418px
+- chromium: comment on a suggestion × rejects a suggestion × empty: moved -418px
+
+a press takes back the same answer, just given on another device: chromium 6
+
+- chromium: picking an option × makes the same pick × begun: broken
+- chromium: marking a table's row × makes the same pick × begun: broken
+- chromium: pressing a question's Done × makes the same pick × begun: broken, logged undo of: action answer which {"value":["fri"]}, changed button which 2: false became true
+- chromium: pressing a table's Done × makes the same pick × begun: broken, logged undo of: action done kit {"answered":{"stove":"Leave"},"changed":["stove"],"left":{"lamp":"Pack","kettle":"Pack","chair":"Pack"}}
+- chromium: press an option × makes the same pick × begun: logged action choose when {"value":[]}
+- chromium: click an option × makes the same pick × begun: logged action choose when {"value":[]}
+
+a comment box's reactions close as the page reloads for a new Leaf: chromium 1
+
+- chromium: a comment box's reactions × Leaf updates × begun: broken
+
+a capture needs the server, which is gone or refuses the page: chromium 2
+
+- chromium: capture an area × server gone, back later × begun: broken
+- chromium: capture an area × key refused × begun: broken
+
+a suggestion wraps the question they stand at, and the keyboard's place goes to the page: chromium 2
+
+- chromium: walk the questions × suggests a change to the block × begun: broken
+- chromium: walk the Tab stops × suggests a change to the block × begun: broken
+
+a question that settles folds away the option under a hand at rest: chromium 1
+
+- chromium: picking an option × settles the question × begun: moved -59px

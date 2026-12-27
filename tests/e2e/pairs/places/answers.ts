@@ -8,7 +8,7 @@ import {
 import { card } from "../../browser/widgets/deck-helpers.ts";
 import { openPanelThread, textField } from "../../harness/actions.ts";
 import { compose, tabOnto, told } from "../../harness/waits.ts";
-import type { Act, Block, Place, Rig } from "../matrix.ts";
+import { type Act, type Block, type Place, reaches, type Rig } from "../matrix.ts";
 
 export const question: Block = {
   id: "which-ask",
@@ -151,7 +151,8 @@ const shows = async ({ page, place }: Rig, control: Locator, attribute: string) 
   (await page.locator(`#${place.block.id}`).count()) === 0 ||
   (await control.getAttribute(attribute)) === "true";
 
-/** What a press left of this person's own answer. */
+/** What a press left of this person's own answer. Where a version took the control away
+ *  under a hand at rest, there was nothing to press. */
 async function stands(
   rig: Rig,
   reads: (detail: Readonly<Record<string, unknown>>) => boolean,
@@ -159,13 +160,16 @@ async function stands(
   shown: Locator,
 ): Promise<string[]> {
   const { served, page } = rig;
-  await told(page);
+  // Without its server, the page alone says what the press did.
+  const heard = await reaches(page);
   const last = (await served.readEvents()).findLast(
     (event) => event.kind === "action" && event["widget"] === widget,
   );
   const detail = (last?.["detail"] ?? {}) as Record<string, unknown>;
   return [
-    ...(reads(detail) ? [] : [`the log's answer is ${JSON.stringify(detail)}`]),
+    ...(!heard || reads(detail)
+      ? []
+      : [`the log's answer is ${JSON.stringify(detail)}`]),
     ...((await shows(rig, shown, "aria-checked"))
       ? []
       : ["the page shows it as not picked"]),
@@ -174,8 +178,9 @@ async function stands(
 
 /** Presses Done, and says whether it is done. */
 async function pressDone(rig: Rig, done: Locator): Promise<string[]> {
+  if (!(await done.isVisible())) return [];
   await done.click();
-  await told(rig.page);
+  await reaches(rig.page);
   return (await shows(rig, done, "aria-pressed")) ? [] : ["the press left it not done"];
 }
 
@@ -376,6 +381,7 @@ export const ANSWERS: readonly Place[] = [
     enter: ({ page }) => page.locator("#sat .lf-pick").hover(),
     async then(rig) {
       const pick = rig.page.locator("#sat .lf-pick");
+      if (!(await pick.isVisible())) return [];
       await pick.click();
       return stands(
         rig,
@@ -401,6 +407,7 @@ export const ANSWERS: readonly Place[] = [
     enter: ({ page }) => page.locator(mark("lamp", "Leave")).hover(),
     async then(rig) {
       const pick = rig.page.locator(mark("lamp", "Leave"));
+      if (!(await pick.isVisible())) return [];
       await pick.click();
       return stands(
         rig,

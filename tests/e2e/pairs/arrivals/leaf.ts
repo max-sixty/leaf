@@ -67,7 +67,8 @@ async function updated(rig: Rig): Promise<void> {
   news(rig);
   await probed.promise;
   await reloads;
-  await waitUntilReady(page);
+  // A page with an upload under way isn't ready until that ends, which waits for this.
+  await Promise.race([waitUntilReady(page), delay(15_000)]);
 }
 
 const visibility = (page: Page, state: "hidden" | "visible") =>

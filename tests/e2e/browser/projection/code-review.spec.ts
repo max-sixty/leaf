@@ -2154,3 +2154,65 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
   await resized(page, 390, 900);
   expect(await rootOverflow(page)).toBe(0);
 });
+
+test("a call opens its patch line in another tab, and either takes a reaction", async ({
+  page,
+  serve,
+}) => {
+  const file = "src/summary.rs";
+  const served = await serveCalls(serve, {
+    calls: callDiff(
+      callNode("handle(request)", file, 3, {
+        children: [callNode("summarize(request)", file, 1)],
+      }),
+    ),
+    patch: { files: [{ path: file, patch: newFilePatch(file, 3) }] },
+  });
+  await openPage(page, served.url);
+  const link = page.locator("#calls").getByRole("link", { name: `${file}:1` });
+  const line = page.locator(`#patch [data-lf-datum-label='${file} · new line 1']`);
+  const opened = page.url();
+
+  await test.step("the platform's own ways to open a tab leave this one where it was", async () => {
+    for (const press of [
+      () => link.click({ modifiers: ["ControlOrMeta"] }),
+      () => link.click({ button: "middle" }),
+    ]) {
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), press()]);
+      await expect(tab).toHaveURL(`${opened.split("#")[0]}#patch`);
+      await tab.close();
+      expect(page.url()).toBe(opened);
+    }
+  });
+
+  const reactsTo = async (target: Locator, element: string) => {
+    const datum = (await target.getAttribute("data-lf-datum"))!;
+    await page.keyboard.press("e");
+    await expect(
+      page.locator('[data-lf-margin-entry-owner="responses"]:visible').first(),
+    ).toBeVisible();
+    await sending(page, "the reaction", () => page.keyboard.press("1"));
+    const reaction = (await served.readEvents()).findLast(
+      (event) => event.kind === "comment" && event["emoji"],
+    )!;
+    expect(reaction["anchor"]).toMatchObject({ element, datum });
+    return (reaction["anchor"] as { value?: string }).value ?? null;
+  };
+
+  await test.step("a call's reaction names the value it showed as well as its place", async () => {
+    await link.focus();
+    const call = link.locator("xpath=ancestor::*[@data-lf-datum][1]");
+    const value = await call.getAttribute("data-lf-value");
+    expect(value).not.toBeNull();
+    expect(await reactsTo(call, "calls")).toBe(value);
+  });
+
+  await test.step("the line's address holds its key, and its reaction only that", async () => {
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await expect(line).toBeFocused();
+    const key = `["${file}","source","new",1]`.replaceAll('"', "%22");
+    expect(page.url().endsWith(`#patch:${key}`), page.url()).toBe(true);
+    expect(await reactsTo(line, "patch")).toBeNull();
+  });
+});

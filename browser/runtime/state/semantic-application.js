@@ -170,8 +170,8 @@ function advance(
 /** The state the server serves (`server/serving/state.schema.json`), whose type the
  * build generates. The server answers `active` and `browser` null only before a page's
  * first revision, when it serves no document a runtime could run in
- * (`http_routes.handle_get`), so every answer this runtime reads has both. The names below
- * select from it. */
+ * (server/serving/served-page.ts, `buildServedReading`), so every answer this runtime
+ * reads has both. The names below select from it. */
 
 
 
@@ -188,12 +188,12 @@ function advance(
 
 
 
-/** One row of Questions, Tasks or Done, as `served_state.work_lists` serves it or this
- * tab places it: `owner` names the list and `kind` its record's side. A row names its
- * record by `id`, and `also` the other questions the user answers at its place.
- * `localWorkLists` joins the current record before publication (`CurrentWorkListItem`),
- * which says where the item stands: whether the agent has it in hand, and how a done
- * one ended. */
+/** One row of Questions, Tasks or Done, as the server's `workLists`
+ * (server/records/activity.ts) serves it or this tab places it: `owner` names the list
+ * and `kind` its record's side. A row names its record by `id`, and `also` the other
+ * questions the user answers at its place. `localWorkLists` joins the current record
+ * before publication (`CurrentWorkListItem`), which says where the item stands: whether
+ * the agent has it in hand, and how a done one ended. */
 
 
 
@@ -492,15 +492,15 @@ function currentWidgetRelations(
 }
 
 /* What is on the user (Questions), what is on the agent (Tasks), and what is done:
- * the view's served rows (`served_state.work_lists`) and a row for each record this tab's
- * sends publish (`localUpdates`), each on the list its record says (`rowList`). A
- * gesture moves a row only through its record: a widget's word answers or reopens its
- * own (`saidAnswered`), and a send publishes the answer it is owed, which stands for
- * every update open in its thread, as the server's reply to the newest answers them all.
- * Which other questions a send answers waits for the server's reading of it. A row
- * keeps the place the server gave it, and one that ended in this tab lists first in
- * Done, newest first as the server serves it. */
-// The list a record's row stands on (`work_lists.row_list`).
+ * the view's served rows (server/records/activity.ts, `workLists`) and a row for each
+ * record this tab's sends publish (`localUpdates`), each on the list its record says
+ * (`rowList`). A gesture moves a row only through its record: a widget's word answers
+ * or reopens its own (`saidAnswered`), and a send publishes the answer it is owed,
+ * which stands for every update open in its thread, as the server's reply to the newest
+ * answers them all. Which other questions a send answers waits for the server's reading
+ * of it. A row keeps the place the server gave it, and one that ended in this tab lists
+ * first in Done, newest first as the server serves it. */
+// The list a record's row stands on (server/records/activity.ts, `rowList`).
 const rowList = (record                 )                             =>
   record.state === "ended"
     ? "done"
@@ -575,9 +575,9 @@ function localWorkLists(
 }
 
 /* The tasks this tab's sends open before the server has read them, in the served
- * task's shape (`tasks.update_task`): the answer a message it is sending
- * is owed, one per thread for the newest, as the server's reply to the newest answers
- * every message before it. Each local workflow names the task it serves. */
+ * task's shape (server/records/tasks.ts, `updateTask`): the answer a message it is
+ * sending is owed, one per thread for the newest, as the server's reply to the newest
+ * answers every message before it. Each local workflow names the task it serves. */
 function localUpdates(workflows                     ) {
   const newest                               = new Map();
   for (const workflow of workflows)
@@ -587,7 +587,8 @@ function localUpdates(workflows                     ) {
     if (!workflow.local) return workflow;
     const owner = newest.get(workflow.thread) ;
     const id = owner.id;
-    // The task stands where its workflow does (`activity._stand_records`).
+    // The task stands where its workflow does (server/records/activity.ts,
+    // `standRecords`).
     if (owner === workflow)
       records.push({
         ...updateTask(

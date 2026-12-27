@@ -260,9 +260,9 @@ one-time verification rather than a standing CI test in `test:server`.
   `test_playwright_trace_import.py`), and non-browser `tests/journeys/` run on Node /
   Bun Vitest; `tests/smoke/` runs on Playwright (`--project=smoke`, unconditionally on
   pull requests and in `.config/wt.toml`, and `--project=smoke-firefox` nightly);
-  `tests/browser/` and `tests/journeys/` are retired; non-browser CLI fixture and package-quality sweeps run in
-  `dev/ts/lib/product-sweeps.test.ts` (`pnpm run test:dev`, daily `dev-tests`);
-  `leaf-dev suite profile` reads Playwright JSON timing/budget reports alongside pytest
+  `tests/browser/` and `tests/journeys/` are retired; non-browser CLI fixture and
+  package-quality sweeps run in `dev/ts/lib/product-sweeps.test.ts`
+  (`pnpm run test:dev`, daily `dev-tests`); `leaf-dev suite profile` reads Playwright JSON timing/budget reports alongside pytest
   JUnit reports.
 - `dev/ts/` replaces Python for every `leaf-dev` command except `setup` and `eval`,
   driving Playwright through plain-promise functions that `tryAsync`

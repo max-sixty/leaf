@@ -35,12 +35,9 @@ import {
   createQuestionView,
   stampQuestionHere,
 } from "./records/questions/view.js";
+import { Errors } from "./transport/errors.js";
 import { Traffic } from "./transport/traffic.js";
-import {
-  createCommandDispatch,
-  createCommandLedger,
-  createSender,
-} from "./records/pending/dispatch.js";
+import { createCommandDispatch } from "./records/pending/dispatch.js";
 import { CommandDispatch, PageNavigation } from "./host/app-services.js";
 import { syncScheduler } from "./base/effect-runtime.js";
 import { Delivery } from "./host/delivery.js";
@@ -177,7 +174,7 @@ import { readPageSourceIndex } from "./state/widget-output.js";
 import { sourceHolds } from "./state/page-source.js";
 import { ServerClient } from "./transport/server-client.js";
 import { Application } from "./page-startup.js";
-import type { Anchor, ContentVersion } from "../types/domain.js";
+import type { Anchor, ContentVersion, PendingCommand } from "../types/domain.js";
 import { immutable } from "./base/snapshot.js";
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
@@ -304,7 +301,6 @@ export function applicationLayer({
   initialDocument,
   annotationRenderer,
 }: ApplicationOptions) {
-  const ledger = createCommandLedger();
   const threadDestinations = createThreadDestinations({
     threadIdsAt: annotationInventory.threadIdsAt,
   });
@@ -334,11 +330,12 @@ export function applicationLayer({
   );
   const stateLayer = Layer.mergeAll(
     StateFeed.layer,
-    Delivery.layer({ ledger, accountRefused: drawnAnswers }),
+    Delivery.layer({ accountRefused: drawnAnswers }),
   ).pipe(
     Layer.provideMerge(
       StateApplication.layer({
-        accountPending: (events) => drawnAnswers(ledger.present(events)),
+        accountPending: (events) =>
+          drawnAnswers(events.flatMap(({ attempt }) => attempt ?? [])),
       }),
     ),
     Layer.provideMerge(versionsLayer),
@@ -352,6 +349,7 @@ export function applicationLayer({
       const pageMap = yield* PageMapDoor;
       const comment = yield* CommentBox;
       const serverClient = yield* ServerClient;
+      const errors = yield* Errors;
       const modes = yield* PageModes;
       const { arrive, moveThread, openPageThread, showElement } = travel;
 
@@ -414,27 +412,30 @@ export function applicationLayer({
       });
       const margin = overlay?.margin ?? (yield* Margin);
 
-      const { send, post } = createSender({
-        ledger,
-        afterEnqueue: (entry) => {
-          // Enqueue has already published, and each owner that draws what it published
-          // reports a failed draw of its own. The entry's answer describes the server's
-          // durable decision, so a local announcement failure is reported here rather
-          // than turning an accepted gesture into an apparent refusal, and it cannot strand
-          // the gesture before transport or leave later sends behind an unanswered entry.
-          try {
-            // A reaction announces its own emoji and place as it is sent
-            // (records/thread/actions.js).
-            if (isThreadEvent(entry.event) && !entry.event.emoji)
-              notifications.announce("Message added");
-            if (entry.event.kind === "edit") notifications.announce("Message edited");
-          } catch (error) {
-            serverClient.reportPageError(error, "optimistic presentation");
-          } finally {
-            delivery.drain(entry);
-          }
-        },
-      });
+      const send = (event: PendingCommand) => {
+        const entry = delivery.enqueue(event);
+        if (!entry) {
+          errors.raiseError(`Not sent — attempt ${event.attempt} is already in use`);
+          return null;
+        }
+        // The gesture is drawn, and each owner that draws it reports a failed draw of its
+        // own. Its answer describes the server's durable decision, so a local announcement
+        // failure is reported here rather than turning an accepted gesture into an
+        // apparent refusal, and it cannot strand the gesture before transport.
+        try {
+          // A reaction announces its own emoji and place as it is sent
+          // (records/thread/actions.js).
+          if (isThreadEvent(entry.event) && !entry.event.emoji)
+            notifications.announce("Message added");
+          if (entry.event.kind === "edit") notifications.announce("Message edited");
+        } catch (error) {
+          serverClient.reportPageError(error, "optimistic presentation");
+        } finally {
+          delivery.drain(entry);
+        }
+        return entry;
+      };
+      const post = (event: PendingCommand) => send(event)?.answer ?? null;
       const undo = createUndo({
         post,
         openThread: openPageThread,

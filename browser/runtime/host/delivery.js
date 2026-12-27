@@ -1,6 +1,6 @@
-/* Compiled from delivery.ts by build/typescript.mjs; edit that file. */ /* Event delivery. Pending records are supplied by the browser application owner and state
-   application comes from `StateApplication`; this module owns POST, retry, queue progress,
-   and bookkeeping sends.
+/* Compiled from delivery.ts by build/typescript.mjs; edit that file. */ /* Event delivery: the queue of the user's gestures, POST, retry, and bookkeeping sends.
+   `applicationState` holds each gesture and where it stands, and state application comes
+   from `StateApplication`.
 
    Gestures go through one ordered queue: each waits for the one before it, and the
    user is told when one cannot get through. What became of a gesture (`outcomeOf`) and
@@ -8,7 +8,13 @@
    can't read takes nothing back. An answer that says nothing of the gesture has it sent
    again under the same attempt. A kind `$events` declares `bookkeeping` never enters that queue. It records what the user has seen rather than something
    they did, so it is sent on its own, once, and a failure costs only a fact the page
-   will observe again; it neither waits behind a gesture nor holds one up. */
+   will observe again; it neither waits behind a gesture nor holds one up.
+
+   An answer is one step (`answer`). The words the gesture sent are settled or given back
+   to their box, a refusal's error is raised over them, and only then does the sender
+   hear. A paint between the words and their error would take words standing in a focused
+   box for ones the user is typing (annotations/annotation-overlay/margin-card.js,
+   `keptLine`). */
 import {
   AtomRegistry,
   Cause,
@@ -22,7 +28,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
 import { runtime, runtimeAtoms } from "../state/context.js";
-import { applicationState } from "../state/semantic-state.js";
+import { applicationState, sendingAtom } from "../state/semantic-state.js";
 import { PENDING } from "../state/thread/identity.js";
 import { isReaction, turns } from "../state/thread/model.js";
 import {
@@ -32,13 +38,18 @@ import {
 } from "../transport/server-client.js";
 import { StateApplication } from "./state-application.js";
 import { afterScript } from "../base/rendering.js";
-
+import { firstReading,               } from "../base/state-atom.js";
 import { Errors,                    } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
-import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
+import { InteractionLog } from "../transport/interaction-log.js";
+import { ServerClock } from "../state/clock.js";
+import { isThreadEvent } from "../state/pending/model.js";
+import { newAttempt } from "../state/storage.js";
+import { keepRefusedWords, settleSent } from "../records/draft-delivery.js";
 import { fromDraft } from "../records/drafts.js";
 import { notSent } from "../records/undo.js";
-
+import { widgetAnswered } from "../records/questions/answer.js";
+import { messageText } from "../records/thread/messages.js";
 
 
 
@@ -76,6 +87,13 @@ const outcomeOf = (
       ? { refused: answer.error || "it was refused" }
       : null;
 
+/** A gesture on its way to the log, and the log's event for it, or null once refused. */
+
+
+
+
+
+/** Sends a gesture: its answer, or null where the page can't take it. */
 
 
 
@@ -113,7 +131,7 @@ const drawsReceipt = (
 export class Delivery extends Context.Service                           ()(
   "leaf/Delivery",
 ) {
-  static          layer = ({ ledger, accountRefused }                 ) =>
+  static          layer = ({ accountRefused }                 ) =>
     Layer.effect(
       Delivery,
       Effect.gen(function* () {
@@ -121,6 +139,8 @@ export class Delivery extends Context.Service                           ()(
         const stateApplication = yield* StateApplication;
         const errors = yield* Errors;
         const notifications = yield* Notifications;
+        const interactionLog = yield* InteractionLog;
+        const serverClock = yield* ServerClock;
         const registry = yield* AtomRegistry.AtomRegistry;
         const read           = (atom) => registry.get(atom);
         const unreachable = () =>
@@ -128,6 +148,40 @@ export class Delivery extends Context.Service                           ()(
         const runDrain = yield* FiberHandle.makeRuntime                    ();
         const applications = yield* FiberSet.make();
         const runBookkeeping = yield* FiberSet.runtimePromise(applications)();
+
+        // An attempt names one gesture until its sender has its answer, which can outlast
+        // the application's hold on it once a reading logs the gesture.
+        const waiting = new Map              ();
+        const submitted = new Set        ();
+        const enqueue = (command                ) => {
+          const attempt = command.attempt || newAttempt();
+          if (waiting.has(attempt) || applicationState.entry(attempt)) return null;
+          const { promise: answer, resolve } = Promise.withResolvers              ();
+          // Capture local Send before publication or a prior transport can delay it.
+          // Retrying the same attempt does not begin another response-time interval.
+          if (!submitted.has(attempt)) {
+            submitted.add(attempt);
+            interactionLog.record("event_submit", { kind: command.kind, attempt });
+          }
+          const event = { ...command, attempt };
+          const taken = applicationState.enqueue(event, serverClock.saidNow(), {
+            plainText:
+              isThreadEvent(event) || event.kind === "edit"
+                ? messageText(event)
+                : undefined,
+            launching: serverClient.writeLaunchesAgent(),
+            answered: widgetAnswered,
+          });
+          const sent = { event: taken?.event ?? event, answer, resolve };
+          waiting.set(attempt, sent);
+          return sent;
+        };
+        const answer = (attempts                   , accepted              ) => {
+          for (const attempt of attempts) {
+            waiting.get(attempt)?.resolve(accepted);
+            waiting.delete(attempt);
+          }
+        };
 
         const applyAnswerState = (state       )                      =>
           stateApplication
@@ -144,13 +198,12 @@ export class Delivery extends Context.Service                           ()(
             );
 
         const attemptOnce = (
-          entry       ,
+          entry      ,
           retrying                                           ,
         )                                               =>
           Effect.gen(function* () {
-            const event = ledger.nameEvents(entry);
+            const event = applicationState.nameEvents(entry.event);
             if (!event) return { accepted: null };
-            if (entry.admitted) return { accepted: entry.admitted };
             const kind = eventKindWord(event);
             const waits = `${capitalized(kind)} not through yet — trying again…`;
             const answered = yield* serverClient.postEventEffect(event).pipe(
@@ -187,10 +240,10 @@ export class Delivery extends Context.Service                           ()(
             return yield* new DeliveryRetry({});
           });
 
-        const missed = Effect.sync(() => ledger.miss());
+        const missed = Effect.sync(() => applicationState.miss());
 
         const retryUntilSettled = (
-          entry       ,
+          entry      ,
           retrying                                           ,
         )                                =>
           // A network that drops packets fails a try only after many seconds, so one still
@@ -204,113 +257,81 @@ export class Delivery extends Context.Service                           ()(
           );
 
         // That the change is not through yet stands as an error while the tries go on, and
-        // leaves when the change is through or refused. Racing `entry.read` around the retry
-        // loop ends delivery as soon as a state read observes admission: it interrupts a retry
-        // pause, or cancels a POST still in flight, whose answer that state already supersedes.
-        // `raceFirst` lets an unexpected defect fail fast instead of waiting on `entry.read`.
-        const deliver = (entry       )                                =>
+        // leaves when the change is through or refused. Racing the page's state
+        // around the retry loop ends delivery as soon as a reading logs the gesture: it
+        // interrupts a retry pause, or cancels a POST still in flight, whose answer that
+        // reading already supersedes. `raceFirst` lets an unexpected defect fail fast.
+        const deliver = (entry      )                                =>
           Effect.acquireUseRelease(
             Effect.sync(() => errors.holdingError()),
             (retrying) =>
               Effect.raceFirst(
+                firstReading(
+                  (get) =>
+                    get(runtimeAtoms.unresolved).find(
+                      ({ event }) => event.attempt === entry.event.attempt,
+                    )?.admitted ?? null,
+                ).pipe(Effect.map((accepted)                 => ({ accepted }))),
                 retryUntilSettled(entry, retrying),
-                Effect.promise(() => entry.read).pipe(
-                  Effect.map((accepted)                 => ({ accepted })),
-                ),
               ),
             (retrying) => Effect.sync(() => retrying(null)),
           );
-
-        const settle = (
-          entry       ,
-          accepted              ,
-          state                          ,
-          cover                           ,
-        )                                              =>
-          accepted
-            ? Effect.succeed([])
-            : Effect.gen(function* () {
-                if (state) yield* applyAnswerState(state);
-                return yield* stateApplication.settle(() => {
-                  const dependents = ledger.refuse(entry, cover);
-                  accountRefused([
-                    entry.event.attempt,
-                    ...dependents.map(({ attempt }) => attempt),
-                  ]);
-                  return dependents;
-                });
-              }).pipe(
-                Effect.catchCause((cause) =>
-                  Effect.sync(() => {
-                    serverClient.reportCarried(Cause.squash(cause), "event settlement");
-                    return [];
-                  }),
-                ),
-              );
 
         // A widget's refusal stands until a later gesture on the same coordinate is answered.
         const refusals = new Map                                                  ();
 
         const drainEffect                      = Effect.gen(function* () {
           for (;;) {
-            const entry = ledger.nextSending();
+            const [attempt] = read(sendingAtom);
+            const entry = attempt && waiting.get(attempt);
             if (!entry) break;
-            const thing = applicationState.entry(entry.event.attempt)?.coordinate;
+            const thing = applicationState.entry(attempt)?.coordinate;
             const { accepted, refusal, state } = yield* deliver(entry);
             refusals.get(thing)?.clear();
-            // Fork into Delivery's layer-owned FiberSet (starting synchronously so `inHand`
-            // records `state` before `ledger.accept` notifies `sendingAtom` subscribers) so
-            // applying the accepted answer's state never blocks draining the next queued send.
-            const application =
-              accepted && state
-                ? yield* FiberSet.run(applications, applyAnswerState(state))
-                : null;
-            if (accepted) ledger.accept(entry, accepted);
-            if (refusal) coverRefusal(entry.event.attempt);
-            // What the refusal took down with this gesture, such as a reply to its message,
-            // covered as it is refused, before its sender hears. Only a refusal's error lifts
-            // a cover, so nothing is covered without one, and the error lifts each cover made
-            // here even where settling fails after it.
-            const covered           = [];
-            const dependents = yield* settle(entry, accepted, state, (attempt) => {
-              if (!refusal) return;
-              coverRefusal(attempt);
-              covered.push(attempt);
-            });
-            if (application) application.addObserver(() => entry.resolve(accepted));
-            else {
-              entry.resolve(accepted);
-              // Answer listeners restore their draft and other rejected mechanical state.
-              // Each sender registered them on its answer when it sent, so a reaction
-              // registered now runs after every one of them (promise reactions run in
-              // registration order): the error reads where the words of every refused
-              // gesture ended up, and says so where that is out of view. It is presented
-              // at that script's checkpoint, so its geometry reads the foreground the
-              // user will see.
-              if (refusal) {
-                // Quick presses on one thing refused together are told once, by the last.
-                const more = read(runtimeAtoms.unresolved).some(
-                  ({ coordinate, state }) =>
-                    thing && coordinate === thing && state === "sending",
-                );
-                const answers = [
-                  entry.answer,
-                  ...dependents.map(({ answer }) => answer),
-                ];
-                void Promise.all(answers).then(() =>
-                  afterScript(() => {
-                    const { said, draft, away, press } = keepRefusedWords([
-                      entry.event.attempt,
-                      ...covered,
-                    ]);
-                    if (more && !said && !draft) return;
-                    const words = said ? `${refusal}. ${said}` : refusal;
-                    const raised = errors.raiseError(words, { draft, away, press });
-                    if (thing) refusals.set(thing, raised);
-                  }),
-                );
-              }
+            if (accepted) {
+              // Forked, so applying the answer's state never holds up the next send, and
+              // started here, so `inHand` has that state before `accept` tells anyone the
+              // gesture is no longer sending.
+              yield* FiberSet.run(
+                applications,
+                (state ? applyAnswerState(state) : Effect.void).pipe(
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      settleSent(attempt);
+                      answer([attempt], accepted);
+                    }),
+                  ),
+                ),
+              );
+              applicationState.accept(attempt, accepted);
+              continue;
             }
+            if (state) yield* applyAnswerState(state);
+            // What goes down with this gesture, such as a reply to its message, is refused
+            // with it.
+            const attempts = yield* stateApplication.settle(() => {
+              const refused = [attempt, ...applicationState.refuse(attempt)];
+              accountRefused(refused);
+              return refused;
+            });
+            // Raised where the script that drew the refusal ends, so its geometry reads the
+            // foreground the user will see.
+            yield* Effect.callback      ((resume) =>
+              afterScript(() => resume(Effect.void)),
+            );
+            const { said, draft, away, press } = keepRefusedWords(attempts);
+            // Quick presses on one thing refused together are told once, by the last. A
+            // gesture that was never sent was not refused, so it has no error.
+            const more = read(runtimeAtoms.unresolved).some(
+              ({ coordinate, state }) =>
+                thing && coordinate === thing && state === "sending",
+            );
+            if (refusal && (!more || said || draft)) {
+              const words = said ? `${refusal}. ${said}` : refusal;
+              const raised = errors.raiseError(words, { draft, away, press });
+              if (thing) refusals.set(thing, raised);
+            }
+            answer(attempts, null);
           }
         });
 
@@ -335,6 +356,7 @@ export class Delivery extends Context.Service                           ()(
           });
 
         return {
+          enqueue,
           drain: (sent) => {
             if (
               sent &&

@@ -2,7 +2,7 @@
    undo word restoration, and the package-facing `draft()` factory.
 
    Every send draws its result in this document before the log answers. So the send
-   masks its generation here at the gesture (`standGesture`) and the box the words were
+   masks its generation here at the gesture (`startSending`) and the box the words were
    typed in reads empty, while the record stands unsettled until the answer accepts it
    or a refusal gives the words back. The mask is this document's; the record is every
    tab's. Words a refusal gives back to a box out of view become the Resume writing
@@ -48,7 +48,7 @@ import {
   firstEditorForContext,
   watchDraft,
 } from "./draft-editors.js";
-import type { ActiveDraft, DraftPayload } from "./drafts.js";
+import type { DraftPayload } from "./drafts.js";
 import type { DraftField, EditorDestination } from "./draft-editors.js";
 
 export type Discarded = {
@@ -90,33 +90,24 @@ function claimDraft(ctx: string, owns: () => boolean) {
   return current && owns() ? current : null;
 }
 
-// Both senders below stage the same way, because both draw their result in the document
-// before the log has answered: `post` paints the message in its thread, and a dispatched
-// action paints its projected outcome. So the box stops showing words the user can now
-// see painted, and the words stand apart as a generation still owed an answer
-// (records/drafts.js, `startSending`), whatever the draft holds after. Acceptance
-// settles exactly that generation. A refusal withdraws the result and gives the words back
-// (`giveBackRefused`). The store keeps the generation until the log admits it or the
-// user writes on in its draft, which is what a tab that went down with the send recovers
-// from; once the user writes on, this document and the browser's store hold the words
-// (`keepUnsent`) until the send is answered. `apart` says whether words written in the
-// draft after the send are composed apart from these, as in a message's box, which the
-// send empties, or over them, as an action's subject shows its outcome to the next edit.
-const standGesture = (ctx: string, current: ActiveDraft, apart: boolean) => {
-  startSending({ ctx, words: current, apart });
-  return (sent: unknown) => {
-    // Lifting the mask and settling the generation are one change, so the sent words
-    // never show in their box again.
-    if (sent)
-      return Atom.batch(() => {
-        takeSending(current.attempt);
-        settleDraft(ctx, current.attempt);
-      });
-    // A refusal the server answered gives the words back in the step that raises its
-    // error over the box (`keepRefusedWords`).
-    if (!refusing.has(current.attempt)) giveBackRefused(current.attempt);
-  };
-};
+// Both senders below draw their result in the document before the log has answered:
+// `post` paints the message in its thread, and a dispatched action paints its projected
+// outcome. So the box stops showing words the user can now see painted, and the words
+// stand apart as a generation still owed an answer (records/drafts.js, `startSending`),
+// whatever the draft holds after. The store keeps the generation until the log admits it
+// or the user writes on in its draft, which is what a tab that went down with the send
+// recovers from; once the user writes on, this document and the browser's store hold the
+// words (`keepUnsent`) until the send is answered. Delivery settles that generation when
+// the log takes the gesture (`settleSent`), and gives its words back when it refuses it
+// (`keepRefusedWords`), before the sender hears.
+
+/** The log holds the gesture sent under `attempt`, so its words are settled. Lifting the
+ *  mask and settling are one change, so they never show in their box again. */
+export const settleSent = (attempt: string) =>
+  Atom.batch(() => {
+    const sent = takeSending(attempt);
+    if (sent) settleDraft(sent.ctx, attempt);
+  });
 
 // A refused generation's words back in the draft they were sent from, unless the store
 // settled them meanwhile, as another tab's send of them or a Cancel there does
@@ -137,25 +128,6 @@ function giveBackRefused(attempt: string) {
   return ctx;
 }
 
-// The gestures the server refused, each with what waits for its words: a box reopening
-// on them (`sendMessage`), or a sender going on (`sendDraft`). Their words stay away
-// until the step that raises the refusal's error over their box (`keepRefusedWords`), so
-// no box shows them and none reopens on them before the error stands. A reading that
-// saw them in a focused box with no error over them would take them for words the user
-// is typing (annotations/annotation-overlay/margin-card.js, `keptLine`). Delivery
-// names each one before answering it.
-const refusing = new Map<string, (() => void)[]>();
-export const coverRefusal = (attempt: string) => {
-  if (!refusing.has(attempt)) refusing.set(attempt, []);
-};
-// Run `then` once `attempt`'s words are back in its draft: now, or with the refusal's
-// error where delivery covered it.
-const onceUnmasked = (attempt: string, then: () => void) => {
-  const waiting = refusing.get(attempt);
-  if (waiting) waiting.push(then);
-  else then();
-};
-
 // An action the sender waits on: a rewrite, or a widget's action sending its verb's
 // draft, such as an edit or an answer in words (host/leaf-services.js, `RecordAction`).
 // Its dispatch paints the projected outcome before the delivery it returns resolves,
@@ -164,24 +136,21 @@ const onceUnmasked = (attempt: string, then: () => void) => {
 //
 // `apart` says whether words written in the draft after the send are composed apart
 // from its own, as an answer in words is, rather than over them, as a rewrite's or a
-// body edit's are (`standGesture`).
+// body edit's are.
 export async function sendDraft<T>(
   ctx: string,
   owns: () => boolean,
-  send: (attempt: string, payload: DraftPayload | undefined) => T | PromiseLike<T>,
+  send: (
+    attempt: string,
+    payload: DraftPayload | undefined,
+  ) => T | PromiseLike<T> | null,
   apart = false,
 ): Promise<T | null> {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
   const flight = send(current.attempt, current.payload);
-  const answer = standGesture(ctx, current, apart);
-  const sent = await flight;
-  answer(sent);
-  // The caller goes on once the words are back in their draft, as a box reopening on
-  // them does (`sendMessage`).
-  if (!sent)
-    await new Promise<void>((resolve) => onceUnmasked(current.attempt, resolve));
-  return sent;
+  if (flight) startSending({ ctx, words: current, apart });
+  return flight;
 }
 
 // A message, whose result is the words themselves. `post` stages and paints it before it
@@ -195,13 +164,11 @@ export async function sendDraft<T>(
 // not claim.
 //
 // A refusal gives back what the send took (browser/AGENTS.md, "A refused or withdrawn
-// gesture gives back what it took"): the words to their draft (`standGesture`, or with
-// the error of a refusal delivery covered, `keepRefusedWords`), and, while the user has
+// gesture gives back what it took"): the words to their draft, and, while the user has
 // done nothing since Send, the user to the box they come back in: `back`, the caller's
-// way into that box, run once the words are back and only while that draft still holds
-// them, which says itself where a box no longer stands for those words. Only whether
-// they have acted since counts, not where focus stands, since withdrawing the thread
-// the send landed them on hands their focus on.
+// way into that box (`keepRefusedWords`), which says itself where a box no longer stands
+// for those words. Only whether they have acted since counts, not where focus stands,
+// since withdrawing the thread the send landed them on hands their focus on.
 // After a later key or press the words wait for Resume writing.
 export function sendMessage(
   ctx: string,
@@ -216,11 +183,13 @@ export function sendMessage(
   if (!current) return null;
   const untouched = retainUserIntent({ source: document.documentElement });
   const flight = send(current.attempt, current.payload);
-  const answer = standGesture(ctx, current, true);
-  if (!flight) {
-    answer(null);
-    return null;
-  }
+  if (!flight) return null;
+  startSending({
+    ctx,
+    words: current,
+    apart: true,
+    back: () => untouched.handoff(back),
+  });
   // A first message opens a thread keyed by its attempt. Until the log takes it, the
   // draft it was sent from owns what is written under it, and a reply a refusal handed
   // back to that draft (`held`) stands in the box of the thread this send opens.
@@ -230,38 +199,13 @@ export function sendMessage(
   }
   // A sent first message now has a durable conversation identity: its attempt is
   // the thread key before and after admission. Continue there, with an empty reply.
-  // Refusal returns to the same original editor unless a later edit chose another.
   const previousPlace = currentWritingPlace();
-  const sentPlace =
-    previousPlace?.context === ctx
-      ? {
-          context: isReply(ctx) ? ctx : replyContext(current.attempt),
-          selection: null,
-          generation: previousPlace.generation,
-        }
-      : null;
-  if (sentPlace) keepWritingPlace(sentPlace);
-  void Promise.resolve(flight).then((sent) => {
-    answer(sent);
-    const activePlace = currentWritingPlace();
-    if (
-      !sent &&
-      sentPlace &&
-      previousPlace &&
-      activePlace?.generation === sentPlace.generation &&
-      activePlace.context === sentPlace.context
-    )
-      keepWritingPlace(previousPlace);
-    // Words a refusal moved to another draft, as a reply held under its refused
-    // comment (`keepRefusedWords`), are no longer this box's, so nothing calls the user
-    // back to it. Nor does anything while a reload onto an updated Leaf is owed, which
-    // the user back in a box would hold up (transport/server-client.js).
-    if (!sent && !getService(ServerClient).deliveryReloading())
-      onceUnmasked(current.attempt, () => {
-        if (activeDraftRecord(ctx)?.attempt === current.attempt)
-          untouched.handoff(back);
-      });
-  });
+  if (previousPlace?.context === ctx)
+    keepWritingPlace({
+      context: isReply(ctx) ? ctx : replyContext(current.attempt),
+      selection: null,
+      generation: previousPlace.generation,
+    });
   return { attempt: current.attempt, id: `${PENDING}${current.attempt}` };
 }
 
@@ -311,10 +255,9 @@ export function giveBackWords(
   });
 }
 
-// What a refusal left the user, given every attempt it refused, read once each sender's
-// own answer has run (`standGesture`). The words of each gesture delivery covered
-// (`coverRefusal`) come back to their draft here, in the step that raises the error over
-// them, and any owner reopens its box for them before the error reads where they are.
+// What a refusal left the user, given every attempt it refused. The words of each come
+// back to their draft, and any owner reopens its box for them (`back`) before the
+// refusal's error reads where they are.
 //
 // A thread this tab opened goes with its first message, and with it the box under it,
 // whose draft keys by that message's attempt (`reply:<attempt>`), whether its words were
@@ -338,16 +281,13 @@ export function giveBackWords(
 // press on the error over them does (records/comment-field.js), so Enter sends them.
 export function keepRefusedWords(attempts: readonly string[]) {
   const gaveBack: string[] = [];
-  const waiting: (() => void)[] = [];
+  const waiting: ReturnType<typeof sendingOf>[] = [];
   // Each first message's draft, and whether its send carried a held reply into the box
   // under the thread it opened, which that box's words now take the place of.
   const opened: [attempt: string, from: string, carried: boolean][] = [];
   for (const attempt of attempts) {
-    const pending = refusing.get(attempt);
-    if (!pending) continue;
-    refusing.delete(attempt);
-    waiting.push(...pending);
     const sent = sendingOf(attempt);
+    waiting.push(sent);
     if (sent && !isReply(sent.ctx))
       opened.push([attempt, sent.ctx, Boolean(sent.words.held)]);
     const back = giveBackRefused(attempt);
@@ -368,7 +308,14 @@ export function keepRefusedWords(attempts: readonly string[]) {
       });
     if (box.text) held += 1;
   }
-  for (const then of waiting) then();
+  // Words a refusal moved to another draft, as a reply held above, are no longer that
+  // box's, so nothing calls the user back to it. Nor does anything while a reload onto
+  // an updated Leaf is owed, which the user back in a box would hold up
+  // (transport/server-client.js).
+  if (!getService(ServerClient).deliveryReloading())
+    for (const sent of waiting)
+      if (sent && activeDraftRecord(sent.ctx)?.attempt === sent.words.attempt)
+        sent.back?.();
   // The drafts holding the words now, which leaves out a reply box the held replies
   // above emptied.
   const returned = gaveBack.filter((ctx) => activeDraftRecord(ctx));

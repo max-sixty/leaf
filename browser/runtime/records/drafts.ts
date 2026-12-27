@@ -180,8 +180,9 @@ const setCopy = (ctx: string, copy: DraftCopy) =>
 // a refusal finds the words here whatever the draft holds by then. `apart` says whether
 // words written in the draft after the send are composed apart from these, as in a
 // message's box, which the send empties, or on another device that never had them
-// (`adopt`), rather than written over them, as a rewrite of a message is.
-type Sending = { ctx: string; words: ActiveDraft; apart: boolean };
+// (`adopt`), rather than written over them, as a rewrite of a message is. `back` takes
+// the user to the box the words come back to.
+type Sending = { ctx: string; words: ActiveDraft; apart: boolean; back?: () => void };
 const sending = Atom.make<ReadonlyMap<string, Sending>>(new Map()).pipe(Atom.keepAlive);
 const setSending = (sent: Iterable<readonly [string, Sending]>) =>
   Atom.batch(() => documentRuntime.registry.set(sending, new Map(sent)));

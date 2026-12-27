@@ -254,7 +254,8 @@ import type { Discarded } from "./draft-delivery.js";
 import type { DraftRoute } from "./draft-editors.js";
 import type { OpenThread, ShowElement } from "./thread/destination.js";
 import type { Anchor, Event, Message, PendingCommand } from "../../types/domain.js";
-import type { createSender, UndoCandidate } from "./pending/dispatch.js";
+import type { UndoCandidate } from "./pending/dispatch.js";
+import type { Post } from "../host/delivery.js";
 import type { NoticePress } from "../transport/notifications.js";
 import type { threadList } from "./thread/state.js";
 import type { Immutable } from "../base/snapshot.js";
@@ -893,7 +894,6 @@ const standingAnswer = (get: AtomRead, widget: string) => {
   const words = asked?.answered && inlineText(answerWordsWith(get, asked));
   return words ? `. ${capitalized(agentName(get))} still has “${words}”` : "";
 };
-type Post = ReturnType<typeof createSender>["post"];
 const unsentLayer = (show: (act: UndoEvent, by: UserIntent) => unknown, post: Post) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -1044,6 +1044,7 @@ export function createUndo({
     const boxes = [ctx, written?.under].filter((box) => box != null);
     const held = boxes.map(activeDraftRecord);
     const answer = post({ kind: "undo", undoes: event.id });
+    if (!answer) return null;
     if (wrote) settleActionWords(event, wrote);
     else if (
       written &&

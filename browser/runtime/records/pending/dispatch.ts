@@ -1,31 +1,16 @@
-/* The gestures a tab sends: their ledger, posting one, and a widget's commands, checked
-   before they are submitted. Presentation belongs to the composition root; its
-   callbacks run after the ledger publishes the command synchronously.
-
-   A widget's action, and an undo of one, carries what the widget says of its
-   question as the gesture leaves its state (`awaits`): the ledger asks the widget
-   (`widgetAnswered`) as it takes the gesture, and publishes the gesture with its word
-   before transport sends it. */
-import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
-import { createPendingLedger } from "./state.js";
+/* A widget's commands, checked before they are submitted. Presentation belongs to the
+   composition root; its callback runs after the command is drawn. */
+import { actionForWidget } from "../../state/pending/model.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 import type { Atom } from "/vendor/effect-ui.js";
-import { newAttempt } from "../../state/storage.js";
 import { unitOf } from "../../state/registry-contract.js";
-import { getService } from "../../base/document-context.js";
-import { ServerClock } from "../../state/clock.js";
-import { ServerClient } from "../../transport/server-client.js";
-import { InteractionLog } from "../../transport/interaction-log.js";
-import { Errors } from "../../transport/errors.js";
-import { messageText } from "../thread/messages.js";
-import { widgetAnswered } from "../questions/answer.js";
 import type { DraftPayload } from "../drafts.js";
 import type { Event, PendingCommand } from "../../../types/domain.js";
 import type {
   WidgetDescriptor,
   createSemanticApplication,
 } from "../../state/semantic-application.js";
-import type { DeliveryHandle } from "./state.js";
+import type { Sent } from "../../host/delivery.js";
 import { readAtom } from "../../base/state-atom.js";
 import { undoCandidates } from "../../state/widget-reading.js";
 import type { WidgetIdentity } from "../../state/widget-output.js";
@@ -85,62 +70,13 @@ function newestAct(
 const wordsIn = (act: { detail?: unknown } | undefined) =>
   (act?.detail as { words?: readonly string[] } | undefined)?.words ?? [];
 
-/** The gestures this tab has sent that the log hasn't answered. */
-export function createCommandLedger() {
-  const submitted = new Set();
-  return createPendingLedger({
-    newAttempt,
-    enqueue: (event) => {
-      // Capture local Send before publication or a prior transport can delay it.
-      // Retrying the same attempt does not begin another response-time interval.
-      if (!submitted.has(event.attempt)) {
-        submitted.add(event.attempt);
-        getService(InteractionLog).record("event_submit", {
-          kind: event.kind,
-          attempt: event.attempt,
-        });
-      }
-      return applicationState.enqueue(event, getService(ServerClock).saidNow(), {
-        plainText:
-          isThreadEvent(event) || event.kind === "edit"
-            ? messageText(event)
-            : undefined,
-        launching: getService(ServerClient).writeLaunchesAgent(),
-        answered: widgetAnswered,
-      });
-    },
-  });
-}
-
-export function createSender({
-  ledger,
-  afterEnqueue,
-}: {
-  ledger: ReturnType<typeof createCommandLedger>;
-  afterEnqueue: (entry: DeliveryHandle) => void;
-}) {
-  const send = (event: PendingCommand) => {
-    const entry = ledger.enqueue(event);
-    if (!entry) {
-      getService(Errors).raiseError(
-        `Not sent — attempt ${event.attempt} is already in use`,
-      );
-      return null;
-    }
-    afterEnqueue(entry);
-    return entry;
-  };
-  const post = (event: PendingCommand) => send(event)?.answer ?? Promise.resolve(null);
-  return { send, post };
-}
-
 export function createCommandDispatch({
   send,
   sent,
   withdraw,
 }: {
-  send: ReturnType<typeof createSender>["send"];
-  sent: (entry: DeliveryHandle, wrote: Wrote | undefined) => void;
+  send: (event: PendingCommand) => Sent | null;
+  sent: (entry: Sent, wrote: Wrote | undefined) => void;
   withdraw: (event: UndoCandidate) => Promise<Event | null> | null;
 }) {
   const dispatchWidget = (descriptor: WidgetDescriptor, command: WidgetCommand) => {

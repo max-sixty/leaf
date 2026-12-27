@@ -377,3 +377,15 @@
 373. 14:59:41.188 rig: comment, Escape, gi, type, Escape, over again on a thing with a thread new firefox
 374. 15:00:21.295 rig: Escape a box resumed with gi, on a thing with a thread new firefox
 375. 15:00:51.676 rig: Escape a box resumed with gi, on a thing with a thread old firefox
+376. 15:02:31.825 rig: 17 random acts, 5 undos, checked each time new firefox
+377. 15:03:54.075 rig: 22 random acts, 7 undos, checked each time new firefox
+378. 15:05:10.937 rig: 35 random acts, 14 undos, checked each time new chromium
+379. 15:05:25.768 rig: circle summit
+380. 15:05:28.454 rig: circle Mill path
+381. 15:05:40.399 rig: circle Ink order
+382. 15:05:43.070 rig: circle Which cover
+383. 15:06:22.814 rig: the circles at four widths
+384. 15:06:37.193 rig: circle a word that wraps new firefox
+385. 15:06:50.138 rig: circle a word that wraps old firefox
+386. 15:07:15.976 rig: circle two words, then look on the phone new
+387. 15:07:32.562 rig: circle two words, then look on the phone old

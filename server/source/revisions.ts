@@ -72,6 +72,7 @@ import {
   resolveDependency,
   resourceType,
 } from "./urls";
+import { revisionDocument, versionDocument } from "../serving/page-paths";
 
 const PAGE_DECLARATIONS = "/page/registry.json";
 const PAGE_WIDGET_LOGICAL_RE = /^\/page\/widgets\/lf-[^/]*\.js$/;
@@ -203,7 +204,7 @@ export const versionDescriptors = (
     .map(([version, revision]) => ({
       version,
       revision,
-      url: `/versions/v${version}.html`,
+      url: `/${versionDocument(version)}`,
     }));
 
 /**
@@ -1043,7 +1044,7 @@ export const revisionDescriptor = (
 ): ServedRevision => ({
   revision: loaded.revision,
   version: stampedVersion(events, loaded.revision),
-  url: `/revisions/${loaded.name}.html`,
+  url: `/${revisionDocument(loaded.name)}`,
   label: revisionLabels(events, [loaded.revision])[loaded.revision]!,
   executable: loaded.executable,
   activated_at: loaded.activatedAt,

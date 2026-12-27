@@ -68,6 +68,7 @@ import {
 } from "./runtime";
 import { READ_ONLY_MESSAGE, parseUploadedMedia, readBoundedBody } from "./security";
 import { buildNewsResponse } from "./sse";
+import { revisionPath } from "./page-paths";
 
 const SamplePostSchema = Schema.Union([
   Schema.Struct({
@@ -211,7 +212,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         if (resourceRel.startsWith(`${MEDIA_DIR}/`)) return yield* notFound;
         const artifact = yield* ctx.source.executingByIdentity(identity);
         if (artifact === undefined) return yield* notFound;
-        const assetRoot = `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${identity}`;
+        const assetRoot = `${ctx.pageRoot.replace(/\/+$/, "")}/${revisionPath(identity)}`;
         const resource = deliveredResource(
           artifact,
           `/${resourceRel}`,

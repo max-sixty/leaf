@@ -3779,7 +3779,6 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
           }).pipe(inSession(stateHome, { session: "s-prev" }));
         }),
       ),
-    { tags: ["integration"] },
   );
 
   it.live(

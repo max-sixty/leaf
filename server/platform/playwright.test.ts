@@ -263,7 +263,6 @@ describe("platform/playwright", () => {
         assert.strictEqual(defaultEngine.name, "Chrome");
         assert.deepStrictEqual(engineCalls, [["chromium", { channel: "chrome" }]]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-    { tags: ["integration"] },
   );
 
   it.live(

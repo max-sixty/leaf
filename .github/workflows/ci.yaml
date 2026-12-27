@@ -110,9 +110,7 @@ jobs:
 
       - name: Run the integration server tests in edited files
         if: github.event_name == 'pull_request'
-        run: >-
-          git diff --name-only --diff-filter=d HEAD^1 -- 'server/*.test.ts' 'worker/server/*.test.ts'
-          | xargs -r pnpm run test:server --tags-filter=integration
+        run: pnpm run test:server:edited HEAD^1
 
       # Smoke runs unconditionally without `--only-changed` on pull requests so
       # runtime-only changes still hit the real-browser gate. Non-PR runs include

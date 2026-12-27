@@ -2750,6 +2750,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(resolved.thread, reaction.id);
         assert.deepStrictEqual(yield* nextHookNotes(), []);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live(

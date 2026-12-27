@@ -641,6 +641,7 @@ describe("agents/wait-hooks-journeys", () => {
           );
         }),
       ),
+    { tags: ["integration"] },
   );
 
   it.live(

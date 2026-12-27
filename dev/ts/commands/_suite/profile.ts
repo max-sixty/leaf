@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Config, Console, Effect, Option } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
+import type { JsonTestResults } from "vitest/node";
 import { userError } from "../../lib/cli.ts";
 import { junitCases, junitOutcome } from "./runs.ts";
 
@@ -169,21 +170,9 @@ const readPlaywrightCases = (reportPath: string): Array<PlaywrightCaseRecord> =>
   return cases;
 };
 
-type VitestJsonFile = {
-  readonly name: string;
-  readonly assertionResults: ReadonlyArray<{
-    readonly fullName: string;
-    readonly status: string;
-    readonly duration?: number | null;
-    readonly tags: ReadonlyArray<string>;
-  }>;
-};
-
 const readServerCases = (reportPath: string) =>
   (
-    JSON.parse(fs.readFileSync(reportPath, "utf8")) as {
-      readonly testResults: ReadonlyArray<VitestJsonFile>;
-    }
+    JSON.parse(fs.readFileSync(reportPath, "utf8")) as JsonTestResults
   ).testResults.flatMap(({ name, assertionResults }) => {
     // The report names each file by its path on the runner.
     const file = /(?:worker\/)?server\/.+/.exec(name)?.[0] ?? name;

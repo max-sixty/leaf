@@ -4,7 +4,7 @@
  *  search behavior, and evidence disclosure motion. */
 import type { Locator } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
-import { leafPage, runLeaf } from "../harness/serve.ts";
+import { leafPage, patchManifest } from "../harness/serve.ts";
 import {
   holdMatching,
   oneFrame,
@@ -39,17 +39,6 @@ const singleLinePatch = (paths: readonly string[], body = "-old\n+new\n") =>
     .join("");
 
 const ONE_FILE_PATCH = singleLinePatch(["app.py"]);
-
-async function patchManifest(
-  patch: string,
-  env: NodeJS.ProcessEnv,
-): Promise<{ files: Array<Record<string, unknown>> }> {
-  return JSON.parse(
-    await runLeaf(["package", "run", "diff", "patch_manifest.py"], env, {
-      input: patch,
-    }),
-  ) as { files: Array<Record<string, unknown>> };
-}
 
 interface CallNode {
   readonly key: string;

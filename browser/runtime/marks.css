@@ -144,7 +144,7 @@
     color: var(--lf-mark-ink-text-on-light);
   }
 }
-/* Page search matches (annotations/composing/select-mode.js): every match on the page
+/* Page search matches (annotations/composing/page-search.js): every match on the page
    takes a warm highlight wash (`lf-search-match`, priority 4), and the match the search
    currently stands on paints above it in the user's green (`lf-search-active`,
    priority 5), so the active match stands out among many matches on plain prose, code,

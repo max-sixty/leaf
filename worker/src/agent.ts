@@ -1,7 +1,7 @@
 /**
  * The hosted agent's start from the edge, and the `leaf-agent` records that trace it.
  *
- * The fetch handler hands an accepted event that owes a reply to `dispatchAgentTask`,
+ * The fetch handler hands an accepted event that needs the agent to `dispatchAgentTask`,
  * which reserves the source's capacity and asks the user's container to start the
  * turn, or to write the rate-limit or startup failure answer the user reads in its
  * place. `prewarmContainer` starts a visitor's container while they type their first
@@ -24,8 +24,8 @@ interface AgentTaskParams {
   sourceId: string;
 }
 
-// What the container answers on `/_leaf/agent/{start,fail}` (`worker/leaf_website`'s
-// `_start_agent` and `_fail_agent`). The Worker reads only the status, to log it.
+// What the container answers on `/_leaf/agent/{start,fail}` (`worker/server/http.ts`).
+// The Worker reads only the status, to log it.
 type AgentResult =
   | { status: "settled" }
   | { status: "started"; thread: string }
@@ -97,7 +97,7 @@ function agentRequest(route: string, { action, ...body }: AgentAsk): Request {
 // An upload can stop the container under a request, which the edge sees only as a lost
 // one, so that request goes once more, to the container that replaces it. One container
 // starts one turn for a comment, and a comment gets one failure, however often either is
-// asked for (`attach` and `write_failure_answer` in `worker/leaf_website/server.py`). An
+// asked for (`attach` and `failureAnswer` in `worker/server/agent.ts`). An
 // answer that says the start failed is final.
 function askContainer(
   env: Env,

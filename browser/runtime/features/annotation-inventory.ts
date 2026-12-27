@@ -29,17 +29,11 @@
    collection to the next for as long as what it is made from holds still
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
 import { Atom, Equal, Option } from "/vendor/effect-ui.js";
-import { leavePageModes } from "../dom/page-modes.js";
+import type { PageModesService } from "../dom/page-modes.js";
+import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
-import { engagedAtom } from "../records/editor-sessions.js";
 import { KINDS } from "../base/contribution-model.js";
-import {
-  inlineText,
-  joinInline,
-  quotedInline,
-  sameInline,
-  type Inline,
-} from "../lib/inline.js";
+import { inlineText, joinInline, quotedInline, type Inline } from "../lib/inline.js";
 import { labelWords } from "../lib/words.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { marginRow, threadMarks } from "./margin-model.js";
@@ -112,6 +106,7 @@ import {
   toggleChangeCard,
 } from "./version.js";
 import { GENERATED, inChrome } from "../base/ui-marks.js";
+import { standsIn } from "../readings/anchor-resolution.js";
 import { scrollToElement } from "./anchor-travel.js";
 import type { AnnotationItem, MarginRow, MarginGroup } from "./margin-model.js";
 import type { ContributionOffer, ContributionSource } from "./contributions.js";
@@ -203,7 +198,7 @@ export type PageMapCommands = {
 };
 
 /** What a collection draws on of Leaf's state, read through `get`: the threads, the
- * replies being written in them, by which a resolved one keeps its row, and those a
+ * replies a resolved one keeps its row for (`standingRepliesAtom`), and those a
  * widget seats; the drafts, and those the user put away, which the margin marks; the
  * questions and tasks; the projection and its derived provenance
  * origins; the workflows, those in progress, and the revision shown; what the page
@@ -215,7 +210,7 @@ export const inventoryReading = (get: AtomRead) => {
   const putAway = get(putAwayDraftsAtom);
   return {
     threads,
-    replies: get(engagedAtom),
+    replies: get(standingRepliesAtom),
     seated: get(seatedThreadsAtom),
     marked: get(markedThreadsAtom),
     markedDrafts: get(markedDraftsAtom),
@@ -462,7 +457,7 @@ export function createAnnotationInventory({
     groupFor(collecting, target, pointed).items.push(item);
   }
 
-  // A receipt's face is its category's icon and rank under the receipt's own word,
+  // A receipt's face is its category's symbol and rank under the receipt's own word,
   // so one reading of a receipt never names a different stage than its text does. Its
   // context is what the agent said of it.
   function agentWorkflowFace(
@@ -497,7 +492,8 @@ export function createAnnotationInventory({
 
   // An entry is a function of its group (`marginRow`). Array fields hold items
   // retained by identity (items via `captureItem`, offers that carry controls), while
-  // scalar/record fields (such as `workflowReceipt`) compare structurally via `Equal.equals`.
+  // its title and scalar/record fields (such as `workflowReceipt`) compare structurally
+  // via `Equal.equals`.
   // A group holding what the last collection's entry under its key was made from keeps
   // that entry.
   function keptEntry(group: EntryGroup, previous: Made): InventoryRow {
@@ -505,9 +501,7 @@ export function createAnnotationInventory({
     if (!last) return marginRow(group);
     const held = (field: keyof EntryGroup) => {
       const [was, now] = [last.group[field], group[field]];
-      if (field === "title")
-        return sameInline(was as Inline | undefined, now as Inline | undefined);
-      return Array.isArray(now) && Array.isArray(was)
+      return field !== "title" && Array.isArray(now) && Array.isArray(was)
         ? was.length === now.length && now.every((thing, at) => thing === was[at])
         : Equal.equals(was, now);
     };
@@ -527,7 +521,7 @@ export function createAnnotationInventory({
   //
   // The threads standing on the page (`standsOnPage`) are filed under the element
   // placement put each at, which is Leaf's own state: filed once for every reader, read
-  // through `get`, which follows the threads, the replies being written, the drafts and
+  // through `get`, which follows the threads, the replies one stands for, the drafts and
   // placement. It stays alive once read, since a reading made once, as a press makes,
   // would otherwise file every thread again at each read. A reading of the threads at a
   // node climbs from the place it stands for through the page as it stands now, so a
@@ -536,7 +530,7 @@ export function createAnnotationInventory({
   const threadsByPlace = Atom.make((get) => {
     const byPlace = new Map<Element, Filed[]>();
     const state = get(threadStateAtom);
-    const replies = get(engagedAtom);
+    const replies = get(standingRepliesAtom);
     const drafted = draftedThreads(get(draftsAtom), state);
     for (const thread of state.collection.threads) {
       if (!standsOnPage(thread, replies, drafted)) continue;
@@ -549,7 +543,9 @@ export function createAnnotationInventory({
     }
     return byPlace;
   }).pipe(Atom.keepAlive);
-  function threadIdsAt(get: AtomRead, node: Node | null) {
+  // `chrome` is whether the reader is Leaf's own, as a node of its chrome is, or the card
+  // asking what else stands on the target it hangs from.
+  function threadIdsAt(get: AtomRead, node: Node | null, chrome = inChrome(node)) {
     const place = placeOf(get, node);
     // A node at no place on the page, as a field in the chrome, has no thread there.
     if (!place) return [];
@@ -557,15 +553,23 @@ export function createAnnotationInventory({
     for (let at: Node | null = place; at; at = composedParentNode(at)) {
       if (!isElement(at)) continue;
       const filed = byPlace.get(at);
-      const ids = filed ? threadsAt(place, at, filed) : [];
+      const ids = filed ? threadsAt(place, at, filed, chrome) : [];
       if (ids.length) return ids;
     }
     return [];
   }
   // Which of the threads filed under `target`, an element holding `place`, are at the
   // place, read off where each stands now: its pointed row's box and the part of a
-  // picture focus stands on.
-  function threadsAt(place: Element, target: Element, filed: readonly Filed[]) {
+  // picture focus stands on. A thread that stands in for something its widget hasn't
+  // drawn (`standsIn`) is about nothing drawn there, so only Leaf's own mark or view of
+  // the target (`chrome`) is at it. One on the row its anchor names is about that row
+  // still, as a passage is whose first row is the one not drawn.
+  function threadsAt(
+    place: Element,
+    target: Element,
+    filed: readonly Filed[],
+    chrome: boolean,
+  ) {
     let standsOn: string | null | undefined;
     // How a thread on part `element` of picture `target` stands at the place: 3 where
     // it is about where the user stands, null where it is about another part, and
@@ -579,6 +583,9 @@ export function createAnnotationInventory({
     };
     let best = null;
     for (const { thread, placement } of filed) {
+      const onItsRow =
+        placement.element?.getAttribute("data-lf-datum") === thread.anchor?.datum;
+      if (!chrome && !onItsRow && standsIn(thread.anchor, placement)) continue;
       const part =
         placement.kind === "element" ? partRank(thread, placement.element) : undefined;
       if (part === null) continue;
@@ -900,7 +907,7 @@ export function createAnnotationInventory({
         // (`changeCard`) — to the margin entry's relation, to the hint's word for the
         // press, and to the reference. Hovering or focusing the entry outlines the
         // whole change (margin-projection.js, `trace`).
-        act: { kind: "change", index, account },
+        act: { kind: "change", index, account: did },
       });
     });
 
@@ -922,7 +929,7 @@ export function createAnnotationInventory({
       // The start on it, standing or stopped.
       const line = task.start ?? null;
       const title = task.prompt.text ?? "";
-      const word = ownTaskWord(task);
+      const word = ownTaskWord(task, reading.agent);
       const account = [task.agent, line?.text ?? title].filter(Boolean).join(" · ");
       add(collecting, target, {
         kind: "activity",
@@ -1115,10 +1122,12 @@ export const annotationInventory = createAnnotationInventory();
  *  its card first. A draft resumes by `route`: the margin resumes it where the user
  *  stands (`travel: false`), so its press adds no Back step. */
 export function createItemActs({
+  modes,
   openThread,
   goToQuestion,
   resumeDraft,
 }: {
+  modes: PageModesService;
   openThread: OpenThread;
   goToQuestion: (record: Question) => Promise<boolean>;
   resumeDraft: (context: string, route?: { travel?: boolean }) => Promise<void>;
@@ -1145,7 +1154,7 @@ export function createItemActs({
       case "draft": {
         const context = item.kind === "draft" ? item.draft : undefined;
         if (!context) return undefined;
-        leavePageModes();
+        modes.leaveAll();
         return resumeDraft(context, route);
       }
       case "question": {
@@ -1160,7 +1169,9 @@ export function createItemActs({
       case "change": {
         const change = annotationInventory.changeFor(item);
         const said = change && toggleChangeCard(change);
-        return reveal(entry, said ? `${act.account} · ${said}` : act.account);
+        // Short enough for a phone's bar to say whole: the card's head says the rest, and
+        // without a card, the comparison's own words say since when.
+        return reveal(entry, said ?? act.account);
       }
       case "reveal":
         return reveal(entry, act.account);

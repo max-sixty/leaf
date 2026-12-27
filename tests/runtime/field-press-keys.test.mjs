@@ -12,6 +12,8 @@ import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { createField } from "/runtime/panel/field.js";
 import { getService } from "/runtime/base/document-context.js";
 import { Notifications } from "/runtime/transport/notifications.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { servedState, servedWorkListRow } from "../served.mjs";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { restPanel } from "/runtime/panel/panel-state.js";
 import { standingBox, standingPanel } from "./panel-fixtures.mjs";
@@ -19,12 +21,11 @@ import { byUser } from "./user-event.mjs";
 import "./first-answer.mjs";
 
 /** The page's field, unfolded, with nothing open above it. */
-async function pageField({ questionLeads = false } = {}) {
+async function pageField() {
   await standingPanel();
   restPanel("row");
   return createField({
     threadActions: {},
-    questionLeads: () => questionLeads,
     showThread: () => {},
   });
 }
@@ -135,7 +136,30 @@ test("window blur keeps a press between actions and keeps it cleared while the c
   );
   const input = document.createElement("input");
   document.body.append(input);
-  const field = await pageField({ questionLeads: true });
+  // Something waits on the user, which `q` would take the user to.
+  const record = {
+    id: "ask-1",
+    source: { kind: "update", id: "ask-1", subject: { kind: "page" } },
+    thread: null,
+    message: null,
+    prompt: { text: "Which one?", target: null },
+    answer: null,
+    end: null,
+    next_actor: "user",
+    state: "open",
+    answered: false,
+  };
+  const state = servedState({ taken: 1 });
+  state.browser.views[1].questions = [record];
+  state.browser.views[1].work_lists.questions = [
+    servedWorkListRow(record, {
+      kind: "task",
+      owner: "user",
+      subject: { kind: "page" },
+    }),
+  ];
+  assert.ok(applicationState.adopt(state));
+  const field = await pageField();
   const endWord = () => {
     const end = documentRuntime.registry.get(field.reading).end;
     return typeof end === "object" && end ? end.word : null;
@@ -164,6 +188,7 @@ test("window blur keeps a press between actions and keeps it cleared while the c
     assert.equal(endWord(), null);
   } finally {
     withdraw();
+    applicationState.adopt(servedState({ taken: 2 }));
     document.hasFocus = originalHasFocus;
     window.dispatchEvent(new window.Event("focus"));
     input.remove();

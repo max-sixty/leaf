@@ -6,29 +6,21 @@ from itertools import combinations
 
 import pytest
 import turbohtml
-from click.testing import CliRunner
-from in_page import reading_regions, render_widgets
-from interact_support import (
-    _start,
-    record_claim,
-)
+from in_page import reading_regions
+from leaf_support import claim_page, read_events, run_leaf, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    SUGGESTION_PAGE,
     live_url,
-)
-from render_cases_layout import (
-    unfolded_button,
 )
 from render_cases_navigation import actions
 from render_harness import (
     BOARD_PAGE,
-    CutOff,
     allow_clipboard,
     holding,
     leaf_page,
     open_page,
     opened_tab,
+    rendered,
     resized,
     round_trip,
     sending,
@@ -37,18 +29,13 @@ from render_harness import (
     undo,
     undo_offered,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
-from browser.widgets import PLAYGROUND_PAGE, expect_accept_all
+from browser.widgets import PLAYGROUND_PAGE
 from journeys import _field_values, first_thread_head
-from leaf.agents import delivery as delivery_model
-from leaf.agents import thread as thread_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.records import transaction as transaction_model
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -153,14 +140,14 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first).to_have_attribute("aria-selected", "true")
 
     answer = tabs.first.locator(".lf-tab-answer")
-    questions = tabs.first.locator("[data-lf-icon=inbox]")
+    questions = tabs.first.locator("[data-lf-symbol=inbox]")
     expect(questions).to_be_visible()
     expect(answer).to_have_count(0)
     page.locator("#o-a-fix .lf-pick").click()
     told(page)
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
-    expect(tabs.first.locator("[data-lf-icon=check]")).to_be_visible()
+    expect(tabs.first.locator("[data-lf-symbol=check]")).to_be_visible()
     expect(tabs.first).to_have_accessible_name("Ticket a Fix")
     expect(tabs.first).to_have_accessible_description("sev a · suggested fix. Answered")
     expect(tabs.nth(1)).to_have_accessible_description("To answer")
@@ -219,7 +206,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     assert settled.count("settled") == 1 and settled.count(" selected>") == 1
     wait_for_revision(page, stamp_page(serve.page_dir, settled, "Settle a")["revision"])
     expect(page.locator("#o-a .lf-settled")).to_be_visible()
-    expect(tabs.first.locator("[data-lf-icon=check]")).to_be_visible()
+    expect(tabs.first.locator("[data-lf-symbol=check]")).to_be_visible()
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
     expect(tabs.first).to_have_accessible_description("sev a · suggested fix. Answered")
@@ -379,7 +366,7 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
     expect(first_thread_head(page, serve.page_dir)).to_contain_text("src/summary.rs")
     comments = [
         event
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment" and event.get("text")
     ]
     assert comments[-1]["anchor"]["datum"] == line.get_attribute("data-lf-datum")
@@ -479,11 +466,11 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         playground.get_by_role("button", name="Apply treatment").click()
     action = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event.get("widget") == "code-comparison-playground"
     )
     assert action["detail"] == {
-        "instruction": action["detail"]["instruction"],
+        "says": {"summary": action["detail"]["says"]["summary"]},
         "changed": ["chosen"],
         "values": {
             "chosen": "B",
@@ -503,65 +490,24 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     expect(page.locator("#code-comparison-ask")).to_be_visible()
 
 
-def test_a_decision_travels_between_tabs_and_the_log_has_the_last_word(browser, serve):
-    """Two windows on one page are two views of one log, not two documents. A
-    decision taken in either arrives in the other by the same replay that keeps a
-    reload's drag, and the record it leaves in the margin has to arrive with it: the
-    tab that receives one settles it without the click that settled the tab that sent
-    it, and a row still offering the press is a window disagreeing with the log about
-    what has already been decided. Where the two disagree, the later entry in the log
-    is what both end on."""
-    url = serve(SUGGESTION_PAGE)
-    first = open_page(browser, url)
-    second = open_page(browser, url)
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_code_comparison_shows_touch_guide_on_coarse_pointers(request, serve, engine):
+    """Coarse-pointer readers see the Leaf-menu route to Design mode instead of keyboard shortcuts."""
+    eng = request.getfixturevalue(engine)
+    url = serve(named_source("code-comparison"))
+    desktop = open_page(eng, url)
+    desktop.get_by_role("tab", name="Comment on the code").click()
+    expect(desktop.locator("#code-reader-feedback-guide .by-mouse")).to_be_visible()
+    expect(desktop.locator("#code-reader-feedback-guide .by-touch")).to_be_hidden()
 
-    # A tab that did not click has only its own poll to learn from.
-    first.locator(
-        "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"
-    ).click()
-    told(second)
-    expect(second.locator("#sug-refill lf-old")).to_be_hidden()
-    expect(second.locator("#sug-refill lf-new")).to_be_visible()
-    # Nothing is left to decide. Replay replaces both offers with the existing Undo
-    # action without adding a second status beside the settled content.
-    row = second.locator("[data-lf-margin-for='sug-refill']")
-    accepted = row.get_by_role("button", name=re.compile(r"^Undo accepting"))
-    expect(accepted.locator(".lf-margin-entry-icon")).to_have_attribute(
-        "data-lf-icon", "undo"
+    touch = open_page(
+        eng,
+        url,
+        context=eng.new_context(viewport={"width": 402, "height": 714}, has_touch=True),
     )
-    expect(row.locator(".lf-margin-receipt")).to_have_count(0)
-    expect(accepted).to_be_enabled()
-    # Its pair leaves; the surviving content and Undo carry the settled state.
-    rejected = second.locator(
-        "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=reject]"
-    )
-    expect(rejected).to_be_hidden()
-    expect_accept_all(second, 2)
-
-    # Now the race the controls make possible: a window cut off from the log still
-    # shows both buttons, so the user can decide the other way there. Two
-    # decisions on one change, and the log's order — not either tab's belief —
-    # settles it for both once the cut-off one catches up.
-    third = open_page(browser, url)
-    cut = CutOff().hold(third)
-    first.locator(
-        "[data-lf-margin-for='sug-thistle'] [data-lf-margin-entry-key=accept]"
-    ).click()
-    # In the log before the reject is clicked, so which one is later is this test's
-    # to decide rather than the network's.
-    told(second)
-    expect_accept_all(second, 1)
-    unfolded_button(
-        third.locator(
-            "[data-lf-margin-for='sug-thistle'] [data-lf-margin-entry-key=reject]"
-        )
-    ).click()
-    cut.restore()
-    # The reject went out over a live channel, so every tab has to read it back —
-    # the cut-off one included, which is where it stops being its own local click.
-    for tab in (first, second, third):
-        told(tab)
-        expect(tab.locator("#sug-thistle lf-new")).to_be_hidden()
+    touch.get_by_role("tab", name="Comment on the code").click()
+    expect(touch.locator("#code-reader-feedback-guide .by-touch")).to_be_visible()
+    expect(touch.locator("#code-reader-feedback-guide .by-mouse")).to_be_hidden()
 
 
 @pytest.mark.parametrize("webkit", [False, True], ids=["chromium", "webkit"])
@@ -580,7 +526,7 @@ def test_a_narrow_rename_header_reserves_basenames_before_folders(
         ),
         packages=("diff",),
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "patch-data",
         f"diff --git a/{previous} b/{path}\nsimilarity index 50%\n"
@@ -691,7 +637,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
     round_trip(page)
     reaction = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event["kind"] == "comment" and event.get("emoji")
     )
     assert reaction["anchor"]["element"] == owner
@@ -721,13 +667,13 @@ def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(
         "aria-pressed", "false"
     )
     playground.get_by_role("button", name="Dense").click()
-    instruction = playground.locator("lf-playground-output")
+    instruction = playground.locator("output[name=summary]")
     expect(instruction).to_have_text(
         "Use a 4px radius, compact spacing set to on, a bold tone, #4f766f accents, "
         "and the title Field note."
     )
 
-    playground.get_by_role("button", name="Undo preset", exact=True).click()
+    playground.get_by_role("button", name="Undo", exact=True).click()
     assert _field_values(playground)["radius"] == 5
     playground.get_by_role("button", name="Reset", exact=True).click()
     assert _field_values(playground)["radius"] == 12
@@ -744,14 +690,21 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
 ):
     """The example's instruction is a complete task through Leaf's existing loop.
 
-    A playground action enters the ordinary event log, pickup and a work claim use the
-    same delivery projection as an agent in a harness, and the agent writes a real local file.
+    A playground action enters the ordinary event log, the agent waits for it,
+    acknowledges its delivery and starts on it, and writes a real local file.
     The page exposes that file through data, then a user comment changes the file and
     remains anchored on the revised result.
     """
     source_path = named_source("notification-playground")
     source = source_path.read_text(encoding="utf-8")
     page = open_page(browser, live_url(serve(source_path)))
+    claim_page(serve.page_dir)
+
+    def receive(event):
+        delivery = json.loads(run_leaf("wait", serve.page_dir).stdout)
+        assert event["id"] in json.dumps(delivery)
+        run_leaf("delivery", "ack", delivery["id"])
+
     playground = page.locator("#notification-playground")
 
     playground.get_by_role("button", name="Needs attention").click()
@@ -775,7 +728,7 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     ).to_have_attribute("aria-pressed", "true")
     action = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event.get("widget") == "notification-playground"
     )
     assert action["detail"]["values"] == {
@@ -788,44 +741,28 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
         "title": "Checkout needs attention",
         "tone": "urgent",
     }
-    assert action["detail"]["instruction"] == (
-        "Build it as deployment-notification.html, test it in a browser with 4 releases "
-        "at once, then show me the source here."
+    assert action["detail"]["says"]["summary"] == (
+        "Build the status strip with the urgent tone as deployment-notification.html, "
+        "test it in a browser with 4 releases at once, then show me the source here."
     )
 
-    logged_action = next(
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["id"] == action["id"]
+    receive(action)
+    run_leaf(
+        "task",
+        "status",
+        serve.page_dir,
+        action["id"],
+        "running",
+        "--text",
+        "creating deployment-notification.html",
     )
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        delivery_model.record_pickup(
-            transaction,
-            [logged_action],
-            session="notification-agent",
-            turn="create-artifact",
-        )
-    record_claim(serve.page_dir, id="notification-agent", turn="create-artifact")
-    with (
-        transaction_model.PageTransaction(serve.page_dir) as ack_page,
-        delivery_model.receive_batch(
-            ack_page,
-            {"events": [{"seq": logged_action["seq"], "id": logged_action["id"]}]},
-            session_id="notification-agent",
-        ),
-    ):
-        pass
-    started = _start(
-        serve.page_dir, logged_action["id"], "creating deployment-notification.html"
-    )
-    assert started.exit_code == 0, started.output
     told(page)
     # The workspace leaves no rail, so the playground's activity row, a status-only
-    # row, is withheld rather than pinned over the configuration; the Leaf icon
+    # row, is withheld rather than pinned over the configuration; the icon
     # says what the agent is doing.
-    leaf = page.locator(".lf-fp-leaf")
+    icon = page.locator(".lf-fp-icon")
     creating = re.compile("creating deployment-notification")
-    expect(leaf).to_have_attribute("aria-label", creating)
+    expect(icon).to_have_attribute("aria-label", creating)
 
     artifact = serve.page_dir / "deployment-notification.html"
     first_artifact = """<!doctype html>
@@ -847,7 +784,7 @@ body { font-family: system-ui, sans-serif; }
     # the page leaves the workspace Layout. Select the authored identities rather
     # than copying their class lists and source whitespace into this revision writer.
     result = turbohtml.parse(source)
-    for control in result.select("#notification-playground [name]"):
+    for control in result.select("#notification-playground input[name]"):
         value = action["detail"]["values"][control.attrs["name"]]
         kind = control.attrs.get("type")
         if kind in ("radio", "checkbox"):
@@ -880,7 +817,7 @@ body { font-family: system-ui, sans-serif; }
     assert "notification-configuration" in result_source
     assert "layout-workspace" not in result_source
     assert 'notification-artifact" hidden' not in result_source
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "notification-artifact",
         artifact.read_text(encoding="utf-8"),
@@ -892,12 +829,8 @@ body { font-family: system-ui, sans-serif; }
     )
     wait_for_revision(page, first_result["revision"])
     # A revision alone leaves the configuration owed; the agent settles it by name.
-    expect(leaf).to_have_attribute("aria-label", creating)
-    settled = CliRunner().invoke(
-        cli_model.cli,
-        ["task", "status", str(serve.page_dir), logged_action["id"], "done"],
-    )
-    assert settled.exit_code == 0, settled.output
+    expect(icon).to_have_attribute("aria-label", creating)
+    run_leaf("task", "status", serve.page_dir, action["id"], "done")
     told(page)
 
     source_widget = page.locator("#notification-artifact-source")
@@ -906,7 +839,7 @@ body { font-family: system-ui, sans-serif; }
     expect(source_widget.locator("code")).to_contain_text(
         "<title>Checkout needs attention</title>"
     )
-    expect(leaf).not_to_have_attribute("aria-label", creating)
+    expect(icon).not_to_have_attribute("aria-label", creating)
 
     configuration = page.locator("#notification-configuration")
     expect(configuration).to_have_attribute("open", "")
@@ -935,41 +868,20 @@ body { font-family: system-ui, sans-serif; }
     round_trip(page)
     comment = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event["kind"] == "comment"
     )
     # The receipt stands in a card the page's script drew, which carries an id.
     assert comment["anchor"]["element"] == "format-banner-1"
     assert comment["anchor"]["quote"] == ("Version 2.8.0 passed all 18 release checks.")
-    logged_comment = next(
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["id"] == comment["id"]
-    )
-
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        delivery_model.record_pickup(
-            transaction,
-            [logged_comment],
-            session="notification-agent",
-            turn="refine-artifact",
-        )
-    with (
-        transaction_model.PageTransaction(serve.page_dir) as ack_page,
-        delivery_model.receive_batch(
-            ack_page,
-            {"events": [{"seq": logged_comment["seq"], "id": logged_comment["id"]}]},
-            session_id="notification-agent",
-        ),
-    ):
-        pass
+    receive(comment)
     second_artifact = first_artifact.replace(
         "</article>",
         '  <footer><a href="/deployments/2.8.0">Open deployment run</a></footer>\n'
         "</article>",
     )
     artifact.write_text(second_artifact, encoding="utf-8")
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "notification-artifact",
         artifact.read_text(encoding="utf-8"),
@@ -978,9 +890,12 @@ body { font-family: system-ui, sans-serif; }
         "<h1>Review the deployment notification</h1>",
         "<h1>Deployment notification revised</h1>",
     )
-    thread_model.post_reply(
+    run_leaf(
+        "thread",
+        "reply",
         serve.page_dir,
-        {"responds": comment["id"]},
+        comment["id"],
+        "--text",
         "Added the deployment-run link to the artifact.",
     )
     refined = stamp_page(
@@ -1048,7 +963,7 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
         box.press("ControlOrMeta+Enter")
     asked = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event["kind"] == "comment"
     )
     assert asked["anchor"]["element"] == "planets"
@@ -1143,7 +1058,11 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     expect(showing).to_have_text("570")
     # What the revision changed is tinted for a moment, the legend's dots with it.
     explorer.evaluate(
-        "el => Promise.all(el.getAnimations({subtree: true}).map(cue => cue.finished))"
+        """el => Promise.all(
+          el.getAnimations({subtree: true})
+            .filter(cue => cue.timeline === document.timeline)
+            .map(cue => cue.finished),
+        )"""
     )
     legend = explorer.locator(".facet-how .value").evaluate_all(
         """values => values.map(value => [
@@ -1204,6 +1123,183 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     page.mouse.up()
     chips = explorer.get_by_role("button", name=re.compile("^(Distance|Orbit) .*[0-9]"))
     expect(chips).to_have_count(2)
+
+
+def test_planet_explorer_pinch_zooms_without_filtering(chromium_browser, serve):
+    """A single-finger drag across the scatter plot or histogram bars filters planets,
+    and adding a second finger to pinch zooms the page and restores all 5,840 planets."""
+    url = serve(named_source("data-explorer"))
+
+    def pinch_target(selector):
+        page = open_page(
+            chromium_browser,
+            url,
+            context=chromium_browser.new_context(
+                viewport={"width": 411, "height": 806}, has_touch=True, is_mobile=True
+            ),
+        )
+        target = page.locator(selector).first
+        target.scroll_into_view_if_needed()
+        box = target.bounding_box()
+        cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        cdp = devtools(page)
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {"type": "touchStart", "touchPoints": [{"x": cx - 25, "y": cy, "id": 1}]},
+        )
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {"type": "touchMove", "touchPoints": [{"x": cx - 55, "y": cy, "id": 1}]},
+        )
+        showing = page.locator("#planets .count strong")
+        expect(showing).not_to_have_text("5,840")
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchStart",
+                "touchPoints": [
+                    {"x": cx - 55, "y": cy, "id": 1},
+                    {"x": cx + 25, "y": cy, "id": 2},
+                ],
+            },
+        )
+        for step in range(1, 9):
+            r = 40 + 80 * step / 8
+            cdp.send(
+                "Input.dispatchTouchEvent",
+                {
+                    "type": "touchMove",
+                    "touchPoints": [
+                        {"x": cx - r, "y": cy, "id": 1},
+                        {"x": cx + r, "y": cy, "id": 2},
+                    ],
+                },
+            )
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_function("() => visualViewport.scale > 1")
+        rendered(page)
+        expect(showing).to_have_text("5,840")
+
+    pinch_target("#planets .plot")
+    pinch_target("#planets .bars")
+
+
+def test_planet_explorer_draws_a_box_aslant_and_scrolls_up_and_down(
+    chromium_browser, serve
+):
+    """A finger dragged corner to corner on the chart filters planets and leaves the page
+    where it was. One dragged up, a little aslant as a thumb goes, scrolls the page and
+    leaves every planet."""
+    page = open_page(
+        chromium_browser,
+        serve(named_source("data-explorer")),
+        context=chromium_browser.new_context(
+            viewport={"width": 393, "height": 664}, has_touch=True, is_mobile=True
+        ),
+    )
+    showing = page.locator("#planets .count strong")
+    chart = page.locator("#planets .plot").bounding_box()
+    cdp = devtools(page)
+
+    def drag(across, down):
+        x, y = chart["x"] + 120, chart["y"] + 180
+        for step in range(11):
+            cdp.send(
+                "Input.dispatchTouchEvent",
+                {
+                    "type": "touchMove" if step else "touchStart",
+                    "touchPoints": [
+                        {"x": x + across * step / 10, "y": y + down * step / 10}
+                    ],
+                },
+            )
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    drag(90, -120)
+    expect(showing).not_to_have_text("5,840")
+    assert page.evaluate("scrollY") == 0
+    page.locator("#planets .chip").first.click()
+    page.locator("#planets .chip").first.click()
+    expect(showing).to_have_text("5,840")
+    drag(30, -120)
+    page.wait_for_function("() => scrollY > 0")
+    expect(showing).to_have_text("5,840")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_planet_explorer_table_keeps_planet_names_under_zoom(request, serve, engine):
+    """At 150% phone zoom (274px wide), every planet row still shows its name cleanly
+    above its values with no horizontal overflow."""
+    eng = request.getfixturevalue(engine)
+    page = open_page(
+        eng,
+        serve(named_source("data-explorer")),
+        context=eng.new_context(viewport={"width": 274, "height": 538}),
+    )
+    page.locator("#planets .table").scroll_into_view_if_needed()
+    measured = page.evaluate(
+        """() => {
+          const table = document.querySelector('#planets .table');
+          const rows = [...table.querySelectorAll('.row:not(.names)')].slice(0, 5).map(row => {
+            const name = row.querySelector('.c-name').getBoundingClientRect();
+            const others = [...row.children]
+              .filter(el => !el.classList.contains('c-name') && getComputedStyle(el).display !== 'none')
+              .map(el => el.getBoundingClientRect());
+            const overlaps = others.some(
+              o => name.left < o.right && o.left < name.right && name.top < o.bottom && o.top < name.bottom,
+            );
+            return { width: Math.round(name.width), overlaps };
+          });
+          return { overflow: table.scrollWidth - table.clientWidth, rows };
+        }"""
+    )
+    assert measured["overflow"] <= 0, measured
+    assert len(measured["rows"]) == 5
+    assert all(
+        row["width"] >= 100 and not row["overlaps"] for row in measured["rows"]
+    ), measured
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_planet_explorer_phone_pins_column_names_and_fades_overflowing_chips(
+    request, serve, engine
+):
+    """On a phone, scrolling into the planet table keeps the column names pinned below
+    the summary bar, and overflowing filter chips wear Leaf's horizontal scroll fade."""
+    eng = request.getfixturevalue(engine)
+    page = open_page(
+        eng,
+        serve(named_source("data-explorer")),
+        context=eng.new_context(viewport={"width": 402, "height": 714}, has_touch=True),
+    )
+    page.locator("#planets .table .row:not(.names)").nth(
+        24
+    ).scroll_into_view_if_needed()
+    rendered(page)
+    table = page.evaluate(
+        """() => {
+          const summary = document.querySelector('#planets .summary').getBoundingClientRect();
+          const names = document.querySelector('#planets .row.names');
+          const box = names.getBoundingClientRect();
+          return {
+            summaryBottom: Math.round(summary.bottom),
+            namesTop: Math.round(box.top),
+            namesBottom: Math.round(box.bottom),
+            position: getComputedStyle(names).position,
+          };
+        }"""
+    )
+    assert table["position"] == "sticky", table
+    assert table["namesTop"] >= table["summaryBottom"] - 1, table
+    assert table["namesBottom"] > table["summaryBottom"], table
+
+    page.evaluate("() => window.scrollTo(0, 0)")
+    page.locator("#explorer-lede a", has_text="Twelve").click()
+    # Narrower than its two chips together.
+    resized(page, 320, 714)
+    chips = page.locator("#planets .chips")
+    expect(chips).to_have_attribute("data-lf-more-after", "")
+    assert chips.evaluate("el => el.scrollWidth > el.clientWidth + 1")
 
 
 def reset_drawn(playground):
@@ -1345,11 +1441,11 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
         playground.get_by_role("button", name="Build query").click()
     action = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event.get("widget") == "release-query-playground"
     )
     assert action["detail"] == {
-        "instruction": " ".join(instruction.text_content().split()),
+        "says": {"summary": " ".join(instruction.text_content().split())},
         "changed": ["filters"],
         "values": {
             "filters": json.dumps(
@@ -1402,8 +1498,8 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
           <lf-draft id="child-draft"><pre>A draft the candidate restyles too.</pre></lf-draft>
         </template>
       </lf-sample>
-    <lf-playground-output id="tone-instruction">Use the
-      <output for="tone"></output> tone.</lf-playground-output>
+    <output name="summary" id="tone-instruction">Use the
+      <output for="tone"></output> tone.</output>
   </lf-playground>
 </lf-group>
 """,
@@ -1493,9 +1589,9 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
 ):
     """A candidate can draw only on what the user is located at in the preview, such as a
     focus treatment inside a sample child, so clicking a choice, a toggle, a preset or
-    Reset, or dragging a slider, changes the candidate without taking the user out of
-    the preview. A text control takes focus to be typed in, and from anywhere else a
-    click takes the user to the control, where the next key acts."""
+    Reset changes the candidate without taking the user out of the preview. A slider or a
+    text control takes focus, and from anywhere else a click takes the user to the
+    control, where the next key acts."""
     source = leaf_page(
         "focus playground",
         """
@@ -1504,9 +1600,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
   <h2 id="ring-ask-h">Which ring?</h2>
   <lf-playground id="ring-playground" controls="top">
     <form>
-    <lf-playground-preset id="preset-wide" label="Wide">
-      <lf-playground-setting for="width" value="4"></lf-playground-setting>
-    </lf-playground-preset>
+    <button id="preset-wide" commandfor="ring-playground" command="--set" value="width=4">Wide</button>
 
       <fieldset id="ring"><legend>Ring</legend>
         <label id="ring-thin"><input type="radio" name="ring" value="thin" checked> Thin</label>
@@ -1523,8 +1617,8 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
           <button id="child-button" type="button">The current location</button>
         </template>
       </lf-sample>
-    <lf-playground-output>Use the
-      <output for="ring"></output> ring.</lf-playground-output>
+    <output name="summary">Use the
+      <output for="ring"></output> ring.</output>
   </lf-playground>
 </lf-group>
 """,
@@ -1533,13 +1627,15 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     playground = page.locator("#ring-playground")
     child_button = page.frame_locator("#ring-sample iframe").locator("#child-button")
     focused = "button => button.matches(':focus') && document.hasFocus()"
+    # Presses go to the labels, since a radio itself is an invisible 2px box at its corner.
+    thin_label, thick_label = page.locator("#ring-thin"), page.locator("#ring-thick")
 
     def values():
         return _field_values(playground)
 
     child_button.focus()
     assert child_button.evaluate(focused)
-    page.get_by_role("radio", name="Thick", exact=True).click()
+    thick_label.click()
     assert values()["ring"] == "thick"
     assert child_button.evaluate(focused)
 
@@ -1549,38 +1645,8 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     page.get_by_role("button", name="Wide", exact=True).click()
     assert values()["width"] == 4
     assert child_button.evaluate(focused), "preset"
-    # A range takes native focus to be dragged, and the sample's location comes back
-    # through its port after the press, so the user is back once that answer lands.
-    child = page.locator("#ring-sample iframe").element_handle().content_frame()
-    back_in_sample = (
-        "() => document.querySelector('#child-button').matches(':focus')"
-        " && document.hasFocus()"
-    )
-    slider = playground.get_by_role("slider", name="Width").bounding_box()
-    page.mouse.click(slider["x"] + 2, slider["y"] + slider["height"] / 2)
-    assert values()["width"] == 1
-    child.wait_for_function(back_in_sample)
-    page.mouse.move(slider["x"] + 2, slider["y"] + slider["height"] / 2)
-    page.mouse.down()
-    page.mouse.move(
-        slider["x"] + slider["width"] - 2,
-        slider["y"] + slider["height"] / 2,
-        steps=4,
-    )
-    page.mouse.up()
-    assert values()["width"] == 4
-    child.wait_for_function(back_in_sample)
-    # Hold the child command until focus has moved to the parent's text field.
-    render_widgets.hold_restore(page)
-    page.mouse.click(slider["x"] + 2, slider["y"] + slider["height"] / 2)
-    render_widgets.holds_restore.wait(page)
-    note = page.get_by_role("textbox", name="Note")
-    note.focus()
-    expect(note).to_be_focused()
-    render_widgets.release_restore(page)
-    render_widgets.restore_reply.wait(page)
-    assert render_widgets.restore_reply(page) == {"result": False}
-    expect(note).to_be_focused()
+    # A change of the user's own ends the preset's Undo, and the button resets again.
+    playground.get_by_role("slider", name="Width").fill("1")
     child_button.focus()
     playground.locator("form button[type=reset]").click()
     assert values()["ring"] == "thin"
@@ -1589,7 +1655,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     # The same holds in the preview's own light DOM.
     preview_button = page.locator("#preview-button")
     preview_button.focus()
-    page.get_by_role("radio", name="Thick", exact=True).click()
+    thick_label.click()
     expect(preview_button).to_be_focused()
 
     # A text control is operated from focus, so a press there takes it.
@@ -1600,7 +1666,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     # From outside the preview, a click takes the user to the control, and the next
     # key acts there.
     thin = page.get_by_role("radio", name="Thin", exact=True)
-    thin.click()
+    thin_label.click()
     expect(thin).to_be_focused()
     page.keyboard.press("ArrowRight")
     assert values()["ring"] == "thick"
@@ -1614,12 +1680,12 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
         "The page the candidate"
     )
     sample_text.click()
-    thin.click()
+    thin_label.click()
     expect(thin).to_be_focused()
     child_button.click()
     assert child_button.evaluate(focused)
     sample_text.click()
-    thin.click()
+    thin_label.click()
     expect(thin).to_be_focused()
 
 

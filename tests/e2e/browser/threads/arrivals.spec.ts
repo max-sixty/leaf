@@ -5,12 +5,13 @@ import {
   openPanelThread,
   PANEL_THREAD,
   panelField,
+  postUserEvent,
   undo,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import { LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
 import {
   holdMatching,
   holdRoutes,
@@ -325,6 +326,163 @@ test("narrow and capped margin cards unfold tall replies and reveal held news wi
     expectClose(after.top, before.top, 1.5);
     expect(after.scrollHeight).toBeGreaterThan(before.scrollHeight + 80);
   });
+});
+
+for (const surface of ["panel", "card"] as const)
+  for (const rest of ["message", "reply box"] as const)
+    test(
+      `an answer comes into sight with the mouse left on the ${rest} (${surface})`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const served = await serve(PANEL_PAGE);
+        const root = appendComment(served, "Fit the north bracket.", {
+          anchor: { element: "h-how" },
+        });
+        appendAgentReply(
+          served,
+          root,
+          Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
+        );
+        const mine = appendUserReply(served, root, "And the south one?").id;
+        await openPage(page, served.url);
+        if (surface === "card") await markerFor(page, "h-how").click();
+        const thread =
+          surface === "card"
+            ? marginCard(page, root)
+            : await openPanelThread(page, root);
+        const asked = byEvent(thread, mine);
+        await asked.scrollIntoViewIfNeeded();
+        await scrollSettled(page);
+
+        const reply =
+          surface === "card"
+            ? thread.locator(".lf-thread-reply leaf-text").first()
+            : page.locator(PANEL_REPLY);
+        await (rest === "message" ? asked.locator(".lf-msg-text") : reply).hover();
+        appendAgentReply(served, mine, "Both brackets are fitted.");
+        await told(page);
+        await rendered(page);
+        await expect(thread.getByText("Both brackets are fitted.")).toBeInViewport({
+          ratio: 1,
+        });
+      },
+    );
+
+test("an answer leaves the control under the mouse where it is, and New reply says it came", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = appendComment(served, "Fit the north bracket.");
+  appendAgentReply(
+    served,
+    root,
+    Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
+  );
+  const mine = appendUserReply(served, root, "And the south one?").id;
+  await openPage(page, served.url);
+  const thread = await openPanelThread(page, root);
+  const edit = byEvent(thread, mine).locator(".lf-msg-edit");
+  await edit.hover();
+  await scrollSettled(page);
+  const before = (await edit.boundingBox())!;
+  appendAgentReply(served, mine, "Both brackets are fitted.");
+  await told(page);
+  await expect(thread.locator(".lf-new-reply")).toBeInViewport({ ratio: 1 });
+  expectClose((await edit.boundingBox())!.y, before.y, 0.5);
+});
+
+test(
+  "a card moved on another device leaves the page still under someone editing a message",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const line = "The rest of it runs on for a line or two. ".repeat(4);
+    const served = await serve(
+      leafPage(
+        "The week",
+        `<h1>The week</h1><lf-board id="jobs"><lf-column id="to-do" label="To do">
+<lf-card id="pack">Pack the tents</lf-card><lf-card id="fuel">Fill the tank</lf-card>
+</lf-column><lf-column id="did" label="Done"></lf-column></lf-board>
+${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. ${line}</p>`).join("\n")}`,
+      ),
+      { packages: ["ui"] },
+    );
+    const root = appendComment(served, "How long is it?");
+    await openPage(page, served.url);
+    const read = page.locator("#p10");
+    await read.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await rendered(page);
+    const view = await openPanelThread(page, root);
+    await byEvent(view, root).getByRole("button", { name: "Edit message" }).click();
+    await expect(view.locator(".lf-msg-editor leaf-text")).toBeFocused();
+    await page.keyboard.type("About ");
+    await told(page);
+    const board = page.locator("#jobs");
+    const tall = (await board.boundingBox())!.height;
+    const stood = (await read.boundingBox())!.y;
+
+    await postUserEvent(served.baseUrl, {
+      kind: "action",
+      revision: 1,
+      widget: "jobs",
+      verb: "move",
+      detail: { unit: "pack", value: "did", rank: "i" },
+      attempt: "0".repeat(64),
+      through_seq: Math.max(...(await served.readEvents()).map(({ seq }) => seq)),
+    });
+    await expect(page.locator("#did #pack")).toBeAttached();
+    await rendered(page);
+    expect((await board.boundingBox())!.height).not.toBe(tall);
+    expectClose((await read.boundingBox())!.y, stood, 1);
+  },
+);
+
+test("an answer above the reader leaves their words in place where the browser anchors no scroll", async ({
+  page,
+  serve,
+}) => {
+  // Safari before 27 has no scroll anchoring, which its support query says.
+  await page.addInitScript(() => {
+    const supports = CSS.supports.bind(CSS) as (...query: string[]) => boolean;
+    CSS.supports = (...query: string[]) =>
+      !query[0]!.startsWith("overflow-anchor") && supports(...query);
+  });
+  const served = await serve(
+    leafPage(
+      "The fix",
+      `<lf-diff id="fix" view="patch"><pre>
+diff --git a/a.py b/a.py
+index 1111111..2222222 100644
+--- a/a.py
++++ b/a.py
+@@ -1,2 +1,3 @@
+ alpha one
++beta two
+ gamma three
+</pre></lf-diff>
+${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. The rest of it runs on for a line.</p>`).join("\n")}`,
+      { head: "<style>html { overflow-anchor: none }</style>" },
+    ),
+    { packages: ["diff"] },
+  );
+  const root = appendComment(served, "Why this line?", {
+    anchor: { element: "fix", datum: JSON.stringify(["a.py", "new", "beta two"]) },
+  });
+  await openPage(page, served.url);
+  const thread = page.locator("#fix .lf-page-thread");
+  await expect(thread).toBeVisible();
+  const read = page.locator("#p20");
+  await read.evaluate((node) => node.scrollIntoView({ block: "center" }));
+  await scrollSettled(page);
+  const tall = (await thread.boundingBox())!.height;
+  const stood = (await read.boundingBox())!.y;
+
+  appendAgentReply(served, root, "It adds the second step. ".repeat(20));
+  await expect
+    .poll(async () => (await thread.boundingBox())!.height)
+    .toBeGreaterThan(tall);
+  await rendered(page);
+  expectClose((await read.boundingBox())!.y, stood, 1);
 });
 
 test.describe("panel reply arrival continuity and undo", () => {

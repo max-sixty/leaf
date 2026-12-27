@@ -64,7 +64,7 @@ export const pageScroller = nativeScroller;
 // The boxes whose sequence under way Leaf started
 // (`startScroll`), how many Leaf has started in each, and the boxes whose latest scroll
 // followed one of the keys the browser scrolls with, which Leaf leaves to it
-// (panel/navigation.js), rather than a hand (`afterBrowserScroll`). Only the inputs that set
+// (panel/reading-steps.js), rather than a hand (`afterBrowserScroll`). Only the inputs that set
 // the browser scrolling decide which: a pointer, a wheel or a touch, or one of those
 // keys. Any other key, such as Leaf's `d`, leaves that as it was, so a `d` pressed during
 // PageDown leaves PageDown's scroll a key's, and a second `d` waits too.
@@ -520,10 +520,28 @@ export function watchHeld(
   };
 }
 
+// As much of the move `by` as leaves in sight what the user is using in `box`, `used`, if
+// it was in the `before` pixels of room the box had.
+const leavingInSight = (
+  box: Element,
+  used: Element | Range | null | undefined,
+  by: number,
+  before: number,
+) => {
+  const room = box.clientHeight;
+  const at = used?.getBoundingClientRect();
+  if (!at || at.height >= room + 1) return by;
+  const top = at.top - box.getBoundingClientRect().top - box.clientTop;
+  const seen = top + at.height > 0 && top < before;
+  return seen ? Math.min(top, Math.max(by, top + at.height - room)) : by;
+};
+
 // A box standing on its foot beside a field that writes into it, as a thread's view in
 // the panel stands on its field, keeps what stands at its foot as the field takes room
 // from it or gives it back: the box gives way at its top, so the message the user is
-// answering stays beside their words. A reading in which what the box holds changed size
+// answering stays beside their words. What they are using in the box itself (`inUse`),
+// such as a message they edit, stays in sight, though a phone's keyboard takes more room
+// than stands above it. A reading in which what the box holds changed size
 // too keeps nothing, leaving that change to the code that places it, a reply drawn or a
 // send. Where the foot stood is read at each of the box's scrolls and readings, before
 // the next change of its room. Read when that change is answered, by a keystroke's
@@ -537,14 +555,22 @@ export function watchHeld(
 // Home takes it to its top, leaves the reader there, and a move Leaf starts in the box
 // meanwhile (`startScroll`), as `g g` does, takes it somewhere of its own: either
 // cancels the debt, which paid after it took the reader back down from the top.
-export function keepFoot(box: HTMLElement): () => void {
+export function keepFoot(
+  box: HTMLElement,
+  inUse: () => Element | Range | null | undefined,
+): () => void {
   let foot: { room: number; top: number } | null = null;
   // The move the box owes, and how many moves Leaf had started in it when it began to.
   let owed: { by: number; starts: number } | null = null;
   const stopWatching = watchHeld(box, (entries) => {
     const room = box.clientHeight;
     if (foot && room !== foot.room && entries.every(({ target }) => target === box)) {
-      const by = foot.top + foot.room - room - box.scrollTop;
+      const by = leavingInSight(
+        box,
+        inUse(),
+        foot.top + foot.room - room - box.scrollTop,
+        foot.room,
+      );
       if (readerScrolls(box))
         owed = {
           by: (owed?.by ?? 0) + by,
@@ -586,14 +612,16 @@ export type EndKeeper = {
 };
 
 // A box that follows its end, as a margin card's transcript and a block bounded at its
-// end (readings/bounds.js) do, keeps a reader who stands at its end there through whatever
-// changes its size or what it holds: its room, as the reply box beside a card's
-// transcript takes height or gives it back, or the card refits; an entry drawn at its
-// end; an entry growing after it is drawn, as a picture in it loads. A reader who
-// scrolled back keeps their offset. Whether the reader stands at the end is read at each
-// scroll, against the end as the box stood after its last change, since by the time a
-// change is seen its end has already moved past them, and a scroll whose event arrives
-// between the change and its size reading reached the end the reader saw.
+// end (readings/bounds.js) do, keeps a reader who stands at its end there through
+// whatever changes its size or what it holds: its room, as the reply box beside a
+// card's transcript takes height or gives it back, or the card refits; an entry drawn
+// at its end; an entry growing after it is drawn, as a picture in it loads. A reader
+// who scrolled back keeps their offset. A box losing room, as to a phone's keyboard,
+// keeps what they are using in it (`inUse`) in sight either way. Whether the reader
+// stands at the end is read at each scroll, against the end as the box stood after its
+// last change, since by the time a change is seen its end has already moved past them,
+// and a scroll whose event arrives between the change and its size reading reached the
+// end the reader saw.
 // A wheel, finger or key heading the box up, or across a log's
 // long lines, takes it from the keeper at the input (`readerScroll`): the browser applies
 // that scroll a frame or more later, Firefox each wheel's and key's, and the keeper's
@@ -651,6 +679,7 @@ export type EndKeeper = {
 export function followEnd(
   box: Element,
   yields: (before: BoxExtent) => boolean = () => false,
+  inUse: () => Element | Range | null | undefined = () => null,
 ): EndKeeper {
   let stood: (BoxExtent & { top: number; end: boolean }) | null = null;
   const stand = ({ extent, limit }: BoxExtent) => {
@@ -730,14 +759,14 @@ export function followEnd(
       held = null;
       if (scroll && stood) {
         if (stayed(scroll) && !opened && !yields(stood)) scrollToEnd(box);
-      } else if (
-        stood &&
-        !opened &&
-        scrollLimit(box) !== stood.limit &&
-        atStoodEnd() &&
-        !yields(stood)
-      )
-        scrollToEnd(box);
+      } else if (stood && scrollLimit(box) !== stood.limit) {
+        const follows = !opened && atStoodEnd() && !yields(stood);
+        const by = follows ? scrollLimit(box) - box.scrollTop : 0;
+        const room = stood.extent - stood.limit;
+        const move =
+          box.clientHeight < room ? leavingInSight(box, inUse(), by, room) : by;
+        if (move) moveScrollerBy(box, move);
+      }
     }
     stand(extentNow());
   };

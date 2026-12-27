@@ -49,9 +49,9 @@
    field, which keeps the field still in the page's flow as pictures arrive. A
    rewrite's pictures stand under its words, as its message draws them, where a pasted
    one can stand out of view: it is the paste's result, so it comes into view as it
-   draws (`IntoView`). A paste of pictures uploads them in the box's session, unless the
-   box takes none (`refusesMedia`), which it says over its words. Each stands in the
-   shelf from the paste, at the size it keeps, and takes presses once it has uploaded.
+   draws (`IntoView`). A paste or drop of pictures uploads them in the box's session,
+   unless the box takes none (`refusesMedia`), which it says over its words. Each stands
+   in the shelf from then, at the size it keeps, and takes presses once it has uploaded.
    An error about the box or its draft (transport/errors.js) stands over its words and
    actions until the user comes back to them: an edit, a picture pasted, a press on the
    cover or a key there, a send key or press, which only lifts it and puts the caret at
@@ -62,6 +62,7 @@ import {
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   Layer,
   Mount,
@@ -89,7 +90,11 @@ import {
   keySequenceModel,
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
-import { AdvertisesKeys, ScopeBindings } from "../dom/keyboard/shown-keys.js";
+import {
+  AdvertisesKeys,
+  ScopeBindings,
+  UnderFinger,
+} from "../dom/keyboard/shown-keys.js";
 import { focusDestination, focused, focusLost } from "../dom/focus.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
@@ -102,7 +107,7 @@ import {
   isQuoteAlone,
   widgetDraft,
 } from "./drafts.js";
-import { StopPips, WalkStopsSchema } from "./walk-position.js";
+import { StopPips, WalkStopsSchema } from "./walk-pips.js";
 import {
   editorsForContext,
   registerDraftEditor,
@@ -114,6 +119,7 @@ import {
   sessionAt,
   sessionAtom,
   SESSION,
+
 
 
 
@@ -143,15 +149,6 @@ const TextField = Html.customElement({
 });
 const EditorRef = Renderer.ref        ("CommentField.editor");
 
-/** Where the user is as to a box, read from where focus is: in its words (`here`), or
- *  on anything the box holds (`inBox`), and the key that enters the box from there,
- *  where the comment key's destination is this box (`publishInputHint`). */
-const BoxPlace = Schema.Struct({
-  here: Schema.Boolean,
-  inBox: Schema.Boolean,
-  hint: Schema.String,
-});
-
 // The box `c` enters from where the user is, and the keys that make it, as of the last
 // frame, which one owner publishes (annotations/composing/comment-destination.js,
 // `showWhereCommentGoes`).
@@ -172,6 +169,9 @@ export const publishInputHint = (
 // draft, as a seated thread's reply and the panel's both are.
 const BOX = "data-lf-box";
 
+// Where the user is as to a box, read from where focus is: in its words (`here`), or on
+// anything the box holds (`inBox`), and the key that enters the box from there, where the
+// comment key's destination is this box (`publishInputHint`).
 const boxPlace = Atom.family((scope        ) =>
   Atom.make((get) => {
     const at = focused(get);
@@ -181,12 +181,7 @@ const boxPlace = Atom.family((scope        ) =>
       inBox: closestAcross(at, `[${BOX}]`)?.getAttribute(BOX) === scope,
       hint: entered?.box?.getAttribute(KEY_SCOPE) === scope ? entered.label : "",
     };
-  }).pipe(
-    Atom.withEquality(
-      (a                      , b                      ) =>
-        a.here === b.here && a.inBox === b.inBox && a.hint === b.hint,
-    ),
-  ),
+  }).pipe(Atom.withEquality(Equal.equals)),
 );
 const BoxPlaces = UiAtom.family(boxPlace, { name: "CommentField.place" });
 const Drafts = UiAtom.family(draftAtom, { name: "CommentField.draft" });
@@ -239,10 +234,6 @@ export const standsAtItsBox = (get          , error             ) => {
     Boolean(shownIn(draft, get)?.closest(".lf-compose-field"))
   );
 };
-
-/** The draft the box holding `node` writes, or null outside one. */
-export const draftAt = (node                            ) =>
-  node?.closest(`[${BOX}]`)?.getAttribute("data-lf-draft") ?? null;
 
 // The editors of the boxes that take no words now (`closed`), as each box says while it
 // stands: each box its own, since two boxes can show one draft, as a seated thread's
@@ -325,8 +316,8 @@ export const CommentFieldProps = Schema.Struct({
   hintLead: Schema.optional(Schema.NullOr(HintWordsSchema)),
   // Walk pips or track drawn in `slot="start"` ahead of the placeholder text.
   pips: Schema.optional(Schema.NullOr(WalkStopsSchema)),
-  // What entering the box says beside its key, or the one press it offers at rest at
-  // its field's end; null where no key enters it at rest.
+  // What entering the box says, beside its key or alone under a finger, or the one press
+  // it offers at rest at its field's end; null where no key enters it at rest.
   enters: Schema.optional(
     Schema.NullOr(Schema.Union([Schema.String, RestPressSchema])),
   ),
@@ -364,11 +355,8 @@ export const CommentFieldProps = Schema.Struct({
   extraSendKeys: Schema.optional(Schema.Array(Schema.String)),
   // The drawing the draft holds beside its words, in the shelf (`shelf`).
   drawing: Schema.optional(Schema.NullOr(ShelfDrawing)),
-  // Whether the box stands in a thread, which Escape leaves it for.
+  // Whether the box stands in a thread, which Escape leaves it for where the user has keys.
   inThread: Schema.optional(Schema.Boolean),
-  // Whether the user's own act in the box begins their writing there, as a thread's
-  // reply's does (records/editor-sessions.js, `engage`).
-  engages: Schema.optional(Schema.Boolean),
   // Whether the box mirrors a draft a thread owns, which Resume writing reaches through
   // the thread (records/draft-editors.js).
   mirrored: Schema.optional(Schema.Boolean),
@@ -398,7 +386,7 @@ const FieldModel = Schema.Struct({
   scope: Schema.String,
   // Whether the browser hears speech, read as the box stood.
   dictates: Schema.Boolean,
-  // The draft a kept press sends (`Landed`), until its owner has saved it: a package's
+  // The draft a kept press sends (`PutMedia`), until its owner has saved it: a package's
   // owner reads the draft as it hears the send (extending-leaf.md, `WidgetField`).
   sends: Schema.NullOr(
     Schema.Struct({
@@ -415,16 +403,16 @@ const FieldMessage = UiSchema.TaggedEnum({
   Typed: { text: Schema.String },
   Composing: { on: Schema.Boolean },
   CameBack: {},
-  // An upload brought pictures.
-  Landed: {
-    paths: Schema.Array(Schema.String),
+  // An upload landing, or a step of the box's history taken back or redone, changes its
+  // pictures from `from` to `to` (`changePictures`), and then goes on with the press of
+  // Send kept while they uploaded.
+  PutMedia: {
+    from: Schema.Array(Schema.String),
+    to: Schema.Array(Schema.String),
     send: Schema.NullOr(
       Schema.Struct({ alternate: Schema.Boolean, lands: Schema.Boolean }),
     ),
   },
-  // Taking back or redoing a step of the box's history changes its pictures from
-  // `from` to `to` (`changePictures`).
-  PutMedia: { from: Schema.Array(Schema.String), to: Schema.Array(Schema.String) },
   Stood: { scope: Schema.String, dictates: Schema.Boolean },
   Moved: {},
   PressedSend: { alternate: Schema.Boolean },
@@ -646,7 +634,7 @@ const fieldServices = Layer.mergeAll(
             Effect.gen(function* () {
               const refs = yield* Renderer.Refs;
               const editor = Option.getOrUndefined(yield* refs.lookup(EditorRef));
-              yield* Effect.promise(() => sessions.dictate(draft, editor));
+              yield* Effect.sync(() => sessions.dictate(draft, editor));
             })
           : act === "back"
             ? backFrom(
@@ -669,26 +657,20 @@ const fieldServices = Layer.mergeAll(
               });
     }),
   ),
-  // The picture in the shelf is the paste's result, so only a listener is told the
-  // upload began.
   Upload.toLayer(
-    Effect.gen(function* () {
-      const notifications = yield* Notifications;
-      const sessions = yield* EditorSessions;
-      return ({ draft, pictures }) =>
-        Effect.promise(() => {
-          notifications.announce(
-            pictures.length === 1
-              ? "Adding image…"
-              : `Adding ${pictures.length} images…`,
-          );
-          return sessions.upload(draft, pictures);
-        });
-    }),
+    Effect.map(
+      EditorSessions,
+      (sessions) =>
+        ({ draft, pictures }) =>
+          Effect.promise(() => sessions.upload(draft, Effect.succeed(pictures))),
+    ),
   ),
 );
 const acting = (act                 , props                   , words = "") =>
   BoxActs.make({ act, draft: props.draft, words }).pipe(Command.asNoop);
+
+const picturesOf = (files                ) =>
+  [...files].filter((file) => file.type.startsWith("image/"));
 
 /** The editor's life in the page, which one Mount holds: it stands the box as its
  *  draft's editor and presents its session while it stands, writes the draft's words
@@ -706,7 +688,6 @@ const AttachEditor = Mount.makeStream(
       // What the box holds with no draft (`CommentFieldProps.blank`).
       blank: BlankSchema,
       closed: Schema.Boolean,
-      engages: Schema.Boolean,
       mirrored: Schema.Boolean,
       releases: Schema.Boolean,
       cuts: Schema.Boolean,
@@ -733,7 +714,7 @@ const AttachEditor = Mount.makeStream(
               "input",
               () => {
                 sessions.dictationEdited(current.draft);
-                if (current.engages) sessions.engage(current.draft);
+                sessions.engage(current.draft);
                 send(FieldMessage.Typed({ text: editor.value }));
                 // A box keeps its controls in view as it grows, on the user's own
                 // keystrokes alone: a send settling after they scrolled away, or a draft
@@ -775,10 +756,19 @@ const AttachEditor = Mount.makeStream(
               "pointerdown",
               (event) => {
                 if (current.closed) event.preventDefault();
-                else if (current.engages && event.target === editor)
-                  sessions.engage(current.draft);
+                else if (event.target === editor) sessions.engage(current.draft);
               },
               options,
+            );
+            // iOS sends a tap beside the box to it from the mousedown on.
+            editor.addEventListener(
+              "mousedown",
+              (event) => {
+                if (!current.closed) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+              },
+              { capture: true, signal },
             );
             // The field owns text editing; the box reserves Return for its send.
             editor.addEventListener(
@@ -788,9 +778,26 @@ const AttachEditor = Mount.makeStream(
               },
               options,
             );
+            // Pictures dropped anywhere on the box go the way pasted ones do, ahead of the
+            // editor, which would read them as text. Off the words, a browser drops a file
+            // only where `dragover` is cancelled, and otherwise opens it itself.
+            const box = editor.closest             (".lf-compose-seat") ;
+            const allowFiles = (event           ) => {
+              if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+            };
+            const takePictures = (event           ) => {
+              const pictures = picturesOf(event.dataTransfer?.files ?? []);
+              if (!pictures.length) return;
+              event.preventDefault();
+              focusDestination(editor, "return");
+              send(FieldMessage.Pasted({ pictures }));
+            };
+            box.addEventListener("dragover", allowFiles, options);
+            box.addEventListener("drop", takePictures, { capture: true, signal });
             if (args.cuts) titleWhereCut(editor, signal);
-            (editor             )[PUT_MEDIA] = (from, to) =>
-              send(FieldMessage.PutMedia({ from: [...from], to: [...to] }));
+            const putMedia                           = (from, to, kept) =>
+              send(FieldMessage.PutMedia({ from: [...from], to: [...to], send: kept }));
+            (editor             )[PUT_MEDIA] = (from, to) => putMedia(from, to, null);
             closeBox(editor, args.closed);
             const unregister = registerDraftEditor(args.draft, {
               input: editor,
@@ -805,8 +812,7 @@ const AttachEditor = Mount.makeStream(
               get blank() {
                 return current.blank;
               },
-              land: (paths, kept) =>
-                send(FieldMessage.Landed({ paths: [...paths], send: kept })),
+              putMedia,
             });
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
@@ -894,7 +900,7 @@ const takesSend = (props                   , reads           ) =>
 
 // A send: a covered box only lifts its cover and puts the caret at the words' end
 // (`toWordsEnd`); one held sends nothing; one whose picture is still uploading keeps the
-// press until the picture lands (`Landed`); and a send key on a box holding nothing says
+// press until the picture lands (`PutMedia`); and a send key on a box holding nothing says
 // the nothing out loud, since silence reads as a send that happened.
 const sending =                (
   $                                        ,
@@ -1201,6 +1207,7 @@ const CommentFieldNoDeps = Html.component({
       select: (model) => ({ scope: model.scope }),
     },
     advertises: AdvertisesKeys,
+    finger: UnderFinger,
     atStart: {
       provider: CaretsAtStart,
       select: (model) => model.scope,
@@ -1244,23 +1251,11 @@ const CommentFieldNoDeps = Html.component({
       return own === $.model.own ? $ : $.evolve({ own });
     },
     CameBack: ($) => ($.reads.error === null ? $ : $.run(acting("pass", $.props))),
-    // The pictures an upload brought join the draft as a step of its history.
-    Landed: ($, { paths, send }) => {
-      const { text, paths: before } = shownDraft($.props, $.reads.draft);
-      const after = [...before, ...paths];
-      const raw = writeAttachedMedia(text, after);
-      const held = send === null || $.props.busy || $.reads.error !== null;
-      return edited($, $.props, raw)
-        .evolve({ sends: held ? null : { raw, ...send } })
-        .run(RecordPictures.make({ before, after }));
-    },
-    PutMedia: ($, { from, to }) => {
+    PutMedia: ($, { from, to, send }) => {
       const { text, paths } = shownDraft($.props, $.reads.draft);
-      return edited(
-        $,
-        $.props,
-        writeAttachedMedia(text, changePictures(paths, from, to)),
-      );
+      const raw = writeAttachedMedia(text, changePictures(paths, from, to));
+      const held = send === null || $.props.busy || $.reads.error !== null;
+      return edited($, $.props, raw).evolve({ sends: held ? null : { raw, ...send } });
     },
     PressedSend: ($, { alternate }) =>
       sending($, $.props, $.reads, alternate, ToWordsEnd.make({})).run(
@@ -1311,8 +1306,8 @@ const CommentFieldNoDeps = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
-    const { draft: reading, session, error, place, shortcuts, advertises } = h.reads;
-    const { raw, paths } = shownDraft(props, reading);
+    const { session, error, place, shortcuts, advertises, finger } = h.reads;
+    const { raw, paths } = shownDraft(props, h.reads.draft);
     const holds = holdsWith(props, raw);
     const { phase, status, failure } = session.dictation;
     const writing = place.here || place.inBox || phase !== "idle";
@@ -1342,19 +1337,21 @@ const CommentFieldNoDeps = Html.component({
     const startPips = resting && props.pips ? props.pips : null;
     const carriesPips = props.pips !== undefined && !holds;
     const word = status || props.hint;
-    const entering = suffix && typeof offered === "string" ? offered : "";
+    const entering = typeof offered === "string" && (suffix || finger) ? offered : "";
     const keyed = [[word, entering].filter(Boolean).join(" · "), suffix]
       .filter(Boolean)
       .join(" ");
     const placeholder =
-      (suffix || rest) && !status
+      (suffix || rest || entering) && !status
         ? [keyed, pressText].filter(Boolean).join(" · ")
         : word;
     const parts = status ? null : (props.hintParts ?? null);
     const lead = status ? "" : (props.hintLead ?? "");
     const hint            = {
       rich: Boolean(
-        ((suffix || rest || startPips) && !status) || parts !== null || lead,
+        ((suffix || rest || entering || startPips) && !status) ||
+        parts !== null ||
+        lead,
       ),
       reflow: !carriesPips,
       lead,
@@ -1414,7 +1411,7 @@ const CommentFieldNoDeps = Html.component({
       .on(
         "paste",
         ({ files }) => {
-          const pictures = files.filter((file) => file.type.startsWith("image/"));
+          const pictures = picturesOf(files);
           return pictures.length ? FieldMessage.Pasted({ pictures }) : undefined;
         },
         { preventDefault: true },
@@ -1425,7 +1422,6 @@ const CommentFieldNoDeps = Html.component({
           scope,
           blank: props.blank ?? NO_BLANK,
           closed,
-          engages: Boolean(props.engages),
           mirrored: Boolean(props.mirrored),
           releases: Boolean(props.releases),
           cuts: Boolean(props.cuts),
@@ -1477,7 +1473,9 @@ const CommentFieldNoDeps = Html.component({
               : null,
             keys: {
               box: boxKeys(props, scope, h.reads.atStart),
-              leaves: Boolean(props.inThread),
+              // A finger sees nothing change as the words let go of a caret whose
+              // keyboard has gone, so its back gesture takes the next step.
+              leaves: Boolean(props.inThread) && advertises,
             },
             hint: raw && !place.here ? place.hint : "",
             focusFace: ring === "box" ? "" : ring === "over" ? "over" : null,

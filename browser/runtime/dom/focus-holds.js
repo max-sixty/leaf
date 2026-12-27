@@ -21,12 +21,12 @@
    An asynchronous stand-in returns its actual landed element. Only that still-focused
    destination can receive the held caret; its owner retains permission across the wait.
 
-   Nothing is owed while the user is still on the held node and it is drawn, and
-   nothing once focus has been placed anywhere since the hold began: a user who moved on
-   during a wait, or an owner inside the change that landed them itself, said the newer
-   word, as with `handBack`. A restore putting the user back in the place it held is not
-   a newer word, so holds nest; a function stand-in is the owner's own act, and wherever
-   it moves focus is a placement to every other hold.
+   Nothing is owed while the user is still on the held node and it is drawn, nor once
+   the last place they were put (dom/focus.js, `lastPlace`) is no longer the held one:
+   a user who moved on during a wait, or an owner inside the change that landed them
+   itself, said the newer word, as with `handBack`. A node a restore carried them to is
+   the held place under a new node (`carriedFrom`), so holds nest. Typing, pressing or
+   scrolling in the held place is the user working there, and voids nothing.
 
    A hold keeps its place across a closing layer's hand-back to its opener, and leaves
    the user to a layer in the top layer that made the held node inert as it closes, as
@@ -46,16 +46,13 @@
    holding the widget.
 
    A hold is a reading and nothing more, so one its caller never restores, such as a
-   batch's that commits, costs nothing: `focus.ts`'s listener counts placements
-   for every hold, and a hold compares the count it began at. */
+   batch's that commits, costs nothing. */
 import {
-  eachRenderedElement,
+  closestAcross,
   excludedByInert,
   isElement,
   nativeLayerHolding,
-  renderedParent,
   renderedUnder,
-  shadowHost,
 } from "../lib/shadow-tree.js";
 import {
   activeIn,
@@ -67,16 +64,7 @@ import {
   readCaret,
 } from "./focus-targets.js";
 import { inputCount } from "./user-inputs.js";
-import {
-  focusDestination,
-  focused,
-  getLastLocation,
-  getPlacements,
-  heldByLabel,
-  standingFor,
-  withRestoring,
-} from "./focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { focusDestination, lastPlace, userAt } from "./focus.js";
 
 
 
@@ -87,7 +75,7 @@ import { readAtom } from "../base/state-atom.js";
 const dropped = () => {
   const at = deepFocus();
   if (at && at !== document.body) return null;
-  const node = getLastLocation();
+  const { node } = lastPlace();
   return node && !drawn(node) ? node : null;
 };
 
@@ -96,7 +84,9 @@ const dropped = () => {
 // and its restore, after the held node, tries the item now carrying the same key, then
 // the nearest item that survived after it, then before it, before the caller's own
 // stand-ins: the user is never left on the body because the row they were on left the
-// list. Where focus won't land on one, the restore goes on to the next.
+// list. In an item it takes the control like the one the user was on, as Reply for
+// Reply, or the item itself where it holds none, or where the user was in a widget's
+// shadow tree. Where focus won't land on one, the restore goes on to the next.
 export function holdFocus(
   scope         ,
   { key = null }                          = {},
@@ -104,110 +94,45 @@ export function holdFocus(
   const node = heldIn(scope);
   if (!node) return null;
   const restore = holdOn(node);
-  if (!key) return restore;
-  let item                 = node;
-  while (item && !item.matches(`[${key}]`)) item = renderedParent(item);
-  if (!item || item === scope || !renderedUnder(item, scope)) return restore;
-  // The items are read in the tree the held one stands in, which is the scope's own or a
-  // shadow tree inside it.
-  const tree = item.getRootNode() === scope.getRootNode() ? scope : item.getRootNode();
-  const items = () =>
-    [...tree.querySelectorAll(`[${key}]`)].filter((item) => renderedUnder(item, scope));
-  // A key marking several nodes of one place counts once, where it first stands.
-  const keys = [...new Set(items().map((each) => each.getAttribute(key)))];
-  const at = keys.indexOf(item.getAttribute(key));
-  const order = [keys[at], ...keys.slice(at + 1), ...keys.slice(0, at).reverse()];
-  // In an item, the control like the one the user was on, as Remove for Remove, read
-  // in the item's own tree, or the item itself where it holds none. Where the user was
-  // in a host's shadow tree, the way down to that node, one control like it per tree,
-  // so the restore lands where keys reach the control and not on a host that takes
-  // focus and passes no key on.
-  // Not lib/shadow-tree.js's `hostIn`, which answers null where the climb leaves the item's tree:
-  // this keeps the outermost host it reached.
-  let control = node;
-  const within           = [];
-  while (control.getRootNode() !== item.getRootNode()) {
-    const host = shadowHost(control.getRootNode());
-    if (!host) break; // Slotted document controls already name their native kind.
-    within.unshift(likeSelector(control));
-    control = host;
-  }
-  const like = likeSelector(control);
-  const inside = (place         ) => {
-    for (const selector of within) {
-      const next = place.shadowRoot?.querySelector(selector);
-      if (!drawn(next)) break;
-      place = next           ;
-    }
-    return place;
-  };
-  const [same, ...rest] = order;
+  const item = key && closestAcross(node, `[${key}]`);
+  if (!item || !renderedUnder(item, scope)) return restore;
+  const keyOf = (each         ) => each.getAttribute(key);
+  const items = () => [...scope.querySelectorAll(`[${key}]`)];
+  const keys = items().map(keyOf);
+  const at = keys.indexOf(keyOf(item));
+  const like = item.contains(node) ? likeSelector(node) : null;
   return (...standIns) => {
-    // The items now present, by key, read once for the whole restore: a list whose keys
-    // all changed tries every held key against it.
-    let byKey                                                   = null;
-    const keyed = (value                           ) => {
-      if (!byKey) {
-        byKey = new Map();
-        for (const each of items()) {
-          const at = each.getAttribute(key);
-          let group = byKey.get(at);
-          if (!group) {
-            group = [];
-            byKey.set(at, group);
-          }
-          group.push(each);
-        }
-      }
-      return byKey.get(value) ?? [];
-    };
-    // The drawn item keyed so, where a hidden copy of it stands too. One key may mark
-    // several nodes of one place, as a diff line's text and its gutter's Comment: the one
-    // like the control the user was on, or holding one, comes first.
-    // Read in the item's own tree, as `like` was (`eachRenderedElement`, entering no
-    // host's root).
-    const matching = (root         )                 => {
-      if (root.matches(like) && drawn(root)) return root;
-      let found                 = null;
-      eachRenderedElement(
-        root,
-        (child) => {
-          found ??= matching(child);
-        },
-        () => null,
-      );
-      return found;
-    };
+    // Read once for the whole restore, as a neighbour is first asked for.
+    let byKey                                         ;
     const find = (value                           ) => {
-      const found = keyed(value).filter(placeable);
-      const alikeControl =
-        found.find((each) => each.matches(like)) ?? found.map(matching).find(Boolean);
-      return alikeControl ? inside(alikeControl) : (found[0] ?? null);
+      byKey ??= new Map(items().map((each) => [keyOf(each), each]));
+      const found = byKey.get(value ?? null);
+      if (!found || !like || found.matches(like)) return found ?? null;
+      return [...found.querySelectorAll(like)].find(drawn) ?? found;
     };
     // The item keyed the same is the same place, so the caret goes with the user; a
     // neighbour is another place, which this hold lands on with no caret.
-    const neighbour = (value                           ) => () => {
+    const neighbour = (value               ) => () => {
       const place = find(value);
-      return Boolean(place && focusDestination(place, "return"));
+      return Boolean(place && placeable(place) && focusDestination(place, "return"));
     };
-    return restore(() => find(same), ...rest.map(neighbour), ...standIns);
+    return restore(
+      () => find(keys[at]),
+      ...[...keys.slice(at + 1), ...keys.slice(0, at).reverse()].map(neighbour),
+      ...standIns,
+    );
   };
 }
 
 const heldIn = (scope         ) => {
-  const held = heldByLabel();
-  if (held) return renderedUnder(held, scope) ? held : null;
-  const currentLocation = standingFor(
-    deepFocus(activeIn(scope.getRootNode()) ?? activeIn(scope.ownerDocument)),
-  );
-  if (
-    currentLocation &&
-    currentLocation !== document.body &&
-    renderedUnder(currentLocation, scope)
-  )
-    return currentLocation;
+  // A scope in a frame's document reads that document's own focus.
+  const at =
+    scope.ownerDocument === document
+      ? userAt()
+      : deepFocus(activeIn(scope.ownerDocument));
+  if (at && at !== scope.ownerDocument.body && renderedUnder(at, scope)) return at;
   // Asked of every node `move` inserts, so the cheap containment reading comes first.
-  const node = getLastLocation();
+  const { node } = lastPlace();
   return node && renderedUnder(node, scope) ? dropped() : null;
 };
 
@@ -215,8 +140,7 @@ const heldIn = (scope         ) => {
 // the node: where the user is, or the node a change dropped them from. `null` where
 // they have no current location, or on nothing a change took away.
 export function holdCurrentLocation() {
-  const at = focused(readAtom);
-  const node = at && at !== document.body ? at : dropped();
+  const node = userAt() ?? dropped();
   return node ? { node, restore: holdOn(node) } : null;
 }
 
@@ -234,19 +158,34 @@ const isCompletion = (value               )                                     
 
 function holdOn(held         )               {
   const caret = readCaret(held);
-  const began = getPlacements();
+  const first = (node         ) => carriedFrom(node)?.from ?? node;
+  const stands = () => {
+    const { node, from } = lastPlace();
+    return (
+      deepFocus() === held || [node, from].some((at) => at && first(at) === first(held))
+    );
+  };
+  // The user is there though a press has taken focus from it, which may be moving it to a
+  // label's control. Focusing the held node would stop that.
+  const pressed = deepFocus() !== held && userAt() === held;
+  // Two holds in a row with no input between carry the same place on, so the record names
+  // the node the first one held.
+  const carry = (to         ) => {
+    if (to === held) return;
+    const before = carriedFrom(held);
+    const inputs = inputCount();
+    carried.set(to, before?.inputs === inputs ? before : { from: held, inputs });
+  };
   return (...standIns) => {
-    if (getPlacements() !== began) return false;
+    if (!stands()) return false;
     // A layer in the top layer that made the held node inert as it closes, as the
     // kit's popover does with its popup, hands the user back itself once its close has
     // drawn.
     if (excludedByInert(held) && nativeLayerHolding(held)) return false;
     for (const standIn of [held, ...standIns]) {
-      // A reader of a restore before, or a function stand-in, that moved the user said
-      // a newer word, and no later stand-in lands over it.
-      if (getPlacements() !== began) return false;
-      // A function runs as the owner's own act, so whatever it does with focus counts
-      // as a placement to every other hold; only the move back to the held place does not.
+      // A function stand-in that moved the user said a newer word, and no later stand-in
+      // lands over it.
+      if (!stands()) return false;
       const place = typeof standIn === "function" ? standIn() : standIn;
       // An asynchronous owner lands under its original input intent before returning
       // the destination. Continue its caret only while that exact editor still holds
@@ -259,32 +198,19 @@ function holdOn(held         )               {
             deepFocus() !== destination
           )
             return false;
-          return withRestoring(() => {
-            focusDestination(destination, "return", { caret });
-            return landedOn(destination);
-          });
+          focusDestination(destination, "return", { caret });
+          return landedOn(destination);
         });
       if (place === true) return true;
       if (!isElement(place) || !placeable(place)) continue;
-      // A label press holds the user on the node it held while it leaves DOM focus to
-      // the platform, which may be moving it to the label's control as the press
-      // begins: focusing the held node then would stop that move.
-      if (place === held && (deepFocus() === held || heldByLabel() === held))
-        return true;
-      const landed = withRestoring(() => focusDestination(place, "return", { caret }));
-      if (landed) {
-        // Two holds in a row with no input between carry the same place on, so the
-        // record names the node the first one held.
-        const before = carriedFrom(held);
-        if (landed !== held)
-          carried.set(
-            landed,
-            before?.inputs === inputCount()
-              ? before
-              : { from: held, inputs: inputCount() },
-          );
-        return true;
-      }
+      if (place === held && (deepFocus() === held || pressed)) return true;
+      // A stand-in that goes as focus reaches it is still the held place, so the next one,
+      // or the hold around this one, can land them.
+      carry(place);
+      const landed = focusDestination(place, "return", { caret });
+      if (!landed) continue;
+      carry(landed);
+      return true;
     }
     return false;
   };

@@ -83,7 +83,7 @@ import { backgroundFlash } from "../dom/motion.js";
 import { builtIn, isElement, renderedParent } from "../lib/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
-import { stepping } from "../records/current-target.js";
+import { stepping } from "../records/walks.js";
 import { prepareNavigationStep } from "../records/history.js";
 import {
   alreadyShown,
@@ -124,6 +124,7 @@ import {
   threadLanding,
 } from "../records/thread/placement.js";
 import { focusDestination } from "../dom/focus.js";
+import { PageModes,                       } from "../dom/page-modes.js";
 import {
   drawnNow,
   leaveCard,
@@ -502,9 +503,11 @@ function createAnchorTravel({
   navigate,
   returnUnder,
   travellingTo,
+  modes,
   notifications,
   scope,
 }
+
 
 
 
@@ -525,7 +528,8 @@ function createAnchorTravel({
   };
 
   // A step of the page's search to a match out of sight, which can stand in a tab that
-  // hides the passage of the thread the user is leaving. It adds no history entry.
+  // hides the passage of the thread the user is leaving. The search adds its history entry
+  // (annotations/composing/page-search.js).
   const showMatch = (segments                    ) =>
     travelTo(
       retainUserIntent(),
@@ -576,14 +580,13 @@ function createAnchorTravel({
 
   // A remembered editor starts from its authored place, before a hidden editor is
   // materialized. Its owner opens without focus; the ordinary arrival owns surface
-  // clearance, disclosure, presentation, caret and reading placement. A materializer
-  // may return its keyed focus-handoff release, retired after this landing. Opening
-  // supplies geometry without moving the viewport: the final arrival places editor and
-  // passage together, taking over any scroll still in progress. With
-  // `onFrame`, the arrival puts the user on the box the editor stands in rather than in
-  // it (`frame`), and answers with that box. Words selected elsewhere go, as focusing
-  // the editor drops them (annotations/composing/box-acts.js, `commentOnTarget`), so the box is
-  // where the user is and where `c` writes.
+  // clearance, disclosure, presentation, caret and reading placement. Opening supplies
+  // geometry without moving the viewport: the final arrival places editor and passage
+  // together, taking over any scroll still in progress. With `onFrame`, the arrival
+  // puts the user on the box the editor stands in rather than in it (`frame`), and
+  // answers with that box. Words selected elsewhere go, as focusing the editor drops
+  // them (annotations/composing/box.js, `commentOn`), so the box is where
+  // the user is and where `c` writes.
   function arriveEditor(
     resolve                                            ,
     {
@@ -606,7 +609,6 @@ function createAnchorTravel({
         // An editor opened where the user stands (`travel: false`) is no departure.
         const departure = travel ? prepareNavigationStep() : null;
         departure?.plan(destination.where);
-        let release = () => {};
         yield* arrive(
           () => {
             const current = resolve();
@@ -641,11 +643,7 @@ function createAnchorTravel({
             present: Effect.promise(async () => {
               const current = resolve();
               if (!current) return;
-              if (current.open)
-                mayArrive.handoff(() => {
-                  const opened = current.open?.();
-                  if (opened) release = opened;
-                });
+              if (current.open) mayArrive.handoff(() => current.open?.());
               await current.present?.();
               // Stepping onto a draft frame leaves any open margin card before history
               // records the new entry, so the entry carries no stale `?thread=`.
@@ -655,7 +653,7 @@ function createAnchorTravel({
               }
             }),
           },
-        ).pipe(Effect.ensuring(Effect.sync(() => release())));
+        );
         if (!mayArrive()) return undefined;
         const arrived = resolve();
         return (onFrame ? arrived?.frame?.() : arrived?.input()) ?? null;
@@ -727,16 +725,16 @@ function createAnchorTravel({
               named.key,
               mayArrive,
             );
-      const shown = trip ? yield* Effect.promise(() => trip) : undefined;
+      if (trip) yield* Effect.promise(() => trip);
       if (!mayArrive()) return false;
-      const destination = () => fragmentAddress(url.hash, { shown });
+      const destination = () => fragmentAddress(url.hash);
       const landed = yield* arrive(
         () => {
           const address = destination();
           if (!address) return null;
           const focusing =
             address.key != null && address.place
-              ? addressedFocus(address.element, shown ?? address.key)
+              ? addressedFocus(address.element, address.key)
               : (address.place ?? address.element);
           return {
             where: address,
@@ -798,16 +796,14 @@ function createAnchorTravel({
         // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
         // make the key reachable before interpreting DOM presence.
         const trip = revealAddressed(source, widget, key, mayArrive);
-        const shown = trip ? yield* Effect.promise(() => trip) : undefined;
+        if (trip) yield* Effect.promise(() => trip);
         if (!mayArrive()) return false;
         source = referencedElement(caller, attribute);
         if (!source) {
           if (missing) notifications.notice(missing);
           return false;
         }
-        const place = (source         ) =>
-          shown === null ? null : addressedElement(source, shown ?? key);
-        const destination = place(source);
+        const destination = addressedElement(source, key);
 
         if (!destination) {
           // An absent address is no destination: keep the departure and its history,
@@ -819,12 +815,12 @@ function createAnchorTravel({
         const arrived = yield* arrive(
           () => {
             const source = referencedElement(caller, attribute);
-            const where = source && place(source);
+            const where = source && addressedElement(source, key);
             if (!source || !where) return null;
             const at = { place: where, element: source };
             return {
               where: at,
-              focus: focus ? addressedFocus(source, shown ?? key) : null,
+              focus: focus ? addressedFocus(source, key) : null,
               scroll: [
                 {
                   at,
@@ -875,13 +871,15 @@ function createAnchorTravel({
       focus = true,
       present = null,
       departure,
-      block = "center",
+      block: asked = "center",
       drawn = false,
     },
   ) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     const placement = placedThread(readAtom, id);
     const destination = threadDestination(id);
+    const stays = asked === "start" && destination && alreadyShown(destination);
+    const block = stays ? "nearest" : asked;
     // `drawn` lands the place only where the page shows it now, for an arrival that
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
     // and moves only the scrollers the landing needs.
@@ -919,7 +917,8 @@ function createAnchorTravel({
             ? opening.threadFocusTarget(id, { part, page: true })
             : (anchor?.part && source && addressedFocus(source, anchor.part)) ||
               (targetElement(placement) ?? targetPlace(placement));
-        return threadLanding(id, target, block);
+        const landing = threadLanding(id, target, block, part);
+        return landing && { ...landing, focusVisible: focus === "visible" };
       },
       {
         intent: mayArrive,
@@ -935,6 +934,7 @@ function createAnchorTravel({
   });
 
   const threads = createThreadRoutes(opening, {
+    modes,
     navigate,
     travellingTo,
     arrive,
@@ -984,6 +984,7 @@ export const anchorTravelLayer = (
     Effect.gen(function* () {
       const { lifetime, ...travel } = createAnchorTravel({
         opening,
+        modes: yield* PageModes,
         notifications: yield* Notifications,
         scope: yield* Effect.scope,
         ...(yield* navigations),

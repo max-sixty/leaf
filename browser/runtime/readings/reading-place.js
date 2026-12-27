@@ -16,13 +16,17 @@
  *   box's start or end, by its top. They are on it while focus named their place last,
  *   while it is a text field, wherever the pointer has gone since, until they scroll, and
  *   while the pointer rests on it. A pointer that named their place last and rests on
- *   another control, or on a question (user-place.js, `pointed`), makes that the place
- *   while it stays there. So a field they type in or an option they are about to press
+ *   another control, or on a question (user-place.js, `underPointer`), makes that the
+ *   place while it stays there. So a field they type in or an option they are about to press
  *   stays put, and the words above it move. What follows stands in once the control is
  *   gone, hidden or left, and where the control can't mark a place: where it rides a
- *   stuck box (dom/geometry.js, `stuckBox`) or one Leaf anchors to words, as a margin card
+ *   stuck box (dom/geometry.js, `stuckBox`) or a margin row Leaf anchors to words
  *   (scroll-containers.js, `scrollersOf`), or holds the passage being read, as a section a
  *   fragment landed on does.
+ * - While focus is on a surface floating over the page, as the comment box and a thread's
+ *   card are, the top of what that surface is about (off-flow.js, `subjectOf`). That marks
+ *   no place once a version removes it, while it is out of sight, or where it is the block
+ *   being read and starts above the edge.
  * - What the edge cuts where no words stand: a drawing, by how far through its height the
  *   edge cuts it, or a box scrolling its words on its own, by its top, so it keeps its
  *   place as it grows to show every line it holds. A pane that ends between the edge and
@@ -33,6 +37,8 @@
  *   beside the reader, so where the page holds the line's words more than once, the first
  *   line below it that names one copy stands for it. Words in navigation, in a stuck box or
  *   in a box scrolling on its own name no place.
+ * - The line's block, by its top, where a revision rewrote its words, or the element after
+ *   it where the revision took the block out and put nothing in its place.
  * - The section around the first block read, and failing that the raw offset, which only the
  *   same scroller can take back, at the same width and, where it shows the document, in the
  *   same revision. Leaf's own interface draws the log rather than the revision, so the box
@@ -52,6 +58,7 @@
 import { setScroll } from "../dom/arrivals.js";
 import {
   landingBand,
+  placeBox,
   placeHolder,
   seenAtRest,
   seenRect,
@@ -103,20 +110,25 @@ import {
 } from "../dom/scrolling.js";
 import { runtime } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { recentPlaceInput, focused } from "../dom/focus.js";
+import { focused } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
 import {
   focusInSight,
-  pointed,
+  recentPlaceInput,
+  underPointer,
   pointsAt,
   readingAt,
   readingLine,
   scrolledSinceFocus,
 } from "./user-place.js";
 import { scrollIntoView } from "./landing-scroll.js";
+import { subjectOf } from "./off-flow.js";
 import { scrollersOf } from "./scroll-containers.js";
 import { pointerAt } from "../base/pointer.js";
+
+
+
 
 
 
@@ -147,6 +159,7 @@ import { pointerAt } from "../base/pointer.js";
 // Where the landing edge stands in a box: `through` its height, and `below` its top.
 
 
+
 // A live focused place belongs to this DOM, not a serialized history record. Its
 // symbol keeps that node out of JSON; the ordinary passage reading remains the
 // fallback when a replacement or a later gesture has given focus elsewhere. The node
@@ -157,15 +170,19 @@ const rests = ({ x, y }                              ) =>
   pointerAt().x === x && pointerAt().y === y;
 const focusedPlace = (reading                                 ) => {
   const place = reading?.[FOCUSED_PLACE];
-  const node = place?.node.deref();
-  return place &&
-    node?.checkVisibility() &&
+  const on = place?.on.deref();
+  if (!place || !on) return null;
+  const mark = subjectOf(on) ?? on;
+  if (place.mark ? mark !== place.mark.deref() : mark instanceof Element) return null;
+  const node = placeHolder(mark);
+  const { pointer, top: was } = place;
+  return node?.checkVisibility() &&
     !stuckBox(node) &&
-    (place.pointer ? rests(place.pointer) : node === focused(readAtom)) &&
+    (pointer ? rests(pointer) : on === focused(readAtom)) &&
     under(node, place.body.deref()) &&
     containingReadingRegionFor(node)?.id === place.region &&
     place.intent()
-    ? { node, pointer: place.pointer, was: place.top, top: () => shownBox(node).top }
+    ? { node, on, mark, pointer, was, top: () => placeBox(mark).top }
     : null;
 };
 // The box that read a raw offset, as local to this DOM as a focused place: a reading
@@ -176,11 +193,12 @@ const READ_BOX = Symbol("box that read the offset");
 // that keeps the node keeps the place; one that replaces it leaves its section to stand
 // for it.
 const DRAWN_PLACE = Symbol("live drawn place");
+// The element before the block whose line names the place, that block, and the one after.
+const LINE_BLOCKS = Symbol("live blocks of the line");
 // Where a region's landing band stood in the window, so the words or the control that the
 // box around the region takes over from it keep their place there.
 const REGION_BAND = Symbol("band of the region in the window");
-const drawnPlace = (reading                                 ) => {
-  const place = reading?.[DRAWN_PLACE];
+const drawnPlace = (place                            ) => {
   const node = place?.node.deref();
   if (!place || !node?.isConnected || !drawsText(node)) return null;
   const top = () => {
@@ -417,7 +435,7 @@ export const pageReadingBlock = () => pageReading({ bodies: false });
 // Whether the reader sees a node where they read `block` (`readingBlock`): in its reading
 // region, on screen, outside a stuck box unless the block stands in one, and across the
 // reader's column wherever the block stands across it. A walk asks it of its stops, which
-// need hold no words (records/current-target.js, `stepFrom`), so the block's own readings
+// need hold no words (records/walks.js, `stepFrom`), so the block's own readings
 // are taken once, for every node asked.
 export function seenWhereRead(block         )                             {
   const region = readingRegionFor(block) ?? null;
@@ -661,27 +679,33 @@ export function capturePlace(region                       = null)               
   if (box.scrollTop === 0) view.start = true;
   // Focus names a place in what it stands over only where it rides with it.
   const held = focusInSight();
-  const onHeld =
+  const byFocus =
     held &&
-    (recentPlaceInput() === "focus" ||
-      (typesText(held) && !scrolledSinceFocus(box)) ||
-      pointsAt(held));
-  const at = onHeld ? held : recentPlaceInput() === "pointer" ? pointed() : null;
-  const currentLocation = at && !stuckBox(at) ? at : null;
+    (recentPlaceInput() === "focus" || (typesText(held) && !scrolledSinceFocus(box)));
+  const onHeld = byFocus || (held && pointsAt(held));
+  const at = onHeld ? held : recentPlaceInput() === "pointer" ? underPointer() : null;
+  const about = byFocus ? subjectOf(held) : null;
+  const mark = about ?? at;
+  const currentLocation = mark && placeHolder(mark);
   const body = region?.body ?? pageDocument();
   const currentLocationBody = readingRegionFor(currentLocation)?.body ?? body;
   const focusedRecord =
+    at &&
+    mark &&
     currentLocation &&
-    [...scrollersOf(currentLocation)].includes(box) &&
+    !stuckBox(currentLocation) &&
+    (!about || seenAtRest(about)) &&
+    [...scrollersOf(mark)].includes(box) &&
     under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
       ? {
-          node: new WeakRef(currentLocation),
+          on: new WeakRef(at),
+          mark: mark instanceof Element ? new WeakRef(mark) : null,
           body: new WeakRef(body),
           region: containingReadingRegionFor(currentLocation)?.id,
-          intent: retainUserIntent(onHeld ? { source: currentLocation } : {}),
+          intent: retainUserIntent(onHeld ? { source: at } : {}),
           pointer: onHeld ? null : pointerAt(),
-          top: shownBox(currentLocation).top - boxTop,
+          top: placeBox(mark).top - boxTop,
         }
       : null;
   if (region && followingItsEnd(box)) view.end = true;
@@ -739,6 +763,19 @@ export function capturePlace(region                       = null)               
         elementTop: holder && shownBox(holder).top - boxTop,
       };
     }
+    if (named)
+      view[LINE_BLOCKS] = [
+        named.previousElementSibling,
+        named,
+        named.nextElementSibling,
+      ].map(
+        (at) =>
+          at && {
+            node: new WeakRef(at),
+            through: 0,
+            below: boxTop - shownBox(at).top,
+          },
+      );
     // What the edge cuts in the reader's column is what they see there, ahead of the line
     // below it, which stands for it where the node is gone.
     const x = column.xs[0]          ;
@@ -749,7 +786,8 @@ export function capturePlace(region                       = null)               
       view[DRAWN_PLACE] = { node: new WeakRef(node), ...cut };
     }
   }
-  if (focusedRecord && !(named && under(named, currentLocation)))
+  const holdsNamed = named && under(named, currentLocation);
+  if (focusedRecord && (!holdsNamed || (about && focusedRecord.top >= 0)))
     view[FOCUSED_PLACE] = focusedRecord;
   return view;
 }
@@ -762,11 +800,21 @@ const drawnQuote = (view              ) => {
   return segments.every(({ node }) => drawsText(renderedParent(node))) ? segments : [];
 };
 // Where a place's content stands now, `was` below the landing edge when it was read: the
-// drawing the edge cut, or else the passage's drawn words.
+// drawing the edge cut, the passage's drawn words, or what stands for the line's block.
 function passageOf(view              , body          = pageDocument()) {
-  const drawn = drawnPlace(view);
-  if (drawn && under(drawn.node, body)) return { ...drawn, was: 0, quoted: false };
+  const live = (place                            ) => {
+    const drawn = drawnPlace(place);
+    return drawn && under(drawn.node, body)
+      ? { ...drawn, was: 0, quoted: false }
+      : null;
+  };
+  const drawn = live(view[DRAWN_PLACE]);
+  if (drawn) return drawn;
   const segments = drawnQuote(view);
+  const rewritten = view.revision !== runtime.currentRevision;
+  const [before, own, next] = (rewritten && view[LINE_BLOCKS]) || [];
+  const closedUp =
+    next?.node.deref()?.previousElementSibling === (before?.node.deref() ?? null);
   return segments[0]
     ? {
         node: segments[0].node,
@@ -774,7 +822,7 @@ function passageOf(view              , body          = pageDocument()) {
         was: Number(view.quoteTop),
         quoted: true,
       }
-    : null;
+    : live(closedUp ? next : own);
 }
 function sectionOf(view              ) {
   const section =
@@ -808,7 +856,7 @@ export function placeOffset(view              , region                       = n
 export const hasLandmark = (reading                                 ) =>
   Boolean(
     focusedPlace(reading) ||
-    drawnPlace(reading) ||
+    drawnPlace(reading?.[DRAWN_PLACE]) ||
     reading?.end ||
     reading?.quote ||
     reading?.element,
@@ -850,8 +898,10 @@ export function restorePlace(
     return (from + was < bottom ? from : top) + was;
   };
   const reveal = () => {
-    if (control && !control.pointer && focusInSight() !== control.node)
-      scrollIntoView(control.node, { block: "nearest", kept: true });
+    if (!control || control.pointer) return;
+    const { mark, on } = control;
+    if (mark === on ? focusInSight() !== on : !seenAtRest(mark))
+      scrollIntoView(mark, { block: "nearest", kept: true });
   };
   if (control) {
     if (!band) return;
@@ -878,5 +928,5 @@ export function restorePlace(
       );
     else if (mark || fits) setScroll(box, { top: fits ? view.y : 0 });
   }
-  placeKept(box, ...(control ? scrollersOf(control.node) : []));
+  placeKept(box, ...(control ? scrollersOf(control.mark) : []));
 }

@@ -67,8 +67,12 @@ const rounding = (value        , digits                    ) =>
       ? { maximumFractionDigits: 0 }
       : { maximumSignificantDigits: 3 };
 
+// A small negative value that rounds to zero reads 0, not -0.
 const figure = (value        , digits                    ) =>
-  new Intl.NumberFormat(undefined, rounding(value, digits)).format(value);
+  new Intl.NumberFormat(undefined, {
+    ...rounding(value, digits),
+    signDisplay: "negative",
+  }).format(value);
 
 // Smallest magnitude that rounds up to 1 under `rounding` (3 significant figures near 1
 // is 3 decimal places), so duration unit selection matches `figure` without formatting.

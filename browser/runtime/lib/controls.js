@@ -26,7 +26,7 @@ import { RadioGroup,           } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
 import { composingKey } from "./keys.js";
 import { actionClass } from "./control-faces.js";
-import { actionIcon, actionName, iconSvg } from "./icon-paths.js";
+import { actionSymbol, actionName, symbolSvg } from "./symbols.js";
 import { tooltip,                     } from "./tooltip.js";
 
 // Native controls are the ordinary case. A widget gets their activation, disabled state,
@@ -236,7 +236,7 @@ export function radioGroup                   (
 // options, draw)`. `draw` takes the button wearing the role's face and gives it back
 // with the view's attributes and handlers, and, for a role that says its label, its
 // words. `className` places the control and never restyles its face. A symbol or a mark
-// shows `action`'s symbol (icon-paths.js, `ACTIONS`) and says the action's name unless
+// shows `action`'s symbol (symbols.js, `ACTIONS`) and says the action's name unless
 // `label` says more, so what the press shows and what it says can't drift apart. Whether
 // a page's own press is a word or a symbol stays its author's call, so a page's "Done"
 // may stay a word.
@@ -280,10 +280,10 @@ export function actionPress                (
       : button
           .attr("aria-label", label ?? actionName(action))
           .children(
-            iconSvg(
+            symbolSvg(
               h,
-              actionIcon(action),
-              role === "mark" ? "lf-mark-icon" : "lf-action-icon",
+              actionSymbol(action),
+              role === "mark" ? "lf-mark-symbol" : "lf-action-symbol",
             ),
           ),
   );
@@ -292,6 +292,11 @@ export function actionPress                (
     name: name ?? (symbol ? drawn.elementAttrs["aria-label"] : undefined),
   });
 }
+/** The panel a selected tab at or around `node` shows. */
+export const selectedPanel = (node                            ) =>
+  node?.closest('[role="tab"][aria-selected="true"]')?.ariaControlsElements?.[0] ??
+  null;
+
 
 
 // A selectable offer's marks as attributes, for a span a view builds itself, such as an
@@ -300,10 +305,10 @@ export function actionPress                (
 // `selectableAttributes("button", className, "row")`.
 //
 // Some page words also act as controls: a tab name, a chosen mark, or the title of a
-// settled decision. Chromium and Firefox begin a selection inside a button styled
-// `user-select: text`, but WebKit, so Safari and every iOS browser, begins none inside a
-// form control whatever its style (browser/browser-support.md, "Selecting words inside a
-// button in WebKit"), so those few controls deliberately remain spans, focusable, with
+// settled decision. A mouse begins a selection inside a button styled
+// `user-select: text` in Chromium and Firefox, but not in WebKit, whatever the style
+// (browser/browser-support.md, "Selecting words inside a button by mouse in WebKit"), so
+// those few controls deliberately remain spans, focusable, with
 // the role. One with a button's role takes a button's Enter and Space below
 // (`ROLE_BUTTON_OFFER`), with Leaf or without, and any other role's widget, such as a
 // tab's, supplies its own keys. Keeping this constructor separate makes selectable
@@ -339,6 +344,12 @@ const roleButtonOfferPressed = (ev               ) => {
 };
 let spaceOnRoleButton                     = null;
 addEventListener("keydown", (ev) => {
+  // A held Enter would press a native button at each repeat, one it moved focus to too.
+  const on = ev.composedPath()[0];
+  if (ev.repeat && ev.key === "Enter" && on instanceof HTMLButtonElement) {
+    if (on.matches("[data-lf-offer]")) ev.preventDefault();
+    return;
+  }
   const offer = roleButtonOfferPressed(ev);
   if (!offer || ev.defaultPrevented || composingKey(ev)) return;
   if (ev.key === "Enter") {

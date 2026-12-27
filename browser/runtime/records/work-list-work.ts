@@ -31,7 +31,7 @@ export const workStatus = (row: CurrentWorkListItem, agent: string) =>
   row.record.state === "ended"
     ? itemOutcome(row)
     : row.record.source.kind === "task"
-      ? ownTaskWord(row.record)
+      ? ownTaskWord(row.record, agent)
       : workflowWord(row.workflow, agent);
 
 // A delivery belongs to the answer that created it. Pending choices, earlier

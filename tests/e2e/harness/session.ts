@@ -14,8 +14,6 @@ export const REPO_ROOT = path.resolve(
   "../../..",
 );
 
-export const VENV_PYTHON = path.join(REPO_ROOT, ".venv", "bin", "python");
-
 export function exampleMediaDir(): string {
   const lock = JSON.parse(
     fs.readFileSync(path.join(REPO_ROOT, ".config", "leaf-assets.json"), "utf8"),
@@ -31,15 +29,8 @@ export function exampleMediaDir(): string {
   );
 }
 
-/** Canonical Leaf CLI command (matching `dev/leaf_dev/__init__.py:LEAF_COMMAND`):
- *  uses `.venv/bin/python -P -m leaf` directly so tests never trigger `bin/leaf`'s
- *  `uv run --no-dev` sync against the shared dev environment; override via `LEAF_BIN`
- *  for dual-server runs. */
-export const LEAF_COMMAND: readonly [string, ...string[]] = process.env["LEAF_BIN"]
-  ? [process.env["LEAF_BIN"]]
-  : fs.existsSync(VENV_PYTHON)
-    ? [VENV_PYTHON, "-P", "-m", "leaf"]
-    : [path.join(REPO_ROOT, "bin", "leaf")];
+/** This checkout's launcher. */
+export const LEAF = path.join(REPO_ROOT, "bin", "leaf");
 
 /** Bound on one browser probe, action, expectation, or CLI wait (matches Python SERVED_TIMEOUT_MS). */
 export const SERVED_TIMEOUT_MS = 120_000;

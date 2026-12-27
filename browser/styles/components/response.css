@@ -1,7 +1,7 @@
 /* Response composition owns the shared field, actions and attachment shelf.
  * Presentation owners allocate and position this control, in the document or a
  * declared shadow tree; they do not restate its typography, focus or face. */
-/* A symbol's face (controls.css, `.lf-icon-action`), which the anchored comment box's own Send
+/* A symbol's face (controls.css, `.lf-symbol-action`), which the anchored comment box's own Send
    and Dictate share, and its action inset are tokens (styles/tokens.css). Its hit box
    is the face or the aim floor where that is larger (the box is that wide, and its
    reach stands out to it above and below, surfaces.css), and an empty comment field
@@ -27,23 +27,25 @@ leaf-composition-field,
 [data-lf-thread-surface],
 .lf-compose-field {
   --lf-compose-send-end: calc(
-    var(--lf-icon-action-hit) + var(--lf-compose-action-inset) +
+    var(--lf-symbol-action-hit) + var(--lf-compose-action-inset) +
       var(--lf-compose-action-end, var(--lf-compose-action-inset))
   );
 }
 :root,
 .lf-compose-field,
-.lf-icon-action,
+.lf-symbol-action,
 .lf-compose-submit,
 .lf-compose-dictate {
-  --lf-icon-action-hit: max(var(--lf-icon-action-face), var(--lf-aim-floor));
+  --lf-symbol-action-hit: max(var(--lf-symbol-action-face), var(--lf-aim-floor));
 }
 :root,
 .lf-anchored-comment-box,
 .lf-margin-preview,
 [data-lf-thread-surface],
 .lf-compose-field {
-  --lf-compose-h: calc(var(--lf-icon-action-face) + 2 * var(--lf-compose-action-inset));
+  --lf-compose-h: calc(
+    var(--lf-symbol-action-face) + 2 * var(--lf-compose-action-inset)
+  );
 }
 .lf-compose-field {
   --lf-compose-pad-block: 8px;
@@ -118,6 +120,7 @@ leaf-composition-field,
 .lf-compose-placeholder > .lf-compose-placeholder-enters {
   flex: none;
   margin-inline-start: auto;
+  padding-inline-start: 0.75em;
 }
 .lf-compose-placeholder > .lf-compose-placeholder-enters:empty {
   display: none;
@@ -207,7 +210,7 @@ leaf-composition-field,
     > leaf-text:not(.lf-response-control) {
     --lf-field-end-room: 0px;
     --lf-field-corner: calc(
-      var(--lf-icon-action-hit) +
+      var(--lf-symbol-action-hit) +
         var(--lf-compose-action-end, var(--lf-compose-action-inset))
     );
     min-height: 0;
@@ -238,7 +241,7 @@ leaf-composition-field,
     /* An even number of pixels, so the arrow centres in it. */
     --lf-send-square: round(
       down,
-      min(var(--lf-icon-action-face), var(--lf-field-row)),
+      min(var(--lf-symbol-action-face), var(--lf-field-row)),
       2px
     );
     inline-size: var(--lf-send-square);
@@ -290,7 +293,7 @@ leaf-composition-field,
     cursor: pointer;
   }
 }
-.lf-action-icon {
+.lf-action-symbol {
   pointer-events: none;
 }
 /* Send stands in the field's end corner, and Dictate in its place while it shows. They,
@@ -322,7 +325,7 @@ leaf-composition-field,
         center,
         calc(
           var(--lf-compose-action-foot, var(--lf-compose-action-inset)) +
-            var(--lf-icon-action-hit) / 2
+            var(--lf-symbol-action-hit) / 2
         )
       ) -
       var(--lf-key-badge-size) / 2
@@ -344,17 +347,17 @@ leaf-composition-field,
 }
 /* The microphone's slash marks a dictation that failed, so any microphone not on a failed
    press draws without it. */
-:not([data-lf-dictation="failed"]) > svg[data-lf-icon="microphone"] .lf-mic-slash {
+:not([data-lf-dictation="failed"]) > svg[data-lf-symbol="microphone"] .lf-mic-slash {
   display: none;
 }
 /* Reopen standing in Resolve's place is the same glyph drawn done, on every surface
    that seats a thread, at its end. */
-:is(.lf-resolve, .lf-reopen).lf-icon-action {
+:is(.lf-resolve, .lf-reopen).lf-symbol-action {
   position: relative;
   flex: none;
   margin-inline-start: auto;
 }
-:is(.lf-resolve, .lf-reopen).lf-icon-action .lf-action-icon {
+:is(.lf-resolve, .lf-reopen).lf-symbol-action .lf-action-symbol {
   inline-size: 15px;
   block-size: 15px;
 }
@@ -678,11 +681,13 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 }
 /* While a rewrite is open its thread offers no Resolve or Reopen: the row is the
    rewrite's, and saving reopens a resolved thread anyway. The control leaves the row, so
-   the controls after it shift over (the user's choice). */
+   the controls after it shift over (the user's choice). Its jumps go too: Save scrolls
+   under them, and a press there would leave the rewrite unsaved. */
 .lf-page-thread:has(.lf-msg-editor),
 .lf-fp-opened:has(.lf-msg-editor) {
   & .lf-resolve,
-  & .lf-reopen {
+  & .lf-reopen,
+  & .lf-thread-jump {
     display: none;
   }
   /* Here the thread's controls beside its first message's head hold only that control
@@ -717,7 +722,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 [data-lf-thread-surface] {
   --lf-thread-text-pad-block: calc((var(--lf-response-height) - 1lh) / 2);
   --lf-compose-action-inset: calc(
-    (var(--lf-response-height) - var(--lf-icon-action-face)) / 2
+    (var(--lf-response-height) - var(--lf-symbol-action-face)) / 2
   );
   --lf-comment-text-end: calc(var(--lf-compose-send-end) + 1px);
 }
@@ -729,7 +734,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   }
   leaf-text.lf-response-control {
     --lf-field-corner: calc(
-      var(--lf-icon-action-hit) +
+      var(--lf-symbol-action-hit) +
         var(--lf-compose-action-end, var(--lf-compose-action-inset))
     );
   }
@@ -782,7 +787,9 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   --lf-compose-action-foot: calc(
     var(--lf-compose-action-inset) + var(--lf-thread-pad) - 1px
   );
-  --lf-compose-h: calc(var(--lf-icon-action-face) + 2 * var(--lf-compose-action-foot));
+  --lf-compose-h: calc(
+    var(--lf-symbol-action-face) + 2 * var(--lf-compose-action-foot)
+  );
   --lf-field-ground: var(--lf-ground);
   border-color: transparent;
   border-radius: 0 0 calc(var(--lf-r-l) - 1px) calc(var(--lf-r-l) - 1px);
@@ -910,7 +917,7 @@ leaf-text.lf-response-control {
   z-index: 1;
   inset-inline-end: calc(
     var(--lf-compose-action-end, var(--lf-compose-action-inset)) +
-      var(--lf-icon-action-hit)
+      var(--lf-symbol-action-hit)
   );
   inset-block-end: var(--lf-compose-action-foot, var(--lf-compose-action-inset));
 }
@@ -920,7 +927,7 @@ leaf-text.lf-response-control {
 .lf-anchored-comment-box
   .lf-compose-field:not([data-lf-words]):has(> .lf-response-trigger:not([hidden]))
   > leaf-text.lf-response-control {
-  padding-inline-end: calc(var(--lf-compose-send-end) + var(--lf-icon-action-hit));
+  padding-inline-end: calc(var(--lf-compose-send-end) + var(--lf-symbol-action-hit));
 }
 .lf-response-action-glyph {
   line-height: 1;
@@ -929,8 +936,9 @@ leaf-text.lf-response-control {
   display: none;
 }
 /* Other responses, the kit's popover over the field's end, where the ⋯ that opens them
-   stands, or the words that took its place, in the top layer so it stays out of each
-   anchored comment box's layout and clipping on every seat (annotations/composing/box-view.ts).
+   stands, or the words that took its place. A floating box draws them itself, and a box
+   in flow draws them in the top layer, clear of its seat's layout and clipping
+   (annotations/composing/box-view.ts).
    The row has no backing box: each choice's own button face stands on the page, as the
    field does. The user rejected a box, a bordered, shadowed card behind the row, as
    unneeded. The padding stays, clear, as room for each choice's focus ring inside the

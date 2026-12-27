@@ -1,5 +1,5 @@
-/* What tests/browser/test_render_floating_panel.py and its journeys namesake do inside
-   the page. */
+/* What tests/e2e/browser/floating-panel/ and tests/journeys/test_render_floating_panel.py
+   do inside the page. */
 import {
   getService,
   notice as sayNotice,
@@ -81,12 +81,6 @@ export function clearError(text: string): void {
   const error = raised.get(text);
   if (!error) throw new Error(`no error saying “${text}” was raised`);
   error.clear();
-}
-
-/** Raise an error from a function of this name, which the error's copy names among
- *  where it was raised. */
-export function raisedFrom(): void {
-  raise("Draft kept; can't be edited here");
 }
 
 /** Stand a widget's walk stop on `stop` (`WalkStop`) for its step's moment, at

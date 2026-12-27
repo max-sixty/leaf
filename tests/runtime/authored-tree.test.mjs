@@ -27,14 +27,13 @@ import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
-import { indexSourceById, PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
+import { indexSource, PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { readKeptMembers } from "/runtime/state/tab-store.js";
 import {
   outputProducer,
   readWidgetOutput,
-  setSourceIndex,
-  dropSourceIndex,
+  setMessageIndexes,
 } from "/runtime/state/widget-output.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -229,7 +228,7 @@ test("walker preserves declared widgets inside <pre> and keeps MathML annotation
   const pre = preNodes[0];
   assert.equal(typeof pre, "object");
   assert.equal(pre.markup, undefined);
-  assert.equal(indexSourceById(preNodes).has("q"), true);
+  assert.equal(indexSource(preNodes).byId.has("q"), true);
 
   const mathDoc = document.implementation.createHTMLDocument("");
   const math = mathDoc.createElementNS("http://www.w3.org/1998/Math/MathML", "math");
@@ -249,7 +248,7 @@ test("walker preserves declared widgets inside <pre> and keeps MathML annotation
   math.append(sem);
   mathDoc.body.append(math);
   const mathNodes = walkSource(mathDoc.body, { declarations });
-  assert.equal(indexSourceById(mathNodes).has("inside-math"), true);
+  assert.equal(indexSource(mathNodes).byId.has("inside-math"), true);
 });
 
 test("an external link takes its mark where it shows words outside its drawings, in Source as in the DOM", async () => {
@@ -271,7 +270,7 @@ test("an external link takes its mark where it shows words outside its drawings,
     `<a id="same" href="https://leaf.test/guide">Local</a>`,
   ].join("");
   const shown = new Set(["text", "icon-text", "nested-text", "formula"]);
-  const source = indexSourceById(parseNodes(markup));
+  const source = indexSource(parseNodes(markup)).byId;
   const dom = document.createElement("div");
   dom.innerHTML = markup;
   for (const link of dom.querySelectorAll("a")) {
@@ -310,7 +309,7 @@ test("walkSource marks the direct children a holder's views.members selector mat
   const nodes = walk(`<p id="step-1">1</p><p id="step-2">2</p><p id="aside">3</p>`);
   assert.deepEqual(members(nodes, "lf-chained"), ["a", "b"]);
   assert.deepEqual(members(nodes, "lf-steps"), ["step-2"]);
-  assert.equal(indexSourceById(nodes).get("inner").view, undefined);
+  assert.equal(indexSource(nodes).byId.get("inner").view, undefined);
   // A step written before the first makes it a member, though it reads as it did.
   const revised = reviseSource(
     nodes,
@@ -328,7 +327,7 @@ test("walkSource lets SVG href win over xlink:href regardless of attribute order
       `<use id="xlink-only" xlink:href="#legacy"></use>` +
       `</svg>`,
   );
-  const byId = indexSourceById(nodes);
+  const { byId } = indexSource(nodes);
   assert.equal(byId.get("href-first")?.attrs.href, "#modern");
   assert.equal(byId.get("xlink-first")?.attrs.href, "#modern");
   assert.equal(byId.get("xlink-only")?.attrs.href, "#legacy");
@@ -476,7 +475,7 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
   }
 });
 
-test("Kept isolates page vs message scopes and Output waits for a message-authored producer", () => {
+test("Kept isolates page vs message scopes and Output waits for a message-authored producer", async () => {
   const msgScope = { kind: "message", thread: "t1", message: "m1" };
   documentRuntime.registry.set(
     Kept.family({ id: "same", name: "open", tag: "lf-options", scope: "page" }),
@@ -499,14 +498,14 @@ test("Kept isolates page vs message scopes and Output waits for a message-author
     )({ text });
   publish(PAGE_OUTPUT_SCOPE, "page text");
   const msgNodes = parseNodes('<lf-editor id="ed"></lf-editor>', { scope: msgScope });
-  const token = setSourceIndex(msgScope, indexSourceById(msgNodes));
+  setMessageIndexes([[msgScope, indexSource(msgNodes)]]);
   try {
     assert.equal(readWidgetOutput(readAtom, msgScope, "ed"), null);
     publish(msgScope, "msg text");
     assert.equal(readWidgetOutput(readAtom, msgScope, "ed")?.outputs.text, "msg text");
   } finally {
-    dropSourceIndex(msgScope, token);
-    Effect.runSync(Scope.close(standing, Exit.void));
+    setMessageIndexes([[msgScope, null]]);
+    await Effect.runPromise(Scope.close(standing, Exit.void));
   }
 });
 

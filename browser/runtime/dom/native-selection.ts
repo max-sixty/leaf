@@ -5,12 +5,7 @@
  * endpoints as the selected words. */
 import { declaredRoot } from "./shadow.js";
 import { focused } from "./focus.js";
-import {
-  eventInvalidation,
-  invalidate,
-  invalidation,
-  type AtomRead,
-} from "../base/state-atom.js";
+import { invalidate, invalidation, type AtomRead } from "../base/state-atom.js";
 import { Atom } from "/vendor/effect-ui.js";
 import {
   composedParentNode,
@@ -229,13 +224,40 @@ function letterAt(node: Node, offset: number) {
 
 // The page's selection is the browser's, so a reading asks the browser each time, and a
 // reading through `get` follows `selectionAtom`, which moves at each `selectionchange`.
-// The browser fires it a task after the change, so a reactive reading follows a change a
-// task late, and the keys, which read where the user is at once, would run what the old
-// selection offered for a key pressed before it arrives. So the atom moves too as the
-// changes Leaf knows of happen: Leaf's own writes (`selectEnds`, `clearSelection`), as
-// Restore selection and putting the comment box away make, and each focus move, which takes the selection into the box focus lands in
-// (focus.ts, `focused`, the one reader of where the user is).
-const selectionChanges = eventInvalidation(document, "selectionchange");
+// The browser fires it a task after the change, and hands over the keys pressed while
+// the page was busy first, so those would run what the old selection offered. So the
+// atom moves too at a key that finds other ends than the last move did, held weakly so
+// that words a version removed aren't kept, and as the changes Leaf knows of happen:
+// Leaf's own writes (`selectEnds`, `clearSelection`), as Restore selection and putting
+// the comment box away make, and each focus move, which takes the selection into the box
+// focus lands in (focus.ts, `focused`, the one reader of where the user is).
+const selectionChanges = Atom.make((get) => {
+  const ends = () => {
+    const held = getSelection();
+    return held ? selectionEnds(held) : [];
+  };
+  const weakly = (now: ReturnType<typeof ends>) =>
+    now.map((end) => (end instanceof Node ? new WeakRef(end) : end));
+  let moves = 0;
+  let last = weakly(ends());
+  const moved = ({ type }: Event) => {
+    const now = ends();
+    const stands = (end: (typeof now)[number], i: number) => {
+      const was = last[i];
+      return end === (was instanceof WeakRef ? was.deref() : was);
+    };
+    if (type === "keydown" && now.every(stands)) return;
+    last = weakly(now);
+    Atom.batch(() => get.setSelf(++moves));
+  };
+  document.addEventListener("selectionchange", moved);
+  document.addEventListener("keydown", moved, { capture: true });
+  get.addFinalizer(() => {
+    document.removeEventListener("selectionchange", moved);
+    document.removeEventListener("keydown", moved, { capture: true });
+  });
+  return moves;
+});
 const written = invalidation();
 export const selectionAtom = Atom.make((get) => [
   get(selectionChanges),

@@ -1,7 +1,5 @@
 /** Theme tokens, typography, motion preferences, code-block wrapping, safe-area
  *  insets, scheme contrast, and touch target geometry across themes and devices. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as ControlsThemeAndDevice from "../../../in_page/controls_theme_and_device.ts";
 import type * as MotionTiming from "../../../in_page/motion_timing.ts";
@@ -10,7 +8,6 @@ import { openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   evaluateProbe,
   heldFrames,
@@ -23,6 +20,11 @@ import {
   scrollSettled,
   tabOnto,
 } from "../../harness/waits.ts";
+import {
+  pageWidgets,
+  SHADOW_VISUAL_REGISTRY,
+  widgetFixture,
+} from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -33,22 +35,6 @@ const motionTiming = inPage<{
   readonly motionTime: (property: string) => ReturnType<typeof MotionTiming.motionTime>;
 }>("tests/in_page/motion_timing.js");
 const shownGeometry = inPage<typeof ShownGeometry>("tests/in_page/shown_geometry.js");
-
-const SHADOW_VISUAL_WIDGET = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "widgets", "shadow-visual.js"),
-  "utf8",
-);
-const SHADOW_VISUAL_REGISTRY = {
-  "lf-test-shadow-visual": {
-    description:
-      "A clipped shadow-root visual used to exercise Leaf's package contract.",
-    attributes: { required: ["id"] },
-    content: "empty",
-    shadow: true,
-    visual: { prefixes: ["wid"] },
-    example: '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>',
-  },
-};
 
 function faceOf(locator: Locator) {
   return locator.evaluate((el) => {
@@ -731,18 +717,16 @@ test("safe-area insets keep panel and Send clear of edges and shade adapts to da
   // Safe-area insets keep closed/open panel and visible Send inside the viewport insets.
   const insets = { left: 17, right: 31, bottom: 23 };
   await page.evaluate((vals) => {
-    for (const [side, value] of Object.entries(vals)) {
-      document.documentElement.style.setProperty(`--lf-safe-${side}`, `${value}px`);
-    }
-    document
-      .querySelector<HTMLElement>(".lf-floating-panel")!
-      .style.setProperty("--lf-safe-bottom", `${vals.bottom}px`);
+    const root = document.documentElement.style;
+    root.setProperty("--lf-safe-left", `${vals.left}px`);
+    root.setProperty("--lf-safe-right", `${vals.right}px`);
+    root.setProperty("--lf-inset-bottom", `${vals.bottom}px`);
   }, insets);
 
   for (const width of [500, 420] as const) {
     await resized(page, width, 700);
     for (const opened of [false, true]) {
-      if (opened) await page.locator(".lf-fp-leaf").click();
+      if (opened) await page.locator(".lf-fp-icon").click();
       await panelSettled(page, opened);
       const box = await page.evaluate(() => {
         const r = document.querySelector(".lf-floating-panel")!.getBoundingClientRect();
@@ -801,11 +785,11 @@ for (const reading of [true, false]) {
       ["#own-field", "#field"],
     ] as const) {
       const drawn = await faceOf(page.locator(own));
-      const leafFace = await faceOf(page.locator(leaf));
+      const iconFace = await faceOf(page.locator(leaf));
       if (!reading) {
-        expect(drawn.paddingLeft).not.toBe(leafFace.paddingLeft);
+        expect(drawn.paddingLeft).not.toBe(iconFace.paddingLeft);
       } else {
-        expect(drawn).toEqual(leafFace);
+        expect(drawn).toEqual(iconFace);
       }
     }
     for (const own of ["#own", "#own-submit"] as const) {
@@ -863,10 +847,9 @@ test("shadow tree elements keep widget faces while markdown bodies and slots tak
         '<lf-test-shadow-visual id="tree"></lf-test-shadow-visual>',
     ),
     {
-      files: {
-        "page/registry.json": JSON.stringify(SHADOW_VISUAL_REGISTRY),
-        "page/widgets/lf-test-shadow-visual.js": SHADOW_VISUAL_WIDGET,
-      },
+      files: pageWidgets(SHADOW_VISUAL_REGISTRY, {
+        "lf-test-shadow-visual.js": widgetFixture("shadow-visual.js"),
+      }),
       reading: true,
     },
   );
@@ -1226,4 +1209,91 @@ test("stacked authored disclosures give 44px touch targets with vertically cente
       `#${name} summary vertical centering`,
     ).toBeLessThanOrEqual(1);
   }
+});
+
+for (const theme of ["ui", "reading"] as const)
+  test(`a page's own text box wears the field's border (${theme})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Notes",
+        '<h1>Notes</h1><input id="line"><textarea id="box"></textarea>',
+      ),
+      { reading: theme === "reading", packages: [theme, "default"] },
+    );
+    await openPage(page, served.url);
+    const face = (id: string) =>
+      page.locator(id).evaluate((field) => {
+        const { borderTop, borderRadius, backgroundColor } = getComputedStyle(field);
+        return [borderTop, borderRadius, backgroundColor];
+      });
+    expect(await face("#box")).toEqual(await face("#line"));
+  });
+
+const TAILWIND_BASE_RESET =
+  "@layer base { *, ::before, ::after { margin: 0; padding: 0; border: 0 solid; }" +
+  " button, input { background: transparent; border-radius: 0; font: inherit;" +
+  " color: inherit; } }";
+
+test("a page's reset leaves Leaf's controls their faces", async ({ page, serve }) => {
+  const body =
+    '<h1>Retention</h1><p id="own">Words.</p><p id="controls"></p>' +
+    '<lf-group id="window-q" label="How long?">' +
+    '<lf-options id="window"><lf-option id="short" label="30 days"><strong>30 days</strong> ' +
+    'In budget.</lf-option><lf-option id="long" label="90 days"><strong>90 days</strong> ' +
+    "Covers the hold.</lf-option></lf-options></lf-group>";
+  const readFaces = () =>
+    page.evaluate(() =>
+      Object.fromEntries(
+        ["press", "field", "window", "short"].map((id) => {
+          const style = getComputedStyle(document.getElementById(id)!);
+          return [
+            id,
+            [
+              style.paddingTop,
+              style.paddingLeft,
+              style.borderTopWidth,
+              style.borderTopLeftRadius,
+              style.backgroundColor,
+              style.fontFamily,
+            ],
+          ];
+        }),
+      ),
+    );
+
+  const plainServed = await serve(leafPage("Retention", body), { reading: false });
+  await openPage(page, plainServed.url);
+  await controlsTheme.call("addLeafControls", page);
+  const expected = await readFaces();
+  expect(expected["press"]![0]).not.toBe("0px");
+  expect(expected["short"]![2]).not.toBe("0px");
+
+  const resetServed = await serve(
+    leafPage("Retention", body, { head: `<style>${TAILWIND_BASE_RESET}</style>` }),
+    { reading: false },
+  );
+  await openPage(page, resetServed.url);
+  await controlsTheme.call("addLeafControls", page);
+  expect(await readFaces()).toEqual(expected);
+  expect(
+    await page.evaluate(
+      () => getComputedStyle(document.getElementById("own")!).marginTop,
+    ),
+    "the reset still clears the page's own elements",
+  ).toBe("0px");
+
+  // An author's own layer outranks the theme's look.
+  const themedServed = await serve(
+    leafPage("Retention", body, {
+      head: "<style>@layer base { h1 { font-size: 80px; } }</style>",
+    }),
+  );
+  await openPage(page, themedServed.url);
+  expect(
+    await page.evaluate(() => getComputedStyle(document.querySelector("h1")!).fontSize),
+    "a page's own layer lost to the theme",
+  ).toBe("80px");
 });

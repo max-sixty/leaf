@@ -1,7 +1,7 @@
 # Harness delivery and sandboxes
 
 How each harness brings a page's updates to you, and what lets `leaf` run in its
-sandbox. `handoff.md` covers serving, claiming and handing over a page.
+sandbox. `SKILL.md`, "Hand over the page", covers what you send the user.
 
 ## Claude Code
 
@@ -96,11 +96,11 @@ writable_roots = ["~/.local/state/leaf/pages"]
 ```
 
 **Antigravity:** When the terminal sandbox is on, you run `leaf` with `BypassSandbox: true`
-on `run_command`, and Antigravity asks the user to approve each such command. To approve it
-without asking, the user can add `command(leaf)` to their allow list (`unsandboxed(leaf)` on
-enterprise accounts): under **Settings > General > Global Permissions** in the Desktop App,
-or in `~/.gemini/antigravity-cli/settings.json` for `agy` CLI. Every `leaf` command then runs
-outside the sandbox with the user's access.
+on `run_command`, and outside Auto mode Antigravity asks the user to approve each such
+command. To approve it without asking, the user can add `command(leaf)` to their allow list
+(`unsandboxed(leaf)` on enterprise accounts): under **Settings > General > Global
+Permissions** in the Desktop App, or in `~/.gemini/antigravity-cli/settings.json` for `agy`
+CLI. Every `leaf` command then runs outside the sandbox with the user's access.
 
 To let you edit page files without asking, the user can also allow writes to Leaf's `pages`
 directory (`/Users/<you>/.local/state/leaf/pages`, as an absolute path). You can then edit

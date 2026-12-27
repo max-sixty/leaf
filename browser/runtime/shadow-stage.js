@@ -19,10 +19,8 @@
 import { marksSheet } from "./base/stylesheets.js";
 import { watchArrivalsIn } from "./dom/arrivals.js";
 import { setChildren } from "./dom/dom-children.js";
-import { watchCurrentLocationIn } from "./dom/focus.js";
 import { hearLayers } from "./dom/layer-stack.js";
 import { shadowRules } from "./dom/shadow.js";
-import { stagesFailure } from "./lib/failure.js";
 import { watchPassageRoot } from "./readings/passages.js";
 
 const styles = new WeakMap                              ();
@@ -33,7 +31,6 @@ function dress(root            ) {
     const others = root.adoptedStyleSheets.filter((sheet) => sheet !== marksSheet);
     root.adoptedStyleSheets = [...others, marksSheet];
   }
-  watchCurrentLocationIn(root);
   let style = styles.get(root);
   if (!style) {
     style = document.createElement("style");
@@ -51,20 +48,10 @@ export function shadowStage(host         , nodes                ) {
   // Keep retained nodes connected, preserving their focus and widget lifecycle.
   setChildren(root, [dress(root), ...nodes]);
   for (const child of [...host.childNodes]) child.remove();
-  host.removeAttribute("data-lf-failed");
   return root;
 }
 
-// A `shadow` widget shows only what its stage holds, so its failure box stands there,
-// and the widget's next stage replaces it. Page layout can't see into the stage, so
-// `data-lf-failed` says on the host that the stage holds a failure, as a light child
-// `.lf-error` says it for every other widget.
 function stageFor(host         ) {
-  stagesFailure(host, (box) => {
-    shadowStage(host, [box]);
-    host.setAttribute("data-lf-failed", "");
-    return true;
-  });
   const root = host.attachShadow({ mode: "open" });
   hearLayers(root);
   return root;

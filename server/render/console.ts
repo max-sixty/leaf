@@ -2,13 +2,8 @@
  * Console/window/exception filters, trusted served-document reads, live sibling
  * page stand-ins, and event-post interception.
  */
-import { Effect, FileSystem, Path, Predicate } from "effect";
+import { Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
-import { pageOrigin, SERVER_LOCK } from "../agents/claims";
-import { readPageListing } from "../commands/page-list";
-import { FileLock } from "../platform/file-lock";
-import { isAbsentError } from "../storage/files";
-import { StateHome } from "../storage/state-home";
 import { makeFinding, type RenderFinding } from "./findings";
 import {
   type PageNotReadyError,
@@ -26,8 +21,6 @@ const FORCED_LAYOUT =
   '[JavaScript Warning: "Layout was forced before the page was fully loaded';
 const REORDERED_MICROTASKS =
   '[JavaScript Warning: "The execution of microtasks on this page was reordered';
-const UNRECOGNIZED_INTERACTIVE_WIDGET =
-  'Viewport argument key "interactive-widget" not recognized and ignored.';
 const SAMPLE_PATH = /\/api\/samples\/[0-9a-f]{32}/;
 const VERSION_FILE_RE = /^v(\d+)\.html$/;
 
@@ -48,55 +41,8 @@ const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * Discover origins (plus loopback `127.0.0.1` on each port) of every currently
- * live Leaf page on this machine.
- */
-export const liveOtherPageOrigins = Effect.fn("render.liveOtherPageOrigins")(
-  function* (): Effect.fn.Return<
-    ReadonlyArray<string>,
-    never,
-    FileSystem.FileSystem | Path.Path | FileLock | StateHome
-  > {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const fileLock = yield* FileLock;
-    const home = yield* StateHome;
-
-    const names = yield* fs.readDirectory(home.pageListingsDir).pipe(
-      Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)),
-      Effect.orElseSucceed(() => [] as Array<string>),
-    );
-
-    const origins = new Set<string>();
-    for (const name of names) {
-      if (!name.endsWith(".json")) continue;
-      const candidate = yield* readPageListing(
-        pathService.join(home.pageListingsDir, name),
-      );
-      if (candidate === undefined) continue;
-      const lockPath = pathService.join(candidate.page, SERVER_LOCK);
-      const held = yield* fileLock
-        .probeHeld(lockPath)
-        .pipe(Effect.orElseSucceed(() => false));
-      if (!held) continue;
-      const holder = yield* fs
-        .readFileString(lockPath)
-        .pipe(Effect.orElseSucceed(() => undefined));
-      if (holder !== candidate.serverId) continue;
-      const parsed = URL.parse(candidate.listing.url);
-      if (parsed === null || !parsed.hostname || !parsed.port) continue;
-      const port = Number.parseInt(parsed.port, 10);
-      if (!Number.isInteger(port) || port <= 0) continue;
-      origins.add(pageOrigin(parsed.hostname, port));
-      origins.add(pageOrigin("127.0.0.1", port));
-    }
-    return [...origins].sort();
-  },
-);
-
-/**
  * Answer a child frame targeting another live Leaf page on this machine with a
- * stand-in document (`scheme.py:stand_in_other_pages`).
+ * stand-in document.
  *
  * Uses Chromium CDP `Fetch.enable` scoped to `Document` requests so module/asset
  * requests stay cached and unpaused. Falls back to `page.route` on Firefox.
@@ -150,9 +96,24 @@ export const standInOtherPages = (
         });
       });
 
+interface JsonRequestPage {
+  readonly request: {
+    get(
+      url: string,
+      options?: { readonly timeout?: number },
+    ): Promise<{
+      ok(): boolean;
+      status(): number;
+      text(): Promise<string>;
+      json(): Promise<unknown>;
+      dispose(): Promise<void>;
+    }>;
+  };
+}
+
 /** Read a JSON document from the served page's server through `page.request`. */
 export const servedJson = <A = Record<string, unknown>>(
-  page: Playwright.Page,
+  page: JsonRequestPage,
   url: string,
   path: string,
   timeoutMs = SERVED_TIMEOUT_MS,
@@ -332,7 +293,6 @@ export const consoleFinding = (
   if (kind === "warning" && text.startsWith(FORCED_LAYOUT) && inFrame(url)) {
     return undefined;
   }
-  if (kind === "error" && text === UNRECOGNIZED_INTERACTIVE_WIDGET) return undefined;
   if (kind === "warning" && warnings) {
     return makeFinding("console-warning", { values: { text, url } });
   }

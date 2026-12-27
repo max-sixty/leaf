@@ -9,7 +9,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   drawInline,
   inlineText,
@@ -212,7 +212,7 @@ const WorkPlan = Html.component({
       const show = (line                                          ) => {
         const { id, title, act, owner, status, detail, state, voice, next, progress } =
           line.row;
-        const icon = marks[state];
+        const symbol = marks[state];
         const preview =
           detail || progress
             ? h.span
@@ -233,7 +233,7 @@ const WorkPlan = Html.component({
           h.span
             .class("lf-plan-mark")
             .attr("aria-hidden", "true")
-            .children(icon ? iconSvg(h, icon, "lf-plan-icon") : null),
+            .children(symbol ? symbolSvg(h, symbol, "lf-plan-symbol") : null),
           h.span.class("lf-plan-body").children(
             h.span.class("lf-plan-title").children(drawInline(h, title)),
             next

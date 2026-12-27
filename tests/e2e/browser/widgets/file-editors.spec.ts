@@ -1,0 +1,295 @@
+/** What an `lf-file-editor` does with a reader's words when a save doesn't land. */
+import fs from "node:fs";
+import path from "node:path";
+import type { Page, Route } from "playwright/test";
+import { expect, test } from "../../harness/fixtures.ts";
+import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { openPage, told, waitForRevision } from "../../harness/waits.ts";
+
+const NO_ANSWER = {
+  chromiumOnly: true,
+  text: "Failed to load resource: net::ERR_FAILED",
+} as const;
+const failPost = (route: Route) =>
+  route.request().method() === "POST" ? route.abort() : route.continue();
+
+for (const back of ["as they type on", "without another key", "in a file they left"])
+  test(`words a lost signal kept from the file are saved once it is back, ${back}`, async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Notes",
+        `<h1>Notes</h1><p><a id="go" href="#notes:b">The other file</a></p>` +
+          `<lf-file-editor id="notes" source="a b"></lf-file-editor>`,
+      ),
+      { packages: ["file-editor"] },
+    );
+    const [file, other] = ["a", "b"].map((name) =>
+      path.join(isolatedSession.dir, `${name}.md`),
+    ) as [string, string];
+    for (const [name, at] of [
+      ["a", file],
+      ["b", other],
+    ] as const) {
+      fs.writeFileSync(at, "Notes.\n", "utf8");
+      await runLeaf(["file", "bind", served.pageDir, name, at], isolatedSession.env);
+    }
+    await openPage(page, served.baseUrl);
+    const status = page.locator("#notes .lf-file-editor-status");
+    await page.locator("#notes .cm-line", { hasText: "Notes." }).click();
+    await page.keyboard.press("End");
+
+    await page.route("**/api/files/*", failPost);
+    await page.keyboard.type(" Lost");
+    await expect(status).toContainText("Not saved");
+    if (back === "in a file they left") {
+      await page.locator("#go").click();
+      await expect(status).toContainText("Auto-saves");
+    }
+    await page.unroute("**/api/files/*", failPost);
+
+    if (back === "as they type on") await page.keyboard.type(" and found");
+    else await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    const words = back === "as they type on" ? "Lost and found" : "Lost";
+    await expect.poll(() => fs.readFileSync(file, "utf8")).toBe(`Notes. ${words}\n`);
+    await expect(status).toContainText("Auto-saves");
+    await consumeBrowserErrors(
+      page,
+      NO_ANSWER,
+      ...(back === "in a file they left"
+        ? [{ code: "words-left-screen", words: "Notes. Lost" } as const]
+        : []),
+    );
+  });
+
+test("a version adds a file to an open editor, and takes one with unsaved words out and back", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const version = (source: string) =>
+    leafPage(
+      "Notes",
+      `<h1>Notes</h1><p><a id="go-a" href="#notes:a">One</a> <a id="go-b" href="#notes:b">Two</a></p>` +
+        `<lf-file-editor id="notes" source="${source}"></lf-file-editor>`,
+    );
+  const served = await serve(version("a"), { packages: ["file-editor"] });
+  const files = ["a", "b"].map((name) => {
+    const at = path.join(isolatedSession.dir, `${name}.md`);
+    fs.writeFileSync(at, `Notes ${name}.\n`, "utf8");
+    return at;
+  });
+  for (const [n, name] of ["a", "b"].entries())
+    await runLeaf(
+      ["file", "bind", served.pageDir, name, files[n]!],
+      isolatedSession.env,
+    );
+  await openPage(page, served.baseUrl);
+  const line = (text: string) => page.locator("#notes .cm-line", { hasText: text });
+  const status = page.locator("#notes .lf-file-editor-status");
+  await line("Notes a.").click();
+  await page.keyboard.press("End");
+  await page.route("**/api/files/*", failPost);
+  await page.keyboard.type(" Kept");
+  await expect(status).toContainText("Not saved");
+  await page.locator("h1").click();
+
+  // The added file opens, and is saved as any other is.
+  await served.publish(2, version("a b"), "add the second file");
+  await waitForRevision(page, 2);
+  await expect(line("Notes a. Kept")).toBeVisible();
+  await page.locator("#go-b").click();
+  await line("Notes b.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Typed");
+  await expect(status).toContainText("Not saved");
+  await page.locator("h1").click();
+
+  await served.publish(3, version("b"), "take the first file out");
+  await waitForRevision(page, 3);
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.reload();
+  await expect(line("Notes b. Typed")).toBeVisible();
+  await served.publish(4, version("b a"), "bring the first file back");
+  await waitForRevision(page, 4);
+  // The words stay kept as the reader types on in the other file before opening it.
+  await line("Notes b. Typed").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" on");
+  await page.locator("#go-a").click();
+  await expect(line("Notes a. Kept")).toBeVisible();
+
+  await page.unroute("**/api/files/*", failPost);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect
+    .poll(() => files.map((at) => fs.readFileSync(at, "utf8")))
+    .toEqual(["Notes a. Kept\n", "Notes b. Typed on\n"]);
+  await consumeBrowserErrors(
+    page,
+    NO_ANSWER,
+    ...["Notes a. Kept", "Notes b. Typed on"].map(
+      (words) => ({ code: "words-left-screen", words }) as const,
+    ),
+  );
+});
+
+test("a version that takes an editor out keeps the words typed just before", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const version = (editor: string) => leafPage("Notes", `<h1>Notes</h1>${editor}`);
+  const served = await serve(
+    version(`<lf-file-editor id="notes" source="a"></lf-file-editor>`),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "a.md");
+  fs.writeFileSync(file, "Notes.\n", "utf8");
+  await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
+  await openPage(page, served.baseUrl);
+  await page.locator("#notes .cm-line", { hasText: "Notes." }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" It");
+  // The version waits while they type, and goes in as they leave.
+  await served.publish(2, version("<p>Done.</p>"), "take the editor out");
+  await told(page);
+  await page.keyboard.type(" says");
+  await page.keyboard.press("Escape");
+  await waitForRevision(page, 2);
+  await expect(page.locator("#notes")).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file, "utf8")).toBe("Notes. It says\n");
+  await consumeBrowserErrors(page, {
+    code: "words-left-screen",
+    words: "Notes. It says",
+  } as const);
+});
+
+test("Save draft keeps the reader's words on the line both changed, and the file's on every other", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Checklist",
+      `<h1>Checklist</h1><lf-file-editor id="list" source="list"></lf-file-editor>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "checklist.md");
+  // Written aside and put in place, so no read finds half a file.
+  const write = (...lines: string[]) => {
+    fs.writeFileSync(`${file}.next`, `${lines.join("\n")}\n`, "utf8");
+    fs.renameSync(`${file}.next`, file);
+  };
+  write("Gate", "Signs", "Pavement", "Pump", "Lights");
+  await runLeaf(["file", "bind", served.pageDir, "list", file], isolatedSession.env);
+  await openPage(page, served.baseUrl);
+  const list = page.locator("#list");
+  const lines = list.locator(".lf-file-editor-edit .cm-line");
+  const conflict = list.getByRole("button", { name: "Changed on disk" });
+
+  await page.route("**/api/files/*", failPost);
+  await lines.nth(2).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(", kerb");
+  await expect(list.locator(".lf-file-editor-status")).toContainText("Not saved");
+  write("Gate", "Signs", "Path swept", "Pump", "Lights on");
+  await expect(conflict).toBeVisible();
+  await expect(lines.nth(4)).toHaveText("Lights on");
+  await page.unroute("**/api/files/*", failPost);
+
+  // A line ticked elsewhere while the reader has yet to choose.
+  write("Gate", "Signs up", "Path swept", "Pump", "Lights on");
+  await expect(lines.nth(1)).toHaveText("Signs up");
+  await conflict.click();
+  await page.getByRole("menuitemcheckbox", { name: "Compare" }).click();
+  const compared = list.locator(".lf-file-editor-comparison");
+  await expect(compared.locator(".cm-deletedChunk")).toHaveText(["Path swept"]);
+  await expect(compared.locator(".cm-changedLine")).toHaveText(["Pavement, kerb"]);
+  await conflict.click();
+  await page.getByRole("menuitem", { name: "Save draft" }).click();
+  await expect
+    .poll(() => fs.readFileSync(file, "utf8"))
+    .toBe("Gate\nSigns up\nPavement, kerb\nPump\nLights on\n");
+  await expect(conflict).toBeHidden();
+  await expect(list.locator(".cm-content").first()).toBeFocused();
+
+  // Taking the file's version instead is the reader's own change to undo.
+  await page.route("**/api/files/*", failPost);
+  await page.keyboard.type(", twice");
+  await expect(list.locator(".lf-file-editor-status")).toContainText("Not saved");
+  write("Gate", "Signs up", "Path swept", "Pump", "Lights on");
+  await expect(conflict).toBeVisible();
+  await page.unroute("**/api/files/*", failPost);
+  await conflict.click();
+  await page.getByRole("menuitem", { name: "Use file version" }).click();
+  await expect(lines.nth(2)).toHaveText("Path swept");
+  await expect(list.locator(".cm-content").first()).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(lines.nth(2)).toHaveText("Pavement, kerb, twice");
+  await expect
+    .poll(() => fs.readFileSync(file, "utf8"))
+    .toBe("Gate\nSigns up\nPavement, kerb, twice\nPump\nLights on\n");
+  await consumeBrowserErrors(page, NO_ANSWER, {
+    code: "words-left-screen",
+    words: "GateSignsPavement, kerbPumpLights",
+  } as const);
+});
+
+test("words typed with no signal are there when the page is opened again", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "a.md");
+  fs.writeFileSync(file, "One\nTwo\n", "utf8");
+  await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
+  const context = await browser.newContext();
+  const silent = () => {};
+  const open = async () => openPage(await context.newPage(), served.baseUrl);
+  const lines = (page: Page, text: string) =>
+    page.locator("#notes .cm-line", { hasText: text });
+  const status = (page: Page) => page.locator("#notes .lf-file-editor-status");
+  const tabs = [await open(), await open()] as const;
+  await context.route("**/api/**", silent);
+  await lines(tabs[0], "Two").click();
+  await tabs[0].keyboard.press("End");
+  await tabs[0].keyboard.type(" and a half");
+  await expect(status(tabs[0])).toContainText("Saving changes");
+  await tabs[0].close();
+  await lines(tabs[1], "One").click();
+  await tabs[1].keyboard.press("End");
+  await tabs[1].keyboard.type(" and a bit");
+  await tabs[1].close();
+  await context.unroute("**/api/**", silent);
+  // Leaf's server takes in one tab's words at a time, so the next opening may have the
+  // first's alone, and the one after has both.
+  const again = await open();
+  await expect(lines(again, "Two and a half")).toBeVisible();
+  await expect(status(again)).toContainText("Auto-saves");
+  const last = await open();
+  await expect
+    .poll(() => fs.readFileSync(file, "utf8"))
+    .toBe("One and a bit\nTwo and a half\n");
+  await expect(status(last)).toContainText("Auto-saves");
+
+  // Once they're in the file, a later opening has the file alone.
+  fs.writeFileSync(file, "One\n", "utf8");
+  await expect(lines(last, "Two")).toHaveCount(0);
+  const later = await open();
+  await expect(status(later)).toContainText("Auto-saves");
+  await expect(lines(later, "Two")).toHaveCount(0);
+  await context.close();
+});

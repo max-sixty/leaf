@@ -9,67 +9,24 @@ import { elementBorderFrame, scrollAxes } from "./element-axes.js";
 
 
 
-// Resolve the browser's computed two-component <position> in the free space left
-// around replaced content. Only percentage units acquire a signed pixel basis here;
-// the browser still parses and evaluates CSS math, including min/max/clamp. A cover
-// fit can leave negative space, which a CSS containing block cannot represent. The
-// probe is Leaf's own (`data-lf-runtime`), so no reading of the page hears it come and
-// go.
-const nativePositions                                                   = new WeakMap();
-let positionProbe                                                                ;
-function nativePosition(
-  source         ,
-  position        ,
-  horizontal        ,
-  vertical        ,
-) {
-  const key = JSON.stringify([position, horizontal, vertical]);
-  const prior = nativePositions.get(source);
-  if (prior?.key === key) return prior.offset;
-  let depth = 0;
-  let split = -1;
-  for (let at = 0; at < position.length; at++) {
-    const character = position[at];
-    if (character === "(") depth++;
-    if (character === ")") depth--;
-    if (character === " " && !depth) {
-      split = at;
-      break;
-    }
-  }
-  if (split < 0)
-    throw new TypeError(
-      `Computed object-position has no second component: ${position}`,
+// The browser's computed `object-position`, in the free space left around replaced
+// content, which a cover fit can leave negative. A detached style splits it into its two
+// components, as `background-position` takes the same value. Percentages are of the free
+// space; the browser reads the lengths that leaves, CSS math included, as a
+// translation's.
+const PERCENT = /([-+]?(?:\d*\.)?\d+(?:e[-+]?\d+)?)%/gi;
+function positionIn(position        , horizontal        , vertical        )        {
+  const { style } = document.createElement("div");
+  style.backgroundPosition = position;
+  const length = (component        , space        ) =>
+    component.replace(
+      PERCENT,
+      (_, percent        ) => `${(Number(percent) * space) / 100}px`,
     );
-  const pixels = (value        , space        ) =>
-    value.replace(
-      /([-+]?(?:\d*\.)?\d+(?:e[-+]?\d+)?)%/gi,
-      (_unit        , percent        ) => `${(Number(percent) * space) / 100}px`,
-    );
-  if (!positionProbe) {
-    const measure = document.createElement("div");
-    measure.className = "lf-ui";
-    measure.dataset.lfRuntime = "";
-    measure.inert = true;
-    measure.style.cssText =
-      "all:initial;position:fixed;visibility:hidden;contain:strict;width:0;height:0;left:0;top:0;pointer-events:none";
-    const point = document.createElement("div");
-    point.style.cssText = "all:initial;position:absolute;width:0;height:0";
-    measure.append(point);
-    positionProbe = { measure, point };
-  }
-  const { measure, point } = positionProbe;
-  point.style.left = pixels(position.slice(0, split), horizontal);
-  point.style.top = pixels(position.slice(split + 1), vertical);
-  document.body.append(measure);
-  const resolved = getComputedStyle(point);
-  const offset = {
-    x: Number.parseFloat(resolved.left),
-    y: Number.parseFloat(resolved.top),
-  };
-  measure.remove();
-  nativePositions.set(source, { key, offset });
-  return offset;
+  const x = length(style.backgroundPositionX, horizontal);
+  const y = length(style.backgroundPositionY, vertical);
+  const { e, f } = new window.DOMMatrixReadOnly(`translate(${x}, ${y})`);
+  return { x: e, y: f };
 }
 
 // Local content coordinates in the viewport. HTML uses its CSS border box; native
@@ -140,8 +97,7 @@ export function elementFrame(source         ) {
             : Math.min(sx, sy, style.objectFit === "scale-down" ? 1 : Infinity);
       sx = sy = scale;
     }
-    const { x: dx, y: dy } = nativePosition(
-      source,
+    const { x: dx, y: dy } = positionIn(
       style.objectPosition,
       contentWidth - native.width * sx,
       contentHeight - native.height * sy,

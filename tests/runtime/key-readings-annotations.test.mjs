@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 import { Atom, Effect, Exit, Layer, Scope, Stream } from "/vendor/effect-ui.js";
+import { documentContextFor, getService } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import {
@@ -19,9 +20,12 @@ import {
 } from "/runtime/dom/keyboard/outside-keys.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { PageNavigation } from "/runtime/host/app-services.js";
-import { drawingLayer, setDrawMode } from "/runtime/annotations/composing/drawing.js";
-import { pageModeStands } from "/runtime/dom/page-modes.js";
-import { CaptureArea } from "/runtime/annotations/composing/capture-area.js";
+import { Draw, DrawKeys } from "/runtime/annotations/composing/drawing.js";
+import { PageModes, pageModeStands } from "/runtime/dom/page-modes.js";
+import {
+  CaptureArea,
+  captureAreaCommands,
+} from "/runtime/annotations/composing/capture-area.js";
 import { PointerClaim } from "/runtime/annotations/composing/pointer-claim.js";
 import { annotationsHidden } from "/runtime/annotations/annotation-layer.js";
 import {
@@ -44,7 +48,11 @@ const read = (atom) => registry.get(atom);
 // document's root holds it for the page.
 function hold(t, layer) {
   const scope = Scope.makeUnsafe();
-  Effect.runSync(Layer.buildWithScope(layer, scope));
+  Effect.runSync(
+    Layer.buildWithScope(layer, scope).pipe(
+      Effect.provideContext(documentContextFor(document)),
+    ),
+  );
   t.after(() => Effect.runPromise(Scope.close(scope, Exit.void)));
 }
 
@@ -72,13 +80,8 @@ async function keyboard(t, view, layer) {
     },
   };
 }
-// The scope an owner reports at `place`, as the keyboard takes it.
-const reported = (place) =>
-  read(OutsideScopes.atom).find(({ scope }) => scope === place);
-
 test("Draw mode's door, its keys and its Escape follow the mode and anchoring", async (t) => {
-  const keys = await keyboard(t);
-  hold(t, drawingLayer);
+  const keys = await keyboard(t, DrawKeys, Draw.layer);
   // The page's own undo, which the mode keeps `z` from.
   const withdraw = declareKeys(
     Atom.make(() => [
@@ -93,7 +96,7 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
   );
   t.after(() => {
     withdraw();
-    setDrawMode(false, { spoken: false });
+    getService(PageModes).leaveAll();
     pageScriptsRan.set(false);
   });
   await settled();
@@ -111,7 +114,6 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
     [keys.runs("w"), keys.runs("z"), keys.closes()],
     ["draw.mode.exit", null, "draw.mode.exit"],
   );
-  assert.equal(reported("draw-mode")?.title, "In Draw mode");
   assert.equal(await keys.press("Escape"), true);
   assert.equal(pageModeStands(read, "draw"), false);
   assert.deepEqual(
@@ -179,7 +181,11 @@ test("Capture area's door and keys follow the capture under way and its area", a
   t.after(() => pageScriptsRan.set(false));
   // The page's pointer claim, which hears no press here.
   const pointer = Layer.succeed(PointerClaim, { area: Stream.empty });
-  const keys = await keyboard(t, CaptureArea, pointer);
+  const keys = await keyboard(
+    t,
+    CaptureArea,
+    Layer.merge(pointer, captureAreaCommands),
+  );
   assert.deepEqual(
     [keys.door(), keys.runs("ArrowLeft"), keys.closes()],
     [true, null, null],

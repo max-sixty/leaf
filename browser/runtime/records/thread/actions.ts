@@ -17,9 +17,8 @@ import type { AtomRead } from "../../base/state-atom.js";
 import type { PendingCommand } from "../../../types/domain.js";
 import type { createSender } from "../pending/dispatch.js";
 import type { createUndo } from "../undo.js";
-import type { OpenThread } from "./destination.js";
+import type { OpenPrimary, OpenThread } from "./destination.js";
 import type { ThreadRegion } from "./placement.js";
-import type { PresentationSpec } from "./presentation.js";
 import type { ThreadCollection } from "./state.js";
 import type { ThreadCommands } from "./thread-card.js";
 import type { WidgetIdentity } from "../../state/widget-output.js";
@@ -198,7 +197,7 @@ export type PageThreadsReading = ThreadCollection & {
 
 export type RegionThreadsReading = ThreadCollection & {
   readonly places: ReadonlyMap<string, Element>;
-  readonly outdated: ReadonlySet<string>;
+  readonly datums: ReadonlyMap<string, string>;
   readonly composing: ActiveComposition | null;
   readonly commentable: boolean;
 };
@@ -224,8 +223,9 @@ export class ThreadActions extends Context.Service<
      *  `ThreadMark`; false when none stands so the mark can open the comment box. */
     pressMark: (widget: string) => boolean;
     /** Make the package's view under `owner` the page's primary thread reader until the
-     *  returned end (records/thread/presentation.js). */
-    registerThreadPresentation: (owner: Element, spec: PresentationSpec) => () => void;
+     *  returned end (records/thread/destination.js, `attachPrimary`), opening a thread
+     *  as `open` does. */
+    registerThreadPresentation: (owner: Element, open: OpenPrimary) => () => void;
     startThread: (command: CreateComment) => ReturnType<ThreadActionMethods["create"]>;
     threadActions: ThreadActionMethods;
     commands: ThreadCommands;

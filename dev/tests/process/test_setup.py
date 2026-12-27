@@ -42,7 +42,7 @@ tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
 if "install-deps" in args:
     key = "libraries"
-elif tool == "uv":
+elif "playwright" in args:
     key = "browsers"
 elif "fonts-dejavu" in args:
     key = "fonts"
@@ -50,8 +50,10 @@ else:
     key = tool
 events = Path(os.environ["SETUP_EVENTS"])
 (events / (key + ".started")).touch()
-if args[3:5] == ["install", "--dry-run"]:
+if "install" in args and "--dry-run" in args:
     print("Install location:    " + str(events / "browsers" / "chromium-1"))
+if args[-1] == "--version":
+    print("Version 1.66.0")
 if os.environ["SETUP_HOLD"] == key:
     os.read(0, 1)
 (events / (key + ".finished")).touch()
@@ -63,7 +65,7 @@ sys.exit(17 if os.environ["SETUP_FAIL"] in (key, args[-1]) else 0)
         path.write_text(installer)
         path.chmod(0o755)
     bun = tools / "bun"
-    bun.write_text("#!/bin/sh\necho 1.4.5\n")
+    bun.write_text("#!/bin/sh\necho 1.5.0\n")
     bun.chmod(0o755)
     caller = tmp_path / "caller.py"
     caller.write_text("""
@@ -193,7 +195,8 @@ def test_setup_finishes_without_a_browser_it_cannot_install_then_names_it(
     if sys.platform == "linux":
         assert "container image didn't serve" in output
     assert "could not install chromium." in output
-    assert "--no-remove firefox" in output
+    for playwright in ("uv run --frozen playwright", "pnpm exec playwright"):
+        assert f"{playwright} install --no-remove firefox" in output
     assert {path.stem for path in events.glob("*.finished")} == INSTALLERS
 
 
@@ -227,9 +230,12 @@ def _isolate_bun_env(
     return tools, home
 
 
+OLDER_BUN = "echo 1.4.5"
+
+
 def test_ensure_bun_is_a_noop_when_launcher_accepts_host_bun(tmp_path, monkeypatch):
     tools, _ = _isolate_bun_env(tmp_path, monkeypatch)
-    _write_stub(tools / "bun", "echo 1.4.5")
+    _write_stub(tools / "bun", "echo 1.5.0")
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(setup_cmd, "run", lambda *cmd, **_: calls.append(cmd) or 0)
 
@@ -239,18 +245,16 @@ def test_ensure_bun_is_a_noop_when_launcher_accepts_host_bun(tmp_path, monkeypat
     assert not (tmp_path / "state" / "leaf" / "bun.lock").exists()
 
 
-@pytest.mark.parametrize("existing_version", [None, "1.3.5"])
-def test_ensure_bun_installs_when_missing_or_older(
-    tmp_path, monkeypatch, existing_version
-):
+@pytest.mark.parametrize("existing", [None, OLDER_BUN], ids=["missing", "older"])
+def test_ensure_bun_installs_when_missing_or_older(tmp_path, monkeypatch, existing):
     tools, home = _isolate_bun_env(tmp_path, monkeypatch)
-    if existing_version is not None:
-        _write_stub(tools / "bun", f"echo {existing_version}")
+    if existing is not None:
+        _write_stub(tools / "bun", existing)
     calls: list[tuple[str, ...]] = []
 
     def fake_run(*cmd: str, **_: object) -> int:
         calls.append(cmd)
-        _write_stub(home / ".bun" / "bin" / "bun", "echo 1.4.5")
+        _write_stub(home / ".bun" / "bin" / "bun", "echo 1.5.0")
         return 0
 
     monkeypatch.setattr(setup_cmd, "run", fake_run)
@@ -262,12 +266,12 @@ def test_ensure_bun_installs_when_missing_or_older(
 
 def test_ensure_bun_skips_install_if_updated_before_lock(tmp_path, monkeypatch):
     tools, _ = _isolate_bun_env(tmp_path, monkeypatch)
-    bun = _write_stub(tools / "bun", "echo 1.3.5")
+    bun = _write_stub(tools / "bun", OLDER_BUN)
     calls: list[tuple[str, ...]] = []
     real_flocked = setup_cmd.flocked
 
     def upgrade_while_waiting(lock_path: Path):
-        _write_stub(bun, "echo 1.4.5")
+        _write_stub(bun, "echo 1.5.0")
         return real_flocked(lock_path)
 
     monkeypatch.setattr(setup_cmd, "flocked", upgrade_while_waiting)
@@ -282,8 +286,8 @@ def test_ensure_bun_raises_launchers_refusal_when_still_below_floor(
     tmp_path, monkeypatch
 ):
     tools, _ = _isolate_bun_env(tmp_path, monkeypatch)
-    _write_stub(tools / "bun", "echo 1.3.5")
+    _write_stub(tools / "bun", OLDER_BUN)
     monkeypatch.setattr(setup_cmd, "run", lambda *_, **__: 0)
 
-    with pytest.raises(click.ClickException, match=r"1\.4\.5.*1\.3\.5"):
+    with pytest.raises(click.ClickException, match=r"1\.5\.0.*1\.4\.5"):
         setup_cmd.ensure_bun()

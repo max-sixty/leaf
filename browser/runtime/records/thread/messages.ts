@@ -14,7 +14,15 @@
    paints never replay the cue. The fragment is captured inertly before its first
    upgrade; presentation waits for preparation before capturing typed authored state. */
 import { blockAnchor, codeAttributes } from "../../readings/block-anchors.js";
-import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Schema,
+  UiAtom,
+} from "/vendor/effect-ui.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
@@ -70,16 +78,12 @@ import {
 import { walkSource } from "../../readings/authored-tree.js";
 import { markdownBody } from "../leaf-root.js";
 import {
-  indexSourceById,
+  indexSource,
   type MessageOutputScope,
-  type SourceElement,
+  type SourceIndex,
   type SourceNode,
 } from "../../state/page-source.js";
-import {
-  dropSourceIndex,
-  setSourceIndex,
-  sourceNodeById,
-} from "../../state/widget-output.js";
+import { setMessageIndexes, sourceNodeById } from "../../state/widget-output.js";
 import { ago } from "../../state/clock.js";
 import { clockTime } from "../../lib/clock-time.js";
 import {
@@ -100,7 +104,8 @@ import {
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
 import { tagWord } from "../../lib/element-word.js";
-import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
+import { datumLabel } from "../../readings/anchor-resolution.js";
+import { visualPartLabel } from "../../state/visual-parts.js";
 import { warmWidgetModules } from "../widget-loader.js";
 import { draftAtom } from "../drafts.js";
 import { putAwayDraftsAtom } from "../draft-editors.js";
@@ -386,22 +391,30 @@ export const threadName = (thread: {
 
 // Whether a title is on its way to an untitled thread. Leaf asks the claimant's
 // harness for one as the user's words are admitted, and the agent's reply names the
-// thread (thread_titles.py), so one comes while a session holds the page's claim and
-// the agent owes the thread work. A turn that ended, stalled or was never picked up
-// sends none, and none reaches a tab that can't reach the server. On a page nobody has claimed only an agent's reply names the thread, and
-// the page can't tell whether an agent hears it, so the thread goes by its opening
-// words, and the head line over its view reads Untitled (`viewHeadingNodes`).
+// thread (server/agents/thread-titles.ts), so one comes while a session holds the
+// page's claim and the agent owes the thread work. A turn that ended, stalled or was
+// never picked up sends none, none is asked for before the server has the opening words,
+// and none reaches a tab that can't reach it. On a page nobody has claimed only an
+// agent's reply names the thread, and the page can't tell whether an agent hears it, so
+// the thread goes by its opening words, and the head line over its view reads Untitled
+// (`viewHeadingNodes`).
 const titlePending = (
   get: AtomRead,
   thread: Parameters<typeof threadName>[0] & {
+    readonly id: string;
     readonly leading?: {
       readonly next_actor: string | null;
       readonly state: string;
       readonly source: { readonly kind: string };
     } | null;
+    readonly workflows?: ReadonlyArray<{
+      readonly input: string;
+      readonly unsent?: boolean;
+    }>;
   },
 ) =>
   thread.title == null &&
+  !thread.workflows?.some(({ input, unsent }) => unsent && input === thread.id) &&
   thread.leading?.next_actor === "agent" &&
   thread.leading.source.kind === "update" &&
   thread.leading.state !== "stalled" &&
@@ -426,6 +439,27 @@ export const threadHeadingWords = (
   titled: thread.title != null,
 });
 
+/** Stops the sheen over `words` while they are out of view (surfaces.css), for which
+ *  Chromium would otherwise restyle and repaint the page at every refresh. */
+export function restSheenOutOfView(words: HTMLElement) {
+  const seen = new IntersectionObserver((entries) => {
+    if (entries.at(-1)!.isIntersecting) words.style.removeProperty("--lf-motion-sheen");
+    else words.style.setProperty("--lf-motion-sheen", "0s");
+  });
+  seen.observe(words);
+  return () => seen.disconnect();
+}
+
+export const NamePending = Mount.make(
+  "ThreadMessages.naming",
+  { args: {} },
+  (words: HTMLElement) =>
+    Effect.acquireRelease(
+      Effect.sync(() => restSheenOutOfView(words)),
+      (letGo) => Effect.sync(letGo),
+    ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
+);
+
 /** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
 export const threadHeadingNodes = <Msg>(
   h: Html.H<Msg>,
@@ -433,7 +467,10 @@ export const threadHeadingNodes = <Msg>(
 ) =>
   pending
     ? [
-        h.span.class("lf-thread-name-pending").children("Naming thread…"),
+        h.span
+          .class("lf-thread-name-pending")
+          .onMount(NamePending())
+          .children("Naming thread…"),
         h.span.class("lf-quiet").children(` ${inlineText(name)}`),
       ]
     : [drawInline(h, name)];
@@ -685,8 +722,7 @@ type PreparedAuthoredMessage = {
   sourceNodes: readonly SourceNode[];
   // The places on the page its links name, raw HTML's among them (message-links.js).
   links: readonly string[];
-  sourceIndex: ReadonlyMap<string, unknown>;
-  indexToken: symbol | null;
+  sourceIndex: SourceIndex;
 };
 /** Each message → its prepared wordings by the Markdown each was prepared from. */
 const authoredMessages = new Map<string, Map<string, PreparedAuthoredMessage>>();
@@ -719,23 +755,22 @@ export function authoredChange(entries: readonly MessagePreparation[]) {
   return {
     retired,
     commit() {
+      setMessageIndexes(
+        changed.map(([, prior, prepared]) => [
+          (prepared ?? prior)!.scope,
+          prepared?.sourceIndex ?? null,
+        ]),
+      );
       for (const [key, prior, prepared] of changed) {
-        if (prior) {
-          for (const id of prior.sourceIndex.keys())
+        if (prior)
+          for (const id of prior.sourceIndex.byId.keys())
             dropMessageElement(id, prior.sourceBox);
-          if (prior.indexToken) {
-            dropSourceIndex(prior.scope, prior.indexToken);
-            prior.indexToken = null;
-          }
-        }
         if (!prepared) {
           adoptedMessages.delete(key);
           continue;
         }
         adoptedMessages.set(key, prepared);
-        if (!prepared.indexToken)
-          prepared.indexToken = setSourceIndex(prepared.scope, prepared.sourceIndex);
-        for (const id of prepared.sourceIndex.keys())
+        for (const id of prepared.sourceIndex.byId.keys())
           keepMessageElement(id, prepared.sourceBox, prepared.body.document);
       }
     },
@@ -824,8 +859,7 @@ export function prepareAuthoredMessage(
         const href = link.getAttribute("href");
         return pageLink(href) ? [href] : [];
       }),
-      sourceIndex: indexSourceById(sourceNodes),
-      indexToken: null,
+      sourceIndex: indexSource(sourceNodes),
     };
     wordings.set(source, prepared);
   }
@@ -881,11 +915,13 @@ export function messageReading(
     workflows,
     leaves = null,
     userTurn = false,
+    drawing = null,
   }: {
     agent: string;
     workflows: readonly Workflow[];
     leaves?: { word: Said; task: string | null } | null;
     userTurn?: boolean;
+    drawing?: { href: string; words: string } | null;
   },
 ) {
   const workflow = strongestWorkflow(workflows);
@@ -911,6 +947,8 @@ export function messageReading(
     // for a task it opened itself and has not ended (thread-card.js), with that task's
     // id.
     leaves,
+    // The link to what the message's drawing was drawn on (message-links.js).
+    drawing,
     version: message.content_version,
     // Original log order: edits move the words without moving where they were said.
     sequence: message.seq ?? Infinity,
@@ -952,7 +990,6 @@ export function messageReading(
       plainText: authored
         ? message.body.text
         : (prose?.plainText ?? message.text ?? ""),
-      drawing: Boolean(message.drawing),
       emoji: message.emoji ?? "",
       authored,
     }),
@@ -1016,7 +1053,7 @@ function coordinatePlace(
   if (anchor?.quote || !anchor?.element) return "";
   // The section's word and name are what its Source says, in the page or the message
   // that holds it; a section only the page draws is read as the page draws it.
-  const source = sourceNodeById(get, anchor.element) as SourceElement | undefined;
+  const source = sourceNodeById(get, anchor.element);
   const absent = gone || anchor.element;
   if (anchor.part) {
     // A picture's part is named as its drawing registers it. Once the picture has gone,
@@ -1048,8 +1085,8 @@ type Standing = {
 // The words or part a thread is about, as its head quotes them: those its opening
 // comment named, placed as the thread's anchor places them while it stands on them,
 // and as the opening anchor did once a revision or a reply has moved it off them
-// (`build_threads`). A comment on a whole element is about where the thread stands
-// now, or, while it is detached, the element it opened on.
+// (server/records/threads.ts, `buildThreads`). A comment on a whole element is about
+// where the thread stands now, or, while it is detached, the element it opened on.
 export const threadPassage = (thread: Standing) => {
   const opened = thread.root.anchor ?? null;
   const now = thread.anchor;

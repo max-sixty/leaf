@@ -13,6 +13,8 @@ test("merge film keyboard routes hold steps and respect the scrubber", async ({
   const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
+  await expect(page.locator("#lede .by-mouse")).toBeVisible();
+  await expect(page.locator("#lede .by-touch")).toBeHidden();
   // Freeze `time` before pausing so a slow IPC gap between install and pauseAt
   // cannot advance the fake clock past the pause target.
   await page.clock.setFixedTime(0);
@@ -206,35 +208,37 @@ test("merge film refuses unknown seek chapters", async ({ page, serve }) => {
   await expect(page.locator("#step-setup")).toHaveAttribute("data-now", "");
 });
 
-test("a step pressed on a phone brings the film into view", async ({
-  browser,
-  browserName,
-  serve,
-}) => {
-  test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
-  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    isMobile: true,
-  });
-  const page = await openPage(await context.newPage(), served.url);
+test(
+  "a step pressed on a phone brings the film into view",
+  { tag: "@webkit" },
+  async ({ browser, browserName, serve }) => {
+    test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+    const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await openPage(await context.newPage(), served.url);
+    await expect(page.locator("#lede .by-touch")).toBeVisible();
+    await expect(page.locator("#lede .by-mouse")).toBeHidden();
 
-  for (const step of ["merge", "setup"] as const) {
-    const button = page.locator(`#step-${step} button`);
-    await button.scrollIntoViewIfNeeded();
-    await scrollSettled(page);
-    await button.tap();
-    await scrollSettled(page);
-    await expect(page.locator(`#step-${step}`)).toHaveAttribute("data-now", "");
-    const box = await page.locator("#merge-film").boundingBox();
-    expect(box, step).not.toBeNull();
-    if (box) {
-      expect(box.y, step).toBeGreaterThanOrEqual(0);
-      expect(box.y, step).toBeLessThan(200);
+    for (const step of ["merge", "setup"] as const) {
+      const button = page.locator(`#step-${step} button`);
+      await button.scrollIntoViewIfNeeded();
+      await scrollSettled(page);
+      await button.tap();
+      await scrollSettled(page);
+      await expect(page.locator(`#step-${step}`)).toHaveAttribute("data-now", "");
+      const box = await page.locator("#merge-film").boundingBox();
+      expect(box, step).not.toBeNull();
+      if (box) {
+        expect(box.y, step).toBeGreaterThanOrEqual(0);
+        expect(box.y, step).toBeLessThan(200);
+      }
     }
-  }
-});
+  },
+);
 
 test("merge film shows its whole phone stage in a laptop-height pane", async ({
   page,
@@ -270,4 +274,98 @@ test("merge film shows its whole phone stage in a laptop-height pane", async ({
   expect(geometry.stageBottom, JSON.stringify(geometry)).toBeLessThanOrEqual(
     geometry.shownBottom,
   );
+});
+
+test("merge film phone holds readable outcomes and preserves them on reflow", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const page = await openPage(await context.newPage(), served.url);
+    const film = page.locator("#merge-film");
+    await expect(film.locator(".film-phone")).toBeVisible();
+
+    const sizes = await page
+      .locator(".film-phone svg text")
+      .evaluateAll((nodes) =>
+        nodes
+          .filter((n) => n.textContent !== "fork")
+          .map(
+            (n) =>
+              Number.parseFloat(getComputedStyle(n).fontSize) *
+              (n as unknown as SVGGraphicsElement).getScreenCTM()!.a,
+          ),
+      );
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(14);
+
+    for (let i = 0; i < 5; i += 1) {
+      await page.getByRole("button", { name: "Next step", exact: true }).tap();
+    }
+    await expect(page.locator("#step-merge")).toHaveAttribute("data-now", "");
+
+    // Main and feature now name the same commit; both labels must remain legible.
+    const visible = await page
+      .locator('.film-phone [data-label^="ref "]')
+      .evaluateAll((nodes) =>
+        nodes
+          .filter((n) => Number(n.getAttribute("opacity")) >= 0.3)
+          .map((n) => ({
+            label: (n as HTMLElement).dataset["label"],
+            top: n.getBoundingClientRect().top,
+          })),
+      );
+    expect(new Set(visible.map((ref) => ref.label))).toEqual(
+      new Set(["ref main", "ref feature"]),
+    );
+    expect(Math.abs(visible[0]!.top - visible[1]!.top)).toBeGreaterThanOrEqual(20);
+
+    await page.locator(".film-settings summary").tap();
+    await page.locator("input[name=film-flag-ff]").tap();
+    await expect(page.locator("#step-merge")).toHaveAttribute("data-now", "");
+    await expect(
+      page.locator('.film-phone [data-label="commit cc2c26f"]'),
+    ).toBeVisible();
+    await expect(page.locator(".film-phone-latest")).toContainText("Merged to main");
+
+    const position = await page.locator(".film-scrub").inputValue();
+    await resized(page, 1440, 900);
+    await expect(film.locator(".film-phone")).toBeHidden();
+    expect(await page.locator(".film-scrub").inputValue()).toBe(position);
+    await expect(page.locator("#step-merge")).toHaveAttribute("data-now", "");
+
+    await resized(page, 320, 844);
+    await expect(film.locator(".film-phone")).toBeVisible();
+    expect(await page.locator(".film-scrub").inputValue()).toBe(position);
+    // The browser keeps the settings disclosure open across the round trip.
+    await expect(page.locator(".film-settings")).toHaveAttribute("open", "");
+
+    await page.locator("input[name=film-flag-hookFails]").tap();
+    await page.locator(".film-scrub").focus();
+    await page.keyboard.press("End");
+    await expect(page.locator("#step-premerge")).toHaveAttribute("data-state", "fail");
+    await expect(
+      page.locator('.film-phone [data-label="commit e90b4f6"]'),
+    ).toBeVisible();
+    await expect(page.locator('.film-phone-tree[data-gone="true"]')).toHaveCount(0);
+
+    await page.locator("#step-setup button").tap();
+    await scrollSettled(page);
+    expect((await film.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    await expect(page.locator(".film-settings")).not.toHaveAttribute("open", "");
+    await expect(page.locator('.film-phone-tree[data-gone="true"]')).toHaveCount(0);
+    await expect(
+      page.locator('.film-phone [data-label="commit b72c9e4"]'),
+    ).toBeVisible();
+    await expect(page.locator(".film-play")).toHaveText("Play");
+  } finally {
+    await context.close();
+  }
 });

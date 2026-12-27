@@ -1,0 +1,230 @@
+/**
+ * Serialized page transaction (`withPageTransaction`) wrapping `FileLock.withLock`
+ * on `events.jsonl`.
+ *
+ * Appends atomically via `pwrite` + `fsync` with `ftruncate` rollback on failure. Each
+ * record a session wrote is stored with that session's `SessionContext`, which a caller
+ * neither passes nor sees.
+ */
+import {
+  Context,
+  Duration,
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Predicate,
+} from "effect";
+import { actingOn, jsonlLine } from "../platform/command-result";
+import { FileLock, type FileLockError, LockTimeoutError } from "../platform/file-lock";
+import { appendFdAtomic } from "../platform/fs-ops";
+import { RefusedError, localNowIso } from "../platform/refusals";
+import { type RevisionCache, listRevisions } from "../source/revisions";
+import { EVENTS_FILE, canonicalPath } from "../storage/files";
+import {
+  type AgentVoice,
+  admitEvents,
+  loadPageSnapshotView,
+  matchingAttempt,
+  onThisPage,
+  voiced,
+  writeRefusal,
+} from "./admission";
+import {
+  type EventRecord,
+  type PageLog,
+  acknowledged,
+  endLastLine,
+  loggedIds,
+  readEvents,
+  readLockedLog,
+} from "./events";
+import { eventRefused } from "./findings";
+
+/** The harness's details of a session, stored as `context` beside what it writes. */
+export const SessionContext = Context.Reference<
+  (
+    pageDir: string,
+    session: string,
+  ) => Effect.Effect<Readonly<Record<string, unknown>> | null>
+>("leaf/server/records/SessionContext", {
+  defaultValue: () => () => Effect.succeed(null),
+});
+
+export interface PageTransactionOptions {
+  /** Maximum duration to wait for `events.jsonl`'s lock. `<= 0` fails immediately. */
+  readonly deadline?: Duration.Input | undefined;
+  /** Clock override for stamped event timestamps (defaults to `DateTime.now`). */
+  readonly now?: Effect.Effect<string> | undefined;
+}
+
+interface AppendAdmittedOptions {
+  /** Explicit agent identity applied via `voiced`. */
+  readonly voice?: AgentVoice;
+}
+
+export interface PageTransactionHandle extends PageLog {
+  /** Write already-admitted records atomically under the held log lock. */
+  readonly appendRecords: (
+    records: ReadonlyArray<EventRecord>,
+  ) => Effect.Effect<
+    ReadonlyArray<EventRecord>,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  >;
+  /** Admit and append one event (with attempt idempotency & conflict detection). */
+  readonly appendAdmitted: (
+    event: Readonly<Record<string, unknown>>,
+    options?: AppendAdmittedOptions,
+  ) => Effect.Effect<
+    { readonly record: EventRecord; readonly appended: boolean },
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path | RevisionCache
+  >;
+  /** Admit and append several events atomically (all or nothing). */
+  readonly appendAllAdmitted: (
+    events: ReadonlyArray<Readonly<Record<string, unknown>>>,
+    options?: AppendAdmittedOptions,
+  ) => Effect.Effect<
+    ReadonlyArray<EventRecord>,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path | RevisionCache
+  >;
+}
+
+const utf8Encoder = new TextEncoder();
+
+/**
+ * Run `use` under an exclusive `flock(2)` lease on `<pageDir>/events.jsonl`
+ * (`openExisting: true`), exposing atomic append methods with `ftruncate` rollback
+ * on write/fsync failure.
+ */
+export const withPageTransaction = <A, E, R>(
+  pageDir: string,
+  options: PageTransactionOptions,
+  use: (tx: PageTransactionHandle) => Effect.Effect<A, E, R>,
+): Effect.Effect<
+  A,
+  E | LockTimeoutError | FileLockError | PlatformError.PlatformError,
+  R | FileLock | FileSystem.FileSystem | Path.Path
+> =>
+  Effect.gen(function* () {
+    const resolvedPageDir = yield* canonicalPath(pageDir);
+    yield* actingOn(resolvedPageDir);
+    const pathService = yield* Path.Path;
+    const eventsPath = pathService.join(resolvedPageDir, EVENTS_FILE);
+
+    if (options.deadline !== undefined) {
+      const deadlineMs = Duration.toMillis(Duration.fromInputUnsafe(options.deadline));
+      if (deadlineMs <= 0) {
+        return yield* new LockTimeoutError({
+          path: eventsPath,
+          message: `the deadline for ${resolvedPageDir} has passed`,
+        });
+      }
+    }
+
+    const fileLock = yield* FileLock;
+    // Parses the log before taking it, which leaves only what was added since.
+    yield* readEvents(resolvedPageDir).pipe(Effect.ignore);
+    return yield* fileLock.withLock(
+      eventsPath,
+      (lock) =>
+        Effect.gen(function* () {
+          // Ending a line needs room, and a page has to open on the full disk that tore
+          // its log, so only an append fails where the line can't be ended.
+          yield* endLastLine(resolvedPageDir, lock.fd).pipe(Effect.ignore);
+          let log = yield* readLockedLog(resolvedPageDir);
+
+          const appendRecords: PageTransactionHandle["appendRecords"] = Effect.fn(
+            "PageTransaction.appendRecords",
+          )(function* (records) {
+            if (records.length === 0) return [];
+            const existingIds = loggedIds(log.events);
+            const duplicates: Array<string> = [];
+            for (const record of records) {
+              if (Predicate.isString(record.id) && existingIds.has(record.id)) {
+                duplicates.push(record.id);
+              }
+            }
+            if (duplicates.length > 0) {
+              duplicates.sort();
+              return yield* new RefusedError({
+                reason: `event ids already exist: ${JSON.stringify(duplicates)}`,
+              });
+            }
+
+            const contextOf = yield* SessionContext;
+            const lines: Array<string> = [];
+            for (const record of records) {
+              const { seq: _seq, ...withoutSeq } = record;
+              const context = Predicate.isString(record.session)
+                ? yield* contextOf(resolvedPageDir, record.session)
+                : null;
+              const stored = context !== null ? { ...withoutSeq, context } : withoutSeq;
+              lines.push(`${jsonlLine(stored)}\n`);
+            }
+
+            const payload = utf8Encoder.encode(lines.join(""));
+            const end = yield* endLastLine(resolvedPageDir, lock.fd);
+            yield* appendFdAtomic(lock.fd, payload, end);
+            log = yield* readLockedLog(resolvedPageDir);
+            return log.events.slice(-records.length);
+          });
+
+          const appendAllAdmitted: PageTransactionHandle["appendAllAdmitted"] =
+            Effect.fn("PageTransaction.appendAllAdmitted")(
+              function* (events, admitOptions) {
+                if (events.length === 0) return [];
+                const refusal = yield* writeRefusal(resolvedPageDir);
+                if (refusal !== null) return yield* eventRefused(refusal, events[0]!);
+                const view = yield* loadPageSnapshotView(
+                  resolvedPageDir,
+                  log.events,
+                  events,
+                );
+                const now = yield* options.now ?? localNowIso;
+                const admitted = yield* Effect.fromResult(
+                  admitEvents(view, log.events, events, { now, ...admitOptions }),
+                );
+                return yield* appendRecords(admitted);
+              },
+            );
+
+          const appendAdmitted: PageTransactionHandle["appendAdmitted"] = Effect.fn(
+            "PageTransaction.appendAdmitted",
+          )(function* (rawEvent, admitOptions) {
+            const event = onThisPage(
+              listRevisions(log.events),
+              log.events,
+              voiced(rawEvent, admitOptions?.voice),
+            );
+            const existing = yield* Effect.fromResult(
+              matchingAttempt(log.events, event),
+            );
+            if (existing !== null) return { record: existing, appended: false };
+            const [record] = yield* appendAllAdmitted([event], admitOptions);
+            return { record: record!, appended: true };
+          });
+
+          const handle: PageTransactionHandle = {
+            pageDir: resolvedPageDir,
+            get events() {
+              return log.events;
+            },
+            get cursor() {
+              return acknowledged(log.events);
+            },
+            appendRecords,
+            appendAdmitted,
+            appendAllAdmitted,
+          };
+
+          return yield* use(handle);
+        }),
+      {
+        openExisting: true,
+        ...(options.deadline !== undefined ? { deadline: options.deadline } : {}),
+      },
+    );
+  });

@@ -37,16 +37,17 @@
    A route that travels into the primary brings the thread's passage into view as well
    as the primary's view of it (`taken`): nearest, in the room the floating panel's view
    leaves (dom/geometry.js, `landingInsets`), and not at all where the passage already
-   shows. Its departure counts as moving the page only where the passage is out of
-   view. Without the landing, a thread in the panel stands apart from the words it is
-   about, where comparable products scroll the document to a comment's place. A route
-   that doesn't travel, as a press on the passage's words, moves the page only where the
-   view now stands over the passage, as far as brings it clear, as a freshly opened card
-   may scroll to open clear of its target (browser/AGENTS.md, "A box floating over the
-   page grows inside the window"). Where what the thread is about is taller than the
-   room there, its pin in sight is enough, and the page stays. A thread about an
-   element an agent sent in a message has no drawing beside its subject: `showElement`
-   opens that message and lands on the element there.
+   shows. On a phone it comes to the top, where a keyboard up for a reply won't cover
+   it. Its departure counts as moving the page only where the passage is out of view.
+   Without the landing, a thread in the panel stands apart from the words it is about,
+   where comparable products scroll the document to a comment's place. A route that
+   doesn't travel, as a press on the passage's words, moves the page only where the view
+   now stands over the passage, as far as brings it clear, as a freshly opened card may
+   scroll to open clear of its target (browser/AGENTS.md, "A box floating over the page
+   grows inside the window"). Where what the thread is about is taller than the room
+   there, its pin in sight is enough, and the page stays. A thread about an element an
+   agent sent in a message has no drawing beside its subject: `showElement` opens that
+   message and lands on the element there.
 
    A command retains its original intent through placement
    and returns its actual focus destination. A route that names no part lands where
@@ -84,7 +85,6 @@ import {
   Atom,
   AtomRegistry,
   Effect,
-  Equal,
   Exit,
   Fiber,
   Option,
@@ -99,15 +99,15 @@ import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { focusedBy, focusKey,               } from "../records/carry.js";
 import { drawn as drawnNode } from "../dom/focus-targets.js";
 import { presented } from "../dom/geometry.js";
-import { leavePageModes } from "../dom/page-modes.js";
+
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
-import { GO_TO_OPEN,               } from "../dom/keyboard/key-reading.js";
-import { sayRan } from "../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
+import { declarePageCommand } from "../dom/keyboard/outside-keys.js";
+import { windowHoldsCard } from "../readings/content-layout.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
-import { threadRunsPast } from "../records/thread/placement.js";
-import { awaitsDrawing } from "../readings/anchor-resolution.js";
+import { partLanding, threadRunsPast } from "../records/thread/placement.js";
+import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
 import { replyContext, rewriteContext, threadDraft } from "../records/drafts.js";
@@ -135,10 +135,12 @@ import {
   marginCardNow,
   openingMoves,
   primaryNow,
+  primaryOwner,
   primaryTakes,
   record,
   release,
 } from "../records/thread/destination.js";
+
 
 
 
@@ -185,9 +187,19 @@ import {
 
 
 
+
+
 export function createThreadRoutes(
   opening         ,
-  { navigate, travellingTo, arrive, scrollToThread, revealThread, scope }             ,
+  {
+    modes,
+    navigate,
+    travellingTo,
+    arrive,
+    scrollToThread,
+    revealThread,
+    scope,
+  }             ,
 ) {
   // The id a route to `name`, any name of a thread, travels to.
   const threadId = (name        ) =>
@@ -227,9 +239,13 @@ export function createThreadRoutes(
     find                ,
     {
       shows,
+      part = null,
       focusIn = (landed) => landed,
+      focusVisible = false,
       intent,
     }
+
+
 
 
 
@@ -242,7 +258,8 @@ export function createThreadRoutes(
           at && {
             where: at,
             focus: focusIn(at),
-            scroll: shows ? [{ at, block: "nearest" }] : [],
+            focusVisible,
+            scroll: shows ? [partLanding(at, part)] : [],
           }
         );
       },
@@ -320,19 +337,11 @@ export function createThreadRoutes(
       const inPrimary = ({ selected, thread }                             ) =>
         Effect.scoped(
           Effect.gen(function* () {
-            const signal = AbortSignal.any([
-              yield* Effect.abortSignal,
-              selected.released,
-            ]);
+            const signal = yield* Effect.abortSignal;
             // The reader giving up its place, heard only while a wait stands on it.
-            const released = Effect.callback      ((resume) => {
-              const done = () => resume(Effect.void);
-              if (selected.released.aborted) return done();
-              selected.released.addEventListener("abort", done, { once: true });
-              return Effect.sync(() =>
-                selected.released.removeEventListener("abort", done),
-              );
-            });
+            const released = firstReading(
+              (get) => primaryOwner(get) !== selected.owner || null,
+            );
             const whileAttached =    (work                  ) =>
               Effect.raceFirst(work, released.pipe(Effect.as(undefined)));
             // The reading still puts the thread in this primary: one it moved to the page
@@ -340,7 +349,6 @@ export function createThreadRoutes(
             const mayPresent = () => {
               const now = drawnNow();
               return (
-                !selected.released.aborted &&
                 primaryNow() === selected &&
                 selected.owner.isConnected &&
                 now?.key === thread.key &&
@@ -352,7 +360,7 @@ export function createThreadRoutes(
             const arriving = restrictUserIntent(intent, mayPresent);
             // A route superseded before it reaches the primary records and asks nothing.
             if (
-              selected.released.aborted ||
+              primaryNow() !== selected ||
               !(focus === false ? intent.available() : intent())
             )
               return null;
@@ -407,7 +415,9 @@ export function createThreadRoutes(
             const reached = yield* whileAttached(
               landOn(() => selected.reader.destination(thread, request), {
                 shows: navigationStep,
+                part,
                 focusIn,
+                focusVisible: focus === "visible",
                 intent: arriving,
               }),
             );
@@ -425,7 +435,7 @@ export function createThreadRoutes(
                   focus: false,
                   intent: arriving,
                   departure,
-                  block: "nearest",
+                  block: navigationStep && !windowHoldsCard() ? "start" : "nearest",
                   drawn: !navigationStep,
                 }),
               );
@@ -441,7 +451,7 @@ export function createThreadRoutes(
         const mayPresent = () => (focus === false ? intent.available() : intent());
         const openCard = (margin            ) =>
           intent.handoff(() => {
-            opened = margin.open(id, { origin, card, reader: pageReader });
+            opened = margin.open(id, { origin, card, reader: pageReader, scroll });
           });
         // A thread on a part its widget hasn't drawn, or has drawn where the page doesn't
         // show it, as in a file the user closed, moves there or gains a seat beside it
@@ -889,6 +899,7 @@ export function createThreadRoutes(
         part: "reply",
         intent,
         travel: false,
+        scroll: false,
         reader: opening.standingReader(id),
         replyControl: control,
       });
@@ -992,7 +1003,7 @@ export function createThreadRoutes(
   // the element in that drawing. A page element already in sight after reveal,
   // as on the deck card Undo brought back, stays where it stands.
   function showElement(
-    { id, message }                                  ,
+    { id, unit, message }                            ,
     retained            ,
   ) {
     const { intent, run } = navigate(retained, message ? threadId(message) : null);
@@ -1008,7 +1019,8 @@ export function createThreadRoutes(
         if (!within) return false;
         return yield* arrive(
           () => {
-            const where = elementById(id, within);
+            const drawn = elementById(id, within);
+            const where = drawn && memberElement(drawn, unit);
             return where?.isConnected
               ? {
                   where,
@@ -1084,36 +1096,25 @@ export function createThreadRoutes(
   // through its passage or a row of Threads, so it has no touch row: opening the Leaf
   // menu takes the user out of the thread, so a menu row could only reopen it.
   const declareReturnKeys = () =>
-    declareKeys(
-      Atom.make((get)                      => {
+    declarePageCommand(
+      (get) => {
         const name = opening.returnTo(get);
-        return [
-          {
-            scope: "page",
-            stands: "page",
-            title: null,
-            rows: [
-              {
-                command: "thread.return",
-                title: "Back to last thread",
-                keys: [],
-                through: { command: GO_TO_OPEN, binding: "b" },
-                does:
-                  name !== null && threadNamed(name, get(threadStateAtom)) !== null
-                    ? "runs"
-                    : "unavailable",
-                travels: true,
-              },
-            ],
-          },
-        ];
-      }).pipe(Atom.withEquality(Equal.equals)),
-      (row, _scope, binding) => {
-        if (row.does !== "runs") return;
+        return {
+          command: "thread.return",
+          title: "Back to last thread",
+          keys: [],
+          through: { command: GO_TO_OPEN, binding: "b" },
+          does:
+            name !== null && threadNamed(name, get(threadStateAtom)) !== null
+              ? "runs"
+              : "unavailable",
+          travels: true,
+        };
+      },
+      () => {
         const name = opening.returnNow();
         if (name === null) return;
-        sayRan(row, binding);
-        leavePageModes();
+        modes.leaveAll();
         void openPageThread(name, { part: "thread" });
       },
     );

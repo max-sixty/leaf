@@ -17,10 +17,15 @@ import { Window } from "happy-dom";
 
 import {
   partitionPages,
-  readSessionPages,
+  readSessionPages as readWithin,
   resolveStateHome,
   writeAppPid,
 } from "../../sidecars/leaf/state.mjs";
+
+// The sidecar gives `leaf page list` a few seconds, which a busy machine can take to start
+// these tests' launchers.
+const readSessionPages = (conversation, options) =>
+  readWithin(conversation, { timeout: 0, ...options });
 
 const SIDECAR_DIR = join(
   dirname(fileURLToPath(import.meta.url)),

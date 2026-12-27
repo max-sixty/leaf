@@ -6,10 +6,12 @@ import type * as Gestures from "../../../in_page/gestures.ts";
 import { centre, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { BOARD_PAGE } from "../../harness/pages.ts";
 import { samplePng } from "../../harness/rings.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   heldFrames,
+  observeLiveRegion,
   openPage,
   PREVIEW,
   putPreviewAway,
@@ -23,6 +25,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { expectNear } from "../margin/helpers.ts";
+import { SQUEEZED_BOARD_PAGE } from "../navigation/helpers.ts";
 import { boxOf, rep } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -36,23 +39,8 @@ interface BoardWindow extends Window {
   pressed?: PointerEvent;
 }
 
-const BOARD_PAGE = leafPage(
-  "board",
-  '<h1 id="h">Sprint</h1><lf-board id="sprint">' +
-    '<lf-column id="col-todo" label="Todo">' +
-    '<lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong></lf-card>' +
-    '<lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>' +
-    '</lf-column><lf-column id="col-done" label="Done"></lf-column></lf-board>',
-);
-
 const perchCard = (i: number) =>
   `<lf-card id="sq-card-${i}" label="Perch ${i}">    <strong>Perch ${i}</strong> The warden has documented every reading she takes at dawn.</lf-card>`;
-
-// Eight columns force the board to its column floor and horizontal scroll.
-const SQUEEZED_BOARD_PAGE = leafPage(
-  "squeezed board",
-  `<h1 id="t">Sprint</h1><lf-board id="crowd">${rep(8, (i) => `<lf-column id="sq-col-${i}" label="Lane ${i}">${perchCard(i)}</lf-column>`)}</lf-board>`,
-);
 
 const TALL_BOARD_PAGE = leafPage(
   "tall board",
@@ -900,10 +888,7 @@ test("a narrow column's place reads on one line", async ({ page, serve }) => {
   await page.mouse.up();
 });
 
-test("the Leaf icon leaves a held card's place readable", async ({
-  browser,
-  serve,
-}) => {
+test("the icon leaves a held card's place readable", async ({ browser, serve }) => {
   const served = await serve(TALL_BOARD_PAGE);
   const page = await browser.newPage({
     viewport: { width: 390, height: 500 },
@@ -915,9 +900,9 @@ test("the Leaf icon leaves a held card's place readable", async ({
   await dragGrip(page, "#sq-card-0", [x + 24, 490], 8);
   await expect(held).toHaveAttribute("data-lf-hand", /Lane 0, /);
   const words = await readHand(held);
-  const leaf = await boxOf(page.locator(".lf-fp-leaf"));
-  expect(words.bottom).toBeGreaterThan(leaf.y);
-  expect(words.right).toBeLessThanOrEqual(leaf.x);
+  const icon = await boxOf(page.locator(".lf-fp-icon"));
+  expect(words.bottom).toBeGreaterThan(icon.y);
+  expect(words.right).toBeLessThanOrEqual(icon.x);
   await page.keyboard.press("Escape");
   await page.mouse.up();
 });
@@ -1421,6 +1406,22 @@ test("a pending drop draws other choices and the next reading", async ({
   await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
+test("another tab names a move it takes back in the board's words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(ANSWERS_BOARD_PAGE);
+  await openPage(page, served.baseUrl);
+  await sending(page, "the drop", () =>
+    keyMove(page, "#card-rail", "Enter", "ArrowLeft", "Enter"),
+  );
+  const other = await openPage(await page.context().newPage(), served.baseUrl);
+  await undo(other);
+  await expect(other.locator(".lf-live")).toHaveText(
+    "Undone: Moved “Keep the rail” to Next just now",
+  );
+});
+
 test("a section and a board answer one decision", async ({ page, serve }) => {
   const served = await serve(ANSWERS_BOARD_PAGE);
   await openPage(page, served.baseUrl);
@@ -1443,11 +1444,12 @@ test("a section and a board answer one decision", async ({ page, serve }) => {
   ]);
 
   await page.locator("#rail-section").scrollIntoViewIfNeeded();
+  const said = await observeLiveRegion(page);
   await undo(page);
   await stands("col-next", "rail-next");
-  await expect(page.locator(".lf-live")).toHaveText(
-    "Undone: Moved “Keep the rail” to Undecided just now",
-  );
+  await expect
+    .poll(said)
+    .toContain("Undone: Moved “Keep the rail” to Undecided just now");
 
   await served.publish(
     2,
@@ -1458,14 +1460,14 @@ test("a section and a board answer one decision", async ({ page, serve }) => {
     "Ask again",
   );
   await told(page);
-  await stands("col-open", null);
+  await stands("col-later", "rail-later");
 
   await page.route("**/api/event", fulfillRefused);
   await Promise.all([
     page.waitForResponse((response) => response.url().includes("/api/event")),
-    drop("ArrowRight"),
+    drop("ArrowLeft"),
   ]);
-  await stands("col-open", null);
+  await stands("col-later", "rail-later");
   await page.unroute("**/api/event", fulfillRefused);
   await consumeBrowserErrors(page, httpErrorConsole(400));
   expect(await actionPicks(served)).toHaveLength(2);

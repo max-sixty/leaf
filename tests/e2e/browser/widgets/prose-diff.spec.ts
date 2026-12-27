@@ -100,7 +100,7 @@ const IDS_BEFORE = `<figure><pre><code id="first">x = 1</code></pre></figure>
 A formula <code class="language-math"><a id="install">x</a></code> beside words.
 `;
 
-const IDS_AFTER = IDS_BEFORE.replace('id="first"', 'id="second"');
+const IDS_AFTER = IDS_BEFORE.replace('id="first">x = 1', 'id="second">x = 2');
 
 const ATTRS_BEFORE = `<p>Greet them with <span lang="ar" dir="rtl">مرحبا</span> on arrival.</p>
 
@@ -379,7 +379,7 @@ test("a reader opens folds one at a time and all at once and sees a file's HTML,
     );
   }
 
-  // A file's ids count as a change and draw on neither side.
+  // A file's ids draw on neither side of a change.
   const idsDiff = page.locator("#ids-diff");
   await expect(idsDiff.locator(".lf-prose-diff-summary")).toHaveText("1 changed block");
   await expect(

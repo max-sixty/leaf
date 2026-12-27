@@ -23,7 +23,8 @@ export const partOwner = (target: LandingTarget) =>
 export type ScrollPlacement = {
   at: LandingTarget;
   align?: Destination;
-  block?: ScrollLogicalPosition | "fragment";
+  /** Null scrolls nothing down, only the boxes around it across to it. */
+  block?: ScrollLogicalPosition | "fragment" | null;
   when?: () => boolean;
 };
 export type Arrival = {

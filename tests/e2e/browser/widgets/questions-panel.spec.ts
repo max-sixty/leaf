@@ -8,7 +8,7 @@ import type * as WorkLists from "../../../in_page/work_lists.ts";
 import { openQuestions } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { serveQuestions } from "../../harness/pages.ts";
+import { CHANGE_SHAPES_PAGE, serveQuestions } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -24,7 +24,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { claimPage, expectNear } from "../margin/helpers.ts";
-import { expectWalkPosition, PANEL } from "../navigation/helpers.ts";
+import { expectWalkPosition, PANEL, showDone } from "../navigation/helpers.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
 import { boxOf, expectKeyFaces, QUESTION_WITH_CONTEXT_PAGE } from "./helpers.ts";
 
@@ -39,14 +39,6 @@ const QUESTIONS_VIEW = panelView("work-list");
 
 const onCard = (page: Page, at: string) =>
   page.locator(`${QUESTIONS_VIEW} .lf-fp-work-item[data-lf-key='${at}']`);
-
-async function showDone(page: Page): Promise<void> {
-  const heading = page
-    .locator(QUESTIONS_VIEW)
-    .locator('[data-lf-walk-key^="group:done:"]');
-  if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();
-  await panelSettled(page, true, "work-list");
-}
 
 function readWorkItems(page: Page) {
   return page.evaluate(() =>
@@ -107,16 +99,6 @@ const SHIP_CHOICE_TEXT =
   '<lf-option id="ship-friday" label="Ship Friday"><strong>Ship Friday</strong></lf-option>' +
   '<lf-option id="ship-wait" label="Wait a week"><strong>Wait a week</strong></lf-option>' +
   "</lf-options>";
-
-const CHANGE_SHAPES_PAGE = leafPage(
-  "retry policy",
-  `<h1 id="title">Retry policy</h1>
-<lf-suggestion id="sug-rewrite"><lf-old><p id="p-job">The worker retries a failed job three times.</p></lf-old><lf-new><p>The worker retries a failed job, then parks it.</p></lf-new></lf-suggestion>
-<lf-suggestion id="sug-insert"><lf-new><p>Parked jobs are listed on the run page.</p></lf-new></lf-suggestion>
-<lf-suggestion id="sug-delete"><lf-old><p id="p-logs">Retries are logged at debug level.</p></lf-old></lf-suggestion>
-<lf-group id="shapes-decision" label="How long should a parked job wait?"><h2 id="shapes-decision-h">How long should a parked job wait?</h2>
-<lf-options id="shapes-q"><lf-option id="wait-day" label="A day"><strong>A day</strong></lf-option><lf-option id="wait-week" label="A week"><strong>A week</strong></lf-option></lf-options></lf-group>`,
-);
 
 const WALKED_PAGE = leafPage(
   "many asks",
@@ -235,7 +217,7 @@ test("an answered question's words are its widget's semantic state", async ({
 <lf-group id="note-ask" label="Is this release note right?"><h2 id="note-ask-h">Is this release note right?</h2><lf-draft id="note" required><pre>Adds --dry-run to every mutating command.</pre></lf-draft></lf-group>
 <lf-group id="cache-ask" label="Which cache?"><h2 id="cache-ask-h">Which cache?</h2><lf-options id="cache"><lf-option id="cache-none" label="No cache"><strong>No cache</strong> Read through.</lf-option></lf-options></lf-group>
 <lf-group id="tags-ask" label="Which tags?"><h2 id="tags-ask-h">Which tags?</h2><lf-options id="tags" multiple><lf-option id="tag-alpha" label="Alpha" selected><strong>Alpha</strong></lf-option><lf-option id="tag-beta" label="Beta"><strong>Beta</strong></lf-option></lf-options></lf-group>
-<lf-group id="tone-ask" label="Which notification?"><h2 id="tone-ask-h">Which notification?</h2><lf-playground id="tone" controls="top"><form><fieldset id="format"><legend>Format</legend><label id="format-banner"><input type="radio" name="format" value="banner" checked> Banner</label><label id="format-strip"><input type="radio" name="format" value="strip"> Strip</label></fieldset><button>Use these settings</button></form><p id="tone-preview">The notification.</p><lf-playground-output>Build the <output for="format"></output> notification.</lf-playground-output></lf-playground></lf-group>`,
+<lf-group id="tone-ask" label="Which notification?"><h2 id="tone-ask-h">Which notification?</h2><lf-playground id="tone" controls="top"><form><fieldset id="format"><legend>Format</legend><label id="format-banner"><input type="radio" name="format" value="banner" checked> Banner</label><label id="format-strip"><input type="radio" name="format" value="strip"> Strip</label></fieldset><button>Use these settings</button></form><p id="tone-preview">The notification.</p><output name="summary">Build the <output for="format"></output> notification.</output></lf-playground></lf-group>`,
     ),
   );
   await openPage(page, served.url);
@@ -251,7 +233,7 @@ test("an answered question's words are its widget's semantic state", async ({
       {
         values: { format: "strip" },
         changed: ["format"],
-        instruction: "Build the strip one.",
+        says: { summary: "Build the strip one." },
       },
       true,
     ],
@@ -266,7 +248,7 @@ test("an answered question's words are its widget's semantic state", async ({
     });
   }
   await expectQuestionsAnswered(page, "4/4");
-  const output = page.locator("#tone lf-playground-output");
+  const output = page.locator("#tone output[name=summary]");
   await expect(output).toContainText("strip");
   await page.locator("#tone").getByRole("radio", { name: "Banner" }).click();
   await expect(output).toContainText("banner");
@@ -1341,14 +1323,14 @@ test("a decision answered on the page keeps the answer it carries listed", async
   const served = await serve(TWO_DECISIONS_PAGE);
   const { reply } = threadAboutTheTimeline(served);
   await openPage(page, served.url);
-  await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("2");
+  await expect(page.locator(".lf-fp-icon .lf-fp-badge")).toHaveText("2");
 
   await holdRoutes(page, "**/api/event", async (held) => {
     await Promise.all([held, page.locator("#tl-land").click()]);
     const lists = await workListsInPage.call("workLists", page);
     expect(lists.onUser).toEqual([["widget:ship", []]]);
     expect(lists.done).toContainEqual(["widget:timeline", [`message:${reply}`]]);
-    await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("1");
+    await expect(page.locator(".lf-fp-icon .lf-fp-badge")).toHaveText("1");
   });
 });
 
@@ -1358,11 +1340,8 @@ test("an answer about two decisions stays on the card that carried it", async ({
 }) => {
   const served = await serve(
     TWO_DECISIONS_PAGE.replace(
-      '<lf-group id="timeline-ask"',
-      '<section id="both-outer"><lf-group id="timeline-ask"',
-    ).replace(
-      "Wait a week</lf-option></lf-options></lf-group>",
-      "Wait a week</lf-option></lf-options></lf-group></section>",
+      '</lf-options></lf-group>\n<lf-group id="ship-ask" label="Ship on Friday?">',
+      "</lf-options>",
     ),
   );
   const root = served.appendEvent({
@@ -1370,7 +1349,7 @@ test("an answer about two decisions stays on the card that carried it", async ({
     author: "user",
     revision: 1,
     text: "Both need previews.",
-    anchor: { element: "both-outer" },
+    anchor: { element: "timeline-ask" },
   }).id;
   served.appendEvent({
     kind: "reply",

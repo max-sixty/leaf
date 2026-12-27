@@ -961,9 +961,10 @@ const bundles = {
   // Plot goes in, since an author writes the chart in Plot's own API.
   //
   // Which channels a tip says, how its `format` words each, and the lines it says
-  // them in are decided inside Plot's tip mark, by functions Plot doesn't export.
-  // The chart's preview says a point by those decisions, so Plot's published module,
-  // `dist/plot.js`, exports them (`tipSources` and `tipRows` in the entry).
+  // them in are decided inside Plot's tip mark, and where its pointer reads a datum
+  // inside its pointer, by functions Plot doesn't export. The chart says and picks a
+  // point by those decisions, so Plot's published module, `dist/plot.js`, exports them
+  // (the entry names them).
   plot: () => ({
     out: `${packageVendor("default")}/plot.esm.js`,
     entryPoints: [input("entries/plot/entry.mjs")],
@@ -996,6 +997,23 @@ const bundles = {
     throw new Error(\`a mark reads "\${value}", a column no row has. The rows have \${Object.keys({ ...data[0], ...data[0].properties }).join(", ")}\`);
   return valueType === "string"`,
           ],
+          // An `interval`, a mark's or a scale's, rounds a date down before the scale reads it,
+          // so one written as a string rounds to no date, and Plot leaves its row out
+          // without a word.
+          [
+            "\nfunction maybeIntervalK(",
+            `
+function floorOf(interval, value) {
+  const floor = interval.floor(value);
+  if (typeof value === "string" && floor instanceof Date && isNaN(floor))
+    throw new Error(\`an interval reads "\${value}", a string where it takes a date. Give it dates, as in x: (d) => new Date(d.day)\`);
+  return floor;
+}
+
+function maybeIntervalK(`,
+          ],
+          ["(v) => interval.floor(v)", "(v) => floorOf(interval, v)", 2],
+          ["(defined(v) ? i.floor(v) : v)", "(defined(v) ? floorOf(i, v) : v)"],
           [
             'labelAnchor ?? (scale.bandwidth ? "center" : "top")',
             'labelAnchor ?? "top"',
@@ -1007,6 +1025,24 @@ const bundles = {
           [
             "\nfunction* formatChannels(i, index, channels, scales, values) {",
             "\nexport function* formatChannels(i, index, channels, scales, values) {",
+          ],
+          ["\nfunction applyFrameAnchor(", "\nexport function applyFrameAnchor("],
+          ["\nfunction anchorX$1(", "\nexport function anchorX$1("],
+          ["\nfunction anchorY$1(", "\nexport function anchorY$1("],
+          // Plot sorts an axis of names by spelling, so months written January to
+          // December stand April, August, December, and a line through them doubles
+          // back, without a word to the author. Names stand in the order the data first
+          // gives them, with rows that have none last, as Plot puts them, and numbers and
+          // dates written as strings keep their own order. A color scale stays sorted, so
+          // a name has one color in every chart of a page.
+          [
+            "  return sort$1(values, ascendingDefined);\n}\n\n// If all channels",
+            `  const written = [...values].sort((a, b) => defined(b) - defined(a));
+  const named = typeof written[0] === "string" && !isNumericString(written) && !isTemporalString(written);
+  return named && registry.get(key) === position$1 ? written : sort$1(values, ascendingDefined);
+}
+
+// If all channels`,
           ],
           // Categorical color scales up to `$series.steps` default to Leaf's theme
           // series tokens; larger domains keep Plot's 10-color palette so categories
@@ -1261,13 +1297,17 @@ async function syntaxLoaders() {
   );
 }
 
-/** Effect UI adaptations shared between the browser vendor build and Node runtime tests. */
+/** Effect UI adaptations shared between the browser vendor build and runtime tests. */
 export const effectUiAdaptations = () => bundles["effect-ui"]().adapt;
 
 const isThirdPartySpecifier = (specifier) =>
   specifier !== "bun" && !specifier.startsWith("bun:") && !isBuiltin(specifier);
 
-const SERVER_VENDOR_ENTRIES = ["server/main.ts"];
+const SERVER_VENDOR_ENTRIES = [
+  "server/main.ts",
+  "worker/server/main.ts",
+  "worker/server/answer-choice.ts",
+];
 
 /**
  * Tree-shaken server vendor outputs under `server/vendor/`: bundles the server
@@ -1296,7 +1336,12 @@ export async function serverVendorOutputs(
     logLevel: "warning",
   });
 
-  const allowedDynamicImports = new Set(["playwright-core"]);
+  const allowedDynamicImports = new Set([
+    "playwright-core",
+    "effect",
+    "effect/cli",
+    "@effect/platform-bun",
+  ]);
   /** @type {Set<string>} */
   const lazySpecs = new Set();
   for (const relInput of Object.keys(traced.metafile.inputs).sort()) {
@@ -1310,11 +1355,17 @@ export async function serverVendorOutputs(
         .slice(imp.moduleRequest.start, imp.moduleRequest.end)
         .trim();
       const literal = /^(["'])([^"']+)\1$/.exec(raw);
-      if (!literal || !allowedDynamicImports.has(literal[2]))
+      if (!literal)
         throw new Error(
-          `${relInput}: server/vendor forbids dynamic import(${raw}); only literal import("playwright-core") is allowed`,
+          `${relInput}: server/vendor forbids non-literal dynamic import(${raw})`,
         );
-      lazySpecs.add(literal[2]);
+      const spec = literal[2];
+      if (spec.startsWith("./") || spec.startsWith("../")) continue;
+      if (!allowedDynamicImports.has(spec))
+        throw new Error(
+          `${relInput}: server/vendor forbids dynamic import(${raw}); only literal relative imports and approved vendor specifiers are allowed`,
+        );
+      lazySpecs.add(spec);
     }
   }
 
@@ -1384,6 +1435,9 @@ export async function serverVendorOutputs(
       minify: true,
       legalComments: "inline",
       external: ["bun", "bun:*", "node:*", ...(extra.external ?? [])],
+      // Bun makes no bytecode of a script that names `import.meta`
+      // (`server/platform/build.ts`). Effect takes the same from `process.env`.
+      define: { "import.meta.env": "undefined" },
       plugins: extra.plugins ?? [],
       metafile: true,
       write: false,
@@ -1457,6 +1511,16 @@ export async function serverVendorOutputs(
                 [
                   'registry = new Registry(require(import_path19.default.join(packageRoot, "browsers.json")));',
                   `registry = new Registry(${JSON.stringify(pwBrowsers)});`,
+                ],
+                // On macOS, Chrome clones its app at each launch, to stay validly signed if
+                // an update lands while it runs, and deletes the clone only when it closes
+                // itself. Leaf kills its browsers (`endBrowser`) within seconds, so each
+                // clone would stay until the Mac restarts, and macOS shows the user
+                // "Verifying “Google Chrome.app.bundle”…" for them. Playwright's own list
+                // takes the feature because Chrome obeys only the last `--disable-features`.
+                [
+                  '"msEdgeUpdateLaunchServicesPreferredVersion"\n    ]',
+                  '"msEdgeUpdateLaunchServicesPreferredVersion",\n      "MacAppCodeSignClone"\n    ]',
                 ],
               ],
             },

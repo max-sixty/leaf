@@ -1,4 +1,4 @@
-/* Compiled from controls_live_samples.ts by build/typescript.mjs; edit that file. */ /* What tests/journeys/controls/test_live_samples.py does inside a sample's page. */
+/* Compiled from controls_live_samples.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/controls/live-samples.spec.ts does inside a sample's page. */
 import { tabStops } from "/runtime/check-api.js";
 
 /** Put the user on the page's last Tab stop (dom/focus-targets.ts, `tabStops`), the

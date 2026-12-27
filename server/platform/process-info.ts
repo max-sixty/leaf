@@ -21,7 +21,6 @@ import {
   PROC_PIDPATHINFO_MAXSIZE,
   PROC_PIDTBSDINFO,
   Posix,
-  type PosixError,
 } from "./posix";
 
 export interface ProcessDetails {
@@ -366,7 +365,7 @@ export class ProcessInfo extends Context.Service<
 
   static readonly layer: Layer.Layer<
     ProcessInfo,
-    PosixError,
+    never,
     FileSystem.FileSystem | Path.Path
   > = Layer.unwrap(
     Effect.sync(() =>

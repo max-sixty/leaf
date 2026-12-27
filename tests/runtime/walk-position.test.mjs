@@ -3,7 +3,7 @@
    longer than focus stays on a stop that held it, and a step onto the place the last one
    said is a step of its own. Where the widget's walk stands (`widgetPlace`) lasts as long
    as the part. A step whose list stands whole in view says none, which takes a laid-out
-   page to show (tests/browser/test_render_floating_panel.py). The panel shows a walk as
+   page to show (tests/e2e/browser/floating-panel/status-errors-walks.spec.ts). The panel shows a walk as
    of the frame (`shownWalk`), whose publication retires a walk its reader reads null at
    then, and none whose reader reads null only within a task. */
 import assert from "node:assert/strict";
@@ -25,13 +25,13 @@ import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { NOTICE_MS } from "/runtime/transport/notifications.js";
+import { walkStops } from "/runtime/records/walk-pips.js";
 import {
   beginWalk,
   retireWalk,
   shownWalk,
   walkPosition,
   walkPublication,
-  walkStops,
   WalkStop,
   widgetPlace,
 } from "/runtime/records/walk-position.js";
@@ -227,17 +227,27 @@ test("every walk's stops draw as pips, marked where they have a standing", () =>
     { mark: "user", unread: true, working: false },
     { mark: "thread", unread: false, working: false },
   ];
-  assert.deepEqual(walkStops({ marks, position: 2, total: 2, text: "Thread 2 of 2" }), {
-    stops: marks,
-    at: 1,
-    label: "Thread 2 of 2",
-  });
+  assert.deepEqual(
+    walkStops({ kind: "thread", marks, position: 2, total: 2, text: "Thread 2 of 2" }),
+    {
+      walk: "thread",
+      stops: marks,
+      at: 1,
+      label: "Thread 2 of 2",
+    },
+  );
   // A walk whose stops have no standing, as a comparison's changes, draws a plain pip
   // per stop, named by its words.
   const plain = { mark: "plain", unread: false, working: false };
   assert.deepEqual(
-    walkStops({ marks: null, position: 2, total: 3, text: "Change 2 of 3" }),
-    { stops: [plain, plain, plain], at: 1, label: "Change 2 of 3" },
+    walkStops({
+      kind: "change",
+      marks: null,
+      position: 2,
+      total: 3,
+      text: "Change 2 of 3",
+    }),
+    { walk: "change", stops: [plain, plain, plain], at: 1, label: "Change 2 of 3" },
   );
 });
 

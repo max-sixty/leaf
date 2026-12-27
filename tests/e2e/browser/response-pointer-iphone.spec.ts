@@ -97,6 +97,38 @@ test("words a finger selects are offered before it lifts", async ({ page, serve 
   );
 });
 
+// Playwright's WebKit holds no finger. Safari's long press selects a word unless its used
+// `user-select` is `none`, and WebKit leaves such words out of a selection's text.
+test("a page's button gives its words to a selection and still takes a tap", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Flats",
+      `<h1 id="t">Flats</h1><p><button id="flat">Hampshire St, two rooms</button></p>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const flat = page.locator("#flat");
+  await flat.evaluate((button) => {
+    button.addEventListener("click", () => button.toggleAttribute("data-pressed"));
+  });
+  await flat.tap();
+  await expect(flat).toHaveAttribute("data-pressed", "");
+  const words = await flat.evaluate((button) => {
+    getSelection()!.setBaseAndExtent(button.firstChild!, 0, button.firstChild!, 9);
+    return String(getSelection());
+  });
+  expect(words).toBe("Hampshire");
+  await expect(selectionField(page)).toHaveAttribute(
+    "placeholder",
+    "Comment on “Hampshire”",
+  );
+  await flat.tap({ position: { x: 40, y: 10 } });
+  await expect(flat).not.toHaveAttribute("data-pressed");
+});
+
 test("words a finger selects are offered over a standing error", async ({
   page,
   serve,
@@ -112,7 +144,7 @@ test("words a finger selects are offered over a standing error", async ({
     );
   };
 
-  const dot = page.locator(".lf-fp-leaf .lf-fp-error-dot");
+  const dot = page.locator(".lf-fp-icon .lf-fp-error-dot");
   await renderFloatingPanel.call("raiseError", page, "Unable to copy draft", false);
   await expect(panelField(page)).toHaveAttribute("placeholder", "Unable to copy draft");
 
@@ -147,6 +179,163 @@ test("a tap comments on the offered words without the fingers release", async ({
     page.locator(".lf-anchored-comment-box .lf-response-control"),
   ).toBeFocused();
   expect(await pendingText(page)).toBe("ferry leaves");
+});
+
+test("words a finger selects beside an open thread take a comment of their own", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    HARBOUR.replace("</p>", '</p><p id="price">The fare is four pounds.</p>'),
+    {
+      events: [
+        {
+          kind: "comment",
+          id: "opening",
+          author: "user" as const,
+          revision: 1,
+          text: "Is it still four?",
+          anchor: { element: "price", quote: "four pounds" },
+        },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  const thread = await openPanelThread(page, "opening");
+  const field = panelField(page);
+  await expect(field).toHaveAttribute("placeholder", "Reply…");
+  await selectFerry(page);
+  await expect(field).toHaveAttribute("placeholder", "Comment on “ferry leaves”");
+  await page.evaluate(() => getSelection()!.removeAllRanges());
+  await expect(field).toHaveAttribute("placeholder", "Reply…");
+
+  await selectFerry(page);
+  await expect(field).toHaveAttribute("placeholder", "Comment on “ferry leaves”");
+  await field.tap();
+  const box = page.locator(".lf-anchored-comment-box .lf-response-control");
+  await expect(box).toBeFocused();
+  await page.keyboard.type("Which pier?");
+  await page
+    .locator(".lf-anchored-comment-box")
+    .getByRole("button", { name: "Comment" })
+    .tap();
+  await expect(box).toBeHidden();
+  await expect
+    .poll(async () => (await served.readEvents()).at(-1))
+    .toMatchObject({
+      kind: "comment",
+      text: "Which pier?",
+      anchor: { quote: "ferry leaves" },
+    });
+
+  await openPanelThread(page, "opening");
+  await field.tap();
+  await page.keyboard.type("And for");
+  await field.evaluate((box) => (box as HTMLElement).blur());
+  await selectFerry(page);
+  await field.tap();
+  await page.keyboard.type(" two?");
+  await expect(thread).toBeVisible();
+  await expect(field).toHaveJSProperty("value", "And for two?");
+});
+
+const HELD_QUESTION = leafPage(
+  "Harbour",
+  `<p id="passage">The ferry leaves at noon.</p>
+   <lf-group id="pick" label="Which pier?"><h2>Which pier?</h2>
+     <lf-options id="pier"><lf-option id="north">North harbour</lf-option>
+       <lf-option id="south">South quay</lf-option></lf-options></lf-group>`,
+);
+const nextTapIsHeld = (page: Page) =>
+  page.evaluate(() => {
+    (window as HeldTouchWindow).__held = true;
+  });
+
+for (const [where, word, id] of [
+  ["plain words", "ferry", "passage"],
+  ["an option", "quay", "south"],
+] as const)
+  test(`a held release leaves a tap on the marked match in ${where} its own`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(HELD_QUESTION);
+    await page.addInitScript(HELD_RELEASE);
+    await openPage(page, served.url);
+    await page.keyboard.press("/");
+    await page.getByRole("searchbox", { name: "Search page text" }).fill(word);
+    await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 1");
+    const match = await page.evaluate(() => {
+      const [range] = CSS.highlights.get("lf-search-active")!;
+      const live = document.createRange();
+      live.setStart(range!.startContainer, range!.startOffset);
+      live.setEnd(range!.endContainer, range!.endOffset);
+      const { x, y, width, height } = live.getBoundingClientRect();
+      return [x + width / 2, y + height / 2] as const;
+    });
+    await nextTapIsHeld(page);
+    await page.touchscreen.tap(...match);
+    await expect(selectionField(page)).toHaveAttribute(
+      "placeholder",
+      `Comment on “${word}”`,
+    );
+    await expect(page.locator(`#${id}`)).toContainText(word);
+    expect((await served.readEvents()).filter((e) => e.kind === "answer")).toEqual([]);
+    await expect(page.locator("#pick [aria-checked=true]")).toHaveCount(0);
+  });
+
+test("a held release leaves a tap in Select mode its own", async ({ page, serve }) => {
+  const served = await serve(HARBOUR);
+  await page.addInitScript(HELD_RELEASE);
+  await openPage(page, served.url);
+  await page.keyboard.press("s");
+  await expect(page.locator(".lf-select-mode-hint")).not.toHaveCount(0);
+  await nextTapIsHeld(page);
+  await page.locator("#passage").tap();
+  await expect(page.locator(".lf-response-control")).toBeFocused();
+  await expect(page.locator(".lf-select-mode-hint")).toHaveCount(0);
+});
+
+test("a held release leaves the next tap the control it lands on", async ({
+  page,
+  serve,
+}) => {
+  const buttons = HARBOUR.replace("</p>", '</p><button id="plain">Count</button>');
+  await page.addInitScript(HELD_RELEASE);
+  await openPage(page, (await serve(buttons)).url);
+  await page.locator("#plain").evaluate((button) => {
+    button.addEventListener("click", () => {
+      button.textContent = "Counted";
+    });
+  });
+  await page.keyboard.press("s");
+  await expect(page.locator(".lf-select-mode-hint")).not.toHaveCount(0);
+  // Safari sends no click for a tap on plain words.
+  await page.evaluate(() => {
+    (window as HeldTouchWindow).__dragging = true;
+  });
+  await page.locator("#passage").tap();
+  await page.evaluate(() => {
+    (window as HeldTouchWindow).__dragging = false;
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".lf-select-mode-hint")).toHaveCount(0);
+  await page.locator("#plain").tap();
+  await expect(page.locator("#plain")).toHaveText("Counted");
+  await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
+});
+
+test("a tap at the edge of a mode's bar puts no caret in the field it covers", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(HARBOUR)).url);
+  await page.keyboard.press("l");
+  await expect(page.locator(".lf-fp-mode")).toHaveText("Design");
+  const card = (await page.locator(".lf-fp-card").boundingBox())!;
+  await page.touchscreen.tap(card.x + 120, card.y + 4);
+  await rendered(page);
+  await expect(panelField(page)).not.toBeFocused();
 });
 
 test("a tap whose release comes late keeps the box it opened", async ({

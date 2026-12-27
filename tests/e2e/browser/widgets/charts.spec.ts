@@ -4,7 +4,13 @@
 import type { Browser, Locator, Page } from "playwright/test";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetsCharts from "../../../in_page/widgets_charts.ts";
-import { dispatchTouch, openDevtools, openPanelThread } from "../../harness/actions.ts";
+import {
+  centre,
+  dispatchTouch,
+  openDevtools,
+  openPanelThread,
+} from "../../harness/actions.ts";
+import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
@@ -24,6 +30,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { readExample } from "../anchors/helpers.ts";
 import { panelSays } from "../drafts/helpers.ts";
 import { expectNear } from "../margin/helpers.ts";
 import { boxOf } from "./helpers.ts";
@@ -38,6 +45,7 @@ interface ChartsWindow extends Window {
   chartResizeWatch?: ResizeObserver;
   shownAt?: number[];
   recording?: number;
+  firstInspection?: { readonly hidden: boolean; readonly title: string | null };
 }
 
 const CELLS = `<style>
@@ -341,7 +349,8 @@ async function aimAt(page: Page, x: number, y: number): Promise<void> {
 const commentAnchors = async (served: ServedPage) =>
   (await served.readEvents())
     .filter((e) => e.kind === "comment")
-    .map((e) => e["anchor"]);
+    .map((e) => e["anchor"] as { element: string; part?: string })
+    .map(({ element, part }) => ({ element, ...(part && { part }) }));
 
 const scrollChartCenter = (chart: Locator) =>
   chart.evaluate((el) => {
@@ -376,6 +385,40 @@ async function expectStandsOnWeekThree(page: Page): Promise<void> {
   await page.keyboard.press("ArrowRight");
   expect((await said(page))?.[0]).toBe("week 3");
 }
+
+// A widget draws many alike from its data, so words over words in one of them are named
+// with the item's key, by which the author finds it, and once for each item.
+test("a covered words finding names the item a widget drew", async ({
+  page,
+  serve,
+}) => {
+  const note = (key: string, x: number) =>
+    `<g class="note" data-key="${key}"><text x="${x}" y="20">5</text>` +
+    `<text x="${x}" y="26">1</text></g>`;
+  const served = await serve(
+    leafPage(
+      "Score",
+      '<h1 id="t">Score</h1><figure id="score">' +
+        '<svg width="200" height="60" role="img" aria-label="Notes">' +
+        `${note("note:12.r3", 10)}${note("note:30.r2", 90)}${note("", 150)}</svg></figure>`,
+    ),
+  );
+  await openPage(page, served.url);
+  // The mark a widget's `datumMarks` draws on each item.
+  await page.locator(".note").evaluateAll((notes) => {
+    for (const each of notes)
+      each.setAttribute("data-lf-datum", each.getAttribute("data-key")!);
+  });
+  const covered = await evaluateProbe<{ at: string; under: string }[]>(
+    page,
+    "coveredWords",
+  );
+  expect(covered.map(({ at, under }) => [at, under])).toEqual(
+    [' in "note:12.r3"', ' in "note:30.r2"', ""].map((item) =>
+      Array(2).fill(`<text>${item} in <figure id=score>`),
+    ),
+  );
+});
 
 test("the covered words gate reads a chart's labels and what is shown", async ({
   page,
@@ -448,8 +491,14 @@ test("the covered words gate reads a chart's labels and what is shown", async ({
     });
     expect(moved).not.toBeNull();
     const expectedPair = new Set(moved!);
-    for (const scrolled of [false, true]) {
-      if (scrolled) await page.locator("#c-line").scrollIntoViewIfNeeded();
+    // Last, with the id on the chart's parent rather than on the chart.
+    for (const how of ["still", "scrolled", "wrapped"]) {
+      if (how === "scrolled") await page.locator("#c-line").scrollIntoViewIfNeeded();
+      if (how === "wrapped")
+        await page.locator("#c-line").evaluate((chart) => {
+          chart.removeAttribute("id");
+          chart.parentElement!.id = "wrap";
+        });
       const covered = await evaluateProbe<Record<string, unknown>[]>(
         page,
         "coveredWords",
@@ -460,7 +509,14 @@ test("the covered words gate reads a chart's labels and what is shown", async ({
           pair.size === expectedPair.size && [...expectedPair].every((w) => pair.has(w))
         );
       });
-      expect(matched.length, `scrolled=${scrolled}`).toBeGreaterThan(0);
+      expect(matched.length, how).toBeGreaterThan(0);
+      // By the part a comment on the label would name.
+      for (const { at, under } of matched)
+        expect([at, under]).toEqual(
+          Array(2).fill(
+            `<text> in "axis:y" in ${how === "wrapped" ? "<main id=wrap>" : "<lf-chart id=c-line>"}`,
+          ),
+        );
     }
   });
 });
@@ -1166,7 +1222,7 @@ test(
     await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
     await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
     await expect(preview).toBeVisible();
-    expect(await said(page)).toEqual(["kind fixes", "hours 14", "week w2"]);
+    expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
     const tip = await boxOf(preview);
     const at = await boxOf(ring);
     expect(tip.y >= at.y + at.height || tip.y + tip.height <= at.y).toBe(true);
@@ -1174,7 +1230,7 @@ test(
 
     await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));
     await expect(details).toHaveText(["hours 21", "week w1"]);
-    expect(await said(page)).toEqual(["kind features", "hours 21", "week w1"]);
+    expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
 
     await page.keyboard.press("Escape");
     await expect(preview).toBeHidden();
@@ -1194,7 +1250,7 @@ test(
       await page.keyboard.press("Tab");
       await expect(chart).toBeFocused();
       await expect(preview).toBeVisible();
-      expect(await said(page)).toEqual(["kind features", "hours 21", "week w1"]);
+      expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
       await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
       await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
       await expect(details).toHaveText(["hours 14", "week w2"]);
@@ -1208,16 +1264,16 @@ test(
     await page.keyboard.press("Tab");
     await expect(chart).toBeFocused();
     await expect(preview).toBeVisible();
-    expect(await said(page)).toEqual(["kind features", "hours 21", "week w1"]);
+    expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
 
     await walkWords.call("hear", page);
     for (const [key, words] of [
-      ["ArrowRight", ["kind features", "hours 18", "week w2"]],
-      ["ArrowDown", ["kind fixes", "hours 14", "week w2"]],
-      ["Home", ["kind fixes", "hours 9", "week w1"]],
-      ["ArrowUp", ["kind features", "hours 21", "week w1"]],
-      ["End", ["kind features", "hours 18", "week w2"]],
-      ["End", ["kind features", "hours 18", "week w2"]],
+      ["ArrowRight", ["features", "hours 18", "week w2"]],
+      ["ArrowDown", ["fixes", "hours 14", "week w2"]],
+      ["Home", ["fixes", "hours 9", "week w1"]],
+      ["ArrowUp", ["features", "hours 21", "week w1"]],
+      ["End", ["features", "hours 18", "week w2"]],
+      ["End", ["features", "hours 18", "week w2"]],
     ] as const) {
       await page.keyboard.press(key);
       await expect(details).toHaveText([...words.slice(1)]);
@@ -1242,7 +1298,7 @@ test(
     await expect(chart).toBeFocused();
     await page.mouse.move(2, 2);
     await dwelt(page);
-    expect(await said(page)).toEqual(["kind fixes", "hours 14", "week w2"]);
+    expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
     await page.keyboard.press("ArrowLeft");
     await expect(details).toHaveText(["hours 9", "week w1"]);
     await page.keyboard.press("Escape");
@@ -1263,7 +1319,7 @@ test(
     await page.keyboard.press("ArrowRight");
     await expect(preview).toBeVisible();
     await expect(ring).toBeVisible();
-    expect(await said(page)).toEqual(["kind fixes", "hours 14", "week w2"]);
+    expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
     await page.keyboard.press("Escape");
     await expect(preview).toBeHidden();
     await page.keyboard.press("Escape");
@@ -1432,6 +1488,53 @@ test("a tap on a chart reads the point under it", async ({ browser, serve }) => 
   await expect(page.locator(PREVIEW)).toHaveCount(0);
 });
 
+test("a finger moves the view across a chart zoomed into, and reads no point on the way", async ({
+  browser,
+  serve,
+}) => {
+  const page = await mobilePage(browser, (await serve(VALUES_PAGE)).url);
+  const chart = page.locator("#hours");
+  await expect(chart.locator("svg[role=img]")).toBeVisible();
+  const box = await boxOf(chart.locator("svg[role=img]"));
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const cdp = await openDevtools(page);
+  await dispatchTouch(cdp, "touchStart", [
+    [x - 25, y],
+    [x + 25, y],
+  ]);
+  for (let step = 1; step <= 10; step += 1)
+    await dispatchTouch(cdp, "touchMove", [
+      [x - 25 - 8 * step, y],
+      [x + 25 + 8 * step, y],
+    ]);
+  await dispatchTouch(cdp, "touchEnd", []);
+  await page.waitForFunction(() => visualViewport!.scale > 2);
+
+  const read = await chart.locator(".lf-chart-at").evaluateHandle((ring) => {
+    const seen = { shown: false };
+    new MutationObserver(() => {
+      seen.shown ||= ring.getAttribute("display") !== "none";
+    }).observe(ring, { attributes: true, attributeFilter: ["display"] });
+    return seen;
+  });
+  // A finger's place counts from the zoomed window's own corner.
+  const { left, width, middle } = await page.evaluate(() => {
+    const { offsetLeft, offsetTop, width, height } = visualViewport!;
+    const drawing = document.querySelector("#hours svg[role=img]")!;
+    const { top, bottom } = drawing.getBoundingClientRect();
+    const seen = [Math.max(top - offsetTop, 0), Math.min(bottom - offsetTop, height)];
+    return { left: offsetLeft, width, middle: (seen[0]! + seen[1]!) / 2 };
+  });
+  await dispatchTouch(cdp, "touchStart", [[width * 0.8, middle]]);
+  for (let step = 1; step <= 10; step += 1)
+    await dispatchTouch(cdp, "touchMove", [[width * (0.8 - 0.06 * step), middle]]);
+  await dispatchTouch(cdp, "touchEnd", []);
+  await expect
+    .poll(() => page.evaluate(() => visualViewport!.offsetLeft))
+    .toBeGreaterThan(left + 20);
+  expect(await read.evaluate(({ shown }) => shown)).toBe(false);
+});
+
 test("a faceted chart says no name of Plot's", async ({ page, serve }) => {
   const split = chartMarkup(
     "split",
@@ -1442,7 +1545,7 @@ test("a faceted chart says no name of Plot's", async ({ page, serve }) => {
     page,
     (await serve(leafPage("split", `<h1 id="t">Minutes</h1>${split}`))).url,
   );
-  const bar = page.locator("#split [data-lf-plot=bar] rect").nth(1);
+  const bar = page.locator("#split [data-lf-plot=bar] rect").first();
   await expect(bar).toBeVisible();
   await bar.hover();
   await expect(page.locator(PREVIEW)).toBeVisible();
@@ -1497,19 +1600,20 @@ test(
   },
 );
 
-test("a click on a bar lets go of the words selected before it", async ({
-  page,
-  serve,
-}) => {
-  await openPage(page, (await serve(CLIMBS_PAGE)).url);
-  await page.locator("#t").selectText();
-  expect(await selectedText(page)).toBe("Climbs");
-  await page.locator("#climbs [data-lf-plot=bar] rect").nth(1).click();
-  expect(await selectedText(page)).toBe("");
-});
+test(
+  "a click on a bar lets go of the words selected before it",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(CLIMBS_PAGE)).url);
+    await page.locator("#t").selectText();
+    expect(await selectedText(page)).toBe("Climbs");
+    await page.locator("#climbs [data-lf-plot=bar] rect").nth(1).click();
+    expect(await selectedText(page)).toBe("");
+  },
+);
 
 test(
-  "after a click on the chart the next point shows its preview",
+  "a click on a point keeps its preview, and the next point shows its own",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     await openPage(page, (await serve(VALUES_PAGE)).url);
@@ -1521,14 +1625,37 @@ test(
     await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
     await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
     await expect(details).toHaveText(["hours 14", "week w2"]);
-    await page.mouse.down();
-    await page.mouse.up();
-    await expect(preview).toBeHidden();
+    await page.mouse.click(...(await column(page, "hours", "w2", 0.15)));
     await expect(chart).toBeFocused();
+    await expect(details).toHaveText(["hours 14", "week w2"]);
+    await page.mouse.move(...(await column(page, "hours", "w2", 0.17)));
+    await page.mouse.move(0, 0);
+    await expect(details).toHaveText(["hours 14", "week w2"]);
     await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));
     await expect(details).toHaveText(["hours 21", "week w1"]);
   },
 );
+
+test("a chart says a datum's facts and leaves out what its mark is painted with", async ({
+  page,
+  serve,
+}) => {
+  const painted = chartMarkup(
+    "painted",
+    `{ariaLabel: "Orders by day: Leipzig 47, Rotterdam 18", color: {legend: true}, marks: [
+  Plot.barY([{day: "Mon", site: "Leipzig", n: 47}, {day: "Tue", site: "Rotterdam", n: 18}],
+    {x: "day", y: "n", fill: (d) => d.site, stroke: () => "#7f1d1d", strokeWidth: (d) => d.site === "Leipzig" ? 2.5 : 1.2, channels: {late: (d) => d.n / 10}})]}`,
+  );
+  await openPage(
+    page,
+    (await serve(leafPage("painted", `<h1 id="t">Orders</h1>${painted}`))).url,
+  );
+  const bar = page.locator("#painted [data-lf-plot=bar] rect").first();
+  await expect(bar).toBeVisible();
+  await bar.hover();
+  await expect(page.locator(PREVIEW)).toBeVisible();
+  expect(await said(page)).toEqual(["Leipzig", "late 4.7", "n 47", "day Mon"]);
+});
 
 test("a chart's author picks which marks say their values and their words", async ({
   page,
@@ -1609,7 +1736,7 @@ test("a comment takes the point a chart's ring is on", async ({ page, serve }) =
   await expect(page.locator("#p-line")).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowDown");
-  expect(await said(page)).toEqual(["team frontend", "week 2026-05-11", "hours 21"]);
+  expect(await said(page)).toEqual(["frontend", "week 2026-05-11", "hours 21"]);
   await rendered(page);
   await expect(page.locator(".lf-visual-action")).toHaveText([
     "Respond to chart",
@@ -1624,7 +1751,7 @@ test("a comment takes the point a chart's ring is on", async ({ page, serve }) =
   ]);
   await page.keyboard.press("c");
   await expect(quote).toHaveText(
-    "\u00a7 chart \u00b7 team frontend, week 2026-05-11, hours 21",
+    "\u00a7 chart \u00b7 frontend, week 2026-05-11, hours 21",
   );
   await page.keyboard.type("Why did frontend rise?");
   await sending(page, "the line's comment", () => page.keyboard.press("Enter"));
@@ -1650,8 +1777,8 @@ test("Alt takes the point under the pointer while the ring is on another", async
     [
       "p-line",
       ["ArrowRight", "ArrowDown"],
-      "week 2026-05-04",
-      "team frontend, week 2026-05-11, hours 21",
+      "week 2026-05-18",
+      "frontend, week 2026-05-11, hours 21",
     ],
   ] as const) {
     await test.step(chart, async () => {
@@ -1858,7 +1985,7 @@ test("c after a click on a point takes that point", async ({ page, serve }) => {
       await expect(page.locator(PREVIEW)).toBeVisible();
       const words = (await said(page))!.join(", ");
       await page.mouse.click(x, y);
-      await expect(page.locator(PREVIEW)).toBeHidden();
+      await expect(page.locator(PREVIEW)).toBeVisible();
       await page.keyboard.press("c");
       await expect(quote).toHaveText(`\u00a7 chart \u00b7 ${words}`);
       await page.keyboard.press("Escape");
@@ -2421,3 +2548,200 @@ test(
     }
   },
 );
+
+test(
+  "alert-review charts keep hour ticks clear of each other under zoom",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const example = readExample("alert-review");
+    const served = await serve(example.html, {
+      packages: example.packages,
+      reading: example.packages.includes("reading"),
+    });
+
+    await page.setViewportSize({ width: 274, height: 538 });
+    await openPage(page, served.url);
+    await expect(page.locator("#ar-canary-hours svg[role=img]")).toBeVisible();
+    const ticks = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          '#ar-canary-hours svg[role=img] [data-lf-plot="x-axis tick label"] text',
+        ),
+      ]
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            text: (el.textContent ?? "").trim(),
+            left: r.left,
+            right: r.right,
+          };
+        })
+        .sort((a, b) => a.left - b.left),
+    );
+    expect(ticks.length).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i + 1 < ticks.length; i += 1) {
+      expect(
+        ticks[i]!.right,
+        `${ticks[i]!.text} overlaps ${ticks[i + 1]!.text}`,
+      ).toBeLessThan(ticks[i + 1]!.left);
+    }
+  },
+);
+
+test("a pointer on a mark its offsets moved reads it where Plot draws it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "moved marks",
+      chartMarkup(
+        "moved",
+        `{ariaLabel: "moved", x: {domain: [0, 10]}, y: {domain: [0, 10]}, marks: [Plot.dot(
+          [{id: "p", x: 2, y: 2}, {id: "q", x: 5, y: 3}, {id: "r", x: 7, y: 6}],
+          {x: "x", y: "y", dx: 40, dy: -24, r: 6, title: "id"})]}`,
+        'data-height="200"',
+      ),
+    ),
+  );
+  await openPage(page, served.url);
+  const chart = page.locator("#moved");
+  const ring = chart.locator(".lf-chart-at circle");
+  await expect(chart.locator("[data-lf-plot=dot] circle")).toHaveCount(3);
+  for (const [n, name] of ["p", "q", "r"].entries()) {
+    const [x, y] = await centre(chart.locator("[data-lf-plot=dot] circle").nth(n));
+    await page.mouse.move(x + 3, y + 3);
+    await page.mouse.move(x, y);
+    await expect(page.locator(`${PREVIEW} .lf-preview-word`)).toHaveText(name);
+    const [ringX, ringY] = await centre(ring);
+    expectNear(ringX, x, 1.5, name);
+    expectNear(ringY, y, 1.5, name);
+  }
+});
+
+test.describe("merge film inspection", () => {
+  test.use({ watchShifts: true });
+
+  test("merge film inspection has touch and keyboard routes", async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serveExample(serve, "wt-merge");
+    const context = await browser.newContext({
+      viewport: { width: 320, height: 844 },
+      hasTouch: true,
+    });
+    const page = await openPage(await context.newPage(), served.baseUrl);
+    const film = page.locator("lf-merge-film");
+    const inspector = film.locator(".film-inspect");
+    const inspectNext = film.getByRole("button", { name: "Inspect next element" });
+    const graph = film.locator("svg:visible");
+    const commits = graph.locator('g[data-label^="commit "]');
+    const first = commits.first();
+    const last = commits.last();
+    const labels = [
+      await first.getAttribute("data-label"),
+      await last.getAttribute("data-label"),
+    ] as const;
+    expect(labels[0]).not.toBe(labels[1]);
+
+    // Read at the frame after the click, which the click's result has to reach
+    // (AGENTS.md, "Responsiveness"), before later provider work can turn an initially
+    // empty response into an eventual success. A read in the click itself would see
+    // nothing in Firefox: Playwright's Firefox dispatches a tap's events from its own
+    // script, so the handlers' microtasks run only once the whole tap has dispatched.
+    await inspectNext.evaluate((button) => {
+      button.addEventListener(
+        "click",
+        () => {
+          requestAnimationFrame(() => {
+            const box = button
+              .closest("lf-merge-film")!
+              .querySelector<HTMLElement>(".film-inspect")!;
+            (window as ChartsWindow).firstInspection = {
+              hidden: box.hidden === true,
+              title: box.querySelector("strong")!.textContent,
+            };
+          });
+        },
+        { once: true },
+      );
+    });
+    await inspectNext.scrollIntoViewIfNeeded();
+    const inspectionTop = (await boxOf(inspectNext)).y;
+    await inspectNext.tap();
+    expectNear((await boxOf(inspectNext)).y, inspectionTop, 1);
+    await page.waitForFunction(
+      () => (window as ChartsWindow).firstInspection !== undefined,
+    );
+    expect(await page.evaluate(() => (window as ChartsWindow).firstInspection)).toEqual(
+      { hidden: false, title: labels[0] },
+    );
+
+    await inspectNext.press("Escape");
+    await expect(inspector).toBeHidden();
+    for (const [part, label] of [
+      [first, labels[0]!],
+      [last, labels[1]!],
+    ] as const) {
+      await part.locator("circle").tap();
+      await expect(inspector).toBeVisible();
+      await expect(inspector.locator("strong")).toHaveText(label);
+      await expect(inspector.locator("span")).toHaveText(
+        (await part.getAttribute("data-info"))!,
+      );
+      await expect(film.locator(".film-play")).toHaveText("Play");
+    }
+    await graph.tap({ position: { x: 3, y: 3 } });
+    await expect(inspector).toBeHidden();
+    await inspectNext.tap();
+    await expect(inspector).toBeVisible();
+    await expect(inspector.locator("strong")).toHaveText(labels[0]!);
+    expect((await boxOf(inspectNext)).height).toBeGreaterThanOrEqual(44);
+
+    // Cycling to worktree details keeps both the reader and the cycle control in view.
+    for (let i = 0; i < 9; i += 1) await inspectNext.tap();
+    await expect(inspector.locator("strong")).toHaveText("worktree ~/repo.feature");
+    const details = await boxOf(inspector);
+    expect(details.y).toBeGreaterThanOrEqual(0);
+    const readingBottom = await widgetsCharts.call("shownFoot", page);
+    expect(details.y + details.height).toBeLessThanOrEqual(readingBottom);
+    expect((await boxOf(inspectNext)).y).toBeGreaterThanOrEqual(0);
+
+    const play = film.locator(".film-play");
+    await play.focus();
+    const playTop = (await boxOf(play)).y;
+    await play.press("i");
+    expectNear((await boxOf(play)).y, playTop, 1);
+    await expect(inspector).toBeVisible();
+    await play.press("Escape");
+    await expect(inspector).toBeHidden();
+    await play.press("i");
+    await expect(inspector).toBeVisible();
+
+    const scrub = film.getByRole("slider", { name: "Film position" });
+    await scrub.focus();
+    await scrub.press("End");
+    await expect(inspector).toBeHidden();
+    await expect(play).toHaveText("Replay");
+    expect(Number(await scrub.inputValue())).toBeCloseTo(
+      Number(await scrub.getAttribute("max")),
+      5,
+    );
+    await scrub.press("Home");
+    await expect(scrub).toHaveValue("0");
+    await expect(play).toHaveText("Play");
+
+    await play.focus();
+    await play.press("ArrowRight");
+    await play.press("i");
+    await expect(inspector).toBeVisible();
+    await play.press("ArrowRight");
+    await expect(inspector).toBeHidden();
+    await play.press("i");
+    await expect(inspector).toBeVisible();
+    await film.locator(".film-settings summary").tap();
+    await film.getByLabel("--no-squash", { exact: true }).check();
+    await expect(inspector).toBeHidden();
+  });
+});

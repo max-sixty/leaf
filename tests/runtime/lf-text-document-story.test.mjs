@@ -9,7 +9,6 @@ import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
 import { Navigate, ShowFailure } from "/runtime/effect-widget.js";
-import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import { TabViews } from "../../packages/default/widgets/lf-tabs.js";
@@ -41,14 +40,12 @@ const props = {
   },
 };
 const rest = {
+  turn: null,
   drawn: undefined,
   listing: { runs: [], made: 0 },
-  previewFile: null,
   previewNodes: null,
   loadedFrame: null,
   lineLength: null,
-  settled: undefined,
-  failed: null,
   all: false,
   overflows: false,
   previewBlock: null,
@@ -57,7 +54,9 @@ const rest = {
 /** @param {(s: any) => void} steps */
 const story = (steps) =>
   Effect.gen(function* () {
-    steps(yield* Story.make(TextDocument, props));
+    const s = yield* Story.make(TextDocument, props);
+    s.keepPending("grammar");
+    steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
 test("the press shows the whole document and takes the reader to the text", () =>
@@ -100,14 +99,6 @@ test("a double-click in an editor's preview puts the editor's caret on its line"
     assert.deepEqual(s.model, rest);
   }));
 
-// The args the view hands its readings for `value`, while it names `drawn`.
-const readings = (/** @type {object} */ value, /** @type {unknown} */ drawn) =>
-  ReadingsMount({
-    value,
-    drawn,
-    language: "markdown",
-  });
-
 test("a new file still drawing leaves the caption, count and marks on the words shown", () =>
   Effect.gen(function* () {
     const Listing = Mount.makeStream("Listing", { args: {} }, () => Stream.empty);
@@ -122,13 +113,12 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     );
     const s = yield* Scene.make(TextDocument, props);
     s.shared(BoundFileBase, null);
-    s.shared(InKeyScope, false);
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
     // The preview/source switcher delegates to the shared TabViews component.
     assert.deepEqual(
       Scene.children(s.view, TabViews).map(({ props: p }) =>
-        p.panels.map(({ id, label }) => ({ id, label })),
+        p.facts.panels.map(({ id, label }) => ({ id, label })),
       ),
       [
         [
@@ -158,35 +148,39 @@ test("a new file still drawing leaves the caption, count and marks on the words 
         // The rows, as a scene reads text, its white space collapsed.
         .expect(Locator.tag("code"))
         .toHaveText(/** @type {any} */ (file).text.replace(/\s+/g, " ").trim());
-    s.expectMount(readings(readmeReading, undefined));
+    // The grammar has loaded and the page shows the document, so it draws.
+    s.loaded("grammar", true);
+    s.expectMount(
+      ReadingsMount({ value: readmeReading, drawn: undefined, ready: true }),
+    );
     s.expectMount(Listing);
-    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: readmeReading }));
-    s.expectMount(readings(readmeReading, readmeReading));
+    s.mounted(ReadingsMount, TextDocumentMessage.Revised({ turn: "now" }));
+    s.expectMount(
+      ReadingsMount({ value: readmeReading, drawn: readmeReading, ready: true }),
+    );
     s.expectMount(PreviewEdit);
     s.expectMount(Listing);
     named(readme, "3");
-    // The editor opens another file: the readings start drawing it, and until its rows
-    // stand, what the view says is of the file on screen.
-    s.props({ ...props, value: configReading });
-    s.expectMount(readings(configReading, readmeReading));
+    // The editor opens another file, in a language of its own: until its grammar has
+    // loaded, what the view says is of the file on screen.
+    const toml = { ...props, value: configReading, attrs: { ...props.attrs } };
+    toml.attrs.class = "language-toml";
+    s.props(toml);
     named(readme, "3");
-    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: configReading }));
-    s.expectMount(readings(configReading, configReading));
-    s.expectMount(PreviewEdit);
-    s.expectMount(Listing);
+    s.loaded("grammar", true);
+    s.mounted(ReadingsMount, TextDocumentMessage.Revised({ turn: "now" }));
     named(config, "4");
-    // A drawing that fails shows why, unless its file has given way to another.
+    // A grammar that doesn't load leaves the file on screen, and says nothing where only
+    // the language is new. It shows why once there is a text it keeps from drawing.
     const failures = () =>
       Scene.children(s.view, ShowFailure).map(({ props }) => props);
-    const reason = new Error("a row broke");
-    s.mounted(
-      ReadingsMount,
-      TextDocumentMessage.Failed({ value: readmeReading, reason }),
-    );
+    const python = { ...toml, attrs: { ...props.attrs, class: "language-python" } };
+    s.props(python);
+    const reason = new Error("no grammar");
+    s.loadFailed("grammar", reason);
     assert.deepEqual(failures(), []);
-    s.mounted(
-      ReadingsMount,
-      TextDocumentMessage.Failed({ value: configReading, reason }),
-    );
-    assert.deepEqual(failures(), [{ reason, source: config.text }]);
+    named(config, "4");
+    s.props({ ...python, value: readmeReading });
+    assert.deepEqual(failures(), [{ reason, source: readme.text }]);
+    named(config, "4");
   }).pipe(Effect.scoped, Effect.runSync));

@@ -31,7 +31,8 @@
      still their latest (`landed`).
    - A draw that takes away the control the user is on (`at`) puts them on what stands
      in its place: the same control where it moved, else the primary, else the first
-     option or entry, or the marker where the row has no options left (`restore`). It
+     option or entry, or the marker where the row has no options left, and the group of
+     options itself where the reactions `e` raised took their place (`restore`). It
      moves no one whose control still stands, nobody focus has left for somewhere else,
      and nobody a posted landing is taking on.
    - A focus a contribution asked for one of its entries (features/contribution-controls.js,
@@ -96,13 +97,14 @@ import {
 
 } from "./margin-layout.js";
 import { THREAD_CARD } from "../../records/thread/outlets.js";
+import { MARGIN_REACTIONS } from "../margin-reactions.js";
 import { ROOT_LANE,               } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
-import { focusDestination, focusLost, getLastLocation } from "../../dom/focus.js";
+import { focusDestination, focusLost, lastPlace } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -195,9 +197,6 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 
 
 
-
-
-
 // The name a row's key scope carries, which a reading of where the user is reads
 // (dom/keyboard/key-location.ts); an entry's key may hold a space, which a scope's list
 // can't.
@@ -207,8 +206,10 @@ const optionsId = (key        ) => `lf-margin-options-${encodeURIComponent(key)}
 // Each control of a row, by an id the row's readings and landings share: the marker,
 // More, the spill, a reading by its key, and a contributed control by its owner and key.
 export const MARKER = "marker";
-const MORE = "more";
-const SPILL = "spill";
+export const MORE = "more";
+export const SPILL = "spill";
+// The group itself, which holds the user while the reactions stand in it.
+const OPTIONS = "options";
 export const readingId = (choice                     ) => `reading:${choice.key}`;
 // The id a contributed control's element wears, which a disclosure among its entries
 // names in `aria-controls`.
@@ -255,6 +256,9 @@ export function rowFaces(reading            ) {
   };
 }
 
+// Whether the row's options are the reactions `e` raised (reactions.js).
+const reacting = ({ expandedOwner }            ) => expandedOwner === MARGIN_REACTIONS;
+
 // The id of the control in an entry's row that the entry's threads open from: the
 // marker, while it shows a thread reading, else the thread reading among the options.
 export function threadControl(entry       , faces                             ) {
@@ -292,7 +296,8 @@ function markerName(entry       , place              ) {
 
 // A reading's entry record: the marker's for the entry's primary reading, an option's
 // for its own. Threads and drafts are labelled by their kind alone, so the entry's title
-// says whose turn they are and what they are about.
+// says whose turn they are and what they are about. A question's label, and a titled
+// task's, is its own words, so the title adds its kind.
 function readingRecord(
   entry       ,
   choice                           ,
@@ -301,12 +306,12 @@ function readingRecord(
   const face = readingFace(choice);
   return contributionEntry({
     key: `reading:${choice?.key ?? "none"}`,
-    icon: face.icon,
+    symbol: face.symbol,
     label: readingLabel(choice),
     title:
       choice?.kind === "comment" || choice?.kind === "draft"
         ? markerName(entry, null)
-        : null,
+        : face.label,
     // A lone receipt's label is its workflow's word, said by whoever says it; a group's
     // is its kind's name.
     voice: face.voice ?? null,
@@ -344,6 +349,12 @@ function relation(choice                           , opens         ) {
 const readingAttributes = (className        ) =>
   offerAttributes("span", `${actionClass("entry", className)} lf-margin-entry`);
 
+// A node the row's last commit drew, by its ref, or null.
+const found =                    (ref                 ) =>
+  Effect.flatMap(Renderer.Refs, (refs) =>
+    Effect.map(refs.lookup(ref), Option.getOrNull),
+  );
+
 // The user's place in the row, as its controls' focus moves (`Entered`): the control and
 // where it stood, which tells an option the draw dropped from the primary it took.
 const At = Schema.Struct({
@@ -357,11 +368,7 @@ const RowMessage = UiSchema.TaggedEnum({
   Asked: {},
   Entered: { at: At },
   Left: {},
-  PressedMarker: {},
-  PressedReading: { reading: Schema.String },
-  PressedMore: {},
-  PressedSpill: {},
-  PressedControl: { id: Schema.String },
+  Pressed: { id: Schema.String },
 });
 
 export function createMarginRail            (host                      ) {
@@ -478,9 +485,6 @@ export function createMarginRail            (host                      ) {
     },
     ({ entry, to, control: id }) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const found =                    (ref                 ) =>
-          Effect.map(refs.lookup(ref), Option.getOrNull);
         const row = yield* found(RowRef);
         if (!row || !host.landed({ entry, to, ...(id !== null && { control: id }) }))
           return Component.noop;
@@ -518,15 +522,13 @@ export function createMarginRail            (host                      ) {
       }),
   );
 
-  // A control of the row by its id, as the commit drew it.
+  // A control of the row by its id, or the group of its options, as the commit drew it.
   const drawnControl = (id        ) =>
     Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const found =                    (ref                 ) =>
-        Effect.map(refs.lookup(ref), Option.getOrNull);
       if (id === MARKER) return yield* found(MarkerRef);
       if (id === MORE) return yield* found(MoreRef);
       if (id === SPILL) return yield* found(SpillRef);
+      if (id === OPTIONS) return yield* found(OptionsRef);
       if (id.startsWith("reading:")) return yield* found(ReadingRef.at(id));
       return yield* found(ControlRef.at(id));
     });
@@ -538,9 +540,6 @@ export function createMarginRail            (host                      ) {
     { args: { entry: Schema.String, to: Schema.Array(Schema.String) } },
     ({ entry, to }) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const found =                    (ref                 ) =>
-          Effect.map(refs.lookup(ref), Option.getOrNull);
         const row = yield* found(RowRef);
         const dropped = focusLost(readAtom);
         // A contributed control's own contribution places a user it owes a place
@@ -549,7 +548,7 @@ export function createMarginRail            (host                      ) {
           !row ||
           !dropped ||
           host.landing$(entry) ||
-          contributionTakesUserFrom(getLastLocation())
+          contributionTakesUserFrom(lastPlace().node)
         )
           return Component.noop;
         for (const id of to) {
@@ -568,41 +567,20 @@ export function createMarginRail            (host                      ) {
       }),
   );
 
-  // A press on one of the row's own controls, run by the projection with the node pressed.
+  // A press on one of the row's controls, run by the projection with the node pressed.
   const Press = Command.make(
     "MarginRow.press",
-    {
-      args: {
-        entry: Schema.String,
-        on: Schema.Literals(["marker", "more", "spill", "reading", "control"]),
-        id: Schema.NullOr(Schema.String),
-      },
-    },
-    ({ entry, on, id }) =>
-      Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const found =                    (ref                 ) =>
-          Effect.map(refs.lookup(ref), Option.getOrNull);
-        if (on === "more") host.pressMore(entry);
-        else if (on === "marker") {
-          const marker = yield* found(MarkerRef);
-          if (marker) host.pressMarker(entry, marker);
-        } else if (on === "spill") {
-          const spill = yield* found(SpillRef);
-          if (spill) host.pressSpill(entry, spill);
-        } else if (on === "control" && id) {
-          const control = yield* found(ControlRef.at(id));
-          if (control) host.pressControl(control);
-        } else if (id) {
-          const control = yield* found(ReadingRef.at(readingId({ key: id })));
-          if (control) host.pressReading(entry, id, control);
-        }
+    { args: { entry: Schema.String, id: Schema.String } },
+    ({ entry, id }) =>
+      Effect.map(drawnControl(id), (control) => {
+        if (control) host.press(entry, id, control);
         return Component.noop;
       }),
   );
 
   // What a draw that took the user's control away puts them on (header).
-  function restoreTo(at    , faces                             ) {
+  function restoreTo(at    , reading            ) {
+    const faces = rowFaces(reading);
     const stands =
       at.id === MARKER
         ? faces.markerShown
@@ -616,6 +594,8 @@ export function createMarginRail            (host                      ) {
         : at.in;
     // Still standing, though perhaps in the other list, where the draw moved its node.
     if (stands) return now === at.in ? null : [at.id];
+    // The reactions stand with none chosen, as a reply's do (records/thread/reaction-strips.ts).
+    if (reacting(reading)) return [OPTIONS];
     const primary = faces.cluster.hasPrimary ? (faces.direct[0] ?? null) : null;
     const options = at.in === "options" || at.id === SPILL;
     if (!faces.cluster.hasOptions && (at.in === "more" || options))
@@ -655,7 +635,7 @@ export function createMarginRail            (host                      ) {
         const reading = $.reads.row;
         const at = $.model.at;
         if (!reading || !at) return $.model;
-        const to = restoreTo(at, rowFaces(reading));
+        const to = restoreTo(at, reading);
         return to?.length
           ? $.evolve({ at: null }).run(Restore.make({ entry: $.props.key, to }))
           : $.model;
@@ -672,16 +652,7 @@ export function createMarginRail            (host                      ) {
             )
           : $.model;
       },
-      PressedMarker: ($) =>
-        $.run(Press.make({ entry: $.props.key, on: "marker", id: null })),
-      PressedReading: ($, { reading }) =>
-        $.run(Press.make({ entry: $.props.key, on: "reading", id: reading })),
-      PressedMore: ($) =>
-        $.run(Press.make({ entry: $.props.key, on: "more", id: null })),
-      PressedSpill: ($) =>
-        $.run(Press.make({ entry: $.props.key, on: "spill", id: null })),
-      PressedControl: ($, { id }) =>
-        $.run(Press.make({ entry: $.props.key, on: "control", id })),
+      Pressed: ($, { id }) => $.run(Press.make({ entry: $.props.key, id })),
     },
     view: (h) => {
       const reading = h.reads.row;
@@ -735,7 +706,7 @@ export function createMarginRail            (host                      ) {
           related: (entry) =>
             drawnIds.has(controlId(entry)) ? controlDomId(key, entry) : null,
           ref: ControlRef.at(id),
-          pressed: RowMessage.PressedControl({ id }),
+          pressed: RowMessage.Pressed({ id }),
           focusin: entered(id, where),
         });
       };
@@ -775,9 +746,7 @@ export function createMarginRail            (host                      ) {
           .on("focusin", entered(id, "options"))
           .on(
             "click",
-            record.behavior === "status"
-              ? () => undefined
-              : RowMessage.PressedReading({ reading: choice.key }),
+            record.behavior === "status" ? () => undefined : RowMessage.Pressed({ id }),
           )
           .onMount(PresentEntry({ entry: key, id, record, receipt: parts.receipt }))
           .children(entryFace(h, record, parts.face));
@@ -821,7 +790,7 @@ export function createMarginRail            (host                      ) {
           "click",
           markerRecord.behavior === "status"
             ? () => undefined
-            : RowMessage.PressedMarker(),
+            : RowMessage.Pressed({ id: MARKER }),
         )
         .onMount(
           PresentEntry({
@@ -837,7 +806,7 @@ export function createMarginRail            (host                      ) {
       const moreRecord = contributionEntry({
         key: "options",
         action: "action" in toggle ? toggle.action : null,
-        icon: "icon" in toggle ? toggle.icon : null,
+        symbol: "symbol" in toggle ? toggle.symbol : null,
         label: toggle.label,
         accessibleLabel: cluster.moreLabel,
         behavior: "disclosure",
@@ -856,7 +825,7 @@ export function createMarginRail            (host                      ) {
           "aria-expanded": cluster.optionsOpen ? "true" : "false",
         })
         .on("focusin", entered(MORE, "more"))
-        .on("click", RowMessage.PressedMore())
+        .on("click", RowMessage.Pressed({ id: MORE }))
         .onMount(
           PresentEntry({ entry: key, id: MORE, record: moreRecord, receipt: null }),
         )
@@ -866,7 +835,7 @@ export function createMarginRail            (host                      ) {
       const spillRecord = spill
         ? contributionEntry({
             key: "all-options",
-            icon: "all",
+            symbol: "all",
             label: spill.label,
             behavior: "disclosure",
             rank: "overflow",
@@ -880,6 +849,7 @@ export function createMarginRail            (host                      ) {
         .attrs({
           id: optionsId(key),
           role: "group",
+          tabindex: reacting(reading) ? "-1" : undefined,
           "aria-label": cluster.options.label,
           hidden: cluster.options.hidden ? "" : undefined,
         })
@@ -899,7 +869,7 @@ export function createMarginRail            (host                      ) {
                   "data-lf-spill-count": String(spill.count),
                 })
                 .on("focusin", entered(SPILL, "options"))
-                .on("click", RowMessage.PressedSpill())
+                .on("click", RowMessage.Pressed({ id: SPILL }))
                 .onMount(
                   PresentEntry({
                     entry: key,

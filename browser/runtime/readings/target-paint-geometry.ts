@@ -375,9 +375,9 @@ type PaintHome = Readonly<{
  *  set: each stand as `div.lf-paint-stand` (fixed, its plane in `data-lf-paint-plane`),
  *  holding its frames as nested `div.lf-paint-frame`s, outermost first, the innermost
  *  holding a `div.lf-paint-carrier` with the stand's boxes, from where the last pass
- *  stood each box (`atom`, `PaintHome`, drawn by `drawStands`). The view binds each box
- *  once and places it in its home, as the margin's rail places its rows
- *  (margin-rail.js), so a box moving between stands keeps its node. The set only
+ *  stood each box (`atom`, `PaintHome`, drawn by `drawStands`). A box whose node
+ *  must outlive a move between stands, for its scroll or its focus, is a child its view
+ *  binds once, as the margin's rail binds its rows (margin-rail.js). The set only
  *  measures and positions: it writes the style the last pass measured on each frame and
  *  box the view drew, by its key, as the view draws it (`Stand`, on each) and as each
  *  pass measures it (`standStore`), and never inserts, moves or removes a node. `node`
@@ -545,7 +545,7 @@ export const standMount = (
 export const drawStands = <Msg, R = never>(
   h: Html.H<Msg>,
   homes: readonly PaintHome[],
-  box: (key: string) => View.Child<Msg, R> | null,
+  box: (key: string) => View.Content<Msg, R> | null,
   Stand: ReturnType<typeof paintHomes>["Stand"],
 ) =>
   homes.map((home) => {

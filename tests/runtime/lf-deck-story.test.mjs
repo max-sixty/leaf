@@ -8,16 +8,33 @@ import {
   DeckReading,
 } from "../../packages/deck/widgets/lf-deck.js";
 
-const waiting = (id) => ({ waiting: id, mark: "waiting", held: [{ state: "open" }] });
+const waiting = (id) => ({
+  waitingIds: [id],
+  mark: "waiting",
+  held: [{ id, state: "waiting", next_actor: "user", answered: false }],
+});
 const answered = {
+  waitingIds: [],
   mark: "done",
-  held: [{ state: "ended", answered: true, answer: { value: "yes" } }],
+  held: [{ id: "one", state: "ended", next_actor: null, answered: true }],
 };
-const withAgent = { mark: "agent", held: [{ state: "open" }] };
-const reading = (first) => ({
-  cards: [first, answered, waiting("three")],
+const withAgent = {
+  waitingIds: [],
+  mark: "agent",
+  held: [{ id: "one", state: "waiting", next_actor: "agent", answered: false }],
+};
+// A reading of `cards`, with every question they hold by its id.
+const readingOf = (cards) => ({
+  cards,
+  byId: new Map(cards.flatMap(({ held }) => held.map((item) => [item.id, item]))),
   count: "",
 });
+const reading = (first) =>
+  readingOf([
+    first,
+    { ...answered, held: [{ ...answered.held[0], id: "two" }] },
+    waiting("three"),
+  ]);
 // The deck holds a card by its key, here its id.
 const at = (index) => (index === null ? null : `card-${index}`);
 const makeCards = (count) =>
@@ -65,7 +82,7 @@ const opensOn = (activeView, first) =>
     });
     const [{ command }] = s.pending;
     assert.equal(command.args.next, first);
-    s.shared(DeckReading, { cards: [answered, answered, waiting("three")], count: "" });
+    s.shared(DeckReading, readingOf([answered, answered, waiting("three")]));
     s.resolve(command, Msg.ReadingChanged());
     for (const { command } of s.pending) s.resolve(command, Component.noop);
     return s.model.open;
@@ -103,7 +120,7 @@ test("A card moves only when an answer settles its wait", () =>
     assert.equal(s.model.settling, true);
     s.shared(DeckReading, { ...reading(answered), count: "2" });
     assert.equal(s.model.move.id, id);
-    s.send(Msg.EndedSettling({ id }));
+    s.send(Msg.Cooled({ id }));
     assert.equal(s.model.settling, false);
     s.send(Msg.FocusReady({ id }));
     const [{ command }] = s.pending;
@@ -125,21 +142,27 @@ test("A native reveal supersedes a move without starting motion for the reveal",
     assert.equal(command.args.route, "revealed");
     s.resolve(command, Component.noop);
     s.send(Msg.FocusReady({ id }));
-    s.send(Msg.EndedSettling({ id }));
+    s.send(Msg.Cooled({ id }));
     assert.equal(s.model.open, at(2));
   }));
 
 test("A prose-only card advances on reply, and an earlier answer never makes a later withdrawal advance", () => {
   const proseWaiting = {
     held: [],
-    waiting: "message:e1",
     waitingIds: ["message:e1"],
     mark: "waiting",
   };
   const proseDone = { held: [], waitingIds: [], mark: "" };
   const twoWaiting = {
-    held: [{ id: "widget:a", state: "waiting", answered: false, answer: null }],
-    waiting: "widget:a",
+    held: [
+      {
+        id: "widget:a",
+        state: "waiting",
+        next_actor: "user",
+        answered: false,
+        answer: null,
+      },
+    ],
     waitingIds: ["widget:a", "message:b"],
     mark: "waiting",
   };
@@ -147,7 +170,6 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
     held: [
       { id: "widget:a", state: "ended", answered: true, answer: { value: "keep" } },
     ],
-    waiting: "message:b",
     waitingIds: ["message:b"],
     mark: "waiting",
   };
@@ -168,9 +190,18 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
     s.shared(DeckReading, {
       cards: [proseWaiting, twoWaiting],
       byId: new Map([
-        ["message:e1", { id: "message:e1", state: "waiting", answered: false }],
-        ["widget:a", { id: "widget:a", state: "waiting", answered: false }],
-        ["message:b", { id: "message:b", state: "waiting", answered: false }],
+        [
+          "message:e1",
+          { id: "message:e1", state: "waiting", next_actor: "user", answered: false },
+        ],
+        [
+          "widget:a",
+          { id: "widget:a", state: "waiting", next_actor: "user", answered: false },
+        ],
+        [
+          "message:b",
+          { id: "message:b", state: "waiting", next_actor: "user", answered: false },
+        ],
       ]),
       count: "3 left to answer",
     });
@@ -180,8 +211,14 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
       cards: [proseDone, twoWaiting],
       byId: new Map([
         ["message:e1", { id: "message:e1", state: "ended", answered: true }],
-        ["widget:a", { id: "widget:a", state: "waiting", answered: false }],
-        ["message:b", { id: "message:b", state: "waiting", answered: false }],
+        [
+          "widget:a",
+          { id: "widget:a", state: "waiting", next_actor: "user", answered: false },
+        ],
+        [
+          "message:b",
+          { id: "message:b", state: "waiting", next_actor: "user", answered: false },
+        ],
       ]),
       count: "2 left to answer",
     });
@@ -194,7 +231,10 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
       byId: new Map([
         ["message:e1", { id: "message:e1", state: "ended", answered: true }],
         ["widget:a", { id: "widget:a", state: "ended", answered: true }],
-        ["message:b", { id: "message:b", state: "waiting", answered: false }],
+        [
+          "message:b",
+          { id: "message:b", state: "waiting", next_actor: "user", answered: false },
+        ],
       ]),
       count: "1 left to answer",
     });
@@ -229,7 +269,6 @@ test("A card retains an item passed to the agent while another waits, and does n
   Effect.gen(function* () {
     const waitingCard1 = {
       held: [rec("widget:c", "user", "waiting", false)],
-      waiting: "widget:c",
       waitingIds: ["widget:c"],
       mark: "waiting",
     };
@@ -243,7 +282,6 @@ test("A card retains an item passed to the agent while another waits, and does n
       cards: [
         {
           held: [rec("widget:a", "user", "waiting", false)],
-          waiting: "widget:a",
           waitingIds: ["widget:a", "message:b"],
           mark: "waiting",
         },
@@ -262,7 +300,6 @@ test("A card retains an item passed to the agent while another waits, and does n
       cards: [
         {
           held: [rec("widget:a", "agent", "waiting", false)],
-          waiting: "message:b",
           waitingIds: ["message:b"],
           mark: "waiting",
         },

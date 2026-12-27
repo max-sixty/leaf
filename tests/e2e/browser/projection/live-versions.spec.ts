@@ -10,6 +10,7 @@ import {
   panelField,
   openThreads,
   pageComment,
+  reviseSource,
   selectWords,
   writeField,
 } from "../../harness/actions.ts";
@@ -18,6 +19,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS } from "../../harness/session.ts";
 import {
+  holdMatching,
   openPage,
   panelControl,
   panelView,
@@ -55,6 +57,7 @@ interface LiveProbeWindow extends Window {
   leafRanFirst?: boolean;
   engineGaveUp?: boolean;
   retainedComment?: Element | null;
+  heldReply?: Element | null;
 }
 
 test("the live page adopts a revision and stamps it without replacing main", async ({
@@ -198,7 +201,7 @@ test("stamped live draft and its unstamped view keep distinct menu rows", async 
   await told(page);
   await expect(page).toHaveTitle("Live second");
 
-  await page.locator(".lf-fp-leaf").focus();
+  await page.locator(".lf-fp-icon").focus();
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+V");
   await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
@@ -281,6 +284,38 @@ test("a page beneath a reverse-proxy prefix opens its revisions and versions the
   await page.waitForURL(new RegExp(`/triage${own}/versions/v1\\.html\\?pin=$`));
   await waitUntilReady(page);
   await expect(page).toHaveTitle("Live first");
+});
+
+test("an older version holds the panel open to say so, and leaves the fold as chosen", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LIVE_V1);
+  await openPage(page, served.baseUrl);
+  await served.publish(2, LIVE_V2, "second");
+  await waitForRevision(page, 2);
+  const panel = page.locator(".lf-floating-panel");
+  for (const chosen of ["mark", "row"]) {
+    await page.keyboard.press(".");
+    await expect(panel).toHaveAttribute("data-lf-rest", chosen);
+
+    await (
+      await openVersionsMenu(page)
+    )
+      .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
+      .click();
+    await page.waitForURL(/versions\/v1\.html/);
+    await waitUntilReady(page);
+    await expect(panel).toHaveAttribute("data-lf-rest", "row");
+    await expectPanelSays(page, "v1 of 2");
+    await page.keyboard.press(".");
+    await expect(panel).toHaveAttribute("data-lf-rest", "row");
+
+    await latestPress(page).click();
+    await waitUntilReady(page);
+    await expect(page).toHaveTitle("Live second");
+    await expect(panel).toHaveAttribute("data-lf-rest", chosen);
+  }
 });
 
 test("a live revision with new authored code reloads the document", async ({
@@ -699,7 +734,7 @@ test("folded panel announces a waiting revision and keeps words when clicked", a
   ).toBe("one");
 
   const reloaded = page.waitForEvent("load");
-  await page.locator(".lf-fp-leaf").click();
+  await page.locator(".lf-fp-icon").click();
   await reloaded;
   await waitUntilReady(page);
   expect(
@@ -914,4 +949,193 @@ test("Open latest press whose revision failed to load stays spent and waits for 
     await page.unroute("**/revisions/*", loadRoute);
   }
   await consumeBrowserErrors(page, "failed to load");
+});
+
+// The page has no stamped version, as while an agent works on it. Leaf, not the user,
+// loads the document again to take in new code: once while the user reads it, and once
+// while they are in another window.
+test("Leaf's own reload counts changes only for a user who was away", async ({
+  page,
+  serve,
+}) => {
+  const said: string[] = [];
+  await page.exposeFunction("leafSaid", (words: string) => said.push(words));
+  await page.addInitScript(() => {
+    document.hasFocus = () => sessionStorage.getItem("test-away") === null;
+    const say = (window as Window & { leafSaid?: (words: string) => void }).leafSaid!;
+    new MutationObserver(() => {
+      const words = document.querySelector(".lf-live")?.textContent;
+      if (words) say(words);
+    }).observe(document, { childList: true, characterData: true, subtree: true });
+  });
+  const counts = () => [
+    ...new Set(said.filter((words) => /changes? since/.test(words))),
+  ];
+  const goAway = () =>
+    page.evaluate(() => {
+      sessionStorage.setItem("test-away", "");
+      window.dispatchEvent(new Event("blur"));
+    });
+  const comeBack = () =>
+    page.evaluate(() => {
+      sessionStorage.removeItem("test-away");
+      window.dispatchEvent(new Event("focus"));
+    });
+  const opened = () => page.evaluate(() => performance.timeOrigin);
+
+  const served = await serve(LIVE_V1);
+  fs.writeFileSync(path.join(served.pageDir, "events.jsonl"), "", "utf8");
+  await reviseSource(served, executableRevision(LIVE_V1, "one"));
+  await openPage(page, served.baseUrl);
+  await page.locator("#live-reading").click();
+  const first = await opened();
+  await saveSource(served, page, executableRevision(LIVE_V2, "two"));
+  await expect(page).toHaveTitle("Live second");
+  await waitForRevision(page, 2);
+  const second = await opened();
+  expect(second).not.toBe(first);
+
+  // Leaving posts what the user saw, after anything the reload had to say.
+  await goAway();
+  await expect
+    .poll(async () =>
+      (await served.readEvents()).filter(({ kind }) => kind === "seen").at(-1),
+    )
+    .toMatchObject({ revision: 2 });
+  // The page they left takes a revision in place before the one it reloads for, and both
+  // changes are new to them.
+  await saveSource(served, page, executableRevision(LIVE_V3, "two"));
+  await expect(page).toHaveTitle("Live third");
+  await waitForRevision(page, 3);
+  expect(await opened()).toBe(second);
+  await saveSource(
+    served,
+    page,
+    executableRevision(LIVE_V3.replace("Tail 17.", "Tail 17, rewritten."), "three"),
+  );
+  await waitForRevision(page, 4);
+  expect(await opened()).not.toBe(second);
+  expect(counts()).toEqual([]);
+
+  await comeBack();
+  await expect
+    .poll(counts)
+    .toEqual([expect.stringContaining("2 changes since your last visit")]);
+});
+
+test("a live revision preserves a reply after native tab", async ({ page, serve }) => {
+  const first = leafPage(
+    "Reply continuity",
+    '<h1 id="h">Review</h1><p id="subject">Work under discussion.</p>',
+  );
+  const question =
+    '<lf-group id="question" label="Decision?"><h2 id="question-h">Decision?</h2><lf-options id="options">' +
+    '<lf-option id="yes">Yes</lf-option></lf-options></lf-group>';
+  const second = first.replace("</main>", `${question}</main>`);
+  const served = await serve(first);
+  const root = served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Please review this.",
+    anchor: { element: "subject" },
+  });
+
+  await openPage(page, served.baseUrl);
+  await openPanelThread(page, root.id);
+  const editor = panelField(page);
+  const words = "Keep my reply while questions arrive.";
+  await writeField(editor, words);
+  await editor.evaluate((node) => {
+    (window as LiveProbeWindow).heldReply = node;
+    (
+      node as HTMLElement & { setSelectionRange(start: number, end: number): void }
+    ).setSelectionRange(5, 9);
+  });
+  await editor.press("Tab");
+  const send = page.locator(".lf-fp-field .lf-compose-submit");
+  await expect(send).toBeFocused();
+
+  const indexFile = path.join(served.pageDir, "index.html");
+  fs.writeFileSync(indexFile, second, "utf8");
+  await expect(page.locator(".lf-fp-badge")).toHaveText("1");
+  await expect(send).toBeFocused();
+
+  const third = second.replace('<p id="subject">Work under discussion.</p>', "");
+  fs.writeFileSync(indexFile, third, "utf8");
+  await expect(page.locator("#subject")).toHaveCount(0);
+  await expect(send).toBeFocused();
+  expect(
+    await editor.evaluate((node) => node === (window as LiveProbeWindow).heldReply),
+  ).toBe(true);
+  await expect(editor).toHaveJSProperty("value", words);
+  expect(
+    await editor.evaluate((node) => {
+      const field = node as unknown as HTMLInputElement;
+      return [field.selectionStart, field.selectionEnd];
+    }),
+  ).toEqual([5, 9]);
+
+  // A fresh document cannot claim native retention and still waits for composition.
+  fs.writeFileSync(indexFile, executableRevision(third, "reload"), "utf8");
+  await told(page);
+  served.nudge();
+  await told(page);
+  expect(
+    await editor.evaluate((node) => node === (window as LiveProbeWindow).heldReply),
+  ).toBe(true);
+  await send.press("Shift+Tab");
+  await expect(editor).toBeFocused();
+  await editor.press("Escape");
+  await page.waitForFunction(() => (window as LiveProbeWindow).heldReply === undefined);
+  await expect(page.locator(".lf-fp-badge")).toHaveText("1");
+});
+
+test("an old document state request cannot update the new revision", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(executableRevision(LIVE_V1, "one"));
+  await openPage(page, served.baseUrl);
+  const general = await pageComment(page);
+  await writeField(general, "Do not replace the page under these words.");
+
+  const indexFile = path.join(served.pageDir, "index.html");
+  fs.writeFileSync(indexFile, executableRevision(LIVE_V2, "two"), "utf8");
+  await told(page);
+  await expect(page).toHaveTitle("Live first");
+
+  // The first read is held; Open latest makes one of its own, which passes.
+  let asked = false;
+  const reads = await holdMatching(
+    page,
+    () => !asked && (asked = true),
+    "**/api/state*",
+  );
+  try {
+    served.nudge();
+    const held = await reads.next();
+
+    const reloaded = page.waitForEvent("load");
+    await latestPress(page).click();
+    await reloaded;
+    await waitUntilReady(page);
+    await expect(page).toHaveTitle("Live second");
+    await pageComment(page);
+    fs.writeFileSync(indexFile, executableRevision(LIVE_V3, "three"), "utf8");
+
+    expect(held.request().headers()["leaf-view-revision"]).toBe("1");
+    await held.continue().catch(() => {});
+    await told(page);
+    await expect(page).toHaveTitle("Live second");
+    expect((await served.readEvents()).filter((e) => e.kind === "error")).toEqual([]);
+
+    await writeField(general, "");
+    await page.locator("#live-reading").click();
+    await told(page);
+    await expect(page).toHaveTitle("Live third");
+    expect(page.url()).not.toContain("/versions/");
+  } finally {
+    await reads.release();
+  }
 });

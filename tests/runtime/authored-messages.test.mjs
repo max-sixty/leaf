@@ -30,9 +30,10 @@ test("overlapping message reads share parsed preparation and keep identity check
   const overlap = prepareAuthoredMessage(message, "prepared-thread");
   assert.equal(overlap, first);
   assert.equal(first.body.text.trim(), "Original words");
-  assert.equal(first.indexToken, null);
+  const indexed = () => sourceNodeById(readAtom, "prepared-widget", first.scope);
+  assert.equal(indexed(), undefined);
   authoredChange([{ message, prepared: first }]).commit();
-  assert.notEqual(first.indexToken, null);
+  assert.ok(indexed());
   assert.equal(
     first.sourceBox.querySelector("#prepared-widget")?.textContent,
     "Original words",
@@ -42,7 +43,7 @@ test("overlapping message reads share parsed preparation and keep identity check
     /changed its document identity/,
   );
   authoredChange([{ message, prepared: null }]).commit();
-  assert.equal(first.indexToken, null);
+  assert.equal(indexed(), undefined);
 });
 
 test("adopting an edit's wording retires old widgets, keeps new index, and handles A -> B -> A and overtaken preparations", () => {
@@ -61,14 +62,13 @@ test("adopting an edit's wording retires old widgets, keeps new index, and handl
   assert.ok(sourceNodeById(readAtom, "edited-first", sent.scope));
 
   // Overtaken preparation: never adopted and does not clobber A's index.
-  const overtaken = prepareAuthoredMessage(
+  prepareAuthoredMessage(
     {
       ...message,
       text: `Never adopted:\n\n${choice("edited-overtaken", "Overtaken")}`,
     },
     "edited-thread",
   );
-  assert.equal(overtaken.indexToken, null);
   assert.ok(sourceNodeById(readAtom, "edited-first", sent.scope));
   assert.equal(sourceNodeById(readAtom, "edited-overtaken", sent.scope), undefined);
 
@@ -102,7 +102,6 @@ test("adopting an edit's wording retires old widgets, keeps new index, and handl
   );
   assert.equal(reverted, sent);
   authoredChange([{ message, prepared: reverted }]).commit();
-  assert.notEqual(reverted.indexToken, null);
   assert.equal(
     reverted.sourceBox.querySelector("#edited-first-a")?.textContent,
     "First",

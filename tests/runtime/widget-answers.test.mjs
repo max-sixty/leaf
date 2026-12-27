@@ -12,7 +12,7 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { indexSourceById, pageSourceAtom } from "/runtime/state/page-source.js";
+import { indexSource, pageSourceAtom } from "/runtime/state/page-source.js";
 import { registerWidgetMeta, widgetMetaAtom } from "/runtime/state/widget-output.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
@@ -81,7 +81,7 @@ function captured() {
   const template = document.createElement("template");
   template.innerHTML = `<main>${MARKUP}</main>`;
   const main = /** @type {Element} */ (template.content.firstElementChild);
-  const sources = indexSourceById(walkSource(main));
+  const sources = indexSource(walkSource(main)).byId;
   return { main, sources, states: stageAuthoredStates(main) };
 }
 

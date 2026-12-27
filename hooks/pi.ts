@@ -1,7 +1,7 @@
 /**
  * Leaf's watcher and hook transport in Pi: the extension does for a Pi session what
  * `claude-code.ts` and the background watch in `hooks.json` do for a Claude Code one
- * (`PiHarness` in `src/leaf/base/harnesses/pi.py`).
+ * (`server/agents/harnesses/pi.ts`).
  *
  * Highly experimental: a trial of Leaf on Pi. The site and most references
  * still name only Claude Code and Codex.
@@ -37,7 +37,7 @@
  * and Pi's process as LEAF_PI_PID, which is the session's owner. While the
  * session holds a page, the extension also runs Leaf's pages follower
  * (`bin/leaf hook --harness pi --if-claimed --pages`) to carry stateless model
- * completions Leaf's page servers ask of the session (`src/leaf/agents/completions.py`),
+ * completions Leaf's page servers ask of the session (`server/agents/completions.ts`),
  * running each on the session's active model via `ctx.modelRegistry.streamSimple`
  * with thinking off and reporting the result back through `--fork`. Hook
  * failures are silent: Leaf's state is its own to report, and a Pi session is
@@ -52,8 +52,8 @@ import { WatchOwner } from "./watch.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LEAF = path.join(ROOT, "bin", "leaf");
-// The prompt and Stop hooks' timeout (`HOOK_TIMEOUT_S` in `harnesses/base.py`, which a test
-// holds this to).
+// The prompt and Stop hooks' timeout (`HOOK_TIMEOUT_SECONDS` in
+// `server/agents/harnesses/types.ts`).
 const HOOK_TIMEOUT_MS = 20_000;
 // SessionEnd's timeout, as `claude-code.ts` sets it.
 const SESSION_END_TIMEOUT_MS = 3_000;
@@ -163,9 +163,9 @@ export default function leaf(pi: ExtensionAPI) {
     ).done;
   }
 
-  /** Run one tool-free completion on the session's active model (`completions.py`),
-   * leaving `reasoning` unset so `streamSimple` uses thinking off (or the model's
-   * lowest level) and routes virtual models. */
+  /** Run one tool-free completion on the session's active model
+   * (`server/agents/completions.ts`), leaving `reasoning` unset so `streamSimple` uses
+   * thinking off (or the model's lowest level) and routes virtual models. */
   async function complete(
     request: CompletionRequest,
   ): Promise<Record<string, unknown>> {

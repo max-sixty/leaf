@@ -5,19 +5,15 @@
  * `resolveAnchor` is the only reader of a stored quote's words: selection capture
  * stores a quote with the context that tells its occurrence apart, and an agent's
  * capture stores the context of the one copy the page's files hold, or none where they
- * hold the words zero or several times (`anchor_capture.py`). Words it can't
- * place once, repeated text whose context identifies no one occurrence included, stand
- * on their element as a fallback, or nowhere without one.
+ * hold the words zero or several times (server/source/anchor-capture.ts). Words it
+ * can't place once, repeated text whose context identifies no one occurrence included,
+ * stand on their element as a fallback, or nowhere without one.
  */
 
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  pageScriptsRan,
-  type SourceElement,
-} from "../state/page-source.js";
+import { PAGE_OUTPUT_SCOPE, pageScriptsRan } from "../state/page-source.js";
 import { sourceNodeById, widgetMetaAtom } from "../state/widget-output.js";
 import {
   resolvedElement,
@@ -43,20 +39,20 @@ import {
   ADDRESS,
   inUi,
   inChrome,
+  isWidgetHost,
   standInsFor,
   widgetDataOf,
 } from "../base/ui-marks.js";
 import {
-  registeredVisualPart,
-  registeredVisualPartLabel,
-  revealRegisteredVisualPart,
+  admitsVisualPart,
   drawsAbsentParts,
-  registeredVisualPartAt,
-  registeredVisualParts,
   focusedVisualPart,
+  revealVisualPart,
+  visualPart,
+  visualPartAt,
   visualPartFocus,
-  visualPartAdmission,
-  declaredVisuals,
+  visualPartLabel,
+  visualParts,
 } from "../state/visual-parts.js";
 import {
   blockAt,
@@ -87,6 +83,7 @@ import {
 } from "./passages.js";
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
+import { SHOWN_WORDS } from "../state/kernel-facts.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
 import { askWidget, type Shown, type TravelledWidget } from "./widget-reveals.js";
@@ -125,8 +122,8 @@ export type AimOptions = {
   marginTargetAt?: (element: Element) => Element | null;
 };
 
-// Every route that mints an anchor starts once the shown document's words are its
-// author's: Leaf has drawn the page and the page's scripts have run over it
+// Every act on the page's words, such as a comment, a reaction or a chosen match, starts once the shown document's words
+// are its author's: Leaf has drawn the page and the page's scripts have run over it
 // (state/page-source.js, `pageScriptsRan`). Private history can still be loading: the
 // gesture names the revision and coordinate the user actually saw. A key that waits on
 // it reads it through `get`, so the key follows it, and so does placement, which places
@@ -220,9 +217,7 @@ export const projectedDatum = (source: Element | null, key: string) => {
 // where a change to its data moves one, and else each draw.
 export function datumLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   if (!anchor?.datum) return "";
-  const widget = anchor.element
-    ? (sourceNodeById(get, anchor.element) as SourceElement | undefined)
-    : undefined;
+  const widget = anchor.element ? sourceNodeById(get, anchor.element) : undefined;
   const named = widget && get(widgetMetaAtom(widget.tag))?.datumLabel;
   if (anchor.element) followId(get, anchor.element);
   const source = elementOf(anchor);
@@ -242,30 +237,69 @@ export function datumLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   return first && last ? `${first} – ${last}` : last;
 }
 
+/** `anchor` with what only the page can tell the agent about the item or part it names,
+ *  read as the user presses it, since the page may draw others before the agent reads the
+ *  comment: the name the page draws there, and an item's words. They leave out hidden
+ *  words, those the user may be typing, and what a widget inside draws, which can be a
+ *  draft the user hasn't sent. An anchor that has them keeps them. */
+export function withShown(get: AtomRead, anchor: Anchor): Anchor {
+  if (anchor.shown) return anchor;
+  const { datum, part, quote } = anchor;
+  const widget = elementOf(anchor);
+  const at = datum && !quote ? resolveAnchor(anchor) : null;
+  const said =
+    at?.kind === "element" && at.exact
+      ? textNodesUnder(at.element, "says", isWidgetHost, "prose", {
+          drawn: true,
+          upTo: SHOWN_WORDS + 1,
+        })
+      : [];
+  const label = excerptWords(
+    part ? visualPartLabel(widget, part) : datumLabel(get, anchor),
+    SHOWN_WORDS,
+  );
+  const says = holdsEditedValue(said) ? "" : excerptWords(quoteFrom(said), SHOWN_WORDS);
+  const shown = { ...(label && { label }), ...(says && { says }) };
+  return label || says ? { ...anchor, shown } : anchor;
+}
+
 // The element a widget draws for a key, in the one key space travel, a link and every
 // `refers` verb read: a visual part by its id, a place the widget marks with the address
 // (`data-lf-address`), such as a heading of a document or a file around its lines, or
 // else the one row it draws for the datum. It is found in the widget's own drawing, so
 // no nested widget's place answers for it.
-export const addressedElement = (source: Element, key: string): Element | null =>
+const drawnFor = (source: Element, key: string): Element | null =>
   visualPart(source, key)?.element ??
   queryAllUnder(source, `[${ADDRESS}="${CSS.escape(key)}"]`).find(
     (element) => drawingWidget(element) === source,
   ) ??
   projectedDatum(source, key);
+// The address each widget last answered a trip to a key with (`revealAddressed`), which
+// can differ from the key: a link names a diff's line by its number, and the diff draws
+// it under its words. Without it, Back to such a link would take the line for hidden.
+const answers = new WeakMap<Element, Map<string, Shown>>();
+export const addressedElement = (source: Element, key: string): Element | null => {
+  const answer = answers.get(source)?.get(key);
+  return drawnFor(source, key) ?? (answer ? drawnFor(source, answer) : null);
+};
+
+// The element a widget draws for the member an action names (`unit`): what the member's
+// key addresses, or the member's own element by its id, else the whole widget.
+export const memberElement = (source: Element, unit: string | undefined): Element =>
+  (unit ? (addressedElement(source, unit) ?? elementById(unit, source)) : null) ??
+  source;
 
 // Where focus goes for what a key addresses under a widget: a visual part's destination
 // (`visualPartFocus`), which a chart settles on its point only as focus is placed, else
 // the element the key addresses. Naming it changes nothing.
 export const addressedFocus = (source: Element, key: string) =>
-  (admitsVisualPart(source, key) ? visualPartFocus(source, key) : null) ??
-  addressedElement(source, key);
+  visualPartFocus(source, key) ?? addressedElement(source, key);
 
 // Travel's half of that key space: ask the widget to draw what a key addresses before
 // anything reads it. A visual part drawn only in another state is drawn now, as
-// a visual's `lfParts.reveal` promises; any other place is asked of the widget, and what
-// the trip comes to is awaited (readings/widget-reveals.js): the address the widget drew
-// the place under, null where it has no such place, undefined where nothing answered.
+// a visual's `lfParts.reveal` promises; any other place is asked of the widget, and the
+// trip is awaited (readings/widget-reveals.js), after which `addressedElement` finds the
+// place under the address the widget drew it under.
 // Every travel to a part of a widget asks this, for a thread's anchor (`revealAnchor`)
 // and a module's `Navigate` alike, so neither route reaches a part the other
 // cannot. It opens what hides the widget first (dom/widget-elements.js, `reveal`): a
@@ -280,13 +314,16 @@ export function revealAddressed(
   widget: TravelledWidget,
   key: string,
   mayReveal: () => boolean,
-): Promise<Shown> | null {
+): Promise<void> | null {
   reveal(source, mayReveal);
   if (revealVisualPart(source, key)) return null;
-  const trip = askWidget(widget, key);
   const release = holdRendering();
-  void trip.then(() => release());
-  return trip;
+  return askWidget(widget, key).then((at) => {
+    release();
+    // A press overtaken by a newer one brings no answer, and an earlier one stands.
+    if (at !== undefined)
+      answers.set(source, (answers.get(source) ?? new Map()).set(key, at));
+  });
 }
 
 // The same for each part of a page widget an anchor names: its visual part, or each
@@ -343,51 +380,8 @@ export const awaitsDrawing = (
   placement: ResolvedTarget | null | undefined,
 ) => standsIn(anchor, placement) && placement?.status === "fallback";
 
-// Which elements are visuals of their own, for the reader of a visual's marks.
-declaredVisuals((element) => Boolean(registry[element.localName]?.visual));
-
-// A generated visual part keeps an id its provider's declaration admits.
-const visualAdmission = (visual: Element | null) =>
-  visual ? visualPartAdmission(registry[visual.localName]?.visual ?? null) : null;
-
 const wholeVisualSurface = (element: Element | null) =>
   element && registry[element.localName]?.visual ? element : null;
-
-/** The admitted parts in their registered inventory order. */
-export function visualParts(visual: Element) {
-  const admits = visualAdmission(visual);
-  if (!admits) return [];
-  return registeredVisualParts(visual).filter((part) => admits(part.id));
-}
-
-const admitsVisualPart = (visual: Element, part: string) =>
-  visualAdmission(visual)?.(part) ?? false;
-
-function visualPart(visual: Element, part: string) {
-  return admitsVisualPart(visual, part) ? registeredVisualPart(visual, part) : null;
-}
-
-function revealVisualPart(visual: Element, part: string) {
-  return admitsVisualPart(visual, part)
-    ? revealRegisteredVisualPart(visual, part)
-    : null;
-}
-
-function visualPartAt(visual: Element, target: Node | null) {
-  const admits = visualAdmission(visual);
-  return admits
-    ? registeredVisualPartAt(
-        visual,
-        target instanceof Element ? target : (target?.parentElement ?? null),
-        (part) => admits(part.id),
-      )
-    : null;
-}
-
-export const visualPartLabel = (visual: Element | null, part: string) =>
-  visual && admitsVisualPart(visual, part)
-    ? registeredVisualPartLabel(visual, part)
-    : null;
 
 const declaredVisualTags = () => tagsDeclaring((entry) => entry.visual);
 const declaredVisualSelector = () => declaredVisualTags().join(",");
@@ -1028,11 +1022,56 @@ export function aimTargetAt(
     );
   }
   const addressable = addressableAt(node);
-  return addressable ? addressableAimTarget(addressable) : null;
+  if (!addressable) return null;
+  const target = addressableAimTarget(addressable);
+  const mark = node instanceof Element && isMark(node, addressable) ? node : null;
+  return mark
+    ? {
+        ...target,
+        capture() {
+          const name = markName(mark, addressable);
+          return name
+            ? {
+                ...target,
+                anchor: { ...target.anchor, name },
+                label: `${name} · ${target.label}`,
+              }
+            : target;
+        },
+      }
+    : target;
+}
+
+const isMark = (node: Element, owner: Element) => {
+  if (node === owner || inUi(node)) return false;
+  if (owner.matches("svg *") && accessibleName(owner)) return false;
+  const declared = declaredVisualSelector();
+  if (declared && closestAcross(node, declared)) return false;
+  return node.matches("svg *") || !excerpt(node, { upTo: 1 }).text;
+};
+
+const markSays = (mark: Element) =>
+  excerptWords(
+    accessibleName(mark) ||
+      mark.getAttribute("title") ||
+      mark.textContent.trim() ||
+      [...mark.attributes]
+        .filter(({ name }) => /^data-(?!lf-)/.test(name))
+        .map(({ value }) => value)
+        .join(" · "),
+    LABEL_WORDS,
+  );
+
+function markName(mark: Element, owner: Element) {
+  const said = markSays(mark);
+  const like = queryAllUnder(owner, mark.localName);
+  if (!like.some((other) => other !== mark && markSays(other) === said)) return said;
+  const place = `${mark.localName} ${like.indexOf(mark) + 1} of ${like.length}`;
+  return said ? `${said} · ${place}` : place;
 }
 
 const partTarget = (
-  visual: NonNullable<ReturnType<typeof visualAt>>,
+  visual: NonNullable<ReturnType<typeof visualOwner>>,
   part: VisualPart,
 ): AimTarget => ({
   anchor: { element: visual.id, part: part.id },
@@ -1041,21 +1080,40 @@ const partTarget = (
   surface: part.surface ?? null,
 });
 
+// The target a widget names by the key of something it drew: a part of its picture,
+// else its one row for a datum (`addressedElement`).
+export function keyedTarget(widget: Element, key: string): AimTarget | null {
+  const part = visualPart(widget, key);
+  return part
+    ? partTarget({ element: widget, seat: widget, id: widget.id }, part)
+    : datumAimTarget(projectedDatum(widget, key));
+}
+
+/** The items of its data a widget has drawn, by the keys that name them alone, each with
+ *  the anchor a comment on it takes. A key that names a part of its picture is left out. */
+export const drawnItems = (widget: Element) =>
+  [...widgetData(widget).byKey.keys()].flatMap((id) => {
+    const target = keyedTarget(widget, id);
+    return target?.anchor.datum
+      ? [{ id, label: target.label, anchor: target.anchor }]
+      : [];
+  });
+
 // The target focus on `node` names: the part a visual holding focus stands on, as a
 // chart on the point its keys reached (`focusedVisualPart`), else the target a press
 // on `node` takes. Only focus asks the visual itself, so a reading of the picture as
 // a whole, as Select mode's, keeps it whole.
 export function focusTargetAt(node: Element): AimTarget | null {
   const visual = visualAt(node, { unclaimed: false });
-  const admits = visual?.element === node ? visualAdmission(node) : null;
-  const part = admits && focusedVisualPart(node, (found) => admits(found.id));
+  const part = visual?.element === node ? focusedVisualPart(node) : null;
   return visual && part ? partTarget(visual, part) : aimTargetAt(node);
 }
 
 // A target as a comment takes it: a Design mode control part with its passage
 // captured (`designTargetAt`), a passage a widget marks with its context
-// (`passageAimTarget`), and any other target as it is. What a caller added to
-// the target, such as the point a press landed on (pointed-place.js), stays with it.
+// (`passageAimTarget`), a mark with its name (`markName`), and any other target as it
+// is. What a caller added to the target, such as the point a press landed on
+// (pointed-place.js), stays with it.
 export const captured = <T extends AimTarget | null | undefined>(target: T): T => {
   if (!target?.capture) return target;
   const { capture, ...added } = target;
@@ -1119,9 +1177,9 @@ function inSecondaryGeneratedView(part: Element, section: Element): boolean {
 }
 
 // A quote that names no datum and no words beside it, as an agent's does where the
-// page's files don't hold its words (anchor_capture.py), such as words a document's
-// preview draws from its data: where `section`'s own words hold no copy, the one copy
-// its data shows, found in that datum's words as a quote anchored there is. A
+// page's files don't hold its words (server/source/anchor-capture.ts), such as words a
+// document's preview draws from its data: where `section`'s own words hold no copy, the
+// one copy its data shows, found in that datum's words as a quote anchored there is. A
 // selection, which stores its neighbours, names a copy outside the data. A widget's
 // generated view holder (`data-lf-gen`, such as a Markdown document's Preview and Source
 // tabs) draws one text twice. A quote that names no datum is looked for only in the
@@ -1178,11 +1236,13 @@ export function resolveAnchor(
   if (anchor.detached) return null;
   if (anchor.datum) {
     const source = elementOf(anchor);
+    // A key alone says what its item shows, whichever source supplies it.
+    const held = Boolean(anchor.identity) || anchor.value !== undefined;
     const datums = currentDatums(
       source,
       anchor.datum,
       anchor.identity ?? null,
-      anchor.source ?? null,
+      held ? (anchor.source ?? null) : null,
     );
     // The emitter's subject identity follows replacements. Other projected keys can
     // name a location within one value (such as a call in a tree), so those are held to
@@ -1356,16 +1416,11 @@ const pageElement = (id: string) => targetElement(resolveAnchor({ element: id })
 // spells, as `named` finds one, which by default reads the id as the anchor `{element}`
 // is, so content a revision settled away names nothing. Failing that, a widget and a
 // key, whose `place` is the element the widget draws for the key (`addressedElement`),
-// or for the address it answered a trip to the key with (`shown`, `revealAddressed`),
-// and null until it draws one. A fresh
-// load's arrival, a followed link, Back and Forward, and a reply's reference all read
-// their destination through this.
+// and null until it draws one. A fresh load's arrival, a followed link, Back and
+// Forward, and a reply's reference all read their destination through this.
 export function fragmentAddress(
   fragment: string | null | undefined,
-  {
-    named = pageElement,
-    shown,
-  }: { named?: (id: string) => Element | null; shown?: Shown } = {},
+  { named = pageElement }: { named?: (id: string) => Element | null } = {},
 ): { id: string; element: Element; key: string | null; place: Element | null } | null {
   if (!fragment) return null;
   const id = fragmentId(fragment);
@@ -1378,7 +1433,7 @@ export function fragmentAddress(
     id: keyed.id,
     element,
     key: keyed.key,
-    place: shown === null ? null : addressedElement(element, shown ?? keyed.key),
+    place: addressedElement(element, keyed.key),
   };
 }
 

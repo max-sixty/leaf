@@ -7,12 +7,14 @@ import type * as WalkWords from "../../../in_page/walk_words.ts";
 import {
   openPanelThread,
   PANEL_THREAD,
+  panelField,
   postUserEvent,
   undo,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { SAMPLE_MARKUP, SAMPLE_TEXT } from "../../harness/pages.ts";
 import { runLeaf } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
@@ -20,10 +22,12 @@ import {
   holdMatching,
   oneFrame,
   openPage,
+  panelView,
   pressDraftControl,
   refuse,
   rendered,
   roundTrip,
+  sending,
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
@@ -55,24 +59,6 @@ def resolve(a, b):
 </aside>
 
 Unsafe destinations stay words: [script](javascript:alert(1)), [inline data](data:text/html,boom), [local file](file:///tmp/secret), and [custom handler](editor://open/project).
-`;
-
-const SAMPLE_TEXT =
-  "Two shapes for the same question — first the one I'd ship, then, for the " +
-  "record, the framing it replaces:";
-
-const SAMPLE_MARKUP = `<lf-group id="rp-live-decision" label="How should the schema migrate?">
-<h3 id="rp-live-decision-h">How should the schema migrate?</h3>
-<lf-options id="rp-live">
-  <lf-option id="rp-shim" label="Shim the old schema"><strong>Shim the old schema</strong> Fastest to ship.</lf-option>
-  <lf-option id="rp-stage" label="Migrate in stages" ><strong>Migrate in stages</strong> Table by table.</lf-option>
-</lf-options></lf-group>
-<lf-sample id="rp-spec" label="the April thread">
-  <lf-options id="rp-quoted">
-    <lf-option id="rp-memory" label="App memory"><strong>App memory</strong> Nothing to build.</lf-option>
-    <lf-option id="rp-sticky" label="Sticky sessions"><strong>Sticky sessions</strong> Until an instance recycles.</lf-option>
-  </lf-options>
-</lf-sample>
 `;
 
 const THREAD_QUESTION_SINGLE =
@@ -695,4 +681,101 @@ test("closing a thread withdraws the question inside it", async ({
   const view = await openPanelThread(page, threadId);
   await expect(view.locator("#tq-one")).toHaveCount(1);
   await expect(page.locator("#tq-redis")).not.toHaveAttribute("selected", "");
+});
+
+test("a thread question waits until answered", async ({ browser, page, serve }) => {
+  const served = await serve(REPLY_HOST_PAGE, {
+    events: [
+      agentQuestion("c-which", "Store", THREAD_QUESTION_SINGLE),
+      agentQuestion("c-any", "Extras", THREAD_QUESTION_MULTIPLE),
+    ],
+  });
+  await openPage(page, served.url);
+  await expectQuestionsAnswered(page, "0/2");
+
+  await page.keyboard.press("q");
+  const one = page.locator(`${PANEL_THREAD}[data-lf-thread="c-which"]`);
+  await expect(one).toBeVisible();
+  await expect(page.locator("#tq-one-decision")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#tq-one .lf-pick").first()).toBeFocused();
+
+  const reply = panelField(page);
+  await page.keyboard.press("Enter");
+  await expect(reply).toBeFocused();
+  await expect(reply).toHaveAttribute("name", "reply");
+  await expect(page.locator("#tq-one lf-option[selected]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(one).toBeFocused();
+
+  await page.locator("#tq-redis").click();
+  await expectQuestionsAnswered(page, "1/2");
+
+  await openPanelThread(page, "c-any");
+  await expect(page.locator("#tq-set .lf-done")).toBeVisible();
+
+  await page.locator("#tq-logs").click();
+  await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
+  await expectQuestionsAnswered(page, "1/2");
+  await sending(page, "the answer", () => page.locator("#tq-set .lf-done").click());
+  await expectQuestionsAnswered(page, "2/2");
+  await expect(page.locator("#tq-set .lf-done")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator(".lf-live")).toHaveText("Marked answered");
+  const actions = (await served.readEvents()).filter((e) => e.kind === "action");
+  expect(actions.at(-1)?.["widget"]).toBe("tq-set");
+  expect(actions.at(-1)?.["verb"]).toBe("answer");
+  expect(actions.at(-1)?.["detail"]).toEqual({ value: ["tq-logs"], words: [] });
+
+  // A second tab reads the recordless answer from log replay alone.
+  const other = await browser.newPage();
+  await openPage(other, served.url);
+  await expectQuestionsAnswered(other, "2/2");
+  await openPanelThread(other, "c-any");
+  await expect(other.locator("#tq-set .lf-done")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await other.close();
+
+  // Taking back a recordless chrome answer rebuilds its authored controls at once,
+  // before the withdrawal completes at the wire, while the surviving choice stays set.
+  const gestures = await holdMatching(page, (req) => req.url().includes("/api/event"));
+  try {
+    await page.keyboard.press("ControlOrMeta+z");
+    const heldUndo = await gestures.next();
+    await expect(page.locator("#tq-set .lf-done")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
+    await expect(page.locator("#tq-set-decision > h3")).toHaveText(
+      "Which extras apply?",
+    );
+    await expectQuestionsAnswered(page, "1/2");
+    await heldUndo.continue();
+  } finally {
+    await gestures.release();
+  }
+  await roundTrip(page);
+  await expectQuestionsAnswered(page, "1/2");
+
+  // `g T` leaves option-digit scope for Threads; a stray digit there neither travels
+  // nor picks, while `t` then `c` reaches the thread-local reply box.
+  await openPanelThread(page, "c-which");
+  await page.locator("#tq-one .lf-pick").first().focus();
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+t");
+  const threads = page.locator(panelView("threads"));
+  await expect(threads).toBeVisible();
+  await page.keyboard.press("1");
+  await expect(threads).toBeVisible();
+  await page.keyboard.press("t");
+  await page.keyboard.press("c");
+  await expect(panelField(page)).toBeFocused();
+  await expect(panelField(page)).toHaveAttribute("name", "reply");
+  const sent = (await served.readEvents()).filter((e) => e.kind === "action");
+  expect(sent.at(-1)?.["verb"]).toBe("answer");
 });

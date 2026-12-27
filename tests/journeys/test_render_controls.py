@@ -10,6 +10,7 @@ from interact_support import (
     append_carried_log_record,
     wait_for,
 )
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import (
@@ -31,6 +32,8 @@ from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
     PANEL,
+    PROBE_POLL_MS,
+    SERVED_TIMEOUT_MS,
     allow_clipboard,
     any_draft_control,
     any_owner_entry,
@@ -47,6 +50,7 @@ from render_harness import (
     panel_says,
     panel_settled,
     panel_view,
+    rendered,
     resized,
     root_overflow,
     round_trip,
@@ -54,21 +58,15 @@ from render_harness import (
     sending,
     show_resolved,
     stamp_page,
+    start_near_work,
     unfold_row,
+    wait_until_ready,
     write,
 )
 
 from journeys.controls import (
     LIVE_SAMPLES_PAGE,
     SAMPLE_STARTUP_FAILURE,
-)
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import (
-    PROBE_POLL_MS,
-    SERVED_TIMEOUT_MS,
-    rendered,
-    start_near_work,
-    wait_until_ready,
 )
 from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source
@@ -181,10 +179,10 @@ CONTROL_STABILITY_PAGE = leaf_page(
   <div id="stable-playground-preview">
     <article id="stable-playground-card"><strong>Release card</strong><p>The ceiling doubles per approval.</p></article>
   </div>
-  <lf-playground-output id="stable-playground-instruction">Use a
+  <output name="summary" id="stable-playground-instruction">Use a
     <output for="radius"></output>px corner radius and a
     <output for="tone"></output> tone.
-  </lf-playground-output>
+  </output>
 </lf-playground></lf-group>
 <lf-diff id="stable-diff"><pre>
 diff --git a/gateway/limits.py b/gateway/limits.py
@@ -262,7 +260,7 @@ RING_CASES = (
             # document costs seconds.
             RING_CHROME: (
                 (".lf-grip", FLOOR_RING),
-                (".lf-fp-leaf", FLOOR_RING),
+                (".lf-fp-icon", FLOOR_RING),
                 # The field's slot wears the overlay focus face, so Send in the editor's
                 # corner stays put (floating-panel.css, surfaces.css).
                 (
@@ -524,13 +522,13 @@ RING_SCOPE_SURFACE = {
 
 RING_SCOPE_OPENER = {
     "an inline response": ("#pr-exact-patch .lf-diff-file-comment",),
-    # The Leaf icon opens the tabbed view on Threads, whose tabs turn it.
+    # The icon opens the tabbed view on Threads, whose tabs turn it.
     "Questions": (
-        ".lf-fp-leaf",
+        ".lf-fp-icon",
         ".lf-fp-controls .lf-fp-filters > button:nth-child(2)",
     ),
     "the Leaf menu": (
-        ".lf-fp-leaf",
+        ".lf-fp-icon",
         ".lf-fp-controls .lf-fp-filters > button:first-child",
     ),
     "a thread card": ('.lf-margin-marker[data-lf-kinds~="comment"]',),
@@ -591,7 +589,7 @@ def seen_stop(page, seen=...):
         seen = focus_rings.seen_stop(page)
     if seen is None:
         return None
-    if any(ring_rules(page, [(pseudo, "outline") for pseudo in seen["carriers"]])):
+    if any(ring_rules(page, seen["carriers"])):
         return None
     return seen["lost"]
 
@@ -639,7 +637,7 @@ def _tab_walk(page, stem):
 AIM_SURFACES = (
     ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
     ".lf-fp-chooser > select",
-    '.lf-inspection-dialog button[aria-label="Copy Preview"]',
+    '.lf-about-dialog button[aria-label="Copy Link"]',
     ".lf-react-strip .lf-react",
     ".lf-fp-compare",
     ".lf-command-reference-command",
@@ -656,7 +654,7 @@ def _each_aim_surface(page, page_dir):
     that waited for the last of them would meet a page that had put the others away.
     """
     comment, answered = [
-        e["id"] for e in events_model.read_events(page_dir) if e["kind"] == "comment"
+        e["id"] for e in read_events(page_dir) if e["kind"] == "comment"
     ][:2]
     # A resolved thread, which is the only state that has a Reopen to aim at. Resolving
     # moves the user on to the next open thread, so the resolved one is opened again.
@@ -687,7 +685,7 @@ def _each_aim_surface(page, page_dir):
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The Leaf menu, Questions' chooser, the preview's facts in About, and Versions
+    # The Leaf menu, Questions' chooser, About's link, and Versions
     # with Compare.
     menu = panel_menu(page)
     yield
@@ -696,9 +694,9 @@ def _each_aim_surface(page, page_dir):
     yield
     page.locator(".lf-fp-filters button", has_text="Menu").click()
     panel_settled(page, view="menu")
-    menu.locator('[data-lf-row="inspection"]').click()
-    preview = page.get_by_role("button", name="Copy Preview", exact=True)
-    expect(preview).to_be_visible()
+    menu.locator('[data-lf-row="about"]').click()
+    link = page.get_by_role("button", name="Copy Link", exact=True)
+    expect(link).to_be_visible()
     yield
     page.keyboard.press("Escape")
     panel_menu(page, "versions")
@@ -756,7 +754,7 @@ def test_live_sample_full_view_keeps_the_child_and_returns_after_inner_escape(
     sample = page.locator("#first-practice")
     child = sample.locator("iframe").element_handle().content_frame()
     child_url = child.url
-    parent_before = events_model.read_events(serve.page_dir)
+    parent_before = read_events(serve.page_dir)
     full = sample.get_by_role("button", name="Full view", exact=True)
     sample.get_by_role("button", name="Reset", exact=True).focus()
     page.keyboard.press("Tab")
@@ -800,7 +798,7 @@ def test_live_sample_full_view_keeps_the_child_and_returns_after_inner_escape(
     expect(full).to_be_focused()
     assert child.url == child_url
     expect(draft).to_have_js_property("value", "Keep this draft through Full view.")
-    assert events_model.read_events(serve.page_dir) == parent_before
+    assert read_events(serve.page_dir) == parent_before
     expect(
         page.locator("#second-practice")
         .frame_locator("iframe")
@@ -1018,7 +1016,7 @@ def test_sample_editor_focus_preserves_outer_scroll_and_the_caret(
     render_controls.move_onto(editor)
     # Real editing proves the arrival used the retained caret, not the browser's
     # initial caret. The browser may reveal its context for this deliberate input.
-    page.keyboard.insert_text("remain")
+    page.keyboard.type("remain")
     expect(child.locator("#editor")).to_have_js_property("value", "Words remain here")
 
 
@@ -1053,7 +1051,7 @@ def test_the_feature_gallery_has_no_serious_wcag_a_or_aa_violations(browser, ser
     serious/critical findings; layout and accessibility-tree snapshots belong to
     specific regressions, not a baseline that changes with every restyle. The feature
     gallery is the authored page with the broadest real UI. Every other authored page
-    gets one Axe reading in each scheme at its widest (`test_page_fixture_renders`);
+    gets one Axe reading in each scheme at its widest (`tests/e2e/journeys/render-check-fixtures.spec.ts`);
     focused tests own the live chrome surfaces this page does not open.
 
     A phone's width because what a box does there is a different question and not a
@@ -1281,11 +1279,11 @@ def test_the_stop_reading_names_a_control_with_nothing_drawn_on_it(browser, serv
     for _ in range(60):
         page.keyboard.press("Shift+Tab")
         if page.evaluate(
-            "() => Boolean(document.activeElement?.matches('.lf-fp-leaf'))"
+            "() => Boolean(document.activeElement?.matches('.lf-fp-icon'))"
         ):
             break
     else:
-        raise AssertionError("Tab never reached the Leaf icon")
+        raise AssertionError("Tab never reached the icon")
     rendered(page)
 
     assert seen_stop(page) is None, (
@@ -1297,13 +1295,13 @@ def test_the_stop_reading_names_a_control_with_nothing_drawn_on_it(browser, serv
         const style = document.createElement('style');
         style.id = 'lf-ring-negative-control';
         style.textContent =
-          '.lf-fp-leaf:focus { outline: none !important;'
+          '.lf-fp-icon:focus { outline: none !important;'
           + ' box-shadow: none !important; }';
         document.head.append(style);
     }""")
     rendered(page)
     lost = seen_stop(page)
-    assert lost and "lf-fp-leaf" in lost, (
+    assert lost and "lf-fp-icon" in lost, (
         "the ring was taken off a focused control and the reading still called it seen "
         f"({lost}), so the sample floor cannot report a missing indication"
     )
@@ -1403,7 +1401,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
     faults += walked_faults
     if name in RING_EXAMPLES:
         if name == RING_CHROME:
-            # `triage-board` uses a custom `<main>` and arrives folded to the Leaf icon;
+            # `triage-board` uses a custom `<main>` and arrives folded to the icon;
             # unfold after the arrival Tab walk so the chrome ring samples inspect the
             # panel's resting row and menu.
             unfold_row(page)
@@ -1654,11 +1652,7 @@ def test_every_control_the_layer_offers_is_a_box_the_user_can_hit(
     )
     # An agent's answer on a thread the walk leaves open carries a reaction strip,
     # whose chips are aims. The walk resolves the first thread.
-    second = [
-        e["id"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "comment"
-    ][1]
+    second = [e["id"] for e in read_events(serve.page_dir) if e["kind"] == "comment"][1]
     append_carried_log_record(
         serve.page_dir,
         {
@@ -1954,7 +1948,7 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
     )
     page = open_page(browser, serve(source))
     expect(page.locator("#arrivals")).to_have_text("2")
-    parent_before = events_model.read_events(serve.page_dir)
+    parent_before = read_events(serve.page_dir)
     first = page.frame_locator("#first-history iframe")
     other = page.frame_locator("#second-history iframe")
     for frame in (first, other):
@@ -1968,7 +1962,7 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
         failure="the first sample's Resolve never reached its own log",
     )
     assert [event["kind"] for event in sample_log(page, other)] == ["comment", "reply"]
-    assert events_model.read_events(serve.page_dir) == parent_before
+    assert read_events(serve.page_dir) == parent_before
     page.locator("#first-history").get_by_role(
         "button", name="Reset", exact=True
     ).click()
@@ -1977,7 +1971,7 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
     log = sample_log(page, first)
     assert [event["kind"] for event in log] == ["comment", "reply"]
     assert log[1]["parent"] == "question"
-    assert events_model.read_events(serve.page_dir) == parent_before
+    assert read_events(serve.page_dir) == parent_before
 
 
 def test_sample_host_view_changes_leave_its_scroll_and_keyboard_position(
@@ -2037,7 +2031,7 @@ def test_sample_host_view_changes_leave_its_scroll_and_keyboard_position(
 def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, serve):
     """A sample is a full page: its choices and comments reach only its own log."""
     page = open_page(browser, serve(LIVE_SAMPLES_PAGE))
-    parent_before = events_model.read_events(serve.page_dir)
+    parent_before = read_events(serve.page_dir)
     first = page.locator("#first-practice")
     second = page.locator("#second-practice")
     reset = first.get_by_role("button", name="Reset", exact=True)
@@ -2092,7 +2086,7 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     assert [event["kind"] for event in state["events"]] == ["action", "comment"]
     assert state["events"][-1]["text"] == "Keep this draft while I resize the page."
     assert sample_log(page, other) == []
-    assert events_model.read_events(serve.page_dir) == parent_before
+    assert read_events(serve.page_dir) == parent_before
 
     write(page_comment(child), "Discard this unsent practice draft on reset.")
     page.evaluate("""() => {
@@ -2120,7 +2114,7 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     expect(reset_child.locator(".lf-thread")).to_have_count(0)
     expect(page_comment(reset_child)).to_have_js_property("value", "")
     assert page.request.get(child_url + "api/state").status == 404
-    assert events_model.read_events(serve.page_dir) == parent_before
+    assert read_events(serve.page_dir) == parent_before
     assert (
         page.evaluate("[Object.keys(localStorage), Object.keys(sessionStorage)]")
         == parent_storage
@@ -2447,8 +2441,8 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     <script type="module">
       for (const input of document.querySelectorAll('dialog input, [popover] input'))
         input.autofocus = true;
-      window.leafFocusEvents = [];
-      document.addEventListener('focusin', event => leafFocusEvents.push(event.target.id), true);
+      window.iconFocusEvents = [];
+      document.addEventListener('focusin', event => iconFocusEvents.push(event.target.id), true);
     </script>
   </template>
 </lf-sample>
@@ -2465,7 +2459,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     # off-screen sandboxed frame, so the wait for the practice script polls on a timer
     # rather than on frames. Leaf's moves the script makes come from the module the
     # test runs in the sample's page (`answer_focus_attempts`).
-    child.wait_for_function("() => window.leafFocusEvents", polling=PROBE_POLL_MS)
+    child.wait_for_function("() => window.iconFocusEvents", polling=PROBE_POLL_MS)
     render_controls.answer_focus_attempts(child)
     assert child.evaluate(
         """() => {
@@ -2510,7 +2504,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
       for (const type of ['focusin', 'scroll'])
         document.addEventListener(type, event => outerTransitions.push(type), true);
     }""")
-    child.evaluate("leafFocusEvents.length = 0")
+    child.evaluate("iconFocusEvents.length = 0")
     render_controls.move_without_input(child)
     page.evaluate(
         "async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); }"
@@ -2518,7 +2512,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     expect(outer).to_be_focused()
     assert page.evaluate("scrollY") == before
     assert page.evaluate("outerTransitions") == []
-    assert child.evaluate("leafFocusEvents") == []
+    assert child.evaluate("iconFocusEvents") == []
     landed = child.evaluate("scrollY")
     assert landed > 0
     assert child.locator("#inner-scroll").evaluate("node => node.scrollTop") > 0
@@ -2576,7 +2570,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     scroll_settled(page)
     before = page.evaluate("scrollY")
     page.evaluate("outerTransitions.length = 0")
-    child.evaluate("leafFocusEvents.length = 0")
+    child.evaluate("iconFocusEvents.length = 0")
     assert (
         page.evaluate("""() => new Promise(resolve => {
       window.addEventListener('message', function report(event) {
@@ -2592,7 +2586,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     expect(outer).to_be_focused()
     assert page.evaluate("scrollY") == before
     assert page.evaluate("outerTransitions") == []
-    assert child.evaluate("leafFocusEvents") == []
+    assert child.evaluate("iconFocusEvents") == []
     expect(
         child.locator("#practice-modal[open], #practice-inner-modal[open]")
     ).to_have_count(0)

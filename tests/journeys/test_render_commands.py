@@ -6,27 +6,19 @@ import os
 import re
 import shutil
 import subprocess
+import urllib.request
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import pytest
-from browser.test_render_commands import (
-    FILM_DECLARATION,
-    FILM_PAGE,
-    TOUCH_ONLY,
-    no_browser,
-    restate,
-    unnamed_browser,
-)
 from conftest import LEAF_COMMAND
+from faulting_proxy import faulting_proxy
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
-    append_command,
     install_payload,
-    state_json,
 )
-from model.test_reader import snapshot as reader_snapshot
+from leaf_support import page_key, page_state, read_events, run_leaf, state_home
 from model_folds import CELLS
 from PIL import Image, ImageStat
 from playwright.sync_api import expect
@@ -42,23 +34,157 @@ from render_cases_layout import (
 )
 from render_harness import (
     LONG_PAGE,
+    TOKEN,
+    evaluate_probe,
     example_media,
     leaf_page,
     open_page,
     render_revision,
+    rendered,
     reported_browser_errors,
     run_page_code,
+    stamp_page,
+    told,
+    wait_until_ready,
 )
 
-from leaf.base.state import page_key, state_home
-from leaf.pages.render_check.command import PIN_VARIABLE
-from leaf.pages.validation.command import check_page
-from leaf.serving import reader
-from leaf.source import render_probes as render_probes_model
 from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+# The variables that name a host's browser, and the one that pins the window a check
+# reads at.
+BROWSER_VARIABLES = ("LEAF_BROWSER_EXECUTABLE", "CHROME_PATH", "CHROME_BIN")
+PIN_VARIABLE = "LEAF_RENDER_VIEWPORT"
+
+
+def unnamed_browser():
+    """This process's environment with every browser variable cleared, for a child
+    whose subject is the launch a host that named none gets.
+
+    Unnaming means clearing all of them, not leaf's alone: Leaf reads three, and empty is none in each. The GitHub runner image really does export
+    CHROME_BIN, so a test that cleared one and inherited the rest would run the named
+    arm twice and never reach the channel it meant to check."""
+    return os.environ | dict.fromkeys(BROWSER_VARIABLES, "")
+
+
+def no_browser(report: dict) -> str:
+    """Why no browser read the page, as the check's one `no-browser` finding says."""
+    [why] = [
+        f["values"]["error"] for f in report["findings"] if f["code"] == "no-browser"
+    ]
+    return why
+
+
+def show_in(url, width, height, color_scheme="light"):
+    """Report a window as the browser the page at `url` was last read in."""
+    snapshot = {
+        "viewport": {"width": width, "height": height},
+        "color_scheme": color_scheme,
+        "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
+        " AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+    }
+    request = urllib.request.Request(
+        urljoin(url, f"/api/reader?t={TOKEN}"),
+        json.dumps(snapshot).encode(),
+        {"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request) as answer:
+        assert answer.status == 204
+
+
+def restate(page_dir, page, source, attributes, *, wait=True):
+    """Restate a live shot's attributes via a revision, replacing the old element attrs."""
+    updated = source
+    for name, value in attributes.items():
+        if value is None:
+            updated = re.sub(rf'\s+{re.escape(name)}="[^"]*"', "", updated, count=1)
+        elif re.search(rf'\b{re.escape(name)}="[^"]*"', updated):
+            updated = re.sub(
+                rf'\b{re.escape(name)}="[^"]*"', f'{name}="{value}"', updated, count=1
+            )
+        else:
+            updated = updated.replace("<lf-shot ", f'<lf-shot {name}="{value}" ', 1)
+    stamp_page(page_dir, updated, "restate shot")
+    if wait:
+        told(page)
+    return updated
+
+
+TOUCH_ONLY = {
+    "description": "A widget whose module throws on a device with touch input.",
+    "attributes": {
+        "type": "object",
+        "properties": {},
+        "required": ["id"],
+        "additionalProperties": False,
+    },
+    "content": "empty",
+    "example": '<lf-touch-only id="example"></lf-touch-only>',
+}
+FILM_DECLARATION = {
+    tag: {
+        "description": f"A <{tag}> page widget.",
+        "attributes": {
+            "properties": {},
+            "required": ["id"],
+        },
+        "content": "empty",
+    }
+    for tag in ("lf-film", "lf-loader")
+}
+FILM_PAGE = LONG_PAGE.replace(
+    "</main>", '<lf-film id="film"></lf-film><lf-loader id="loader"></lf-loader></main>'
+)
+REACH_CASES = """<script>
+          const control = document.getElementById('c-bearer');
+          const link = document.createElement('a');
+          link.id = 'native-link';
+          link.className = 'lf-ui';
+          link.href = '#h';
+          link.textContent = 'Read context';
+          const hidden = document.createElement('span');
+          hidden.id = 'hidden-note';
+          hidden.className = 'lf-ui';
+          hidden.hidden = true;
+          hidden.textContent = 'opens in a new tab';
+          control.prepend(link, hidden);
+
+          const option = document.getElementById('c-lax');
+          const shown = document.createElement('span');
+          shown.id = 'shown-note';
+          shown.className = 'lf-ui';
+          shown.textContent = 'opens in a new tab';
+          const row = document.createElement('div');
+          row.id = 'unreachable-row';
+          row.className = 'lf-ui';
+          row.innerHTML = '<strong>Session cookies</strong>';
+          const button = document.createElement('button');
+          button.id = 'unreachable-button';
+          button.setAttribute('data-lf-said', '');
+          button.textContent = 'Lax, host-only';
+          option.prepend(shown, row, button);
+
+          // A visible control and an otherwise identical one below an
+          // unscrollable clip keep the control-reachability field non-vacuous.
+          const holder = document.createElement('div');
+          holder.id = 'clipped-holder';
+          holder.className = 'lf-ui';
+          holder.style.cssText = 'position:fixed;left:0;top:100px;width:120px;'
+            + 'height:40px;overflow:hidden';
+          for (const [id, words] of [['shown-offer', 'Reachable'], ['clipped-offer', 'Clipped']]) {
+            const offer = document.createElement('button');
+            offer.id = id;
+            offer.className = 'lf-reach-control lf-ui';
+            offer.setAttribute('data-lf-offer', '');
+            offer.textContent = words;
+            offer.style.cssText = 'display:block;height:20px;margin:0';
+            if (id === 'clipped-offer') offer.style.marginTop = '40px';
+            holder.append(offer);
+          }
+          document.body.append(holder);
+</script>"""
 
 # A page's own `lf-film`, which paints with the `film.js` each test writes into the page.
 FILM_WIDGET = (WIDGET_FIXTURES / "painted-film.js").read_text()
@@ -166,8 +292,7 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
     )
     # The first question is answered, and the host gave up on picking the answer up, which
     # hands the move back: the walk's first stop is that widget, ahead of every question.
-    moved = append_command(
-        serve.page_dir,
+    moved = serve.post_event(
         {
             "kind": "action",
             "author": "user",
@@ -191,7 +316,7 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
             "turn": "turn-1",
         },
     )
-    questions = state_json(serve.page_dir)["work_lists"]["questions"]
+    questions = page_state(serve.page_dir)["work_lists"]["questions"]
     assert {"kind": "widget", "id": "ship"} in [item["subject"] for item in questions]
 
     ran = subprocess.run(
@@ -240,11 +365,8 @@ def test_a_render_check_reads_the_desktop_in_the_users_window(
     preferring the other; pinned, as the suite and evals pin it, it reads the fixed
     laptop window preferring light. The page takes the `reading` theme, which draws
     in either scheme."""
-    serve(LONG_PAGE)
+    show_in(serve(LONG_PAGE), 1000, 640, "dark")
     d = serve.page_dir
-    reader.observe_reader(
-        d, reader_snapshot(width=1000, height=640, color_scheme="dark")
-    )
 
     def desktop(**pin):
         ran = subprocess.run(
@@ -318,9 +440,8 @@ def test_a_desktop_at_the_widest_window_keeps_its_own_screens(
     between its header and footer, and a screenshot draws no scrollbar, so the desktop
     screen's label says how much of the body lies below what it shows; on a phone the
     workspace flows and the screens go down the page instead."""
-    serve(BOARD_WORKSPACE)
+    show_in(serve(BOARD_WORKSPACE), 1920, 900)
     d = serve.page_dir
-    reader.observe_reader(d, reader_snapshot(width=1920, height=900))
     monkeypatch.delenv(PIN_VARIABLE)
     ran = subprocess.run(
         [*LEAF_COMMAND, "page", "check", str(d), "--render"],
@@ -339,7 +460,7 @@ def test_a_desktop_at_the_widest_window_keeps_its_own_screens(
         for name in view["files"]
     }
     assert re.fullmatch(
-        r"desktop; <div id=board> scrolls \d+px past what it shows",
+        r"desktop, the whole page; <div id=board> scrolls \d+px past what it shows",
         shows["desktop-1920px-1.png"],
     ), shows
     assert not [name for name in shows if name.startswith("widest-")], shows
@@ -564,17 +685,21 @@ def test_plain_check_shows_the_author_the_page_and_names_every_fault_at_once(
 
     browser, errors = check(broken, 1)
     assert errors == ["unnamed-question", "page-report"]
-    [view] = browser["screens"]["views"]
-    assert view["shows"].startswith("desktop, the first of the page's "), view
-    picture = Path(browser["screens"]["directory"]) / view["files"][0]
-    with Image.open(picture) as drawn:
-        assert drawn.size == (1280, 720)
-        darkest, lightest = drawn.convert("L").getextrema()
-        assert darkest != lightest, "the picture is one flat color"
+    desktop, phone = browser["screens"]["views"]
+    assert desktop["shows"] == "desktop, the whole page"
+    assert phone["shows"].startswith("phone, the whole page"), phone
+    for view, size in ((desktop, (1280, 720)), (phone, (390, 720))):
+        assert len(view["files"]) > 1, view
+        with Image.open(
+            Path(browser["screens"]["directory"]) / view["files"][0]
+        ) as drawn:
+            assert drawn.size == size
+            darkest, lightest = drawn.convert("L").getextrema()
+            assert darkest != lightest, "the picture is one flat color"
 
     browser, errors = check(leaf_page("Clean", '<p id="words">Words.</p>'), 0)
-    [view] = browser["screens"]["views"]
-    assert (errors, view["shows"]) == ([], "desktop")
+    shows = [view["shows"] for view in browser["screens"]["views"]]
+    assert (errors, shows) == ([], ["desktop, the whole page", "phone, the whole page"])
 
     browser, errors = check("<title>No head</title><p>Words.</p>", 1)
     assert ("head-count" in errors, browser) == (True, None)
@@ -624,13 +749,11 @@ def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell
 <h1>How far apart should lines stand?</h1>
 <lf-playground id="leading" controls="top">
   <form>
-  <lf-playground-preset id="open" label="Open">
-    <lf-playground-setting for="gap" value="1.8"></lf-playground-setting>
-  </lf-playground-preset>
+  <button id="open" commandfor="leading" command="--set" value="gap=1.8">Open</button>
 <label id="gap">Line height
     <input type="range" name="gap" min="1.2" max="2" step="0.2" value="1.6"></label><button>Use these settings</button></form>
   <p id="sample">Two lines of the same paragraph.</p>
-  <lf-playground-output>Use line height <output for="gap"></output>.</lf-playground-output>
+  <output name="summary">Use line height <output for="gap"></output>.</output>
 </lf-playground></lf-group>""",
     )
     serve(source)
@@ -651,17 +774,22 @@ def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell
         return [f["text"] for f in report["findings"] if f["severity"] == "error"]
 
     assert check(0, source) == []
-    [preset] = check(1, source.replace('value="1.8"', 'value="1.7"'))
+    [preset] = check(1, source.replace("gap=1.8", "gap=1.7"))
     assert (
         "preset Open sets gap to 1.7, which it can't hold; its min, max and step make "
         "that 1.8" in preset
     )
     # Words get no number in reply: a slider given them takes its middle value.
-    [words] = check(1, source.replace('value="1.8"', 'value="wide"'))
+    [words] = check(1, source.replace("gap=1.8", "gap=wide"))
     assert "preset Open sets gap to wide, which it can't hold\n" in words
+    # A tick box takes `true` or `false`, and not the `on` a browser would send for it.
+    ticked = source.replace("<button>", '<input type="checkbox" name="wide"><button>')
+    assert check(0, ticked.replace("gap=1.8", "wide=true")) == []
+    [box] = check(1, ticked.replace("gap=1.8", "wide=on"))
+    assert "preset Open sets wide to on, which it can't hold\n" in box
     # A slider with no `name` is no field, so what shows its value names none.
     nameless = (
-        source[: source.index("  <lf-playground-preset")]
+        source[: source.index("  <button id=")]
         + source[source.index('<label id="gap">') :]
     )
     errors = check(1, nameless.replace(' name="gap"', ""))
@@ -741,7 +869,6 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
     assert clean["browser"]["browser"] == headless_shell
 
 
-from browser.test_render_commands import REACH_CASES
 from browser.threads import open_panel_thread
 from interact_support import (
     add_test_widget,
@@ -755,10 +882,6 @@ from render_harness import (
     SAMPLE_TEXT,
     consume_browser_errors,
 )
-
-from leaf.log import event_log as events_model
-from leaf.pages import hosting as hosting_model
-from leaf.serving import http as http_model
 
 
 @pytest.mark.shifts_unsurveyed
@@ -836,10 +959,10 @@ def test_render_reads_widget_chrome_where_it_stands(
     assert page.locator("#shown-offer, #clipped-offer").count() == 2
     assert page.locator("#shown-offer").is_visible()
     # A label inside a form control no marker can reach is the suite's question of
-    # Leaf's own modules (`test_page_fixture_renders`), not the gate's.
+    # Leaf's own modules (`tests/e2e/journeys/render-check-fixtures.spec.ts`), not the gate's.
     assert [
         said
-        for said in render_probes_model.evaluate_probe(page, "wordsInFormControls")
+        for said in evaluate_probe(page, "wordsInFormControls")
         if said["at"] == "<lf-option id=c-lax>"
     ] == [
         {
@@ -902,12 +1025,12 @@ def test_a_widget_that_fails_in_a_message_is_refused_where_a_browser_draws_it(
     refusal = json.loads(refused.stdout)["error"]
     assert refusal.startswith("the HTML in the comment doesn't draw:"), refusal
     assert '<lf-chart id="t-bad"> failed: ' in refusal
-    assert not [e for e in events_model.read_events(d) if e["kind"] == "comment"]
+    assert not [e for e in read_events(d) if e["kind"] == "comment"]
 
     posted = post(str(tmp_path / "none"))
     assert posted.returncode == 0, posted.stdout + posted.stderr
 
-    [root] = [e["id"] for e in events_model.read_events(d) if e["kind"] == "comment"]
+    [root] = [e["id"] for e in read_events(d) if e["kind"] == "comment"]
     page = open_page(browser, url)
     view = open_panel_thread(page, root)
     # The engine's own words for the body's syntax error, which differ by engine.
@@ -919,11 +1042,7 @@ def test_a_widget_that_fails_in_a_message_is_refused_where_a_browser_draws_it(
     report = '<lf-chart id="t-bad"> failed: '
     consume_browser_errors(page, report)
     reported = wait_for(
-        lambda: [
-            event["text"]
-            for event in events_model.read_events(d)
-            if event["kind"] == "error"
-        ],
+        lambda: [event["text"] for event in read_events(d) if event["kind"] == "error"],
         bool,
         failure="the page never reported the chart",
     )
@@ -943,7 +1062,7 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
 
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     page.goto(url)
-    render_probes_model.wait_until_ready(page)
+    wait_until_ready(page)
     comparison = page.locator("lf-shot .lf-shotcomparison")
     handle = comparison.get_by_role("slider")
     handle_face = comparison.locator(".lf-shot-divider-handle")
@@ -1159,7 +1278,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(slider).to_be_focused()
     # Wait for the shot's Busy and async image decoding after recovery from refusal.
-    render_probes_model.rendered(page)
+    rendered(page)
     expect(shot.locator(".lf-shotframe img").first).to_have_js_property(
         "naturalWidth", 1200
     )
@@ -1229,8 +1348,6 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
 def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     browser, serve
 ):
-    from interact_support import running_http_server
-
     served = serve(
         FILM_PAGE.replace("</main>", '<img src="/page/missing-image.png"></main>'),
         page_files={
@@ -1245,26 +1362,16 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     )
     fail_helper = [True]
 
-    class FaultingEndpoint(http_model.PageEndpoint):
-        def _get(self):
-            path = urlsplit(self.path).path
-            if path.endswith("/page/missing-image.png"):
-                return self.not_found()
-            if fail_helper[0] and path.endswith("/page/helper.js"):
-                return self.not_found()
-            return super()._get()
+    def missing(request):
+        path = urlsplit(request.path).path
+        refused = path.endswith("/page/missing-image.png") or (
+            fail_helper[0] and path.endswith("/page/helper.js")
+        )
+        if refused:
+            request.send_error(404)
+        return refused
 
-    token = urlsplit(served).query.split("t=")[-1]
-    httpd = hosting_model.LeafHTTPServer(
-        ("127.0.0.1", 0),
-        http_model.page_endpoint(serve.page_dir, token, endpoint=FaultingEndpoint),
-    )
-    url = (
-        urlsplit(served)
-        ._replace(netloc=f"127.0.0.1:{httpd.server_address[1]}")
-        .geturl()
-    )
-    with running_http_server(httpd):
+    with faulting_proxy(served, missing) as url:
         failed = run_page_code(browser.unwatched, url)
         # The runtime's own report carries the error's stack; the check's refusal quotes
         # only the reason the page shows.
@@ -1283,26 +1390,15 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
         folded = []
         reading = render_revision(browser.unwatched, url, page_code=folded)
         assert folded == failed
-        # What the browser says of each request that failed stands beside it, in the
-        # browser's own words. Firefox warns of the failed import under the importing
-        # script and logs nothing for the missing image.
-        if browser.browser_type.name == "firefox":
-            assert {f.code for f in reading.findings} == {"console-warning"}, (
-                reading.findings
-            )
-            assert all("helper.js" in f.values["text"] for f in reading.findings), (
-                reading.findings
-            )
-        else:
-            assert {f.code for f in reading.findings} == {"console-error"}, (
-                reading.findings
-            )
-            assert {
-                Path(urlsplit(f.values["url"]).path).name for f in reading.findings
-            } == {
-                "helper.js",
-                "missing-image.png",
-            }, reading.findings
+        # What the browser says of a request that failed stands beside it, in the browser's
+        # own words. A run in Firefox draws in the machine's own Firefox, which logs nothing
+        # for the missing image, or in Chrome where there is none.
+        said = [
+            f"{f.values['text']} {f.values.get('url', '')}" for f in reading.findings
+        ]
+        assert any("helper.js" in words for words in said), reading.findings
+        if browser.browser_type.name != "firefox":
+            assert any("missing-image.png" in words for words in said), reading.findings
 
 
 def test_a_check_drawn_in_firefox_hears_what_one_in_chrome_does(bidi_firefox, serve):
@@ -1369,7 +1465,8 @@ def test_a_page_that_asks_for_missing_files_gets_its_screens_and_hears_of_each_o
             </script>""",
         )
     )
-    report, _ = check_page(serve.page_dir, render=True)
+    ran = run_leaf("page", "check", serve.page_dir, "--render", check=False)
+    report = json.loads(ran.stdout)
     errors = [f for f in report["findings"] if f["severity"] == "error"]
     assert sorted(
         (f["code"], f["values"].get("url", "").rpartition("/")[2]) for f in errors
@@ -1401,7 +1498,8 @@ def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(serve, scri
             "lf-touch-only.js": (WIDGET_FIXTURES / "touch-refusing.js").read_text()
         },
     )
-    report, _ = check_page(serve.page_dir, render=True)
+    ran = run_leaf("page", "check", serve.page_dir, "--render", check=False)
+    report = json.loads(ran.stdout)
     assert report["status"] == 1, report
     *said, failure = [f for f in report["findings"] if f["severity"] == "error"]
     assert [f["code"] for f in said] == (["page-report"] if script else []), report

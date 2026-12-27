@@ -6,11 +6,11 @@ import { panelField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   allowClipboard,
   contentFrameOf,
   copiedText,
+  evaluateProbe,
   openPage,
   panelControl,
   rendered,
@@ -28,20 +28,8 @@ const NOT_LEAF = { status: 200, contentType: "text/html", body: "<p>Unavailable<
 const liveSample = (id: string, attrs = "", content = "<p>Practice</p>") =>
   `<lf-sample id="${id}"${attrs}><template id="${id}-source" data-sample>${content}</template></lf-sample>`;
 
-async function startNearWorkProbe(page: Page): Promise<void> {
-  const loaded = await page.waitForFunction(
-    () => globalThis.__leafRenderDriver.load("/probes/index.js"),
-    undefined,
-    { polling: PROBE_POLL_MS },
-  );
-  await loaded.dispose();
-  await page.evaluate(() =>
-    globalThis.__leafRenderDriver.call({ name: "startNearWork", args: [] }),
-  );
-}
-
 async function aboutThisPage(page: Page): Promise<Locator> {
-  await (await panelControl(page, "inspection")).click();
+  await (await panelControl(page, "about")).click();
   const about = page.getByRole("dialog", { name: "About this page", exact: true });
   await expect(about).toBeVisible();
   return about;
@@ -198,9 +186,9 @@ test("a website example shows its public session reference and keeps it across f
     served.nudge();
     await expect(panelField(page)).not.toHaveAttribute("placeholder", /239383829012/);
     const about = await aboutThisPage(page);
-    await expect(about.getByLabel("Session reference", { exact: true })).toHaveText(
-      "239383829012",
-    );
+    await expect(
+      about.locator("dt:text-is('Session reference') + dd > span"),
+    ).toHaveText("239383829012");
     expect(
       await copiedText(
         about.getByRole("button", { name: "Copy Session reference", exact: true }),
@@ -216,7 +204,9 @@ test("a website example shows its public session reference and keeps it across f
       served.nudge();
       await expect(panelField(page)).toHaveAttribute("placeholder", statusWords);
       await expect(
-        (await aboutThisPage(page)).getByLabel("Session reference", { exact: true }),
+        (await aboutThisPage(page)).locator(
+          "dt:text-is('Session reference') + dd > span",
+        ),
       ).toHaveText(ref);
       await page.keyboard.press("Escape");
     }
@@ -279,7 +269,7 @@ test("an off-screen block sample holds arrival until sized and hands off to star
 
   const secondPage = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   const second = await openHeldBlock(secondPage);
-  await startNearWorkProbe(secondPage);
+  await evaluateProbe(secondPage, "startNearWork");
   await rendered(secondPage);
   expect(await readiness(secondPage)).toBeNull();
   expect(await second.frame.evaluate((el) => el.hasAttribute("data-lf-unseen"))).toBe(
@@ -308,7 +298,7 @@ test("an unshown window sample in a shut tab or clipped box marks unseen and set
     if (held.length >= 2) bothHeld.resolve();
   });
   await page.goto(served.url, { waitUntil: "load" });
-  await startNearWorkProbe(page);
+  await evaluateProbe(page, "startNearWork");
   await waitUntilReady(page);
   await bothHeld.promise;
 

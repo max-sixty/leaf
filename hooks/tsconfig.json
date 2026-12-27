@@ -19,5 +19,5 @@
     "allowUnusedLabels": false,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["pi.ts", "watch.ts"]
+  "include": ["pi.ts", "watch.ts", "scripts/background-watch.ts"]
 }

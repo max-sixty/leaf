@@ -58,7 +58,7 @@ export const statusEntryAtom                         = Atom.make(computeStatus).
 // The judgment's third seat. A user keeps a leaf in a tab for days and looks at six of
 // them; the tab strip is the whole of what the browser shows about a page nobody has
 // open, so the state that decides whether to go there belongs in it. The tone is taken
-// off the Leaf icon's mark (`.lf-dot`, chrome.css) rather than mapped from kind
+// off the icon's mark (`.lf-dot`, chrome.css) rather than mapped from kind
 // to token again: one answer to what a tone looks like, so a project overriding --lf-ok
 // overrides the tab with it. It is a read of the theme, not of the rendering.
 //
@@ -71,26 +71,21 @@ const tabLink = Object.assign(document.createElement("link"), {
 });
 tabLink.dataset.lfRuntime = "";
 document.head.append(tabLink);
-const iconUrls = new Map                ();
 // The mark with one colour written over it. A style element appended last outranks the
 // file's own rules, the dark-scheme block included, since a media query carries no
 // specificity of its own. So this knows nothing about the icon beyond that class.
 function iconUrl(mark         , color        ) {
-  let url = iconUrls.get(color);
-  if (url === undefined) {
-    const svg = mark.cloneNode(true)           ;
-    const style = svg.ownerDocument.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "style",
-    );
-    style.textContent = `.lf-tone { fill: ${color} }`;
-    svg.append(style);
-    url =
-      "data:image/svg+xml," +
-      encodeURIComponent(new XMLSerializer().serializeToString(svg));
-    iconUrls.set(color, url);
-  }
-  return url;
+  const svg = mark.cloneNode(true)           ;
+  const style = svg.ownerDocument.createElementNS(
+    "http://www.w3.org/2000/svg",
+    "style",
+  );
+  style.textContent = `.lf-tone { fill: ${color} }`;
+  svg.append(style);
+  return (
+    "data:image/svg+xml," +
+    encodeURIComponent(new XMLSerializer().serializeToString(svg))
+  );
 }
 // Loads the icon once and paints the tab in the colour the mark it stands on wears for
 // each tone the view draws on it. A tone drawn before the icon arrives is painted as it
@@ -144,7 +139,7 @@ const Told = Schema.Struct({ tone: Schema.NullOr(Schema.String) });
 
 
 /** What one reading of the status tells: the error it holds, the words it announces and
- *  whether the Leaf icon answers the agent picking up work. */
+ *  whether the icon answers the agent picking up work. */
 class TellStatus extends Command.Service            ()("PageStatus.tell", {
   args: {
     blocked: Schema.NullOr(Schema.String),
@@ -175,7 +170,7 @@ function tell(told      , current             , announce               ) {
   const { status, model } = current;
   const blocked = ["refused", "broken"].includes(status.kind) ? status.summary : null;
   const { tone } = model;
-  // The tone turning to working after the first reading is a moment the Leaf icon
+  // The tone turning to working after the first reading is a moment the icon
   // answers (transport/notifications.js, `gesture`). A read that failed says nothing of the agent,
   // so the tone it shows is passed over: work the page reconnects to isn't picked up.
   const pickUp = told.tone !== null && tone === "working" && told.tone !== tone;

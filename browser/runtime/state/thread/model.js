@@ -38,6 +38,8 @@ import { PENDING } from "./identity.js";
 
 
 
+
+
 export const isReaction = (message                    ) => Boolean(message.emoji);
 
 // The reactions the user may choose on one of the agent's messages, each with the
@@ -103,8 +105,9 @@ export const messageKey = (message                                         ) =>
 // Every name that reaches a thread: its key (`threadKey`), its own id, the id of each
 // message in it, which a reply or resolution names as its `parent`, and the pending id
 // a message this tab sent went by before the log named it. A key that is an attempt
-// can't be another thread's name: an attempt is 32 hex digits (base/ids.js) or one of the
-// server's prefixed ones, and the log's ids are 8 (`event_log.new_event_id`).
+// can't be another thread's name: an attempt is 32 hex digits or more (state/storage.js,
+// `newAttempt`) or one of the server's prefixed ones, and the log's ids are 8
+// (server/records/admission.ts, `newEventId`).
 export function threadNames
 
 
@@ -125,7 +128,7 @@ export function threadNames
 
 // A message whose words the user may rewrite: one of their own that the log holds and
 // they aren't taking back, with words to revise. A reaction or a bare drawing has none
-// (`event_contracts._edit_error`).
+// (server/records/admission.ts, `editError`).
 export const editable = (message
 
 
@@ -166,7 +169,7 @@ export const announces = (thread                                ) => !thread.res
 export const isNews = (thread                                   ) =>
   announces(thread) && hasUnread(thread);
 /** What the panel counts of the threads it lists: those still open, which Threads' tab
- * says, and those that are news (`isNews`), which the Leaf icon's dot says. A page's
+ * says, and those that are news (`isNews`), which the icon's dot says. A page's
  * served row counts the same way
  * (`served_state.thread.thread_counts`); tests/thread_count_cases.json holds both. */
 export function threadCounts(threads                                                ) {
@@ -219,15 +222,17 @@ export const outletOf = (message
     : (message.anchor.element ?? null);
 
 // The user's own pending gestures, folded into the server's threads in the order this
-// tab made them, as `events.build_threads` folds the log. A comment opens a thread where
-// it was written; a reply joins the thread it answers; a rewrite shows as its message's
-// new words; resolution changes the thread's state, and a turn reopens a resolved one.
-// What taking back a message or a rewrite leaves depends on what else the log holds,
-// such as whether an answer stands on the message (`events.standing_withdrawn`), so the
-// press leaves the message in its place, marked `withdrawing`, and the server's reading
-// decides what it becomes. The gestures leave again when the server accepts or refuses
+// tab made them, as `buildThreads` (server/records/threads.ts) folds the log. A comment
+// opens a thread where it was written; a reply joins the thread it answers; a rewrite
+// shows as its message's new words; resolution changes the thread's state, and a turn
+// reopens a resolved one. The gestures leave again when the server accepts or refuses
 // them, so this is a reading of the same outbox and log the server projects rather than
 // a second store beside it.
+//
+// A gesture taken back before the log had it leaves in the press. What taking back a logged
+// message leaves depends on what else the log holds, such as whether an answer stands on it
+// (`standingWithdrawn`, server/records/threads.ts), so it stands in its place, marked
+// `withdrawing`, and the server's reading decides what it becomes.
 //
 // The fold draws only what a gesture settles by itself. Whose turn a served thread is
 // depends on what the rest of the log leaves in force, so it keeps the leading record the
@@ -237,41 +242,28 @@ export const outletOf = (message
 // (`state/semantic-application.js`, `localUpdates`), and asks nothing yet.
 const sending = (turn                )          => turn.id;
 
+/** An undo on its way: whether the gesture it takes back was still being sent at the
+ * press, and how a thread stood closed before that gesture reopened it. */
+
+
+
+
+
 // `gestures` are the ledger's thread gestures, oldest first: each comment, reply or
-// rewrite as the thread draws it, each resolution under its pending id with the
-// `localName` its pending thread went by, and each undo.
+// rewrite as the thread draws it, and each resolution under its pending id. `undone` holds
+// the undo that takes each gesture back, and `events` the user's events the log holds.
 export function foldThreads(
   threads                   ,
   gestures                          ,
+  undone                               = new Map(),
+  events                              = [],
 )           {
-  if (!gestures.length) return [...threads];
-  const withdrawn = new Set(
-    gestures.flatMap((gesture) => (gesture.kind === "undo" ? [gesture.undoes] : [])),
-  );
+  if (!gestures.length && !undone.size) return [...threads];
   // Each served thread a gesture leaves alone stands as served, the very object, and
   // a gesture copies only the thread it stands in. `owned` holds the
   // threads this fold made, which a gesture may change in place.
   const owned              = new Set();
-  const taken = (message         ) =>
-    withdrawn.has(message.id) ||
-    Boolean(message.edited && withdrawn.has(message.edited.id));
-  const without = (thread        )         => {
-    // A thread whose closing event the user is taking back stands open again; the
-    // log's answer restores any earlier closure.
-    const reopened = Boolean(thread.resolved && withdrawn.has(thread.resolved.id));
-    if (!reopened && !thread.msgs.some(taken)) return thread;
-    const msgs = thread.msgs.map((message) =>
-      taken(message) ? { ...message, withdrawing: true } : message,
-    );
-    const copy         = {
-      ...thread,
-      msgs,
-      ...(reopened ? { resolved: null } : {}),
-    };
-    owned.add(copy);
-    return copy;
-  };
-  const copies           = withdrawn.size ? threads.map(without) : [...threads];
+  const copies           = [...threads];
   // A thread the user opened answers to two names for as long as this tab holds a
   // reply written against the first: the one this page gave it, and the one the log
   // gave back. Both reach the one thread, so a reply written into the card a
@@ -288,14 +280,31 @@ export function foldThreads(
       if (named === thread) byName.set(name, copy);
     return copy;
   };
+  for (const thread of threads) {
+    if (thread.resolved && undone.has(thread.resolved.id)) own(thread).resolved = null;
+    thread.msgs.forEach((message, at) => {
+      if (!message.edited || !undone.has(message.edited.id)) return;
+      const copy = own(byName.get(message.id) );
+      copy.msgs = copy.msgs.with(at, unrewritten(message, undone, events));
+    });
+  }
+  for (const { closing } of undone.values()) {
+    const named = closing && byName.get(closing.thread);
+    if (named && !named.resolved && !undone.has(closing.resolved.id))
+      own(named).resolved = closing.resolved;
+  }
   const opened           = [];
   for (const gesture of gestures) {
+    const taken = undone.get(gesture.id);
+    const isMessage = gesture.kind === "comment" || gesture.kind === "reply";
+    if (taken && (taken.unsent || !isMessage)) continue;
     if (gesture.kind === "comment") {
       const thread         = {
         id: gesture.id,
         title: null,
         anchor: gesture.anchor ?? null,
         gone_element: null,
+        drawn_on: null,
         msgs: [gesture],
         resolved: null,
         outlet: outletOf(gesture),
@@ -311,11 +320,12 @@ export function foldThreads(
       if (!named) continue;
       const thread = own(named);
       thread.msgs = [...thread.msgs, gesture];
-      // A reaction leaves a closed thread closed (`events._resumes`).
+      // A reaction leaves a closed thread closed (server/records/threads.ts,
+      // `resumes`).
       if (!gesture.emoji) thread.resolved = null;
     } else if (gesture.kind === "edit") {
       // An edit shows as its message's new words, and is a turn as a reply is, under
-      // the edit's own pending id (`events.exchange`).
+      // the edit's own pending id (server/records/threads.ts, `exchange`).
       const named = byName.get(gesture.message);
       const at = named?.msgs.findIndex(({ id }) => id === gesture.message) ?? -1;
       const message = named?.msgs[at];
@@ -335,17 +345,47 @@ export function foldThreads(
       });
       thread.resolved = null;
     } else if (gesture.kind === "resolve" || gesture.kind === "reopen") {
-      const { localName, ...resolution } = gesture;
-      const named =
-        byName.get(resolution.thread) ??
-        (localName ? byName.get(localName) : undefined);
+      const named = byName.get(gesture.thread);
       if (!named) continue;
       own(named).resolved =
-        resolution.kind === "resolve" ? { ...resolution, author: "user" } : null;
+        gesture.kind === "resolve" ? { ...gesture, author: "user" } : null;
     }
   }
-  return [...copies, ...opened];
+  const drawn = [...copies, ...opened];
+  return drawn.flatMap((thread) => {
+    if (!thread.msgs.some(({ id }) => undone.has(id))) return thread;
+    if (undone.get(thread.id)?.unsent) return [];
+    const msgs = thread.msgs.flatMap((message)            => {
+      const taken = undone.get(message.id);
+      if (!taken) return [message];
+      return taken.unsent ? [] : [{ ...message, withdrawing: true }];
+    });
+    return { ...thread, msgs };
+  });
 }
+// `message` with the words under a rewrite taken back, and the rewrite that wrote those.
+const unrewritten = (
+  { edited, ...message }         ,
+  undone                              ,
+  events                             ,
+)          => {
+  const gone = new Set(events.map(({ undoes }) => undoes));
+  const [last, under] = events
+    .filter(
+      ({ id, kind, message: rewrites }) =>
+        id === message.id ||
+        (kind === "edit" &&
+          rewrites === message.id &&
+          !undone.has(id) &&
+          !gone.has(id)),
+    )
+    .toReversed();
+  const text = last?.text ?? edited?.was ?? "";
+  if (last?.kind !== "edit") return { ...message, text, content_version: message.id };
+  const { id, seq, ts } = last;
+  const was = under?.text ?? "";
+  return { ...message, text, content_version: id, edited: { id, seq, ts, was } };
+};
 
 // The user's reactions in force where `standsHere` says a thread stands on the bar's
 // target — the bar's own question, asked so its chips can say which emoji are already
@@ -617,6 +657,7 @@ const threadRecord =
       unread: Object.freeze(unread),
       anchor: thread.anchor,
       gone_element: thread.gone_element,
+      drawn_on: thread.drawn_on,
       resolved: thread.resolved,
       // The record that speaks for the thread, one of those standing in it: whose
       // turn it is and where it stands.
@@ -627,8 +668,8 @@ const threadRecord =
       questions,
       // The tasks that stand in it: those its updates open, and those the agent opened
       // itself on it. A reply that opened a task says it is still open (a task a reply
-      // opens takes the reply's id, `tasks.py`), and a running one is work the thread's
-      // working message reads whoever's turn the thread is.
+      // opens takes the reply's id, server/records/tasks.ts), and a running
+      // one is work the thread's working message reads whoever's turn the thread is.
       tasks,
       workflows,
       outlet: thread.outlet,

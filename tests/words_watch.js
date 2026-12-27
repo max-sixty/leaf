@@ -30,11 +30,12 @@
 // as they pass and before the page reads them, as a store of the same kind: words this
 // document wrote that the server holds no longer, under a draft another document
 // changed or sent, are that edit's to have put away. A write arriving after
-// they left is later input, which redeems nothing. A close watcher's close, such as Android's back
-// gesture makes, puts words away only where the page's storage still holds them, as Leaf's
-// drafts do for kept words and for saved ones until the log accepts them: back may close an editor but
-// never throw its words away (dom/keyboard/keyboard.js, `CloseRequests`), whether a gesture or a
-// script asked for the close. What only moves the user around the words does
+// they left is later input, which redeems nothing. A close watcher's close or a same-document
+// history traversal, such as Android's back gesture makes, puts words away only where the
+// page's storage still holds them, as Leaf's drafts do for kept words and for saved ones
+// until the log accepts them: back may close an editor or step back to a list but never throw
+// its words away (dom/keyboard/keyboard.js, `CloseRequests`), whether a gesture or a script
+// asked for the close. What only moves the user around the words does
 // not count: a key whose typing applied or was cancelled,
 // a modifier, the caret keys unless the field edits with one, Tab unless the page takes it, the page's scroll keys, and a press on the field itself. A wheel,
 // a scroll, a resize, a timer and the server's news are none of them either. Words gone
@@ -62,7 +63,7 @@
 // task after the whole callback and its microtasks: a later listener can cancel it,
 // and another input cannot claim it.
 // The watch keeps its own frame function, so its observation never owns page work.
-export function watchWords({ onBeforeEdit }) {
+export function watchWords({ onBeforeEdit, draftWaits }) {
   const { frame, later: task, listen } = window.lfWatchPlatform;
   const text = (field) =>
     typeof field.value === "string" ? field.value : (field.textContent ?? "");
@@ -163,6 +164,8 @@ export function watchWords({ onBeforeEdit }) {
   // the user typed.
   const edited = new Map();
   const hostEdits = new Map();
+  // Each field's native edit under way: its `beforeinput`, until its `input` arrives.
+  const underWay = new Map();
   const heard = new WeakSet();
   window.lfInputWork.subscribeEdits((source) => {
     const { event, node: field } = source;
@@ -176,6 +179,7 @@ export function watchWords({ onBeforeEdit }) {
       field.addEventListener("input", input, true);
       return;
     }
+    underWay.set(field, source);
     const editingKey = key?.event;
     key = null;
     // A `leaf-text`'s host input is not composed: inside a widget's shadow tree, where a
@@ -201,6 +205,8 @@ export function watchWords({ onBeforeEdit }) {
     const edit = edited.get(event.composedPath()[0]);
     const field = event.composedPath()[0];
     const attempt = hostEdits.get(field);
+    const native = underWay.get(field)?.event;
+    if (event.isTrusted) underWay.delete(field);
     if (
       !edit &&
       field.localName === "leaf-text" &&
@@ -219,19 +225,27 @@ export function watchWords({ onBeforeEdit }) {
     // leaf-text's native input precedes its host value update; its own input
     // announces the updated host. Read that announcement before page handlers. Where
     // the host announced an edit of its own first, as taking a selection away before a
-    // composition over it, the native input that follows reopens the edit.
+    // composition over it, the native input that follows reopens the edit. Firefox can
+    // draw the composed words ahead of that native input, so while the native edit is
+    // under way the host's next announcement of words reopens it too, though a
+    // checkpoint has already missed the words between the two.
+    const composing =
+      native && !native.defaultPrevented && !event.isTrusted && text(field).trim();
+    const held =
+      holding.get(field) ?? (composing ? pending.get(field)?.held : undefined);
     if (
       !edit &&
-      event.isTrusted &&
+      held &&
       field.localName === "leaf-text" &&
-      holding.has(field)
-    )
+      (event.isTrusted || composing)
+    ) {
+      pending.delete(field);
       edited.set(field, {
-        typedOrder: holding.get(field).typedOrder,
+        typedOrder: held.typedOrder,
         words: text(field),
-        ready: false,
+        ready: !event.isTrusted,
       });
-    else if (edit && (event.isTrusted || field.localName === "leaf-text")) {
+    } else if (edit && (event.isTrusted || field.localName === "leaf-text")) {
       if (edit.key) editingKeys.add(edit.key);
       edit.words = text(field);
       edit.ready = field.localName !== "leaf-text" || !event.isTrusted;
@@ -369,9 +383,11 @@ export function watchWords({ onBeforeEdit }) {
       },
     );
   };
-  // Words a server holds, or a write of them still out, which it may yet take; a
-  // write it failed or turned away keeps nothing.
+  // Words a server holds, or a write of them still out, which it may yet take, or
+  // words the page writes once the draft's write before them is answered; a write it
+  // failed or turned away keeps nothing.
   const stored = (words) => {
+    if (draftWaits(words)) return true;
     if ([...draftsHeld.values()].some((held) => held?.text === words)) return true;
     if ([...draftsOut.values()].some((out) => [...out.values()].includes(words)))
       return true;
@@ -449,7 +465,7 @@ export function watchWords({ onBeforeEdit }) {
         !editingKeys.has(event)
       );
     if (event.type === "storage") return true;
-    if (event.type === "close") return stored(words);
+    if (event.type === "close" || event.type === "navigate") return stored(words);
     return (
       [
         "pointerdown",
@@ -511,7 +527,10 @@ export function watchWords({ onBeforeEdit }) {
       source.event.type !== "input"
     )
       key = null;
-    if (!source && afterFrame) for (const field of hostEdits.keys()) endHostEdit(field);
+    if (!source && afterFrame) {
+      for (const field of hostEdits.keys()) endHostEdit(field);
+      underWay.clear();
+    }
     for (const [
       field,
       { typedOrder, key: editingKey, attempt, words: heard, ready },

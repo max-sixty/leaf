@@ -37,7 +37,7 @@ import {
   readPageControls,
   registerPageControl,
 } from "/runtime/base/page-controls.js";
-import { clearedAtom } from "/runtime/panel/leaf-gestures.js";
+import { clearedAtom } from "/runtime/panel/icon-gestures.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { createPanel } from "/runtime/panel/panel.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
@@ -45,10 +45,7 @@ import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
-import {
-  PageSearch,
-  PageSearchAsks,
-} from "/runtime/annotations/composing/select-mode.js";
+import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import {
   documentContextFor,
@@ -284,13 +281,10 @@ const withLayoutRest = (t, layout) => {
   return set;
 };
 
-// A floating panel over a page with no thread, list or search of its own,
-// registering as the page's primary thread presentation through `register`, which
-// returns what unregisters it.
-const floatingPanel = (register = () => () => {}) =>
+// A floating panel over a page with no thread, list or search of its own.
+const floatingPanel = () =>
   createPanel({
     threadActions: {},
-    registerChromeThreadPresentation: () => ({ primary: true, unregister: register() }),
     workListActions: { open: () => Promise.resolve(false) },
     withdraw: () => Promise.resolve(false),
     read: {
@@ -310,7 +304,7 @@ const floatingPanel = (register = () => () => {}) =>
     moveThread: () => {},
     supplyClearance: () => () => {},
     resumeDraft: () => Promise.resolve(),
-    commentOnTarget: () => {},
+    comment: { commentOn: () => {} },
     // No thread's message is drawn or settled here.
     messageCommands: {},
   });
@@ -335,11 +329,7 @@ const panelRoot = (panel) =>
     .pipe(
       Component.provide(
         // The channels the application provides the panel's view (application.js).
-        panel.features.panel.pipe(
-          Layer.provide(
-            Layer.mergeAll(viewChannel(PanelActs), viewChannel(PageSearchAsks)),
-          ),
-        ),
+        panel.features.panel.pipe(Layer.provide(viewChannel(PanelActs))),
       ),
     );
 
@@ -365,7 +355,7 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     container.remove();
   });
 
-  container.querySelector(".lf-fp-leaf")?.click();
+  container.querySelector(".lf-fp-icon")?.click();
   await view.committed();
   container.querySelector('[data-lf-tab="menu"]')?.click();
   await view.committed();
@@ -381,22 +371,21 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
 // it (panel.js, `PanelHost`): the panel stands as the page's primary thread
 // presentation while its box stands, and a box drawn again binds again.
 test("the floating panel's work on its box lives as long as the box", async (t) => {
-  let standing = 0;
-  const panel = floatingPanel(() => {
-    standing += 1;
-    return () => (standing -= 1);
-  });
+  const panel = floatingPanel();
+  const { primaryNow } = await import("/runtime/records/thread/destination.js");
   const container = document.createElement("div");
   document.body.append(container);
   t.after(() => container.remove());
   const draw = () => mountChrome(panelRoot(panel), container, Atom.make({}));
+  const reads = () => container.contains(primaryNow()?.owner ?? null);
   const first = draw();
-  assert.equal(standing, 1);
+  assert.equal(reads(), true);
   first.close();
-  assert.equal(standing, 0);
+  await Promise.resolve();
+  assert.equal(primaryNow(), null);
   const again = draw();
   t.after(() => again.close());
-  assert.equal(standing, 1);
+  assert.equal(reads(), true);
   assert.ok(container.querySelector("leaf-floating-panel"));
 });
 
@@ -616,6 +605,7 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
       sinceSeenLayer({
         markSeen: (rev) => seenMarks.push(rev),
         versionsShown: () => false,
+        sayLeftDraft: Effect.void,
       }).pipe(
         Layer.provide(
           Layer.succeed(DocumentConfig, {
@@ -657,7 +647,7 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   assert.equal(documentRuntime.registry.get(handedOn).revision, 1);
 });
 
-// The Leaf icon confirms that Questions emptied for its own time: a moment that says
+// The icon confirms that Questions emptied for its own time: a moment that says
 // nothing of Questions neither ends that nor starts it over, and something new for the
 // user ends it.
 test("the check for an emptied Questions stands its own time through other moments", (t) => {

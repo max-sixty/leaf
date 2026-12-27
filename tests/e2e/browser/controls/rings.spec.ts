@@ -33,6 +33,7 @@ import {
   resized,
   scrollSettled,
 } from "../../harness/waits.ts";
+import { pageWidgets, widgetFixture } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -107,15 +108,16 @@ test(
     await code.evaluate((node) => {
       node.id = "diff-viewport";
     });
+    const rows = page.locator("#patch .lf-diff-line > [data-line]");
+    const pressed = rows.nth(1);
     await code.click({ position: { x: 150, y: 25 } });
-    await expect(code).toBeFocused();
+    await expect(pressed).toBeFocused();
     await rendered(page);
     expect(await ringsDrawn(page)).toEqual([]);
 
-    // Command enters a reading row with a lent stop and solid ring, surviving comment Escape.
-    const row = page.locator("#patch .lf-diff-line > [data-line]").first();
-    await expect(row).not.toHaveAttribute("tabindex", /.*/);
-    await page.keyboard.press("]");
+    // Command enters a reading row with a solid ring, surviving comment Escape.
+    const row = rows.first();
+    await page.keyboard.press("[");
     await expect(row).toBeFocused();
     await rendered(page);
     expect(await row.evaluate((n) => getComputedStyle(n).outlineStyle)).toBe("solid");
@@ -127,8 +129,7 @@ test(
     expect(await row.evaluate((n) => getComputedStyle(n).outlineStyle)).toBe("solid");
 
     await code.click({ position: { x: 150, y: 25 } });
-    await expect(code).toBeFocused();
-    await page.keyboard.press("Tab");
+    await expect(pressed).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(code).toBeFocused();
     await rendered(page);
@@ -646,7 +647,11 @@ test("hovering inside a commented element draws no contour under the pointer", a
     const target = page.locator(`#${ident}`);
     await expect(page.locator(`[data-lf-margin-for="${ident}"]`)).toHaveCount(1);
     await target.evaluate((node) =>
-      node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }),
+      node.scrollIntoView({
+        block: "center",
+        inline: "nearest",
+        behavior: "instant",
+      }),
     );
     const box = await target.boundingBox();
     expect(box).not.toBeNull();
@@ -986,4 +991,179 @@ test("projected focus marks suppress browser outline on SVG proxies while keepin
       getComputedStyle(el).outlineColor,
     ]),
   ).toEqual(["dashed", "3px", "rgb(120, 40, 160)"]);
+});
+
+test("controls show keyboard focus without ringing pointer activation", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Focus routes",
+      `
+<h1 id="focus-heading">Focus routes</h1>
+<p><button id="focus-button" type="button">Ordinary button</button></p>
+<lf-tabs id="focus-tabs">
+  <lf-tab id="focus-first" label="First">First panel.</lf-tab>
+  <lf-tab id="focus-second" label="Second">Second panel.</lf-tab>
+</lf-tabs>
+<lf-group id="focus-decision" label="Which option?"><h2 id="focus-decision-h">Which option?</h2>
+<lf-options id="focus-options">
+  <lf-option id="focus-choice" for="focus-heading">Keep this option.</lf-option>
+  <lf-option id="focus-peer" for="focus-heading">Keep another option.</lf-option>
+</lf-options></lf-group>
+<lf-shadow-focus id="focus-shadow"></lf-shadow-focus>
+<lf-group id="focus-open-decision" label="Which other option?"><h2 id="focus-open-decision-h">Which other option?</h2>
+<lf-options id="focus-open-options">
+  <lf-option id="focus-open-choice">Keep this one.</lf-option>
+  <lf-option id="focus-open-peer">Keep that one.</lf-option>
+</lf-options></lf-group>
+`,
+    ),
+    {
+      files: pageWidgets(
+        {
+          "lf-shadow-focus": {
+            description: "Shadow focus ring fixture.",
+            attributes: { required: ["id"] },
+            content: "markup",
+            shadow: true,
+          },
+        },
+        { "lf-shadow-focus.js": widgetFixture("shadow-ring-select.js") },
+      ),
+    },
+  );
+  await openPage(page, served.url);
+
+  const outlineOf = (loc: Locator) =>
+    loc.evaluate((el) => getComputedStyle(el).outlineStyle);
+
+  const button = page.locator("#focus-button");
+  const tab = page.getByRole("tab", { name: "First", exact: true });
+  const choice = page.locator("#focus-choice .lf-pick");
+  const shadowButton = page
+    .locator("#focus-shadow")
+    .getByRole("button", { name: "Shadow button", exact: true });
+
+  for (const [control, carrier] of [
+    [button, button],
+    [tab, tab.locator(".lf-tab-name")],
+    [choice, page.locator("#focus-choice")],
+    [shadowButton, shadowButton],
+  ] as const) {
+    await control.click();
+    await expect(control).toBeFocused();
+    await rendered(page);
+    expect(await outlineOf(carrier)).toBe("none");
+    await expect(page.locator('[data-lf-mark~="focus"]')).toHaveCount(0);
+    let drawn = await ringsDrawn(page);
+    expect(
+      drawn.filter((ring) => ring.sample),
+      JSON.stringify(drawn),
+    ).toEqual([]);
+    expect(ringFaults(drawn, "after pointer arrival")).toEqual([]);
+
+    // Return by sequential navigation to cover the tab list's roving stop and
+    // the option row's carrier through a real keyboard arrival.
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(control).toBeFocused();
+    await rendered(page);
+    if (control === button) {
+      await expect(button).toHaveAttribute("data-lf-mark", /\bfocus\b/);
+    }
+    expect(await outlineOf(carrier)).toBe("solid");
+    drawn = await ringsDrawn(page);
+    expect(
+      drawn.filter((ring) => ring.sample),
+      JSON.stringify(drawn),
+    ).toHaveLength(1);
+    expect(ringFaults(drawn, "after keyboard arrival")).toEqual([]);
+  }
+
+  // A neighbour under the shadow button's ring is clean above. A real cover at
+  // the same point must still be reported when the screenshot confirms its paint.
+  await shadowButton.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    const band = document.body.appendChild(document.createElement("div"));
+    band.id = "shadow-ring-cover";
+    band.style.cssText =
+      "position: fixed; z-index: 99999; background: red;" +
+      `left: ${b.left}px; top: ${b.top - Number.parseFloat(s.outlineOffset) - Number.parseFloat(s.outlineWidth)}px;` +
+      `width: ${b.width}px; height: ${s.outlineWidth};`;
+  });
+  const covered = await currentLocationRing(page);
+  expect(
+    covered?.covers.some((cover) => cover.includes("top edge is under")),
+    JSON.stringify(covered),
+  ).toBe(true);
+  await page.locator("#shadow-ring-cover").evaluate((el) => el.remove());
+
+  expect(
+    await outlineOf(page.locator("#focus-shadow")),
+    "retargeting focus to the widget host drew a second ring around its button",
+  ).toBe("none");
+
+  // A question arrival focuses the decision, carrying a single Tier 1 focus ring.
+  await page.keyboard.press("q");
+  await expect(page.locator("#focus-open-decision")).toBeFocused();
+  await rendered(page);
+  const questionDrawn = await ringsDrawn(page);
+  expect(
+    questionDrawn.filter((ring) => ring.sample),
+    `the arrived-at decision drew more than one focus ring: ${JSON.stringify(questionDrawn)}`,
+  ).toHaveLength(1);
+
+  const selectEl = page.locator("#focus-shadow ring-select");
+  const combobox = selectEl.getByRole("combobox");
+  const listbox = selectEl.locator('[part~="listbox"]');
+  const first = selectEl.getByRole("option", {
+    name: "First route",
+    exact: true,
+  });
+  const second = selectEl.getByRole("option", {
+    name: "Second route",
+    exact: true,
+  });
+
+  const oneSelectRing = async (control: Locator, where: string) => {
+    await expect(control).toBeFocused();
+    await expect(control).toBeVisible();
+    await rendered(page);
+    const drawn = await ringsDrawn(page);
+    expect(
+      drawn.length === 1 && Boolean(drawn[0]?.sample),
+      `${where}: ${JSON.stringify(drawn)}`,
+    ).toBe(true);
+    expect(ringFaults(drawn, where)).toEqual([]);
+  };
+
+  // The popup's options are slotted beside the combobox. Focus within the select
+  // host must not ring both the combobox and an option outside its ancestry.
+  await combobox.click();
+  await oneSelectRing(first, "after opening the select");
+  await page.keyboard.press("ArrowDown");
+  await oneSelectRing(second, "after moving to the next option");
+  await page.keyboard.press("Enter");
+  await expect(selectEl).toHaveJSProperty("value", "second");
+  await oneSelectRing(combobox, "after choosing an option");
+  await expect(listbox).toBeHidden();
+  await combobox.click();
+  await oneSelectRing(second, "after reopening the select");
+  await page.keyboard.press("Escape");
+  await oneSelectRing(combobox, "after closing the select");
+  await expect(listbox).toBeHidden();
+  await selectEl.locator('[part~="clear-button"]').click();
+  await expect(selectEl).toHaveJSProperty("value", null);
+  await oneSelectRing(combobox, "after clearing the select");
+  await shadowButton.click();
+  await expect(shadowButton).toBeFocused();
+  await rendered(page);
+  expect(await ringsDrawn(page)).toEqual([]);
+  expect(
+    await outlineOf(selectEl.locator('[part~="combobox"]')),
+    "the field kept its ring after focus left",
+  ).toBe("none");
 });

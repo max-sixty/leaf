@@ -7,10 +7,12 @@ import {
   canonicalPath,
   EVENTS_FILE,
   launcher,
+  PAGE_WRITTEN,
   pluginRoot,
   recordName,
   resolvePageDir,
   strayLink,
+  writeFileDurable,
 } from "./files";
 
 describe("storage/files", () => {
@@ -92,7 +94,7 @@ describe("storage/files", () => {
   );
 
   it.live(
-    "atomicReplaceFiles writes new files, preserves existing modes, and replaces symlink targets",
+    "atomicReplaceFiles writes new files, preserves existing modes, and replaces a symlink rather than what it leads to",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -117,10 +119,44 @@ describe("storage/files", () => {
         ]);
 
         assert.strictEqual(yield* fs.readFileString(fresh), "created\n");
+        assert.strictEqual((yield* fs.stat(fresh)).mode & 0o777, 0o600);
         assert.strictEqual(yield* fs.readFileString(existing), "new\n");
         assert.strictEqual((yield* fs.stat(existing)).mode & 0o7777, 0o755);
-        assert.strictEqual((yield* fs.lstat(linkPath)).type, "SymbolicLink");
-        assert.strictEqual(yield* fs.readFileString(realTarget), "after\n");
+        assert.strictEqual((yield* fs.lstat(linkPath)).type, "File");
+        assert.strictEqual((yield* fs.stat(linkPath)).mode & 0o777, 0o600);
+        assert.strictEqual(yield* fs.readFileString(linkPath), "after\n");
+        assert.strictEqual(yield* fs.readFileString(realTarget), "before\n");
+
+        const durableNew = pathService.join(dir, "durable-new.txt");
+        yield* writeFileDurable(durableNew, encoder.encode("one\n"));
+        assert.strictEqual((yield* fs.stat(durableNew)).mode & 0o777, 0o600);
+
+        const durableExisting = pathService.join(dir, "durable-existing.txt");
+        yield* fs.writeFileString(durableExisting, "before\n");
+        yield* fs.chmod(durableExisting, 0o644);
+        yield* writeFileDurable(durableExisting, encoder.encode("after\n"));
+        assert.strictEqual((yield* fs.stat(durableExisting)).mode & 0o777, 0o644);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("PAGE_WRITTEN matches server/storage/page-storage.md", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const text = yield* fs.readFileString(
+        pathService.join(yield* pluginRoot(), "server", "storage", "page-storage.md"),
+      );
+      const section = text.split("\n## Files\n")[1]!.split("\n## ")[0]!;
+      const documented = new Set<string>();
+      for (const [, name] of section.matchAll(/^- `([^`]+)`/gm)) {
+        if (name!.startsWith("/") || name!.startsWith("<")) continue;
+        const slash = name!.indexOf("/");
+        documented.add(slash >= 0 ? name!.slice(0, slash) : name!);
+      }
+      assert.deepStrictEqual(
+        ["index.html", "page", ...PAGE_WRITTEN].sort(),
+        [...documented].sort(),
+      );
+    }).pipe(Effect.provide(BunServices.layer)),
   );
 });

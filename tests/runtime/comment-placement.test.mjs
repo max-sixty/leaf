@@ -208,7 +208,6 @@ test("a page scroll that moves a region's shown bounds keeps the side", () => {
 });
 
 test("beside, clearing a margin row never costs the card width", async () => {
-  const ui = await import("/vendor/floating-ui.esm.js");
   // A paragraph ending at 600, and a margin row 40px wide out past it.
   const clear = block(300, 300, 300, 500);
   const options = (rowRight) => {
@@ -220,7 +219,7 @@ test("beside, clearing a margin row never costs the card width", async () => {
       element: subject,
       scroller: scroller(1000),
     });
-    return seat.options(ui, {
+    return seat.options({
       clear,
       room: paragraph,
       row: clear.top,
@@ -331,7 +330,7 @@ test("zoom clearance reaches the solver through the floating driver", async () =
       element: subject,
       scroller: scroller(1000),
     });
-    const { reference, placement, middleware, plane } = seat.options(ui, {
+    const { reference, placement, middleware, plane } = seat.options({
       clear,
       room: paragraph,
       row: clear.top,
@@ -351,7 +350,6 @@ test("zoom clearance reaches the solver through the floating driver", async () =
           contextNode: null,
           extent: clear,
           row: clear.top,
-          geometry: { anchors: new Map() },
         },
         reference,
       ),
@@ -400,7 +398,7 @@ test("a carried surface stands where it was dropped, past the attachment limit",
       rule.adopt({ box: dropped, placement: { ...rule.capture(), moved } });
       const seat = rule.choose(input);
       assert.equal(seat.fresh, false);
-      const { reference, placement, middleware } = seat.options(ui, {
+      const { reference, placement, middleware } = seat.options({
         clear,
         room: paragraph,
         row: clear.top,
@@ -444,7 +442,7 @@ test("held in at the window's foot, a card may grow back to the tallest it stood
       element: subject,
       scroller: scroller(1000),
     });
-    const { reference, placement, middleware } = seat.options(ui, {
+    const { reference, placement, middleware } = seat.options({
       clear,
       room: paragraph,
       row: clear.top,
@@ -502,7 +500,7 @@ test("a rising card has the window's height and keeps the top it stood at", asyn
       element: subject,
       scroller: scroller(1000),
     });
-    const { reference, placement, middleware } = seat.options(ui, {
+    const { reference, placement, middleware } = seat.options({
       clear,
       room: paragraph,
       row: clear.top,
@@ -558,7 +556,7 @@ test("a card keeping a line of its own grows up over it and down under it", asyn
       element: subject,
       scroller: scroller(1000),
     });
-    const { reference, placement, middleware } = seat.options(ui, {
+    const { reference, placement, middleware } = seat.options({
       clear,
       room: paragraph,
       row: clear.top,
@@ -629,7 +627,7 @@ test("a box beside the room's corner stands inside the room, in the window's pla
     scroller: scroller(1000),
   });
   assert.equal(seat.side, "right");
-  const { reference, placement, middleware, plane } = seat.options(ui, {
+  const { reference, placement, middleware, plane } = seat.options({
     clear: corner,
     row: corner.top,
     boundary,
@@ -660,7 +658,7 @@ test("a surface stands by the edge facing its subject, or the end of its place n
       element: subject,
       scroller: scroller(100),
     });
-    const { reference, placement, middleware } = seat.options(ui, {
+    const { reference, placement, middleware } = seat.options({
       clear,
       room: paragraph,
       row: clear.top,
@@ -721,7 +719,7 @@ test("under or over caps height to clear room when at least LEAST_CAPPED_HEIGHT 
       element: subject,
       scroller: scroller(1000),
     });
-    const { reference, placement, middleware } = seat.options(ui, {
+    const { reference, placement, middleware } = seat.options({
       clear,
       room: paragraph,
       row: clear.top,
@@ -797,7 +795,7 @@ test("a surface under words near a line's end crosses a sideways scroll with the
       element: subject,
       scroller: scroller(100),
     });
-    const { reference, placement, middleware } = seat.options(ui, {
+    const { reference, placement, middleware } = seat.options({
       clear: wide,
       room: paragraph,
       row: wide.top,
@@ -845,7 +843,7 @@ test("the card Send opens holds the edge its comment box held", async () => {
     element: subject,
     scroller: scroller(100),
   });
-  const { reference, placement, middleware } = seat.options(ui, {
+  const { reference, placement, middleware } = seat.options({
     clear: wide,
     room: paragraph,
     row: wide.top,
@@ -890,7 +888,7 @@ test("a carried surface whose words scrolled past the room is no wider than the 
     scroller: scroller(100),
   });
   let width = null;
-  const { reference, placement, middleware } = seat.options(ui, {
+  const { reference, placement, middleware } = seat.options({
     clear: wide,
     room: paragraph,
     row: wide.top,
@@ -928,7 +926,7 @@ test("a surface carried left of its subject widens away from the left edge it ho
     scroller: scroller(100),
   });
   let width = null;
-  const { reference, placement, middleware } = seat.options(ui, {
+  const { reference, placement, middleware } = seat.options({
     clear: words,
     room: paragraph,
     row: words.top,
@@ -965,7 +963,7 @@ test("chrome beside a card's columns leaves it the window's height", async () =>
       scroller: scroller(1000),
     });
     let offered = null;
-    const { reference, placement, middleware } = seat.options(ui, {
+    const { reference, placement, middleware } = seat.options({
       clear,
       room: paragraph,
       row: clear.top,
@@ -1011,7 +1009,7 @@ test("a surface stands clear of chrome across the columns it may widen into", as
     scroller: scroller(1000),
   });
   let offered = null;
-  const { reference, placement, middleware } = seat.options(ui, {
+  const { reference, placement, middleware } = seat.options({
     clear,
     room: paragraph,
     row: clear.top,
@@ -1215,7 +1213,7 @@ test("growing over its text pins the top edge, and scrolling or shrinking releas
       scroller: scroller(1000),
     });
     assert.equal(seat.side, "top");
-    const { reference, placement, middleware } = seat.options(ui, {
+    const { reference, placement, middleware } = seat.options({
       clear,
       room: paragraph,
       row: clear.top,
@@ -1276,7 +1274,7 @@ test("growing near the foot pins the foot edge, while a clamped card still regro
       scroller: scroller(1000),
     });
     assert.equal(seat.side, "right");
-    const { reference, placement, middleware } = seat.options(ui, {
+    const { reference, placement, middleware } = seat.options({
       clear: at,
       room: paragraph,
       row: at.top,
@@ -1326,7 +1324,7 @@ test("growing near the foot pins the foot edge, while a clamped card still regro
       scroller: scroller(1000),
     });
     assert.equal(seat.side, "bottom");
-    const { reference, placement, middleware } = seat.options(ui, {
+    const { reference, placement, middleware } = seat.options({
       clear: wide,
       room: paragraph,
       row: wide.top,
@@ -1374,7 +1372,7 @@ test("hiding or restoring a quoted passage keeps its seated surface in place", a
         scroller: scroller(1000),
       });
       let offeredWidth = null;
-      const { reference, placement, middleware } = seat.options(ui, {
+      const { reference, placement, middleware } = seat.options({
         clear,
         room: paragraph,
         row,
@@ -1793,6 +1791,16 @@ test("commentBoundary bounds a bounded pane's header and footer to its host whil
   rectOf(clipped.host, [600, 18, 360, 600]);
   checkMove("top", clipped.footChild, block(600, 360, 530, 570), 500, true, 290);
   checkMove("bottom", narrow.footChild, block(16, 260, 780, 820), 200, true, 426);
+  // A card capped at the room beside its subject, its height rounded up a hair.
+  const rest = roomFor(narrow.footChild).height - 40 - g;
+  checkMove(
+    "bottom",
+    narrow.footChild,
+    block(16, 260, 60, 100),
+    rest + 1 / 64,
+    true,
+    478 + 1 / 64,
+  );
 
   grid.scrollTop = 0;
   const shortPane = makePane("short", [600, 48, 360, 200], { parent: grid });

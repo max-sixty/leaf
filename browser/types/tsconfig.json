@@ -5,6 +5,7 @@
     "lib": [
       "ES2022",
       "ES2023.Array",
+      "ES2023.Intl",
       "ES2024.Promise",
       "ES2024.Collection",
       "ES2025.Collection",
@@ -51,12 +52,13 @@
     "../runtime/lib/syntax-languages.js",
     "../**/*.ts",
     "../../packages/*/**/*.ts",
-    "../../src/leaf/source/render-probes/*.js",
-    "../../src/leaf/pages/static-export.js",
+    "../../server/render/render-probes/*.js",
+    "../../server/pages/static-export.js",
     "../../build/entries/**/*.mjs",
     "../../tests/in_page/*.ts",
     "../../tests/fixtures/widgets/*.ts",
     "../../tests/fixtures/packages/*/widgets/*.ts",
     "../../dev/leaf_dev/in_page/*.ts"
-  ]
+  ],
+  "exclude": ["../../packages/*/scripts"]
 }

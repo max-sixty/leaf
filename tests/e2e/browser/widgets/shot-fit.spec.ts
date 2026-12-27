@@ -1,9 +1,11 @@
 /** How a screenshot comparison fits a box that scrolls, where scrollbars take room,
  *  as they do on Windows and Linux. */
+import type { Locator } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { openPage, resized } from "../../harness/waits.ts";
+import { expectNear } from "../margin/helpers.ts";
 
 // Chromium without `--hide-scrollbars`, so classic scrollbar gutters take room.
 test.use({
@@ -129,4 +131,74 @@ test("fit says its share of what full frame shows", async ({ page, serve }) => {
     shares.add(share);
   }
   expect(shares.size, JSON.stringify([...shares])).toBe(2);
+});
+
+test("a shot narrower than its box keeps its labels on its frames", async ({
+  browserName,
+  page,
+  serve,
+}) => {
+  test.skip(
+    browserName === "firefox",
+    "uses Chromium's classic 15px ::-webkit-scrollbar gutter",
+  );
+  // Its height is what overflows where the shot holds its height at 100%.
+  const [before, after] = [
+    solidSvg(600, 300, "#d2dceb"),
+    solidSvg(600, 300, "#ebd7cd"),
+  ];
+  const served = await serve(
+    leafPage(
+      "Narrow pair",
+      '<h1>Narrow pair</h1><div id="room" data-width="available">' +
+        `<lf-shot id="narrow" alt="a narrow pair" before="${mediaPath(before)}" ` +
+        `after="${mediaPath(after)}"></lf-shot></div>`,
+    ),
+    { files: { [mediaPath(before)]: before, [mediaPath(after)]: after } },
+  );
+  await page.addInitScript(SCROLLBAR);
+  await openPage(page, served.url);
+  await resized(page, 1600, 900);
+  const shot = page.locator("#narrow");
+  const tools = shot.locator(".lf-shot-actions");
+  const boxesOf = async (locators: Locator) =>
+    Promise.all((await locators.all()).map(async (one) => (await one.boundingBox())!));
+  /** The visible frames' outer edges, which the two source labels stand on. */
+  const expectLabelled = async (view: string) => {
+    const frames = await boxesOf(
+      shot.locator(".lf-shotframe").filter({ visible: true }),
+    );
+    const left = Math.min(...frames.map(({ x }) => x));
+    const right = Math.max(...frames.map(({ x, width }) => x + width));
+    const [first, last] = await boxesOf(shot.locator(".lf-shot-toolbar .lf-shotcap"));
+    const detail = { view, frames, first, last };
+    expectNear(first!.x, left, 1, detail);
+    expectNear(last!.x + last!.width, right, 1, detail);
+    return right - left;
+  };
+  const held = await tools.boundingBox();
+  // A Pair frame keeps room round its capture for the ring the capture wears; the
+  // slider's frames fill it, and it stands in that room itself.
+  for (const [view, width] of [
+    ["Slider", 600],
+    ["Pair", 2 * 602 + 8],
+    ["Slider", 600],
+  ] as const) {
+    await shot.getByRole("radio", { name: view, exact: true }).click();
+    expectNear(await expectLabelled(view), width, 1, view);
+    expect(await tools.boundingBox(), view).toEqual(held);
+  }
+  await page.locator("#room").evaluate((node) => {
+    node.style.blockSize = "260px";
+    node.style.setProperty("--lf-full-height", "1");
+  });
+  await shot.getByRole("button", { name: "Image options" }).click();
+  await shot.getByRole("button", { name: "100%", exact: true }).click();
+  expect(
+    await shot
+      .locator(".lf-shotstage")
+      .evaluate((node) => node.scrollHeight > node.clientHeight),
+  ).toBe(true);
+  await expectLabelled("100%");
+  expect((await tools.boundingBox())!.x).toBe(held!.x);
 });

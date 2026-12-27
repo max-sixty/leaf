@@ -10,7 +10,7 @@ import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
 import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 
-import { randomId } from "../../base/ids.js";
+import { newAttempt } from "../../state/storage.js";
 import { unitOf } from "../../state/registry-contract.js";
 import { getService } from "../../base/document-context.js";
 import { ServerClock } from "../../state/clock.js";
@@ -19,6 +19,7 @@ import { InteractionLog } from "../../transport/interaction-log.js";
 import { Errors } from "../../transport/errors.js";
 import { messageText } from "../thread/messages.js";
 import { widgetAnswered } from "../questions/answer.js";
+
 
 
 
@@ -47,6 +48,9 @@ import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
 
 
 
+
+
+/** The draft an action was sent from, as it stood. */
 
 
 /** The user's newest act of `widget`'s `verb` that `beside` admits, of those the page
@@ -85,7 +89,7 @@ const wordsIn = (act                                  ) =>
 export function createCommandLedger() {
   const submitted = new Set();
   return createPendingLedger({
-    newAttempt: randomId,
+    newAttempt,
     enqueue: (event) => {
       // Capture local Send before publication or a prior transport can delay it.
       // Retrying the same attempt does not begin another response-time interval.
@@ -132,7 +136,7 @@ export function createSender({
 
 export function createCommandDispatch({
   send,
-  named,
+  sent,
   withdraw,
 }
 
@@ -186,7 +190,7 @@ export function createCommandDispatch({
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    if (command.says) named(entry, command.says);
+    sent(entry, command.wrote);
     return entry.answer;
   };
   const resolveActionDescriptor = (
@@ -202,6 +206,7 @@ export function createCommandDispatch({
 
 
 
+
      ,
   ) => {
     const descriptor = resolveActionDescriptor(identity);
@@ -212,6 +217,7 @@ export function createCommandDispatch({
       ...(action.detail && { detail: action.detail }),
       ...(action.says && { says: action.says }),
       ...(action.attempt && { attempt: action.attempt }),
+      ...(action.wrote && { wrote: action.wrote }),
     });
   };
   const takeBackWidgetAction = (

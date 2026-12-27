@@ -32,6 +32,7 @@ import {
   onCurrentLocation,
   pressLed,
 } from "../../dom/focus.js";
+import { onLanding } from "../../dom/focus-layers.js";
 import { focusElement } from "../../dom/focus-targets.js";
 import { rove } from "../../lib/roving.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
@@ -279,8 +280,8 @@ export function createMarginRoving({
   }
 
   // A row revealed for the user is hidden again once they leave it.
-  const leaveRevealed = () =>
-    onCurrentLocation((node) => {
+  const leaveRevealed = () => {
+    const at = (node                ) => {
       if (
         node &&
         revealed &&
@@ -288,7 +289,10 @@ export function createMarginRoving({
         !under(node, revealedTarget())
       )
         revealHost(null);
-    });
+    };
+    const stops = [onCurrentLocation(at), onLanding(at)];
+    return () => stops.forEach((stop) => stop());
+  };
 
   // A cluster the user enters. Any arrival there outranks a pointer parked on
   // the previous target, which real pointer movement can take back without a press. The

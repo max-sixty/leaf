@@ -27,7 +27,7 @@ const WRITE_WATCH_PATH = path.join(REPO_ROOT, "tests", "write_watch.js");
 const INPUT_WORK_WATCH_PATH = path.join(REPO_ROOT, "tests", "input_work_watch.js");
 const WATCH_RUNTIME_PATH = path.join(REPO_ROOT, "tests", "in_page", "watch_runtime.js");
 const TSCONFIG_PATHS = path.join(REPO_ROOT, "browser", "types", "tsconfig.paths.json");
-const PROBE_ROOT = path.join(REPO_ROOT, "src", "leaf", "source", "render-probes");
+const PROBE_ROOT = path.join(REPO_ROOT, "server", "render", "render-probes");
 export const DRIVER_SOURCE_PATH = path.join(PROBE_ROOT, "driver.js");
 const WINDOW_ERRORS_SOURCE_PATH = path.join(PROBE_ROOT, "init.js");
 
@@ -39,8 +39,6 @@ const FORCED_LAYOUT =
   '[JavaScript Warning: "Layout was forced before the page was fully loaded';
 const REORDERED_MICROTASKS =
   '[JavaScript Warning: "The execution of microtasks on this page was reordered';
-const UNRECOGNIZED_INTERACTIVE_WIDGET =
-  'Viewport argument key "interactive-widget" not recognized and ignored.';
 const SAMPLE_PATH = /\/api\/samples\/[0-9a-f]{32}/;
 const NOT_NETWORK_FAILURES = new Set(["NS_BINDING_ABORTED", "NS_ERROR_ABORT"]);
 
@@ -146,7 +144,6 @@ function consoleFinding(message: ConsoleMessage): BrowserProblem | null {
   if (kind === "warning" && text.startsWith(FORCED_LAYOUT) && inSampleOrSrcdoc(url)) {
     return null;
   }
-  if (kind === "error" && text === UNRECOGNIZED_INTERACTIVE_WIDGET) return null;
   if (kind === "warning") {
     return { code: "console-warning", at: "", values: { text, url } };
   }
@@ -332,6 +329,28 @@ export function takeBrowserErrors(page: Page): BrowserProblem[] {
   return stateOf(page).errors.splice(0);
 }
 
+/** Run `body` while setting aside `ResizeObserver loop` notices on `page`; every other
+ *  browser problem still reaches the collector. */
+export async function ignoringResizeNotices<T>(
+  page: Page,
+  body: () => Promise<T>,
+): Promise<T> {
+  const state = stateOf(page);
+  const outside = state.resizeNotices;
+  state.resizeNotices = [];
+  try {
+    return await body();
+  } finally {
+    state.resizeNotices = outside;
+  }
+}
+
+/** Discard any `ResizeObserver loop` notices buffered inside an enclosing
+ *  `confirmingResizeNotices` / `ignoringResizeNotices` block. */
+export function clearResizeNotices(page: Page): void {
+  stateOf(page).resizeNotices?.splice(0);
+}
+
 /** Run `attempt`, classifying single-load vs recurring ResizeObserver loop notices. */
 export async function confirmingResizeNotices(
   page: Page,
@@ -438,6 +457,23 @@ async function judgeFrameWatches(frame: Frame): Promise<void> {
     undefined,
     { polling: 10, timeout: SERVED_TIMEOUT_MS },
   );
+}
+
+/** Run every frame's shift, word and swap judgements to completion, throwing the
+ *  first problem a watch reports. A frame that detaches meanwhile is skipped. */
+export async function judgeWatches(page: Page): Promise<void> {
+  for (const frame of page.frames()) {
+    try {
+      await judgeFrameWatches(frame);
+    } catch (err) {
+      if (!frame.isDetached() && !page.isClosed()) {
+        throw new Error(
+          `judging the watches in ${frame.url()}: ${err instanceof Error ? err.message : String(err)}`,
+          { cause: err },
+        );
+      }
+    }
+  }
 }
 
 export interface WatchedBrowser {
@@ -710,18 +746,7 @@ export function createWatchedBrowser(
           for (const page of watchedPages) {
             const state = pageWatchStates.get(page);
             if (!state || !state.javaScriptEnabled || page.isClosed()) continue;
-            for (const frame of page.frames()) {
-              try {
-                await judgeFrameWatches(frame);
-              } catch (err) {
-                if (!frame.isDetached() && !page.isClosed()) {
-                  throw new Error(
-                    `judging the watches in ${frame.url()}: ${err instanceof Error ? err.message : String(err)}`,
-                    { cause: err },
-                  );
-                }
-              }
-            }
+            await judgeWatches(page);
           }
         } catch (err) {
           drainError = err;

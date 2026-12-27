@@ -275,6 +275,11 @@ export const drawRoot =                                                       (
   let drawn                                                         = view(
     element.children(quiet),
   );
+  if (!(drawn instanceof Html.Element))
+    throw new TypeError(
+      "leaf: drawRoot's callback returns the root it is given, such as" +
+        " root.children(withKeys(…)), not what stands in it",
+    );
   const own = drawn.elementAttrs.style;
   if (authoredStyle !== undefined)
     drawn = drawn.attr("style", own ? `${own};${authoredStyle}` : authoredStyle);

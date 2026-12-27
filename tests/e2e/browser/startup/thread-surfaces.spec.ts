@@ -468,6 +468,26 @@ test("moving a datum seat keeps the active anchored comment box focus and caret"
   await expect(page.locator("[data-seat=a] [data-lf-thread-surface]")).toHaveCount(0);
 });
 
+test("over a group that fills a workspace, its comment button stands at the end of what it holds", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Shadows",
+      '<h1>Shadows</h1><lf-group id="ask" style="padding: 24px"><h2>How strong?</h2><p>Soft.</p></lf-group>',
+      { layout: "workspace" },
+    ),
+  );
+  await openPage(page, served.url);
+  const group = (await page.locator("#ask").boundingBox())!;
+  const button = (await page.locator("#ask .lf-group-comment").boundingBox())!;
+  expect(group.width).toBeGreaterThan(1000);
+  const gap = group.x + group.width - button.x - button.width;
+  expect(gap).toBeGreaterThan(24);
+  expect(gap).toBeLessThan(34);
+});
+
 test("widget comment buttons, headingless groups, and targeted compose stay clear and accurate", async ({
   page,
   serve,

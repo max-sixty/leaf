@@ -172,6 +172,44 @@ test("a table whose headers are reworded keeps its columns and its unchanged row
   );
 });
 
+test("words that stand directly in raw HTML, beside blocks or alone, show their changes", async () => {
+  for (const [before, after, drawn] of [
+    ["<div>one two</div>", "<div>one three</div>", "one two → one three"],
+    [
+      "<details>one two</details>",
+      "<details>one three</details>",
+      "one two → one three",
+    ],
+    [
+      "<details><summary>More</summary>one two</details>",
+      "<details><summary>More</summary>one three</details>",
+      "Moreone two → Moreone three",
+    ],
+    [
+      "<ul><li>Item<p>Its paragraph.</p>one two</li></ul>",
+      "<ul><li>Item<p>Its paragraph.</p>one three</li></ul>",
+      "ItemIts paragraph.one two → ItemIts paragraph.one three",
+    ],
+    [
+      "<p>First.</p>\none two",
+      "<p>First.</p>\none three",
+      "First. one two → First. one three",
+    ],
+  ])
+    await withDiff(before, after, ({ body, summary }) => {
+      assert.equal(summary, "1 changed block", before);
+      // Each side's words: all that is drawn but the other side's marks.
+      const side = (/** @type {string} */ other) => {
+        const copy = /** @type {HTMLElement} */ (body.cloneNode(true));
+        for (const mark of copy.querySelectorAll(other)) mark.remove();
+        return copy.textContent?.replace(/\s*\n\s*/g, "");
+      };
+      assert.equal(`${side("ins")} → ${side("del")}`, drawn);
+      for (const fold of body.querySelectorAll("details"))
+        assert.ok(fold.hasAttribute("open"), "a changed disclosure opens");
+    });
+});
+
 test("a table's new and dropped rows and columns are marked whole, and a changed cell by word", () =>
   withDiff(
     [

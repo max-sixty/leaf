@@ -18,10 +18,10 @@
  * The tree commits no kernel, so an install from git serves the source modules, and
  * two branches that change the runtime conflict only where their sources do. A
  * prepared installation, which the website's build and container use, compiles its
- * own into `dist/kernel/` (`leaf_dev.commands.site._distribution.prepare`) and serves it
- * while it matches that tree's modules (`leaf.source.runtime_selection.read_runtime`).
- * Rolldown names shared chunks from their modules, without content hashes, and writes
- * their references itself.
+ * own into `dist/kernel/` (`dev/ts/commands/_site/distribution.ts`) and serves it
+ * while it matches that tree's modules (`readKernelIfCurrent` in
+ * `server/serving/runtime.ts`). Rolldown names shared chunks from their modules,
+ * without content hashes, and writes their references itself.
  *
  * Shared chunks preserve one module instance across entry points, including the
  * runtime's public API and native packages. Compiling each entry independently
@@ -136,14 +136,25 @@ function moduleSources(module) {
   );
 }
 
+const specifiers = new Map();
+
+/** The specifiers a module's static declarations name. A site build bundles many
+ * revisions of the same vendor modules, so each distinct source is parsed once. */
+function staticSpecifiers(source) {
+  if (!specifiers.has(source))
+    specifiers.set(
+      source,
+      moduleSources(parse(source, { ecmaVersion: "latest", sourceType: "module" })).map(
+        ({ value }) => value,
+      ),
+    );
+  return specifiers.get(source);
+}
+
 /** Static declarations of one captured native module, resolved by layer path. */
 async function nativeImports(layerRoot, local, assetRoot) {
   const path = join(layerRoot, local);
-  const module = parse(await readFile(path, "utf8"), {
-    ecmaVersion: "latest",
-    sourceType: "module",
-  });
-  return moduleSources(module).map(({ value: specifier }) => {
+  return staticSpecifiers(await readFile(path, "utf8")).map((specifier) => {
     return specifier.startsWith("/")
       ? (layerPath(specifier, assetRoot) ?? specifier)
       : specifier.startsWith(".")
@@ -187,14 +198,18 @@ function moduleBoundaries(layerRoot, assetRoot) {
       if (!native(local, assetRoot)) return { id: join(layerRoot, local) };
       return { external: true, id: rooted ? path : `${assetRoot ?? ""}/${local}` };
     },
-    async load(path) {
-      if (!assetRoot || !path.endsWith(".js")) return null;
-      let contents = await readFile(path, "utf8");
-      const publicPath = `${assetRoot}/${browserPath(relative(layerRoot, path))}`;
-      const url = `new URL(${JSON.stringify(publicPath)}, location.origin).href`;
-      for (const [start, end] of moduleUrlReads(contents).reverse())
-        contents = contents.slice(0, start) + url + contents.slice(end);
-      return contents;
+    transform: {
+      // The compiler tests this natively, so only a module that may read its URL is
+      // parsed here, where a string naming it is told from a read.
+      filter: { code: /import\s*\.\s*meta\s*\.\s*url/ },
+      handler(contents, path) {
+        if (!assetRoot) return null;
+        const publicPath = `${assetRoot}/${browserPath(relative(layerRoot, path))}`;
+        const url = `new URL(${JSON.stringify(publicPath)}, location.origin).href`;
+        for (const [start, end] of moduleUrlReads(contents).reverse())
+          contents = contents.slice(0, start) + url + contents.slice(end);
+        return contents;
+      },
     },
   };
 }
@@ -411,7 +426,8 @@ async function layerModules(layerRoot) {
 
 /**
  * The kernel built from one layer: each file by its layer path, and `kernel.json`,
- * the record an install's guard reads (`leaf.source.runtime_selection.read_runtime`).
+ * the record an install's guard reads (`readKernelIfCurrent` in
+ * `server/serving/runtime.ts`).
  *
  * The record's `inputs` map every file the build reads, `leaf.js`, each `.js` under
  * `runtime/`, `vendor/` and `widgets/`, and each other file it compiles in, such as

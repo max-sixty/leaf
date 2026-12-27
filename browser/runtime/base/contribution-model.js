@@ -1,7 +1,7 @@
 /* Compiled from contribution-model.ts by build/typescript.mjs; edit that file. */ /* Immutable contribution grammar. This module normalizes contributor data and owns
    ordering and labels without browser dependencies. */
 
-import { actionIcon } from "../lib/icon-paths.js";
+import { actionSymbol } from "../lib/symbols.js";
 import { excerptWords } from "../lib/words.js";
 
 
@@ -89,7 +89,7 @@ const ENTRY_OPTION_NAMES = Object.freeze([
   "key",
   "glyph",
   "action",
-  "icon",
+  "symbol",
   "label",
   "voice",
   "accessibleLabel",
@@ -117,29 +117,29 @@ const ENTRY_OPTIONS = new Set(ENTRY_OPTION_NAMES);
 // kind whose word is Leaf's account of an update on its way to the agent says so in
 // its `voice`, as each of its receipts does alone (`workflowWord`).
 const kinds = {
-  action: { label: "Action", icon: "dot", priority: -1 },
-  change: { label: "Change", icon: "change", priority: 0 },
+  action: { label: "Action", symbol: "dot", priority: -1 },
+  change: { label: "Change", symbol: "change", priority: 0 },
   restated: {
     label: "Rewritten",
     plural: "Rewritten",
-    icon: "change",
+    symbol: "change",
     priority: 0,
     indication: true,
   },
-  comment: { label: "Thread", icon: "comment", priority: 1 },
+  comment: { label: "Thread", symbol: "comment", priority: 1 },
   // Words the user wrote about a place and hasn't sent (records/drafts.js, the drafts list),
   // in a draft's grey (controls.css). It follows a thread on the same place, which
   // stays the entry's face.
-  draft: { label: "Draft", icon: "comment", priority: 1.5 },
+  draft: { label: "Draft", symbol: "comment", priority: 1.5 },
   question: {
     label: "Question",
-    icon: "inbox",
+    symbol: "inbox",
     priority: 2,
   },
   sent: {
     label: "Queued",
     plural: "Queued updates",
-    icon: "sent",
+    symbol: "sent",
     priority: 3,
     indication: true,
     voice: "leaf",
@@ -147,7 +147,7 @@ const kinds = {
   pickup: {
     label: "Delivered",
     plural: "Delivered updates",
-    icon: "pickup",
+    symbol: "pickup",
     priority: 3,
     indication: true,
     voice: "leaf",
@@ -157,27 +157,27 @@ const kinds = {
   // under its own label; this names a group of them.
   waiting: {
     label: "Stalled update",
-    icon: "waiting",
+    symbol: "waiting",
     priority: 3,
     indication: true,
     voice: "leaf",
   },
   user: {
     label: "My change",
-    icon: "change",
+    symbol: "change",
     priority: 4,
     indication: true,
   },
   reported: {
     label: "Agent's change",
-    icon: "activity",
+    symbol: "activity",
     priority: 4,
     indication: true,
   },
   activity: {
     label: "Working",
     plural: "Working",
-    icon: "activity",
+    symbol: "activity",
     priority: 4,
   },
 }                                   ;
@@ -259,7 +259,7 @@ export function contributionEntry(offered            ) {
     key,
     glyph = null,
     action = null,
-    icon: mark = null,
+    symbol: mark = null,
     label,
     voice = null,
     accessibleLabel = null,
@@ -282,11 +282,13 @@ export function contributionEntry(offered            ) {
     showsKeys = false,
   } = offered;
   if (!text(key)) throw new TypeError("A contribution entry needs a key");
-  // An entry that does something shows its action's symbol (icon-paths.js, `ACTIONS`);
-  // `icon` is for one that shows what it holds, such as a margin entry's kind.
+  // An entry that does something shows its action's symbol (symbols.js, `ACTIONS`);
+  // `symbol` is for one that shows what it holds, such as a margin entry's kind.
   if ([text(glyph), action, mark].filter(Boolean).length !== 1)
-    throw new TypeError("A contribution entry needs exactly one glyph, action or icon");
-  const icon = action ? actionIcon(action) : mark;
+    throw new TypeError(
+      "A contribution entry needs exactly one glyph, action or symbol",
+    );
+  const symbol = action ? actionSymbol(action) : mark;
   if (!text(label)) throw new TypeError("A contribution entry needs a label");
   if (!Object.hasOwn(TONES, tone))
     throw new TypeError(`Unknown contribution entry tone: ${tone}`);
@@ -303,7 +305,7 @@ export function contributionEntry(offered            ) {
   const fields = {
     key: text(key),
     glyph: glyph == null ? null : String(glyph),
-    icon,
+    symbol,
     label: text(label),
     // Who says the label, where a speaker says it, as a lone receipt says its word
     // (`workflowWord`); null where it is a name. Its line may be said too (voice.js).

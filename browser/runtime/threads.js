@@ -8,7 +8,7 @@
    - `OpenThread`: Command service opening a thread, optionally at `"reply"` or at a
      specific `message` turn.
    - `ComposeThread`: element-bound Command service opening Leaf's comment box on this
-     widget or its unique projected `datum`.
+     widget, or on the row or the part of its picture that `datum` names.
    - `ThreadAction`: Command service for all five log mutations (`start`, `reply`, `edit`,
      `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
    - `ThreadCards`: an outlet in a widget's view, which offers it for the threads about the
@@ -38,6 +38,7 @@ import {
   AtomRegistry,
   Component,
   Effect,
+  Equal,
   Html,
   Layer,
   Mount,
@@ -111,10 +112,11 @@ export { ComposeThread, OpenThread, ThreadAction };
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.
- *  `composing`, `commentable`, `places` and `outdated` are lazy getters that read
+ *  `composing`, `commentable`, `places` and `datums` are lazy getters that read
  *  through the same `get` as they are read, so a widget's `inputs` follows only what it
  *  reads of them there, and moving the comment box does not invalidate thread-only
- *  readers. */
+ *  readers. `datums` names the datum each thread stands on, by the thread's id, but for a
+ *  thread on earlier data. */
 
 
 export function readThreads(
@@ -197,20 +199,6 @@ export const ThreadCards = Component.provide(
 
 
 const NO_MARKED                                    = new Map();
-const sameMarked = (
-  a                                   ,
-  b                                   ,
-) =>
-  a.size === b.size &&
-  [...a].every(([outlet, entry]) => {
-    const other = b.get(outlet);
-    return (
-      other !== undefined &&
-      entry.threads === other.threads &&
-      entry.putAwayDraft === other.putAwayDraft
-    );
-  });
-
 const markedOutletsAtom = Atom.make((get) => {
   const { entries } = get(annotationInventory.atom);
   let byOutlet                                   = null;
@@ -236,7 +224,7 @@ const markedOutletsAtom = Atom.make((get) => {
     }
   }
   return (byOutlet ?? NO_MARKED)                                     ;
-}).pipe(Atom.withEquality(sameMarked), Atom.keepAlive);
+}).pipe(Atom.withEquality(Equal.equals), Atom.keepAlive);
 
 const WidgetCommentable = UiAtom.family(
   Atom.family((id        )                     =>
@@ -287,10 +275,10 @@ const ThreadMarkControl = Html.component({
         ? "Draft"
         : null;
     // The face a margin entry for these threads wears (features/contribution-controls.js,
-    // `entryFace`): the thread's icon, its dot and its count.
+    // `entryFace`): the thread's symbol, its dot and its count.
     const entry = contributionEntry({
       key: "thread",
-      icon: KINDS.comment.icon,
+      symbol: KINDS.comment.symbol,
       label: name,
       behavior: "disclosure",
       count,
@@ -449,7 +437,7 @@ export const ThreadPart = Component.provide(
 
 
 // The reader the widget drawing it is, for as long as it stands connected: the page's
-// primary reader (records/thread/presentation.js) while it stands, which tells the view
+// primary reader (records/thread/destination.js) while it stands, which tells the view
 // each thread as the reader shows it (`Threads`, records/thread/primary-reader.js,
 // `heldThreadsAtom`) and asks it to show one (`Open`). A token numbers each, which the
 // view echoes in `ready` once it has committed the layout that answers it; a route Leaf
@@ -566,7 +554,7 @@ const PrimaryReaderMount = Mount.makeStream(
         yield* Effect.acquireRelease(
           Effect.sync(() =>
             whileConnected(owner, () =>
-              threads.registerThreadPresentation(owner, { reveal }),
+              threads.registerThreadPresentation(owner, reveal),
             ),
           ),
           (stop) => Effect.sync(stop),

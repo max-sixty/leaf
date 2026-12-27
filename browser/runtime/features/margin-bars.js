@@ -47,8 +47,9 @@
    The open change's card (version.js, `changeRedline`) stands over the change, the
    width of its blocks, and reads the change in order: what it took out struck, the words
    a block that kept its id lost and gained, and a new block as inserted. It covers what
-   follows the change while it stands, and the page under it never moves; a redline
-   longer than the window scrolls inside it. Escape, the entry's press again, or a press
+   follows the change while it stands, and the page under it moves only as the card opens,
+   as far as brings it whole into the window (`ShowCard`); a redline longer than the
+   window scrolls inside it. Escape, the entry's press again, or a press
    anywhere but the card, a gap's stand-in or a Change entry (dom/press.js, `onPressAway`)
    closes it. It is read, so assistive technology reaches it as the entry's disclosure,
    where the bars and the outline are empty boxes it passes over.
@@ -66,9 +67,9 @@
    finds it.
 
    `MarginBars`, which the chrome draws (document-root.js), draws every box from these
-   readings (`paintAtom`): each a child bound once, placed in the stand the last pass
-   stood it in (readings/target-paint-geometry.js, `paintHomes`, `drawStands`), so a box moving between
-   stands keeps its node, and the card, keyed by its change, its scroll. The layer's one
+   readings (`paintAtom`), each in the stand the last pass stood it in
+   (readings/target-paint-geometry.js, `paintHomes`, `drawStands`). The card, keyed by its
+   change, keeps its node, and so its scroll, as it moves between stands. The layer's one
    Mount measures and positions them (`PlaceBars`), on layout, a resize and a change in a
    target's size, and writes only their styles. Each box is paint over the page, standing
    in the planes that carry its target, so a scroll moves it without a write and the
@@ -107,10 +108,11 @@ import { relatedNote } from "./details-shelf.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
 import { pressAttributes } from "../lib/controls.js";
-import { stepping } from "../records/current-target.js";
+import { stepping } from "../records/walks.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { leafSurface } from "../readings/passages.js";
-import { inkedBox, markedBox, scrollContainer } from "../dom/geometry.js";
+import { inkedBox, landingBand, markedBox, scrollContainer } from "../dom/geometry.js";
+import { pageScroller } from "../dom/scrolling.js";
 import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -134,8 +136,9 @@ const CLEAR = 6;
 const GAP_BAR = { min: 8, max: 20 };
 // How far the card's words stand in from its edge.
 const CARD_INSET = 13;
-// The card's key among the boxes.
-const CARD = "card";
+// The open card's box, named by its change, so another change's card is drawn only once it
+// has its own place.
+const cardKey = (change        ) => `card ${changeKey(change)}`;
 
 const outlined = Atom.make               (null).pipe(Atom.keepAlive);
 /** Outline the change the user points at, or nothing. */
@@ -445,7 +448,7 @@ const paintAtom = Atom.family((ringed               ) =>
     if (card) {
       const { change } = card;
       items.push({
-        key: CARD,
+        key: cardKey(change),
         face: null,
         target: change.at,
         // The card keeps the height its words give it, at its blocks' width, over the
@@ -464,7 +467,7 @@ const paintAtom = Atom.family((ringed               ) =>
     }
     return {
       items,
-      card: card && { key: changeKey(card.change), redline: card.redline },
+      card: card && { key: cardKey(card.change), redline: card.redline },
     };
   }),
 );
@@ -559,31 +562,26 @@ const PlaceBars = Mount.make(
     }),
 );
 
-// One of the empty boxes: a bar, the outline or the ring.
-const PaintBox = Html.component({
-  name: "MarginBars.mark",
-  props: Face,
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    h.span
-      .attrs({
-        class: h.props.className,
-        "data-lf-for": h.props.for ?? undefined,
-        "data-lf-gap": h.props.gap ?? undefined,
-        "data-lf-traced": h.props.traced ? "" : undefined,
-      })
-      .onMount(bars.Stand({ key: h.props.key })),
-});
+// Opening the card brings it whole into the window, clear of the floating panel: the page
+// scrolls to it, and where the page ends first, since the card adds nothing to its length,
+// the card stands higher by what is left.
+const ShowCard = Mount.make("MarginBars.showCard", {}, (head             ) =>
+  Effect.sync(() => {
+    const card = head.parentElement ;
+    scrollIntoView(card, { block: "nearest" });
+    const box = card.getBoundingClientRect();
+    const band = landingBand(pageScroller, box);
+    const under = band ? box.bottom - band.bottom : 0;
+    if (under > 0) card.style.translate = `0 ${-under}px`;
+    return Component.noop;
+  }),
+);
 
 // The open change's card: a head saying what the change did between which revisions,
 // then one line a block.
 const ChangeCard = Html.component({
   name: "MarginBars.card",
-  props: Schema.Struct({ redline: Redline }),
+  props: Schema.Struct({ place: Schema.String, redline: Redline }),
   model: Schema.Null,
   message: Schema.Never,
 }).make({
@@ -598,9 +596,12 @@ const ChangeCard = Html.component({
         role: "group",
         "aria-label": account,
       })
-      .onMount(bars.Stand({ key: CARD }))
+      .onMount(bars.Stand({ key: h.props.place }))
       .children(
-        h.p.class("lf-change-card-head").children(`${account} · ${versions}`),
+        h.p
+          .class("lf-change-card-head")
+          .onMount(ShowCard({}))
+          .children(`${account} · ${versions}`),
         blocks.map((block) =>
           h.p
             .attrs({ class: "lf-change-card-block", "data-lf-kind": block.kind })
@@ -657,7 +658,8 @@ const pressAway = Subscription.make("MarginBars.pressAway", null, () =>
 const Homes = UiAtom.share(bars.atom, { name: "MarginBars.homes" });
 
 // The layer: each stand the last pass placed, its frames, outermost first, and its
-// carrier holding its boxes, each bound once and placed in its stand.
+// carrier holding its boxes. The card is bound once, so one that moves between stands
+// keeps its node.
 const Stands = Html.component({
   name: "MarginBars.stands",
   props: Schema.Struct({
@@ -668,29 +670,37 @@ const Stands = Html.component({
   model: Schema.Null,
   message: StandsMessage,
   reads: { homes: Homes },
-  children: ($) => {
-    const faces = new Map($.props.faces.map((face) => [face.key, face]));
-    return {
-      boxes: Component.childMany(PaintBox, {
-        keys: [...faces.keys()],
-        props: (key) => faces.get(key) ,
+  children: ({ props: { card } }) => ({
+    // Keyed by its change, so another change's card opens at its own start.
+    card:
+      card &&
+      Component.child(ChangeCard, {
+        key: card.key,
+        props: { place: card.key, redline: card.redline },
       }),
-      // Keyed by its change, so another change's card opens at its own start.
-      card:
-        $.props.card &&
-        Component.child(ChangeCard, {
-          key: $.props.card.key,
-          props: { redline: $.props.card.redline },
-        }),
-    };
-  },
+  }),
 }).make({
   init: () => null,
   update: { ClosedCard: ($) => $.run(CloseCard.make({})) },
   subscriptions: ({ props }) => (props.card ? [pressAway] : []),
   view: (h) => {
-    const box = (key        ) =>
-      key === CARD ? h.children.card() : h.children.boxes(key);
+    const faces = new Map(h.props.faces.map((face) => [face.key, face]));
+    const box = (key        ) => {
+      const face = faces.get(key);
+      return face
+        ? h.span
+            .key(key)
+            .attrs({
+              class: face.className,
+              "data-lf-for": face.for ?? undefined,
+              "data-lf-gap": face.gap ?? undefined,
+              "data-lf-traced": face.traced ? "" : undefined,
+            })
+            .onMount(bars.Stand({ key }))
+        : key === h.props.card?.key
+          ? h.children.card()
+          : null;
+    };
     const stands = drawStands(h, h.reads.homes, box, bars.Stand);
     return h.div
       .class("lf-ui lf-margin-bars")

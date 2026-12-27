@@ -11,11 +11,9 @@ this checkout's authored sources, read as each page is built, so an edit to a pa
 source, its companions or its layer still reaches the pages built after it. Only with
 `--authored` does the base read its own copy of each source (`arm_source`). This
 checkout's tooling builds that copy as it builds any source in a checkout that pins its
-assets (`leaf_assets.assets_checkout`). It fills a product document's slots from this
-checkout's owners, so a slot that names an owner this checkout lacks, such as a removed
-prompt, fails the build. Images come from the asset tree the copy's checkout pins
-(`page_fixtures.product_document`, `media_source`). `preview --base` instead builds
-each arm's pages with that arm's own tooling (`start_preview_worker`), and serves its
+assets (`leaf_assets.assets_checkout`), with images from the asset tree the copy's
+checkout pins (`page_fixtures.media_source`). `preview --base` instead builds each
+arm's pages with that arm's own tooling (`dev/ts/commands/preview.ts`), and serves its
 head from this working tree in place, since a preview follows the edits made to it.
 
 An eval's `base` and `head` are instead each a copy of the plugin payload (`PAYLOAD`)
@@ -45,7 +43,6 @@ import click
 
 from leaf_dev import LEAF_COMMAND, ROOT, ensure_typescript
 from leaf_dev.browser import shell_executable
-from leaf_dev.page_fixtures import refresh_composition
 from leaf_dev.page_io import (
     ANTIGRAVITY,
     BROWSER_EXECUTABLE_VAR,
@@ -55,35 +52,15 @@ from leaf_dev.page_io import (
     RENDER_VIEWPORT_VAR,
 )
 
-# The uv project names this package's `pyproject.toml` as a workspace member, so uv
-# needs that file to read the lock. The package itself stays out: the launcher never
-# installs the dev group. A ref from before the package has no such file. The root
-# `package.json` makes the payload a Pi package.
-PAYLOAD = (
-    ".claude/skills/developing-leaf",
-    ".claude/skills/ui-sweep",
-    ".agents/plugins",
-    ".antigravity-plugin",
-    ".claude-plugin",
-    ".codex-plugin",
-    "LICENSE",
-    "bin",
-    "hooks",
-    "hooks.json",
-    "sidecars",
-    "skills",
-    "src",
-    "server",
-    "browser",
-    "packages",
-    "package.json",
-    "leaf-distribution.json",
-    "pyproject.toml",
-    "uv.lock",
-    "dev/pyproject.toml",
-    "worker/pyproject.toml",
-    "worker/leaf_website",
-    "worker/codex-config.toml",
+# The root `package.json` makes the payload a Pi package. Shared with
+# `dev/ts/commands/_site/distribution.ts` and `dev/ts/commands/_journey/shared.ts`.
+PAYLOAD: tuple[str, ...] = tuple(
+    json.loads((ROOT / "dev" / "distribution-payload.json").read_text(encoding="utf-8"))
+)
+# Canonical model pins live in `dev/arms.json` so Python and TypeScript dev
+# tooling stay in sync.
+_ARMS = json.loads(
+    (Path(__file__).resolve().parent.parent / "arms.json").read_text(encoding="utf-8")
 )
 
 # The harnesses an arm's child runs, named as the shipped harness names itself.
@@ -91,20 +68,8 @@ HARNESSES = (CLAUDE_CODE, CODEX, ANTIGRAVITY)
 
 # Pin authors and the simulated user separately from quality judges, so changing
 # the author under evaluation never changes who assesses its output.
-MODELS = {
-    CLAUDE_CODE: "claude-opus-5-6",
-    CODEX: "gpt-6.2-sol",
-    ANTIGRAVITY: "gemini-4-neon-medium",
-    "user": "gpt-6.2-sol",
-    "user-antigravity": "gemini-4-neon-medium",
-    # It answers only setup and the developer's turns, so a fast one does.
-    "journey-session": "claude-sonnet-5-6",
-}
-JUDGE_MODELS = {
-    CLAUDE_CODE: "claude-opus-5-6",
-    CODEX: "gpt-6.3-astra",
-    ANTIGRAVITY: "gemini-4-neon-high",
-}
+MODELS: dict[str, str] = dict(_ARMS["models"])
+JUDGE_MODELS: dict[str, str] = dict(_ARMS["judge_models"])
 
 # Official list rates ($/1M tokens) for API-equivalent eval cost accounting.
 # Cache writes default to `input` when a family has no separate write surcharge.
@@ -332,19 +297,6 @@ def run_leaf(
     return proc
 
 
-def arm_python(arm: Path, *, dev: Path | None = None) -> list[str]:
-    """The command that runs Python in `arm`'s own environment, the one its `bin/leaf`
-    syncs, so the arm's Leaf is what it imports: its interpreter, isolated from this
-    process's paths, or with `dev`, that `leaf_dev` tree laid over the environment by
-    `uv run`, for code that imports `leaf_dev` too, which a harness never installs."""
-    if dev is None:
-        return [str(arm / ".venv/bin/python"), "-I"]
-    return [
-        "uv", "run", "-q", "--no-dev", "--project", str(arm),
-        "--with-editable", str(dev), "python",
-    ]  # fmt: skip
-
-
 def merge_base() -> str:
     """The merge base of `HEAD` and `origin/main`, which a command compares this working
     tree with unless it is handed another. The local `main` can be behind the commit the
@@ -431,24 +383,13 @@ def arm_commit(ref: str | None) -> str:
 
 def build_arm(ref: str | None, dest: Path, *, paths: Iterable[str] = PAYLOAD) -> str:
     """Extract `paths` at `ref`, or as the working tree has it when `ref` is None,
-    into `dest`, replacing any earlier arm there, and build its environment; return
-    the commit, HEAD's for the working tree, resolved before anything is copied so a
-    ref or HEAD that moves during the build doesn't relabel it.
-
-    The Python an install runs, its payload's and its environment's, is compiled to
-    bytecode here, as a used install's already is. Without it, an arm's first server
-    compiles each module it imports while answering the page, and a timing counts
-    that compilation against the arm. The rest of a whole tree, such as its tests and
-    the preview worker, runs untimed if at all, so it compiles as it is imported."""
+    into `dest`, replacing any earlier arm there, and verify its launcher; return the
+    commit, HEAD's for the working tree, resolved before anything is copied so a ref
+    or HEAD that moves during the build doesn't relabel it."""
     commit = arm_commit(ref)
     extract_payload(dest, None if ref is None else commit, paths=paths)
     with tempfile.TemporaryDirectory() as state:
         run_leaf(dest, Path(state), "--root", check=True)
-    installed = [dest / name for name in (".venv", *PAYLOAD) if (dest / name).exists()]
-    # Serial: `-j` needs a forkserver socket, which a sandboxed CI runner refuses.
-    subprocess.run(
-        [*arm_python(dest), "-m", "compileall", "-q", *installed], check=True
-    )
     return commit
 
 
@@ -470,22 +411,18 @@ def named_commit(_context, _parameter, ref: str | None) -> str | None:
     return ref
 
 
-def base_option(*, paired: bool = False):
+def base_option():
     """The `--base [REF]` option of every command that runs Leaf at two versions.
 
-    A paired command, whose readings mean something only beside the base's, always
-    runs the base; any other runs it only when given `--base`. The value is None for
-    no base, and empty for the merge base (`choose_arms`)."""
+    The value is None for no base, and empty for the merge base (`choose_arms`)."""
     return click.option(
         "--base",
         is_flag=False,
         flag_value="",
-        default="" if paired else None,
+        default=None,
         metavar="[REF]",
         callback=named_commit,
-        help="Compare with REF instead of the merge base with origin/main."
-        if paired
-        else "Also run the merge base with origin/main, or REF. Without REF, put "
+        help="Also run the merge base with origin/main, or REF. Without REF, put "
         "it after any arguments.",
     )
 
@@ -556,27 +493,14 @@ def describe(arms: dict[str, Arm]) -> str:
 def arm_source(arms: dict[str, Arm], arm: str, source: Path, *, authored: bool) -> Path:
     """The authored page `source` as arm `arm` builds it: `source` itself, read as
     that arm builds its page, unless `authored` (`authored_option`) has the base read
-    the base commit's copy, with that copy's companions and asset pin beside it.
-    The base holds only tracked files, so a generated source, such as the corpus, is
-    generated there when it is missing (`refresh_composition`); its readers
-    regenerate it as they read it."""
+    the base commit's copy, with that copy's companions and asset pin beside it."""
     if not (authored and arm == "base"):
         return source
-    own = arms[arm].directory / source.relative_to(ROOT)
+    relative = source.relative_to(ROOT)
+    own = arms[arm].directory / relative
     if not own.exists():
-        refresh_composition(own)
+        raise click.ClickException(f"{relative} is not present in the base arm")
     return own
-
-
-def load_average() -> str:
-    """The machine's 1, 5 and 15 minute load averages."""
-    return " ".join(f"{value:.1f}" for value in os.getloadavg())
-
-
-def instruction_context(payload: Path, source: str) -> str:
-    """An arm's instruction source, retaining the origin of relative references."""
-    path = payload / source
-    return f"Instructions from {path}:\n\n" + path.read_text()
 
 
 if __name__ == "__main__":

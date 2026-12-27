@@ -1,21 +1,17 @@
 /** Leaf page initialization (worker-cached), stamping, canonical event reading,
- *  and temporary HTTP server lifecycle backed by `bin/leaf`. */
-import { type ChildProcess, execFile, spawn } from "node:child_process";
+ *  and temporary HTTP server lifecycle, through the worker's Leaf host (`leaf-host.ts`)
+ *  or a `bin/leaf` process of its own. */
+import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { clearTimeout, setTimeout } from "node:timers";
-import {
-  createIsolatedSession,
-  LEAF_COMMAND,
-  REPO_ROOT,
-  SERVED_TIMEOUT_MS,
-} from "./session.ts";
+import type { HostReplyAddress, HostReplyOptions } from "../leaf-host/messages.ts";
+import type { LeafHost, PostedReply } from "./leaf-host.ts";
+import { type IsolatedSession, LEAF, REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
-const [LEAF_EXEC, ...LEAF_PREFIX] = LEAF_COMMAND;
-
-const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
+export const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
 ) as string[];
 
@@ -94,8 +90,8 @@ export function execLeaf(
 ): Promise<LeafExecResult> {
   return new Promise((resolve, reject) => {
     const child = execFile(
-      LEAF_EXEC,
-      [...LEAF_PREFIX, ...args],
+      LEAF,
+      args,
       {
         cwd: options?.cwd ?? REPO_ROOT,
         env,
@@ -135,6 +131,22 @@ export async function runLeaf(
   return result.stdout;
 }
 
+export interface PatchManifest {
+  files: Array<Record<string, unknown>>;
+}
+
+/** The diff package's manifest for a unified patch, as a page's data source takes it. */
+export async function patchManifest(
+  patch: string,
+  env: NodeJS.ProcessEnv,
+): Promise<PatchManifest> {
+  return JSON.parse(
+    await runLeaf(["package", "run", "diff", "patch_manifest.ts"], env, {
+      input: patch,
+    }),
+  ) as PatchManifest;
+}
+
 function normalizePackages(
   packages: readonly string[] | undefined,
   reading: boolean,
@@ -154,13 +166,14 @@ export interface PageTemplateCache {
     destination: string,
     options?: { readonly packages?: readonly string[]; readonly reading?: boolean },
   ): Promise<string>;
-  dispose(): void;
 }
 
 /** Worker-scoped cache of `leaf page init` templates, keyed by package selection, so
  *  vendoring runs once per worker instead of once per test. */
-export function createPageTemplateCache(): PageTemplateCache {
-  const session = createIsolatedSession();
+export function createPageTemplateCache(
+  host: LeafHost,
+  session: IsolatedSession,
+): PageTemplateCache {
   const templatesDir = path.join(session.dir, "templates");
   fs.mkdirSync(templatesDir);
   const templates = new Map<string, Promise<string>>();
@@ -173,19 +186,17 @@ export function createPageTemplateCache(): PageTemplateCache {
       let pending = templates.get(key);
       if (!pending) {
         const templateDir = path.join(templatesDir, `tpl-${counter++}`);
-        pending = runLeaf(
-          ["page", "init", ...packageSelectionArgs(selected), templateDir],
-          session.env,
-        ).then(() => templateDir);
+        pending = host
+          .run(
+            ["page", "init", ...packageSelectionArgs(selected), templateDir],
+            session.env,
+          )
+          .then(() => templateDir);
         templates.set(key, pending);
       }
       const templateDir = await pending;
       fs.cpSync(templateDir, destination, { recursive: true });
       return destination;
-    },
-
-    dispose() {
-      session.cleanup();
     },
   };
 }
@@ -196,6 +207,7 @@ interface StampResult {
 }
 
 async function stampVersion(
+  host: LeafHost,
   pageDir: string,
   note: string,
   env: NodeJS.ProcessEnv,
@@ -205,15 +217,15 @@ async function stampVersion(
   if (replace) {
     args.push("--replace", replace.candidateDir, replace.digest);
   }
-  const stdout = await runLeaf(args, env);
-  return JSON.parse(stdout) as StampResult;
+  return JSON.parse(await host.run(args, env)) as StampResult;
 }
 
 async function readSourceDigest(
+  host: LeafHost,
   pageDir: string,
   env: NodeJS.ProcessEnv,
 ): Promise<string> {
-  const stdout = await runLeaf(["page", "state", pageDir], env);
+  const stdout = await host.run(["page", "state", pageDir], env);
   const parsed = JSON.parse(stdout) as { source?: { digest?: unknown } };
   const digest = parsed.source?.digest;
   if (typeof digest !== "string" || !digest) {
@@ -226,18 +238,6 @@ interface LeafEvent {
   readonly kind: string;
   readonly seq: number;
   readonly [key: string]: unknown;
-}
-
-/** Read a page's events through canonical `leaf page events`. */
-async function readEvents(
-  pageDir: string,
-  env: NodeJS.ProcessEnv,
-): Promise<LeafEvent[]> {
-  const stdout = await runLeaf(["page", "events", pageDir], env);
-  return stdout
-    .split("\n")
-    .filter((line) => line.trim().length > 0)
-    .map((line) => JSON.parse(line) as LeafEvent);
 }
 
 type PageLayout = "column" | "workspace" | null;
@@ -294,6 +294,7 @@ interface ServeOptions {
   readonly pageFilesDir?: string;
   readonly comments?: number;
   readonly lifetime?: "temporary" | "persistent";
+  readonly host?: string;
 }
 
 export interface ServedPage {
@@ -312,6 +313,25 @@ export interface ServedPage {
   readEvents(): Promise<LeafEvent[]>;
   /** Store a data source's value, raw where it is text, and return its revision. */
   setData(source: string, value: unknown): Promise<string>;
+  /** Post an agent reply directly through `Thread.postReply`. */
+  postReply(
+    address: HostReplyAddress,
+    text: string,
+    options?: HostReplyOptions,
+  ): Promise<PostedReply>;
+  /** Record a `turn_failed` receipt directly through `Thread.failAnswer`. */
+  failAnswer(responds: string): Promise<PostedReply>;
+  /** Freeze one logged event into a delivery batch JSON string. */
+  freezeEvent(eventId: string): Promise<string>;
+  /** Hold a live Codex claim and wait lease for this server's lifetime, returning a
+   *  `postReply` helper voiced as Codex. */
+  claimForCodex(): Promise<
+    (
+      address: HostReplyAddress,
+      text: string,
+      options?: Omit<HostReplyOptions, "identity">,
+    ) => Promise<PostedReply>
+  >;
   stop(): Promise<void>;
 }
 
@@ -331,6 +351,17 @@ function carriedLine(event: SeedEvent): string {
   return `${JSON.stringify(carriedRecord(event))}\n`;
 }
 
+/** Append to a running page's log under its lock, as every writer Leaf has does. */
+function appendToLog(pageDir: string, lines: string): void {
+  const append =
+    'open(my $log, ">>", $ARGV[0]) or die $!; flock($log, LOCK_EX) or die $!; print $log <STDIN>; close($log) or die $!;';
+  execFileSync(
+    "perl",
+    ["-MFcntl=:flock", "-e", append, path.join(pageDir, "events.jsonl")],
+    { input: lines },
+  );
+}
+
 function authenticatedUrl(baseUrl: string, relativePath: string): string {
   const parsed = new URL(baseUrl);
   const token = parsed.searchParams.get("t");
@@ -344,11 +375,13 @@ export async function startServer(
   env: NodeJS.ProcessEnv,
   lifetime: "temporary" | "persistent",
   port?: number,
+  host?: string,
 ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }> {
   const portArgs = port === undefined ? [] : ["--port", String(port)];
+  const hostArgs = host === undefined ? [] : ["--host", host];
   const child = spawn(
-    LEAF_EXEC,
-    [...LEAF_PREFIX, "server", "run", "--lifetime", lifetime, ...portArgs, pageDir],
+    LEAF,
+    ["server", "run", "--lifetime", lifetime, ...portArgs, ...hostArgs, pageDir],
     {
       cwd: REPO_ROOT,
       env,
@@ -431,8 +464,44 @@ export async function startServer(
   }
 }
 
+const PREPARE_AUTHORED_SCRIPT = `
+import fs from "node:fs";
+import path from "node:path";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer } from "effect";
+import { namedSource, preparePage, readFixture } from "./dev/ts/lib/page-fixtures.ts";
+import { runChecked } from "./dev/ts/lib/process.ts";
+import { FileLock } from "./server/platform/file-lock.ts";
+import { RevisionCache } from "./server/source/revisions.ts";
+
+const [given, pageDir] = process.argv.slice(1);
+const runLeaf = (args, stdin) =>
+  runChecked(path.resolve("bin/leaf"), args, {
+    cwd: process.cwd(),
+    label: "leaf " + args.join(" "),
+    ...(stdin === undefined ? {} : { stdin }),
+  });
+const { versions } = await Effect.runPromise(
+  Effect.gen(function* () {
+    const source = fs.existsSync(given) ? given : yield* namedSource(given);
+    const fixture = yield* readFixture(source, { runLeaf });
+    return yield* preparePage(pageDir, fixture, runLeaf, { currentNote: "t" });
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
+        Layer.provideMerge(BunServices.layer),
+      ),
+    ),
+  ),
+);
+process.stdout.write(JSON.stringify({ versions }));
+`;
+
 export interface ServeFixture {
   (html: string, options?: ServeOptions): Promise<ServedPage>;
+  /** Prepare one authored example, fixture page, or generated `corpus` through
+   *  `dev/ts/lib/page-fixtures.ts` and serve it via the worker's `leafHost`. */
+  authored(sourceOrName: string): Promise<ServedPage>;
   readonly servers: readonly ServedPage[];
   stopAll(): Promise<void>;
 }
@@ -441,9 +510,106 @@ export function createServeFixture(
   sessionDir: string,
   env: NodeJS.ProcessEnv,
   templates: PageTemplateCache,
+  host: LeafHost,
 ): ServeFixture {
   const servers: ServedPage[] = [];
   let nextPageIndex = 0;
+
+  const wrapRunning = (
+    pageDir: string,
+    running: { readonly baseUrl: string; stop(): Promise<void> },
+    version = 1,
+  ): ServedPage => {
+    const served: ServedPage = {
+      url: authenticatedUrl(running.baseUrl, `versions/v${version}.html`),
+      baseUrl: running.baseUrl,
+      pageDir,
+      versionUrl(v: number) {
+        return authenticatedUrl(running.baseUrl, `versions/v${v}.html`);
+      },
+      async publish(v: number, nextHtml: string, note: string) {
+        const source = nextHtml.replace(
+          "</body>",
+          `<!-- test revision ${v} -->\n</body>`,
+        );
+        const digest = await readSourceDigest(host, pageDir, env);
+        const candidateDir = `${pageDir}.candidate-${v}`;
+        fs.mkdirSync(candidateDir);
+        try {
+          const existingPageAssets = path.join(pageDir, "page");
+          if (fs.existsSync(existingPageAssets)) {
+            fs.cpSync(existingPageAssets, path.join(candidateDir, "page"), {
+              recursive: true,
+            });
+          }
+          fs.writeFileSync(path.join(candidateDir, "index.html"), source, "utf8");
+          const next = await stampVersion(host, pageDir, note, env, {
+            candidateDir,
+            digest,
+          });
+          if (next.version !== v) {
+            throw new Error(`expected stamped version ${v}, got ${next.version}`);
+          }
+          return next;
+        } finally {
+          fs.rmSync(candidateDir, { recursive: true, force: true });
+        }
+      },
+      async postEvent(event: Readonly<Record<string, unknown>>) {
+        const response = await fetch(authenticatedUrl(running.baseUrl, "api/event"), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(event),
+        });
+        const body = (await response.json()) as {
+          ok?: boolean;
+          event?: LeafEvent & { readonly id: string };
+        };
+        if (!response.ok || !body.ok || !body.event) {
+          throw new Error(
+            `POST /api/event failed (${response.status}): ${JSON.stringify(body)}`,
+          );
+        }
+        return body.event;
+      },
+      appendEvent(event: SeedEvent) {
+        const record = carriedRecord(event);
+        appendToLog(pageDir, `${JSON.stringify(record)}\n`);
+        return record;
+      },
+      nudge() {
+        const now = new Date();
+        fs.utimesSync(path.join(pageDir, "events.jsonl"), now, now);
+      },
+      async readEvents() {
+        return JSON.parse(await host.events(pageDir, env)) as LeafEvent[];
+      },
+      async setData(source, value) {
+        const [text, ...raw] =
+          typeof value === "string" ? [value, "--raw"] : [JSON.stringify(value)];
+        const stdout = await host.run(
+          ["data", "set", pageDir, source, `--text=${text}`, ...raw],
+          env,
+        );
+        return (JSON.parse(stdout) as { revision: string }).revision;
+      },
+      postReply: (address, text, replyOptions) =>
+        host.postReply(pageDir, address, text, env, replyOptions),
+      failAnswer: (responds) => host.failAnswer(pageDir, responds, env),
+      freezeEvent: (eventId) => host.freezeEvent(pageDir, eventId, env),
+      async claimForCodex() {
+        await host.claimCodex(running.baseUrl, pageDir, env);
+        return (address, text, replyOptions) =>
+          host.postReply(pageDir, address, text, env, {
+            ...replyOptions,
+            identity: { agent: "Codex", session: "codex-thread" },
+          });
+      },
+      stop: running.stop,
+    };
+    servers.push(served);
+    return served;
+  };
 
   const serveFn = async (html: string, options?: ServeOptions): Promise<ServedPage> => {
     // Allocate synchronously before the first await so concurrent `serve()` calls
@@ -476,7 +642,7 @@ export function createServeFixture(
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, content);
     }
-    const stamped = await stampVersion(pageDir, "t", env);
+    const stamped = await stampVersion(host, pageDir, "t", env);
     if (stamped.revision !== 1) {
       throw new Error(`expected initial revision 1, got ${stamped.revision}`);
     }
@@ -484,86 +650,11 @@ export function createServeFixture(
       path.join(pageDir, "events.jsonl"),
       (options?.events ?? []).map(carriedLine).join(""),
     );
-    const running = await startServer(pageDir, env, options?.lifetime ?? "temporary");
-    const served: ServedPage = {
-      url: authenticatedUrl(running.baseUrl, "versions/v1.html"),
-      baseUrl: running.baseUrl,
-      pageDir,
-      versionUrl(version: number) {
-        return authenticatedUrl(running.baseUrl, `versions/v${version}.html`);
-      },
-      async publish(version: number, nextHtml: string, note: string) {
-        const source = nextHtml.replace(
-          "</body>",
-          `<!-- test revision ${version} -->\n</body>`,
-        );
-        const digest = await readSourceDigest(pageDir, env);
-        const candidateDir = `${pageDir}.candidate-${version}`;
-        fs.mkdirSync(candidateDir);
-        try {
-          const existingPageAssets = path.join(pageDir, "page");
-          if (fs.existsSync(existingPageAssets)) {
-            fs.cpSync(existingPageAssets, path.join(candidateDir, "page"), {
-              recursive: true,
-            });
-          }
-          fs.writeFileSync(path.join(candidateDir, "index.html"), source, "utf8");
-          const next = await stampVersion(pageDir, note, env, {
-            candidateDir,
-            digest,
-          });
-          if (next.version !== version) {
-            throw new Error(`expected stamped version ${version}, got ${next.version}`);
-          }
-          return next;
-        } finally {
-          fs.rmSync(candidateDir, { recursive: true, force: true });
-        }
-      },
-      async postEvent(event: Readonly<Record<string, unknown>>) {
-        const response = await fetch(authenticatedUrl(running.baseUrl, "api/event"), {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(event),
-        });
-        const body = (await response.json()) as {
-          ok?: boolean;
-          event?: LeafEvent & { readonly id: string };
-        };
-        if (!response.ok || !body.ok || !body.event) {
-          throw new Error(
-            `POST /api/event failed (${response.status}): ${JSON.stringify(body)}`,
-          );
-        }
-        return body.event;
-      },
-      appendEvent(event: SeedEvent) {
-        const record = carriedRecord(event);
-        fs.appendFileSync(
-          path.join(pageDir, "events.jsonl"),
-          `${JSON.stringify(record)}\n`,
-        );
-        return record;
-      },
-      nudge() {
-        const now = new Date();
-        fs.utimesSync(path.join(pageDir, "events.jsonl"), now, now);
-      },
-      readEvents() {
-        return readEvents(pageDir, env);
-      },
-      async setData(source, value) {
-        const raw = typeof value === "string";
-        const stdout = await runLeaf(
-          ["data", "set", pageDir, source, "--file", "-", ...(raw ? ["--raw"] : [])],
-          env,
-          { input: raw ? value : JSON.stringify(value) },
-        );
-        return (JSON.parse(stdout) as { revision: string }).revision;
-      },
-      stop: running.stop,
-    };
-    servers.push(served);
+    const running =
+      options?.lifetime === "persistent"
+        ? await startServer(pageDir, env, "persistent", undefined, options.host)
+        : await host.serve(pageDir, env);
+    const served = wrapRunning(pageDir, running);
     for (let i = 0; i < (options?.comments ?? 0); i += 1) {
       await served.postEvent({
         kind: "comment",
@@ -576,6 +667,28 @@ export function createServeFixture(
 
   return Object.assign(serveFn, {
     servers,
+    async authored(sourceOrName: string): Promise<ServedPage> {
+      const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
+      const { versions } = await new Promise<{ versions: number }>(
+        (resolve, reject) => {
+          execFile(
+            "bun",
+            ["-e", PREPARE_AUTHORED_SCRIPT, sourceOrName, pageDir],
+            { cwd: REPO_ROOT, env, timeout: SERVED_TIMEOUT_MS },
+            (err, stdout, stderr) =>
+              err
+                ? reject(
+                    new Error(
+                      `serve.authored failed: ${stderr || stdout || err.message}`,
+                    ),
+                  )
+                : resolve(JSON.parse(stdout) as { versions: number }),
+          );
+        },
+      );
+      const running = await host.serve(pageDir, env);
+      return wrapRunning(pageDir, running, versions);
+    },
     async stopAll() {
       for (const server of servers.slice().reverse()) {
         await server.stop();

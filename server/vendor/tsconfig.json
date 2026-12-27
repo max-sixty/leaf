@@ -13,8 +13,14 @@
       "@effect/platform-bun": [
         "./effect.js"
       ],
+      "@jmespath-community/jmespath": [
+        "./effect.js"
+      ],
       "acorn": [
         "./acorn.js"
+      ],
+      "diff": [
+        "./effect.js"
       ],
       "effect": [
         "./effect.js"
@@ -25,10 +31,19 @@
       "effect/cli": [
         "./effect.js"
       ],
+      "effect/encoding": [
+        "./effect.js"
+      ],
       "effect/http": [
         "./effect.js"
       ],
+      "effect/net": [
+        "./effect.js"
+      ],
       "effect/process": [
+        "./effect.js"
+      ],
+      "effect/socket": [
         "./effect.js"
       ],
       "markdown-it": [
@@ -36,6 +51,9 @@
       ],
       "markdown-it-task-lists": [
         "./markdown-it-task-lists.js"
+      ],
+      "modern-tar": [
+        "./effect.js"
       ],
       "parse5": [
         "./parse5.js"

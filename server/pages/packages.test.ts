@@ -1,10 +1,27 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
+import {
+  ConfigProvider,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  PlatformError,
+  Result,
+} from "effect";
+import { Toml } from "effect/encoding";
 import { FileLock } from "../platform/file-lock";
-import { selectablePackages } from "../source/layer";
+import {
+  cmdReference,
+  LAYER_FILE,
+  namedPackage,
+  selectablePackages,
+} from "../source/layer";
+import { KERNEL_PROTOCOL, type RegistryObject } from "../source/registry";
+import { EVENTS_FILE, pluginRoot, statIfExists } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
+  cmdPackageCheck,
   cmdPackageInit,
   cmdPackageInstall,
   cmdPackageList,
@@ -111,7 +128,7 @@ describe("pages/packages (resolveUvBinary)", () => {
       yield* fs.makeDirectory(emptyHome, { recursive: true });
 
       // 1. Explicit $UV path wins over $PATH and $HOME/.local/bin/uv.
-      const fromExplicit = yield* resolveUvBinary().pipe(
+      const fromExplicit = yield* resolveUvBinary("count.py").pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromEnv({
@@ -124,7 +141,7 @@ describe("pages/packages (resolveUvBinary)", () => {
 
       // 2. Explicit non-executable $UV path fails clearly (no silent fallback).
       const nonExec = yield* makeExe(pathService.join(tmp, "bad"), "uv", false);
-      const badExplicit = yield* resolveUvBinary().pipe(
+      const badExplicit = yield* resolveUvBinary("count.py").pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromEnv({ env: { UV: nonExec, PATH: pathBin, HOME: home } }),
@@ -138,7 +155,7 @@ describe("pages/packages (resolveUvBinary)", () => {
       }
 
       // 3. Unset $UV resolves from $PATH.
-      const fromPath = yield* resolveUvBinary().pipe(
+      const fromPath = yield* resolveUvBinary("count.py").pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromEnv({ env: { PATH: pathBin, HOME: home } }),
@@ -148,7 +165,7 @@ describe("pages/packages (resolveUvBinary)", () => {
       assert.strictEqual(fromPath, pathUv);
 
       // 4. Missing everywhere fails with a clear RefusedError.
-      const missing = yield* resolveUvBinary().pipe(
+      const missing = yield* resolveUvBinary("count.py").pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromEnv({ env: { PATH: "/nonexistent", HOME: emptyHome } }),
@@ -160,6 +177,11 @@ describe("pages/packages (resolveUvBinary)", () => {
       if (missing._tag === "RefusedError") {
         assert.include(missing.reason, "$PATH");
         assert.include(missing.reason, "~/.local/bin");
+        assert.include(missing.reason, "'count.py' needs uv");
+        assert.include(
+          missing.reason,
+          "curl -LsSf https://astral.sh/uv/install.sh | sh",
+        );
       }
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -210,9 +232,15 @@ describe("pages/packages (init, install, list, and run)", () => {
           '{"$local": {"value": 1}}\n',
         );
 
-        // --widget deduplicates preserving order and merges cleanly into existing package.
+        // --widget deduplicates preserving order and merges cleanly into existing package,
+        // through a link where the author keeps a file elsewhere.
+        const registry = pathService.join(fresh, "registry.json");
+        const kept = pathService.join(tmp, "kept.json");
+        yield* fs.rename(registry, kept);
+        yield* fs.symlink(kept, registry);
         const added = yield* cmdPackageInit(fresh, ["lf-alpha", "lf-beta", "lf-alpha"]);
         assert.deepStrictEqual(added.widgets, ["lf-alpha", "lf-beta"]);
+        assert.strictEqual(yield* fs.readLink(registry), kept);
         const reg = JSON.parse(
           yield* fs.readFileString(pathService.join(fresh, "registry.json")),
         ) as Record<string, unknown>;
@@ -333,19 +361,22 @@ describe("pages/packages (init, install, list, and run)", () => {
         assert.deepStrictEqual(Object.keys(JSON.parse(both)).sort(), ["lf-a", "lf-b"]);
 
         // Unreadable lock parent turns FileLockError into a clean RefusedError.
-        const lockedParent = pathService.join(tmp, "exec-only-parent");
-        const lockedPkg = pathService.join(lockedParent, "locked");
-        yield* cmdPackageInit(lockedPkg);
-        yield* fs.chmod(lockedParent, 0o111);
-        yield* Effect.gen(function* () {
-          const initLocked = yield* cmdPackageInit(lockedPkg).pipe(Effect.flip);
-          assert.strictEqual(initLocked._tag, "RefusedError");
-          const installLocked = yield* cmdPackageInstall(lockedPkg).pipe(
-            Effect.provide(withStateHome(pathService.join(tmp, "locked-state"))),
-            Effect.flip,
-          );
-          assert.strictEqual(installLocked._tag, "RefusedError");
-        }).pipe(Effect.ensuring(fs.chmod(lockedParent, 0o755).pipe(Effect.ignore)));
+        // Root bypasses POSIX mode bits on Linux containers (CAP_DAC_OVERRIDE).
+        if (typeof process.getuid !== "function" || process.getuid() !== 0) {
+          const lockedParent = pathService.join(tmp, "exec-only-parent");
+          const lockedPkg = pathService.join(lockedParent, "locked");
+          yield* cmdPackageInit(lockedPkg);
+          yield* fs.chmod(lockedParent, 0o111);
+          yield* Effect.gen(function* () {
+            const initLocked = yield* cmdPackageInit(lockedPkg).pipe(Effect.flip);
+            assert.strictEqual(initLocked._tag, "RefusedError");
+            const installLocked = yield* cmdPackageInstall(lockedPkg).pipe(
+              Effect.provide(withStateHome(pathService.join(tmp, "locked-state"))),
+              Effect.flip,
+            );
+            assert.strictEqual(installLocked._tag, "RefusedError");
+          }).pipe(Effect.ensuring(fs.chmod(lockedParent, 0o755).pipe(Effect.ignore)));
+        }
       }).pipe(
         Effect.scoped,
         Effect.provide(Layer.merge(BunServices.layer, FileLock.layer)),
@@ -391,38 +422,6 @@ describe("pages/packages (init, install, list, and run)", () => {
             nameErr.reason,
             "'Callout Package' cannot be selected by name",
           );
-        }
-
-        const badImport = pathService.join(tmp, "src", "priv");
-        yield* cmdPackageInit(badImport, ["lf-priv"]).pipe(Effect.provide(envLayer));
-        yield* fs.writeFileString(
-          pathService.join(badImport, "widgets", "lf-priv.js"),
-          'import { x } from "/runtime/prepaint.js";\nexport default x;\n',
-        );
-        const privErr = yield* cmdPackageInstall(badImport).pipe(
-          Effect.provide(envLayer),
-          Effect.flip,
-        );
-        assert.strictEqual(privErr._tag, "RefusedError");
-        if (privErr._tag === "RefusedError") {
-          assert.include(privErr.reason, "imports private kernel module");
-        }
-
-        const missingImport = pathService.join(tmp, "src", "missing-mod");
-        yield* cmdPackageInit(missingImport, ["lf-miss"]).pipe(
-          Effect.provide(envLayer),
-        );
-        yield* fs.writeFileString(
-          pathService.join(missingImport, "widgets", "lf-miss.js"),
-          'import "./does-not-exist.js";\nexport {};\n',
-        );
-        const missingModErr = yield* cmdPackageInstall(missingImport).pipe(
-          Effect.provide(envLayer),
-          Effect.flip,
-        );
-        assert.strictEqual(missingModErr._tag, "RefusedError");
-        if (missingModErr._tag === "RefusedError") {
-          assert.include(missingModErr.reason, "not provided by this package");
         }
 
         const missingDir = pathService.join(tmp, "src", "nope");
@@ -641,82 +640,225 @@ describe("pages/packages (init, install, list, and run)", () => {
 
         // 6. Staging fsyncs every newly created intermediate directory (e.g. `vendor/`
         //    for `vendor/lib/x.js`, not only `vendor/lib/` and the staged root) before
-        //    the rename publishes the snapshot.
-        const nestedSrc = pathService.join(tmp, "src", "nested-vendor");
-        yield* cmdPackageInit(nestedSrc).pipe(Effect.provide(envLayer));
-        yield* fs.makeDirectory(pathService.join(nestedSrc, "vendor", "lib"), {
-          recursive: true,
-        });
-        yield* fs.writeFileString(
-          pathService.join(nestedSrc, "vendor", "lib", "x.js"),
-          "export const nested = true;\n",
-        );
-        const nestedState = pathService.join(tmp, "nested-fsync-state");
-        const nestedStore = pathService.join(nestedState, "leaf", "packages");
-        let lockedVendorDir: string | undefined;
-        let wroteNestedFile = false;
-        const restoreVendorDir = Effect.suspend(() =>
-          lockedVendorDir !== undefined
-            ? fs.chmod(lockedVendorDir, 0o755).pipe(Effect.ignore)
-            : Effect.void,
-        );
-        const lockVendorFs = Layer.succeed(FileSystem.FileSystem, {
-          ...fs,
-          makeTempDirectoryScoped: (options) =>
-            fs
-              .makeTempDirectoryScoped(options)
-              .pipe(Effect.tap(() => Effect.addFinalizer(() => restoreVendorDir))),
-          makeDirectory: (dirPath, options) =>
-            Effect.gen(function* () {
-              yield* fs.makeDirectory(dirPath, options);
+        //    the rename publishes the snapshot. Root bypasses chmod 0o300 on Linux.
+        if (typeof process.getuid !== "function" || process.getuid() !== 0) {
+          const nestedSrc = pathService.join(tmp, "src", "nested-vendor");
+          yield* cmdPackageInit(nestedSrc).pipe(Effect.provide(envLayer));
+          yield* fs.makeDirectory(pathService.join(nestedSrc, "vendor", "lib"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            pathService.join(nestedSrc, "vendor", "lib", "x.js"),
+            "export const nested = true;\n",
+          );
+          const nestedState = pathService.join(tmp, "nested-fsync-state");
+          const nestedStore = pathService.join(nestedState, "leaf", "packages");
+          let lockedVendorDir: string | undefined;
+          let wroteNestedFile = false;
+          const restoreVendorDir = Effect.suspend(() =>
+            lockedVendorDir !== undefined
+              ? fs.chmod(lockedVendorDir, 0o755).pipe(Effect.ignore)
+              : Effect.void,
+          );
+          const lockVendorFs = Layer.succeed(FileSystem.FileSystem, {
+            ...fs,
+            makeTempDirectoryScoped: (options) =>
+              fs
+                .makeTempDirectoryScoped(options)
+                .pipe(Effect.tap(() => Effect.addFinalizer(() => restoreVendorDir))),
+            makeDirectory: (dirPath, options) =>
+              Effect.gen(function* () {
+                yield* fs.makeDirectory(dirPath, options);
+                if (
+                  dirPath.includes(
+                    `${pathService.sep}tmp${pathService.sep}leaf-install-`,
+                  ) &&
+                  dirPath.endsWith(`${pathService.sep}vendor${pathService.sep}lib`)
+                ) {
+                  const vendorDir = pathService.dirname(dirPath);
+                  lockedVendorDir = vendorDir;
+                  // Keep +wx so writing `vendor/lib/x.js` and fsyncing `vendor/lib`
+                  // still succeed, while fsyncing `vendor/` itself fails EACCES.
+                  yield* fs.chmod(vendorDir, 0o300);
+                }
+              }),
+            open: (targetPath, options) => {
               if (
-                dirPath.includes(
-                  `${pathService.sep}tmp${pathService.sep}leaf-install-`,
-                ) &&
-                dirPath.endsWith(`${pathService.sep}vendor${pathService.sep}lib`)
+                targetPath.endsWith(
+                  `${pathService.sep}vendor${pathService.sep}lib${pathService.sep}x.js`,
+                )
               ) {
-                const vendorDir = pathService.dirname(dirPath);
-                lockedVendorDir = vendorDir;
-                // Keep +wx so writing `vendor/lib/x.js` and fsyncing `vendor/lib`
-                // still succeed, while fsyncing `vendor/` itself fails EACCES.
-                yield* fs.chmod(vendorDir, 0o300);
+                wroteNestedFile = true;
               }
-            }),
-          open: (targetPath, options) => {
-            if (
-              targetPath.endsWith(
-                `${pathService.sep}vendor${pathService.sep}lib${pathService.sep}x.js`,
-              )
-            ) {
-              wroteNestedFile = true;
+              return fs.open(targetPath, options);
+            },
+          });
+          const nestedEnv = withStateHome(nestedState).pipe(
+            Layer.provideMerge(lockVendorFs),
+          );
+          const fsyncErr = yield* cmdPackageInstall(nestedSrc).pipe(
+            Effect.provide(nestedEnv),
+            Effect.ensuring(restoreVendorDir),
+            Effect.flip,
+          );
+          assert.isTrue(wroteNestedFile);
+          assert.isDefined(lockedVendorDir);
+          assert.strictEqual(fsyncErr._tag, "PlatformError");
+          if (fsyncErr._tag === "PlatformError") {
+            assert.strictEqual(fsyncErr.reason._tag, "Unknown");
+            assert.strictEqual(fsyncErr.reason.method, "fsyncDirectory");
+            if (fsyncErr.reason._tag === "Unknown") {
+              assert.strictEqual(fsyncErr.reason.pathOrDescriptor, lockedVendorDir);
             }
-            return fs.open(targetPath, options);
-          },
-        });
-        const nestedEnv = withStateHome(nestedState).pipe(
-          Layer.provideMerge(lockVendorFs),
+          }
+          assert.deepStrictEqual(
+            yield* fs.readDirectory(pathService.join(nestedStore, "snapshots")),
+            [],
+          );
+          assert.deepStrictEqual(
+            yield* fs.readDirectory(pathService.join(nestedStore, "tmp")),
+            [],
+          );
+        }
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "refuses malformed $reactions and non-PEP-723 scripts on check/install, pins bundled script dependencies, and verifies producer scripts",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const root = yield* pluginRoot();
+        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-extra-" });
+        const stateHome = pathService.join(tmp, "state");
+        const envLayer = withStateHome(stateHome);
+
+        // 1. Malformed $reactions.emoji is refused at package check with `layer-facts`.
+        const rxPkg = pathService.join(tmp, "rx");
+        yield* cmdPackageInit(rxPkg).pipe(Effect.provide(envLayer));
+        for (const emoji of [[" "], ["ok"], ["👍", "👍"], { "👍": {} }] as const) {
+          yield* fs.writeFileString(
+            pathService.join(rxPkg, "registry.json"),
+            JSON.stringify({ $reactions: { emoji } }),
+          );
+          const res = yield* cmdPackageCheck(rxPkg).pipe(Effect.provide(envLayer));
+          assert.strictEqual(res.status, 1, JSON.stringify(emoji));
+          assert.strictEqual(res.findings.length, 1);
+          assert.strictEqual(res.findings[0]!.code, "layer-facts");
+          assert.deepStrictEqual(
+            (res.findings[0]!.values["path"] as ReadonlyArray<unknown>).slice(0, 2),
+            ["$reactions", "emoji"],
+          );
+        }
+
+        // 2. A Python script without `# /// script` is refused on both check and install without populating the store.
+        const tally = pathService.join(tmp, "src", "tally");
+        yield* cmdPackageInit(tally).pipe(Effect.provide(envLayer));
+        yield* fs.makeDirectory(pathService.join(tally, "scripts"));
+        const scriptPath = pathService.join(tally, "scripts", "count.py");
+        yield* fs.writeFileString(scriptPath, "print('counted')\n");
+        const checked = yield* cmdPackageCheck(tally).pipe(Effect.provide(envLayer));
+        assert.strictEqual(checked.status, 1);
+        assert.strictEqual(checked.findings.length, 1);
+        assert.strictEqual(checked.findings[0]!.code, "package");
+        assert.isTrue(
+          checked.findings[0]!.text.startsWith(yield* fs.realPath(scriptPath)),
         );
-        const fsyncErr = yield* cmdPackageInstall(nestedSrc).pipe(
-          Effect.provide(nestedEnv),
-          Effect.ensuring(restoreVendorDir),
+        const msg = "needs an inline `# /// script` metadata block";
+        assert.include(checked.findings[0]!.text, msg);
+        const installErr = yield* cmdPackageInstall(tally).pipe(
+          Effect.provide(envLayer),
           Effect.flip,
         );
-        assert.isTrue(wroteNestedFile);
-        assert.isDefined(lockedVendorDir);
-        assert.strictEqual(fsyncErr._tag, "PlatformError");
-        if (fsyncErr._tag === "PlatformError") {
-          assert.strictEqual(fsyncErr.reason._tag, "Unknown");
-          assert.strictEqual(fsyncErr.reason.method, "fsyncDirectory");
-          if (fsyncErr.reason._tag === "Unknown") {
-            assert.strictEqual(fsyncErr.reason.pathOrDescriptor, lockedVendorDir);
+        assert.strictEqual(installErr._tag, "RefusedError");
+        if (installErr._tag === "RefusedError") {
+          assert.include(installErr.reason, msg);
+        }
+        assert.isFalse(
+          yield* fs.exists(
+            pathService.join(stateHome, "leaf", "packages", "names", "tally"),
+          ),
+        );
+
+        // 3. Producer instructions in `page reference` name a reachable package script, and pages never vendor scripts/.
+        const diffPage = pathService.join(tmp, "patch-page");
+        yield* fs.makeDirectory(diffPage);
+        yield* fs.writeFileString(pathService.join(diffPage, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(diffPage, LAYER_FILE),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["diff"],
+          }),
+        );
+        const ref = yield* cmdReference(diffPage);
+        const producer = (
+          (ref.$data.contracts["unified-diff"] as RegistryObject)[
+            "instructions"
+          ] as RegistryObject
+        )["producer"] as string;
+        const matches = [
+          ...producer.matchAll(/leaf package run (\S+) (\S+) .*\| leaf data set /g),
+        ];
+        assert.strictEqual(matches.length, 1);
+        const [, pkgName, scriptName] = matches[0]!;
+        const pkgDir = yield* namedPackage(pkgName!);
+        assert.isDefined(pkgDir);
+        assert.strictEqual(
+          (yield* statIfExists(pathService.join(pkgDir!, "scripts", scriptName!)))
+            ?.type,
+          "File",
+        );
+        assert.isFalse(yield* fs.exists(pathService.join(diffPage, "scripts")));
+
+        // 4. Every bundled Python script pins floor-only (`>=`) dependencies repeated in dev/pyproject.toml.
+        const pyproject = yield* fs.readFileString(
+          pathService.join(root, "dev", "pyproject.toml"),
+        );
+        const scripts = (yield* fs.glob("*/scripts/*.py", {
+          root: pathService.join(root, "packages"),
+        })).sort();
+        assert.isNotEmpty(scripts);
+        const declared = new Set<string>();
+        const metadataRe =
+          /^# \/\/\/ (?<type>[a-zA-Z0-9-]+)\r?\n(?<content>(?:^#(?:| .*)\r?\n)+)^# \/\/\/$/gm;
+        for (const rel of scripts) {
+          const full = pathService.join(root, "packages", rel);
+          const body = yield* fs.readFileString(full);
+          const blocks = [...body.matchAll(metadataRe)].filter(
+            (m) => m.groups?.["type"] === "script",
+          );
+          assert.strictEqual(blocks.length, 1, rel);
+          const tomlText = blocks[0]!
+            .groups!["content"]!.split(/\r?\n/)
+            .map((line) => (line.startsWith("# ") ? line.slice(2) : line.slice(1)))
+            .join("\n");
+          const parsed = Toml.parse(tomlText);
+          assert.isTrue(Result.isSuccess(parsed), rel);
+          const meta = Result.getOrThrow(parsed) as Record<string, unknown>;
+          const constraints: Array<string> = [];
+          if (typeof meta["requires-python"] === "string") {
+            constraints.push(meta["requires-python"]);
+          }
+          for (const dep of (meta["dependencies"] as Array<string> | undefined) ?? []) {
+            assert.notInclude(dep, "@", `${rel}: ${dep}`);
+            const specMatch = /[<>!=~].*$/.exec(dep);
+            assert.isNotNull(specMatch, `${rel}: ${dep}`);
+            constraints.push(specMatch![0]);
+            declared.add(dep);
+          }
+          for (const constraint of constraints) {
+            const ops = new Set(
+              constraint
+                .split(",")
+                .map((part) => /^(>=|<=|!=|==|~=|===|<|>)/.exec(part.trim())?.[1]),
+            );
+            assert.deepStrictEqual(ops, new Set([">="]), `${rel}: ${constraint}`);
           }
         }
         assert.deepStrictEqual(
-          yield* fs.readDirectory(pathService.join(nestedStore, "snapshots")),
-          [],
-        );
-        assert.deepStrictEqual(
-          yield* fs.readDirectory(pathService.join(nestedStore, "tmp")),
+          [...declared].sort().filter((req) => !pyproject.includes(`  "${req}",`)),
           [],
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

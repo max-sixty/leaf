@@ -9,6 +9,7 @@
    they did, so it is sent on its own, once, and a failure costs only a fact the page
    will observe again; it neither waits behind a gesture nor holds one up. */
 import {
+  AtomRegistry,
   Context,
   Effect,
   FiberHandle,
@@ -18,7 +19,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
-import { readApplication } from "../state/semantic-state.js";
+import { applicationState, readApplication } from "../state/semantic-state.js";
 import { PENDING } from "../state/thread/identity.js";
 import { isReaction, turns } from "../state/thread/model.js";
 import {
@@ -28,9 +29,12 @@ import {
 
 } from "../transport/server-client.js";
 import { afterScript } from "../base/rendering.js";
+
 import { Errors,                    } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
+import { fromDraft } from "../records/drafts.js";
+import { notSent } from "../records/undo.js";
 
 
 
@@ -57,8 +61,8 @@ const eventKindWord = (event         ) => {
 };
 
 // What an answer says of the event sent under `attempt`, read the same way by both
-// senders: the log holds it, or it is refused for good (`final`, event_endpoint.py), or
-// null where the answer says neither.
+// senders: the log holds it, or it is refused for good (`final`,
+// server/serving/event-endpoint.ts), or null where the answer says neither.
 const outcomeOf = (
   { answer }             ,
   attempt                    ,
@@ -123,7 +127,9 @@ function createDelivery({
   serverClient,
   errors,
   runDrain,
+  read,
 }
+
 
 
 
@@ -162,21 +168,32 @@ function createDelivery({
       const outcome = outcomeOf(answered, event.attempt);
       if (outcome && "logged" in outcome)
         return { accepted: outcome.logged, state: answered.state };
-      if (outcome)
+      if (outcome) {
+        // Words from a draft return to their box, which shows what was refused.
+        const one = applicationState.entry(event.attempt);
+        const act = one && !fromDraft(event.attempt) && notSent(read, one);
         return {
           accepted: null,
           state: answered.state,
-          refusal: `${event.kind === "undo" ? "Not undone" : `${capitalized(kind)} not saved`} — ${outcome.refused}`,
+          refusal: `${event.kind === "undo" ? "Not undone" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`}${act ? `: ${act.words}` : ""} — ${outcome.refused}`,
         };
+      }
       retrying(waits);
       return yield* new DeliveryRetry({});
     });
+
+  const missed = Effect.sync(() => ledger.miss());
 
   const retryUntilSettled = (
     entry       ,
     retrying                                           ,
   )                                =>
-    attemptOnce(entry, retrying).pipe(
+    // A network that drops packets fails a try only after many seconds, so one still
+    // unanswered reads as missed meanwhile, and goes on.
+    Effect.forkScoped(missed.pipe(Effect.delay(RETRY_MS))).pipe(
+      Effect.andThen(attemptOnce(entry, retrying)),
+      Effect.scoped,
+      Effect.tapError(() => missed),
       Effect.retry(Schedule.spaced(RETRY_MS)),
       Effect.orDie,
     );
@@ -219,11 +236,16 @@ function createDelivery({
           ),
         );
 
+  // A widget's refusal stands until a later gesture on the same coordinate is answered.
+  const refusals = new Map                                                  ();
+
   const drainEffect                      = Effect.gen(function* () {
     for (;;) {
       const entry = ledger.nextSending();
       if (!entry) break;
+      const thing = applicationState.entry(entry.event.attempt)?.coordinate;
       const { accepted, refusal, state } = yield* deliver(entry);
+      refusals.get(thing)?.clear();
       const application =
         accepted && state
           ? applyAnswerState(applyAcceptedState, state, serverClient.reportCarried)
@@ -258,11 +280,9 @@ function createDelivery({
                 entry.event.attempt,
                 ...covered,
               ]);
-              errors.raiseError(said ? `${refusal}. ${said}` : refusal, {
-                draft,
-                away,
-                press,
-              });
+              const words = said ? `${refusal}. ${said}` : refusal;
+              const raised = errors.raiseError(words, { draft, away, press });
+              if (thing) refusals.set(thing, raised);
             }),
           );
         }
@@ -312,6 +332,7 @@ export class Delivery extends Context.Service                           ()(
         const serverClient = yield* ServerClient;
         const errors = yield* Errors;
         const notifications = yield* Notifications;
+        const registry = yield* AtomRegistry.AtomRegistry;
         const unreachable = () => readApplication().reach.reach === "unreachable";
         const runDrain = yield* FiberHandle.makeRuntime                    ();
         const { drain, drainEffect } = createDelivery({
@@ -320,6 +341,7 @@ export class Delivery extends Context.Service                           ()(
           serverClient,
           errors,
           runDrain,
+          read: (atom) => registry.get(atom),
         });
         return {
           drain: (sent) => {

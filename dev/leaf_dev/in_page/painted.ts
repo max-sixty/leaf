@@ -1,5 +1,5 @@
 /* When a page first painted each goal a benchmark waits for: each input `leaf-dev
- * bench`'s paint pass times (`painted.py`).
+ * bench`'s paint pass times (`dev/ts/commands/_bench/passes.ts`).
  *
  * Installed before each document. The goals stay in sessionStorage so a revision
  * that reloads the page is sampled by the document that replaces it. Sampling
@@ -8,7 +8,7 @@
  * ledger counted from arming through settlement; and, where `main_thread.js` is
  * installed too, the long animation frames this document ran since arming, with the
  * scripts that ran in each. The input a gesture's time counts from is its last Enter
- * or pointer click. Python drives the gestures and agent writes in the top tab, and
+ * or pointer click. `leaf-dev bench` drives the gestures and agent writes in the top tab, and
  * reads the requests from the browser. Embedded examples have their own semantic
  * document and share no measurement.
  *
@@ -28,7 +28,7 @@
  */
 import type * as Checks from "/runtime/check-api.js";
 
-/** A goal as `painted.py` arms it, with when its first frame met it. */
+/** A goal as `passes.ts` arms it, with when its first frame met it. */
 type Goal = { name: string; at: number | null; attempt?: string } & (
   | { fact: "message" | "messageLeft" | "seated" | "status" | "searched"; arg: string }
   | { fact: "anchoredCommentBox"; arg: string }
@@ -128,11 +128,11 @@ type Watch = { goals: Goal[]; document: string; ledger: Checks.TrafficLedger };
           shown(node)
         );
       }
-      // The floating panel's Leaf icon: its name carries the status in the paint that
+      // The floating panel's icon: its name carries the status in the paint that
       // colours its dot. The empty field's placeholder says the status too, but only
       // once a passing notice, such as the agent becoming active, has had its seat.
       case "status": {
-        const node = document.querySelector(".lf-fp-leaf");
+        const node = document.querySelector(".lf-fp-icon");
         return (
           shown(node) && Boolean(node?.getAttribute("aria-label")?.includes(goal.arg))
         );
@@ -174,7 +174,7 @@ type Watch = { goals: Goal[]; document: string; ledger: Checks.TrafficLedger };
         throw new TypeError(`painted.js knows no fact ${JSON.stringify(goal)}`);
     }
   };
-  // What `painted.py` armed, parsed from where this document or the one it replaced
+  // What `passes.ts` armed, parsed from where this document or the one it replaced
   // kept it.
   const watched = () =>
     JSON.parse(sessionStorage.getItem(WATCH) ?? "null") as Watch | null;

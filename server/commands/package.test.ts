@@ -1,51 +1,15 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Path, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Effect, FileSystem, Path } from "effect";
 import {
   cmdPackageCheck,
   starterElementDeclaration,
   starterWidgetModule,
   starterWidgetStyles,
 } from "../pages/packages";
-import { KERNEL_PROTOCOL } from "../source/registry";
+import { homeDir } from "../platform/fs-ops";
 import { launcher, pluginRoot } from "../storage/files";
-import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
-
-const runProcess = (
-  cmd: string,
-  args: ReadonlyArray<string>,
-  options?: {
-    readonly cwd?: string;
-    readonly env?: Record<string, string | undefined>;
-    readonly stdin?: string;
-  },
-) =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const handle = yield* spawner.spawn(
-      ChildProcess.make(cmd, args, {
-        ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
-        ...(options?.env !== undefined ? { env: options.env, extendEnv: true } : {}),
-        stdin:
-          options?.stdin === undefined
-            ? "ignore"
-            : Stream.make(new TextEncoder().encode(options.stdin)),
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
-    const [stdout, stderr, status] = yield* Effect.all(
-      [
-        collectStreamText(handle.stdout),
-        collectStreamText(handle.stderr),
-        handle.exitStatus,
-      ],
-      { concurrency: "unbounded" },
-    );
-    const exitCode = status._tag === "Exited" ? Number(status.code) : -1;
-    return { exitCode, stdout, stderr };
-  });
+import { getMainTs, runMainCli, runProcess } from "./cli-test-helpers";
 
 const runBunWithStdin = (
   args: ReadonlyArray<string>,
@@ -65,158 +29,312 @@ const runBunWithStdin = (
   });
 
 describe("commands/package (CLI end-to-end, resultCommand help, passthrough, static check)", () => {
-  it.live("runs `package list`, `init`, `install`, and `run` end to end", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-cli-" });
-      const stateHome = pathService.join(tmp, "state");
-      const env = { XDG_STATE_HOME: stateHome, LEAF_STDERR_APART: "0" };
+  it.live(
+    "runs `package list`, `init`, `install`, and `run` end to end",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-cli-" });
+        const stateHome = pathService.join(tmp, "state");
+        const env = { XDG_STATE_HOME: stateHome, LEAF_STDERR_APART: "0" };
 
-      // 1. `package list` lists bundled packages including `default` (`always: true`).
-      const list0 = yield* runMainCli(["package", "list"], { env });
-      assert.strictEqual(list0.exitCode, 0, list0.stderr);
-      const listed0 = JSON.parse(list0.stdout.trim()) as {
-        packages: ReadonlyArray<{
-          name: string;
-          installed: boolean;
-          always: boolean;
-          description: string;
-          entries: ReadonlyArray<string>;
-          contracts: ReadonlyArray<string>;
-        }>;
-      };
-      const byName0 = new Map(listed0.packages.map((p) => [p.name, p]));
-      assert.strictEqual(byName0.get("default")?.always, true);
-      assert.strictEqual(byName0.get("default")?.installed, false);
-      assert.include(byName0.get("default")!.entries, "lf-options");
-      assert.include(byName0.get("default")!.contracts, "text-document");
-      assert.isTrue(byName0.has("inbox"));
+        // 1. `package list` lists bundled packages including `default` (`always: true`).
+        const list0 = yield* runMainCli(["package", "list"], { env });
+        assert.strictEqual(list0.exitCode, 0, list0.stderr);
+        const listed0 = JSON.parse(list0.stdout.trim()) as {
+          packages: ReadonlyArray<{
+            name: string;
+            installed: boolean;
+            always: boolean;
+            description: string;
+            entries: ReadonlyArray<string>;
+            contracts: ReadonlyArray<string>;
+          }>;
+        };
+        const byName0 = new Map(listed0.packages.map((p) => [p.name, p]));
+        assert.isTrue(byName0.has("reading"));
+        assert.strictEqual(byName0.get("default")?.always, true);
+        assert.strictEqual(byName0.get("default")?.installed, false);
+        assert.include(byName0.get("default")!.entries, "lf-options");
+        assert.include(byName0.get("default")!.contracts, "text-document");
+        assert.deepStrictEqual(
+          listed0.packages
+            .filter((p) => p.name !== "default" && p.always)
+            .map((p) => p.name),
+          [],
+        );
+        assert.deepStrictEqual(
+          listed0.packages
+            .filter((p) => !p.always && p.description.length === 0)
+            .map((p) => p.name),
+          [],
+        );
+        assert.isTrue(byName0.has("inbox"));
 
-      // 2. `package init` creates starter files and deduplicates `--widget`.
-      const kit = pathService.join(tmp, "team-kit");
-      const initRes = yield* runMainCli(
-        [
-          "package",
-          "init",
-          kit,
-          "--widget",
-          "lf-alpha",
-          "--widget",
-          "lf-beta",
-          "--widget",
-          "lf-alpha",
-        ],
-        { env },
-      );
-      assert.strictEqual(initRes.exitCode, 0, initRes.stderr);
-      const initJson = JSON.parse(initRes.stdout.trim()) as {
-        package: string;
-        widgets: ReadonlyArray<string>;
-      };
-      assert.deepStrictEqual(initJson.widgets, ["lf-alpha", "lf-beta"]);
-      assert.deepStrictEqual(
-        JSON.parse(yield* fs.readFileString(pathService.join(kit, "registry.json"))),
-        {
-          "lf-alpha": starterElementDeclaration("lf-alpha"),
-          "lf-beta": starterElementDeclaration("lf-beta"),
-        },
-      );
-      assert.strictEqual(
-        yield* fs.readFileString(pathService.join(kit, "widgets", "lf-alpha.js")),
-        starterWidgetModule("lf-alpha"),
-      );
-      assert.strictEqual(
-        yield* fs.readFileString(pathService.join(kit, "defaults.css")),
-        `${starterWidgetStyles("lf-alpha").trimEnd()}\n\n${starterWidgetStyles("lf-beta")}`,
-      );
+        // 2. `package init` creates starter files and deduplicates `--widget`.
+        const kit = pathService.join(tmp, "team-kit");
+        const initRes = yield* runMainCli(
+          [
+            "package",
+            "init",
+            kit,
+            "--widget",
+            "lf-alpha",
+            "--widget",
+            "lf-beta",
+            "--widget",
+            "lf-alpha",
+          ],
+          { env },
+        );
+        assert.strictEqual(initRes.exitCode, 0, initRes.stderr);
+        const initJson = JSON.parse(initRes.stdout.trim()) as {
+          package: string;
+          widgets: ReadonlyArray<string>;
+        };
+        assert.deepStrictEqual(initJson.widgets, ["lf-alpha", "lf-beta"]);
+        assert.deepStrictEqual(
+          JSON.parse(yield* fs.readFileString(pathService.join(kit, "registry.json"))),
+          {
+            "lf-alpha": starterElementDeclaration("lf-alpha"),
+            "lf-beta": starterElementDeclaration("lf-beta"),
+          },
+        );
+        assert.strictEqual(
+          yield* fs.readFileString(pathService.join(kit, "widgets", "lf-alpha.js")),
+          starterWidgetModule("lf-alpha"),
+        );
+        assert.strictEqual(
+          yield* fs.readFileString(pathService.join(kit, "defaults.css")),
+          `${starterWidgetStyles("lf-alpha").trimEnd()}\n\n${starterWidgetStyles("lf-beta")}`,
+        );
 
-      // 3. `package install` publishes an immutable snapshot and surfaces in `package list`.
-      yield* fs.makeDirectory(pathService.join(kit, "instructions"), {
-        recursive: true,
-      });
-      yield* fs.writeFileString(
-        pathService.join(kit, "instructions", "author.md"),
-        "# Team Kit\n\nUse this kit for team cards.\n\nSecond paragraph.\n",
-      );
-      yield* fs.makeDirectory(pathService.join(kit, "scripts"), { recursive: true });
-      yield* fs.writeFileString(
-        pathService.join(kit, "scripts", "echo.py"),
-        [
-          "# /// script",
-          '# requires-python = ">=3.11"',
-          "# ///",
-          "import json, os, sys",
-          'print(json.dumps({"argv": sys.argv[1:], "stdin": sys.stdin.read(), "leaf_bin": os.environ.get("LEAF_BIN")}))',
-        ].join("\n") + "\n",
-      );
-      const installRes = yield* runMainCli(["package", "install", kit], { env });
-      assert.strictEqual(installRes.exitCode, 0, installRes.stderr);
-      const installedDir = (JSON.parse(installRes.stdout.trim()) as { package: string })
-        .package;
-      assert.isTrue(yield* fs.exists(pathService.join(installedDir, "registry.json")));
+        // 3. `package install` publishes an immutable snapshot and surfaces in `package list`.
+        yield* fs.makeDirectory(pathService.join(kit, "instructions"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(kit, "instructions", "author.md"),
+          "# Team Kit\n\nUse this kit for team cards.\n\nSecond paragraph.\n",
+        );
+        yield* fs.makeDirectory(pathService.join(kit, "scripts"), { recursive: true });
+        yield* fs.writeFileString(
+          pathService.join(kit, "scripts", "echo.py"),
+          [
+            "# /// script",
+            '# requires-python = ">=3.11"',
+            "# ///",
+            "import json, os, sys",
+            'print(json.dumps({"argv": sys.argv[1:], "stdin": sys.stdin.read(), "leaf_bin": os.environ.get("LEAF_BIN")}))',
+          ].join("\n") + "\n",
+        );
+        yield* fs.makeDirectory(pathService.join(kit, "scripts", "lib"));
+        yield* fs.writeFileString(
+          pathService.join(kit, "scripts", "lib", "status.ts"),
+          "export const status: number = 7;\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(kit, "scripts", "echo.ts"),
+          [
+            'import "node:os";',
+            'import { status } from "./lib/status.ts";',
+            "const argv: readonly string[] = process.argv.slice(2);",
+            "const { LEAF_BIN: leaf_bin, LEAF_TEST_DOTENV: dotenv = null } = process.env;",
+            "console.log(JSON.stringify({ argv, stdin: await Bun.stdin.text(), leaf_bin, dotenv }));",
+            "process.exitCode = status;",
+          ].join("\n") + "\n",
+        );
+        const installRes = yield* runMainCli(["package", "install", kit], { env });
+        assert.strictEqual(installRes.exitCode, 0, installRes.stderr);
+        const installedDir = (
+          JSON.parse(installRes.stdout.trim()) as { package: string }
+        ).package;
+        assert.isTrue(
+          yield* fs.exists(pathService.join(installedDir, "registry.json")),
+        );
 
-      const list1 = yield* runMainCli(["package", "list"], { env });
-      const listed1 = JSON.parse(list1.stdout.trim()) as {
-        packages: ReadonlyArray<{
-          name: string;
-          installed: boolean;
-          always: boolean;
-          description: string;
-          entries: ReadonlyArray<string>;
-          contracts: ReadonlyArray<string>;
-        }>;
-      };
-      const installedEntry = listed1.packages.find((p) => p.name === "team-kit");
-      assert.deepStrictEqual(installedEntry, {
-        name: "team-kit",
-        installed: true,
-        always: false,
-        description: "Use this kit for team cards.",
-        entries: ["lf-alpha", "lf-beta"],
-        contracts: [],
-      });
+        const list1 = yield* runMainCli(["package", "list"], { env });
+        const listed1 = JSON.parse(list1.stdout.trim()) as {
+          packages: ReadonlyArray<{
+            name: string;
+            installed: boolean;
+            always: boolean;
+            description: string;
+            entries: ReadonlyArray<string>;
+            contracts: ReadonlyArray<string>;
+          }>;
+        };
+        const installedEntry = listed1.packages.find((p) => p.name === "team-kit");
+        assert.deepStrictEqual(installedEntry, {
+          name: "team-kit",
+          installed: true,
+          always: false,
+          description: "Use this kit for team cards.",
+          entries: ["lf-alpha", "lf-beta"],
+          contracts: [],
+        });
 
-      // 4. `package run` passes options and stdin verbatim and exports `LEAF_BIN`.
-      const runRes = yield* runBunWithStdin(
-        ["package", "run", "team-kit", "echo.py", "--help", "-n", "5", "--", "--flag"],
-        { env, stdin: "piped-body" },
-      );
-      assert.strictEqual(runRes.exitCode, 0, runRes.stderr);
-      const echoed = JSON.parse(runRes.stdout.trim()) as {
-        argv: ReadonlyArray<string>;
-        stdin: string;
-        leaf_bin: string;
-      };
-      assert.deepStrictEqual(echoed.argv, ["--help", "-n", "5", "--", "--flag"]);
-      assert.strictEqual(echoed.stdin, "piped-body");
-      assert.strictEqual(echoed.leaf_bin, yield* launcher());
+        // 4. `package run` passes options and stdin verbatim and exports `LEAF_BIN`.
+        const runRes = yield* runBunWithStdin(
+          [
+            "package",
+            "run",
+            "team-kit",
+            "echo.py",
+            "--help",
+            "-n",
+            "5",
+            "--",
+            "--flag",
+          ],
+          { env, stdin: "piped-body" },
+        );
+        assert.strictEqual(runRes.exitCode, 0, runRes.stderr);
+        const echoed = JSON.parse(runRes.stdout.trim()) as {
+          argv: ReadonlyArray<string>;
+          stdin: string;
+          leaf_bin: string;
+        };
+        assert.deepStrictEqual(echoed.argv, ["--help", "-n", "5", "--", "--flag"]);
+        assert.strictEqual(echoed.stdin, "piped-body");
+        assert.strictEqual(echoed.leaf_bin, yield* launcher());
 
-      // 5. `package run` routes refusals to stderr (`printsItself`).
-      const missingScript = yield* runMainCli(
-        ["package", "run", "team-kit", "nope.py"],
-        { env },
-      );
-      assert.strictEqual(missingScript.exitCode, 1);
-      assert.strictEqual(missingScript.stdout, "");
-      assert.include(
-        JSON.parse(missingScript.stderr.trim()).error,
-        "no script 'nope.py'",
-      );
+        // 5. `package run` routes refusals (missing script & unknown package) to stderr (`printsItself`).
+        const missingScript = yield* runMainCli(
+          ["package", "run", "team-kit", "nope.py"],
+          { env },
+        );
+        assert.strictEqual(missingScript.exitCode, 1);
+        assert.strictEqual(missingScript.stdout, "");
+        assert.include(
+          JSON.parse(missingScript.stderr.trim()).error,
+          "no script 'nope.py'",
+        );
 
-      // 6. `package run` propagates non-zero script exit codes cleanly.
-      yield* fs.writeFileString(
-        pathService.join(kit, "scripts", "fail.py"),
-        '# /// script\n# requires-python = ">=3.11"\n# ///\nimport sys\nprint("out-before-exit")\nsys.exit(7)\n',
-      );
-      const reinstall = yield* runMainCli(["package", "install", kit], { env });
-      assert.strictEqual(reinstall.exitCode, 0, reinstall.stdout + reinstall.stderr);
-      const failRun = yield* runMainCli(["package", "run", "team-kit", "fail.py"], {
-        env,
-      });
-      assert.strictEqual(failRun.exitCode, 7);
-      assert.strictEqual(failRun.stdout.trim(), "out-before-exit");
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const unknownPkg = yield* runMainCli(
+          ["package", "run", "team-kits", "echo.py"],
+          {
+            env,
+          },
+        );
+        assert.strictEqual(unknownPkg.exitCode, 1);
+        assert.strictEqual(unknownPkg.stdout, "");
+        assert.include(
+          JSON.parse(unknownPkg.stderr.trim()).error,
+          "unknown package 'team-kits'",
+        );
+
+        // 6. `package run` propagates non-zero script exit codes cleanly.
+        yield* fs.writeFileString(
+          pathService.join(kit, "scripts", "fail.py"),
+          '# /// script\n# requires-python = ">=3.11"\n# ///\nimport sys\nprint("out-before-exit")\nsys.exit(7)\n',
+        );
+        const reinstall = yield* runMainCli(["package", "install", kit], { env });
+        assert.strictEqual(reinstall.exitCode, 0, reinstall.stdout + reinstall.stderr);
+        const failRun = yield* runMainCli(["package", "run", "team-kit", "fail.py"], {
+          env,
+        });
+        assert.strictEqual(failRun.exitCode, 7);
+        assert.strictEqual(failRun.stdout.trim(), "out-before-exit");
+
+        // 6b. Installed snapshot runs standalone after source deletion, and `bin/leaf` finds
+        //     uv in ~/.local/bin and bun in ~/.bun/bin when PATH omits both.
+        yield* fs.remove(kit, { recursive: true });
+        const uvBin =
+          Bun.which("uv") ??
+          Bun.which("uv", { PATH: pathService.join(homeDir(), ".local", "bin") });
+        assert.isNotNull(uvBin);
+        const uvCache = (yield* runProcess(uvBin!, ["cache", "dir"])).stdout.trim();
+        const fakeHome = pathService.join(tmp, "tool-home");
+        for (const [rel, target] of [
+          [".local/bin/uv", uvBin!],
+          [".bun/bin/bun", process.execPath],
+        ] as const) {
+          const link = pathService.join(fakeHome, rel);
+          yield* fs.makeDirectory(pathService.dirname(link), { recursive: true });
+          yield* fs.symlink(target, link);
+        }
+        const outsidePathRun = yield* runProcess(
+          yield* launcher(),
+          ["package", "run", "team-kit", "echo.py", "--label", "x y"],
+          {
+            env: {
+              ...env,
+              UV: undefined,
+              HOME: fakeHome,
+              PATH: "/usr/bin:/bin",
+              UV_CACHE_DIR: uvCache,
+            },
+            stdin: "one\ntwo\n",
+          },
+        );
+        assert.strictEqual(outsidePathRun.exitCode, 0, outsidePathRun.stderr);
+        assert.deepStrictEqual(JSON.parse(outsidePathRun.stdout.trim()), {
+          argv: ["--label", "x y"],
+          stdin: "one\ntwo\n",
+          leaf_bin: yield* launcher(),
+        });
+
+        // 7. Without `uv`, a TypeScript script runs, and a Python one says how to get it.
+        const bin = pathService.join(tmp, "bin");
+        yield* fs.makeDirectory(bin);
+        yield* fs.symlink(process.execPath, pathService.join(bin, "bun"));
+        const withoutUv = {
+          ...env,
+          HOME: tmp,
+          PATH: bin,
+          UV: undefined,
+          LEAF_TEST_DOTENV: undefined,
+        };
+        // A project's own `.env`, `bunfig.toml` and `tsconfig.json` say nothing to the script.
+        const project = pathService.join(tmp, "project");
+        yield* fs.makeDirectory(project);
+        yield* fs.writeFileString(
+          pathService.join(project, ".env"),
+          "LEAF_TEST_DOTENV=leaked\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(project, "bunfig.toml"),
+          'preload = ["./absent.ts"]\n',
+        );
+        yield* fs.writeFileString(
+          pathService.join(project, "tsconfig.json"),
+          '{"compilerOptions": {"baseUrl": ".", "paths": {"*": ["./boom.ts"]}}}\n',
+        );
+        yield* fs.writeFileString(
+          pathService.join(project, "boom.ts"),
+          'throw new Error("boom");\n',
+        );
+        for (const args of [
+          ["--help", "-n", "5", "--", "--flag"],
+          ["--", "--stat"],
+          ["--"],
+          [],
+        ]) {
+          const ran = yield* runProcess(
+            yield* launcher(),
+            ["package", "run", "team-kit", "echo.ts", ...args],
+            { cwd: project, env: withoutUv, stdin: "piped-body" },
+          );
+          assert.strictEqual(ran.exitCode, 7, ran.stderr);
+          assert.deepStrictEqual(JSON.parse(ran.stdout), {
+            argv: args,
+            stdin: "piped-body",
+            leaf_bin: yield* launcher(),
+            dotenv: null,
+          });
+        }
+        const python = yield* runMainCli(["package", "run", "team-kit", "echo.py"], {
+          env: withoutUv,
+        });
+        assert.strictEqual(python.exitCode, 1);
+        assert.strictEqual(python.stdout, "");
+        const { error } = JSON.parse(python.stderr);
+        assert.include(error, "'echo.py' needs uv, and `uv` is no executable");
+        assert.include(error, "curl -LsSf https://astral.sh/uv/install.sh | sh");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live("declares RESULT schemas on `--help` for all `package` JSON commands", () =>
@@ -284,6 +402,8 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
             .exitCode,
           0,
         );
+        const made = yield* fs.stat(pathService.join(dirty, "widgets", "lf-choice.js"));
+        assert.strictEqual(made.mode & 0o777, 0o644);
         const clean = yield* runMainCli(["package", "check", dirty]);
         assert.strictEqual(clean.exitCode, 0, clean.stderr);
         assert.deepStrictEqual(JSON.parse(clean.stdout.trim()), {
@@ -424,66 +544,145 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         assert.strictEqual(badJsJson.findings[0]?.severity, "error");
         assert.include(badJsJson.findings[0]!.text, "JavaScript syntax error");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live(
-    "`page _lint-packages` lints local package copies and `page/widgets/*.js` only",
+    "`page check` lints local package copies and `page/widgets/*.js` while skipping `page/helper.js`",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-lint-page-" });
-        const pageDir = pathService.join(tmp, "demo-page");
-        const localPkg = pathService.join(pageDir, "package-copies", "demo-kit");
-        yield* fs.makeDirectory(pathService.join(localPkg, "widgets"), {
-          recursive: true,
+        const tmp = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-page-check-lint-",
         });
-        yield* fs.writeFileString(
-          pathService.join(localPkg, "registry.json"),
-          JSON.stringify({ "lf-chip": { description: "Chip." } }),
-        );
-        yield* fs.writeFileString(
-          pathService.join(localPkg, "defaults.css"),
-          "@media (max-width: 600px) { lf-chip { display: block; } }\n",
-        );
-        yield* fs.writeFileString(
-          pathService.join(localPkg, "widgets", "lf-chip.js"),
-          "export const x = h.div.children(...items);\n",
-        );
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "layer.json"),
+        const env = { XDG_STATE_HOME: pathService.join(tmp, "state") };
+        const write = Effect.fnUntraced(function* (rel: string, text: string) {
+          const target = pathService.join(tmp, rel);
+          yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+          yield* fs.writeFileString(target, text);
+        });
+
+        yield* write(
+          "demo-kit/registry.json",
           JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL}`,
-            packages: ["./package-copies/demo-kit"],
+            "lf-chip": {
+              description: "A demo chip.",
+              example: '<lf-chip id="c1"></lf-chip>',
+            },
           }),
         );
-        yield* fs.makeDirectory(pathService.join(pageDir, "page", "widgets"), {
-          recursive: true,
-        });
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "page", "widgets", "lf-local.js"),
+        yield* write(
+          "demo-kit/defaults.css",
+          "@media (max-width: 600px) { lf-chip { display: block; } }\n",
+        );
+        yield* write(
+          "demo-kit/widgets/lf-chip.js",
+          `${starterWidgetModule("lf-chip")}\nexport const render = (h, items) => h.div.children(...items);\n`,
+        );
+
+        const pageDir = pathService.join(tmp, "demo-page");
+        const initRes = yield* runBunWithStdin(
+          ["page", "init", "--package", "reading", "--package", "./demo-kit", pageDir],
+          { cwd: tmp, env },
+        );
+        assert.strictEqual(initRes.exitCode, 0, initRes.stdout + initRes.stderr);
+        assert.deepStrictEqual(JSON.parse(initRes.stdout).packages, [
+          "reading",
+          "./package-copies/demo-kit",
+        ]);
+
+        yield* write(
+          "demo-page/index.html",
+          '<!doctype html><html lang="en"><head><title>Demo</title></head><body><main>' +
+            '<h1 id="t">Demo</h1><lf-chip id="c1"></lf-chip>' +
+            "</main></body></html>",
+        );
+        yield* write(
+          "demo-page/page/registry.json",
+          JSON.stringify({
+            "lf-local": {
+              description: "A page-local widget.",
+              example: '<lf-local id="l1"></lf-local>',
+            },
+          }),
+        );
+        yield* write(
+          "demo-page/page/widgets/lf-local.js",
           'window.addEventListener("keydown", () => {});\n',
         );
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "page", "helper.js"),
+        yield* write(
+          "demo-page/page/helper.js",
           "export const saved = localStorage.getItem('demo');\n",
         );
 
-        const res = yield* runMainCli(["page", "_lint-packages", pageDir]);
-        assert.strictEqual(res.exitCode, 0, res.stderr);
-        const parsed = JSON.parse(res.stdout.trim()) as {
-          findings: ReadonlyArray<{ code: string }>;
-        };
-        const codes = new Set(parsed.findings.map((f) => f.code));
-        assert.isTrue(codes.has("css-responsive-query"));
-        assert.isTrue(codes.has("js-children-spread"));
-        assert.isTrue(codes.has("js-widget-keyboard"));
-        assert.isFalse(codes.has("js-widget-state"));
+        for (const command of ["check", "_lint-packages"]) {
+          const res = yield* runMainCli(["page", command, pageDir], { env });
+          assert.strictEqual(res.exitCode, 0, res.stdout + res.stderr);
+          const { findings } = JSON.parse(res.stdout) as {
+            findings: ReadonlyArray<{ code: string }>;
+          };
+          const codes = findings.map((f) => f.code);
+          assert.includeMembers(codes, [
+            "css-responsive-query",
+            "js-children-spread",
+            "js-widget-keyboard",
+          ]);
+          assert.notInclude(codes, "js-widget-state");
+        }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
+  );
+
+  it.live("`page init --package ./kit` keeps the whole package a page draws with", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-copy-" });
+      const kit = {
+        "registry.json": "{}\n",
+        "theme.css": ":root { --kit: 1; }\n",
+        "widget-shadow.css": "lf-kit { color: teal; }\n",
+        "defaults.css": '@import "./styles/part.css";\n',
+        "overrides.css": "p { color: teal; }\n",
+        "chrome.css": ".lf-bar { color: teal; }\n",
+        "styles/part.css": '@import "./deeper.css";\n',
+        "styles/deeper.css": "main { outline: 3px solid teal; }\n",
+        "instructions/author.md": "Use the kit.\n",
+        "widgets/kit.js": "export default 1;\n",
+        "vendor/kit/one.js": "export const one = 1;\n",
+      };
+      const write = Effect.fnUntraced(function* (rel: string, text: string) {
+        const target = pathService.join(cwd, "kit", rel);
+        yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+        yield* fs.writeFileString(target, text);
+      });
+      yield* Effect.forEach(Object.entries(kit), ([rel, text]) => write(rel, text));
+      const init = (...args: ReadonlyArray<string>) =>
+        runBunWithStdin(["page", "init", "p", "--package", "./kit", ...args], {
+          cwd,
+          env: { XDG_STATE_HOME: pathService.join(cwd, "state") },
+        });
+      const copied = (rel: string) =>
+        fs.readFileString(pathService.join(cwd, "p/package-copies/kit", rel));
+
+      const made = yield* init();
+      assert.strictEqual(made.exitCode, 0, made.stdout + made.stderr);
+      for (const [rel, text] of Object.entries(kit)) {
+        assert.strictEqual(yield* copied(rel), text);
+      }
+
+      const edited = "main { outline: 5px solid teal; }\n";
+      yield* write("styles/deeper.css", edited);
+      assert.isTrue(JSON.parse((yield* init("--dry-run")).stdout).changed);
+      assert.strictEqual((yield* init()).exitCode, 0);
+      assert.strictEqual(yield* copied("styles/deeper.css"), edited);
+      assert.isFalse(JSON.parse((yield* init("--dry-run")).stdout).changed);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(
-    "macOS sandbox-exec denials on `package init` and `package install` return clean sandbox refusal JSON",
+    "macOS sandbox-exec denials on `package` commands and `page state` return clean sandbox refusal JSON",
     () =>
       Effect.gen(function* () {
         const sandboxExec = Bun.which("sandbox-exec");
@@ -546,6 +745,21 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         assert.deepStrictEqual(installJson.findings, []);
         assert.include(installJson.error, "EPERM");
         assert.include(installJson.error, "(CODEX_SANDBOX=seatbelt)");
+
+        const page = pathService.join(deniedReal, "page");
+        const pageOk = yield* runMainCli(["page", "init", page], {
+          env: { XDG_STATE_HOME: codexEnv.XDG_STATE_HOME },
+        });
+        assert.strictEqual(pageOk.exitCode, 0, pageOk.stderr);
+        const stateDenied = yield* runProcess(
+          sandboxExec,
+          ["-p", profile, leafBin, "page", "state", page],
+          { env: codexEnv },
+        );
+        assert.strictEqual(stateDenied.exitCode, 1);
+        const stateJson = JSON.parse(stateDenied.stdout.trim()) as { error: string };
+        assert.notInclude(stateJson.error, "not an initialized");
+        assert.include(stateJson.error, "(CODEX_SANDBOX=seatbelt)");
 
         // Direct Bun invocation under SANDBOX_RUNTIME=1 -> clean JSON refusal with Claude remedy.
         const mainTs = yield* getMainTs;

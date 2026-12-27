@@ -35,7 +35,7 @@ import {
 import { ComposeThread } from "/runtime/threads.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import {
   ALL,
@@ -60,7 +60,8 @@ import {
 const PAGE = 40;
 
 // Planets of our own system, for scale. One stands on the chart where it has a value for
-// both axes: none has a distance or a year it was found.
+// both axes: none has a distance or a year it was found. Its name stands on its right, or
+// on its left where Earth's ring would cover it (`left`).
 const NEIGHBOURS = [
   { name: "Mercury", size: 0.38, light: 6.67, orbit: 88 },
   { name: "Venus", size: 0.95, light: 1.91, orbit: 225 },
@@ -152,10 +153,12 @@ const readingOf = (planets, filters) => {
 // The facet the chart's dots take their colors from.
 const coloring = ({ attrs }) => (attrs?.color === "how" ? 1 : 0);
 
-// The chart's two axes, as places among the ranges.
+// The chart's two axes, as places among the ranges. An axis left unset is whichever of
+// sunlight and size the other isn't, so setting one never draws a value against itself.
 const axesOf = ({ attrs }) => {
   const place = (key) => RANGES.findIndex((range) => range.key === key);
-  return { x: place(attrs?.x ?? "light"), y: place(attrs?.y ?? "size") };
+  const x = attrs?.x ?? (attrs?.y === "light" ? "size" : "light");
+  return { x: place(x), y: place(attrs?.y ?? (x === "size" ? "light" : "size")) };
 };
 // Where a value stands along a range of the chart. A year stands in the middle of its bin.
 const onAxis = (range, value) =>
@@ -165,13 +168,19 @@ const spotOf = (axes, { row }) => ({
   x: onAxis(axes.x, row[RANGES[axes.x].column]),
   y: 1 - onAxis(axes.y, row[RANGES[axes.y].column]),
 });
-const neighboursOn = (axes) => {
+const neighboursOn = (axes, { width, height }) => {
   const [x, y] = [RANGES[axes.x].key, RANGES[axes.y].key];
-  return NEIGHBOURS.filter((planet) => planet[x] && planet[y]).map((planet) => ({
+  const drawn = NEIGHBOURS.filter((planet) => planet[x] && planet[y]).map((planet) => ({
     name: planet.name,
     x: onAxis(axes.x, planet[x]),
     y: 1 - onAxis(axes.y, planet[y]),
   }));
+  const earth = drawn.find(({ name }) => name === "Earth");
+  return drawn.map((planet) => {
+    const across = (earth?.x - planet.x) * width;
+    const down = Math.abs(earth?.y - planet.y) * height;
+    return { ...planet, left: across > 0 && across < 60 && down < 18 };
+  });
 };
 
 // The planet drawn nearest a spot on the chart, within reach of a pointer.
@@ -231,9 +240,14 @@ const Bars = Mount.makeStream(
         );
       const runNow = () => host.dataset.run?.split(" ").map(Number) ?? null;
       let drag = null;
+      const cancel = () => {
+        if (drag?.moved) send(Msg.Ran({ range, run: drag.run }));
+        drag = null;
+      };
       const on = (type, act) => host.addEventListener(type, act, { signal });
       on("selectstart", noSelection);
       on("pointerdown", (event) => {
+        if (!event.isPrimary) return cancel();
         if (event.button !== 0) return;
         const bin = binAt(event);
         const run = runNow();
@@ -280,20 +294,23 @@ const Bars = Mount.makeStream(
         }
         drag = null;
       });
-      on("pointercancel", () => {
-        if (drag?.moved) send(Msg.Ran({ range, run: drag.run }));
-        drag = null;
-      });
+      on("pointercancel", cancel);
       on("pointerleave", () => send(Msg.PointedBar({ at: null })));
     }),
 );
 
 /* A drag draws a box, which filters by the chart's two ranges; a press picks the planet
  * nearest. A finger that moves up or down scrolls the page instead: the browser cancels
- * the drag, here and on the bars, and the filters go back to what they were. */
+ * the drag, here and on the bars, and the filters go back to what they were. A box is
+ * dragged corner to corner, so on the chart a finger that goes at least half as far
+ * across as down draws one, which the browser alone would take for a scroll. */
 const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
   listenEvents((send, signal) => {
     let drag = null;
+    const cancel = () => {
+      if (drag?.moved) send(Msg.Changed({ filters: parse(drag.filters) }));
+      drag = null;
+    };
     const on = (type, act) => host.addEventListener(type, act, { signal });
     on("selectstart", noSelection);
     const sizes = sizeObserver(([{ contentRect }]) =>
@@ -305,6 +322,7 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
       return { at: fraction(event, box), ratio: box.height / box.width };
     };
     on("pointerdown", (event) => {
+      if (!event.isPrimary) return cancel();
       if (event.button === 0)
         drag = {
           x: event.clientX,
@@ -331,11 +349,16 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
       if (drag && !drag.moved) send(Msg.PressedPlot(spot(event)));
       drag = null;
     });
-    on("pointercancel", () => {
-      if (drag?.moved) send(Msg.Changed({ filters: parse(drag.filters) }));
-      drag = null;
-    });
+    on("pointercancel", cancel);
     on("pointerleave", () => send(Msg.PointedPlot({ at: null, ratio: 1 })));
+    const aslant = (event) => {
+      if (!drag || event.touches.length !== 1) return;
+      const [{ clientX, clientY }] = event.touches;
+      const [across, down] = [clientX - drag.x, clientY - drag.y].map(Math.abs);
+      drag.drawing ||= across + down > 6 && across * 2 >= down;
+      if (drag.drawing && event.cancelable) event.preventDefault();
+    };
+    host.addEventListener("touchmove", aslant, { signal, passive: false });
     return () => sizes.disconnect();
   }),
 );
@@ -516,7 +539,8 @@ const Explorer = Html.component({
 });
 
 const number = (n) => n.toLocaleString("en-US");
-const lower = ({ name, value }) => `${name.toLowerCase()} ${value}`;
+const lower = ({ name, value, unit }) =>
+  [name.toLowerCase(), value, unit].filter(Boolean).join(" ");
 
 // What a comment on a set of planets is called, drawn or not.
 const datumLabel = (key) => {
@@ -547,7 +571,7 @@ function showing(h, { filters }, { shown, without }, planets) {
       on.length
         ? h.ul
             .key("chips")
-            .class("chips")
+            .class("chips lf-scroll")
             .attr("aria-label", "Filters that are on")
             .children(
               on.map((filter) => {
@@ -560,9 +584,13 @@ function showing(h, { filters }, { shown, without }, planets) {
                     .on("click", Msg.Changed({ filters: drop(filters, filter.key) }))
                     .children(
                       h.span.children(`${filter.name} `),
-                      h.b.children(filter.value),
-                      h.span.children(` +${more}`),
-                      iconSvg(h, "cross", "chip-off"),
+                      h.b.children(
+                        filter.value,
+                        filter.unit
+                          ? h.span.class("unit").children(` ${filter.unit}`)
+                          : null,
+                      ),
+                      symbolSvg(h, "cross", "chip-off"),
                     ),
                 );
               }),
@@ -585,7 +613,7 @@ function showing(h, { filters }, { shown, without }, planets) {
         .attr("type", "button")
         .on("click", Msg.Asked({ datum: key }))
         .children(
-          iconSvg(h, "comment", "ask-icon"),
+          symbolSvg(h, "comment", "ask-icon"),
           "Ask",
           h.span.children(
             !on.length
@@ -639,7 +667,7 @@ function sorter(h, { sort }, key, name) {
     .attr("type", "button")
     .attr("aria-label", `Sort by ${name.toLowerCase()}${now}`)
     .on("click", Msg.Sorted({ by: key }))
-    .children(name, iconSvg(h, on && sort.down ? "down" : "up", "sort-mark"));
+    .children(name, symbolSvg(h, on && sort.down ? "down" : "up", "sort-mark"));
 }
 
 function facet(h, at, model, counts) {
@@ -865,10 +893,10 @@ function placed(axes, planets, { width, height }, radius) {
   });
   const taken = [
     ...named.map(({ x, y }) => [x - radius, y - radius, x + radius, y + radius]),
-    ...neighboursOn(axes).map((planet) => {
-      const { name } = planet;
+    ...neighboursOn(axes, { width, height }).map(({ name, left, ...planet }) => {
       const [x, y] = [planet.x * width, planet.y * height];
-      return name === "Earth" ? [x - 20, y - 11, x + 20, y + 28] : box(x - 6, y, 56);
+      if (name === "Earth") return [x - 20, y - 11, x + 20, y + 28];
+      return box(left ? x - 50 : x - 6, y, 56);
     }),
   ];
   const free = ([l, t, r, b]) =>
@@ -938,20 +966,6 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
         .style({ "--dot": `${dot}px` })
         .onMount(Plot())
         .children(
-          ticksOf(axes.y).map((tick) =>
-            h.span
-              .key(`y${tick}`)
-              .class("grid-y")
-              .style({ "--y": String(1 - onAxis(axes.y, tick)) })
-              .children(tickWords(axes.y, tick)),
-          ),
-          ticksOf(axes.x).map((tick) =>
-            h.span
-              .key(`x${tick}`)
-              .class("grid-x")
-              .style({ "--x": String(onAxis(axes.x, tick)) })
-              .children(tickWords(axes.x, tick)),
-          ),
           across || up
             ? h.i
                 .key("box")
@@ -981,10 +995,29 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
                   .attr("d", dots(axes, some)),
               ),
             ),
-          neighboursOn(axes).map(({ name, x, y }) =>
+          ticksOf(axes.y).map((tick) =>
+            h.span
+              .key(`y${tick}`)
+              .class("grid-y")
+              .style({ "--y": String(1 - onAxis(axes.y, tick)) })
+              .children(tickWords(axes.y, tick)),
+          ),
+          ticksOf(axes.x).map((tick) => {
+            const x = onAxis(axes.x, tick);
+            const words = tickWords(axes.x, tick);
+            // A label with no room after its line stands before it.
+            const before =
+              plot.width && x * plot.width + 4 + words.length * 7 > plot.width;
+            return h.span
+              .key(`x${tick}`)
+              .class(before ? "grid-x before" : "grid-x")
+              .style({ "--x": String(x) })
+              .children(words);
+          }),
+          neighboursOn(axes, plot).map(({ name, x, y, left }) =>
             h.span
               .key(name)
-              .class(`neighbour ${name.toLowerCase()}`)
+              .class(`neighbour ${name.toLowerCase()}${left ? " left" : ""}`)
               .style({ "--x": String(x), "--y": String(y) })
               .children(name),
           ),
@@ -1151,7 +1184,7 @@ function row(h, { row, name, values }, { picked, aimed }) {
             .attr("type", "button")
             .attr("aria-label", `Ask the agent about ${name}`)
             .on("click", Msg.Asked({ datum: name }))
-            .children(iconSvg(h, "comment", "ask-icon")),
+            .children(symbolSvg(h, "comment", "ask-icon")),
         ),
     );
 }

@@ -7,7 +7,7 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import {
-  CaptureMap,
+  landingOf,
   PageMapFocusedRow,
   PageMap,
   PageMapSheet,
@@ -24,27 +24,23 @@ const groups = [
 
 const sheet = (shown) => ({ targets: new Map(), groups: shown, headings: new Map() });
 
-const opening = (fields) => ({
+const opening = ({ entry = null, coarse = false, query = "" }) => ({
   key: 1,
-  entry: null,
-  invoker: null,
-  focusSpill: false,
-  coarse: false,
-  place: { key: null, url: null },
-  query: "",
+  entry,
+  returnTo: null,
+  landing: landingOf(groups, { entry, spilled: null, coarse, query }),
+  place: null,
+  query,
   caret: null,
   ended: false,
-  ...fields,
 });
 
-// The map as it opens: it reads where the user stands, and draws.
 /** @param {(s: any) => void} steps @param {object} [fields] */
 const story = (steps, fields = {}) =>
   Effect.gen(function* () {
     const s = yield* Story.make(PageMap, { opening: opening(fields) });
     s.shared(PageMapSheet, sheet(groups));
     s.shared(PageMapFocusedRow, null);
-    s.resolve(CaptureMap, { _tag: "Captured", returnTo: null, spilled: null });
     steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
 

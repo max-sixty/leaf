@@ -26,9 +26,6 @@ Playwright's default Chromium launch selects its separate headless shell. The
 matching build is installed once with `playwright install chromium --only-shell`.
 """
 
-import base64
-import difflib
-import gzip
 import hashlib
 import io
 import itertools
@@ -37,48 +34,63 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
+import tempfile
+import threading
 import time
+import urllib.error
+import urllib.request
 import weakref
 from collections.abc import Callable, Iterable
 from contextlib import contextmanager, suppress
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache, wraps
 from pathlib import Path
-from socket import gethostname
 from types import SimpleNamespace
 from typing import Protocol, cast
-from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
 
 import pytest
-from click.testing import CliRunner
 from in_page import (
     copy_outcomes,
     draft_drawing,
-    focus,
     keyboard,
     landing,
     panel_motion,
     question_counts,
-    reader,
-    rest,
-    scrolling,
     tab_drafts,
     thread_reading,
     version_picker,
 )
 from interact_support import (
+    COMPOSITE_TIMEOUT,
     STATED_TIMEOUT,
     append_carried_log_record,
-    declare_work,
     package_path,
-    record_claim,
-    serve_held,
-    stamp_version,
     wait_for,
-    write_record,
 )
-from model_folds import CELLS, leaf_page
+from leaf_support import (
+    authored_digest,
+    authored_files,
+    list_revisions,
+    run_leaf,
+    write_json,
+)
+from model_folds import leaf_page
+from page_probes import (
+    RENDER_VIEWPORT,
+    Finding,
+    collect_page_exceptions,
+    console_finding,
+    evaluate_probe,
+    holding_frames,
+    install_window_errors,
+    served,
+    window_finding,
+)
+from page_probes import start_near_work as start_near_work
 from PIL import Image
 from playwright.sync_api import (
     BrowserContext,
@@ -91,42 +103,23 @@ from playwright.sync_api import (
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from leaf.agents import presence as presence_model
-from leaf.base import files as files_model
-from leaf.base import leases as leases_model
-from leaf.base import schema as schema_model
-from leaf.base import state as cleanup_model
-from leaf.base.findings import Finding, placed
-from leaf.commands import cli as cli_model
-from leaf.pages import hosting as hosting_model
-from leaf.pages.render_check import scheme as render_check_model
-from leaf.records import stamping as stamping_model
-from leaf.source import render_probes as render_probes_model
-from leaf.source import structure as structure_model
-from leaf.source.render_probes import (
-    RENDER_VIEWPORT,
-    leaf_frame,
-    one_frame,
-    rendered,
-    wait_until_ready,
-)
 from leaf_dev import browser as dev_browser
 from leaf_dev import gallery
 from leaf_dev.browser import (
     PANEL,
-    chromium_metrics,
     devtools,
     on_tab,
     open_menu,
     panel_view,
-    scroll_settled,
     slow_cpu,
     threads_tab,
     unfold_row,
 )
+from leaf_dev.browser import (
+    scroll_settled as scroll_settled,
+)
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
 from leaf_dev.in_page import (
-    InPage,
     layout_passes,
     panel_seat,
     served_route,
@@ -134,12 +127,22 @@ from leaf_dev.in_page import (
 )
 from leaf_dev.page_fixtures import (
     example_media,
-    leaf_in_process,
     prepare_page,
     read_fixture,
     record_run_context,
 )
-from leaf_dev.panel_paint import ink_box
+from leaf_dev.render_probes import (
+    HANDOVER_DEADLINE_MS,
+    PROBE_POLL_MS,
+    SERVED_TIMEOUT_MS,
+    bound_expectations,
+    one_frame,
+    rendered,
+    wait_until_ready,
+)
+from leaf_dev.render_probes import OUTSTANDING as OUTSTANDING
+from leaf_dev.render_probes import PageNotReady as PageNotReady
+from leaf_dev.render_probes import wait_for_probe as wait_for_probe
 
 ROOT = Path(__file__).parent.parent
 WRITE_WATCH_SOURCE = Path(__file__).with_name("write_watch.js")
@@ -187,44 +190,45 @@ ANCHOR_SOURCES = (
 )
 
 
-def stamp_page(page_dir: Path, html: str, text: str) -> dict:
-    """Save HTML as the next revision and stamp that exact source.
+def stamp_page(
+    page_dir: Path, html: str, text: str, *, page_files: dict[str, str] | None = None
+) -> dict:
+    """Save HTML, with any `page_files` under `page/` it changes, as the next revision
+    and stamp that exact source.
 
     The source and its stamp land in one step (`page stamp --replace`): a live tab
     reads state when its news names a changed source, and that read activates it,
     so a separate write would let the tab activate the revision itself and add an
     `activation` event to the log.
     """
-    order = max(files_model.list_revisions(page_dir), default=0) + 1
+    order = max(list_revisions(page_dir), default=0) + 1
     source = html.replace("</body>", f"<!-- test revision {order} -->\n</body>")
-    previous = stamping_model.authored_files(page_dir / "index.html", page_dir / "page")
+    previous = authored_files(page_dir / "index.html", page_dir / "page")
+    changed = {
+        f"page/{name}": body.encode() for name, body in (page_files or {}).items()
+    }
     # The candidate sits beside the page, in the test's own directory, and goes
     # with the stamp.
     candidate = page_dir.with_name(f"{page_dir.name}.candidate-{order}")
     try:
         candidate.mkdir()
-        for name, data in previous.items():
+        for name, data in {**previous, **changed}.items():
             (candidate / name).parent.mkdir(parents=True, exist_ok=True)
             (candidate / name).write_bytes(data)
         (candidate / "index.html").write_text(source, encoding="utf-8")
-        result = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "page",
-                "stamp",
-                str(page_dir),
-                "--text",
-                text,
-                "--replace",
-                str(candidate),
-                stamping_model.authored_digest(previous),
-            ],
-            catch_exceptions=False,
+        result = run_leaf(
+            "page",
+            "stamp",
+            page_dir,
+            "--text",
+            text,
+            "--replace",
+            candidate,
+            authored_digest(previous),
         )
     finally:
         shutil.rmtree(candidate, ignore_errors=True)
-    assert result.exit_code == 0, result.output
-    return json.loads(result.output)
+    return json.loads(result.stdout)
 
 
 def wait_for_revision(page, revision: int) -> None:
@@ -237,23 +241,6 @@ def wait_for_revision(page, revision: int) -> None:
     # The marker answers which source is installed; the reading answers whether that
     # source and the server state that selected it became one complete browser view.
     told(page)
-
-
-def with_deck_keys(source: str) -> str:
-    """`source` with a slide deck's shortcut code on the document, as a page's inline
-    script adds it. Leaf runs a page's scripts once it has drawn the page
-    (records/leaf-root.js, `runHeadScripts`), so the deck's listener stands after Leaf's.
-    It records each key it hears in `window.deckHeard`, and prevents it, as a deck that
-    asks nothing of the key does."""
-    script = """<script>
-window.deckHeard = [];
-document.addEventListener('keydown', (event) => {
-  window.deckHeard.push(event.key);
-  event.preventDefault();
-});
-</script>
-"""
-    return source.replace("</head>", f"{script}</head>", 1)
 
 
 # A widget whose module the page's presentation waits for. A page that holds it stands
@@ -367,37 +354,6 @@ CARRIED_DECISION = """<lf-sample id="carried-record" label="the decision on reco
   puts the id where every script can read it.</lf-option>
 </lf-options>
 </lf-sample>"""
-CARRIED_PAGE = leaf_page(
-    "carried",
-    f"""
-<h1 id="h">Session transport</h1>
-<p id="lede">Where the decision stands, for the record.</p>
-{CARRIED_DECISION}
-""",
-)
-
-
-# The words a widget renders from an attribute — a column's heading, a metric's number —
-# with room around them, so a drag across one is an ordinary drag and not a two-pixel
-# feat. Both column labels differ, so a quote can only anchor where it was picked.
-SAID_PAGE = leaf_page(
-    "said",
-    """
-<h1 id="h">This week</h1>
-<div class="cells" id="numbers">
-  <dl id="m-open" class="lf-metric"><dt>Open sessions</dt><dd><strong>1,204</strong> <small>+18%</small></dd></dl>
-</div>
-<lf-board id="board">
-  <lf-column id="col-now" label="In flight">
-    <lf-card id="c-importer" label="Wire the importer"><strong>Wire the importer</strong> Half done.</lf-card>
-  </lf-column>
-  <lf-column id="col-next" label="Queued">
-    <lf-card id="c-backfill" label="Backfill the index"><strong>Backfill the index</strong> Waiting on the importer.</lf-card>
-  </lf-column>
-</lf-board>
-""",
-    head=CELLS,
-)
 
 
 # Short card titles, so the whole board fits in an expected ARIA snapshot and the
@@ -541,8 +497,242 @@ REPLAYED_PAGE = leaf_page(
 TOKEN = "test-page-key"
 
 
+@cache
+def _leaf_bun() -> str:
+    """The Bun executable `bin/leaf` selects (`>= 1.5.0`)."""
+    return subprocess.check_output(
+        [str(ROOT / "bin" / "leaf"), "--root"],
+        env={**os.environ, "BUN_OPTIONS": "--print process.execPath"},
+        text=True,
+        timeout=STATED_TIMEOUT,
+    ).strip()
+
+
+class _BunTemporaryPageServer:
+    """One temporary Bun page server hosted inside the worker's `leaf-host`."""
+
+    def __init__(self, host: "_BunLeafHost", url: str):
+        self._host = host
+        self.url = url
+        parts = urlsplit(url)
+        self.origin = f"{parts.scheme}://{parts.netloc}"
+
+    def close(self) -> None:
+        self._host.stop(self.url)
+
+
+class _BunLeafHost:
+    """Worker-shared Bun `tests/e2e/leaf-host/main.ts` client over stdin + reply pipe.
+
+    A dedicated reply fd keeps the NDJSON protocol immune to server logs on stdout or
+    stderr, and closing stdin (including if the pytest worker dies) ends the host cleanly.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._ids = itertools.count()
+        self._log = tempfile.TemporaryFile(mode="w+b")
+        reply_r, reply_w = os.pipe()
+        try:
+            self._process = subprocess.Popen(
+                [
+                    _leaf_bun(),
+                    "--no-install",
+                    "--no-env-file",
+                    "--config=/dev/null",
+                    str(ROOT / "tests" / "e2e" / "leaf-host" / "main.ts"),
+                    "--reply-fd",
+                    str(reply_w),
+                ],
+                cwd=ROOT,
+                stdin=subprocess.PIPE,
+                stdout=self._log,
+                stderr=subprocess.STDOUT,
+                pass_fds=(reply_w,),
+                start_new_session=True,
+            )
+        except BaseException:
+            os.close(reply_r)
+            os.close(reply_w)
+            self._log.close()
+            raise
+        os.close(reply_w)
+        self._replies = os.fdopen(reply_r, "r", encoding="utf-8")
+
+    def _log_tail(self) -> str:
+        self._log.flush()
+        self._log.seek(0)
+        return self._log.read().decode("utf-8", errors="replace")[-4000:]
+
+    def _ask(self, what: str, operation: dict) -> str:
+        with self._lock:
+            assert self._process.stdin is not None
+            req_id = next(self._ids)
+            payload = json.dumps({**operation, "id": req_id}) + "\n"
+            try:
+                self._process.stdin.write(payload.encode("utf-8"))
+                self._process.stdin.flush()
+            except BrokenPipeError as error:
+                raise RuntimeError(
+                    f"{what} failed: Bun leaf-host exited (code={self._process.poll()})\n"
+                    f"{self._log_tail()}"
+                ) from error
+            line = self._replies.readline()
+            if not line:
+                raise RuntimeError(
+                    f"{what} failed: Bun leaf-host closed reply pipe "
+                    f"(code={self._process.poll()})\n{self._log_tail()}"
+                )
+            answer = json.loads(line)
+            assert answer["id"] == req_id, (req_id, answer)
+            if "error" in answer:
+                raise RuntimeError(f"{what} failed:\n{answer['error']}")
+            return answer["value"]
+
+    def serve(
+        self,
+        page_dir: Path,
+        *,
+        token: str = TOKEN,
+        port: int = 0,
+        publication: dict | None = None,
+    ) -> _BunTemporaryPageServer:
+        operation: dict[str, object] = {
+            "op": "serve",
+            "pageDir": str(page_dir),
+            "env": dict(os.environ),
+            "token": token,
+            "port": port,
+        }
+        if publication is not None:
+            operation["publication"] = publication
+        url = self._ask(f"serving {page_dir}", operation)
+        return _BunTemporaryPageServer(self, url)
+
+    def stop(self, url: str) -> None:
+        self._ask(f"stopping {url}", {"op": "stop", "url": url})
+
+    def run(self, *args: object) -> str:
+        """What a `leaf page`, `leaf data` or `leaf thread` command prints."""
+        words = [str(arg) for arg in args]
+        return self._ask(
+            f"leaf {' '.join(words)}",
+            {"op": "run", "args": words, "env": dict(os.environ)},
+        )
+
+    def post_reply(self, page_dir: Path, address: dict, text: str, **options) -> dict:
+        """Post the agent's reply to `address` (`parent`, `responds`) and return its
+        record. `options` are `HostReplyOptions`' (tests/e2e/leaf-host/messages.ts)."""
+        return json.loads(
+            self._ask(
+                f"posting a reply on {page_dir}",
+                {
+                    "op": "postReply",
+                    "pageDir": str(page_dir),
+                    "address": address,
+                    "options": {**options, "text": text},
+                    "env": dict(os.environ),
+                },
+            )
+        )
+
+    def pick_up(self, page_dir: Path, *event_ids: str) -> None:
+        """Record that the updates reached the session holding the page."""
+        self._ask(
+            f"picking up {event_ids} on {page_dir}",
+            {
+                "op": "pickUp",
+                "pageDir": str(page_dir),
+                "eventIds": event_ids,
+                "env": dict(os.environ),
+            },
+        )
+
+    def claim_codex(self, url: str, page_dir: Path) -> None:
+        """Claim the page served at `url` for a Codex task that listens on it until the
+        server stops."""
+        self._ask(
+            f"claiming {page_dir} for Codex",
+            {
+                "op": "claimCodex",
+                "url": url,
+                "pageDir": str(page_dir),
+                "env": dict(os.environ),
+            },
+        )
+
+    def set_clock(self, time_ms: int | None) -> None:
+        self._ask(f"setting clock to {time_ms}", {"op": "setClock", "timeMs": time_ms})
+
+    def close(self) -> None:
+        with suppress(OSError):
+            if self._process.stdin is not None:
+                self._process.stdin.close()
+        try:
+            self._process.wait(timeout=STATED_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            with suppress(ProcessLookupError, PermissionError):
+                os.killpg(self._process.pid, signal.SIGTERM)
+            with suppress(subprocess.TimeoutExpired):
+                self._process.wait(timeout=STATED_TIMEOUT)
+        with suppress(OSError):
+            self._replies.close()
+        with suppress(OSError):
+            self._log.close()
+
+
+_ACTIVE_LEAF_HOST: _BunLeafHost | None = None
+
+
+@pytest.fixture(scope="session")
+def _bun_leaf_host():
+    """One shared Bun `leaf-host` process per pytest worker for `serve`."""
+    global _ACTIVE_LEAF_HOST
+    host = _BunLeafHost()
+    _ACTIVE_LEAF_HOST = host
+    try:
+        yield host
+    finally:
+        _ACTIVE_LEAF_HOST = None
+        host.close()
+
+
+def response_reference(page_dir: Path, message: str) -> str:
+    """The address a reply to `message` names, as a delivery of it gives the agent."""
+    assert _ACTIVE_LEAF_HOST is not None
+    batch = _ACTIVE_LEAF_HOST._ask(
+        f"delivering {message}",
+        {
+            "op": "freezeEvent",
+            "pageDir": str(page_dir),
+            "eventId": message,
+            "env": dict(os.environ),
+        },
+    )
+    return json.loads(batch)["events"][0]["answer"]["ref"]
+
+
+def leaf_hosted(*args: str, input_text: str | None = None) -> str:
+    """Run a `leaf` command in the worker's Bun host, with this test's environment, and
+    return what it printed. A failure raises with the command's output.
+
+    The host works from the checkout, so a package path given from here is restated from
+    there. It has the page, data and thread commands and no stdin, so another command, or
+    one that reads some, runs as its own process."""
+    if input_text is not None or args[0] not in ("page", "data", "thread"):
+        return run_leaf(*args, input=input_text).stdout
+    assert _ACTIVE_LEAF_HOST is not None, "leaf_hosted needs the _bun_leaf_host fixture"
+    restated = [
+        "./" + os.path.relpath(arg, ROOT)
+        if before == "--package" and "/" in arg
+        else arg
+        for before, arg in zip(("", *args), args, strict=False)
+    ]
+    return _ACTIVE_LEAF_HOST.run(*restated)
+
+
 @pytest.fixture
-def serve(tmp_path, monkeypatch, initialized_page, request):
+def serve(tmp_path, monkeypatch, initialized_page, request, _bun_leaf_host):
     """Publish HTML as the newest version of a fresh page directory and serve it,
     as the real server does — vendoring included, so the assets under test are this
     repo's. Markup is one version; an example is every version it ships, stamped
@@ -552,7 +742,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
     Handed an example's path rather than its markup, it also lays in the three
     things that example ships beside itself: the media it names, external data,
     and the event log, where it has one. The log for the same reason
-    `test_page_fixtures_pass_check` reads one — a page is what its markup and its
+    `tests/e2e/journeys/interact-product.spec.ts` reads one — a page is what its markup and its
     current log make together, and a corpus that reads only the markup is reading
     half of it. A thread and any widget a message carries exist nowhere else, so
     without this every sweep is green over a page the user never gets.
@@ -574,9 +764,13 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
     which reads as a page rather than failing."""
 
     class Serving(Protocol):
-        httpd: object
         servers: list
         page_dir: Path
+        # Post an event as the user's browser does, for a test whose subject is what
+        # follows from one, and return the record the server admitted.
+        post_event: Callable[[dict], dict]
+        # Claim the page for a Codex task listening on it, as App Server's adapter does.
+        claim_for_codex: Callable[[], None]
 
         def __call__(self, *args, **kwargs) -> str: ...
 
@@ -636,7 +830,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
             prepare_page(
                 target,
                 fixture,
-                leaf_in_process,
+                leaf_hosted,
                 initialize=False,
                 seed_log=seed_log,
                 current_note="t",
@@ -674,8 +868,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         if not fixture:
             html = source
             (d / "index.html").write_text(html)
-            references = structure_model.SourceDocument(html).authoring.media_refs
-            for reference in references:
+            for reference in set(re.findall(r"/media/[A-Za-z0-9._-]+", html)):
                 fixture_media = example_media() / reference.removeprefix("/media/")
                 if fixture_media.is_file():
                     (d / "media").mkdir(exist_ok=True)
@@ -698,7 +891,8 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         for event in events:
             append_carried_log_record(d, event)
         if fixture is None:
-            assert stamp_version(d, "t")["revision"] == 1
+            stamped = json.loads(leaf_hosted("page", "stamp", str(d), "--text", "t"))
+            assert stamped["revision"] == 1
         for i in range(comments):
             append_carried_log_record(
                 d,
@@ -721,15 +915,17 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
                 },
             )
         if preview is not None:
-            write_record(d / schema_model.PREVIEW_FILE, preview)
-        server = hosting_model.TemporaryPageServer(
+            # As `leaf-dev preview` writes it (`PREVIEW` in server/serving/service-record.ts).
+            write_json(d / "preview@13.json", {"format": "leaf-preview/13", **preview})
+        server = _bun_leaf_host.serve(
             d,
             token=token,
-            page_options={"publication": website_publication},
-        ).start()
+            publication=website_publication,
+        )
         servers.append(server)
-        serving.httpd = server.httpd
         serving.servers = servers
+        serving.post_event = post_event_to(server.url, token)
+        serving.claim_for_codex = lambda: _bun_leaf_host.claim_codex(server.url, d)
         serving.page_dir = d  # for tests that publish a v2 or read the event log
         # The key rides in the URL exactly as it does in a handover, so the first
         # navigation of each browser context earns the cookie the rest of the
@@ -739,9 +935,32 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
 
     serving = cast(Serving, go)
     servers = []
-    yield serving
-    for server in servers:
-        server.close()
+    try:
+        yield serving
+    finally:
+        try:
+            for server in servers:
+                server.close()
+        finally:
+            _bun_leaf_host.set_clock(None)
+
+
+def post_event_to(url: str, token: str) -> Callable[[dict], dict]:
+    """A poster of events to the page served at `url`, each refusal a failure."""
+
+    def post(event: dict) -> dict:
+        request = urllib.request.Request(
+            urljoin(url, f"api/event?{urlencode({'t': token})}"),
+            data=json.dumps(event).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=STATED_TIMEOUT) as answer:
+                return json.load(answer)["event"]
+        except urllib.error.HTTPError as refused:
+            raise AssertionError(refused.read().decode()) from refused
+
+    return post
 
 
 def page_registry(page):
@@ -752,7 +971,7 @@ def page_registry(page):
     the page's own server, not this repo's tree, since what a vendored page holds is
     the whole question those readings answer.
     """
-    return render_check_model.served(page, page.url, "/registry.json").json()
+    return served(page, page.url, "/registry.json").json()
 
 
 def post_event(page, url, **kwargs):
@@ -793,7 +1012,7 @@ def _until(page, fact, wanted):
     final readings. The deadline is fixed when the wait begins, so a page that repaints
     forever cannot keep a false fact alive."""
     began = None
-    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
+    deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
     while True:
         reading = _traffic(page)
         if began is None:
@@ -830,13 +1049,6 @@ def round_trip(page):
     _until(page, lambda traffic: traffic.heardBack, "heard back what it sent")
 
 
-def delivered(page):
-    """Wait for what this page has sent to have come back to it, but not for the page
-    to apply what the answers carried: for a test that holds that application on
-    purpose, behind a module, a timer or a frame it has yet to release."""
-    _until(page, lambda traffic: traffic.answered, "heard back what it sent")
-
-
 # A press or a click reaches the runtime inside the driver's call and posts behind it, so
 # `round_trip` alone cannot wait for the gesture just made: a post the gesture has not
 # issued yet is not pending, the trip is over before it begins, and the log read behind it
@@ -845,12 +1057,11 @@ def delivered(page):
 # slow enough to lose the race. Naming the gesture's own send first is the arrangement
 # that closes the window; `_until` is what waits on it.
 @contextmanager
-def sending(page, what, *, until=round_trip):
+def sending(page, what):
     """Enclose a gesture whose own event has to be in the wire before its trip is over.
 
-    Waits for one further send to enter the wire, then for the trip to end (`until`:
-    `round_trip`, or `delivered` where the test holds the page's application of the
-    answer), so a log or state read behind the block is a read of this gesture.
+    Waits for one further send to enter the wire, then for the trip to end
+    (`round_trip`), so a log or state read behind the block is a read of this gesture.
     `what` names the send for the failure a wait that runs out raises. The ledger is the
     document's, so a gesture that navigates cannot be enclosed here: the count it would
     wait to grow starts over with the new document.
@@ -858,47 +1069,7 @@ def sending(page, what, *, until=round_trip):
     sends = _traffic(page).sends
     yield
     _until(page, lambda traffic: traffic.sends > sends, f"sent {what}")
-    until(page)
-
-
-def back_gesture(page):
-    """Make the close request Android's back gesture makes, on a page opened with
-    `in_page/browser_back.js`. An Escape keydown nothing cancels is the same request, and
-    that script keeps the page's listeners from hearing it. The page makes its watcher in
-    the repaint frame after what it closes opens, which a finger can't beat but a driver
-    can, so the gesture waits out two frames first."""
-    page.evaluate(
-        """() => new Promise((resolve) => requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            window.lfBrowserBack.gesture = true;
-            resolve();
-          })))"""
-    )
-    page.keyboard.press("Escape")
-
-
-# The same arrangement for a test that holds the wire open with `page.route`, and the one
-# place the ledger is the wrong fact to state it over. The runtime counts a send as it
-# makes it, while the driver is handed the request over its own connection a beat later,
-# so `traffic.sends == 1` is already true while the route list is still empty and the
-# `held[0]` behind the wait raises IndexError on a machine loaded enough to lose that
-# beat. The same gap opens on a list of the requests the handler let through: the send is
-# counted before the route the handler would append even exists here. The list the test
-# goes on to read is what the wait belongs over, and `_until` cannot carry it: its only
-# wake-up is the ledger repainting, and a paused request paints nothing further, so a
-# route that lands after the send's paint would wait out the whole deadline. The browser's
-# own record already shows the send was made, so this repeats a driver call — the thing
-# that dispatches the route here — until the list has it.
-def long_press(page, point):
-    """Send what a touch engine sends as a press it holds becomes a long press, a
-    `contextmenu` at the finger, which Chromium's injected touch never sends. Says whether the page let the platform's menu
-    open."""
-    return page.evaluate(
-        """([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent(
-          'contextmenu', {bubbles: true, cancelable: true, composed: true,
-            pointerType: 'touch', clientX: x, clientY: y}))""",
-        [point["x"], point["y"]],
-    )
+    round_trip(page)
 
 
 # Design mode's legend, a box on each item the page names while the mode stands
@@ -938,16 +1109,23 @@ def cursor_at(page, x, y):
     )
 
 
-def comparison_view(url):
-    """Whether `url` is a comparison's `/api/view` request."""
-    return "/api/view?" in url
-
-
+# The same arrangement for a test that holds the wire open with `page.route`, and the one
+# place the ledger is the wrong fact to state it over. The runtime counts a send as it
+# makes it, while the driver is handed the request over its own connection a beat later,
+# so `traffic.sends == 1` is already true while the route list is still empty and the
+# `held[0]` behind the wait raises IndexError on a machine loaded enough to lose that
+# beat. The same gap opens on a list of the requests the handler let through: the send is
+# counted before the route the handler would append even exists here. The list the test
+# goes on to read is what the wait belongs over, and `_until` cannot carry it: its only
+# wake-up is the ledger repainting, and a paused request paints nothing further, so a
+# route that lands after the send's paint would wait out the whole deadline. The browser's
+# own record already shows the send was made, so this repeats a driver call — the thing
+# that dispatches the route here — until the list has it.
 def holding(page, held, count, what):
     """Wait until `held` has collected `count` requests the route put there. Call it
     before reading the list, since the ledger counts a send before the route's
     handler runs."""
-    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
+    deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
     while len(held) < count:
         if time.monotonic() >= deadline:
             raise AssertionError(
@@ -1109,106 +1287,6 @@ def comment_note(page, holder):
     return page.locator(".lf-mark-note").nth(index)
 
 
-@contextmanager
-def _accessibility(page):
-    """Read nodes of the browser's accessibility tree, by selector, Playwright locator
-    (which reaches into shadow trees) or backend node: what a screen reader is given,
-    not the DOM attributes that asked for it."""
-    cdp = devtools(page)
-
-    def ax(selector=None, *, locator=None, subtree=False, **at):
-        if selector is not None:
-            root = cdp.send("DOM.getDocument")["root"]["nodeId"]
-            at = cdp.send("DOM.querySelector", {"nodeId": root, "selector": selector})
-        if locator is not None:
-            locator.evaluate("(node) => { window.__lfAccessibleNode = node; }")
-            held = cdp.send(
-                "Runtime.evaluate",
-                {
-                    "expression": """(() => {
-                      const node = window.__lfAccessibleNode;
-                      delete window.__lfAccessibleNode;
-                      return node;
-                    })()"""
-                },
-            )
-            at = {"objectId": held["result"]["objectId"]}
-        node = cdp.send(
-            "Accessibility.getPartialAXTree", {**at, "fetchRelatives": False}
-        )["nodes"][0]
-        if not subtree:
-            return node
-        nodes = {
-            n["nodeId"]: n for n in cdp.send("Accessibility.getFullAXTree")["nodes"]
-        }
-
-        def read(node):
-            children = [
-                reading
-                for child in node.get("childIds", [])
-                if child in nodes
-                for reading in read(nodes[child])
-            ]
-            if node.get("ignored"):
-                return children
-            return [
-                {
-                    "role": node["role"]["value"],
-                    "name": node.get("name", {}).get("value", ""),
-                    "value": node.get("value", {}).get("value", ""),
-                    "children": children,
-                }
-            ]
-
-        return read({**nodes[node["nodeId"]], "ignored": False})[0]
-
-    try:
-        yield ax
-    finally:
-        cdp.detach()
-
-
-def accessible_tree(locator):
-    """What a screen reader is given at and under the element `locator` names: the node
-    the browser's accessibility tree holds for it, as `role`, `name`, `value` and
-    `children`, each child read the same way, with each node the browser ignores
-    replaced by its children. A role locator can't stand in for it, since Playwright's
-    own reading misses `aria-hidden` on a shadow ancestor of slotted content, and reads
-    no value."""
-    with _accessibility(locator.page) as ax:
-        return ax(locator=locator, subtree=True)
-
-
-def accessible_details(page, selector):
-    """The names of what the element `selector` names as its details."""
-    with _accessibility(page) as ax:
-        return [
-            ax(backendNodeId=related["backendDOMNodeId"])["name"]["value"]
-            for prop in ax(selector).get("properties", [])
-            if prop["name"] == "details"
-            for related in prop["value"].get("relatedNodes", [])
-        ]
-
-
-def plant_quiet_word(page, selector, holding):
-    """Hang a word for a user listening (`.lf-quiet`, the shape a widget's quiet word
-    takes) at the end of the first `selector` element whose text holds `holding`, and
-    return it as a locator."""
-    page.evaluate(
-        """([selector, holding]) => {
-          const holder = [...document.querySelectorAll(selector)]
-            .find((el) => el.textContent.includes(holding));
-          const word = Object.assign(document.createElement('span'), {
-            id: 'planted-quiet', className: 'lf-ui lf-quiet', textContent: 'quiet word',
-          });
-          word.dataset.lfGen = '1';
-          holder.append(word);
-        }""",
-        [selector, holding],
-    )
-    return page.locator("#planted-quiet")
-
-
 # The other direction of the same trip. Nothing a test writes into the page directory
 # announces itself — a declared status, a changed wait lease, an appended event all reach
 # the page when it next reads — so an assertion made straight after the write is waiting
@@ -1326,34 +1404,6 @@ def hide_and_show(page):
       showAs("hidden");
       showAs("visible");
     }}""")
-
-
-def preferred_rest(page):
-    """The reader's choice of where the panel rests, from the host's cookie, or None
-    where the reader has made none."""
-    return page.evaluate(
-        """() => {
-          const kept = document.cookie.split("; ")
-            .find((cookie) => cookie.startsWith("lf-chrome-rest="));
-          return kept && JSON.parse(decodeURIComponent(kept.slice("lf-chrome-rest=".length)));
-        }"""
-    )
-
-
-# A tab names the reading it holds in `Leaf-Held-Basis`, and the server answers it
-# with a `Tail`, a patch against that reading (`served_state/tail.py`). A test that
-# reads or rewrites the reading itself drops the header, so the server answers whole.
-def fetch_whole_state(route, **fetch):
-    """Fetch this state read, or this event with the state its answer carries, as a
-    whole reading; return the response and its body. `fetch` overrides the request
-    as `Route.fetch` takes it."""
-    headers = {
-        name: value
-        for name, value in route.request.headers.items()
-        if name != "leaf-held-basis"
-    }
-    response = route.fetch(headers=headers, **fetch)
-    return response, response.json()
 
 
 # A tab a test holds stale is stale only while nothing reaches it: a state read brings
@@ -1568,30 +1618,6 @@ _MODULE_TYPE_REFUSED = re.compile(
 )
 
 
-# How Firefox words a request in CORS mode that got no usable answer, as every request
-# of an opaque frame such as a sample's is: an error for the request and, for a module,
-# a warning that the document may not run it.
-_CORS_LOAD_FAILED = re.compile(
-    r'\[JavaScript (?:Error: "Cross-Origin Request Blocked: .*? the remote resource at '
-    r'(\S+)\. \(Reason|Warning: "Module source URI is not allowed in this document: '
-    r"“([^”]+)”)"
-)
-
-
-def failed_load(problem):
-    """The address a browser problem says failed to load, or None: Chromium's console
-    error for a resource names it as its location, Firefox's warning for a module that
-    did not load names it in its words, and so do both lines Firefox writes for a
-    request in CORS mode."""
-    text = problem.values.get("text") or ""
-    if text.startswith("Failed to load resource:"):
-        return problem.values.get("url")
-    if module := _MODULE_LOAD_FAILED.match(text):
-        return module[1]
-    cors = _CORS_LOAD_FAILED.match(text)
-    return cors and (cors[1] or cors[2])
-
-
 def _named_problems(captured):
     return [
         f"{getattr(page, 'url', '<browser page>')}: {problem}"
@@ -1667,7 +1693,7 @@ def _picture_pages(test, pages, when):
         try:
             page.screenshot(
                 path=screens / f"{name}-{n}.png",
-                timeout=render_probes_model.SERVED_TIMEOUT_MS,
+                timeout=SERVED_TIMEOUT_MS,
             )
         except PlaywrightError:
             continue
@@ -1684,7 +1710,7 @@ def _picture_pages(test, pages, when):
                 page.set_viewport_size(view)
             page.emulate_media(color_scheme="dark" if dark else "light")
             # The scheme's colours land through transitions, as the sweep's did.
-            render_probes_model.evaluate_probe(page, "finishMoving")
+            evaluate_probe(page, "finishMoving")
             if _picture_element(page, element, path):
                 saved.append((path, said))
         except PlaywrightError:
@@ -1709,14 +1735,14 @@ def _picture_element(page, element, path):
     outlined as `leaf-dev stills` outlines its crops, and say whether it was drawn: one
     that isn't, or is no longer in its document, shows nothing to picture. An element in
     a sample's frame is scrolled to through the frames that hold it
-    (`render_probes_model.holding_frames`)."""
+    (`holding_frames`)."""
     if not element.is_visible():
         return False
     for target in (
-        *reversed(render_probes_model.holding_frames(element.owner_frame())),
+        *reversed(holding_frames(element.owner_frame())),
         element,
     ):
-        target.scroll_into_view_if_needed(timeout=render_probes_model.SERVED_TIMEOUT_MS)
+        target.scroll_into_view_if_needed(timeout=SERVED_TIMEOUT_MS)
     box = element.bounding_box()
     if box is None:
         return False
@@ -1729,7 +1755,7 @@ def _picture_element(page, element, path):
         return False
     capture = page.screenshot(
         clip={"x": 0, "y": top, "width": width, "height": bottom - top},
-        timeout=render_probes_model.SERVED_TIMEOUT_MS,
+        timeout=SERVED_TIMEOUT_MS,
     )
     gallery.marked(
         Image.open(io.BytesIO(capture)),
@@ -1795,14 +1821,12 @@ _JUDGE_FRAME = """() => {
 
 def _judge_frame_watches(frame):
     """Drain a frame while its page owns it; the caller handles native detachment."""
-    frame.wait_for_function(
-        _JUDGE_FRAME, polling=10, timeout=render_probes_model.SERVED_TIMEOUT_MS
-    )
+    frame.wait_for_function(_JUDGE_FRAME, polling=10, timeout=SERVED_TIMEOUT_MS)
 
 
 def watched(page, *, java_script_enabled=True, native_frames=False):
     """Collect browser problems into one retained list per page, each a record
-    (`leaf/base/findings.py`) a test reads by its fields.
+    (`page_probes.Finding`) a test reads by its fields.
 
     The browser's own reports, taken from Playwright's events as the render check takes
     them: console warnings and errors, and uncaught exceptions. Firefox's warning that
@@ -1864,7 +1888,7 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
     def console_message(message):
         if _ICON_BLOCKED.match(message.text):
             return
-        problem = render_check_model.console_finding(message)
+        problem = console_finding(message)
         if refused := _MODULE_TYPE_REFUSED.match(message.text):
             type_refused.add(refused[1])
         cut = _MODULE_LOAD_FAILED.match(message.text)
@@ -1879,7 +1903,7 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
     def window_error(error):
         # `navigate` takes the ResizeObserver notices of a navigation it is making;
         # any other notice, like every other error, reaches the fixture.
-        problem = render_check_model.window_finding(error)
+        problem = window_finding(error)
         notices = getattr(page, "lf_resize_notices", None)
         if problem.code == "resize-loop" and notices is not None:
             notices.append(problem)
@@ -1890,10 +1914,10 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
         page.on("requestfailed", request_failed)
         page.on("response", responded)
     page.on("console", console_message)
-    render_check_model.collect_page_exceptions(page, errors)
+    collect_page_exceptions(page, errors)
     if not java_script_enabled:
         return errors
-    render_probes_model.install_window_errors(page, window_error)
+    install_window_errors(page, window_error)
     page.expose_binding(
         "__leafWatchFinding", lambda _source, found: errors.append(Finding.read(found))
     )
@@ -1943,8 +1967,7 @@ def restarting(page):
 
     WebKit reports even a caught fetch rejection from the departing document as a
     native page exception while its replacement is loading, and Firefox warns of each
-    module load the departing document still had running, such as the view checks a
-    page imports after it presents. A stopped server answers no fetch, and the words the
+    module load the departing document still had running. A stopped server answers no fetch, and the words the
     failure arrives in depend on which fetch was in flight when it stopped: a bare
     `Failed to fetch`, a named module, a stack through the icon load, one of several
     `net::` codes. A reading written over
@@ -2007,18 +2030,6 @@ def http_error_console(status):
 # Chrome's console line for a request that got no answer, as one a test's route
 # aborts. Firefox writes nothing on its console for it either.
 NO_ANSWER_CONSOLE = ChromiumSays("Failed to load resource: net::ERR_FAILED")
-
-
-EXPORT_BUNDLE = re.compile(
-    r'(?<=<script type="application/gzip" data-lf-export>)[^<]*(?=</script>)'
-)
-
-
-def export_bundle(exported: str) -> dict:
-    """The document and resources that `exported`, a `--runtime` export, unpacks."""
-    packed = EXPORT_BUNDLE.search(exported)
-    assert packed is not None
-    return json.loads(gzip.decompress(base64.b64decode(packed[0])))
 
 
 def said(problem):
@@ -2121,7 +2132,7 @@ def _said_here(page, expected):
 def await_browser_errors(page, arrived):
     """Pump the driver until `arrived(page.lf_errors)` holds or the served deadline
     passes, leaving the list for the caller to read. A closed page sends nothing more."""
-    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
+    deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
     while (
         not arrived(page.lf_errors)
         and not page.is_closed()
@@ -2159,7 +2170,7 @@ def navigate(page, url, *, wait_until="load", upgraded=True):
         page.goto(
             url,
             wait_until=wait_until,
-            timeout=render_probes_model.HANDOVER_DEADLINE_MS,
+            timeout=HANDOVER_DEADLINE_MS,
         )
         if upgraded:
             wait_until_ready(page)
@@ -2169,7 +2180,7 @@ def navigate(page, url, *, wait_until="load", upgraded=True):
         else:
             page.wait_for_function(
                 "() => document.querySelector('.lf-floating-panel') !== null",
-                timeout=render_probes_model.HANDOVER_DEADLINE_MS,
+                timeout=HANDOVER_DEADLINE_MS,
             )
         # Let the rendering turn that earned the readiness stamp finish. A loop
         # notice is delivered by that turn, rather than by the DOM write alone.
@@ -2270,17 +2281,8 @@ def panel_field(page):
     return page.locator(".lf-fp-field leaf-text")
 
 
-def field_press(page):
-    """The press the panel field's end offers while the field says its words at rest
-    (records/comment-field.js, `restPress`), the moment's own: a notice's, such as a
-    Resolve's Next thread, a mode's Close, or the page's own, Open latest or Next
-    question (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and
-    the key that makes it the `kbd` after it."""
-    return page.locator(".lf-fp-field .lf-compose-press")
-
-
 def mode_exit(page):
-    """The ✕ in the panel's row, before the Leaf icon, that ends the mode standing, such
+    """The ✕ in the panel's row, before the icon, that ends the mode standing, such
     as Draw mode or Select mode, named by its `aria-label`, beside the mode chip that
     names the mode (panel/panel.js, `fieldExit`)."""
     return page.locator(".lf-fp-row > .lf-fp-exit")
@@ -2317,9 +2319,7 @@ def panel_settled(page, open=True, view=None):
     takes that update and a quiet one after it. An occluded child gets no animation
     frames and reads as settled at once, so a native timer polls the same reading
     there."""
-    panel_motion.settled.wait(
-        page, open, view, polling=render_probes_model.PROBE_POLL_MS
-    )
+    panel_motion.settled.wait(page, open, view, polling=PROBE_POLL_MS)
 
 
 # Chromium counts a touch tap as the next in a run of taps (a click's `detail` above 1,
@@ -2411,20 +2411,18 @@ def expect_open_threads(page, count):
     """Wait until the page's reading holds `count` open threads
     (`thread_reading.open_thread_count`).
 
-    The count stands on the Threads tab, behind a press on the Leaf icon, so this
+    The count stands on the Threads tab, behind a press on the icon, so this
     reads it without one, leaving focus, the open view and any card as they are; where
     the tab itself is the subject, read `threads_tab`'s `.lf-fp-count`."""
     try:
-        thread_reading.holds_open_threads.wait(
-            page, count, polling=render_probes_model.PROBE_POLL_MS
-        )
+        thread_reading.holds_open_threads.wait(page, count, polling=PROBE_POLL_MS)
     except PlaywrightTimeout as error:
         held = thread_reading.open_thread_count(page)
         raise AssertionError(f"open threads read {held}, not {count}") from error
 
 
 def expect_questions(page, count):
-    """Wait until the panel counts `count` items waiting on the user. The Leaf icon's
+    """Wait until the panel counts `count` items waiting on the user. The icon's
     badge carries the count its row's count does, whatever view stands open and whatever
     news its name goes on to say."""
     expect(page.locator(".lf-fp-badge")).to_have_text(str(count) if count else "")
@@ -2436,7 +2434,7 @@ def panel_menu(page, at=None, *, touch=False):
     mouse's, or a finger's with `touch`.
 
     The menu is the tabbed view's first tab (panel/panel.js, `VIEWS.menu`), which
-    `leaf_dev.browser.open_menu` reaches by the Leaf icon and the Menu tab; a list the
+    `leaf_dev.browser.open_menu` reaches by the icon and the Menu tab; a list the
     menu leads to opens as a view over it, whose way back returns to the menu. A row's
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
     holds the rows it opened with while it stands (panel/menu.ts, `seatsAtom`), a row
@@ -2444,7 +2442,7 @@ def panel_menu(page, at=None, *, touch=False):
     so a reading of it is a reading of the moment it opened."""
 
     def press(control):
-        # A view the Leaf icon opened stands still before its tab is aimed at.
+        # A view the icon opened stands still before its tab is aimed at.
         if page.locator(PANEL).get_attribute("data-lf-open"):
             panel_settled(page)
             # In a 320px window the tabs overflow, and the current one, Threads, scrolls
@@ -2465,9 +2463,9 @@ def panel_menu(page, at=None, *, touch=False):
 
 
 def close_panel_menu(page):
-    """Put the Leaf menu away, and any list standing over it, by pressing the Leaf icon
+    """Put the Leaf menu away, and any list standing over it, by pressing the icon
     again, as a user does, and wait until no view stands."""
-    press_visible(page, page.locator(".lf-fp-leaf"))
+    press_visible(page, page.locator(".lf-fp-icon"))
     panel_settled(page, open=False)
 
 
@@ -2476,7 +2474,7 @@ def panel_control(page, key, at=None):
     menu and the list `at` names (`panel_menu`), where the row stands there.
 
     Questions (`work-list`) and Threads (`threads`) are tabs at the foot of the tabbed view the
-    Leaf icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its
+    icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its
     key: `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
     `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
@@ -2518,7 +2516,7 @@ def page_comment(page):
     The field writes a page comment while no view stands open over it
     (panel/field.ts, `face`); a send opens the new thread's view there, the
     field becoming its reply, so this puts an open view away first, and unfolds a panel
-    folded to the Leaf icon."""
+    folded to the icon."""
     unfold_row(page)
     panel_settled(page, open=False)
     box = page.locator('.lf-fp-field leaf-text[name="comment"]')
@@ -2552,9 +2550,7 @@ def expect_questions_answered(page, answered: str) -> None:
     The deadline bounds a hang; on expiry the failure names the reading the page held.
     """
     try:
-        question_counts.holds_answered.wait(
-            page, answered, timeout=render_probes_model.SERVED_TIMEOUT_MS
-        )
+        question_counts.holds_answered.wait(page, answered, timeout=SERVED_TIMEOUT_MS)
     except PlaywrightTimeout as error:
         held = question_counts.questions_answered(page)
         raise AssertionError(
@@ -2580,15 +2576,6 @@ def open_views_holding(page, node) -> None:
         page.locator(f"#{owner['set']}").get_by_role(
             "tab", name=owner["label"], exact=True
         ).click()
-
-
-def plain_url(markup: str) -> str:
-    """The address of an ordinary page holding `markup`, laid out in standards mode as
-    Leaf's pages are. A page with no doctype is laid out in quirks mode, and Firefox
-    says so in its console, which fails the test that made the page ("Browser
-    errors"): for a served page always, and for one in a `data:` address once its
-    parser has a script of a kilobyte or so to run."""
-    return "data:text/html," + quote("<!doctype html>" + markup)
 
 
 def allow_clipboard(context):
@@ -2673,30 +2660,6 @@ def open_page(
     return page
 
 
-def over_plain_http(browser, local_url):
-    """A context reading `local_url` by this machine's name over plain HTTP, as another
-    machine reads a page `leaf --host` serves, and the URL to open in it. Such a page is
-    no secure context, so it has no Clipboard API; the context may read the clipboard
-    back from `local_url`, which is one.
-
-    The browser lower-cases a URL's host, so the route rewrites that spelling to
-    loopback; the machine's name needn't resolve there, as on CI's macOS runner."""
-    host = gethostname().lower()
-    context = allow_clipboard(browser.new_context())
-
-    def fetch_from_loopback(route):
-        try:
-            response = route.fetch(url=route.request.url.replace(host, "127.0.0.1"))
-        except PlaywrightError:
-            # The server stops before the context closes, and the page may still ask.
-            refuse(route)
-        else:
-            route.fulfill(response=response)
-
-    context.route(f"http://{host}:**/*", fetch_from_loopback)
-    return context, local_url.replace("127.0.0.1", host)
-
-
 def page_path(url):
     """The path of `url` below the root its page is served under (`server.page_root`)."""
     return re.sub(r"^/[0-9a-f]{16}(?=/)", "", urlsplit(url).path)
@@ -2758,7 +2721,7 @@ def _chromium_opened(page, destination, keyless, press):
 
     before = set(page_targets())
     opened = {}
-    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
+    deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
     try:
         try:
             press()
@@ -2804,9 +2767,7 @@ def _chromium_opened(page, destination, keyless, press):
                     f"Chromium did not close page target {target_id}"
                 )
             if opened:
-                close_deadline = (
-                    time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
-                )
+                close_deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
                 while set(opened) & set(page_targets()):
                     if time.monotonic() >= close_deadline:
                         raise AssertionError(
@@ -2863,7 +2824,7 @@ def _arm(page):
     # page server's has no quiet address to probe.
     if not page.url.startswith(("http://", "https://")):
         return
-    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
+    deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
     for attempt in itertools.count():
         probe = page.evaluate(
             """attempt => {
@@ -2917,7 +2878,7 @@ Page.unroute_all = _disarming
 # takes `SERVED_TIMEOUT_MS`, the bound on one probe or request: an `expect` assertion
 # on any page, and every page action, wait and request in a context that `readable`
 # prepares a page of. A wait that spans a page handover names `HANDOVER_DEADLINE_MS`.
-render_probes_model.bound_expectations()
+bound_expectations()
 
 
 def readable(page, *, java_script_enabled=True, native_frames=False):
@@ -2950,7 +2911,7 @@ def readable(page, *, java_script_enabled=True, native_frames=False):
         slow_cpu(page, _CPU_THROTTLE)
     # On the context, since `page.request` takes the context's default and not the
     # page's; the page inherits it.
-    page.context.set_default_timeout(render_probes_model.SERVED_TIMEOUT_MS)
+    page.context.set_default_timeout(SERVED_TIMEOUT_MS)
     page.lf_armed = False
     dev_browser.stand_for_person(page)
     if getattr(page.context, "lf_routed", False):
@@ -3073,14 +3034,20 @@ def clocked(browser, *, native_frames=False):
     return SimpleNamespace(new_page=new_page, version=getattr(browser, "version", ""))
 
 
-def hold_time_at(clock, monkeypatch, moment):
+def hold_server_time(moment):
+    """Hold the Bun page server's clock at `moment` (a timezone-aware datetime),
+    leaving timers and sleeps on real time."""
+    assert _ACTIVE_LEAF_HOST is not None, "hold_server_time requires the serve fixture"
+    _ACTIVE_LEAF_HOST.set_clock(int(moment.timestamp() * 1000))
+
+
+def hold_time_at(clock, _monkeypatch, moment):
     """Hold the browser's time and the page server's at `moment` (a timezone-aware
     datetime), with the page's timers left on real time. The page's clock follows the
     server's time, which each state reading carries (runtime/state/clock.ts), so a
     test that moved only the browser's time would have the next reading set the
     page's clock back. `clock` is a page's or a context's."""
-    now = moment.isoformat(timespec="milliseconds")
-    monkeypatch.setattr("leaf.serving.served_state.context.now_iso", lambda: now)
+    hold_server_time(moment)
     clock.set_fixed_time(moment)
 
 
@@ -3128,61 +3095,6 @@ def one_user(browser):
     )
 
 
-@pytest.fixture
-def live_page(tmp_path, monkeypatch):
-    """Stands up a live page for the list of other pages and cross-page framing tests:
-    published, served by a real handler, and written down under the state home the way
-    `server run` writes it — which is the whole of how one page learns another exists.
-    Each claims to be working, freshly, so its row has a judged state to show."""
-    monkeypatch.chdir(tmp_path)  # keep the project layer out of the overlay
-    served = []
-    waiters = []
-
-    def go(name, title, *, host: str | None = None):
-        d = cleanup_model.state_home() / "pages" / name
-        result = CliRunner().invoke(cli_model.cli, ["page", "init", str(d)])
-        assert result.exit_code == 0, result.output
-        stamp_page(
-            d,
-            LONG_PAGE.replace("<title>long</title>", f"<title>{title}</title>"),
-            "t",
-        )
-        declare_work(d, "running the suite")
-        # A live page has a session behind it, so the fixture's pages carry a
-        # nameable working directory on their published row (`session_cwd`).
-        record_claim(
-            d,
-            id=f"s-{name}",
-            cwd=str(tmp_path / f"{name}-work"),
-        )
-        lease_path = leases_model.waiter_lease_path(d, f"s-{name}")
-        assert lease_path is not None
-        waiters.append(leases_model.take_wait_lease(lease_path))
-        # Use the durable server's maintenance loop: the row remains canonical
-        # even while no browser has visited this neighboring page.
-        url = serve_held(d, host)
-        served.append(d)
-        # The address is announced before the listing publisher starts. Callers can
-        # discover this neighbour only after it publishes its first page listing.
-        wait_for(
-            lambda: presence_model.live_pages({d.resolve()}),
-            lambda pages: len(pages) == 1,
-            failure=f"{name} never published its page listing",
-        )
-        return url.split("?")[0].rstrip("/"), d
-
-    yield go
-    for directory in served:
-        hosting_model.cmd_stop(directory)
-    for waiter in waiters:
-        leases_model.release_lease(waiter)
-
-
-@pytest.fixture
-def other_leaf(live_page):
-    return live_page("other", "The other leaf")
-
-
 def margins_laid_out(page):
     """Announce a layout change and wait for the margin's own placement delivery.
 
@@ -3190,9 +3102,7 @@ def margins_laid_out(page):
     native completion event proves placement occurred; no private solver is invoked.
     """
     layout_passes.lay_out(page)
-    layout_passes.passes_counted.wait(
-        page, timeout=render_probes_model.SERVED_TIMEOUT_MS
-    )
+    layout_passes.passes_counted.wait(page, timeout=SERVED_TIMEOUT_MS)
 
 
 def margin_entry(owner: str, key: str | None = None) -> str:
@@ -3251,13 +3161,13 @@ def caret_truthful_probe(page, draft):
     if not before or "skipped" in before:
         return None
     page.keyboard.type("Z")
-    render_probes_model.rendered(page)
+    rendered(page)
     after = draft_drawing.caret_probe(
         draft,
         {"phase": "after", "lineFrom": before["lineFrom"], "col": before["col"]},
     )
     page.keyboard.press("ControlOrMeta+z")
-    render_probes_model.rendered(page)
+    rendered(page)
     restored = draft.locator("leaf-text").evaluate("field => field.value")
     if restored != before["value"]:
         return (
@@ -3465,19 +3375,6 @@ def command_reference_rows(page, heading):
     return page.locator(f'[role=group][aria-labelledby="{heading_id}"]')
 
 
-# The page shell's box on screen: where the document's room starts and ends. The runtime
-# reads the same edge as `shellRight` (dom/geometry.js). This is the suite's one spelling of it, read off the DOM
-# rather than through that function, so a test comparing it with a region's box compares
-# two independent readings. An expression, so a larger evaluate can embed it and take it in
-# the same pass as what it is compared against.
-SHELL_BOX = """(() => {
-  const b = document.body;
-  const left = b.getBoundingClientRect().left;
-  return { left, right: left + b.clientWidth, width: b.clientWidth,
-           centre: left + b.clientWidth / 2 };
-})()"""
-
-
 # A Range over `words` in an element's text, which may stand in several text nodes, as a
 # code block's boxed lines and colour tokens hold it: the first run, or the last where
 # `last` is true. A function, so a larger evaluate can embed it as `(WORDS_RANGE)(el, w)`.
@@ -3502,25 +3399,6 @@ WORDS_RANGE = """(root, words, last = false) => {
   }
   return range;
 }"""
-# The boxes of the words' lines, as a Range over one text node reads them: each text
-# node's own fragments, without the boxes of the elements the words run through.
-WORDS_RECTS = (
-    """(root, words, last = false) => {
-  const range = ("""
-    + WORDS_RANGE
-    + """)(root, words, last);
-  const rects = [];
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-    if (!range.intersectsNode(node)) continue;
-    const part = document.createRange();
-    part.setStart(node, node === range.startContainer ? range.startOffset : 0);
-    part.setEnd(node, node === range.endContainer ? range.endOffset : node.length);
-    rects.push(...[...part.getClientRects()].filter((box) => box.width));
-  }
-  return rects;
-}"""
-)
 
 # Each field's closed shadow root, so a test can read inside it.
 EDITOR_ROOTS = """
@@ -3687,25 +3565,6 @@ def preview_parts(target, route="pointer"):
     return [part for part in parts if part]
 
 
-def preview_text(target):
-    """The words `target`'s tooltip shows a resting pointer, run together."""
-    return "".join(preview_parts(target))
-
-
-def wheel_to(page, selector, top):
-    """Wheel the page, as a person scrolls to read, until `selector` stands about `top`
-    pixels down the window. A script's `scrollTo` is nobody's scroll to Leaf."""
-    node = page.locator(selector)
-    page.mouse.wheel(
-        0, node.evaluate("(node, top) => node.getBoundingClientRect().top - top", top)
-    )
-    page.wait_for_function(
-        """([node, top]) => Math.abs(node.getBoundingClientRect().top - top) < 2""",
-        arg=[node.element_handle(), top],
-    )
-    scroll_settled(page)
-
-
 def resized(page, width, height):
     """Resize and wait for the page's listeners and rendering update.
 
@@ -3729,43 +3588,6 @@ def resized(page, width, height):
     one_frame(page)
 
 
-@contextmanager
-def compositor_trace(page, categories=()):
-    """Record the frames Chrome's compositor draws while the block runs.
-
-    Yields the trace's event list, complete once the block exits; its `Screenshot`
-    events are the frames the window showed. Reading rectangles after a scroll forces
-    layout and conceals a frame painted out of step, so a claim about what a scroll
-    paints reads these frames instead. Waiting for the trace pumps CDP delivery
-    without reading the page or forcing its layout."""
-    cdp = devtools(page)
-    events, complete = [], []
-    cdp.on("Tracing.dataCollected", lambda data: events.extend(data["value"]))
-    cdp.on("Tracing.tracingComplete", lambda _: complete.append(True))
-    # Only the named categories: Chrome otherwise adds its default ones, whose forced
-    # layout events alone, from the suite's own watchers, can outlast the wait.
-    cdp.send(
-        "Tracing.start",
-        {
-            "traceConfig": {
-                "includedCategories": [
-                    "disabled-by-default-devtools.screenshot",
-                    *categories,
-                ],
-                "excludedCategories": ["*"],
-            },
-            "transferMode": "ReportEvents",
-        },
-    )
-    yield events
-    cdp.send("Tracing.end")
-    wait_for(
-        lambda: (cdp.send("Tracing.getCategories"), bool(complete))[1],
-        bool,
-        failure="Chrome never completed the compositor screenshot trace",
-    )
-
-
 def restyle_counts(page, act) -> list[int]:
     """The elements each style pass restyled while `act` ran (`render_passes`), so a
     test bounds a change's restyle by its reach rather than its time."""
@@ -3784,85 +3606,11 @@ def rgb_pixels(image: Image.Image) -> Iterable[tuple[int, int, int]]:
     return cast(Iterable[tuple[int, int, int]], image.get_flattened_data())
 
 
-def frame_image(event):
-    """A compositor `Screenshot` trace event's frame, as an RGB image."""
-    return Image.open(io.BytesIO(base64.b64decode(event["args"]["snapshot"]))).convert(
-        "RGB"
-    )
-
-
-# A frame test paints its subject in this red and the surface that must follow it in
-# this green, colours nothing else on the page uses.
-SUBJECT_MARK = "#ff0044"
-FOLLOWER_MARK = "#00cc44"
-
-
-def marked_tops(image):
-    """The topmost rows of `image` painted in `SUBJECT_MARK` and in `FOLLOWER_MARK`,
-    each None where the frame shows none. Downsampled frames blend the marks' edges,
-    so each matches a wide window of channels around its colour (`ink_box`)."""
-    windows = (((180, 256), (-1, 60), (-1, 130)), ((-1, 60), (130, 256), (-1, 130)))
-    boxes = [ink_box(image, window) for window in windows]
-    return tuple(None if box is None else box[1] for box in boxes)
-
-
-def assert_follows_in_every_frame(page, scroller):
-    """Wheel `scroller` down and back, under the pointer, and require every frame the
-    compositor draws meanwhile to show the follower (`FOLLOWER_MARK`) at one offset from
-    its subject (`SUBJECT_MARK`).
-
-    A box the browser carries through the scroll paints in step with it. A scroll-driven
-    layer carries the same motion but has painted a frame early or late on Linux under
-    load, and reading rectangles after the scroll forces layout and hides that frame,
-    so this reads the compositor's own frames."""
-    width = page.viewport_size["width"]
-    with compositor_trace(page) as events:
-        for delta in (40, 40, -40, -40):
-            page.mouse.wheel(0, delta)
-            scroll_settled(page, scroller)
-    readings, frames = [], []
-    for event in events:
-        if event["name"] != "Screenshot":
-            continue
-        image = frame_image(event)
-        scale = width / image.width
-        subject, follower = marked_tops(image)
-        assert subject is not None and follower is not None, (
-            saved_frame(image, len(frames)),
-            readings,
-        )
-        readings.append((subject * scale, follower * scale, scale))
-        frames.append(image)
-    assert len({subject for subject, _, _ in readings}) >= 3, (
-        "the scroller never scrolled",
-        readings,
-    )
-    offset = readings[0][1] - readings[0][0]
-    # Chrome downsamples trace frames, so two samples allow the blended edges.
-    stray = [
-        n
-        for n, (subject, follower, scale) in enumerate(readings)
-        if abs(follower - subject - offset) > 2 * scale
-    ]
-    assert not stray, (saved_frame(frames[stray[0]], stray[0]), readings)
-
-
-def saved_frame(image, n: int) -> str:
-    """Save frame `n` of a compositor trace, which a check rejected, beside the failing
-    test's pictures (`_picture_pages`), and return where. The picture taken as the test
-    fails shows the window after the trace, not the frame the check read."""
-    test = os.environ["PYTEST_CURRENT_TEST"].rsplit(" ", 1)[0]
-    path = ROOT / ".tmp/test-results/screens" / f"{_picture_name(test)}-frame-{n}.png"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(path)
-    return f"frame {n}: {path.relative_to(ROOT)}"
-
-
 def root_overflow(page) -> float:
     """How far the page scrolls sideways, as the render check reads it (`rootOverflow`):
     at the root scrollport the runtime scrolls. `body` is not that scroller, and a page
     that narrows it reads as overflowing where the window scrolls nothing."""
-    return render_probes_model.evaluate_probe(page, "rootOverflow")
+    return evaluate_probe(page, "rootOverflow")
 
 
 def wide_width(page) -> float:
@@ -3877,7 +3625,7 @@ def painted_words(page, selector: str) -> list[dict]:
     """Where the words under `selector` are painted, as the render check reads them
     (`paintedWords`): one `{left, top, right, bottom, text}` per run, each cut to what
     the boxes holding it show, so a word said only to a screen reader hides nothing."""
-    return render_probes_model.evaluate_probe(page, "paintedWords", selector)
+    return evaluate_probe(page, "paintedWords", selector)
 
 
 def hold_selection(page, start, end, steps=8, frame_the_press=False):
@@ -3915,25 +3663,6 @@ def select(page, start, end, steps=8):
     page.mouse.up()
 
 
-# Where a word first stands among the words of the element with an id, or of the shadow
-# root that element hosts, for a drag to start or end on: its left and right edges and
-# the middle of its line. A stylesheet's text is no word.
-WORD_AT = """([id, word]) => {
-  const holder = document.getElementById(id);
-  const walker = document.createTreeWalker(
-    holder.shadowRoot ?? holder, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const at = node.data.indexOf(word);
-    if (at < 0 || node.parentElement?.localName === "style") continue;
-    const range = document.createRange();
-    range.setStart(node, at);
-    range.setEnd(node, at + word.length);
-    const box = range.getBoundingClientRect();
-    return {x: box.x, right: box.right, y: box.y + box.height / 2};
-  }
-}"""
-
-
 def select_words(page, passage):
     """Triple-click a passage's words, which is not the same point as its box.
 
@@ -3959,20 +3688,6 @@ def select_words(page, passage):
         }"""
     )
     locator.click(click_count=3, position={"x": x, "y": y})
-
-
-# The browser's speech recognizer, replaced at its boundary as tests/runtime's
-# dictation tests replace it: each instance records whether it was aborted, and a
-# test hears words through its `onresult`.
-FAKE_RECOGNITION = """
-window.lfRecognizers = [];
-window.SpeechRecognition = class {
-  constructor() { this.aborted = false; window.lfRecognizers.push(this); }
-  start() { setTimeout(() => this.onstart?.()); }
-  stop() { setTimeout(() => this.onend?.()); }
-  abort() { this.aborted = true; }
-};
-"""
 
 
 def word_point(locator, word):
@@ -4008,10 +3723,12 @@ def write(box, text):
     composition has ended, where no watch can tie it to the input. So in Firefox the
     words the box holds go first, by Delete, and the new words go into the empty box as
     one input: two edits, each saved as a draft of its own.
+    Nobody types before the frame that shows them the box focused, so one passes first.
     Read the words back with `to_have_js_property("value", ...)`."""
     expect(box).to_be_visible()
     box.focus()
     box.evaluate("box => box.select()")
+    one_frame(box.page)
     keyed = not text or box.page.context.browser.browser_type.name == "firefox"
     if keyed and box.evaluate("box => box.value"):
         box.page.keyboard.press("Delete")
@@ -4021,7 +3738,7 @@ def write(box, text):
 
 def go_to_versions(page):
     """Open Versions by its door, `g V`, and return its view. It opens over a page mode,
-    a comparison included, which a press on the Leaf icon ends."""
+    a comparison included, which a press on the icon ends."""
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     panel_settled(page, view="versions")
@@ -4082,124 +3799,6 @@ def scroll_writes(page, steps, scroller="document.scrollingElement"):
     )
 
 
-# How many frames a gesture takes, whatever the host's frame rate.
-GESTURE_FRAMES = 24
-
-
-def gesture_writes(
-    page, by, scroller: Locator | None = None, gesture: InPage | None = None
-):
-    """Scroll `scroller`, the page's own scroller unless named, by `by` in one gesture
-    of `GESTURE_FRAMES` frames, each moving it an equal share (`scrolling.scrollGesture`),
-    and return each DOM write it caused, numbered by the frame it came in, with what its
-    settle wrote under its last, and how many frames it took. The pointer is moved off
-    the page's controls first, so the scroll brings nothing new under it.
-
-    With `gesture`, a test module's export that calls `scrollGesture` with a sample of
-    its own and takes the same arguments, it also returns that sample's reading beside
-    how far the scroller had gone, on each frame. Both are read once the frame has
-    rendered: a box anchored to scrolled content takes the frame's scroll at the frame's
-    anchor recalculation, after its frame callbacks, so read in one it stands where the
-    frame before drew it."""
-    box = scroller or page.locator(":root")
-    page.mouse.move(2, 300)
-    rendered(page)
-    start = box.evaluate("box => box.scrollTop")
-    samples = (gesture or scrolling.scroll_gesture)(box, by, GESTURE_FRAMES)
-    rendered(page)
-    assert box.evaluate("box => box.scrollTop") == pytest.approx(start + by, abs=1), (
-        "the scroll did not go where the gesture leads"
-    )
-    writes = page.evaluate(
-        "() => { const w = window.lfWrites; window.lfWrites = null; return w; }"
-    )
-    if gesture:
-        return writes, GESTURE_FRAMES, samples
-    return writes, GESTURE_FRAMES
-
-
-def scroll_followers(writes, frames=None):
-    """The places a scroll writes on more than two of its `frames`, a gesture's frames
-    or a pass's steps, and on more than a third of them, as findings.
-
-    A position written from scroll events is written on every step, a frame behind the
-    browser, which carries a box that CSS lays out (an anchor, a sticky offset, a scroll
-    timeline) with the scroll itself. A state the scroll changes is written only where
-    the scroll crosses it, and a scroll crosses more as it goes further, as a section
-    shorter than a pass is current once each way for each of its two edges, or a tag
-    steps clear of each neighbour crossing beside it, so the scroll is allowed a share
-    of its frames. A write that changes nothing needs no reading here: the browser
-    fixture fails it wherever it happens (`write_watch.js`)."""
-    places = {}
-    for w in writes:
-        places.setdefault(w["key"], []).append(w)
-    found = []
-    for written in places.values():
-        first = written[0]
-        what = (
-            f"{first['type']} {first['attribute'] or ''} on {placed(first['target'])}"
-        )
-        on = {w["step"] for w in written}
-        if len(on) > max(2, (frames or 0) / 3):
-            found.append(f"{what} follows the scroll, written on {len(on)} steps")
-    return found
-
-
-def reader_state(page):
-    """Accessible content, controls, and their rendered boxes, plus focus and caret.
-
-    Compare two readings from the same journey, not a saved implementation snapshot.
-    Accessibility owns names, roles, values, and control states; Playwright's boxes
-    expose accessible element geometry, not every detail of painted text. Browser
-    focus affordances and visible fields' source/selection are read separately.
-    Hidden caches, wrapper classes, app-owned attributes, and equivalent styles are
-    irrelevant.
-    Node/listener retention belongs to `live_counts`, not this reading.
-    """
-    focused = page.locator(":focus")
-    native = reader.browser_state(page)
-    return [
-        *page.locator(":root").aria_snapshot(boxes=True).splitlines(),
-        "focus: "
-        + (focused.last.aria_snapshot(boxes=True) if focused.count() else "none"),
-        *("field: " + json.dumps(field) for field in native["fields"]),
-        *("keyboard stop: " + json.dumps(stop) for stop in native["stops"]),
-    ]
-
-
-def state_changes(before, after):
-    """Differences between two reader_state readings, with enough context to act."""
-    return [
-        line
-        for line in difflib.unified_diff(before, after, lineterm="", n=0)
-        if not line.startswith(("---", "+++", "@@"))
-    ]
-
-
-def live_counts(page):
-    """What the page's renderer holds after a full collection, as {what: count}: its DOM
-    nodes, those in its documents, comments included, and every detached node something
-    still retains, and its event listeners. A count that climbs across repetitions of one
-    gesture is a leak whether what it counts piles up in the page or behind it."""
-    with chromium_metrics(page) as metrics:
-        page.request_gc()
-        counts = metrics()
-    return {"nodes": counts["Nodes"], "event listeners": counts["JSEventListeners"]}
-
-
-def still_page(browser, url, width=1200):
-    """The page at `url` with reduced motion and a fixed wall-clock date.
-
-    Age labels stay fixed; timers, rendering and observer delivery still run. Tests
-    of timer behavior explicitly advance this context's controlled timer clock.
-    """
-    context = browser.new_context(
-        viewport={"width": width, "height": 900}, reduced_motion="reduce"
-    )
-    context.clock.set_fixed_time(time.time())
-    return open_page(browser, url, context=context)
-
-
 # The page's shared clock (`TICK_MS` in runtime/host/state-feed.js), which asks again after a
 # failed read and otherwise only repaints.
 TICK_MS = 2000
@@ -4216,93 +3815,33 @@ def ran_its_clock(page):
     )
 
 
-# Two of the page's timer ticks (`TICK_MS`, host/state-feed.js), advanced explicitly so a
-# slow machine still executes the callbacks the reading covers.
-REST_SECONDS = 5
-
-
-def left_alone(page):
-    """Prepare a still_page and its Leaf frames for their reading: rendered, the focus
-    released and the pointer off its controls, and arrival notices retired. Advance its
-    controlled timer clock through every due callback while Date.now stays fixed.
-
-    The Leaf icon's peek also shows while the pointer rests on the Leaf icon or the
-    panel's field, or the focus on the Leaf icon, as after a press on the panel, so
-    both leave before the notices are waited out.
-    """
-
-    def prepare_children(parent):
-        for frame in parent.child_frames:
-            if leaf_frame(frame):
-                wait_until_ready(frame)
-                # A frame its parent doesn't draw has no rendering update to wait for:
-                # Firefox runs none in a hidden tab's frame, Chromium none in a closed
-                # disclosure's.
-                if frame.frame_element().evaluate("frame => frame.checkVisibility()"):
-                    rendered(frame)
-            prepare_children(frame)
-
-    rendered(page)
-    prepare_children(page.main_frame)
-    focus.release_focus(page)
-    page.mouse.move(2, 300)
-    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
-    # A passing notice stands in the panel's empty field or in the Leaf icon's peek
-    # (transport/notifications.js).
-    notice = (
-        ".lf-floating-panel :is([data-lf-says='notice'], .lf-fp-peek[data-lf-shown])"
-    )
-    while any(frame.locator(notice).count() for frame in page.frames):
-        assert time.monotonic() < deadline, "the arrival notice never retired"
-        # still_page fixes Date.now but its timer clock otherwise runs in real time.
-        # Run every callback until the notice retires; fast_forward would skip ticks.
-        page.clock.run_for(100)
-    rendered(page)
-
-
-def at_rest(page):
-    """What the page does while nobody touches it, as findings: each place it writes,
-    each frame it asks for, each time it moves the focus, and each animation it runs
-    without end, in its own document and each one it frames, such as a live sample.
-
-    It starts once the still_page is `left_alone` and advances the timer clock through
-    `REST_SECONDS`, running each due callback. Frames are counted where they are asked
-    for, so a loop that writes nothing but still wakes the page every frame is named too."""
-    left_alone(page)
-    frames = page.frames
-    for frame in frames:
-        rest.arm(frame)
-    page.clock.run_for(REST_SECONDS * 1000)
-    findings = []
-    for frame in frames:
-        reading = rest.read(frame)
-        where = "" if frame == page.main_frame else f" in {urlsplit(frame.url).path}"
-        places = {
-            f"{w['type']} {w['attribute'] or ''} on {placed(w['target'])}"
-            for w in reading["writes"]
-        }
-        findings += [
-            *(f"{place} written at rest{where}" for place in sorted(places)),
-            *(
-                f"a frame asked for {site} ran {n} times at rest{where}"
-                for site, n in reading["frames"].items()
-            ),
-            *(
-                [f"the focus moved {reading['focus']} times at rest{where}"]
-                if reading["focus"]
-                else []
-            ),
-            *(
-                f"{animation} runs without end{where}"
-                for animation in reading["endless"]
-            ),
-        ]
-    return findings
-
-
 def _browser_engine(browser) -> str:
     browser_type = getattr(browser, "browser_type", None)
     return "firefox" if getattr(browser_type, "name", None) == "firefox" else "chromium"
+
+
+def _render_check(browser, request: dict) -> dict:
+    """What Bun's page check answers `request` with (`tests/render-check.ts`)."""
+    result = subprocess.run(
+        [
+            _leaf_bun(),
+            "--no-install",
+            "--no-env-file",
+            "--config=/dev/null",
+            str(ROOT / "tests" / "render-check.ts"),
+        ],
+        input=json.dumps(
+            {"mode": "page", "engine": _browser_engine(browser), **request}
+        ),
+        capture_output=True,
+        text=True,
+        timeout=COMPOSITE_TIMEOUT,
+        check=False,
+    )
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    answer = json.loads(result.stdout)
+    assert "no_browser" not in answer, answer["no_browser"]
+    return answer
 
 
 def run_page_code(
@@ -4312,11 +3851,9 @@ def run_page_code(
     window: dict = RENDER_VIEWPORT,
 ) -> list[Finding]:
     """Run Bun's `mode: "page"` page-code gate directly against a served URL."""
-    from leaf.pages.render_check.command import _decode_findings, _run_render_check
-
-    result = _run_render_check(
+    answer = _render_check(
+        browser,
         {
-            "mode": "page",
             "url": url,
             "pageDir": "",
             "render": False,
@@ -4324,9 +3861,26 @@ def run_page_code(
             "desktop": window,
             "scheme": scheme,
         },
-        _browser_engine(browser),
     )
-    return _decode_findings(result.get("page_code"))
+    return [Finding.loads(found) for found in answer["page_code"]]
+
+
+@dataclass(frozen=True)
+class RenderReading:
+    """What the render check read of a page (`RenderReading` in server/render/version.ts)."""
+
+    findings: list[Finding]
+    arrangement: list[tuple[int, str, str]]
+    complete: bool
+    visuals: dict[str, dict]
+
+    @property
+    def failures(self) -> list[Finding]:
+        return [finding for finding in self.findings if finding.refuses]
+
+    @property
+    def advice(self) -> list[Finding]:
+        return [finding for finding in self.findings if not finding.refuses]
 
 
 def render_revision(
@@ -4338,55 +3892,32 @@ def render_revision(
     scheme: str = "light",
     page_code: list | None = None,
     save_screens_to: Path | None = None,
-):
-    """Run Bun's `mode: "page"` render gate directly against a served URL."""
-    import urllib.request
-
-    from leaf.pages.render_check.command import (
-        RenderReading,
-        _decode_findings,
-        _decode_render_reading,
-        _run_render_check,
-    )
-
-    payload: dict = {
-        "mode": "page",
+) -> RenderReading:
+    """Run Bun's `mode: "page"` render gate directly against a served URL. What the
+    page's own code raised goes to `page_code` where given, else with the findings."""
+    request: dict = {
         "url": url,
-        "pageDir": str(save_screens_to) if save_screens_to is not None else "",
+        "pageDir": "" if save_screens_to is None else str(save_screens_to),
         "render": True,
         "screens": save_screens_to is not None,
         "desktop": desktop,
         "scheme": scheme,
     }
     if served_timeout_ms is not None:
-        payload["servedTimeoutMs"] = served_timeout_ms
-    result = _run_render_check(payload, _browser_engine(browser))
-    decoded_code = _decode_findings(result.get("page_code"))
+        request["servedTimeoutMs"] = served_timeout_ms
+    answer = _render_check(browser, request)
+    findings = [Finding.loads(found) for found in answer["page_code"]]
     if page_code is not None:
-        page_code.extend(decoded_code)
-    raw_render = result.get("render")
-    if raw_render is None:
-        return RenderReading(
-            findings=[] if page_code is not None else decoded_code,
-            arrangement=[],
-            complete=False,
-        )
-    registry = None
-    if raw_render.get("outputs"):
-        reg_url = (
-            urlsplit(urljoin(url, "/registry.json"))
-            ._replace(query=urlsplit(url).query)
-            .geturl()
-        )
-        with urllib.request.urlopen(reg_url) as response:
-            registry = json.loads(response.read().decode("utf-8"))
-    reading = _decode_render_reading(raw_render, registry)
-    assert reading is not None
-    if page_code is None and decoded_code:
-        return RenderReading(
-            findings=list(dict.fromkeys([*decoded_code, *reading.findings])),
-            arrangement=reading.arrangement,
-            complete=reading.complete,
-            visuals=reading.visuals,
-        )
-    return reading
+        page_code.extend(findings)
+        findings = []
+    render = answer["render"]
+    if render is None:
+        return RenderReading(findings, [], complete=False, visuals={})
+    return RenderReading(
+        list(
+            dict.fromkeys([*findings, *(Finding.loads(f) for f in render["findings"])])
+        ),
+        [tuple(change) for change in render["arrangement"]],
+        render["complete"],
+        render["visuals"],
+    )

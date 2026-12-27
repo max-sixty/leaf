@@ -290,6 +290,17 @@
       requestingSubmit--;
     }
   };
+  // Carry a browser-initiated traversal's source across the `currententrychange` that
+  // commits it before `intercept`'s handler runs.
+  let committingTraversal = null;
+  if (window.NavigateEvent?.prototype?.intercept) {
+    const intercept = window.NavigateEvent.prototype.intercept;
+    window.NavigateEvent.prototype.intercept = function (options, ...args) {
+      if (typeof options?.handler === "function")
+        options = { ...options, handler: wrap(options.handler, current()) };
+      return intercept.call(this, options, ...args);
+    };
+  }
   const endDispatch = (source) => {
     finishing.add(source);
     const submitButton = source.event.type === "click" && submitButtonAt(source.node);
@@ -418,6 +429,35 @@
       event.target instanceof window.CloseWatcher
     )
       return beginSource(event, null);
+    // A browser-initiated same-document history traversal, such as Android's or the
+    // browser's Back, reaches the page as navigation's trusted `navigate` event followed
+    // by `currententrychange` as the entry commits.
+    if (
+      event.isTrusted &&
+      event.target === window.navigation &&
+      event.navigationType === "traverse"
+    ) {
+      if (event.type === "navigate" && event.userInitiated) {
+        const key = event.destination?.key;
+        const source = beginSource(event, null);
+        const commit = { key, source };
+        committingTraversal = commit;
+        task(() => {
+          if (committingTraversal === commit) committingTraversal = null;
+        });
+        return source;
+      }
+      if (
+        event.type === "currententrychange" &&
+        committingTraversal &&
+        window.navigation.currentEntry?.key === committingTraversal.key
+      ) {
+        const { source } = committingTraversal;
+        committingTraversal = null;
+        sources.set(event, source);
+        return source;
+      }
+    }
     if (
       event.isTrusted &&
       event.type === "submit" &&

@@ -2,7 +2,11 @@
    (features/version-picker.js, `versionsAtom`) and rows of the menu (panel/menu.js). */
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { attachPrimary, record, release } from "/runtime/records/thread/destination.js";
+import {
+  attachChromePrimary,
+  record,
+  release,
+} from "/runtime/records/thread/destination.js";
 import { servedMessage, servedState, servedThread } from "../served.mjs";
 
 // Each reading served here is newer than the last.
@@ -60,7 +64,7 @@ export async function standingBox(
   const nodes = { host, card, stage, field, editorSeat, restBox: host };
   const unstand = standNodes(nodes);
   // The box's host is the page's primary reader while it stands, as the panel's is.
-  const detach = attachPrimary({
+  const detach = attachChromePrimary({
     owner: host,
     open: () => {},
     reader: { owner: host, destination: () => null, ownsDestination: () => false },
@@ -130,6 +134,7 @@ export const openThread = (/** @type {string} */ key, facts = {}) => ({
   question: null,
   heading: { pending: false, name: `Thread ${key}`, titled: true },
   controls: null,
+  place: null,
   onPage: null,
   ...facts,
 });

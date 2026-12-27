@@ -10,12 +10,14 @@
    holds whether the list stands open, and hears each press of a reaction as the message
    `picked` makes. The kit asks to open the list from its trigger and to close it on a
    press outside it or focus leaving it, and as it closes hands focus back to the trigger
-   where focus was inside. While the list stands it keeps the keyboard (`reactionKeys`): a
-   digit presses its reaction, an arrow or Tab steps through them, Escape closes the
-   list, and any other printed key puts it away, so the keyboard's one fold of what each
-   key does dismisses it before the kit could. A list whose trigger the user has
-   scrolled out of view closes (`Departs`), since it would stand where nothing shows it
-   while its keys still answered. */
+   where focus was inside. It opens on no reaction, focus on the list itself, so a word
+   typed at the page, whose `e` opens the list, sends nothing with the space after it.
+   While the list stands it keeps the keyboard (`reactionKeys`): a digit presses its
+   reaction, an arrow or Tab steps through them, Escape closes the list, and any other
+   printed key puts it away, so the keyboard's one fold of what each key does dismisses it
+   before the kit could. A list whose trigger the user has scrolled out of view closes
+   (`Departs`), since it would stand where nothing shows it while its keys still
+   answered. */
 import {
   Command,
   Component,
@@ -218,11 +220,13 @@ export const reactionStrip = <Msg>(
             .positioner(h.div.attr(KEY_SCOPE, "reactions"))
             .children(
               popover
-                .popup(
-                  h.div
-                    .ref(ListRef.at(palette))
-                    .class("lf-react-palette lf-popover")
-                    .attr("aria-label", "Reactions for this message"),
+                .initialFocus(
+                  popover.popup(
+                    h.div
+                      .ref(ListRef.at(palette))
+                      .class("lf-react-palette lf-popover")
+                      .attr("aria-label", "Reactions for this message"),
+                  ),
                 )
                 .children(
                   reactions.choices.map((choice) => reaction(h, choice, picked)),
@@ -245,9 +249,15 @@ export const reactionTrigger = <Msg>(h: Html.H<Msg>, palette: string, open: bool
       action: "react",
       key: "react",
     },
-    (press) =>
-      PopoverTrigger(h, {
-        element: press.ref(TriggerRef.at(palette)).attr("id", triggerOf(palette)),
+    (press) => {
+      const trigger = press.ref(TriggerRef.at(palette)).attr("id", triggerOf(palette));
+      return PopoverTrigger(h, {
+        // Safari gives a pressed button no focus. The press would move it out of the open
+        // list to the card, which closes the list, and its click would open it again.
+        element: open
+          ? trigger.on("mousedown", () => undefined, { preventDefault: "always" })
+          : trigger,
         props: { open, popupId: palette },
-      }),
+      });
+    },
   );

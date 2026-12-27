@@ -76,7 +76,8 @@ const theme = EditorView.theme({
   },
   ".cm-lineNumbers .cm-gutterElement": {
     padding: "0 .6rem 0 .8rem",
-    minWidth: "2.5rem",
+    // Room for two digits, so a file's tenth line doesn't move the text.
+    minWidth: "calc(2ch + 1.4rem)",
   },
   ".cm-activeLine, .cm-activeLineGutter": {
     backgroundColor: "color-mix(in srgb, var(--lf-accent) 6%, transparent)",
@@ -341,10 +342,10 @@ export type KeptFile = {
   scroll: { top: number; left: number };
 };
 
-/** The text after folding `theirs`, a version of `base` written elsewhere, into
- * `ours`, the reader's edit of `base`, where the two changed lines apart from each
- * other; null where they changed the same or adjacent lines, which a line merge leaves
- * for the reader to compare. */
+/** Folds `theirs`, a version of `base` written elsewhere, into `ours`, the reader's edit
+ * of `base`: `text` and `base` are `ours` and `base` with each change of `theirs` to
+ * lines `ours` left alone, or changed the same way. Where they changed a line
+ * differently, `text` keeps the reader's, and `clash` says so. */
 export function mergeFileText(base: string, ours: string, theirs: string) {
   const lines = EditorState.create({ doc: base }).doc;
   const changes = (text: string) =>
@@ -353,23 +354,38 @@ export function mergeFileText(base: string, ours: string, theirs: string) {
       to: change.toA,
       insert: text.slice(change.fromB, change.toB),
       first: lines.lineAt(change.fromA).number,
-      last: lines.lineAt(Math.max(change.fromA, change.toA - 1)).number,
+      // Taking away a line break changes the line it joins too.
+      last: lines.lineAt(change.toA).number,
     }));
-  const mine = changes(ours),
-    other = changes(theirs);
-  if (
-    mine.some((a) => other.some((b) => a.first <= b.last + 1 && b.first <= a.last + 1))
-  )
-    return null;
+  const reader = changes(ours);
+  const other = changes(theirs);
+  const known = (list: typeof reader, { from, to, insert }: (typeof reader)[number]) =>
+    list.some((each) => each.from === from && each.to === to && each.insert === insert);
+  const shared = other.filter((change) => known(reader, change));
+  const mine = reader.filter((change) => !known(other, change));
+  let taken = other.filter((change) => !known(reader, change));
+  const all = taken.length;
+  // A line is taken in whole or not at all, so a change left out takes with it each
+  // other that shares a line with it.
+  for (let out = mine; out.length;) {
+    out = taken.filter((b) => out.some((a) => a.first <= b.last && b.first <= a.last));
+    taken = taken.filter((change) => !out.includes(change));
+  }
   const spec = (list: typeof mine) =>
     ChangeSet.of(
       list.map(({ from, to, insert }) => ({ from, to, insert })),
       base.length,
     );
-  return spec(other)
-    .map(spec(mine))
-    .apply(EditorState.create({ doc: ours }).doc)
-    .toString();
+  return {
+    base: spec([...shared, ...taken])
+      .apply(lines)
+      .toString(),
+    text: spec(taken)
+      .map(spec(reader))
+      .apply(EditorState.create({ doc: ours }).doc)
+      .toString(),
+    clash: taken.length < all,
+  };
 }
 
 /** What the editor keeps of a file while another is open, taken to `text`, written
@@ -557,6 +573,15 @@ export function createEditor(
   return {
     set value(value: string) {
       adopt(value, false);
+    },
+    // Take the text to `value`, which the reader chose over their own words. It starts a
+    // new undo history as `value` does, but is the first change in it, so Undo gives the
+    // words back.
+    choose(value: string) {
+      const text = view.state.doc.toString();
+      if (value === text) return;
+      write(ChangeSet.empty(text.length), false);
+      view.dispatch({ changes: changesBetween(text, value) });
     },
     // Take the text to `value`, a version written elsewhere, as `value` does, and mark
     // the lines it changed (`written`).

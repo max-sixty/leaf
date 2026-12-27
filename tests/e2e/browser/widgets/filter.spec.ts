@@ -65,6 +65,39 @@ test("filter combines fields and search without closing rows", async ({
   await expect(reply).toBeVisible();
 });
 
+test("a number typed in Search finds the numbers that start with it", async ({
+  page,
+  serve,
+}) => {
+  const bookings = [
+    "Choir, 6 March, 09:30, £64.50",
+    "Judo, 16 March, 10:00, £264",
+    "Chess, 26 March, 19:30, £1,200",
+    "Yoga, 2026-03-06, 18:00, £40",
+  ];
+  const served = await serve(
+    leafPage(
+      "Bookings",
+      `<lf-filter id="hall"><ul>${bookings.map((row) => `<li>${row}</li>`).join("")}</ul></lf-filter>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const search = page.getByRole("searchbox", { name: "Search" });
+  for (const [typed, found] of [
+    ["6 march", ["Choir"]],
+    ["6", ["Choir", "Yoga"]],
+    ["£26", ["Judo"]],
+    ["9:30", ["Choir"]],
+    ["09:30", ["Choir"]],
+    ["1,200", ["Chess"]],
+    ["03-06", ["Yoga"]],
+  ] as const) {
+    await search.fill(typed);
+    await expect(page.getByRole("status")).toHaveText(`${found.length} of 4`);
+    for (const name of found) await expect(page.getByText(name)).toBeVisible();
+  }
+});
+
 test("following a link reveals a row without losing the search", async ({
   page,
   serve,
@@ -88,7 +121,55 @@ test("following a link reveals a row without losing the search", async ({
   // The link shows the row at once, and the filter lets it go as it next draws.
   await expect(notes).not.toHaveAttribute("data-lf-filter-hidden");
   await expect(search).toHaveValue("flight");
+  await search.click();
   await search.fill("log");
+  await expect(notes).toBeHidden();
+});
+
+test("a search pressed as a link lands keeps the words typed next", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Reading list",
+      '<a href="#notes">Go to notes</a>' +
+        '<lf-filter id="reading"><p id="notes">Field notes</p>' +
+        "<p>Flight log</p></lf-filter>",
+    ),
+  );
+  await openPage(page, served.url);
+  const search = page.getByRole("searchbox", { name: "Search" });
+  await search.fill("flight");
+  const notes = page.getByText("Field notes");
+  await expect(notes).toBeHidden();
+
+  const held = await page.evaluateHandle(() => {
+    const heard = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const listen = window.addEventListener.bind(window);
+    Object.assign(window, {
+      addEventListener: (type: string, hear: EventListener, options?: object) =>
+        listen(
+          type,
+          type === "hashchange"
+            ? (event) => {
+                heard.resolve();
+                void release.promise.then(() => hear(event));
+              }
+            : hear,
+          options,
+        ),
+    });
+    return { heard: heard.promise, release: release.resolve };
+  });
+  await page.getByRole("link", { name: "Go to notes" }).click();
+  await held.evaluate(({ heard }) => heard);
+  await search.click();
+  await held.evaluate(({ release }) => release());
+  await scrollSettled(page);
+  await page.keyboard.type(" log");
+  await expect(search).toHaveValue("flight log");
   await expect(notes).toBeHidden();
 });
 

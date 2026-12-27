@@ -12,9 +12,8 @@ action still in force, and where the two differ the page shows the user's action
 - `data_bindings` names each data source and the widgets that read it (`leaf data set`
   changes a stored one's value), and `files` each file bound with `leaf file bind`.
 
-Read the author instructions for the page's packages and the widgets you are revising
-(`page-authoring.md`, "Read the page reference"). They own how each widget keeps the
-user's answer and presents it once the question is settled.
+A widget's entry in the page reference says how it keeps the user's answer and presents it
+once the question is settled.
 
 ## Stamp several authored files together
 
@@ -28,10 +27,14 @@ leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
 
 ## Revisions and user-owned words
 
-- **Wording the user has seen and might prefer to keep**, such as a passage they approved:
-  put the change up as an `lf-suggestion`, linked to its thread where one asked for it.
-- **A passage whose wording is theirs**: a draft they edit, such as `lf-draft`. Their saved
-  words stay in effect across revisions.
+- **Wording that is the user's own, or that they have seen and might prefer to keep**, such
+  as a letter they handed you or a passage they approved: from the first version on, keep
+  their words as they stand and put up each change of yours as an `lf-suggestion` around
+  only the words it changes. A change they asked for goes up the same way, linked to its
+  thread; only words they gave you go straight in. Where a file holds the words too, read
+  it before you revise the page or write to it, since they may have edited it.
+- **A passage they are writing**: a draft they edit, such as `lf-draft`. Their saved words
+  stay in effect across revisions.
 - **Anything else**, new content and corrections included: write it directly, and name a
   rewrite in the version note.
 
@@ -51,12 +54,10 @@ revision settles the widget as its instructions describe. If work follows, save 
 revision by itself before you start, and say beside the answer that the work is still to
 come.
 
-Once you have acted on an answer, say beside it what you did. Where it has led to finished
-work outside the page, such as a fix, bring the rest of the page up to date with that at
-once, a patch it shows included, and keep the options so they can pick again. Once the
-user is done or moves on, settle a widget they pressed or fold a decided suggestion into
-prose. Keep the ids of the content you retain, and the meaning of what the user decided.
-To ask again about a decision, follow the registry's `$restated`.
+The `handling` of an answer pressed on a widget says what to change on the page and when
+to settle the widget. Fold a decided suggestion into prose. Keep the ids of the content
+you retain, and the meaning of what the user decided. To ask again about a decision,
+follow the registry's `$restated`.
 
 ## Make changes easy to find
 
@@ -66,48 +67,38 @@ heading. Remove those marks in the next revision you hand over.
 
 ## Keep the current page current
 
-[SOUL.md](../SOUL.md), "Keep the page current and the record trustworthy", sets the
-goal: the page is the one you would write now for a reader arriving now. It keeps open
-only what that reader needs for the current work, however true the rest remains, and
-shows each result on something that still exists. The rest goes, such as a concluded
-run, a superseded section or material about something since removed, or is collapsed
-where the current work still rests on it. Restructuring the page is an ordinary
-revision. Threads and user state follow ids (`page-authoring.md`, "Stable anchors"),
-so a passage you keep keeps its id wherever it moves, and moving it needs neither a
-suggestion nor `restated`.
+The page is the one you would write now for this user. When their request or their
+comments brought new work, such as a second version of a change they reviewed, it opens
+on what became of each thing they asked for and what else changed, and shows the
+difference between the two versions rather than the whole again. What they have read and
+still holds folds to one line. Keep open only what they need for the current work,
+however true the rest remains, and show each result on something that still exists. The
+rest goes, such as a concluded run, a superseded section or material about something
+since removed, or is collapsed where the current work still rests on it. Threads and user
+state follow ids, so a passage you keep keeps its id wherever it moves, and moving it needs
+neither a suggestion nor `restated`. When a revision removes a passage a thread quotes, see
+`threads.md`, "Preserve revised anchors".
 
-When a revision removes a passage a thread quotes, `threads.md`, "Preserve revised
-anchors", says where the thread goes and how to move it onto the passage's replacement.
+A work list shows unfinished items. When an item of a plan, backlog or list of problems is
+done, cut it down to its outcome and move it to the finished work, collapsed after the open
+work. On a page that runs for long, drop older finished items from `index.html` once the
+reader no longer needs them: the log and earlier revisions keep their history. A widget
+that tracks completion itself, such as a board, keeps its members. Keep deferred work in
+the list with enough context to resume it.
 
-A work list shows unfinished items. When an item of a plan, backlog or list of
-problems is done, cut it down to its outcome and move it to the finished work,
-collapsed after the open work, such as a `<details>` at the bottom or a separate tab.
-On a long-running page such as an ongoing queue or dashboard, drop older finished
-items from `index.html` once the reader no longer needs them rather than letting
-retired widgets accumulate there; the event log and earlier revisions preserve their
-history, and a summary count on the live page is enough.
-A widget that tracks completion itself, such as a board or task list, keeps its
-members. Keep deferred work in the list with enough context to resume it.
-
-A summary you keep on the page, such as its lede or a tab's summary, says in a
-sentence or two where the work stands now, and leaves each detail to the part of the
-page that shows it. Each time the work moves on, rewrite it from the current state
-rather than adding the latest change to it, and remove what no longer holds. The user
-learns what changed from your reply and the marks beside the change ("Make changes
-easy to find"), so a summary need not carry the news.
+A summary you keep on the page, such as its lede, says in a sentence or two where the work
+stands now, and leaves each detail to the part of the page that shows it. Each time the
+work moves on, rewrite it from the current state rather than adding the latest change.
 
 Anything a decision sets in motion that hasn't happened yet reads as decided, not under
-way. Keep the decision's result and its evidence in the current reading flow while the
-reader still needs them (`page-authoring.md`, "Reading cost"); retire the superseded
-interaction as finished work. Pose anything still worth asking as a new decision with
-new ids. Use `$restated` to ask about the decision again.
-Keep a section open while the user is still commenting there.
+way. Keep the decision's result and its evidence in the reading flow while the reader still
+needs them. Pose anything still worth asking as a new decision with new ids. Keep a section
+open while the user is still commenting there.
 
-The user reads threads to find out how their input was addressed. When a revision
-resolves the question or completes the work discussed in an open thread, reply there
-with the result and where the page shows it, so the thread is not left looking
-unanswered. An edit you make right after the answer that promised it needs no second reply:
-end the answer's task.
+When a revision answers the question or completes the work discussed in an open thread,
+reply there with the result and where the page shows it, so the thread is not left looking
+unanswered. An edit you make
+right after the answer that promised it needs no second reply: end the answer's task.
 
 Before handing the page back, check that its status, open tasks and outstanding work
 agree with what you tell the user.

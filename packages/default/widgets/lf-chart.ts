@@ -163,7 +163,7 @@ function walkPlace(drawing: ChartDrawing, landed: Point, ring: string) {
   const position = landed.n + 1;
   const total = series.length;
   const end = (point: Point | undefined, which: string) => {
-    const element = point && drawing.part(POINT + datumOf(point), () => point)?.element;
+    const element = point && drawing.partAt(point).element;
     return element ? (element.id ||= `lf-${ring}-${landed.series}-${which}`) : "";
   };
   const place = {
@@ -225,7 +225,6 @@ const ChartSurface = Mount.makeStream(
         let at: Point | null = null;
         let place: Point | null = null;
         let away: Point | null = null;
-        let pressed = false;
         let by: By = "pointer";
         let over = false;
         let walked = false;
@@ -250,7 +249,6 @@ const ChartSurface = Mount.makeStream(
           if (nextAt !== at) clearWalk();
           at = nextAt;
           by = nextBy;
-          pressed = false;
           drawing?.present(at);
           send(Message.TipChanged({ said: saidOf(at, by) }));
         };
@@ -311,7 +309,8 @@ const ChartSurface = Mount.makeStream(
           }
           over = true;
           const hit = drawing.hit(event.clientX, event.clientY);
-          if (!hit || hit === away) return;
+          // A point clicked, or reached by the keys, stands as it is under the pointer.
+          if (!hit || hit === away || (hit === at && by === "kept")) return;
           away = null;
           select(hit, "pointer");
         };
@@ -324,11 +323,27 @@ const ChartSurface = Mount.makeStream(
           { signal, passive: true },
         );
         node.addEventListener("pointerleave", leave, { signal });
-        node.addEventListener("pointerdown", () => void (pressed = true), { signal });
+        // A press puts every tooltip away. Released on a point, it chooses the point, whose
+        // tooltip then stands while `c` takes it.
+        node.addEventListener(
+          "pointerup",
+          ({ pointerType, target, clientX: x, clientY: y }) => {
+            if (pointerType === "touch" || !drawing || !host?.matches(":focus")) return;
+            away = null;
+            const on = drawing.pointAt(target as Element, x, y, drawing.hit(x, y));
+            select(on, on ? "kept" : "pointer");
+          },
+          { signal, passive: true },
+        );
+        const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
+        const followZoom = () => node.toggleAttribute("data-lf-zoomed", zoomed());
+        window.visualViewport?.addEventListener("resize", followZoom, { signal });
+        followZoom();
         const touched = (event: PointerEvent) => {
           if (event.pointerType !== "touch" || !drawing) return;
           const on =
-            (event.type === "pointermove" || event.type === "pointerup") &&
+            (event.type === "pointerup" ||
+              (event.type === "pointermove" && !zoomed())) &&
             event.target instanceof Node &&
             drawing.nodes.svg.contains(event.target);
           select(on ? drawing.hit(event.clientX, event.clientY) : null, "kept");
@@ -362,7 +377,8 @@ const ChartSurface = Mount.makeStream(
           () => {
             if (by === "pointer") return;
             place = at ?? place;
-            // The ring goes back to the pointer, on the point it is by now.
+            away = at;
+            // The ring goes back to the pointer, where that is on another point by now.
             const under = over && pointer ? drawing?.hit(pointer.x, pointer.y) : null;
             select(under && under !== away ? under : null, "pointer");
           },
@@ -375,9 +391,8 @@ const ChartSurface = Mount.makeStream(
             find: (id) => {
               const plot = drawing;
               if (!id.startsWith(POINT)) return plot?.named(id);
-              return plot?.part(id, () =>
-                at && POINT + datumOf(at) === id ? at : plot.datum(id),
-              );
+              const point = at && POINT + datumOf(at) === id ? at : plot?.datum(id);
+              return point && plot?.partAt(point);
             },
             at: (target) => {
               if (!drawing) return null;
@@ -391,10 +406,8 @@ const ChartSurface = Mount.makeStream(
               }
               if (by !== "pointer") return at && drawing.partAt(at);
               const under =
-                pointer &&
-                (!away || pressed) &&
-                document.elementFromPoint(pointer.x, pointer.y);
-              return under ? drawing.partUnder(under, pointer, at ?? away) : null;
+                pointer && !away && document.elementFromPoint(pointer.x, pointer.y);
+              return under ? drawing.partUnder(under, pointer, at) : null;
             },
             focus: (id) => {
               const point = drawing?.datum(id);
@@ -432,8 +445,8 @@ const ChartSurface = Mount.makeStream(
           lastSeq = action.seq;
           if (action.kind === "dismiss") {
             // Escape lets go of the point the ring stands on, with its tooltip, and so
-            // does a press, though `c` still takes the point pressed. The keys step on
-            // from it, and the pointer reads it again once it has been to another.
+            // does a press until its release. The keys step on from it, and the pointer
+            // reads it again once it has been to another.
             place = by === "pointer" ? place : at;
             away = over ? at : null;
             clearWalk();
@@ -445,7 +458,6 @@ const ChartSurface = Mount.makeStream(
           const landed = stepPoint(plot.reading, at ?? place, action.key);
           at = landed;
           by = "kept";
-          pressed = false;
           place = null;
           plot.present(at);
           if (landed) {

@@ -23,7 +23,6 @@ import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
 
 
 
-
 import { readAtom } from "../../base/state-atom.js";
 
 
@@ -214,6 +213,7 @@ export function createThreadActions({
  *  commands above (`threadActions`), what widgets read and start threads by, and the
  *  acts a thread's card takes (`commands`). */
 export class ThreadActions extends Context.Service
+
 
 
 

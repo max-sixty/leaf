@@ -1,5 +1,4 @@
-/* Compiled from controls_previews.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/controls/previews.spec.ts and its journeys namesake read inside
-   the page. */
+/* Compiled from controls_previews.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/controls/previews.spec.ts reads inside the page. */
 import {
   chosenGrouping,
   documentRuntime,

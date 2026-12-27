@@ -146,6 +146,7 @@ export const threadsListView = <Msg>(
   h: Html.H<Msg | PanelEvents>,
   {
     drafts,
+    held,
     open,
     resolved,
     hasResolved,
@@ -189,6 +190,9 @@ export const threadsListView = <Msg>(
       : h.p
           .key("empty")
           .class("lf-rows-empty")
+          // Unsaid under a notice that holds a row, its room kept so the news arriving
+          // moves nothing.
+          .style({ visibility: held ? "hidden" : undefined })
           .children(searched ? "Nothing matches." : `${NO_OPEN_THREADS}.`);
   const phaseEl = inventoried
     ? null

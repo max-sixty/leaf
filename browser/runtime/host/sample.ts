@@ -42,7 +42,7 @@
  * sample's page out of view in Chromium"), so without that end a reader who scrolled
  * past the frame as it loaded would hold the page until they came back.
  * A reading step the child's scroll chain spent goes on from the frame here, as the
- * wheel's scroll chains out of a frame (panel/navigation.js, `stepAlong`).
+ * wheel's scroll chains out of a frame (panel/reading-steps.js, `stepAlong`).
  * Retiring an allocation, on reset and destruction included, takes a frame whose
  * document navigated out of the document and puts it back, which retires that realm,
  * before releasing the allocation. A departing parent only releases it, leaving the
@@ -72,8 +72,8 @@
  * with no cap would keep a page with a chart in a sample below the window arriving for
  * as long as it stays open; a check that reads every document brings each
  * `data-lf-unseen` frame into view instead, or waits for the document of one no scroll
- * can show (render_probes.py, `start_near_work`), so once it has asked, the wait for a
- * block's height would only delay it.
+ * can show (`startNearWork` in server/render/probes.ts), so once it has asked, the wait
+ * for a block's height would only delay it.
  * A reload's document counts once it connects;
  * the parent cannot tell its departure from one to a page outside Leaf, whose load can
  * land before the departure's notice, so nothing counts between. Work a child starts
@@ -88,11 +88,12 @@
  * script makes keep their browser behavior; Leaf's own placements are skipped unless
  * the child holds focus (dom/focus-targets.js, `canPlaceFocus`), and its reveals stay within its
  * document. Child-capability responses carry `Referrer-Policy: no-referrer`
- * (`http_security.sample_cors_headers`). The host does not delegate `clipboard-write`,
- * so Chromium denies the child's Clipboard API writes. Firefox does not implement
- * that policy. In either browser a script can copy selected text on a click with
- * `document.execCommand("copy")`. The sandbox keeps scripts enabled for live widgets.
- * A failed allocation or admission retires the allocation before `ready` rejects. */
+ * (server/serving/http-policy.ts, `sampleCorsHeaders`). The host does not delegate
+ * `clipboard-write`, so Chromium denies the child's Clipboard API writes. Firefox does
+ * not implement that policy. In either browser a script can copy selected text on a
+ * click with `document.execCommand("copy")`. The sandbox keeps scripts enabled for live
+ * widgets. A failed allocation or admission retires the allocation before `ready`
+ * rejects. */
 import {
   AtomRegistry,
   Cause,
@@ -955,7 +956,7 @@ export class SampleRuntime extends Context.Service<
         // A check that asks this page for all the work it holds until the reader comes near
         // (readings/presentation.js, `startNearWork`) asks each upgraded child document the same, once,
         // and counts the child as arriving until it has started that work. The check waits
-        // for each document itself (render_probes.py, `start_near_work`).
+        // for each document itself (`startNearWork` in server/render/probes.ts).
         function nearWork() {
           const doc = active?.doc;
           if (!near.asked() || doc?.kind !== "ready" || doc.askedNear) return;
@@ -997,7 +998,6 @@ export class SampleRuntime extends Context.Service<
               callbacks.delete(callback);
             };
           },
-          restoreCurrentLocation: () => call("restore-current-location", {}),
           showThread(id, { signal, ...options }) {
             if (signal.aborted) return Promise.resolve(false);
             const cancel = () => activePort()?.postMessage({ type: "cancel-view" });

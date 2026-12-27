@@ -17,6 +17,7 @@ import {
   parseListOfComponentValues,
 } from "@csstools/css-parser-algorithms";
 import {
+  type CSSToken,
   ParseErrorMessage,
   type TokenAtKeyword,
   type TokenIdent,
@@ -25,7 +26,6 @@ import {
   isTokenAtKeyword,
   isTokenIdent,
   isTokenString,
-  mirrorVariant,
   tokenize,
 } from "@csstools/css-tokenizer";
 import { Result, Schema } from "effect";
@@ -60,6 +60,7 @@ export type CssCounts = typeof CssCountsSchema.Type;
 interface CssQualifiedRule {
   readonly type: "qualified-rule";
   readonly offset: number;
+  readonly endOffset: number;
   readonly prelude: ReadonlyArray<ComponentValue>;
   readonly content: ReadonlyArray<ComponentValue>;
 }
@@ -67,16 +68,19 @@ interface CssQualifiedRule {
 export interface CssAtRule {
   readonly type: "at-rule";
   readonly offset: number;
+  readonly endOffset: number;
   readonly name: string;
   readonly lowerName: string;
   readonly prelude: ReadonlyArray<ComponentValue>;
   readonly content: ReadonlyArray<ComponentValue> | undefined;
-  readonly nameEndOffset: number;
+  /** Where its `{` stands, or the end of the rule where it has none. */
+  readonly contentOffset: number;
 }
 
 export interface CssDeclaration {
   readonly type: "declaration";
   readonly offset: number;
+  readonly endOffset: number;
   readonly name: string;
   readonly lowerName: string;
   readonly value: ReadonlyArray<ComponentValue>;
@@ -140,9 +144,9 @@ export const componentStartOffset = (cv: ComponentValue): number => {
   return -1;
 };
 
-const componentEndOffset = (cv: ComponentValue): number => {
+const lastTokenEndOffset = (cv: ComponentValue): number => {
   if (isTokenNode(cv)) return cv.value[3];
-  if (isSimpleBlockNode(cv) || isFunctionNode(cv)) return cv.endToken?.[3] ?? -1;
+  if (isSimpleBlockNode(cv) || isFunctionNode(cv)) return cv.endToken[3];
   if (isWhitespaceNode(cv)) return cv.value[cv.value.length - 1]?.[3] ?? -1;
   return -1;
 };
@@ -210,9 +214,31 @@ const lastSignificantOffset = (
   return fallback;
 };
 
+const BLOCK_ENDS: Partial<Record<TokenType, TokenType>> = {
+  [TokenType.OpenCurly]: TokenType.CloseCurly,
+  [TokenType.OpenSquare]: TokenType.CloseSquare,
+  [TokenType.OpenParen]: TokenType.CloseParen,
+  [TokenType.Function]: TokenType.CloseParen,
+};
+
+/** The tokens that close each block still open at the end of `tokens`. */
+const closingTokens = (
+  tokens: ReadonlyArray<CSSToken>,
+  at: number,
+): Array<CSSToken> => {
+  const open: Array<TokenType> = [];
+  for (const [type] of tokens) {
+    const end = BLOCK_ENDS[type];
+    if (end !== undefined) open.push(end);
+    else if (type === open.at(-1)) open.pop();
+  }
+  return open.reverse().map((type) => [type, type[0]!, at, at, undefined] as CSSToken);
+};
+
 /**
  * Tokenize CSS once, stripping comments while preserving exact original source
- * offsets on every remaining token.
+ * offsets on every remaining token. `closing` is the text of what CSS leaves out at
+ * the end of a sheet, whose open blocks the values here close.
  */
 export const tokenizeCss = (css: string) => {
   const tokenizerErrors: Array<OffsetError> = [];
@@ -232,11 +258,16 @@ export const tokenizeCss = (css: string) => {
       },
     },
   );
+  const closing = closingTokens(rawTokens, css.length - 1);
   return {
-    cvs: parseListOfComponentValues(
-      rawTokens.filter((t) => t[0] !== TokenType.Comment),
-    ),
+    cvs: parseListOfComponentValues([
+      ...rawTokens.filter(
+        ([type]) => type !== TokenType.Comment && type !== TokenType.EOF,
+      ),
+      ...closing,
+    ]),
     tokenizerErrors,
+    closing: closing.map(([, text]) => text).join(""),
   };
 };
 
@@ -247,11 +278,16 @@ const consumeAtRule = (
 ): { readonly rule: CssAtRule; readonly nextIndex: number } => {
   const prelude: Array<ComponentValue> = [];
   let content: ReadonlyArray<ComponentValue> | undefined;
+  let endOffset = atToken.value[3];
+  let contentOffset: number | undefined;
   let i = index;
   while (i < cvs.length) {
     const cv = cvs[i++]!;
+    const end = lastTokenEndOffset(cv);
+    if (end >= 0) endOffset = end;
     if (isCurlyBlock(cv)) {
       content = cv.value;
+      contentOffset = componentStartOffset(cv);
       break;
     }
     if (isSemicolon(cv)) break;
@@ -262,11 +298,12 @@ const consumeAtRule = (
     rule: {
       type: "at-rule",
       offset: atToken.value[2],
+      endOffset,
       name,
       lowerName: name.toLowerCase(),
       prelude,
       content,
-      nameEndOffset: atToken.value[3],
+      contentOffset: contentOffset ?? endOffset,
     },
     nextIndex: i,
   };
@@ -293,6 +330,7 @@ const consumeQualifiedRule = (
       rule: {
         type: "qualified-rule",
         offset: componentStartOffset(first),
+        endOffset: lastTokenEndOffset(first),
         prelude: [],
         content: first.value,
       },
@@ -318,6 +356,7 @@ const consumeQualifiedRule = (
         rule: {
           type: "qualified-rule",
           offset: componentStartOffset(first),
+          endOffset: lastTokenEndOffset(cv),
           prelude,
           content: cv.value,
         },
@@ -336,26 +375,23 @@ const consumeQualifiedRule = (
   };
 };
 
-const parseRuleList = (
-  cvs: ReadonlyArray<ComponentValue>,
-  onWhitespace?: (ws: string) => void,
-  onRule?: (rule: CssRuleNode) => void,
-): Array<CssRuleNode> => {
+const parseRuleList = (cvs: ReadonlyArray<ComponentValue>): Array<CssRuleNode> => {
   const rules: Array<CssRuleNode> = [];
   let i = 0;
   while (i < cvs.length) {
     const cv = cvs[i++]!;
-    if (isWhitespaceNode(cv)) {
-      onWhitespace?.(cv.toString());
+    if (
+      isWhitespaceNode(cv) ||
+      isTokenType(cv, TokenType.CDO) ||
+      isTokenType(cv, TokenType.CDC)
+    ) {
       continue;
     }
-    if (isTokenType(cv, TokenType.CDO) || isTokenType(cv, TokenType.CDC)) continue;
     const consumed = isAtKeyword(cv)
       ? consumeAtRule(cv, cvs, i)
       : consumeQualifiedRule(cv, cvs, i, false);
     i = consumed.nextIndex;
     rules.push(consumed.rule);
-    onRule?.(consumed.rule);
   }
   return rules;
 };
@@ -363,6 +399,7 @@ const parseRuleList = (
 const parseDeclarationFromSlice = (
   slice: ReadonlyArray<ComponentValue>,
   allowNestedCustomBlock: boolean,
+  endOffset: number,
 ): CssDeclaration | CssParseError => {
   const first = slice[0]!;
   if (!isIdent(first)) {
@@ -435,6 +472,7 @@ const parseDeclarationFromSlice = (
   return {
     type: "declaration",
     offset: componentStartOffset(first),
+    endOffset,
     name,
     lowerName: name.toLowerCase(),
     value,
@@ -468,6 +506,7 @@ export const parseCssBlockContents = (
       result.push({
         type: "qualified-rule",
         offset: componentStartOffset(cv),
+        endOffset: lastTokenEndOffset(cv),
         prelude: [],
         content: cv.value,
       });
@@ -476,8 +515,11 @@ export const parseCssBlockContents = (
     const slice: Array<ComponentValue> = [cv];
     let scan = i;
     let endedWithSemicolon = false;
+    let endOffset = lastTokenEndOffset(cv);
     while (scan < cvs.length) {
       const next = cvs[scan++]!;
+      const nextEnd = lastTokenEndOffset(next);
+      if (nextEnd >= 0) endOffset = nextEnd;
       if (isSemicolon(next)) {
         endedWithSemicolon = true;
         break;
@@ -485,7 +527,7 @@ export const parseCssBlockContents = (
       slice.push(next);
       if (isCurlyBlock(next)) break;
     }
-    const decl = parseDeclarationFromSlice(slice, true);
+    const decl = parseDeclarationFromSlice(slice, true, endOffset);
     if (decl.type === "declaration") {
       result.push(decl);
       i = scan;
@@ -517,16 +559,24 @@ const parseDeclarationList = (
       continue;
     }
     const slice: Array<ComponentValue> = [cv];
+    let endOffset = lastTokenEndOffset(cv);
     while (i < cvs.length) {
       const next = cvs[i++]!;
+      const nextEnd = lastTokenEndOffset(next);
+      if (nextEnd >= 0) endOffset = nextEnd;
       if (isSemicolon(next)) break;
       slice.push(next);
     }
-    items.push(parseDeclarationFromSlice(slice, false));
+    items.push(parseDeclarationFromSlice(slice, false, endOffset));
   }
   return items;
 };
 
+/**
+ * A sheet that can't be read whole refuses. What only a browser drops is advice, by the
+ * maintainer's decision: delivery reads such a sheet whole, so refusing it would
+ * protect nothing of Leaf's.
+ */
 const formatCssFinding = (
   code: "css-syntax" | "css-dropped",
   sheet: string,
@@ -597,9 +647,19 @@ const collectSyntaxErrors = (
   return findings;
 };
 
-const collectComponentReferences = (
+export interface CssUrlSpan {
+  readonly start: number;
+  readonly end: number;
+  readonly value: string;
+  readonly isUrlToken: boolean;
+  /** Inclusive source span of the enclosing declaration or top-level `@import` to omit when unavailable. */
+  readonly omitSpan?: readonly [start: number, end: number] | undefined;
+}
+
+const collectComponentUrlSpans = (
   cvs: ReadonlyArray<ComponentValue>,
-  out: Array<string>,
+  out: Array<CssUrlSpan>,
+  omitSpan?: readonly [start: number, end: number],
 ): void => {
   let nestedImport = false;
   for (const cv of cvs) {
@@ -612,26 +672,109 @@ const collectComponentReferences = (
       continue;
     }
     if (isTokenNode(cv) && cv.value[0] === TokenType.URL) {
-      out.push(cv.value[4].value);
+      out.push({
+        start: cv.value[2],
+        end: cv.value[3],
+        value: cv.value[4].value,
+        isUrlToken: true,
+        ...(omitSpan !== undefined ? { omitSpan } : {}),
+      });
       continue;
     }
     if (isFunctionNode(cv)) {
       const fnName = cv.getName().toLowerCase();
       if (fnName === "url") {
         const first = meaningfulValues(cv.value)[0];
-        if (first && isStringToken(first)) out.push(first.value[4].value);
+        if (first && isStringToken(first)) {
+          out.push({
+            start: first.value[2],
+            end: first.value[3],
+            value: first.value[4].value,
+            isUrlToken: false,
+            ...(omitSpan !== undefined ? { omitSpan } : {}),
+          });
+        }
         continue;
       }
       if (fnName === "image-set" || fnName === "-webkit-image-set") {
         for (const arg of cv.value) {
-          if (isStringToken(arg)) out.push(arg.value[4].value);
+          if (isStringToken(arg)) {
+            out.push({
+              start: arg.value[2],
+              end: arg.value[3],
+              value: arg.value[4].value,
+              isUrlToken: false,
+              ...(omitSpan !== undefined ? { omitSpan } : {}),
+            });
+          }
         }
       }
-      collectComponentReferences(cv.value, out);
+      collectComponentUrlSpans(cv.value, out, omitSpan);
       continue;
     }
-    if (isSimpleBlockNode(cv)) collectComponentReferences(cv.value, out);
+    if (isSimpleBlockNode(cv)) collectComponentUrlSpans(cv.value, out, omitSpan);
   }
+};
+
+const collectBlockUrlSpans = (
+  items: ReadonlyArray<CssBlockItem | CssRuleNode>,
+  allowImport: boolean,
+  spans: Array<CssUrlSpan>,
+): void => {
+  for (const node of items) {
+    if (node.type === "declaration") {
+      const omitSpan: readonly [number, number] = [node.offset, node.endOffset];
+      collectComponentUrlSpans(node.value, spans, omitSpan);
+    } else if (node.type === "at-rule") {
+      if (node.lowerName === "import") {
+        if (!allowImport) continue;
+        const omitSpan: readonly [number, number] = [node.offset, node.endOffset];
+        const first = meaningfulValues(node.prelude)[0];
+        if (first && isStringToken(first)) {
+          spans.push({
+            start: first.value[2],
+            end: first.value[3],
+            value: first.value[4].value,
+            isUrlToken: false,
+            omitSpan,
+          });
+        }
+        collectComponentUrlSpans(node.prelude, spans, omitSpan);
+      } else {
+        collectComponentUrlSpans(node.prelude, spans);
+        if (node.content !== undefined) {
+          collectBlockUrlSpans(parseCssBlockContents(node.content), false, spans);
+        }
+      }
+    } else if (node.type === "qualified-rule") {
+      collectComponentUrlSpans(node.prelude, spans);
+      collectBlockUrlSpans(parseCssBlockContents(node.content), false, spans);
+    }
+  }
+};
+
+const collectTopLevelUrlSpans = (
+  topLevel: ReadonlyArray<CssBlockItem | CssRuleNode>,
+  inline: boolean,
+): Array<CssUrlSpan> => {
+  const spans: Array<CssUrlSpan> = [];
+  collectBlockUrlSpans(topLevel, !inline, spans);
+  return spans;
+};
+
+/**
+ * Extract every URL span (`url(...)`, `image-set(...)`, top-level `@import`)
+ * with its exact source offsets for delivery rebasing.
+ */
+export const extractCssUrlSpans = (
+  css: string,
+  inline = false,
+): ReadonlyArray<CssUrlSpan> => {
+  const { cvs } = tokenizeCss(css);
+  const topLevel: ReadonlyArray<CssBlockItem | CssRuleNode> = inline
+    ? parseDeclarationList(cvs)
+    : parseRuleList(cvs);
+  return collectTopLevelUrlSpans(topLevel, inline);
 };
 
 /**
@@ -686,28 +829,10 @@ export const analyzeCss = (css: string, sheet: string, inline = false) => {
     toLoc,
   );
 
-  const references: Array<string> = [];
-  if (syntaxErrors.length === 0) {
-    for (const node of topLevel) {
-      if (node.type === "declaration") {
-        collectComponentReferences(node.value, references);
-      } else if (node.type === "at-rule") {
-        if (!inline && node.lowerName === "import") {
-          const first = meaningfulValues(node.prelude)[0];
-          if (first && isStringToken(first)) references.push(first.value[4].value);
-          collectComponentReferences(node.prelude, references);
-        } else {
-          collectComponentReferences(node.prelude, references);
-          if (node.content !== undefined) {
-            collectComponentReferences(node.content, references);
-          }
-        }
-      } else if (node.type === "qualified-rule") {
-        collectComponentReferences(node.prelude, references);
-        collectComponentReferences(node.content, references);
-      }
-    }
-  }
+  const references =
+    syntaxErrors.length === 0
+      ? collectTopLevelUrlSpans(topLevel, inline).map((span) => span.value)
+      : [];
 
   return {
     counts: {
@@ -723,65 +848,20 @@ export const analyzeCss = (css: string, sheet: string, inline = false) => {
   };
 };
 
-const serializeComponentValue = (cv: ComponentValue): string => {
-  if (isTokenNode(cv)) return cv.value[1];
-  if (isSimpleBlockNode(cv)) {
-    const endRaw =
-      cv.endToken === undefined || cv.endToken[0] === TokenType.EOF
-        ? (mirrorVariant(cv.startToken)?.[1] ?? "")
-        : cv.endToken[1];
-    return `${cv.startToken[1]}${serializeComponentValues(cv.value)}${endRaw}`;
-  }
-  if (isFunctionNode(cv)) {
-    const endRaw =
-      cv.endToken === undefined || cv.endToken[0] === TokenType.EOF
-        ? ")"
-        : cv.endToken[1];
-    return `${cv.name[1]}${serializeComponentValues(cv.value)}${endRaw}`;
-  }
-  return cv.toString();
-};
+/** The text of parsed values, without the comments that stood among them. */
+export const serializeComponentValues = (cvs: ReadonlyArray<ComponentValue>): string =>
+  cvs.join("");
 
-export const serializeComponentValues = (
-  cvs: ReadonlyArray<ComponentValue>,
-  startOffset?: number,
-): string => {
-  let out = "";
-  let end = startOffset;
-  let wasSpace = false;
-  for (const cv of cvs) {
-    const space = isWhitespaceNode(cv);
-    // A stripped comment may have been all that kept two adjacent tokens apart.
-    if (
-      end !== undefined &&
-      end >= 0 &&
-      componentStartOffset(cv) > end + 1 &&
-      !space &&
-      !wasSpace
-    ) {
-      out += "/**/";
-    }
-    out += serializeComponentValue(cv);
-    end = componentEndOffset(cv);
-    wasSpace = space;
-  }
-  return out;
-};
-
-const serializeRule = (rule: CssQualifiedRule | CssAtRule): string => {
-  if (rule.type === "qualified-rule") {
-    return `${serializeComponentValues(rule.prelude)}{${serializeComponentValues(rule.content)}}`;
-  }
-  const prelude = serializeComponentValues(rule.prelude, rule.nameEndOffset);
-  return rule.content !== undefined
-    ? `@${rule.name}${prelude}{${serializeComponentValues(rule.content)}}`
-    : `@${rule.name}${prelude};`;
-};
+/** `css` with each comment emptied, which still keeps the tokens round it apart. */
+const emptyComments = (css: string): string =>
+  tokenize({ css })
+    .map(([type, text]) => (type === TokenType.Comment ? "/**/" : text))
+    .join("");
 
 /**
- * Parse a package stylesheet for composition: strips comments, checks syntax
- * errors, and interleaves top-level `@import` rules with EOF-recovered
- * serialized CSS chunks in a single pass.
+ * Parse a package stylesheet for composition: its syntax errors, and its top-level
+ * `@import` rules among the source text between them. The text ends every rule it
+ * holds, since the composer writes other sheets after it.
  */
 export const readPackageCss = (
   css: string,
@@ -790,20 +870,29 @@ export const readPackageCss = (
   readonly syntaxErrors: ReadonlyArray<CssFinding>;
   readonly parts: ReadonlyArray<string | CssAtRule>;
 } => {
-  const { cvs, tokenizerErrors } = tokenizeCss(css);
+  const { cvs, tokenizerErrors, closing } = tokenizeCss(css);
+  const rules = parseRuleList(cvs);
   const parts: Array<string | CssAtRule> = [];
-  const rules = parseRuleList(
-    cvs,
-    (ws) => void parts.push(ws),
-    (rule) => {
-      if (isImportRule(rule)) parts.push(rule);
-      else if (rule.type !== "error") parts.push(serializeRule(rule));
-    },
-  );
-  const syntaxErrors = collectSyntaxErrors(css, sheet, rules, tokenizerErrors);
-  return syntaxErrors.length > 0
-    ? { syntaxErrors, parts: rules.filter(isImportRule) }
-    : { syntaxErrors: [], parts };
+  let from = 0;
+  for (const rule of rules.filter(isImportRule)) {
+    parts.push(emptyComments(css.slice(from, rule.offset)), rule);
+    from = rule.endOffset + 1;
+  }
+  parts.push(emptyComments(css.slice(from)));
+  const last = rules.at(-1);
+  if (last === undefined || !isImportRule(last)) parts.push(closing);
+  if (
+    last?.type === "at-rule" &&
+    last.content === undefined &&
+    css[last.endOffset] !== ";" &&
+    !isImportRule(last)
+  ) {
+    parts.push(";");
+  }
+  return {
+    syntaxErrors: collectSyntaxErrors(css, sheet, rules, tokenizerErrors),
+    parts,
+  };
 };
 
 /** Parse one package `@import` rule: relative target path and optional `layer(name)`. */
@@ -918,6 +1007,8 @@ export const restyleChromeCss = (
     );
   }
 
+  const sourceOf = ({ offset, endOffset }: CssQualifiedRule | CssAtRule): string =>
+    sheet.slice(offset, endOffset + 1);
   const restyled = (nodes: ReadonlyArray<CssRuleNode>): string => {
     const parts: Array<string> = [];
     for (const node of nodes) {
@@ -929,17 +1020,16 @@ export const restyleChromeCss = (
       }
       if (node.type === "qualified-rule") {
         parts.push(
-          `@scope (.lf-chrome) { :scope:not(#\\#):not(#\\#) { ${serializeRule(node)} } }`,
+          `@scope (.lf-chrome) { :scope:not(#\\#):not(#\\#) { ${sourceOf(node)} } }`,
         );
       } else if (
         node.content !== undefined &&
         CHROME_RESTYLE_GROUPS.has(node.lowerName)
       ) {
         const inner = restyled(parseRuleList(node.content));
-        const prelude = serializeComponentValues(node.prelude, node.nameEndOffset);
-        parts.push(`@${node.name}${prelude}{${inner}}`);
+        parts.push(`${sheet.slice(node.offset, node.contentOffset)}{${inner}}`);
       } else {
-        parts.push(serializeRule(node));
+        parts.push(sourceOf(node));
       }
     }
     return parts.join("");

@@ -11,6 +11,11 @@
    one owner, since Effect UI promises no order among the reports a provider collects: an
    element two owners give commands carries both names, the nearer first.
 
+   After a press on a control the browser gave no focus, as Safari, and Firefox on a Mac,
+   give a button none, the climb begins at that control (dom/focus.ts, `pressedAt`). So a
+   widget's keys work after a click on its button, while the keys a control keeps for
+   itself are still the focused one's.
+
    A page's own controls carry no name, so what a focused one keeps for itself, and
    whether it is a disclosure standing open, is read off the element (text-entry.ts), as
    the platform gives it. Between focus moves,
@@ -43,9 +48,10 @@
    tab list's own navigation and activation keys take precedence. */
 import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import { invalidate, invalidation, type AtomRead } from "../../base/state-atom.js";
-import { focused } from "../focus.js";
+import { focused, pressedAt } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
 import { nativeLayers } from "../layer-stack.js";
+import { selectedPanel } from "../../lib/controls.js";
 import {
   nativeLayerHolding,
   nativeLayerKind,
@@ -90,21 +96,23 @@ const controlOf = (control: Element | null): KeyLocation["control"] => ({
   rtl: Boolean(control?.matches(":dir(rtl)")),
 });
 
-// Where the user would be on `on`, moving only as one of its facts does.
-function locationAt(get: Atom.AtomContext, on: Element | null): KeyLocation {
+// Where the user would be with focus on `control`, moving only as one of its facts does.
+// `from` is where the climb begins: the control they pressed, where that is inside it.
+function locationAt(
+  get: Atom.AtomContext,
+  control: Element | null,
+  from: Element | null = control,
+): KeyLocation {
   const watching = new MutationObserver(() => get.refreshSelf());
   get.addFinalizer(() => watching.disconnect());
   const scopesOn = (element: Element) =>
     element.getAttribute(KEY_SCOPE)?.split(" ") ?? [];
-  const here = on ? scopesOn(on) : [];
+  const here = from ? scopesOn(from) : [];
   // A summary's <details> holds whether it stands open.
-  const details = on?.matches("details > summary") ? on.parentElement : null;
-  const tab = on?.closest('[role="tab"]') ?? null;
+  const details = control?.matches("details > summary") ? control.parentElement : null;
+  const tab = from?.closest('[role="tab"]') ?? null;
   const reported = nativeLayers(get);
-  const panel =
-    tab?.getAttribute("aria-selected") === "true"
-      ? (tab.ariaControlsElements?.[0] ?? null)
-      : null;
+  const panel = selectedPanel(from);
   let controlled: string | null = null;
   let tabHost: Element | null = null;
   if (tab && panel && nativeLayerHolding(tab) === nativeLayerHolding(panel)) {
@@ -126,10 +134,10 @@ function locationAt(get: Atom.AtomContext, on: Element | null): KeyLocation {
       : { layer };
   const around: KeyLocation["around"][number][] = [];
   const climbed = new Set<Element>();
-  for (let at = on; at; at = renderedParent(at)) {
+  for (let at = from; at; at = renderedParent(at)) {
     watching.observe(
       at,
-      at === on
+      at === control
         ? { attributes: true }
         : {
             attributeFilter: [
@@ -139,7 +147,7 @@ function locationAt(get: Atom.AtomContext, on: Element | null): KeyLocation {
             ],
           },
     );
-    if (at !== on) around.push(...scopesOn(at).map((scope) => ({ scope })));
+    if (at !== from) around.push(...scopesOn(at).map((scope) => ({ scope })));
     if (at === tabHost && controlled) around.push({ scope: controlled });
     const layer = nativeLayerKind(at);
     if (!layer || at.getAttribute("popover") === "hint") continue;
@@ -147,7 +155,8 @@ function locationAt(get: Atom.AtomContext, on: Element | null): KeyLocation {
     climbed.add(at);
   }
   // The document is the last thing around a user who is on something in it.
-  if (on && on !== on.ownerDocument.body) around.push({ scope: DOCUMENT });
+  if (control && control !== control.ownerDocument.body)
+    around.push({ scope: DOCUMENT });
   // A layer the user is not in, such as a menu a page's script opened, stands over
   // everything around them, unless it stands beneath a layer they are in.
   const top = reported.findLastIndex(({ root }) => climbed.has(root));
@@ -157,14 +166,14 @@ function locationAt(get: Atom.AtomContext, on: Element | null): KeyLocation {
     .map(({ root, kind }) => layerOf(root, kind));
   return {
     on: here,
-    control: controlOf(on),
+    control: controlOf(control),
     around: [...apart, ...around],
   };
 }
 
 /** Where the user is now. */
 export const keyLocation: Atom.Atom<KeyLocation> = Atom.make((get) =>
-  locationAt(get, focused(get)),
+  locationAt(get, focused(get), get(pressedAt) ?? undefined),
 ).pipe(Atom.withEquality(Equal.equals));
 /** Where the user would be on `on`, such as the place they held before stepping into the
  *  floating panel. */
@@ -188,5 +197,5 @@ const inScope = Atom.family((scope: string) =>
   }),
 );
 /** Whether the user is in the scope `select` names, for a component that reports its
- *  commands only while they are (key-scopes.ts, `KeyScopeHere`). */
+ *  commands only while they are (records/thread/thread-keys.ts, `ThreadKeys`). */
 export const InKeyScope = UiAtom.family(inScope, { name: "InKeyScope" });

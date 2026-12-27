@@ -6,10 +6,11 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { AtomRegistry, Component, Effect, Layer } from "/vendor/effect-ui.js";
 import { Announce, ReadFile, SaveFile } from "/runtime/effect-widget.js";
 import {
+  CloseChoices,
   FileEditor,
   FileEditorMessage as Msg,
+  KeepWords,
   WaitForFile,
-  draftsOf,
 } from "../../packages/file-editor/widgets/lf-file-editor.js";
 
 const binding = "notes";
@@ -30,20 +31,12 @@ test("a lost receipt is settled by a read before sending later typing", () =>
     story.resolve(ReadFile, base);
     typed(submitted).send(Msg.Rested({ binding, generation: 1 }));
     assert.equal(story.model.heldText, submitted);
-    // The tab keeps the words while they are not yet the file's own, with the words a
-    // save sent.
-    assert.deepEqual(draftsOf(story.model, props), {
-      [binding]: { base, text: submitted, sent: submitted },
-    });
     story.expectHas(
       SaveFile.make({ binding, revision: base.revision, text: submitted }),
     );
     story.keepPending(SaveFile).keepPending(WaitForFile);
     typed(later).fail(SaveFile, new Error("The response was lost."));
     story.resolve(Announce, Component.noop);
-    assert.deepEqual(draftsOf(story.model, props), {
-      [binding]: { base, text: later, sent: submitted },
-    });
     assert.equal(story.model.open.sent, submitted);
     assert.equal(story.model.open.text, later);
     assert.equal(story.model.heldText, submitted);
@@ -59,37 +52,123 @@ test("a lost receipt is settled by a read before sending later typing", () =>
       SaveFile.make({ binding, revision: written.revision, text: later }),
     );
     story.resolve(SaveFile, { ...written, revision: "later", text: later });
+    story.resolve(Announce, Component.noop);
     story.expectNone();
     assert.equal(story.model.open.sent, null);
-    // Saved words are the file's own, so the tab keeps none. A draft it kept for a
-    // file this editor doesn't name stays as the tab had it.
-    assert.deepEqual(draftsOf(story.model, props), {});
-    const other = { base, text: "Elsewhere\n", sent: null };
-    assert.deepEqual(
-      draftsOf(story.model, {
-        ...props,
-        kept: { drafts: { other, [binding]: other } },
-      }),
-      { other },
-    );
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("an editor that may not write leaves the tab the drafts it kept", () =>
+for (const [name, end, left] of [
+  [
+    "a save that landed without its answer settles as the page hears of the file",
+    (story) => story.fail(SaveFile, new Error("The response was lost.")),
+    (text) => ({ ...base, revision: "written", text }),
+  ],
+  [
+    "a refused save is sent once more as the page hears of the file, then waits",
+    (story) => story.resolve(SaveFile, { refused: "The file is read-only." }),
+    () => base,
+  ],
+])
+  test(name, () =>
+    Effect.gen(function* () {
+      const props = {
+        bindings: [binding],
+        labels: { [binding]: base.label },
+        writable: true,
+      };
+      const story = yield* Story.make(FileEditor, props);
+      const text = "First draft\n";
+      story
+        .resolve(ReadFile, base)
+        .send(Msg.Typed({ binding, text }))
+        .send(Msg.Rested({ binding, generation: 1 }))
+        .keepPending(SaveFile)
+        .keepPending(WaitForFile)
+        .send(Msg.FileChanged({ binding }));
+      end(story).resolve(Announce, Component.noop);
+      story.expectHas(ReadFile.make({ binding })).resolve(ReadFile, left(text));
+      if (left(text) === base) end(story).resolve(Announce, Component.noop);
+      story.expectNone();
+      assert.equal(story.model.open.failure === null, left(text) !== base);
+      assert.equal(story.model.open.text, text);
+    }).pipe(Effect.scoped, Effect.runSync),
+  );
+
+test("Save draft sends the reader's line over the newest file, with every other line of it", () =>
   Effect.gen(function* () {
-    const draft = { base, text: "Unsaved words\n", sent: null };
     const props = {
       bindings: [binding],
       labels: { [binding]: base.label },
-      writable: false,
-      kept: { drafts: { [binding]: draft } },
+      writable: true,
     };
+    const file = (revision, ...lines) => ({
+      ...base,
+      revision,
+      text: `${lines.join("\n")}\n`,
+    });
+    const mine = "pavement, kerb";
     const story = yield* Story.make(FileEditor, props);
-    // It draws the file as it stands, and gives the draft as the tab holds it, so no
-    // update takes the words from the tab.
-    assert.deepEqual(draftsOf(story.model, props), { [binding]: draft });
-    story.resolve(ReadFile, base);
-    assert.equal(story.model.open.text, base.text);
-    assert.deepEqual(draftsOf(story.model, props), { [binding]: draft });
+    story
+      .resolve(ReadFile, file("first", "gate", "signs", "pavement", "pump"))
+      .send(Msg.Typed({ binding, text: file("", "gate", "signs", mine, "pump").text }))
+      .send(Msg.FileChanged({ binding }))
+      .resolve(ReadFile, file("second", "gate", "signs", "path", "pump on"))
+      .resolve(Announce, Component.noop);
+    // The other lines come in as the conflict stands, and so does a later tick.
+    assert.equal(
+      story.model.open.text,
+      file("", "gate", "signs", mine, "pump on").text,
+    );
+    assert.equal(story.model.open.latest?.revision, "second");
+    // Pressed while the file is being read again, it waits for that answer.
+    story
+      .send(Msg.FileChanged({ binding }))
+      .keepPending(ReadFile)
+      .send(Msg.SaveDraft())
+      .resolve(CloseChoices, Component.noop)
+      .resolve(ReadFile, file("third", "gate", "signs up", "path", "pump on"));
+    const { text } = file("", "gate", "signs up", mine, "pump on");
+    story
+      .expectHas(SaveFile.make({ binding, revision: "third", text }))
+      .resolve(SaveFile, { ...base, revision: "saved", text });
+    assert.equal(story.model.open.latest, null);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("words a save hasn't put in the file are kept until one has", () =>
+  Effect.gen(function* () {
+    const props = {
+      id: "editor",
+      bindings: [binding],
+      labels: { [binding]: base.label },
+      writable: true,
+    };
+    const words = { base, text: "Unsaved words\n", sent: null };
+    const keep = (/** @type {typeof words | null} */ kept) =>
+      KeepWords.make({ id: "editor", binding, words: kept, from: [] });
+    const story = yield* Story.make(FileEditor, props);
+    story
+      .resolve(ReadFile, base)
+      .send(Msg.Typed({ binding, text: words.text }))
+      .send(Msg.Rested({ binding, generation: 1 }))
+      .expectHas(keep({ ...words, sent: words.text }))
+      .resolve(KeepWords, Component.noop)
+      .keepPending(WaitForFile)
+      .fail(SaveFile, new Error("No signal."))
+      .resolve(Announce, Component.noop);
+
+    // One that reads the file first and saves again keeps them as it does.
+    story
+      .send(Msg.RetryPressed())
+      .resolve(ReadFile, base)
+      .expectHas(SaveFile.make({ binding, revision: base.revision, text: words.text }));
+    assert.ok(!story.pending.some(({ command }) => command.name === KeepWords.key));
+
+    // A save that lands takes them off again.
+    story
+      .resolve(SaveFile, { ...base, revision: "written", text: words.text })
+      .expectHas(keep(null))
+      .resolve(KeepWords, Component.noop)
+      .resolve(Announce, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("unsaved typed words survive every interleaving of reads, saves, conflicts and retries", () => {
@@ -158,10 +237,6 @@ test("unsaved typed words survive every interleaving of reads, saves, conflicts 
         pendingSave,
         "in-flight save request matches pending SaveFile command",
       );
-      const kept = draftsOf(model, props)[binding];
-      if (open.base !== null && open.text !== open.base.text) {
-        assert.equal(kept?.text, open.text);
-      }
     },
     depth: 5,
   });
@@ -232,6 +307,24 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
       yield* play.expect(Locator.text("Not saved")).toBeAbsent();
       yield* play.expect(status).toHaveText(/Auto-saves/);
       assert.equal(stored.text, "Updated notes\n");
+
+      // A save that starts as the last one lands says it's slow after its own second.
+      play.root.send(Msg.Typed({ binding, text: "Updated notes\nOne more\n" }));
+      yield* TestHost.settle;
+      yield* TestClock.adjust("500 millis");
+      yield* TestHost.settle;
+      play.root.send(Msg.Typed({ binding, text: "Updated notes\nOne more\nLast\n" }));
+      yield* TestHost.settle;
+      yield* TestClock.adjust("500 millis");
+      const land = releaseSave;
+      releaseSave = null;
+      land();
+      yield* TestHost.settle;
+      assert.ok(releaseSave !== null, "the later words' save started");
+      yield* play.expect(status).toHaveText(/Auto-saves/);
+      yield* TestClock.adjust("1 second");
+      yield* play.expect(status).toHaveText(/Saving changes…/);
+      releaseSave();
 
       // A read-only editor shows no auto-save cue.
       const readOnlyPlay = yield* HtmlPlay.make(FileEditor, {

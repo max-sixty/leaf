@@ -1,15 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
-import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
+import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
 import { drawRoot } from "/runtime/effect-widget.js";
+import "./page-inputs.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
 const { Effect, Equal } = await import("/vendor/effect-ui.js");
 const { threadLeading } = await import("/runtime/records/thread/workflow.js");
-const { threadName, prepareAuthoredMessage, messageReading, threadPassage, movedOff } =
-  await import("/runtime/records/thread/messages.js");
+const {
+  threadName,
+  threadHeadingWords,
+  prepareAuthoredMessage,
+  messageReading,
+  threadPassage,
+  movedOff,
+} = await import("/runtime/records/thread/messages.js");
+const { pageClaimedAtom, reachAtom } = await import("/runtime/state/semantic-state.js");
 const { inlineText } = await import("/runtime/lib/inline.js");
 const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
@@ -17,6 +25,11 @@ const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
 const { threadRouter } = await import("./thread-router.mjs");
 const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
+
+// A step to a thread records the place left, which reads the page's words.
+provideDocumentLayer(document, coreServicesLayer);
+document.elementsFromPoint = () => [];
 
 test("Thread destinations without a page preview retain canonical targets and shadow-held identity", async () => {
   const owner = document.createElement("div");
@@ -86,6 +99,24 @@ test("a thread is about the words its opening comment named, wherever a move put
   assert.equal(movedOff(standing(elsewhere, element)), false);
   assert.equal(threadPassage(standing(null, element)), element);
   assert.equal(threadPassage({ root: {}, anchor: elsewhere }), elsewhere);
+});
+
+test("a name is on its way once the server has a thread's opening words", () => {
+  const inputs = new Map([
+    [pageClaimedAtom, true],
+    [reachAtom, { reach: "reached" }],
+  ]);
+  const naming = (...unsent) =>
+    threadHeadingWords((atom) => inputs.get(atom), {
+      id: "opening",
+      title: null,
+      root: { text: "Why oak?" },
+      leading: { next_actor: "agent", state: "waiting", source: { kind: "update" } },
+      workflows: unsent.map((input) => ({ input, unsent: true })),
+    }).pending;
+  assert.equal(naming("opening"), false);
+  assert.equal(naming(), true);
+  assert.equal(naming("a-reply"), true);
 });
 
 test("a thread's unread is the server reading less what this tab is acknowledging", () => {
@@ -259,7 +290,7 @@ test("a resolved thread keeps reactions on agent messages and stays resolved whe
     "pending:down",
   );
 
-  const [taken] = foldThreads([thread], [{ kind: "undo", undoes: "liked" }]);
+  const [taken] = foldThreads([thread], [], undoing("liked"));
   assert.deepEqual(taken.resolved, resolved);
   assert.equal(
     readThreadRecords([taken], reacting, new Map(), [])[0].msgs[1].reactions?.choices[0]
@@ -920,8 +951,8 @@ test("a change of primary reader aborts an in-flight primary thread navigation",
   const opening = router.openPageThread(thread.id, { focus: false });
   await afterTask();
   detach();
-  assert.equal(aborted, true);
   assert.equal(await opening, null);
+  assert.equal(aborted, true);
   blocked.resolve();
   router.end();
   workspace.remove();
@@ -1133,31 +1164,57 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   }
 });
 
-test("an implicit HeldReading treats null as a real accepted baseline", async () => {
-  const { HeldReading } = await import("/runtime/records/thread/held-news.js");
-  const region = document.body.appendChild(document.createElement("section"));
-  region.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
-  const held = new HeldReading(
-    region,
-    () => [region],
-    () => {},
-  );
-  try {
-    // Accepting null establishes null as the baseline (e.g. an empty worktree placeholder).
-    assert.deepEqual(held.decide(null), { shown: null, pending: false });
-    // First non-null snapshot is held while visible rather than expanding under the reader.
-    assert.deepEqual(held.decide({ branch: "main" }), {
-      shown: null,
-      pending: true,
+test("HoldReading holds what replaces an empty reading it drew, and draws at once over one the widget calls none", async () => {
+  const { Html, Mount, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
+  const { HoldReading } = await import("/runtime/effect-widget.js");
+  const { mountChrome } = await import("./chrome-root.mjs");
+  const Branch = Schema.NullOr(Schema.String);
+  // Leaf keeps what the first box drew, whose empty reading is a reading; the second
+  // says it has drawn none.
+  for (const [drawn, then] of [
+    [{}, { shown: null, pending: true }],
+    [{ shown: () => null }, { shown: "main", pending: false }],
+  ]) {
+    const Hold = HoldReading(
+      { branch: Branch },
+      { current: ({ branch }) => branch, ...drawn },
+    );
+    const heard = [];
+    const Message = UiSchema.TaggedEnum({
+      Held: { shown: Branch, pending: Schema.Boolean },
     });
-    // Explicit two-argument null baseline still admits immediately (e.g. lf-activity).
-    assert.deepEqual(held.decide({ branch: "main" }, { hasShown: true, shown: null }), {
-      shown: { branch: "main" },
-      pending: false,
+    const Box = Html.component({
+      name: "TestHeldBranch",
+      props: Schema.Struct({ branch: Branch }),
+      model: Schema.Null,
+      message: Message,
+    }).make({
+      init: () => null,
+      update: { Held: ($, { shown, pending }) => (heard.push({ shown, pending }), $) },
+      view: (h) =>
+        h.section.onMount(
+          Hold({ branch: h.props.branch }).pipe(
+            Mount.map((held) => Message.Held(held)),
+          ),
+        ),
     });
-  } finally {
-    held.dispose();
-    region.remove();
+    const container = document.body.appendChild(document.createElement("div"));
+    const props = createStateAtom({ branch: null });
+    const view = mountChrome(Box, container, props.atom);
+    try {
+      container.querySelector("section").getBoundingClientRect = () =>
+        new DOMRect(0, 10, 300, 100);
+      await afterTask();
+      assert.deepEqual(heard, [{ shown: null, pending: false }]);
+      props.set({ branch: "main" });
+      await afterTask();
+      assert.deepEqual(heard.at(-1), then);
+    } finally {
+      view.close();
+      props.dispose();
+      container.remove();
+    }
   }
 });
 
@@ -1461,7 +1518,7 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
   );
 });
 
-test("news answers only a user turn that still stands", async () => {
+test("news answers what the agent owes the thread or the user's last words", async () => {
   const { threadChange } = await import("/runtime/records/thread/held-news.js");
   const root = {
     id: "question",
@@ -1475,17 +1532,38 @@ test("news answers only a user turn that still stands", async () => {
     author: "user",
     body: "And this?",
   };
-  const reading = (messages, words, kind = "update") => ({
+  const reading = (messages, words, task = {}) => ({
     messages,
-    source: { msgs: messages, tasks: [{ source: { kind }, next_actor: "agent" }] },
+    source: {
+      msgs: messages,
+      tasks: [
+        { id: "followup", source: { kind: "update" }, next_actor: "agent", ...task },
+      ],
+    },
     summaries: [],
     working: { words },
   });
   const before = reading([root, turn], "Working");
   assert.equal(threadChange(before, reading([root, turn], "More work")).answers, true);
-  // Work the agent put on its own list is no answer the user waits for.
-  const own = reading([root, turn], "Working", "task");
-  assert.equal(threadChange(own, reading([root, turn], "More work")).answers, false);
+  // Work the agent put on its own list is no answer the user waits for, and a reply is
+  // where the user spoke last.
+  const own = { id: "own", source: { kind: "task" } };
+  const answers = (before, after, ended = {}) =>
+    threadChange(
+      reading(before, "Working", own),
+      reading(after, "More work", { ...own, ...ended }),
+    ).answers;
+  const reply = { id: "reply", key: "reply", author: "agent", body: "It's built." };
+  assert.equal(answers([root, turn], [root, turn]), false);
+  assert.equal(answers([root, turn], [root, turn, reply]), true);
+  const told = { id: "told", key: "told", author: "agent", body: "Done." };
+  assert.equal(answers([root, turn, told], [root, turn, told, reply]), false);
+  // Work a reply in the thread promised is, once a reply or the task's end answers it.
+  const promise = { id: "own", key: "own", author: "agent", body: "I'll build it." };
+  const said = [root, turn, promise];
+  assert.equal(answers(said, said), false);
+  assert.equal(answers(said, [...said, reply]), true);
+  assert.equal(answers(said, said, { next_actor: null }), true);
   // Undo removes the interjection while work on the original question continues.
   assert.equal(threadChange(before, reading([root], "More work")).answers, false);
 });
@@ -1566,7 +1644,7 @@ test("every surface drawing an authored message receives its shared SourceNodes"
   assert.equal(authoredMessage(model).sourceNodes, prepared.sourceNodes);
 });
 
-test("a pending edit does not reuse the stale captured body.text, and a pending undo of one keeps it", () => {
+test("a pending edit does not reuse the stale captured body.text, nor a pending undo of one", () => {
   const root = {
     id: "m1",
     seq: 1,
@@ -1616,13 +1694,9 @@ test("a pending edit does not reuse the stale captured body.text, and a pending 
   const [edited] = readThreadRecords(withPendingEdit, doc, new Map(), []);
   assert.equal(edited.root.body.text, "New pending words");
 
-  // A pending undo of the admitted edit leaves the words it stands at, captured, until
-  // the log's answer brings the prior version.
-  const withPendingUndo = foldThreads(
-    [served],
-    [{ kind: "undo", author: "user", attempt: "a2", undoes: "e1" }],
-  );
+  // A pending undo of the admitted edit gives the words under it.
+  const withPendingUndo = foldThreads([served], [], undoing("e1"));
   const [undone] = readThreadRecords(withPendingUndo, doc, new Map(), []);
-  assert.equal(undone.root.body.text, "Edited server words");
-  assert.equal(undone.root.withdrawing, true);
+  assert.equal(undone.root.body.text, "Original words");
+  assert.equal(undone.root.edited, undefined);
 });

@@ -13,6 +13,7 @@ from browser.navigation import (
 from browser.threads import open_panel_thread
 from in_page import focus, notices, render_navigation
 from interact_support import append_carried_log_record
+from leaf_support import read_events, run_leaf, set_data, state_home, stop_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
     WORKSHOP_THREAD_EVENTS,
@@ -47,18 +48,16 @@ from render_harness import (
     panel_settled,
     panel_view,
     preview_parts,
+    rendered,
     resized,
     round_trip,
     scroll_settled,
     sending,
     told,
+    wait_until_ready,
 )
 
 from journeys import expect_showing
-from leaf.base import server as server_model
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, show_resolved, text_field
 from leaf_dev.example_data import named_source
 
@@ -217,13 +216,11 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
         "This revision incorporates both answers"
     )
     # The revision settles both questions; the question inventory retains answers
-    # after an authored revision settles their sources (`questions.py`).
+    # after an authored revision settles their sources (`server/records/questions.ts`).
     expect_questions_answered(page, "2/2")
 
     actions = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "action"
+        event for event in read_events(serve.page_dir) if event["kind"] == "action"
     ]
     assert [event["detail"]["value"] for event in actions] == [
         ["review-cache-auto"],
@@ -469,7 +466,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     page.get_by_role("combobox", name="Search commands").fill("Comment on the control")
     expect(comment).to_have_count(1)
     page.get_by_role("button", name="Close Keyboard shortcuts").click()
-    page.locator("body").focus()
+    focus.release_focus(page)
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Comment on the page")
     comment.click()
@@ -482,7 +479,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     told(page)
     assert any(
         event.get("text") == "Sent with quick shortcuts off"
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
     )
     rendered(page)
 
@@ -559,7 +556,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     page.keyboard.press("1")
     expect(note).to_be_focused()
 
-    page.locator("body").focus()
+    focus.release_focus(page)
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Select mode")
     reference.locator('[role=option][data-lf-command="select.mode.open"]').click()
@@ -650,7 +647,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
         "feature-gallery-source.toml · lines 1–4"
     )
     changed = '[route]\nname = "river path"\ndistance_km = 2.1\nstatus = "updated"\n'
-    page_data_model.cmd_data_set(serve.page_dir, "gallery-source", changed)
+    set_data(serve.page_dir, "gallery-source", changed)
     expect(live.locator("code")).to_have_text(changed)
 
     # The gallery's margin holds many kinds of row, and a refresh restates nothing in
@@ -663,8 +660,8 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
 
     # The core chrome, each surface showing the gallery's own content.
     resized(page, 1600, 900)
-    # The Leaf icon's name says what waits on the user and ends in the status.
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
+    # The icon's name says what waits on the user and ends in the status.
+    expect(page.locator(".lf-fp-icon")).to_have_attribute(
         "aria-label", re.compile(r"^Threads · .+ · \S")
     )
     panel_control(page, "work-list").click()
@@ -765,7 +762,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
 
     panel_control(page, "versions").click()
     expect(page.locator(".lf-fp-version").filter(has_text="v1")).to_be_visible()
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     panel_settled(page, open=False)
 
     resized(page, 390, 900)
@@ -851,7 +848,7 @@ def _a_pin_on_a_wide_figure_hides_with_the_annotations_while_the_rail_stays(page
     status = child.locator(
         '.lf-margin-entry:is([data-lf-kinds="sent"], [data-lf-kinds="waiting"])'
     )
-    expect(child.locator(".lf-fp-leaf")).to_be_visible()
+    expect(child.locator(".lf-fp-icon")).to_be_visible()
     expect(status).to_be_hidden()
     for width in (720, 390):
         resized(page, width, 900)
@@ -1078,8 +1075,8 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
         }"""
     )
     notices.say_in_background(page, "Agent replied — open Threads")
-    expect(page.locator(".lf-live")).to_have_text("Agent replied — open Threads")
-    # The empty filter's word stands in the panel while Go-to does; the news waits.
+    # The empty filter's word stands in the panel while Go-to does; the news waits, and
+    # is announced as it shows.
     assert "No visible hyperlinks" in panel_says(page)
     assert "Agent replied" not in panel_says(page)
     resized(page, 1200, 800)
@@ -1089,10 +1086,9 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     expect(page.locator(CHIPS).first).to_be_visible()
     expect(page.locator(".lf-live")).to_have_text("All go-to targets.")
     # Once Escape clears the filter's word, the waiting news takes the panel's seat
-    # after the notices queued ahead of it retire. The live region speaks
-    # announcements in the order they are made, so the next Escape's word arrives
-    # after any announcement made as the news showed.
+    # after the notices queued ahead of it retire.
     expect_panel_says(page, "Agent replied — open Threads")
+    expect(page.locator(".lf-live")).to_have_text("Agent replied — open Threads")
     page.keyboard.press("Escape")
     expect(page.locator(".lf-live")).to_have_text("Go to cancelled")
     assert (
@@ -1101,7 +1097,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
             "words === 'Agent replied — open Threads').length"
         )
         == 1
-    ), "showing deferred news announced it a second time"
+    ), "deferred news was not announced once, as it showed"
 
     # The question route may scroll these hyperlinks out of the visible target map.
     page.evaluate("() => document.scrollingElement.scrollTo(0, 0)")
@@ -1606,7 +1602,12 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     # margin's rail, which the browser reveals. The card stands right after the rail,
     # so the next Tab goes into it.
     page.locator("h1").hover()
-    page.mouse.wheel(0, 20000)
+    page.mouse.wheel(
+        0,
+        page.evaluate(
+            "() => document.scrollingElement.scrollHeight - innerHeight - scrollY"
+        ),
+    )
     page.wait_for_function(f"() => !({shown})()")
     scroll_settled(page)
     page.keyboard.press("Tab")
@@ -1670,6 +1671,19 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     assert page.evaluate("() => document.scrollingElement.scrollTop") == held
 
 
+@pytest.fixture
+def other_leaf(request):
+    """Another page the user has, served: its address with no key, and with it."""
+    directory = state_home() / "pages" / "other"
+    run_leaf("page", "init", directory)
+    (directory / "index.html").write_text(
+        leaf_page("The other leaf", "<h1>The other leaf</h1>")
+    )
+    keyed = json.loads(run_leaf("server", "start", directory).stdout)["url"]
+    request.addfinalizer(lambda: stop_page(directory))
+    return keyed.partition("?")[0], keyed
+
+
 def test_an_addressed_link_leaves_the_user_at_its_destination(
     browser, serve, other_leaf, one_user
 ):
@@ -1679,8 +1693,7 @@ def test_an_addressed_link_leaves_the_user_at_its_destination(
     left. A link its author sends to a new tab opens there and names that context change
     even though the sequence activates the link without first moving focus through
     it."""
-    other_url, _ = other_leaf
-    destination = f"{other_url}/?t={server_model.host_key()}"
+    other_url, destination = other_leaf
     page = open_page(
         browser,
         serve(
@@ -1711,7 +1724,7 @@ def test_an_addressed_link_leaves_the_user_at_its_destination(
     page.keyboard.press("g")
     external_code = address_code(page, "Link", "external")
     tab = opened_tab(page, destination, lambda: page.keyboard.type(external_code))
-    expect(tab).to_have_url(f"{other_url}/")
+    expect(tab).to_have_url(other_url)
     expect(page.locator(".lf-live")).to_have_text("Opened Leaf guide in a new tab")
 
 
@@ -1721,8 +1734,7 @@ def test_an_external_link_wears_its_mark_and_opens_in_a_new_tab(
     """A link that leaves the page wears the mark after it and keeps the attributes its
     author wrote. With no `target` it opens in a new tab, as a Markdown link does, so
     the page stays where the reader left it; a `target` its author wrote stands."""
-    other_url, _ = other_leaf
-    destination = f"{other_url}/?t={server_model.host_key()}"
+    other_url, destination = other_leaf
     url = serve(
         leaf_page(
             "external link",
@@ -1772,5 +1784,5 @@ def test_an_external_link_wears_its_mark_and_opens_in_a_new_tab(
     )
 
     tab = opened_tab(page, destination, external.click)
-    expect(tab).to_have_url(f"{other_url}/")
+    expect(tab).to_have_url(other_url)
     expect(page.locator("#external")).to_be_visible()

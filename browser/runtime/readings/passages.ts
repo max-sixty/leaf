@@ -112,8 +112,8 @@
    Hit testing asks two different questions. `elementFromPointAcross` and the marks'
    hit test (annotations/comment-marks.js, `markHit`) may descend into a declared shadow
    root when the exact marked text matters.
-   `aimedTarget` (annotations/composing/aim.js) may keep document retargeting when the host is the
-   addressable element. Choose the reading by the question, not by convenience.
+   The aim's hand (annotations/composing/aim.js) keeps document retargeting, since the host is
+   the element that wears it. Choose the reading by the question, not by convenience.
 
    The page's widget inventory remains the document's declared inventory. Do not
    silently discover nested widget families inside shadow roots as new top-level
@@ -283,13 +283,13 @@ type Settlements = ReadonlyMap<string, { tag: string; retires: readonly string[]
 // away kept reading as attached in the panel and jumped nowhere, and a quote from
 // elsewhere could match inside the invisible half of a replacement.
 //
-// Which slots retire is the registry's to say, so this and passages.py's reading of the
-// same page follow one declaration: `retired-when` names the decision that removes
-// the element, `owners` the wrapper the decision is recorded on. Composition
-// stamps that relation, owner by owner, into `$decisions` (Python's
-// `registry.contract.stamp_decisions`). Which outcome stands is the application's
-// reading of the log and this tab's own gestures, so the readings take it from the
-// publisher, as each widget's `Seat` does (host/widget-seat.js,
+// Which slots retire is the registry's to say, so this and the server's reading
+// (server/source/passages.ts) of the same page follow one declaration: `retired-when`
+// names the decision that removes the element, `owners` the wrapper the decision is
+// recorded on. Composition stamps that relation, owner by owner, into `$decisions`
+// (`stampDerivedStates` in server/source/registry.ts). Which outcome stands is the
+// application's reading of the log and this tab's own gestures, so the readings take it
+// from the publisher, as each widget's `Seat` does (host/widget-seat.js,
 // `applyRetiredChildren`), and never back from the mark that paint leaves: a mark a
 // module wrote where the log decided nothing silences no words.
 //
@@ -524,10 +524,10 @@ const NO_CONTEXT: ReadingContext = Object.freeze({
 const GEN = "[data-lf-gen], [data-lf-projection]";
 // An authored popover's words, such as a gloss's explanation, stand apart from the words
 // around them until shown, so the page says none of them (`says`) and a quote runs
-// across the popover, as Python's reading of the file does (passages.py), and they name
-// nothing (`named`), though the author wrote them. A popover a module draws, as a side
-// list's tab strip is, is its own apparatus, whose declared labels the page says
-// wherever they show.
+// across the popover, as the server's reading of the file does
+// (server/source/passages.ts), and they name nothing (`named`), though the author wrote
+// them. A popover a module draws, as a side list's tab strip is, is its own apparatus,
+// whose declared labels the page says wherever they show.
 const POPOVER = "[popover]";
 // A tag chip (`.lf-tag`), such as "new" beside a heading, labels the element it stands
 // in. The page says its words (`says`), and they are no part of the element's name
@@ -697,8 +697,8 @@ const segmentIn = (
 // Which text each named reading keeps. `says` skips the runtime's own words, whatever
 // is silenced and an authored popover's words (`POPOVER`); `wrote` skips everything an
 // upgrade generated, a declared label included; `named`, the words that name an element,
-// is `wrote` less a popover's and a tag chip's (`TAG`), as Python's name text is
-// (passages.py, `_text`).
+// is `wrote` less a popover's and a tag chip's (`TAG`), as the server's name text is
+// (`elementName` in server/source/passages.ts).
 // Like every reading its chrome is bounded at the root's frame, so chrome above that
 // widget is not its apparatus.
 const READINGS = {
@@ -835,10 +835,10 @@ function walk(
   };
   // A declared tree handed in as the root reads where its host stands, its tree-local
   // facts starting over as they do when the walk crosses into it; the document starts
-  // with nothing over it. A popover or tag chip counts from below the root, as Python
-  // reads a name's own subtree: a heading inside a popover is still named by its words
-  // (`named`), and a gloss's card says its own words (`says`) where a preview of its place
-  // reads them.
+  // with nothing over it. A popover or tag chip counts from below the root, as the
+  // server reads a name's own subtree: a heading inside a popover is still named by its
+  // words (`named`), and a gloss's card says its own words (`says`) where a preview of
+  // its place reads them.
   const host = shadowHost(root);
   if (isElement(root))
     enterElement(
@@ -1506,26 +1506,51 @@ const readsIn = (scope: Element): ((element: Element) => boolean) => {
 // Whether a record moves what a walk reads where it lands (`hear`).
 const movesWalk = (record: MutationRecord) =>
   record.type !== "attributes" || namesDecided(record) || markerMoves(record);
-// Whether a record changes only text that no reading reads, as the key a text box's
-// frame wears at its corner is (records/field-frame.js, `.lf-compose-key`): its words change and
-// no element comes or goes. Asked within the nearest frame over the text, which counts
-// the fewest marks, so where that frame's readings all leave the text out, so does every
-// reading framed further out. Text with no chrome (`.lf-ui`) over it in its
-// own tree counts as read without the climb, which covers nearly every record. Text
-// coming or going among a declared host's children can change what its slots draw, as
-// the first assigned text takes the place of a slot's fallback, so that is a change too.
-function textNoneRead(record: MutationRecord) {
-  if (record.type === "attributes") return false;
-  if (
-    record.type === "childList" &&
-    (declaresHost(isElement(record.target) ? record.target : null) ||
-      ![...record.addedNodes, ...record.removedNodes].every(isText))
-  )
-    return false;
-  const holder = isElement(record.target) ? record.target : record.target.parentElement;
+// Whether a record changes only what no reading reads, as a key badge's digit written
+// into a widget's chrome is (key-badges/command-hints.js), or the words a box's
+// placeholder fills its chrome with as the box takes focus and empties as it leaves
+// (records/field-frame.js, `BoxHint`): the text it writes, each node it puts in or
+// takes out and the element whose slot it assigns stand where no reading reads them,
+// and so does every word and break under them. Asked within the nearest frame over the
+// change, which counts the fewest marks, so where that frame's readings all leave it
+// out, so does every reading framed further out. A change with no chrome (`.lf-ui`)
+// over it in its own tree is read without the climb, which covers nearly every record.
+// A slot, a declared host's children and the slots they are assigned decide what the
+// host's slots draw, as the first assigned text takes the place of a slot's fallback, so
+// changing any of them is a change too.
+function noneRead(record: MutationRecord) {
+  const { type, target } = record;
+  if (type === "attributes" && record.attributeName !== "slot") return false;
+  const holder = isElement(target) ? target : target.parentElement;
   if (!holder?.closest(".lf-ui")) return false;
-  const ctx = contextAt(holder, frameOf(holder));
-  return !Object.values(READINGS).some((reads) => reads(ctx));
+  const frame = frameOf(holder);
+  const ctx = contextAt(holder, frame);
+  if (type === "attributes")
+    return (
+      !holdsSlot(holder) &&
+      !declaresHost(holder.parentElement) &&
+      unreadUnder(holder, ctx, frame)
+    );
+  if (readsAny(ctx)) return false;
+  if (type !== "childList") return true;
+  if (declaresHost(holder)) return false;
+  return [...record.addedNodes, ...record.removedNodes].every(
+    (node) =>
+      isText(node) ||
+      (isElement(node) &&
+        !holdsSlot(node) &&
+        unreadUnder(node, enter(ctx, node), frame)),
+  );
+}
+const readsAny = (ctx: ReadingContext) =>
+  Object.values(READINGS).some((reads) => reads(ctx));
+// Whether no reading reads `element`, opening `entered`, nor any word or break under it.
+function unreadUnder(element: Element, entered: ReadingContext, frame: Element | null) {
+  if (readsAny(entered)) return false;
+  let read = false;
+  const note = (ctx: ReadingContext) => void (read ||= readsAny(ctx));
+  walk(element, (_, ctx) => note(ctx), null, note, null, frame, entered);
+  return !read;
 }
 // Whether a record only puts in or takes out Leaf's own surfaces, as a widget seating a
 // thread beside its lines does, which no walk reads (`LEAF_SURFACE`, `collect`), so it
@@ -1783,7 +1808,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
       (moves ||
         renames(record) ||
         DATA_ATTRIBUTES.includes(record.attributeName ?? "")) &&
-      !textNoneRead(record) &&
+      !noneRead(record) &&
       !surfacesOnly(record) &&
       !shapesOnly(record);
     if (reads) touched.push(at);
@@ -1810,7 +1835,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
     if (reading !== page || !moves) continue;
     // The text taken out, or whose element's reading an attribute changed, in the
     // declared shadow trees it holds too, even where the page no longer reads the place
-    // it left (`textNoneRead`), as an element emptied and made chrome in one task.
+    // it left (`noneRead`), as an element emptied and made chrome in one task.
     const parted =
       record.type === "attributes" && target.isConnected
         ? [target]
@@ -2165,6 +2190,11 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
           // Which trees the walk enters is what the vocabulary declares less what is
           // refused, so a refusal forgets the reading that crossed the root.
           forgetPage(walker);
+          tell(walker, {
+            quotes: walker.quotes.all(),
+            ids: new Set(),
+            data: new Set(),
+          });
           if (walker.refusals.has(refusal.message)) return;
           walker.refusals.add(refusal.message);
           serverClient.reportPageError(refusal);

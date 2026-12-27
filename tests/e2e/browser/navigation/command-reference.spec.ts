@@ -23,28 +23,12 @@ import {
   tabOnto,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { userComment } from "./helpers.ts";
+import { CONTROL_LABEL_PAGE, userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
 const navigationCommandReference = inPage<typeof NavigationCommandReference>(
   "tests/in_page/navigation_command_reference.js",
-);
-
-const CONTROL_LABEL_PAGE = leafPage(
-  "labels",
-  `
-<h1 id="h">Aviary projects</h1>
-<p id="lede">Two views, one page.</p>
-<lf-tabs id="projects">
-  <lf-tab id="tab-feeders" label="Winter feeders">
-    <p id="p-feeders">Two of the four feeders are mounted; the south pair waits on brackets.</p>
-  </lf-tab>
-  <lf-tab id="tab-bath" label="Heated bird bath">
-    <p id="p-bath">The thermostat arrived cracked and a replacement is on order.</p>
-  </lf-tab>
-</lf-tabs>
-`,
 );
 
 interface ReferenceWindow extends Window {
@@ -173,11 +157,11 @@ test("the reference keeps its complete keyboard layer", async ({ page, serve }) 
   );
 
   await (await panelControl(page, "keyboard")).click();
-  const opener = page.locator(".lf-fp-leaf");
+  const opener = page.locator(".lf-fp-icon");
   const helpEl = page.locator(".lf-command-reference");
   const close = page.getByRole("button", { name: "Close Keyboard shortcuts" });
   await expect(close).toBeVisible();
-  await expect(close.locator('svg[data-lf-icon="cross"]')).toHaveCount(1);
+  await expect(close.locator('svg[data-lf-symbol="cross"]')).toHaveCount(1);
   const search = page.getByRole("combobox", { name: "Search commands" });
   await expect(search).toBeFocused();
 
@@ -282,10 +266,10 @@ test("the reference enters named go-to destinations and versions from the leaf",
   };
 
   await test.step("versions press enters the menu from the leaf", async () => {
-    const leaf = page.locator(".lf-fp-leaf");
+    const icon = page.locator(".lf-fp-icon");
     await panelMenu(page);
     await page.keyboard.press("Escape");
-    await expect(leaf).toBeFocused();
+    await expect(icon).toBeFocused();
     await page.keyboard.press("?");
     const reference = page.locator(".lf-command-reference");
     await page.getByRole("combobox", { name: "Search commands" }).fill("version.open");
@@ -1376,7 +1360,7 @@ test(
       location.hash = "second";
     });
     await page.waitForURL(/#second$/);
-    await (await panelControl(page, "inspection")).click();
+    await (await panelControl(page, "about")).click();
     const shown = page.getByRole("dialog", { name: "About this page", exact: true });
     await expect(shown).toBeVisible();
     await page.evaluate(() => {

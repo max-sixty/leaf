@@ -1,10 +1,6 @@
 /** How a page keeps its state current: its news stream, hidden pages, coalesced
  *  state reads and what ends one, offline authored state and recovery, and reloads. */
-import { spawn } from "node:child_process";
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
-import readline from "node:readline";
 import type { Page, Route } from "playwright/test";
 import type * as StartupFreshness from "../../../in_page/startup_freshness.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
@@ -12,18 +8,26 @@ import { openThreads, panelField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
+import { HANDOVER_DEADLINE_MS, PROBE_POLL_MS } from "../../harness/session.ts";
 import {
-  HANDOVER_DEADLINE_MS,
-  PROBE_POLL_MS,
-  REPO_ROOT,
-} from "../../harness/session.ts";
-import { openPage, readTraffic, refuse, sending, told } from "../../harness/waits.ts";
-import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
+  fetchWholeState,
+  openPage,
+  readTraffic,
+  refuse,
+  sending,
+  told,
+} from "../../harness/waits.ts";
+import {
+  consumeBrowserErrors,
+  drainBrowserErrors,
+  httpErrorConsole,
+} from "../../harness/watches.ts";
 import {
   expectPreviewWords,
   pagePath,
   readFirstNews,
   setVisibility,
+  takeWaitLease,
   widgetFixture,
 } from "./helpers.ts";
 
@@ -46,18 +50,8 @@ const startupFreshness = inPage<typeof StartupFreshness>(
   "tests/in_page/startup_freshness.js",
 );
 const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
-const OFFLINE = /^(Lost the connection|Page offline)/;
+const OFFLINE = /^(Not up to date|Page offline)/;
 const TICK_MS = 2_000;
-const KERNEL_PROTOCOL = (
-  JSON.parse(
-    fs.readFileSync(
-      path.join(REPO_ROOT, "browser", "runtime", "kernel-registry.json"),
-      "utf8",
-    ),
-  ) as {
-    $events: { protocol: number };
-  }
-).$events.protocol;
 
 const COUNT_ASKS = `
 window.__lfAsked = {news: 0, state: 0, streams: [], heard: []};
@@ -88,9 +82,13 @@ window.fetch = async (...args) => {
   return new Response(body, response);
 };`;
 
+// Other tasks the browser runs while a state read begins can set timers of their own,
+// such as the interaction log's flush sleep, so a timer counts as the read's bound only
+// where firing it aborts the read.
 const HELD_BOUNDS = `
 window.__lfBounds = [];
 let asking = false;
+let reading = null;
 const asked = new MessageChannel();
 asked.port1.onmessage = () => { asking = false; };
 const startTimer = window.setTimeout.bind(window);
@@ -100,16 +98,22 @@ window.setTimeout = (act, ms, ...args) => {
 };
 const boundedFetch = window.fetch.bind(window);
 window.fetch = (...args) => {
-  if (String(args[0] instanceof Request ? args[0].url : args[0]).includes("api/state")) {
+  const [input, init] = args;
+  if (String(input instanceof Request ? input.url : input).includes("api/state")) {
     asking = true; asked.port2.postMessage(null);
+    reading = input instanceof Request ? input.signal : init?.signal;
   }
   return boundedFetch(...args);
 };
 window.__lfOutlast = (ms) => {
   if (!window.__lfBounds.length) throw new Error("no state read was given a bound");
-  const passed = window.__lfBounds.filter((b) => b.ms <= ms);
-  for (const b of passed) b.act();
-  return passed.map((b) => b.ms);
+  if (!reading) throw new Error("no state read was given an AbortSignal");
+  const ended = [];
+  for (const b of window.__lfBounds.filter((b) => b.ms <= ms)) {
+    b.act();
+    if (reading.aborted) { ended.push(b.ms); break; }
+  }
+  return ended;
 };`;
 
 const MARK_PROBES = `
@@ -135,43 +139,6 @@ async function heard(page: Page, baseUrl: string): Promise<void> {
   await ranItsClock(page);
 }
 
-async function takeWaitLease(pageDir: string): Promise<() => Promise<void>> {
-  const script =
-    'import fs from "node:fs"; import { Effect, Option } from "effect";' +
-    'import { FileLock, writeAllSync } from "./server/platform/file-lock.ts";' +
-    "await Effect.runPromise(Effect.scoped(Effect.gen(function* () {" +
-    "const lock = yield* (yield* FileLock).takeLease(process.argv[1], { prepare: (fd) => Effect.sync(() => {" +
-    "fs.ftruncateSync(fd, 0); writeAllSync(fd, new TextEncoder().encode(process.argv[2])); fs.fsyncSync(fd);" +
-    "}) }); if (Option.isNone(lock)) process.exit(2);" +
-    'process.stdout.write("locked\\n");' +
-    'yield* Effect.promise(() => new Promise<void>((r) => { process.stdin.resume(); process.stdin.once("end", r); }));' +
-    "})).pipe(Effect.provide(FileLock.layer)));";
-  const child = spawn(
-    "bun",
-    ["-e", script, path.join(pageDir, "waiter.lock"), String(KERNEL_PROTOCOL)],
-    { cwd: REPO_ROOT, stdio: ["pipe", "pipe", "inherit"] },
-  );
-  const exited = new Promise<number | null>((r) =>
-    child.once("exit", (code) => r(code)),
-  );
-  const lines = readline.createInterface({ input: child.stdout });
-  await new Promise<void>((resolve, reject) => {
-    lines.once("line", (l) =>
-      l.trim() === "locked" ? resolve() : reject(new Error(l)),
-    );
-    child.once("error", reject);
-    void exited.then((c) => reject(new Error(`lease helper exited (${String(c)})`)));
-  });
-  lines.close();
-  let released = false;
-  return async () => {
-    if (released) return;
-    released = true;
-    child.stdin.end();
-    await exited;
-  };
-}
-
 test("a quiet page hears changes on its news and pauses its stream while hidden", async ({
   page,
   serve,
@@ -193,6 +160,7 @@ test("a quiet page hears changes on its news and pauses its stream while hidden"
   expect(await trafficAsked(page)).toBe(asked + 1);
   const notice = page.locator(".lf-fp-joined .lf-thread-news");
   await expectPreviewWords(notice, "1 new thread");
+  await expect(page.locator(".lf-rows-empty")).toBeHidden();
   await notice.click();
   await expect(page.locator(".lf-fp-thread", { hasText: "News." })).toHaveCount(1);
   await page.keyboard.press("Escape");
@@ -338,18 +306,15 @@ test("a presence read crossing freshness returns to the current lease", async ({
     await page.route("**/api/state*", async (route) => {
       if (pagePath(route.request().url()) !== "/api/state" || crossed.length)
         return route.continue();
-      const headers = { ...route.request().headers() };
-      delete headers["leaf-held-basis"];
       const releaseTemp = await takeWaitLease(served.pageDir);
       let response;
       try {
-        response = await route.fetch({ headers });
-        const body = (await response.json()) as {
-          listening?: boolean;
-          reading: string;
-        };
-        expect(body.listening).toBe(true);
-        crossed.push(body.reading);
+        const whole = await fetchWholeState<{ listening?: boolean; reading: string }>(
+          route,
+        );
+        response = whole.response;
+        expect(whole.body.listening).toBe(true);
+        crossed.push(whole.body.reading);
       } finally {
         await releaseTemp();
       }
@@ -550,13 +515,18 @@ test("a page asks its source before reloading, and retries a failed startup modu
     await page.unroute("**/registry.json", source);
   }
 
-  // 2. A failed startup module or stylesheet asks its server once more, then shows recovery copy if still broken.
+  // 2. A failed startup module or stylesheet asks its server once more, then stops asking if still broken.
   for (const { lost, fails } of [
     { lost: "runtime/base/rendering.js", fails: "once" as const },
     { lost: "runtime/base/rendering.js", fails: "every time" as const },
     { lost: "theme.css", fails: "once" as const },
   ]) {
-    const retryPage = await browser.newPage();
+    const retryPage = await browser.newPage(
+      fails === "every time"
+        ? { viewport: { width: 390, height: 844 }, hasTouch: true }
+        : undefined,
+    );
+    if (fails === "every time") await retryPage.clock.install();
     await retryPage.addInitScript(MARK_PROBES);
     const documents: string[] = [];
     const failed: string[] = [];
@@ -592,9 +562,10 @@ test("a page asks its source before reloading, and retries a failed startup modu
       expect(failed).toHaveLength(1);
     } else {
       await expect(
-        retryPage.getByText("Leaf couldn't start. This page reloads when it can."),
+        retryPage.getByText("Leaf couldn't start. Reload to try again."),
       ).toBeVisible();
-      await expect.poll(() => rounds.length).toBeGreaterThanOrEqual(3);
+      for (let i = 0; i < 3; i += 1) await retryPage.clock.runFor(1_000);
+      expect(rounds).toEqual([]);
     }
     expect(documents).toHaveLength(2);
     expect(documents[1]).toContain("_leaf-recovered");
@@ -602,9 +573,23 @@ test("a page asks its source before reloading, and retries a failed startup modu
       "_leaf-recovered",
     );
     await retryPage.unroute(`**/${lost}`, lose);
+    if (fails === "every time") {
+      await Promise.all([
+        retryPage.waitForNavigation({ waitUntil: "commit" }),
+        retryPage.getByRole("button", { name: "Reload" }).tap(),
+      ]);
+      await expect(retryPage.locator("body")).toHaveAttribute("data-lf-upgraded", "1");
+      await expect(retryPage.locator("html")).toHaveAttribute(
+        "data-lf-interactive",
+        "",
+      );
+      await expect(retryPage.getByRole("status")).toHaveCount(0);
+      expect(documents).toHaveLength(3);
+      expect(documents[2]).not.toContain("_leaf-recovered");
+    }
     await retryPage.unroute("**/registry.json", probe);
     await retryPage.close();
-    await consumeBrowserErrors(
+    drainBrowserErrors(
       retryPage,
       { chromiumOnly: true, text: "net::ERR_INTERNET_DISCONNECTED" },
       ...(lost.endsWith(".js") ? [lost] : []),
@@ -641,23 +626,23 @@ test("a failing clock selector on calibration does not abort state application",
   await page.evaluate(() => {
     (window as FreshnessWindow).__clockFail = true;
   });
-  await page.route("**/api/state*", async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as Record<string, unknown>;
-    body["now"] = "2030-01-01T00:00:00Z";
-    await route.fulfill({ response, json: body });
-  });
-  try {
-    const before = await page.locator("body").getAttribute("data-lf-reading");
-    served.nudge();
-    await page.waitForFunction(
-      (prev) => document.body.getAttribute("data-lf-reading") !== prev,
-      before,
-    );
-    await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1");
-    await expect(panelField(page)).not.toHaveAttribute("placeholder", OFFLINE);
-  } finally {
-    await page.unroute("**/api/state*");
-  }
+  await page.route(
+    "**/api/state*",
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      body["now"] = "2030-01-01T00:00:00Z";
+      await route.fulfill({ response, json: body });
+    },
+    { times: 1 },
+  );
+  const before = await page.locator("body").getAttribute("data-lf-reading");
+  served.nudge();
+  await page.waitForFunction(
+    (prev) => document.body.getAttribute("data-lf-reading") !== prev,
+    before,
+  );
+  await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1");
+  await expect(panelField(page)).not.toHaveAttribute("placeholder", OFFLINE);
   await consumeBrowserErrors(page, "clock selector threw on calibration");
 });

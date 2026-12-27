@@ -3,9 +3,14 @@
 import type { Page, Route } from "playwright/test";
 import { expectCommentNotes, panelField, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { NESTED_PROPOSAL_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
+import {
+  NESTED_PROPOSAL_PAGE,
+  PROPOSED_PAGE,
+  SUGGESTION_PAGE,
+} from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
+  compose,
   evaluateProbe,
   holdMatching,
   holdRoutes,
@@ -13,16 +18,19 @@ import {
   openPage,
   panelMenu,
   refuse,
+  rendered,
   resized,
   rootOverflow,
   roundTrip,
   sending,
+  tabOnto,
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { expectNear, rowFor } from "../margin/helpers.ts";
 import { unfoldedButton } from "../projection/helpers.ts";
+import { appendComment, openMarginCard } from "../threads/support.ts";
 import { boxOf, expectAcceptAll, HOLD_MOTION } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -31,14 +39,6 @@ interface SugWindow extends Window {
   __lfHeld?: Animation[];
   __lfSugStates?: Array<string | null>;
 }
-
-const PROPOSED_PAGE = leafPage(
-  "proposed",
-  `<h1 id="h">Feeder notes</h1>
-<p id="replace">The camera survey found two dead zones. <lf-suggestion id="sug-replace"><lf-old>Refill every feeder each morning.</lf-old><lf-new>Refill a feeder when its camera shows it half-empty.</lf-new></lf-suggestion></p>
-<p id="insert">Seed mix stays through the migration. <lf-suggestion id="sug-insert"><lf-new>Switch the north feeder to thistle in autumn.</lf-new></lf-suggestion></p>
-<p id="delete">The heater runs from the porch circuit. <lf-suggestion id="sug-delete"><lf-old>Check the thermostat every Sunday.</lf-old></lf-suggestion></p>`,
-);
 
 const COLLAPSED_PAGE = leafPage(
   "collapsed",
@@ -79,6 +79,65 @@ async function readDecisions(served: ServedPage) {
       return [e["widget"], detail?.["outcome"] ?? e["verb"]];
     });
 }
+
+const wrapped = (id: string, was: string, now: string) =>
+  `<lf-suggestion id="${id}"><lf-old>${was}</lf-old><lf-new>${now}</lf-new></lf-suggestion>`;
+
+test(
+  "a digit still answers a question as a version wraps it in the page's first suggestion",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const ask = (id: string, last: string) =>
+      `<lf-group id="${id}-ask" label="When do we leave?"><h2>When do we leave?</h2><lf-options id="${id}">` +
+      `<lf-option id="${id}-fri">Friday</lf-option><lf-option id="${id}-sat">${last}</lf-option></lf-options></lf-group>`;
+    const served = await serve(leafPage("Leaving", ask("when", "Saturday")));
+    await openPage(page, served.baseUrl);
+    await tabOnto(page.locator("#when-fri .lf-pick"));
+
+    const proposed = wrapped("later", ask("when", "Saturday"), ask("then", "Sunday"));
+    await holdRoutes(page, "**/lf-suggestion.js", async (asked) => {
+      await served.publish(2, leafPage("Leaving", proposed), "Proposed Sunday");
+      await asked;
+    });
+    await expect(page.locator("#later #when-ask")).toBeVisible();
+    await told(page);
+
+    await sending(page, "the answer", () => page.keyboard.press("2"));
+    const actions = (await served.readEvents()).filter((e) => e.kind === "action");
+    expect(actions.map((e) => [e["widget"], e["detail"]])).toEqual([
+      ["when", { value: ["when-sat"] }],
+    ]);
+  },
+);
+
+test(
+  "a reply stays in its card as a version wraps its paragraph in the page's first suggestion",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const plan = '<p id="plan">We leave on Friday, with the tents.</p>';
+    const served = await serve(leafPage("Plan", plan));
+    const thread = appendComment(served, "How long is it?", {
+      anchor: { element: "plan" },
+    });
+    await openPage(page, served.baseUrl);
+    const card = await openMarginCard(page, thread, "plan");
+    const reply = card.locator(".lf-thread-reply leaf-text");
+    await reply.click();
+    await page.keyboard.type("Two");
+
+    const proposed = wrapped("later", plan, "<p>We leave on Sunday.</p>");
+    await holdRoutes(page, "**/lf-suggestion.js", async (asked) => {
+      await served.publish(2, leafPage("Plan", proposed), "Proposed Sunday");
+      await asked;
+    });
+    await expect(page.locator("#later #plan")).toBeVisible();
+    await told(page);
+
+    await page.keyboard.type(" days");
+    await expect(reply).toBeFocused();
+    await expect(reply).toHaveJSProperty("value", "Two days");
+  },
+);
 
 test("suggestions sharing a block keep source and keyboard order", async ({
   page,
@@ -429,8 +488,8 @@ test("accepting a suggestion settles it and reaches Claude", async ({
       el.offsetHeight,
     ]);
   const before = await offsetBox(accept);
-  await expect(accept.locator(".lf-margin-entry-icon")).toHaveAttribute(
-    "data-lf-icon",
+  await expect(accept.locator(".lf-margin-entry-symbol")).toHaveAttribute(
+    "data-lf-symbol",
     "check",
   );
   expect(await page.locator("#sug-refill lf-old").ariaSnapshot()).toContain("deletion");
@@ -446,8 +505,8 @@ test("accepting a suggestion settles it and reaches Claude", async ({
   await expect(accept).toHaveCount(0);
 
   const undoButton = row.getByRole("button", { name: /^Undo accepting/ });
-  await expect(undoButton.locator(".lf-margin-entry-icon")).toHaveAttribute(
-    "data-lf-icon",
+  await expect(undoButton.locator(".lf-margin-entry-symbol")).toHaveAttribute(
+    "data-lf-symbol",
     "undo",
   );
   await expect(row.locator(".lf-margin-receipt")).toHaveCount(0);
@@ -498,6 +557,81 @@ test("a pointer decision announces without needing button focus", async ({
     /^Accepted suggested change: Refill a feeder when/,
   );
   await expectNoNotice(page, "Accepted");
+});
+
+test("a change after one that wraps keeps its controls beside its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "wrapped",
+      `<h1 id="h">Email</h1>
+<p id="p">We lost bookings, and some people <lf-suggestion id="sug-wraps"><lf-old>won't be</lf-old><lf-new>may not have been<br>on your list</lf-new></lf-suggestion>.<lf-suggestion id="sug-end"><lf-new> Nearly all are back.</lf-new></lf-suggestion></p>
+<p id="after">Here is what we know.</p>`,
+      { head: "<style>main { max-width: 62rem } p { max-width: 38rem }</style>" },
+    ).replace("<body", '<body data-rail="none"'),
+  );
+  await openPage(page, served.url);
+  await marginsLaidOut(page);
+  const lines = (id: string) =>
+    page
+      .locator(`#${id} lf-new`)
+      .evaluate((el) =>
+        [...el.getClientRects()]
+          .filter((line) => line.width > 1)
+          .map((line) => line.toJSON() as DOMRect),
+      );
+  expect((await lines("sug-wraps")).length).toBeGreaterThan(1);
+  const words = (await lines("sug-end")).at(-1)!;
+  for (const key of ["accept", "reject"]) {
+    const control = (await marginBtn(page, "sug-end", key).boundingBox())!;
+    expect(control.x).toBeGreaterThanOrEqual(words.right);
+    expect(control.y).toBeLessThan(words.bottom);
+    expect(control.y + control.height).toBeGreaterThan(words.top);
+  }
+});
+
+// The usual course: the user comments on their words and the agent answers with a change
+// to them, so the comment's mark already has the seat the change's controls prefer.
+test("a press on a change that answered a comment lands", async ({ page, serve }) => {
+  const words =
+    "Obviously if nothing happens I will have to take it further, which I would rather not do as I am sure you would also rather I did not.";
+  const letter = (passage: string) =>
+    leafPage(
+      "letter",
+      `<h1 id="h">Letter</h1>
+<p id="ask">What I want is for a proper surveyor to come and look at that wall. ${passage}</p>
+<p id="close">I look forward to hearing from you.</p>`,
+      { head: "<style>main { max-width: 62rem } p { max-width: 38rem }</style>" },
+    ).replace("<body", '<body data-rail="none"');
+  const served = await serve(letter(words));
+  await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    anchor: { element: "ask", quote: words },
+    text: "Too meek.",
+  });
+  await openPage(page, served.baseUrl);
+  await marginsLaidOut(page);
+  await served.publish(
+    2,
+    letter(
+      `<lf-suggestion id="sug-firm"><lf-old>${words}</lf-old><lf-new>If I have not heard by then I will take it further.</lf-new></lf-suggestion>`,
+    ),
+    "Firmer ending",
+  );
+  const accept = marginBtn(page, "sug-firm", "accept");
+  await expect(accept).toBeVisible();
+  await marginsLaidOut(page);
+  const stood = (await accept.boundingBox())!;
+  await page.mouse.move(stood.x + stood.width / 2, stood.y + stood.height / 2);
+  await page.mouse.down();
+  await expect(accept).toBeFocused();
+  await marginsLaidOut(page);
+  expect(await accept.boundingBox()).toEqual(stood);
+  await page.mouse.up();
+  await expect.poll(() => readDecisions(served)).toEqual([["sug-firm", "accept"]]);
 });
 
 test("a settled deletion keeps Undo on the containing passage", async ({
@@ -667,6 +801,33 @@ test("a decision from another tab hands a user in the retired slot to Undo", asy
   });
   await expect(marginBtn(page, "sug", "undo")).toBeFocused();
   await expect(control).toBeHidden();
+});
+
+test("a comment box stays beside a suggestion another device rejects", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(SHORT_SUGGESTION);
+  await openPage(page, served.url);
+  await compose(page, "#now");
+  await page.keyboard.type("Three is");
+  const box = page.locator(".lf-anchored-comment-box");
+  const before = await boxOf(box);
+  const other = await openPage(await browser.newPage(), served.url);
+  await sending(other, "the other device's rejection", async () => {
+    await (await unfoldedButton(marginBtn(other, "sug", "reject"))).click();
+  });
+  await expect(page.locator("#now")).toBeHidden();
+  await rendered(page);
+  const after = await boxOf(box);
+  expectNear(after.x, before.x, 1);
+  expectNear(after.y, before.y, before.height);
+  await page.keyboard.type(" plenty");
+  await expect(page.locator(".lf-response-control")).toHaveJSProperty(
+    "value",
+    "Three is plenty",
+  );
 });
 
 test("a widget naming its own words does not read the runtime's", async ({
@@ -953,7 +1114,10 @@ test("a refused decision returns to pending", async ({ page, serve }) => {
   await expect(marginBtn(page, "sug-refill", "accept")).toBeVisible();
   await expect(page.locator("#sug-refill")).not.toHaveAttribute("aria-busy", "true");
   await expectAcceptAll(page, 3);
-  await expect(panelField(page)).toHaveAttribute("placeholder", /Update not saved/);
+  await expect(panelField(page)).toHaveAttribute(
+    "placeholder",
+    /Not saved: Accepted .+ —/,
+  );
   expect(await readDecisions(served)).toEqual([]);
 
   await marginBtn(page, "sug-refill", "accept").click();

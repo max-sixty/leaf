@@ -104,8 +104,8 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   const served = await serve(REPORT_PAGE);
   await openPage(page, served.baseUrl);
 
-  const leaf = page.locator(".lf-fp-leaf");
-  await expect(leaf).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
+  const icon = page.locator(".lf-fp-icon");
+  await expect(icon).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
 
   await runLeaf(
     ["page", "report", served.pageDir, "t-parser", "status", "value=review"],
@@ -126,7 +126,7 @@ test("worker report paints live, supersedes, ends at the overruling version, and
 
   expect(await task.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
   expect(await task.ariaSnapshot()).toContain("review");
-  await expect(leaf).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
+  await expect(icon).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
 
   await runLeaf(
     ["page", "report", served.pageDir, "t-parser", "status", "value=done"],
@@ -137,7 +137,7 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   const said = await task.ariaSnapshot();
   expect(said).toContain("done");
   expect(said).not.toContain("review");
-  await expect(leaf).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
+  await expect(icon).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
 
   const v2 = REPORT_PAGE.replace(
     '<lf-test-task id="t-parser" status="active">',

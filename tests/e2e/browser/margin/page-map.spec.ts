@@ -2,6 +2,7 @@
  *  including across live versions. */
 import fs from "node:fs";
 import path from "node:path";
+import axe from "axe-core";
 import type { Locator, Page } from "playwright/test";
 import type * as CommandsRan from "../../../in_page/commands_ran.ts";
 import type * as Focus from "../../../in_page/focus.ts";
@@ -16,13 +17,13 @@ import {
   regionsSideBySide,
   REPORT_PAGE,
 } from "../../harness/pages.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { currentLocationRing } from "../../harness/rings.ts";
+import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import {
   addressCode,
   closePanelMenu,
   compareWith,
   draftControl,
-  heldFrames,
   marginsLaidOut,
   openPage,
   panelControl,
@@ -37,12 +38,11 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { pageAtRest } from "../navigation/helpers.ts";
+import { CHIPS, goToAddress, pageAtRest } from "../navigation/helpers.ts";
 import {
   claimPage,
   commentOn,
   contributions,
-  loadAxeSource,
   dispatchResizes,
   openNewPage,
   openPageMap,
@@ -59,7 +59,6 @@ const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const marginPageMap = inPage<typeof MarginPageMap>("tests/in_page/margin_page_map.js");
 
 const PANEL = ".lf-floating-panel";
-const CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]";
 const MAP_SEARCH_NAME = "Find an action, status or location in Page Map";
 
 const DUPLICATE_REGION_PAGE = leafPage(
@@ -133,7 +132,7 @@ async function openMapDialog(page: Page): Promise<Locator> {
 }
 
 async function runAxeSerious(page: Page): Promise<string[]> {
-  await page.evaluate(loadAxeSource());
+  await page.evaluate(axe.source);
   return page.evaluate(async () => {
     type AxeRun = (
       ctx: Document,
@@ -149,16 +148,6 @@ async function runAxeSerious(page: Page): Promise<string[]> {
       .filter((v) => v.impact === "serious" || v.impact === "critical")
       .map((v) => v.id);
   });
-}
-
-async function goToAddress(
-  page: Page,
-  kind: string,
-  target: string,
-  marginEntry?: string,
-): Promise<void> {
-  await page.keyboard.press("g");
-  await page.keyboard.type(await addressCode(page, kind, target, marginEntry));
 }
 
 test("Page Map qualifies only duplicate subjects with their reading region", async ({
@@ -247,7 +236,7 @@ test("current question marks its margin reading and chrome names it by its headi
     await expect(group).toHaveCount(1);
     await expect(group.locator(".lf-page-map-action")).toHaveText(["Waiting on me"]);
     await expect(group.locator(".lf-page-map-action .lf-margin-kind")).toHaveAttribute(
-      "data-lf-icon",
+      "data-lf-symbol",
       "inbox",
     );
   });
@@ -463,6 +452,21 @@ test("Enter in Page Map search says its row then runs the action", async ({
   ]);
 });
 
+test("Down from words typed in Page Map search on a touch screen shows the action it lands on", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(DENSE_SUGGESTIONS_PAGE);
+  const context = await browser.newContext({ hasTouch: true });
+  const page = await openPage(await context.newPage(), served.url);
+  const dialog = await openMapDialog(page);
+  await mapSearch(dialog).tap();
+  await page.keyboard.type("t");
+  await page.keyboard.press("ArrowDown");
+  await expect(mapButton(dialog, /^Accept/).first()).toBeFocused();
+  expect(await currentLocationRing(page)).not.toBeNull();
+});
+
 test("Page Map keyed reconciliation preserves user current location", async ({
   page,
   serve,
@@ -481,9 +485,10 @@ test("Page Map keyed reconciliation preserves user current location", async ({
   await mapSearch(dialog).fill("Action");
   const retained = mapButton(dialog, "Action 12");
   await retained.focus();
-  const scroll = await dialog
-    .locator(".lf-page-map-list")
-    .evaluate((list) => (list.scrollTop = list.scrollHeight - list.clientHeight));
+  const scroll = await dialog.locator(".lf-page-map-list").evaluate((list) => {
+    list.scrollTop = list.scrollHeight;
+    return list.scrollTop;
+  });
 
   expect(await marginPageMap.call("reorderKeyed", retained)).toEqual({
     sameNode: true,
@@ -853,6 +858,7 @@ test("Page Map walk stops at edges, opens from Navigate beside pins and rail, an
     const activeLabel = () => page.locator(":focus").getAttribute("aria-label");
     expect(await markers.count()).toBeGreaterThan(1);
     await markers.first().focus();
+    const stood = await scrollTop(page);
     await page.keyboard.press("Home");
     const first = await activeLabel();
     expect(first).toBeTruthy();
@@ -870,6 +876,7 @@ test("Page Map walk stops at edges, opens from Navigate beside pins and rail, an
 
     await page.keyboard.press("Home");
     expect(await activeLabel()).toBe(first);
+    expect(await scrollTop(page)).toBe(stood);
   });
 
   const place = (kind: "pin" | "rail") =>
@@ -1042,7 +1049,7 @@ test("the small-screen map is a complete accessible sheet", async ({
 
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
-      if (opener === "finger") await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+      if (opener === "finger") await expect(page.locator(".lf-fp-icon")).toBeFocused();
       else
         expect(
           await page.evaluate(() => document.activeElement === document.body),
@@ -1179,35 +1186,60 @@ test("a version comparison joins the same map and leaves with it", async ({
   );
 });
 
-test("Page Map disclosure arrival yields to newer search", async ({
-  browser,
-  serve,
-}) => {
-  const served = await serve(leafPage("Map disclosure", '<p id="target">Review.</p>'));
-  for (const searchAgain of [false, true]) {
-    await test.step(searchAgain ? "newer-search" : "arrival", async () => {
-      const page = await openNewPage(browser, served.url);
-      await marginPageMap.call("offerDisclosure", page);
+for (const later of [false, true]) {
+  const turns = later ? "after its press" : "in its press";
+  test(
+    `a Page Map disclosure that turns ${turns} lands on the row it opens and keeps the user as it closes`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(
+        leafPage("Map disclosure", '<p id="target">Review.</p>'),
+      );
+      await openPage(page, served.url);
+      await marginPageMap.call("offerDisclosure", page, later);
       const dialog = await openMapDialog(page);
       const door = mapButton(dialog, "Expand choices");
       const child = mapButton(dialog, "Revealed choice");
-      const search = mapSearch(dialog);
-      await expect(door).toBeVisible();
-      await heldFrames(page, async () => {
-        const doorBox = (await door.boundingBox())!;
-        await page.mouse.click(doorBox.x + 20, doorBox.y + 10);
-        await expect(child).toBeVisible();
-        if (searchAgain) {
-          const searchBox = (await search.boundingBox())!;
-          await page.mouse.click(searchBox.x + 40, searchBox.y + 10);
-          await expect(search).toBeFocused();
-        }
-      });
+      const press = async () => {
+        await door.click();
+        if (!later) return;
+        await rendered(page);
+        await expect(door).toBeFocused();
+        await marginPageMap.call("settleDisclosure", page);
+      };
+
+      await press();
+      await expect(child).toBeFocused();
+      await press();
+      await expect(child).toHaveCount(0);
       await rendered(page);
-      await expect(searchAgain ? search : child).toBeFocused();
-    });
-  }
-});
+      await expect(door).toBeFocused();
+      await press();
+      await expect(child).toBeFocused();
+    },
+  );
+}
+
+test(
+  "a Page Map disclosure's row that arrives after the user goes to the search leaves them there",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage("Map disclosure", '<p id="target">Review.</p>'),
+    );
+    await openPage(page, served.url);
+    await marginPageMap.call("offerDisclosure", page, true);
+    const dialog = await openMapDialog(page);
+    const search = mapSearch(dialog);
+    await mapButton(dialog, "Expand choices").click();
+    await search.click();
+    await expect(search).toBeFocused();
+    await marginPageMap.call("settleDisclosure", page);
+    await expect(mapButton(dialog, "Revealed choice")).toBeVisible();
+    await rendered(page);
+    await expect(search).toBeFocused();
+  },
+);
 
 test(
   "Page Map keys stand at its own scope",
@@ -1345,3 +1377,298 @@ test("navigation preserves search words for plain reopen while overflow opens cl
     await expect(dialog.locator("button.lf-page-map-action:focus")).toBeVisible();
   });
 });
+
+test(
+  "the words selected on the page come back as Escape closes the Page Map",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE);
+    await openPage(page, served.url);
+    const words = page.locator("#lede");
+    await words.dblclick({ position: { x: 45, y: 8 } });
+    const selected = () => page.evaluate(() => String(getSelection()).trim());
+    const word = await selected();
+    expect(word).not.toBe("");
+
+    await openMapDialog(page);
+    await page.keyboard.type("zebra");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".lf-page-map-dialog")).toHaveCount(0);
+    await expect.poll(selected).toBe(word);
+
+    await page.keyboard.press("c");
+    await expect(
+      page.getByRole("group", { name: `Comment on “${word}”` }),
+    ).toBeFocused();
+  },
+);
+
+test("a margin entry says where it stands only while focus is on it", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serveQuestionCommented(serve)).url);
+  await resized(page, 1440, 900);
+  const place = /\d+ of \d+|percent down/;
+  // What each entry is called and, at rest, what the pointer reads over it.
+  const words = await page
+    .locator(".lf-margin-entry")
+    .evaluateAll((entries: HTMLElement[]) =>
+      entries.flatMap((entry) => [entry.getAttribute("aria-label"), entry.title]),
+    );
+  expect(words.length).toBeGreaterThan(0);
+  expect(words.filter((said) => place.test(said ?? ""))).toEqual([]);
+
+  const markers = page.locator(".lf-margin-marker:visible");
+  const count = await markers.count();
+  expect(count).toBeGreaterThan(1);
+  await markers.first().focus();
+  await page.keyboard.press("Home");
+  const said: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    said.push((await page.locator(":focus").getAttribute("aria-label"))!);
+    await page.keyboard.press("ArrowDown");
+  }
+  for (const name of said) expect(name).toMatch(/\d+ of \d+, \d+ percent down/);
+  expect(said.find((name) => name.includes("Which bracket"))).toMatch(
+    /percent down.*Which bracket/,
+  );
+
+  const target = await page
+    .locator(":focus")
+    .evaluate(
+      (node) =>
+        node.closest<HTMLElement>("[data-lf-margin-for]")!.dataset["lfMarginFor"],
+    );
+  const marker = page.locator(`[data-lf-margin-for="${target}"] > .lf-margin-marker`);
+  // Leaving for the page and moving straight to another control each take it out again.
+  for (const leave of [
+    () => page.locator("main h1").click(),
+    () => page.keyboard.press("Tab"),
+  ]) {
+    await marker.focus();
+    await expect(marker).toHaveAttribute("aria-label", place);
+    await leave();
+    await expect(marker).not.toBeFocused();
+    await expect(marker).not.toHaveAttribute("aria-label", place);
+  }
+});
+
+/** What the readers of where the user is hear as focus moves between the margin, the
+ *  Page Map and a thread's card. */
+const HEARD_PLACES = {
+  overflow: ".lf-margin-spill",
+  toggle: ".lf-margin-more",
+  marker: ".lf-margin-marker",
+  map: "dialog.lf-page-map-dialog *",
+  thread: ".lf-margin-preview *",
+  block: "main > *",
+};
+const THREAD_ON_P2 = commentOn("p2", "Does the second passage say enough?");
+
+async function heard(page: Page) {
+  await rendered(page);
+  return marginPageMap.call("heardSince", page, HEARD_PLACES);
+}
+/** `heard`, less the engine's own focus on a pressed control, which WebKit and Firefox
+ *  don't always give. */
+const heardLandings = async (page: Page) =>
+  (await heard(page)).filter(([, cause]) => cause !== "press");
+
+async function openHearing(
+  page: Page,
+  serve: ServeFixture,
+  events: readonly ReturnType<typeof commentOn>[] = [],
+) {
+  await openPage(page, (await serve(NOTED_PAGE, { events })).url);
+  await resized(page, 1440, 900);
+  await marginPageMap.call("hear", page);
+}
+
+/** Unfold the first passage's cluster and open the Page Map from its overflow, with
+ *  focus on the map's first row. */
+async function mapOverOptions(page: Page) {
+  await marginPageMap.call("offerDetails", page, 24, false);
+  const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
+  const overflow = page.locator(".lf-margin-spill:visible").first();
+  const more = page.locator('[data-lf-margin-for="p1"] > .lf-margin-more');
+  await expect(more).toBeVisible();
+  await more.focus();
+  const open = async () => {
+    await overflow.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog.locator(".lf-page-map-action:focus")).toBeVisible();
+    await heard(page);
+  };
+  await open();
+  return { dialog, overflow, more, open };
+}
+
+test(
+  "each return out of a map over a cluster's options lands once",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    await openHearing(page, serve);
+    const { dialog, overflow, more, open } = await mapOverOptions(page);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(overflow).toBeFocused();
+    expect(await heard(page)).toEqual([["overflow", "return"]]);
+
+    // A row whose act moves nobody closes the map the same way.
+    await open();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(overflow).toBeFocused();
+    expect(await heard(page)).toEqual([["overflow", "return"]]);
+
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
+    expect(await heard(page)).toEqual([["toggle", "return"]]);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("body")).toBeFocused();
+    expect(await heard(page)).toEqual([[null, "move"]]);
+
+    // Once the options fit, the overflow that opened the map has gone as it closes.
+    await more.focus();
+    await open();
+    await marginPageMap.call("offerDetails", page, 2, false);
+    await expect(overflow).toHaveCount(0);
+    await heard(page);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.locator("body")).toBeFocused();
+    expect(await heard(page)).toEqual([[null, "move"]]);
+  },
+);
+
+test(
+  "a thread row in a map over options lands on its marker, then its thread",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    await openHearing(page, serve, [THREAD_ON_P2]);
+    const { dialog } = await mapOverOptions(page);
+    await page.keyboard.press("End");
+    await expect(dialog.locator(".lf-page-map-action:focus")).toContainText(
+      THREAD_ON_P2.text,
+    );
+    await heard(page);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".lf-margin-preview :focus")).toHaveCount(1);
+    expect(await heard(page)).toEqual([
+      ["marker", "return"],
+      ["thread", "move"],
+    ]);
+  },
+);
+
+test(
+  "a thread card hands on the user it held once its close has drawn",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const onTitle = "Is this the right title?";
+    await openHearing(page, serve, [THREAD_ON_P2, commentOn("t", onTitle)]);
+    const card = page.locator(".lf-margin-preview");
+    const close = card.locator(".lf-margin-preview-close");
+    const marker = page.locator('[data-lf-margin-for="p2"] > .lf-margin-marker');
+    const opened = async (open: () => Promise<void>) => {
+      await open();
+      await expect(card.locator(":focus")).toHaveCount(1);
+      await heard(page);
+    };
+    const byKey = async () => {
+      await marker.focus();
+      await page.keyboard.press("Enter");
+    };
+    const byPointer = () => marker.click();
+
+    await test.step("Close, keyed or pressed, hands back to the marker", async () => {
+      await opened(byKey);
+      await close.focus();
+      await heard(page);
+      await page.keyboard.press("Enter");
+      await expect(marker).toBeFocused();
+      expect(await heard(page)).toEqual([["marker", "return"]]);
+
+      await opened(byPointer);
+      await close.click();
+      await expect(marker).toBeFocused();
+      expect(await heardLandings(page)).toEqual([["marker", "return"]]);
+    });
+
+    await test.step("Escape lets the user go", async () => {
+      await opened(byKey);
+      await page.keyboard.press("Escape");
+      await expect(page.locator("body")).toBeFocused();
+      expect(await heard(page)).toEqual([[null, "move"]]);
+    });
+
+    await test.step("another thread's marker lands in the thread it opens", async () => {
+      await opened(byPointer);
+      await page.locator('[data-lf-margin-for="t"] > .lf-margin-marker').click();
+      await expect(card).toContainText(onTitle);
+      await expect(card.locator(":focus")).toHaveCount(1);
+      const moves = await heard(page);
+      expect(moves.at(-1)).toEqual(["thread", "move"]);
+      expect(moves).not.toContainEqual(["marker", "return"]);
+    });
+
+    await test.step("the marker pressed as the card fades keeps the card", async () => {
+      await close.click();
+      await expect(card).toBeHidden();
+      await opened(byPointer);
+      // A card closed before it has begun to fade in goes with no fade to hold.
+      await expect(card).toHaveCSS("opacity", "1");
+      await card.evaluate((node) =>
+        node.addEventListener("transitionrun", (event) => {
+          if (
+            (event as TransitionEvent).propertyName === "opacity" &&
+            (node as HTMLElement).inert
+          )
+            for (const fade of node.getAnimations()) fade.pause();
+        }),
+      );
+      await close.click();
+      await expect
+        .poll(() =>
+          card.evaluate((node) =>
+            node.getAnimations().some((fade) => fade.playState === "paused"),
+          ),
+        )
+        .toBe(true);
+      await marker.click();
+      await expect(card.locator(":focus")).toHaveCount(1);
+      expect(await heardLandings(page)).toEqual([
+        ["marker", "return"],
+        ["thread", "move"],
+      ]);
+      await expect(card).toBeVisible();
+      await expect(card).not.toHaveAttribute("inert", "");
+    });
+  },
+);
+
+// Four further actions fold the thread among the cluster's hidden options; five fold it
+// past them, into the Page Map's overflow.
+for (const details of [4, 5]) {
+  test(
+    `a walked card on an option of a cluster of ${details} closes onto its More`,
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      await openHearing(page, serve, [THREAD_ON_P2]);
+      await marginPageMap.call("offerActs", page, details);
+      const card = page.locator(".lf-margin-preview");
+      await page.locator("main h1").click();
+      await page.keyboard.press("t");
+      await expect(card).toContainText(THREAD_ON_P2.text);
+      const cluster = page.locator('[data-lf-margin-for="p2"]');
+      await expect(cluster.locator(".lf-margin-options")).toBeVisible();
+      await heard(page);
+      await card.locator(".lf-margin-preview-close").click();
+      await expect(cluster.locator("> .lf-margin-more")).toBeFocused();
+      expect(await heardLandings(page)).toEqual([["toggle", "return"]]);
+    },
+  );
+}

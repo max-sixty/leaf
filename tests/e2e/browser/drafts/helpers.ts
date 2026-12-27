@@ -3,7 +3,13 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import type { Browser, BrowserContext, Locator, Page } from "playwright/test";
+import type {
+  Browser,
+  BrowserContext,
+  CDPSession,
+  Locator,
+  Page,
+} from "playwright/test";
 import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
 import {
@@ -30,6 +36,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
+import { recordPickup } from "../margin/helpers.ts";
 import { appendComment, LANDING_WORDS } from "../threads/support.ts";
 
 export { pageComment, selectWords };
@@ -48,6 +55,24 @@ Element.prototype.attachShadow = function(options) {
   if (this.localName === 'leaf-text') window.marginEditorRoots.set(this, root);
   return root;
 };`;
+
+export const FAKE_RECOGNITION = `
+window.lfRecognizers = [];
+window.SpeechRecognition = class {
+  constructor() { this.aborted = false; window.lfRecognizers.push(this); }
+  start() { setTimeout(() => this.onstart?.()); }
+  stop() { setTimeout(() => this.onend?.()); }
+  abort() { this.aborted = true; }
+};`;
+
+export interface FakeRecognizerWindow extends Window {
+  lfRecognizers: {
+    aborted: boolean;
+    onresult?: (event: {
+      results: readonly (readonly { readonly transcript: string }[])[];
+    }) => void;
+  }[];
+}
 
 export interface DraftRecord {
   readonly text?: string;
@@ -278,7 +303,7 @@ export async function expectErrorWaitsInMenu(
   message: string,
   runPress?: string,
 ) {
-  await expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeVisible();
+  await expect(page.locator(".lf-fp-icon .lf-fp-error-dot")).toBeVisible();
   await (await panelControl(page, "errors")).click();
   const newest = page.locator(panelView("errors")).locator(".lf-fp-error").first();
   await expect(newest.locator(".lf-fp-error-words b")).toHaveText(message);
@@ -333,19 +358,27 @@ function pngChunk(tag: string, data: Buffer): Buffer {
   return Buffer.concat([length, body, crc]);
 }
 
+/** A PNG of one colour, with one rectangle of another where `patch` gives one. */
 export function solidPng(
   width: number,
   height: number,
   rgb: readonly [number, number, number],
+  patch?: {
+    readonly at: readonly [x: number, y: number];
+    readonly size: readonly [width: number, height: number];
+    readonly rgb: readonly [number, number, number];
+  },
 ): Buffer {
   const row = Buffer.alloc(1 + width * 3);
-  row[0] = 0;
-  for (let x = 0; x < width; x += 1) {
-    row[1 + x * 3] = rgb[0];
-    row[2 + x * 3] = rgb[1];
-    row[3 + x * 3] = rgb[2];
+  for (let x = 0; x < width; x += 1) row.set(rgb, 1 + x * 3);
+  const rows = Array<Buffer>(height).fill(row);
+  if (patch) {
+    const patched = Buffer.from(row);
+    for (let x = 0; x < patch.size[0]; x += 1)
+      patched.set(patch.rgb, 1 + (patch.at[0] + x) * 3);
+    rows.fill(patched, patch.at[1], patch.at[1] + patch.size[1]);
   }
-  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+  const raw = Buffer.concat(rows);
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
@@ -361,15 +394,24 @@ export function solidPng(
 
 export const SAMPLE_PNG = solidPng(40, 30, [255, 128, 64]);
 
-export async function dispatchPaste(field: Locator, png: Buffer): Promise<void> {
-  await field.evaluate((target, encoded: string) => {
-    const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([bytes], "pasted-0.png", { type: "image/png" }));
-    const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(paste, "clipboardData", { value: transfer });
-    target.dispatchEvent(paste);
-  }, png.toString("base64"));
+export async function dispatchPaste(
+  field: Locator,
+  png: Buffer,
+  count = 1,
+): Promise<void> {
+  await field.evaluate(
+    (target, { encoded, n }: { encoded: string; n: number }) => {
+      const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+      const transfer = new DataTransfer();
+      for (let i = 0; i < n; i += 1) {
+        transfer.items.add(new File([bytes], `pasted-${i}.png`, { type: "image/png" }));
+      }
+      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(paste, "clipboardData", { value: transfer });
+      target.dispatchEvent(paste);
+    },
+    { encoded: png.toString("base64"), n: count },
+  );
 }
 
 export async function pasteImage(field: Locator, png: Buffer): Promise<void> {
@@ -381,8 +423,9 @@ export async function pasteImage(field: Locator, png: Buffer): Promise<void> {
   await expect(field).not.toHaveAttribute("aria-busy", "true");
 }
 
-/** Block `/api/state*` and `/api/drafts` on `page` before navigation until `restore()`. */
-export async function cutOff(page: Page): Promise<{ restore(): void }> {
+/** Block `/api/state*` and `/api/drafts` on `page` until `restore()`, and again after
+ *  `cut()`. */
+export async function cutOff(page: Page): Promise<{ restore(): void; cut(): void }> {
   let live = false;
   await page.route("**/api/state*", (route) =>
     live ? route.continue() : refuse(route),
@@ -393,6 +436,9 @@ export async function cutOff(page: Page): Promise<{ restore(): void }> {
   return {
     restore() {
       live = true;
+    },
+    cut() {
+      live = false;
     },
   };
 }
@@ -440,3 +486,38 @@ export async function clearOfThePanel(page: Page, locator: Locator): Promise<boo
     return box.height > 0 && box.top >= 0 && box.bottom <= foot + 0.5;
   });
 }
+
+/** Run `functionDeclaration` with `this` bound to the active element's closed shadow root
+ *  via Chromium DevTools. */
+export async function callOnActiveShadow<T>(
+  cdp: CDPSession,
+  functionDeclaration: string,
+): Promise<T> {
+  const focused = (await cdp.send("Runtime.evaluate", {
+    expression: "document.activeElement",
+  })) as { result: { objectId: string } };
+  const { node } = (await cdp.send("DOM.describeNode", {
+    objectId: focused.result.objectId,
+    depth: 1,
+  })) as { node: { shadowRoots: readonly { backendNodeId: number }[] } };
+  const { object } = (await cdp.send("DOM.resolveNode", {
+    backendNodeId: node.shadowRoots[0]!.backendNodeId,
+  })) as { object: { objectId: string } };
+  const called = (await cdp.send("Runtime.callFunctionOn", {
+    objectId: object.objectId,
+    returnByValue: true,
+    functionDeclaration,
+  })) as { result: { value: T } };
+  return called.result.value;
+}
+
+/** Record that the agent has been told of every edit saved so far, so that its next
+ *  rewrite of a draft takes effect. */
+export const tellOfEdits = async (page: Page, served: ServedPage) => {
+  const edits = (await served.readEvents()).filter(({ kind }) => kind === "action");
+  await recordPickup(
+    page,
+    served,
+    edits.map(({ id }) => String(id)),
+  );
+};

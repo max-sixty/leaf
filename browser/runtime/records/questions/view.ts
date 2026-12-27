@@ -17,8 +17,7 @@
    still receive an explicit review arrival, where its digits revise the answer.
    The selected destination has a lent tab stop at its opening, preserving document
    order so its controls are the next Tab stops. A boxless destination lands on its
-   visible source control instead. A revision restores the source identity, leaving
-   exact control retention to the widget that replaces that control.
+   visible source control instead.
 
    Every widget arrival shares the same retained-intent travel. Thread sources
    are materialized at their exact owning message through the thread owner. A page
@@ -43,7 +42,7 @@ import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { decisionFor, registry, tagsDeclaring } from "../../state/registry.js";
 import { hasSource } from "../../state/work/source.js";
 import { questionEntry } from "./model.js";
-import { focused } from "../../dom/focus.js";
+import { focused, focusLost } from "../../dom/focus.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { paintLocation } from "../../readings/target-paint.js";
 import { QUESTION_CONTROL, QUESTION_CARD } from "./view-elements.js";
@@ -114,11 +113,10 @@ function currentLocationQuestion(get: AtomRead, held = focused(get)) {
   if (!record) return null;
   if (readWork(get).unanswered.some((item) => item.id === record.id)) return record;
   // An answered question is the current location only on an explicit review route: the
-  // question element, or chrome that stands for it from outside it, as a work-list card, a
-  // margin entry, a thread's view or a control on a widget in its reply does. A widget
-  // host can be the document's retargeted focus without being the question itself;
-  // treating that as an arrival would make an ordinary click on a chosen option steal the
-  // option's own semantics.
+  // question element, or chrome that stands for it from outside it, as a work-list card or
+  // a margin entry does. A widget host can be the document's retargeted focus without
+  // being the question itself; treating that as an arrival would make an ordinary click on
+  // a chosen option steal the option's own semantics.
   const item = questionNode(record, scopeFor(held), get);
   return held === item || (inChrome(held) && !under(held, item)) || hasReviewedFocus()
     ? record
@@ -151,7 +149,7 @@ export function createQuestionArrival({
 }) {
   // Where an arrival lands: on the question, which is what the scroll has just brought to
   // the top of the window and what the ring is about to name. Its controls are then the
-  // next Tab stops, in the order they are written, because a tab stop at `tabindex: -1`
+  // next Tab stops, in the order they are written, because the stop focus lends it
   // keeps its place in document order and everything inside a question comes after it.
   // The question's digits still answer as Tab moves into its controls; nearer widget
   // scopes still own their local mechanics.
@@ -195,37 +193,19 @@ export function createQuestionArrival({
     return null;
   }
 
-  // The user's current location on a question, said in terms a replaced document can still answer.
-  // Focus on an unnamed control does not cross a document replacement (records/carry.js), but a
-  // question is not unnamed. Its id is a declared identity that the inventory, the work
-  // lists' rows, and the walk already resolve against whichever document is current,
-  // so a user working a question when a revision lands is put back on the same question rather
-  // than dropped to `body`.
-  //
-  // The id is the whole of what is captured, and the question itself is the whole of what is
-  // handed back. Which control inside it they held is not something this can answer: the
-  // controls are the widget's, most carry no id of their own, and the first
-  // answering control is the walk's landing rule rather than a restore. Handing that back
-  // would guess: a user holding the second option would be given the first, and their
-  // next press would choose it. The question's own opening
-  // is the one place that cannot misfire, because it holds a lent tab stop rather than
-  // a decision: the widget's context routes are live there and Space decides nothing.
-  //
-  // Chrome is excluded because it has nothing to restore: a question row and a
-  // margin entry for the same question are keyed by that id already, so a patch hands each of
-  // them back as the same element, still holding the focus the user put on it.
+  // A version that drops the unnamed control someone held in a question puts them back on
+  // the question, by its id. They land on its opening: on one of its controls, their next
+  // press could choose what they weren't on. Chrome keeps its own focus.
   function captureCurrentLocation() {
-    const held = focused(readAtom, document);
-    if (!held || held === document.body || inChrome(held)) return null;
-    return currentLocationQuestion(readAtom)?.id ?? null;
+    const held = focused(readAtom);
+    return inChrome(held)
+      ? null
+      : (currentLocationQuestion(readAtom, held)?.id ?? null);
   }
 
-  // Put the user back, once the arriving document has been upgraded and presented.
-  // Current location is restored rather than asserted: a user the revision left where they were
-  // is already there, and a question the revision took away is nowhere to stand, so
-  // each of those returns and `body` keeps the focus the replacement gave it.
+  // Someone the version left in place stays there, though it settled their question.
   function restoreCurrentLocation(item: string | null) {
-    if (!item || currentLocationQuestion(readAtom)?.id === item) return;
+    if (!item || !focusLost(readAtom)) return;
     const record = readWork(readAtom).byId.get(item);
     const target = record && arrivalFocus(record);
     if (target) focusForNavigation(target, "return");

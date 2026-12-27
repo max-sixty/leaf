@@ -13,12 +13,13 @@ export const isThreadEvent = (
 )                                                   => MESSAGE_KINDS.has(event.kind);
 
 // A gesture that hands a thread to the agent: a message (words or a reaction), or
-// the user rewriting words of theirs (`events.exchange`). `tests/turn_cases.json`
-// holds this and `turnMessage` to the server's reading.
+// the user rewriting words of theirs (server/records/threads.ts, `exchange`).
+// `tests/turn_cases.json` holds this and `turnMessage` to the server's reading.
 export const isTurnEvent = (event         ) =>
   isThreadEvent(event) || event.kind === "edit";
 
-// The message a turn shows on: a rewrite's message, else its own (`events.turn_message`).
+// The message a turn shows on: a rewrite's message, else its own
+// (server/records/threads.ts, `turnMessage`).
 export const turnMessage = (turn
 
 
@@ -57,6 +58,9 @@ export const editForAttempt = (
 // log refused goes with it (`refuse`, state/semantic-application.js). A new field naming an event
 // joins this list, and nothing that reads or renames dependencies changes.
 const NAMING_FIELDS = ["parent", "thread", "message", "base", "undoes"]         ;
+/** Those that name an event for itself, where `parent` and `thread` name the thread it
+ * stands in. */
+export const EVENT_FIELDS = ["message", "base", "undoes"]         ;
 
 const pendingId = (value         )                  =>
   typeof value === "string" && value.startsWith(PENDING);
@@ -69,14 +73,15 @@ export const namesEvent = (event         , id        ) =>
 export const namesPending = (event         ) =>
   NAMING_FIELDS.some((field) => pendingId((event                           )[field]));
 
-/** `event` with each pending id it names replaced by the id `admitted` gives that
- * gesture's attempt, where the log has one; `event` itself where none changes. */
+/** `event` with each pending id it names in `fields` replaced by the id `admitted` gives
+ * that gesture's attempt, where the log has one; `event` itself where none changes. */
 export const nameAdmitted =                    (
   event   ,
   admitted                                    ,
+  fields                                            = NAMING_FIELDS,
 )    => {
   let named = event;
-  for (const field of NAMING_FIELDS) {
+  for (const field of fields) {
     const value = (event                           )[field];
     const id = pendingId(value) ? admitted(value.slice(PENDING.length)) : null;
     if (id) named = { ...named, [field]: id };
@@ -87,7 +92,12 @@ export const nameAdmitted =                    (
 /** The widget dispatcher's command, before the ledger assigns its attempt. */
 export const actionForWidget = (
   descriptor                              ,
-  command                                                                      ,
+  command
+
+
+
+
+   ,
   revision        ,
 )                                              => ({
   kind: "action",
@@ -96,4 +106,5 @@ export const actionForWidget = (
   verb: command.verb,
   detail: structuredClone(command.detail ?? {}),
   ...(command.attempt && { attempt: command.attempt }),
+  ...(command.says && { says: command.says }),
 });

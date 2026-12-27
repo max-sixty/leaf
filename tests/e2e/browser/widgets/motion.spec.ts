@@ -22,6 +22,8 @@ interface MotionWindow extends Window {
   detachedStudy?: Element;
   firstPlay?: Record<string, string | null>;
   __read?: Element;
+  videoSeeks?: number;
+  resumingLeader?: Promise<void> | null;
 }
 
 const CLIP_NAME = "2930ad3df7819c50.mp4";
@@ -384,10 +386,7 @@ test("playing a study in a form leaves the form's answer alone", async ({
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(page.getByLabel("Calm")).toBeChecked();
   await expect(time).toHaveValue("999");
-  await page
-    .getByRole("button", { name: "Undo" })
-    .and(page.locator("[type=reset]"))
-    .click();
+  await page.locator("#timing").getByRole("button", { name: "Undo" }).click();
   await expect(page.getByLabel("Crisp")).toBeChecked();
 });
 
@@ -663,5 +662,187 @@ test("enlarge opens the recording where only a video can fill the screen", async
   await expect(page.locator("body")).toHaveAttribute(
     "data-enlarged",
     "Crisp panel animation",
+  );
+});
+
+test("motion recordings share native playback and a sticky transport", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Recorded comparison",
+      `<h1>Recorded comparison</h1>
+<div id="holder">
+  <lf-motion id="study" duration="8000" label="Two recordings">
+    <figure style="margin: 0; padding-block-end: 160px">
+      <video muted playsinline width="320" height="180"
+        aria-label="Current" src="/media/${CLIP_NAME}"></video>
+      <figcaption>Current</figcaption>
+    </figure>
+    <figure style="margin: 0; padding-block-end: 160px">
+      <video muted playsinline width="320" height="180"
+        aria-label="Candidate" src="/media/${CLIP_NAME}"></video>
+      <figcaption>Candidate</figcaption>
+    </figure>
+  </lf-motion>
+</div>`,
+      { head: "<style>#study video { border-radius: 17px; }</style>" },
+    ),
+    {
+      packages: ["motion"],
+      files: {
+        [`media/${CLIP_NAME}`]: fs.readFileSync(
+          path.join(exampleMediaDir(), CLIP_NAME),
+        ),
+      },
+    },
+  );
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 600 },
+    hasTouch: true,
+  });
+  const page = await openPage(await context.newPage(), served.url);
+
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll<HTMLVideoElement>("video")].every(
+      (v) => v.readyState >= 2,
+    ),
+  );
+  const videos = page.locator("video");
+  await expect(videos.first()).toHaveCSS("border-radius", "17px");
+  expect(
+    await videos.evaluateAll((vs) =>
+      vs.every(
+        (v) =>
+          (v as HTMLVideoElement).paused && (v as HTMLVideoElement).currentTime === 0,
+      ),
+    ),
+  ).toBe(true);
+  await page.evaluate(() => {
+    (window as MotionWindow).videoSeeks = 0;
+    for (const video of document.querySelectorAll("video")) {
+      video.addEventListener("seeking", () => {
+        (window as MotionWindow).videoSeeks! += 1;
+      });
+    }
+  });
+  const play = page.locator(".lf-motion-play");
+  const time = timeSlider(page);
+  await play.tap();
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll<HTMLVideoElement>("video")].every(
+      (v) => !v.paused && v.currentTime > 0,
+    ),
+  );
+  // Native media advances; the transport must not seek each decoded frame.
+  expect(await page.evaluate(() => (window as MotionWindow).videoSeeks)).toBe(0);
+  await play.tap();
+  expect(
+    await videos.evaluateAll((vs) => vs.every((v) => (v as HTMLVideoElement).paused)),
+  ).toBe(true);
+  // Pausing leaves every recording, and the clock that reads them, where they stopped.
+  const readMoments = () =>
+    videos.evaluateAll((vs) => vs.map((v) => (v as HTMLVideoElement).currentTime));
+  let moments = await readMoments();
+  expect(moments[0]).toBe(moments[1]);
+  await expect(page.locator(".lf-motion-clock")).toHaveText(
+    `${Math.floor(moments[0]! * 1000 + 0.5)} ms`,
+  );
+  // A seek on the timeline stands every recording at the chosen instant. 1001 ms is
+  // just under 1.001 s in binary, which exercises native media precision without
+  // timing playback.
+  await time.fill("1001");
+  moments = await readMoments();
+  expect(moments[0]).toBe(moments[1]);
+  // Native seeking can truncate a microsecond; allow that plus float rounding.
+  expect(Math.abs(moments[0]! * 1000 - 1001)).toBeLessThanOrEqual(0.002);
+
+  // Pausing aligns every recording to the furthest one's time. Chromium truncates
+  // a seek to whole microseconds, which moves about one playback position in fifty
+  // back by one, so a recording left unseeked would stay a microsecond ahead.
+  await play.tap();
+  await videos.last().evaluate((trailing) => (trailing as HTMLVideoElement).pause());
+  // Pause and resume the leading recording natively until it stops on such a
+  // position; without one the step cannot tell the fix from the old seek loop, so
+  // the wait's deadline fails the test rather than letting it pass. Such positions
+  // can be rare (macOS's media clock steps by 100 microseconds), so the search
+  // starts over just ahead of the trailing recording long before the leader's end,
+  // which would end the study's playback and leave the next press to replay it.
+  await page.waitForFunction(() => {
+    const win = window as MotionWindow;
+    if (win.resumingLeader) return false;
+    const [leading, trailing] = document.querySelectorAll<HTMLVideoElement>("video");
+    leading!.pause();
+    const current = leading!.currentTime;
+    if (Math.trunc(current * 1e6) !== Math.round(current * 1e6)) return true;
+    if (current > leading!.duration / 2) {
+      leading!.currentTime = trailing!.currentTime + 0.1;
+    }
+    win.resumingLeader = leading!.play().finally(() => {
+      win.resumingLeader = null;
+    });
+    return false;
+  });
+  await play.tap();
+  moments = await readMoments();
+  expect(moments[0]).toBe(moments[1]);
+
+  await page.getByRole("combobox", { name: "Speed" }).selectOption("0.25");
+  expect(
+    await videos.evaluateAll((vs) =>
+      vs.every((v) => (v as HTMLVideoElement).playbackRate === 0.25),
+    ),
+  ).toBe(true);
+  await time.press("End");
+  expect(
+    await videos.evaluateAll((vs) =>
+      vs.every(
+        (v) =>
+          (v as HTMLVideoElement).currentTime === 8 && (v as HTMLVideoElement).paused,
+      ),
+    ),
+  ).toBe(true);
+  await play.tap();
+  // Advance past 0 ms so pausing leaves the slider above 0 and `Home` below actually
+  // moves it rather than firing no `input` event on an already-zero slider.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll<HTMLVideoElement>("video")].every(
+      (v) => !v.paused && v.currentTime > 0.005 && v.currentTime < 8,
+    ),
+  );
+  await play.tap();
+
+  // The same controls remain reachable when stacked previews extend past the screen.
+  await page.mouse.wheel(0, 300);
+  await page.waitForFunction(() => document.scrollingElement!.scrollTop >= 250);
+  const controls = page.locator(".lf-motion-controls");
+  const box = await boxOf(controls);
+  const top = await controls.evaluate((el) =>
+    Number.parseFloat(getComputedStyle(el).top),
+  );
+  expect(Math.abs(box.y - top)).toBeLessThanOrEqual(1);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await time.press("Home");
+  expect(await readMoments()).toEqual([0, 0]);
+
+  await play.tap();
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll<HTMLVideoElement>("video")].every((v) => !v.paused),
+  );
+  // The widget's scope closes after the disconnect, so its recordings pause in a
+  // later task than the removal; wait for that pause rather than read before it.
+  await page.evaluate(() => {
+    const study = document.getElementById("study")!;
+    (window as MotionWindow).detachedStudy = study;
+    study.remove();
+  });
+  await page.waitForFunction(() =>
+    [
+      ...(window as MotionWindow).detachedStudy!.querySelectorAll<HTMLVideoElement>(
+        "video",
+      ),
+    ].every((v) => v.paused),
   );
 });

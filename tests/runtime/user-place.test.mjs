@@ -12,9 +12,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { byUser } from "./user-event.mjs";
+import "./page-inputs.mjs";
 
 import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
-import { recentPlaceInput } from "/runtime/dom/focus.js";
 import { pointerAt } from "/runtime/base/pointer.js";
 import { startScroll } from "/runtime/dom/scrolling.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
@@ -24,6 +24,7 @@ import {
   holdPlace,
   holdPlaceOf,
   holdUserPlace,
+  recentPlaceInput,
 } from "/runtime/readings/user-place.js";
 
 let panes = 0;

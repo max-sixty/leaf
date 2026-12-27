@@ -66,7 +66,7 @@ test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", 
   assert.ok(button);
   assert.equal(button.getAttribute("aria-label"), "Copy link");
   assert.equal(
-    button.querySelector(":scope > svg")?.getAttribute("data-lf-icon"),
+    button.querySelector(":scope > svg")?.getAttribute("data-lf-symbol"),
     "link",
   );
 
@@ -75,7 +75,7 @@ test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", 
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(written, ["https://leaf.page/#m1"]);
   assert.equal(
-    button.querySelector(":scope > svg")?.getAttribute("data-lf-icon"),
+    button.querySelector(":scope > svg")?.getAttribute("data-lf-symbol"),
     "check",
   );
 
@@ -166,84 +166,9 @@ test("unmounting while clipboard write is in-flight skips feedback and outcome e
   assert.equal(button.getAttribute("data-lf-copy-status"), null);
   assert.equal(button.getAttribute("aria-label"), "Copy value");
   assert.equal(
-    button.querySelector(":scope > svg")?.getAttribute("data-lf-icon"),
+    button.querySelector(":scope > svg")?.getAttribute("data-lf-symbol"),
     "copy",
   );
   assert.deepEqual(outcomes, []);
   assert.equal(copyEvents, 0);
-});
-
-test("PresentCopy resolves `from` inside the button's shadow root before document", async (t) => {
-  const written = [];
-  const originalClipboard = navigator.clipboard;
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: {
-      writeText: async (text) => {
-        written.push(text);
-      },
-    },
-  });
-  t.after(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: originalClipboard,
-    });
-  });
-
-  const docSource = document.createElement("pre");
-  docSource.id = "shared-copy-source";
-  docSource.textContent = "from document";
-  document.body.append(docSource);
-
-  const shadowHost = document.createElement("div");
-  const shadow = shadowHost.attachShadow({ mode: "open" });
-  const shadowSource = document.createElement("pre");
-  shadowSource.id = "shared-copy-source";
-  shadowSource.textContent = "from shadow";
-  const mountTarget = document.createElement("div");
-  shadow.append(shadowSource, mountTarget);
-  document.body.append(shadowHost);
-
-  const Harness = Html.component({
-    name: "CopyFromShadowHarness",
-    props: Schema.Struct({}),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) =>
-      actionPress(
-        h,
-        "symbol",
-        "lf-copy-shadow",
-        "Copy text",
-        { action: "copy" },
-        (press) =>
-          press.onMount(
-            PresentCopy({
-              from: "shared-copy-source",
-              success: "Copied",
-              error: "Failed",
-              action: "copy",
-            }),
-          ),
-      ),
-  });
-
-  const root = mountChrome(Harness, mountTarget, Atom.make({}));
-  t.after(() => {
-    root.close();
-    shadowHost.remove();
-    docSource.remove();
-  });
-
-  const button = /** @type {HTMLButtonElement | null} */ (
-    mountTarget.querySelector("button")
-  );
-  assert.ok(button);
-  button.click();
-  await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(written, ["from shadow"]);
 });

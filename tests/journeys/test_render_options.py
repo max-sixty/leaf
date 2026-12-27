@@ -1,13 +1,10 @@
 """Options, samples, and decision presentation tests."""
 
+import json
 import re
 
 import pytest
-from interact_support import (
-    end_work_on,
-    record_claim,
-    working,
-)
+from leaf_support import claim_page, read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import (
     EXHIBIT_EXTENT,
@@ -24,17 +21,18 @@ from render_harness import (
     leaf_page,
     open_page,
     open_views_holding,
+    rendered,
     resized,
     round_trip,
     sending,
     stamp_page,
+    start_near_work,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered, start_near_work, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -182,21 +180,24 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     url = serve(work_page)
     page = open_page(browser, live_url(url))
     d = serve.page_dir
-    record_claim(d)
+    claim_page(d)
 
-    def claim(subject, detail):
-        working(d, detail, subject=subject)
+    def start(line):
+        opened = run_leaf("task", "create", d, "card-migration", "--title", line)
+        task = json.loads(opened.stdout)["id"]
+        run_leaf("task", "status", d, task, "running", "--text", line)
         told(page)
+        return task
 
-    claim("card-migration", "checking the shard")
+    shard = start("checking the shard")
 
     card_button = page.locator(
         '[data-lf-margin-for="card-migration"] > .lf-margin-marker'
     )
     expect(card_button).to_have_attribute("data-lf-kinds", "activity")
     expect(card_button).to_be_visible()
-    expect(card_button.locator(".lf-margin-entry-icon")).to_have_attribute(
-        "data-lf-icon", "activity"
+    expect(card_button.locator(".lf-margin-entry-symbol")).to_have_attribute(
+        "data-lf-symbol", "activity"
     )
     expect(card_button).to_have_attribute(
         "aria-label", re.compile("checking the shard")
@@ -215,8 +216,8 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     expect(card_button).to_have_attribute("data-identity-probe", "kept")
 
     # A task opened on v2 belongs to v2 and does not appear in a pinned v1 page.
-    end_work_on(d, "card-migration")
-    claim("card-migration", "checking the fallback")
+    run_leaf("task", "status", d, shard, "done")
+    fallback = start("checking the fallback")
     expect(card_button).to_have_attribute(
         "aria-label", re.compile("checking the fallback")
     )
@@ -226,7 +227,7 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     ).to_have_count(0)
     pinned.close()
 
-    end_work_on(d, "card-migration")
+    run_leaf("task", "status", d, fallback, "done")
     stamp_page(d, work_page, "Local work complete")
     wait_for_revision(page, 3)
     expect(page.locator(".lf-msg-sending")).to_have_count(0)
@@ -284,9 +285,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     """Settling a page pick via `leaf task status … done` without echoing `selected`
     into markup keeps the pick in `<lf-options settled>`, `/versions/vN.html`, and
     `--export`, and lets ⌘Z withdraw the pick cleanly."""
-    from click.testing import CliRunner
-
-    from leaf.commands import cli as cli_model
+    from leaf_support import run_leaf
 
     source = leaf_page(
         "Rollout choice",
@@ -309,7 +308,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     round_trip(page)
     [pick] = [
         event
-        for event in events_model.read_events(d)
+        for event in read_events(d)
         if event["kind"] == "action" and event["widget"] == "rollout"
     ]
 
@@ -320,10 +319,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     )
     stamp_page(d, settled_source, "Applied backfill-first")
     wait_for_revision(page, 2)
-    done = CliRunner().invoke(
-        cli_model.cli, ["task", "status", str(d), pick["id"], "done"]
-    )
-    assert done.exit_code == 0, done.output
+    run_leaf("task", "status", d, pick["id"], "done")
     told(page)
 
     # Settled row reads the pick from the log, not from markup.
@@ -340,13 +336,10 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     pinned.close()
 
     exported = tmp_path / "rollout-choice.html"
-    res = CliRunner().invoke(
-        cli_model.cli, ["page", "export", str(d), "--runtime", "-o", str(exported)]
-    )
-    assert res.exit_code == 0, res.output
+    run_leaf("page", "export", d, "--runtime", "-o", exported)
     offline = browser.new_page()
     offline.goto(exported.as_uri(), wait_until="load")
-    wait_until_ready(offline, fixed_server=True)
+    wait_until_ready(offline)
     expect(offline.locator("#rollout .lf-settled")).to_contain_text(
         "Settled: Backfill first"
     )
@@ -357,7 +350,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     round_trip(page)
     assert any(
         event["kind"] == "undo" and event["undoes"] == pick["id"]
-        for event in events_model.read_events(d)
+        for event in read_events(d)
     )
     expect(settled_row).to_have_text("Settled")
     settled_row.click()

@@ -35,9 +35,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { randomId } from "../../base/ids.js";
-import { watchReadingContinuity } from "../../base/reading-continuity.js";
 import { onCurrentLocation } from "../../dom/focus.js";
-import { growthIsSeen, whenNone } from "../../dom/geometry.js";
+import { growthIsSeen } from "../../dom/geometry.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { drawingWidget } from "../../base/widget-roots.js";
@@ -51,10 +50,12 @@ import {
   showHeld,
   shownIn,
   threadChange,
+  watchHeldParts,
 
 
 } from "./held-news.js";
 import { threadRewrites } from "./message-edit.js";
+import { drawingLink } from "./message-links.js";
 import { messageReading } from "./messages.js";
 
 import { declareThreadParts, THREAD, threadPart } from "./selectors.js";
@@ -122,29 +123,6 @@ const measureParts = (
       kept: [],
     },
   });
-};
-
-/** Follows whether what a view draws, a thread's parts or its card, holds news of a
- *  thread (`watch(holding)`), and while it does, runs `again` once growth in `view`
- *  would move nothing the user sees, or the reading breaks, as a hidden tab breaks it,
- *  so the view shows the news. */
-export const watchHeldParts = (view         , again            ) => {
-  let watching                      = null;
-  return (holding         ) => {
-    if (!holding) {
-      watching?.();
-      watching = null;
-    } else if (!watching) {
-      const unwatch = whenNone([view], growthIsSeen, again);
-      const uninterrupt = watchReadingContinuity((continuous) => {
-        if (!continuous) again();
-      });
-      watching = () => {
-        unwatch();
-        uninterrupt();
-      };
-    }
-  };
 };
 
 /** Follows the user's arrivals in the parts a view draws, `partAt` naming the thread of
@@ -329,6 +307,7 @@ export const MessagePart = Html.component({
               agent,
               workflows: record.workflows,
               userTurn: threadLeading(shown.source, agent)?.turn === "user",
+              drawing: record === shown.source.root ? drawingLink(shown.source) : null,
             }),
             place: ALONE,
             folded: false,

@@ -5,9 +5,9 @@
  * elements) or a frozen, whitespace-normalized `readonly InlineNode[]` restricted to
  * safe non-interactive phrasing tags (`INLINE_TAGS`). `drawInline` renders formatted
  * runs inside `<span class="lf-phrasing">` so `styles/components/inline-face.css`
- * (composed onto `.lf-phrasing` in `layer.py`) gives them the theme's inline code face
- * wherever they are drawn. Plain-text slots (`aria-label`, native `title`, search, logs)
- * read `inlineText`. */
+ * (composed onto `.lf-phrasing` in server/source/layer-sheets.ts) gives them the
+ * theme's inline code face wherever they are drawn. Plain-text slots (`aria-label`,
+ * native `title`, search, logs) read `inlineText`. */
 import type { View } from "effect/ui";
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
@@ -163,14 +163,6 @@ export function inlineText(value: Inline | null | undefined): string {
   visit(value);
   return out;
 }
-
-const equalInline = Schema.toEquivalence(InlineSchema);
-
-/** Structural equality for two `Inline` values. */
-export const sameInline = (
-  a: Inline | null | undefined,
-  b: Inline | null | undefined,
-): boolean => (a === b ? true : Boolean(a && b && equalInline(a, b)));
 
 const pushText = (into: InlineNode[], text: string) => {
   if (!text) return;

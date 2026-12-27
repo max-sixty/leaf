@@ -2,7 +2,7 @@
    as its card draws, and the ways into it and out of it.
 
    - The panel registers, while its box stands, as the page's primary thread presentation
-     (`registerChromeThreadPresentation`), whose reader finds the open thread's card, which
+     (`attachChromePrimary`), whose reader finds the open thread's card, which
      the view draws (records/thread/card.js), and draws no parts.
    - A thread arrives as any view does (`arrive`), and its card's first draw lands the
      reader where its visit asks (`visit`).
@@ -42,11 +42,13 @@ import {
 } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
+import { sameFields } from "../base/snapshot.js";
 import { currentLocationIn } from "../dom/focus.js";
-import { leavePageModes } from "../dom/page-modes.js";
+
 import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-
+import { annotationInventory } from "../features/annotation-inventory.js";
+import { findThreadEntry } from "../features/margin-model.js";
 
 import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -54,15 +56,17 @@ import { declareSide } from "../records/current-target.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { QUESTION_CARD } from "../records/questions/view-elements.js";
 import {
+  attachChromePrimary,
   drawn as whereDrawn,
+  packageReads,
   record,
-
 
 
 } from "../records/thread/destination.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
 import { PANEL, showHeld } from "../records/thread/held-news.js";
+import { readerAt } from "../records/thread/primary-reader.js";
 import { showReturnTurn } from "../records/thread/reply-landing.js";
 import {
   declareThreadParts,
@@ -73,7 +77,7 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { threadsInPanel } from "../records/thread/threads-in-panel.js";
 import { hasUnread } from "../state/thread/model.js";
 import { holdThreadView, letGoHeight } from "./box-motion.js";
-import { nextOpenThread } from "./navigation.js";
+import { nextOpenThread } from "./thread-walk.js";
 import { threadByKey, threadOf } from "./panel-routes.js";
 
 /** Where a thread's view lands the reader once its card has drawn: at the turn the user
@@ -130,8 +134,8 @@ export const declareView = (view         ) => declareThreadParts(view, viewParts
 
 
 export function createPanelThread({
+  modes,
   threadActions,
-  registerChromeThreadPresentation,
   threadOpening,
   showElement,
   moveThread,
@@ -150,7 +154,7 @@ export function createPanelThread({
  ) {
   // A thread inside the panel is drawn as Leaf's own conversation reader presents it: the
   // panel registers as the page's primary thread presentation
-  // (records/thread/presentation.js, `registerChromeThreadPresentation`), yielding to one
+  // (records/thread/destination.js, `attachChromePrimary`), yielding to one
   // the page's package registers, in whose reader its threads then open, and its view
   // draws the open thread's card, as a card on the page draws it (records/thread/card.js):
   // the words it is about, its tasks, and its messages, work under way
@@ -165,8 +169,6 @@ export function createPanelThread({
   // page's where the page draws it: its card opens beside the words it is about, and the
   // panel shows it only where nothing on the page does (`reveal`), or for a message of
   // it the view shows.
-  let presentation                                                      = null;
-
   const visit = createStateAtom       ({ opening: "", arrived: false, landing: null });
   const visiting = ()        => {
     const { opening } = panelNow();
@@ -286,7 +288,7 @@ export function createPanelThread({
   // the page's primary reader; a seat drawing the same thread keeps what it holds back.
   // The view's arrival does this once it stands (panel-nav.js, `viewArrival`).
   function showOpened() {
-    const id = presentation?.primary ? drawnThreadId(threadView()) : null;
+    const id = packageReads() ? null : drawnThreadId(threadView());
     if (id) showHeld(id, [PANEL]);
   }
 
@@ -305,7 +307,7 @@ export function createPanelThread({
 
       = {},
   ) {
-    leavePageModes();
+    modes.leaveAll();
     if (panelTop()) closePanel();
     return threadActions.open(threadByKey(key, readAtom(threadStateAtom))?.key ?? key, {
       part,
@@ -324,7 +326,7 @@ export function createPanelThread({
   // lands on the thread, since the keyboard a reply takes would rise over what the user
   // opened to read, unless it pressed Reply (`reply`), which asks to write.
   function openRow(key        , reply         ) {
-    leavePageModes();
+    modes.leaveAll();
     const intent = retainUserIntent();
     const part = coarsePointer.matches && !reply ? "thread" : "reply";
     void threadActions.open(key, { part, intent }).then((landed) => {
@@ -342,7 +344,6 @@ export function createPanelThread({
   // passes between editors and the words would leave the screen under no key or press
   // of the user's. It answers once what it shows has arrived (panel-nav.js,
   // `viewArrival`): the thread's view, or Threads.
-  const isPackageReader = () => Boolean(presentation && !presentation.primary);
   function showForSample({ thread }                            ) {
     const wanted = thread ? threadByKey(thread, readAtom(threadStateAtom)) : null;
     if (thread && !wanted) return Promise.resolve(false);
@@ -388,7 +389,7 @@ export function createPanelThread({
     threadArrived(key, { open: Boolean(shownView()), again });
     const { arrived } = visiting();
     visitWith({ arrived: true });
-    if (!arrived && !drawn?.placed) leavePageModes();
+    if (!arrived && !drawn?.placed) modes.leaveAll();
     if (arrived || again)
       return viewArrival().then((stood) => {
         if (stood) showOpened();
@@ -403,7 +404,7 @@ export function createPanelThread({
   // package draws its conversations, its reader shows the thread itself, and says when
   // it has.
   function showThread(key        , { focus = true } = {})                   {
-    if (isPackageReader())
+    if (packageReads())
       return Promise.resolve(
         openInPackage(key, { part: "thread", focus, travel: false }),
       ).then(() => true);
@@ -458,7 +459,9 @@ export function createPanelThread({
       },
       { beside: true },
     );
-    const registered = registerChromeThreadPresentation(host, {
+    const detach = attachChromePrimary({
+      owner: host,
+      reader: readerAt(host),
       // A thread about the whole page opens here, and so does one about a passage once
       // the user has chosen the panel for threads (records/thread/threads-in-panel.js;
       // the rule is records/thread/destination.js's), even where a widget's seat draws
@@ -473,24 +476,36 @@ export function createPanelThread({
       // them once it is drawn (`request.part`): the reply, a message, or the thread
       // itself, the view, where the `t` walk goes on from.
       takes,
-      reveal: (() => arrive().then(() => {}))                      ,
+      open: () => arrive().then(() => {}),
     });
-    presentation = registered;
     return () => {
       unside();
-      if (presentation === registered) presentation = null;
-      registered.unregister();
+      detach();
     };
   }
 
+  // The open thread's sibling row and index when two or more threads share its margin
+  // entry; the head line reads `index/count` from it and stepping takes its neighbour.
+  // Isolated by shallow equality so unrelated inventory updates don't redraw the panel.
+  const siblingRowAtom = Atom.make((get) => {
+    const thread = panelThread(get);
+    if (!thread?.anchor) return null;
+    const found = findThreadEntry(get(annotationInventory.atom).entries, thread.key);
+    return found && found.choice.items.length >= 2
+      ? { key: thread.key, items: found.choice.items, index: found.index }
+      : null;
+  }).pipe(Atom.withEquality(sameFields));
+
   // What the view's head line says of the open thread (panel-view.js, `headView`): the
-  // thread's controls as the view's card draws it, held news included (card.ts), and Show
-  // on page where the page draws it.
+  // thread's controls as the view's card draws it, held news included (card.ts), its
+  // place among sibling threads on the same margin entry, and Show on page where the
+  // page draws it.
   function head(get          ) {
     const thread = panelThread(get);
     if (!thread) return null;
     const shown = get(panelDrawnAtom(thread.key));
     const inMessage = Boolean(placedThread(get, thread.id)?.messageTarget);
+    const siblings = get(siblingRowAtom);
     return {
       key: thread.key,
       id: thread.id,
@@ -502,6 +517,7 @@ export function createPanelThread({
         resolution: resolutionProps(shown),
         unread: get(panelAtom).unreadSeat ? hasUnread(shown.source) : null,
       },
+      place: siblings ? { index: siblings.index, count: siblings.items.length } : null,
       onPage:
         thread.anchor && (inMessage || threadOpening.showsOnPage(get, thread.key))
           ? {
@@ -516,6 +532,20 @@ export function createPanelThread({
   function replySent() {
     visitWith({ landing: { at: "end" } });
     letGoHeight();
+  }
+  // Previous and Next on the head line step between sibling threads sharing this
+  // thread's margin entry without adding a Back step. Keep `placed` threads eligible to
+  // return to a card on widening, and keep non-placed panel threads in the panel.
+  function stepThread(delta        , get          ) {
+    const siblings = get(siblingRowAtom);
+    const item = siblings?.items[siblings.index + delta];
+    if (!item) return;
+    const placed = whereDrawn(get)?.placed;
+    dismissReply(siblings.key);
+    void threadActions.open(item.thread.id, {
+      travel: false,
+      ...(placed ? {} : { reader: "primary" }),
+    });
   }
   // The head line's Show on page, or Show in message where the thread stands for a
   // widget in one.
@@ -532,10 +562,10 @@ export function createPanelThread({
     nextUnread: firstUnread,
     showNews,
     replySent,
+    stepThread,
     showOpenOnPage,
     // The open thread's card's place in the view (records/thread/card.js, `PanelThread`).
     card: { drawn, resolving },
-    hasPrimaryReader: () => presentation?.primary !== false,
     showThread,
     showForSample,
     bind,

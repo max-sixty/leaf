@@ -33,12 +33,18 @@ import {
 import { Atom } from "/vendor/effect-ui.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { readPageSourceIndex } from "../../state/widget-output.js";
-import { sourceParentsOf, type SourceElement } from "../../state/page-source.js";
+import type { SourceElement } from "../../state/page-source.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { builtIn, composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
 import { focusElement, type FocusDestination } from "../../dom/focus-targets.js";
-import { alreadyShown, fitsWhole, runsPast } from "../../readings/landing-scroll.js";
+import {
+  alreadyShown,
+  fitsRun,
+  fitsWhole,
+  runsPast,
+} from "../../readings/landing-scroll.js";
+import { offFlow } from "../../readings/off-flow.js";
 import {
   targetElement,
   targetPlace,
@@ -47,25 +53,25 @@ import {
 } from "../../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import { livePoint } from "../../readings/pointed-place.js";
-import type { ScrollPlacement } from "../../dom/arrival-plan.js";
+import {
+  landingNode,
+  type LandingTarget,
+  type ScrollPlacement,
+} from "../../dom/arrival-plan.js";
 import {
   type ThreadCollection,
   threadCollectionAtom,
   threadsBySection,
 } from "./state.js";
 import { threadLeading } from "./workflow.js";
+import type { ThreadPart } from "./destination.js";
 import {
   placedThread,
   placesThread,
   savedDraftPlace,
   type Thread,
 } from "./anchor-placement.js";
-export type {
-  Placement,
-  ResolvedTarget,
-  Thread,
-  ThreadPlacements,
-} from "./anchor-placement.js";
+export type { Placement, ResolvedTarget, Thread } from "./anchor-placement.js";
 // ---------- where a thread stands in the page's order ----------
 // The `t` walk steps through threads in the page's order, not the log's. A page is a
 // document with a beginning and an end, and the user walks the threads the way they
@@ -150,30 +156,50 @@ export function threadRunsPast(id: string) {
   return whole !== null && runsPast(whole);
 }
 
+/** How an arrival brings `at`, a `part` of a thread, into its view: at the nearest edge,
+ *  or a message too tall to show whole at its start, unless the user is reading it. */
+export const partLanding = (at: LandingTarget, part: ThreadPart) => {
+  const node = landingNode(at);
+  return part === "message" && runsPast(node)
+    ? { at, block: "start" as const, when: () => !alreadyShown(node) }
+    : { at, block: "nearest" as const };
+};
+
 // Where an arrival at a thread lands: on `target`, a node of the thread's or in its
-// card, at the nearest edge, then at the thread's place unless that already shows,
+// card (`partLanding`), then at the thread's place unless that already shows,
 // centred, or by `block`, as `nearest` for a reader beside the page that moves the
 // page only as far as the place needs (records/thread/destination.js).
-// A part inside a place taller than its room, as a seat's thread can be inside its
-// element, skips the second landing, since landing the place would scroll the part
-// back out of view. A card stands fixed over the page by its thread's place, so an
-// arrival in it, as `q` reaching a question in an agent's answer, lands here too.
+// A message or reply in the page's flow, as under a line of a diff, skips the second
+// landing where the place and it don't fit the room together, and so does any part
+// inside a place taller than its room, as in a seat inside its element, since
+// landing the place would scroll the part back out of view. The code round such a message
+// or reply still scrolls across to the place, so the reader who scrolls up finds it. A
+// card stands fixed over the page by its thread's place, so an arrival in it, as `q`
+// reaching a question in an agent's answer, lands here too.
 export function threadLanding(
   id: string,
   target: FocusDestination | null,
-  block: "center" | "nearest" = "center",
+  block: "center" | "nearest" | "start" = "center",
+  part: ThreadPart = null,
 ) {
   const where = threadDestination(id);
   if (!where) return null;
   const at = target && focusElement(target);
   const scroll: ScrollPlacement[] = [];
-  if (at) scroll.push({ at, block: "nearest" });
+  if (at) scroll.push(partLanding(at, part));
   const inside =
     at !== null && at !== where && where instanceof Element && under(at, where);
+  const late =
+    !inside && (part === "message" || part === "reply") && at !== null && !offFlow(at);
+  const beside = late ? "nearest" : block;
+  if (late) scroll.push({ at: where, block: null });
   scroll.push({
     at: where,
-    block,
-    when: () => !alreadyShown(where, { block }) && !(inside && !fitsWhole(where)),
+    block: beside,
+    when: () =>
+      !alreadyShown(where, { block: beside }) &&
+      !(inside && !fitsWhole(where)) &&
+      !(late && !fitsRun(where, at)),
   });
   return { where, focus: target, scroll };
 }
@@ -294,12 +320,6 @@ export function lookupRegion<T>(
   return filing.byNode.get(region) ?? empty;
 }
 
-export function hasRegion<T>(filing: RegionFiling<T>, region: ThreadRegion): boolean {
-  if (typeof region === "string") return filing.byId.has(region);
-  if ("tag" in region) return filing.bySource.has(region);
-  return filing.byNode.has(region);
-}
-
 export function nodeInRegion(node: Node | null, region: ThreadRegion): boolean {
   if (!node) return false;
   if (typeof region !== "string" && !("tag" in region)) return under(node, region);
@@ -337,12 +357,11 @@ const filedThreads = Atom.make((get) => {
     places.set(thread.id, place);
     placed.push(thread);
   }
-  const sourceParents = sourceParentsOf(readPageSourceIndex(get));
   const regions = filedForRegions(
     placed,
     (thread) => places.get(thread.id) ?? null,
     undefined,
-    sourceParents,
+    readPageSourceIndex(get).parents,
   );
   return { regions, places };
 }).pipe(Atom.keepAlive);

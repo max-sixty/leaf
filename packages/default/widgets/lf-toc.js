@@ -50,11 +50,7 @@ import { layoutPx } from "/runtime/lib/keeps.js";
 import { hostIn } from "/runtime/lib/shadow-tree.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
-import {
-  createSearchCountsFamily,
-  makeSearchIndex,
-  rangeStartNode,
-} from "./search-counts.js";
+import { searchCounts } from "./search-counts.js";
 
 
 
@@ -271,14 +267,9 @@ const marksAtom = Atom.family((key     ) =>
   }),
 );
 
-const searchAtom = createSearchCountsFamily({
-  name: "Toc.search",
-  ready: () => true,
-  revision: (get) => get(drawing),
-  build: (key     , get) => {
-    const { starts, rowOf } = get(drawnAtom(key));
-    return makeSearchIndex(starts.length, (match) => rowOf(rangeStartNode(match)));
-  },
+const searchAtom = searchCounts("Toc.search", (key     , get) => {
+  const { starts, rowOf } = get(drawnAtom(key));
+  return { size: starts.length, slotOf: rowOf };
 });
 
 
@@ -361,10 +352,15 @@ function follow(
   let current = -1;
   let fitted = "";
   let frame                    ;
-  let motion                       ;
+  // The lens's pose at every scroll offset, the animation's time being the offset. It never
+  // plays: `read` sets its time at each scroll event. A `ScrollTimeline` would set it
+  // without a script, but Firefox composites every frame while one runs, whether or not
+  // the page scrolls.
+  let poses                       ;
 
   const read = () => {
     const from = scroller.scrollTop;
+    if (poses) poses.currentTime = from;
     const above = (line        ) =>
       leading(shown.length, (index) => shown[index] .top < line);
     const ends = scroller.scrollHeight - scroller.clientHeight - from <= 2;
@@ -377,8 +373,8 @@ function follow(
   };
 
   const standLens = (kept         , end        ) => {
-    motion?.cancel();
-    motion = undefined;
+    poses?.cancel();
+    poses = undefined;
     const reach = scroller.scrollHeight - scroller.clientHeight;
     if (!kept.length || reach > 0) lens.style.removeProperty("--lf-toc-lens");
     if (!kept.length) return;
@@ -405,11 +401,9 @@ function follow(
     const frames = stops
       .sort((a, b) => a - b)
       .map((at) => ({ offset: at / reach, transform: pose(at) }));
-    motion = new Animation(
-      new KeyframeEffect(lens, frames, { fill: "both" }),
-      new ScrollTimeline({ source: scroller, axis: "block" }),
+    poses = new Animation(
+      new KeyframeEffect(lens, frames, { fill: "both", duration: reach }),
     );
-    motion.play();
   };
 
   const measure = () => {
@@ -468,7 +462,7 @@ function follow(
     heard.abort();
     cancelRender(frame);
     sizes.disconnect();
-    motion?.cancel();
+    poses?.cancel();
   };
 }
 

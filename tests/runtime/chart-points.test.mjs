@@ -55,12 +55,12 @@ test("a point shows Plot's rows in their original order and format", () => {
     stack.series.map((run) => run.map(said)),
     [
       [
-        { name: "kind features", detail: ["hours 21", "week w1"] },
-        { name: "kind features", detail: ["hours 18", "week w2"] },
+        { name: "features", detail: ["hours 21", "week w1"] },
+        { name: "features", detail: ["hours 18", "week w2"] },
       ],
       [
-        { name: "kind fixes", detail: ["hours 9", "week w1"] },
-        { name: "kind fixes", detail: ["hours 14", "week w2"] },
+        { name: "fixes", detail: ["hours 9", "week w1"] },
+        { name: "fixes", detail: ["hours 14", "week w2"] },
       ],
     ],
   );
@@ -84,18 +84,18 @@ test("a point shows Plot's rows in their original order and format", () => {
     [
       [
         {
-          name: "team backend",
+          name: "backend",
           detail: ["week 2026-05-04", "hours to first review 31"],
         },
         {
-          name: "team backend",
+          name: "backend",
           detail: ["week 2026-05-11", "hours to first review 26"],
         },
       ],
       [
         {
-          name: "team frontend",
-          detail: ["week 2026-06-01T14:00Z", "hours to first review 8,412"],
+          name: "frontend",
+          detail: ["week 2026-06-01 14:00", "hours to first review 8,412"],
         },
       ],
     ],
@@ -553,7 +553,7 @@ test("a tip's format and a mark's own channels say what Plot's tip would", () =>
   );
   assert.deepEqual(said(kind.points[0] ?? null), {
     name: "x 1",
-    detail: ["y 2", "kind fix"],
+    detail: ["y 2", "fix"],
   });
   assert.deepEqual(said(shape.points[0] ?? null), { name: "x 1", detail: ["y 2"] });
   // A format given alone is the title's.
@@ -725,6 +725,19 @@ test("a datum's name is one token of its values that finds it in the next drawin
   assert.equal(datumOf(heavy), "0;body%20mass=3;x=1;y=2");
   assert.equal(datumPoint(named, datumOf(heavy)), heavy);
   assert.equal(datumWords(datumOf(heavy)), "body mass 3, x 1, y 2");
+  // A titled point goes by its title, as its tooltip does.
+  const titled = read({
+    marks: [
+      Plot.barY([{ day: "Sat", sum: 910 }], {
+        x: "day",
+        y: "sum",
+        title: (d) => `${d.day}\n$${d.sum}`,
+      }),
+    ],
+  });
+  const [saturday] = titled.points;
+  assert.ok(saturday);
+  assert.equal(datumWords(datumOf(saturday)), "Sat, $910");
   const bins = read({
     marks: [
       Plot.rectY(
@@ -944,6 +957,329 @@ test("crossing series lands at the nearest position along the plot's axis", () =
   });
   const from = reading.series[0][1];
   const across = cross(reading, from, 1);
-  assert.deepEqual(lines(across), ["kind fixes", "hours 14", "week w2"]);
+  assert.deepEqual(lines(across), ["fixes", "hours 14", "week w2"]);
   assert.equal(cross(reading, across, 0), from);
 });
+
+test("a point leaves out how its mark is painted unless a column says it", () => {
+  const painted = (/** @type {any} */ size) =>
+    lines(
+      read({
+        marks: [
+          Plot.text([{ ...HOURS[0], size: 12 }], {
+            x: "week",
+            y: "hours",
+            text: "kind",
+            fontSize: size,
+            rotate: () => 30,
+            tip: true,
+          }),
+        ],
+      }).points[0] ?? null,
+    );
+  assert.deepEqual(
+    painted(() => 12),
+    ["week w1", "hours 21", "kind features"],
+  );
+  assert.deepEqual(painted("size"), [
+    "week w1",
+    "hours 21",
+    "size 12",
+    "kind features",
+  ]);
+});
+
+test("a chart refuses an interval over dates written as strings, whatever else it draws", () => {
+  const draw = (/** @type {any[]} */ ...marks) =>
+    Plot.plot({ x: { type: "utc" }, marks });
+  const days = [
+    { day: "2026-03-02", n: 3 },
+    { day: "2026-03-03", n: 5 },
+  ];
+  const line = Plot.line(days, { x: "day", y: "n" });
+  const by = { x: "day", y: "n", interval: "day" };
+  for (const mark of [Plot.rectY(days, by), Plot.dotY(days, by)])
+    assert.throws(
+      () => draw(line, mark),
+      /an interval reads "2026-03-02", a string where it takes a date/,
+    );
+
+  assert.throws(
+    () =>
+      Plot.plot({
+        x: { interval: "day" },
+        marks: [Plot.barY(days, { x: "day", y: "n" })],
+      }),
+    /an interval reads "2026-03-02"/,
+  );
+
+  draw(line, Plot.rectY(days, { ...by, x: (/** @type {any} */ d) => new Date(d.day) }));
+  draw(Plot.rectY([{ day: null, n: 3 }], by));
+  Plot.plot({
+    marks: [Plot.rectY([{ week: "2", n: 3 }], { x: "week", y: "n", interval: 1 })],
+  });
+});
+
+// Plot sorts an axis of names by spelling, which stands April before January and draws
+// a line through the months doubling back (build/vendor.mjs, `plot`).
+test("names stand along an axis in the order the data gives them", () => {
+  /** @param {any[]} values @param {string} scale */
+  const domain = (values, scale) =>
+    /** @type {any} */ (
+      drawn({
+        marks: [
+          Plot.dot(
+            values.map((name, count) => ({ name, count })),
+            { x: scale === "x" ? "name" : "count", fill: "name", y: "count" },
+          ),
+        ],
+        x: scale === "x" ? { type: "point" } : {},
+        color: { type: "categorical" },
+      }).svg
+    ).scale(scale).domain;
+  assert.deepEqual(domain(["Jan", "Feb", "Apr", "Jan"], "x"), ["Jan", "Feb", "Apr"]);
+  assert.deepEqual(domain(["Under 18", "18–64", "65+"], "x"), [
+    "Under 18",
+    "18–64",
+    "65+",
+  ]);
+  // Numbers and dates have an order of their own, however the rows run.
+  assert.deepEqual(domain(["2015", "2016", "2014"], "x"), ["2014", "2015", "2016"]);
+  assert.deepEqual(domain([2015, 2016, 2014], "x"), [2014, 2015, 2016]);
+  assert.deepEqual(domain(["2015-02", "2014-11"], "x"), ["2014-11", "2015-02"]);
+  // A name keeps one color across a page's charts, whatever order each lists it in.
+  assert.deepEqual(domain(["dogs", "cats"], "color"), ["cats", "dogs"]);
+});
+
+// A row with no name still has its place: a bar the chart left out would go unsaid.
+test("rows with no name stand after the names", () => {
+  for (const missing of [null, undefined, NaN]) {
+    const rows = [
+      { name: missing, n: 2 },
+      { name: "b", n: 1 },
+      { name: "a", n: 3 },
+    ];
+    /** @type {[string, any][]} */
+    const charts = [
+      ["x", Plot.barY(rows, { x: "name", y: "n" })],
+      ["y", Plot.barX(rows, { y: "name", x: "n" })],
+      ["fx", Plot.barY(rows, { fx: "name", y: "n" })],
+      ["fy", Plot.barX(rows, { fy: "name", x: "n" })],
+    ];
+    for (const [scale, mark] of charts) {
+      const svg = /** @type {any} */ (drawn({ marks: [mark] }).svg);
+      assert.deepEqual(svg.scale(scale).domain, ["b", "a", missing], scale);
+      assert.equal(svg.querySelectorAll("[aria-label=bar] rect").length, 3, scale);
+    }
+  }
+});
+
+// Charts Plot's own pointer reads too, once each mark's tip reads as lf-chart reads the
+// mark: `tip`, where the author names none, is the axis its points stand along or its
+// frame anchor, which Plot's own tip leaves at the frame's middle. Each datum's title
+// names it, so both readings name one datum.
+const xy = { x: "x", y: "y", title: "id" };
+const at = (/** @type {string} */ k, /** @type {number[][]} */ ...places) =>
+  places.map(([x, y]) => ({ id: `${k}${x}`, k, x, y }));
+const FACETED = [
+  ...at("a", [0, 0], [2, 2], [4, 0], [6, 2], [8, 0]),
+  ...at("b", [1.1, 8], [3.1, 6], [5.1, 4], [7.1, 2], [9.1, 0]),
+];
+const TWICE = at("t", [1, 3], [4, 2], [6, 8], [9, 7]);
+// Stacks of different heights, so that no aim below stands near halfway between two
+// segments' middles.
+const STACK = ["a", "b", "c"].flatMap((k, n) => [
+  { id: `${k}1`, k, s: "one", v: 2 + 2 * n },
+  { id: `${k}2`, k, s: "two", v: 6 - n },
+]);
+/** @type {Record<string, {tip?: any, marks: (tip?: any) => any[], [option: string]: any}>} */
+const POINTED = {
+  "in facets": {
+    marks: () => [Plot.dot(FACETED, { ...xy, fy: "k", tip: "x" })],
+  },
+  "at a frame anchor": {
+    tip: { frameAnchor: "bottom" },
+    marks: (tip) => [
+      Plot.dotX(at("n", [1], [2], [4], [7]), {
+        x: "x",
+        frameAnchor: "bottom",
+        title: "id",
+        tip,
+      }),
+    ],
+  },
+  "along y": {
+    marks: () => [Plot.dot(at("d", [0, 0], [10, 10]), { ...xy, tip: "y" })],
+  },
+  "along a bar chart": {
+    tip: "x",
+    marks: (tip) => [
+      Plot.barY(at("b", [0, 3], [1, 9], [2, 4], [3, 12], [4, 7]), {
+        ...xy,
+        tip,
+      }),
+    ],
+  },
+  "of two marks": {
+    marks: () => [
+      Plot.lineY(at("l", [0, 0], [1, 2], [2, 4], [3, 1], [4, 3], [5, 0]), {
+        ...xy,
+        tip: "x",
+      }),
+      Plot.dot(at("d", [0.5, 0.5], [2.5, 2.5], [4.5, 4.5]), {
+        ...xy,
+        tip: "xy",
+      }),
+    ],
+  },
+  "drawn twice, along x too": {
+    marks: () => [true, "x"].map((tip) => Plot.dot(TWICE, { ...xy, tip })),
+  },
+  "drawn twice, with two reaches": {
+    marks: () =>
+      [1, 75].map((maxRadius) => Plot.dot(TWICE, { ...xy, tip: { maxRadius } })),
+  },
+  "by its tip's px": {
+    y: { domain: [0, 10] },
+    marks: () => [
+      Plot.dot(
+        [
+          { id: "left", x: 2, y: 5, pick: 8 },
+          { id: "right", x: 8, y: 5, pick: 2 },
+        ],
+        { ...xy, tip: { px: "pick" } },
+      ),
+    ],
+  },
+  "by a px its scale transforms": {
+    x: { percent: true, domain: [0, 100] },
+    marks: () => [
+      Plot.dot(
+        [
+          { id: "low", x: 0.2, y: 1, pick: 0.8 },
+          { id: "high", x: 0.8, y: 2, pick: 0.2 },
+        ],
+        { ...xy, tip: { px: "pick" } },
+      ),
+    ],
+  },
+  "in a stack": {
+    marks: () => [
+      Plot.barY(STACK, { x: "k", y: "v", fill: "s", title: "id", tip: "x" }),
+    ],
+  },
+  "in its tip's format": {
+    marks: () => [
+      Plot.dot(
+        [
+          { x: 2, y: 3, c: "red", u: "https://a.example/one" },
+          { x: 7, y: 8, c: "blue", u: "https://a.example/two" },
+        ],
+        {
+          x: "x",
+          y: "y",
+          fill: "c",
+          href: "u",
+          tip: { format: { fill: true, href: true, y: ".1f", x: false } },
+        },
+      ),
+    ],
+  },
+  "with one label for two channels": {
+    marks: () => [
+      Plot.dot(
+        [
+          { a: 1, b: 2 },
+          { a: 6, b: 8 },
+        ],
+        { x: "a", y: "b", fill: "a", tip: true },
+      ),
+    ],
+  },
+  "with a value its format blanks": {
+    marks: () => [
+      Plot.dot(at("d", [1, 2], [6, 8]), {
+        x: "x",
+        y: "y",
+        tip: { format: { y: () => null } },
+      }),
+    ],
+  },
+  "with two channels of equal values": {
+    color: { label: "Team" },
+    marks: () => [
+      Plot.dot(
+        [
+          { district: "A", team: "A", sales: 2 },
+          { district: "B", team: "C", sales: 5 },
+        ],
+        { x: "district", y: "sales", fill: "team", tip: true },
+      ),
+    ],
+  },
+};
+
+/** Where each tip Plot shows in `svg` points, and its lines. @param {SVGSVGElement} svg */
+const tips = (svg) =>
+  [...svg.querySelectorAll("[aria-label=tip] path")].map((path) => {
+    const tip = /** @type {Element} */ (path.parentElement);
+    let [x, y] = [0, 0];
+    for (let up = tip; up !== svg; up = /** @type {Element} */ (up.parentElement)) {
+      const moved = /translate\(([-\d.]+),([-\d.]+)\)/.exec(
+        up.getAttribute("transform") ?? "",
+      );
+      if (moved) ((x += Number(moved[1])), (y += Number(moved[2])));
+    }
+    // A row is its label in bold, its value and, for a color, a swatch in a tspan of its
+    // own; Plot keeps a value it cut short whole in a title.
+    const lines = [...tip.querySelectorAll("text > tspan")].map((line) =>
+      [
+        line.querySelector("tspan[font-weight=bold]")?.textContent,
+        line.querySelector("title")?.textContent ??
+          [...line.childNodes]
+            .filter((node) => node.nodeType === Node.TEXT_NODE)
+            .map((node) => node.textContent)
+            .join(""),
+      ]
+        .map((text) => text?.replaceAll("\u200b", "").trim())
+        .filter(Boolean)
+        .join(" "),
+    );
+    return { x, y, lines };
+  });
+
+for (const [name, { tip, marks, ...options }] of Object.entries(POINTED))
+  test(`a chart reads the point Plot's own pointer picks: ${name}`, async () => {
+    const [width, height] = [640, 200];
+    const { reading: ours } = drawn({
+      ...options,
+      width,
+      height,
+      marks: marks(),
+    });
+    const svg = Plot.plot({ ...options, width, height, marks: marks(tip) });
+    document.body.append(svg);
+    // happy-dom lays nothing out, so the drawing stands at the window's corner.
+    Object.assign(svg, { createSVGPoint: null, clientLeft: 0, clientTop: 0 });
+    let picks = 0;
+    for (let n = 1; n < 11; n += 1)
+      for (let m = 1; m < 7; m += 1) {
+        const [x, y] = [(width * n) / 11, (height * m) / 7];
+        svg.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y }));
+        // Plot settles which facet's pick stands in the next frame.
+        await new Promise((done) => requestAnimationFrame(done));
+        const away = (/** @type {{x: number, y: number}} */ to) =>
+          Math.hypot(to.x - x, to.y - y);
+        const [theirs = null] = tips(svg).sort((a, b) => away(a) - away(b));
+        const mine = nearest(ours, x, y);
+        const where = `${x}, ${y}`;
+        assert.deepEqual(lines(mine), theirs && theirs.lines, where);
+        if (!mine || !theirs) continue;
+        picks += 1;
+        // Plot rounds its tip's anchor to a whole pixel and shifts it half of one.
+        assert.ok(Math.abs(mine.x - theirs.x) <= 1.5, where);
+        assert.ok(Math.abs(mine.y - theirs.y) <= 1.5, where);
+      }
+    assert.ok(picks > 0);
+    svg.remove();
+  });

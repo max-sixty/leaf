@@ -18,8 +18,8 @@ from browser.threads import (
 from in_page import render_threads
 from interact_support import (
     append_carried_log_record,
-    append_command,
 )
+from leaf_support import read_events
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -38,17 +38,17 @@ from render_harness import (
     open_page,
     page_path,
     panel_field,
+    rendered,
     resized,
     rgb_pixel,
     round_trip,
     sending,
     told,
+    wait_until_ready,
     write,
 )
 
 from journeys import detached_threads
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
 
@@ -194,7 +194,7 @@ def test_a_phone_editor_inside_a_marked_widget_keeps_pointer_entry(browser, serv
     page.keyboard.type("Earlier file comment.")
     with sending(page, "the earlier file comment"):
         page.keyboard.press("ControlOrMeta+Enter")
-    first = events_model.read_events(serve.page_dir)[-1]
+    first = read_events(serve.page_dir)[-1]
 
     comment.click()
     expect(field).to_be_focused()
@@ -213,7 +213,7 @@ def test_a_phone_editor_inside_a_marked_widget_keeps_pointer_entry(browser, serv
     expect_design_mode(page, on=False)
     with sending(page, "the file comment after image inspection"):
         page.keyboard.press("ControlOrMeta+Enter")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment"
     assert sent["anchor"] == first["anchor"]
     assert sent["text"] == words + "\n\n![Attached image](/media/051bee487bfb5d13.png)"
@@ -274,7 +274,7 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
 
     with sending(page, "the reply containing the pasted image"):
         field.get_by_role("button", name="Send", exact=True).click()
-    saved = events_model.read_events(serve.page_dir)[-1]
+    saved = read_events(serve.page_dir)[-1]
     assert (saved["kind"], saved["parent"], saved["text"]) == (
         "reply",
         root,
@@ -303,7 +303,7 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
     expect(viewer).to_be_visible()
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     close = viewer.get_by_role("button", name="Close image viewer", exact=True)
-    expect(close.locator('svg[data-lf-icon="cross"]')).to_have_count(1)
+    expect(close.locator('svg[data-lf-symbol="cross"]')).to_have_count(1)
     close.click()
     expect(viewer).to_be_hidden()
     expect(media_open).to_be_focused()
@@ -504,7 +504,7 @@ def test_a_rewrite_never_replaces_words_it_did_not_see(browser, serve):
     expect(in_b.locator(".lf-msg-editor")).to_have_count(0)
     expect(in_b.locator(".lf-msg-kept")).to_have_text("unsaved edit")
     told(b)
-    edits = [e for e in events_model.read_events(serve.page_dir) if e["kind"] == "edit"]
+    edits = [e for e in read_events(serve.page_dir) if e["kind"] == "edit"]
     assert [e["text"] for e in edits] == ["Saved in A."]
     # Opened again, the rewrite shows A's words on the message and is written over them.
     in_b.locator(".lf-msg-text").dblclick()
@@ -516,7 +516,7 @@ def test_a_rewrite_never_replaces_words_it_did_not_see(browser, serve):
     )
     b.keyboard.press("Enter")
     round_trip(b)
-    edits = [e for e in events_model.read_events(serve.page_dir) if e["kind"] == "edit"]
+    edits = [e for e in read_events(serve.page_dir) if e["kind"] == "edit"]
     assert [(e["text"], e["base"]) for e in edits] == [
         ("Saved in A.", mine["id"]),
         ("Saved in B.", edits[0]["id"]),
@@ -559,7 +559,7 @@ def test_capture_area_keeps_scrolled_shadow_pixels_and_its_comment_anchor(
     write(field, "Inspect this captured diagram.")
     with sending(page, "the anchored screenshot comment"):
         field.press("ControlOrMeta+Enter")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment"
     assert sent["anchor"]["element"] == "capture-target"
     assert page_path(media_url) in sent["text"]
@@ -721,8 +721,7 @@ def test_a_settlement_in_a_reply_leaves_its_own_anchor_on_the_page(browser, serv
                     "anchor": {"element": wid},
                 },
             )
-        append_command(
-            d,
+        serve.post_event(
             {
                 "kind": "action",
                 "author": "user",

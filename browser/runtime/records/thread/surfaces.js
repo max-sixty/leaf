@@ -13,11 +13,7 @@
    an outlet stands at the thread's place, and the comment box's while it stands there
    (`declareOutletSide`). */
 import { offlineInteractive } from "../../state/context.js";
-import {
-  aimTargetAt,
-  datumAimTarget,
-  projectedDatum,
-} from "../../readings/anchor-resolution.js";
+import { aimTargetAt, keyedTarget } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
 import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
 import { threadIdNamed, threadStateAtom } from "./state.js";
@@ -34,16 +30,6 @@ import { pendingPlacement, placedThread } from "./placement.js";
 import { drawnWidget } from "../../readings/references.js";
 
 
-
-
-
-
-
-
-
-
-
-
 // The mark an outlet's element wears (`ThreadCards`), which the stylesheets dress as a
 // surface of threads.
 const OUTLET = "[data-lf-thread-surface]";
@@ -53,37 +39,38 @@ const outletNode = (offer                              ) =>
   offer ? elementById(offer.outlet) : null;
 
 /** A node inside an outlet stands at the place of the thread drawn there, or of the
- *  comment box while it stands there. */
-export const declareOutletSide = (composition                                    ) =>
+ *  comment box while it stands there, in the outlet whose id `composing` reads. */
+export const declareOutletSide = (composing                                  ) =>
   declareSide((get, node) => {
     const outlet = closestAcross(node, OUTLET);
     if (!outlet) return null;
     const thread = closestAcross(node, ".lf-page-thread");
     if (thread && under(thread, outlet))
       return placedThread(get, drawnThreadId(thread))?.place ?? null;
-    return composition.outlet(get) === outlet.id
-      ? (pendingPlacement(get)?.place ?? null)
-      : null;
+    return composing(get) === outlet.id ? (pendingPlacement(get)?.place ?? null) : null;
   });
 
-// What a comment the widget `caller` asks for stands on: the widget, or the one row it
-// draws for `datum`; null where it draws none, or several alike. An anchor names its
-// section by an id of the page, so a widget in a message has no place of its own for
-// one to name, and a page element with its id would take the comment.
+// What a comment the widget `caller` asks for stands on: the widget, or the part of its
+// picture or the one row it draws for `datum`; null where it draws none, or several
+// alike. An anchor names its section by an id of the page, so a widget in a message has
+// no place of its own for one to name, and a page element with its id would take the
+// comment.
 function commentTarget(caller                , datum                    ) {
   const widget = caller.scope.kind === "page" ? drawnWidget(caller) : null;
   if (!widget) return null;
-  return datum === undefined
-    ? aimTargetAt(widget)
-    : datumAimTarget(projectedDatum(widget, datum));
+  return datum === undefined ? aimTargetAt(widget) : keyedTarget(widget, datum);
 }
 
-/** Open Leaf's comment box on the widget `caller`, or on the row it draws for `datum`;
+/** Open Leaf's comment box on the widget `caller`, or on what it draws for `datum`;
  *  false offline, and where that isn't there to comment on (`commentTarget`). */
 export function composeThread(
   caller                ,
   datum                    ,
-  open                            ,
+  open
+
+
+
+               ,
 )          {
   if (offlineInteractive) return false;
   const target = commentTarget(caller, datum);
@@ -92,7 +79,7 @@ export function composeThread(
   return true;
 }
 
-/** The anchor a thread the widget `caller` starts on `datum` takes: that of the row it
+/** The anchor a thread the widget `caller` starts on `datum` takes: that of what it
  *  draws for it. */
 export const datumAnchorFor = (caller                , datum        )                =>
   commentTarget(caller, datum)?.anchor ?? null;

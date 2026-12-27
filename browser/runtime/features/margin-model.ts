@@ -12,7 +12,7 @@
 
    A pin with no room on the page may fold to its options toggle alone (`canFold`),
    whose options are then every control, the primary first. The folded toggle shows
-   the icon of its primary contribution's declared `kind`; unfolded, it is More.
+   the symbol of its primary contribution's declared `kind`; unfolded, it is More.
    Placement decides whether a pin folds, and the user's gesture opens it.
 
    A widget's reading that sets `represents` says the widget's own entries answer its
@@ -341,6 +341,29 @@ export const primaryReading = <O extends Offer>(entry: MarginRow<O>) =>
   railChoices(entry)[0] ?? null;
 export const threadReading = <O extends Offer>(entry: MarginRow<O>) =>
   readingChoices(entry).find((choice) => choice.kind === "comment") ?? null;
+
+// Matches an inventory thread item by its logged id, stable root key, or item id.
+const matchesThread = (candidate: ThreadItem, idOrKey: string) =>
+  candidate.thread.id === idOrKey ||
+  candidate.thread.key === idOrKey ||
+  candidate.id === idOrKey;
+
+/** Finds the margin row, thread choice, item, and index holding `idOrKey`. */
+export function findThreadEntry<R extends MarginRow>(
+  inventory: readonly R[],
+  idOrKey: string,
+): { entry: R; choice: ThreadChoice; item: ThreadItem; index: number } | null {
+  for (const entry of inventory) {
+    const choice = threadReading(entry);
+    if (!choice) continue;
+    const index = choice.items.findIndex((candidate) =>
+      matchesThread(candidate, idOrKey),
+    );
+    const item = index >= 0 ? choice.items[index] : undefined;
+    if (item) return { entry, choice, item, index };
+  }
+  return null;
+}
 const secondaryReadings = <O extends Offer>(
   entry: MarginRow<O>,
   primaryControl: Control<O> | null,
@@ -430,7 +453,7 @@ export const unreadIn = (items: readonly AnnotationItem[]) =>
   items.reduce((sum, item) => sum + (item.unread ?? 0), 0);
 // Whether any unread thread a reading carries also waits on the user: kept per item
 // so a read thread that waits on the user, beside an unread one on the same target that
-// doesn't, leaves the unread dot blue, matching the Leaf icon.
+// doesn't, leaves the unread dot blue, matching the icon.
 export const unreadOnUser = (items: readonly AnnotationItem[]) =>
   items.some((item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention));
 // Whether any thread a reading carries holds a reply or rewrite draft the user put
@@ -451,7 +474,7 @@ const withDraft = (line: Words | null, draft: boolean): Words | null => {
 // (`workflowWord`); and its line, the thread's word wherever no such receipt says it,
 // else how many of its messages the user has not read, with Draft appended while a
 // reply or edit the user put away waits. A stalled receipt, or one waiting on a dialog
-// in the terminal, paints no progress (`progressFace`), so the line says its word.
+// in the agent's window, paints no progress (`progressFace`), so the line says its word.
 export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boolean) {
   const leading = threadLeading(thread, agent);
   const onUser = leading?.turn === "user";

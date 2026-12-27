@@ -73,7 +73,7 @@ import {
 import { observePreparations } from "/runtime/base/rendering.js";
 import { tabValue } from "/runtime/state/storage.js";
 import { readKeptMembers } from "/runtime/state/tab-store.js";
-import { registeredVisualParts } from "/runtime/state/visual-parts.js";
+import { visualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
@@ -307,14 +307,14 @@ function outputParts(/** @type {HTMLElement} */ el) {
         label: output.textContent || "empty",
       })),
   };
-  return () => registeredVisualParts(el).map((part) => part.id);
+  return () => visualParts(el).map((part) => part.id);
 }
 
 test("a seated widget draws with data-lf-rendered, updates on WidgetState by whenApplicationPresented, and reads its visual parts as drawn", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: {
       verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
-      visual: true,
+      visual: { prefixes: ["output:"] },
     },
   });
   const id = `verdict-${tags}`;
@@ -1895,6 +1895,41 @@ test("a widget whose first draw throws null reports one failure", async () => {
   }
 });
 
+test("a view that gives drawRoot what stands in the root, not the root, is told what to return", async () => {
+  const Keyed = Html.component({
+    name: "Keyed",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      drawRoot(
+        h,
+        /** @type {any} */ (
+          () => withKeys(h, { title: "Keyed", rows: [] }, () => h.div.children("drawn"))
+        ),
+      ),
+  });
+  const tag = registerWidget(`lf-effect-${++tags}`, Keyed);
+  /** @type {string[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="keyed-${tags}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error.message);
+      event.stopPropagation();
+    },
+  });
+  try {
+    await whenApplicationPresented();
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /drawRoot's callback returns the root it is given/);
+  } finally {
+    mountedTree.close();
+  }
+});
+
 test("each try of a widget that fails again reports its own failure, though the two read alike", async () => {
   const { errors, deliver, el, mountedTree } = await mountThrower("bad");
   try {
@@ -3362,7 +3397,7 @@ const Noting = Html.component({
                 entries: [
                   {
                     key: "show",
-                    icon: "inbox",
+                    symbol: "inbox",
                     label: model.shown ? "Hide" : "Show",
                     behavior: "disclosure",
                     message: Shown.PressedShow(),
@@ -3413,7 +3448,7 @@ const Twice = Html.component({
   init: () => ({ shown: false }),
   update: { PressedShow: ($) => ({ shown: true }) },
   view: (h, model) => {
-    const entry = { key: "show", icon: "inbox", label: "Show" };
+    const entry = { key: "show", symbol: "inbox", label: "Show" };
     return drawRoot(h, (root) =>
       root.children(
         h.div.children(
@@ -3481,7 +3516,7 @@ const Both = Html.component({
                 entries: [
                   {
                     key: "step",
-                    icon: "inbox",
+                    symbol: "inbox",
                     label: "Step",
                     message: Shown.PressedShow(),
                   },
@@ -4326,52 +4361,28 @@ test("Kept.set with undefined clears that key while leaving other kept keys inta
   }
 });
 
-test("a kept record is kept an entry to a key, so an update writes only changed entries and removes closed ones", async () => {
+test("a kept record is written whole under one key and read back by the next mount", async () => {
   const { el, written, remount, restore } = await mountKeeper("drafts");
-  const typed = async (/** @type {string} */ file, /** @type {string} */ text) => {
+  const applied = async (/** @type {Record<string, string>} */ draft) => {
     written.length = 0;
-    keptDraftInput.set({ op: "typed", file, text });
+    keptDraftInput.set(draft);
     /** @type {HTMLButtonElement} */ (el().querySelector(".apply-draft")).click();
     await settled();
     return [...written];
   };
-  const closed = async (/** @type {string} */ file) => {
-    written.length = 0;
-    keptDraftInput.set({ op: "closed", file });
-    /** @type {HTMLButtonElement} */ (el().querySelector(".apply-draft")).click();
-    await settled();
-    return [...written];
-  };
+  const kept = () => readKeptMembers(readAtom, el().id, ["drafts"]);
+  const typed = (/** @type {string} */ file, /** @type {string} */ text) =>
+    applied({ op: "typed", file, text });
+  const write = ["kept", "drafts"];
   try {
-    // A new entry writes itself, then the member's own key listing the entries.
-    assert.deepEqual(await typed("a.md", "one"), [
-      ["kept", "drafts", "a.md"],
-      ["kept", "drafts"],
-    ]);
-    assert.deepEqual(await typed("b.md", "two"), [
-      ["kept", "drafts", "b.md"],
-      ["kept", "drafts"],
-    ]);
-    // Typing in one file writes that file's entry alone.
-    assert.deepEqual(await typed("b.md", "two more"), [["kept", "drafts", "b.md"]]);
-    assert.deepEqual(await typed("b.md", "two more"), []);
-    assert.deepEqual(await closed("a.md"), [
-      ["kept", "drafts", "a.md"],
-      ["kept", "drafts"],
-    ]);
-    assert.deepEqual(readKeptMembers(readAtom, el().id, ["drafts"]), {
-      drafts: { "b.md": "two more" },
-    });
+    assert.deepEqual(await typed("a.md", "one"), [write]);
+    assert.deepEqual(await typed("b.md", "two more"), [write]);
+    assert.deepEqual(await applied({ op: "closed", file: "a.md" }), [write]);
+    assert.deepEqual(kept(), { drafts: { "b.md": "two more" } });
 
-    // The next mount starts from the stored entries and writes only newly added ones.
     await remount();
-    assert.deepEqual(await typed("c.md", "three"), [
-      ["kept", "drafts", "c.md"],
-      ["kept", "drafts"],
-    ]);
-    assert.deepEqual(readKeptMembers(readAtom, el().id, ["drafts"]), {
-      drafts: { "b.md": "two more", "c.md": "three" },
-    });
+    assert.deepEqual(await typed("c.md", "three"), [write]);
+    assert.deepEqual(kept(), { drafts: { "b.md": "two more", "c.md": "three" } });
   } finally {
     restore();
   }
@@ -4451,7 +4462,14 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
     assert.equal(plan.read(), null);
     assert.equal(await admitted, "admitted");
     assert.deepEqual(actions, [
-      { verb: "write", detail: { value: "New words" }, says: "Wrote plan", attempt },
+      {
+        verb: "write",
+        detail: { value: "New words" },
+        says: "Wrote plan",
+        attempt,
+        // What its undo gives back.
+        wrote: { ctx: "widget:write:plan", text: "New words" },
+      },
     ]);
     assert.equal(plan.read(), null);
 
@@ -4642,6 +4660,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     ThreadAction,
   } = await import("/runtime/host/leaf-services.js");
   const { Notifications } = await import("/runtime/transport/notifications.js");
+  const { ServerClient } = await import("/runtime/transport/server-client.js");
   /** @type {Array<[string, ...unknown[]]>} */
   const calls = [];
   const identity = Object.freeze({
@@ -4694,6 +4713,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
         },
       }),
     ),
+    Layer.succeed(ServerClient, /** @type {any} */ ({})),
   );
   const serviceLayer = leafServicesLayer(identity).pipe(Layer.provide(deps));
   await Effect.runPromise(
@@ -5004,7 +5024,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
 
 test("the render check's replay draws every widget's state again and waits for what they draw", async () => {
   const { replayStates, replayDrawn, relativeReplays } =
-    await import("../../src/leaf/source/render-probes/replay.js");
+    await import("../../server/render/render-probes/replay.js");
   // Draws its state anew each time it is handed one, holding the page meanwhile.
   /** @type {PromiseWithResolvers<void>[]} */
   const drawings = [];
@@ -5068,7 +5088,7 @@ test("the render check's replay draws every widget's state again and waits for w
 for (const count of [1, 60])
   test(`the render check's replay waits for each of ${count} widgets that hold the page a flush after its copy arrives`, async () => {
     const { replayStates, replayDrawn } =
-      await import("../../src/leaf/source/render-probes/replay.js");
+      await import("../../server/render/render-probes/replay.js");
     /** @type {PromiseWithResolvers<void>[]} */
     const drawings = [];
     const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });

@@ -129,22 +129,20 @@ Object.defineProperty(HTMLScriptElement.prototype, PORT, {
 // The page's check API. A script a page runs before its modules resolves a rooted path
 // against its own address in WebKit (`web-inspector://…`), so it imports the module by
 // its address beside the page's runtime entry, which the page's import map answers with
-// its own instance. A served page's entry shares the page's origin; an export's is
-// `leaf:/leaf.js`, which its import map answers under `leaf:/`.
-const checkApi = ()                         =>
-  import(
-    new URL(
-      "/runtime/check-api.js",
-      new URL(entry()?.dataset.lfEntry ?? "", location.href),
-    ).href
-  );
+// its own instance. A served page's entry shares the page's origin.
+const checkApi = (base     )                         =>
+  import(new URL("/runtime/check-api.js", base).href);
 
 // Each name this spells is held to the runtime's own, whose owners it would carry into
 // the page by importing them.
 const COMMAND_RAN                                = "lf-command-invoked";
 const BEFORE_EDIT                            = "lf-before-edit";
 
+let checks                       = null;
+
 const readings = {
+  /** Whether the page holds `words` as a draft it has yet to send its server. */
+  draftWaits: (words        ) => checks?.draftsWaiting().includes(words) ?? false,
   /** Whether the runtime's rendering has no update queued; true without a runtime. */
   updatesSettled: () => entry()?.lfRenderingState?.().updatesSettled ?? true,
   /** Where each box the runtime floats stands, by the owner's last-written placement
@@ -214,13 +212,16 @@ const readings = {
   /** Once the page presents its runtime, follow whether the reader has seen its
    *  layout throughout: `update(false)` now if not, and `update` at each change
    *  (base/reading-continuity.ts). Resolves to the runtime's test of whether a node
-   *  takes typed text, or to null where a navigation cut the import off, which the
-   *  harness reports from the failed load (render_harness.py, `_MODULE_LOAD_FAILED`);
-   *  anything else that fails rejects. */
+   *  takes typed text, or to null in an export or where a navigation cut the import
+   *  off, which the harness reports from the failed load (render_harness.py,
+   *  `_MODULE_LOAD_FAILED`); anything else that fails rejects. */
   async followReading(
     update                                                     ,
   )                                          {
-    const checks = await checkApi().catch(() => null);
+    const runtime = new URL(entry()?.dataset.lfEntry ?? "", location.href);
+    // An export's import map holds only what the page itself loads.
+    if (runtime.protocol === "leaf:") return null;
+    checks = await checkApi(runtime).catch(() => null);
     if (!checks) return null;
     if (!checks.readingIsContinuous()) update(false);
     checks.watchReadingContinuity(update);

@@ -140,7 +140,10 @@ lf-text-document .lf-text-document-run > *::highlight(lf-token-ok-ink) {
 lf-text-document .lf-text-document-run > *::highlight(lf-token-danger-ink) {
   color: var(--lf-danger-ink);
 }
-/* A run of rows (lf-text-document.js, `RunView`) is drawn only while it is in view. */
+/* A run of rows (lf-text-document.js, `RunView`) is drawn only while it is in view.
+   The first Tab or Shift+Tab across a long text makes Chromium style and lay out each
+   run it skips, a cost that grows with the text (`leaf-dev bench`'s `tab-across`).
+   The skip stays for the load and scrolling it saves (#11641). */
 lf-text-document .lf-text-document-run {
   content-visibility: auto;
 }
@@ -324,10 +327,7 @@ lf-text-document[preview] .lf-text-document-view > lf-tabs {
   margin: 0;
   border: 0;
   border-radius: 0;
-}
-/* The strip meets the caption inside the frame. */
-lf-text-document[preview] .lf-text-document-view > lf-tabs > .lf-tabstrip {
-  border-radius: 0;
+  --lf-tab-corner: 0px;
 }
 lf-text-document[preview] .lf-text-document-view > lf-tabs > lf-tab {
   margin: 0;
@@ -342,8 +342,9 @@ lf-text-document[preview]
   color-scheme: var(--lf-code-scheme, inherit);
   background: var(--lf-pre-bg);
 }
-/* The rendered Markdown is Leaf's reading of the file (`DRAWN_TEXT` in `layer.py`), so
-   it wears Leaf's code and prose faces whatever theme the page takes. */
+/* The rendered Markdown is Leaf's reading of the file (`DRAWN_TEXT` in
+   server/source/layer-sheets.ts), so it wears Leaf's code and prose faces whatever
+   theme the page takes. */
 lf-text-document div.lf-text-document-preview {
   --lf-block-frame: 1;
   padding: var(--lf-sp-4);

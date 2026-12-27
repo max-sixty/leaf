@@ -29,6 +29,7 @@ import {
   expectNear,
   MARGIN_ENTRY_KEYBOARD_PAGE,
   openNewPage,
+  putCardAway,
   readMainColumn,
   rowFor,
 } from "./helpers.ts";
@@ -60,14 +61,6 @@ function readMarkerCoords(page: Page) {
       }),
     ),
   );
-}
-
-async function putCardAway(page: Page): Promise<void> {
-  const preview = page.locator(".lf-margin-preview");
-  if (await page.locator(".lf-margin-preview:not([inert])").isVisible()) {
-    await preview.locator(".lf-margin-preview-close").click();
-  }
-  await expect(preview).toBeHidden();
 }
 
 test.describe("rail layout, fallbacks, and keyboard navigation", () => {
@@ -542,6 +535,46 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     await page.locator("#away").click();
     await rendered(page);
     expect((await row.boundingBox())!.y).toBe(beside);
+  });
+
+  // A row on a line a box scrolls sideways stands in a carrier, whose own box reads a
+  // frame late as the page scrolls.
+  test("the rail's tab stop follows a carried row back into view", async ({
+    page,
+    serve,
+  }) => {
+    const filler = (n: number) => "<p>A filler paragraph.</p>".repeat(n);
+    const line = "A line wider than its box, which scrolls it sideways. ".repeat(4);
+    const served = await serve(
+      leafPage(
+        "Carried rows",
+        `<h1>Carried rows</h1><div style="overflow-x: auto">
+         <p id="first" style="white-space: nowrap">${line}</p></div>
+         ${filler(10)}<p id="second">The second finding.</p>${filler(30)}`,
+      ),
+      { events: [commentOn("first"), commentOn("second")] },
+    );
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+    await rendered(page);
+    const first = rowFor(page, "first").locator(".lf-margin-marker");
+    const second = rowFor(page, "second").locator(".lf-margin-marker");
+    await expect(page.locator(".lf-margin-carrier").filter({ has: first })).toHaveCount(
+      1,
+    );
+    await expect(first).toHaveAttribute("tabindex", "0");
+
+    await page.mouse.move(300, 300);
+    for (const [by, stop, other] of [
+      [600, second, first],
+      [-600, first, second],
+    ] as const) {
+      await page.mouse.wheel(0, by);
+      await scrollSettled(page);
+      await rendered(page);
+      await expect(stop).toHaveAttribute("tabindex", "0");
+      await expect(other).toHaveAttribute("tabindex", "-1");
+    }
   });
 
   test("the margin layer follows the page in the tab order", async ({

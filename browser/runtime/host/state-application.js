@@ -46,7 +46,7 @@ import {
 
   messageText,
 } from "../records/thread/messages.js";
-import { acceptData, deliverData } from "./data.js";
+import { acceptData, deliverData, handData } from "./data.js";
 import {
   newsMoment,
   observeSemanticNews,
@@ -220,15 +220,17 @@ function buildStateApplication({
         descriptors,
         messageBodies: bodies,
       };
+      const drawn = readApplication().effective.work_lists.questions;
       // The application stands before adoption publishes its reading, so no reader sees
       // the reading adopted while nothing applies it.
-      stateApplying.set(true);
+      stateApplying.now = true;
       try {
         if (!applicationState.adopt(state, documentCapture)) {
-          stateApplying.set(false);
+          stateApplying.now = false;
           await notifyChangedData();
           return;
         }
+        handData();
         authoredChanges.commit();
         serverClock.observeServerNow(state.now, serverClient.reportCarried);
         // Page scripts and widgets rebind to the installed revision when
@@ -247,6 +249,7 @@ function buildStateApplication({
         const { observed, news } = observeSemanticNews(
           observedNews,
           semanticNewsReading(readApplication()),
+          drawn,
         );
         observedNews = observed;
         if (news.length) notifications.announce(semanticNewsWords(news));
@@ -256,7 +259,7 @@ function buildStateApplication({
         serverClient.reportCarried(error, `State presentation failed`);
         throw error;
       } finally {
-        stateApplying.set(false);
+        stateApplying.now = false;
       }
     });
   }

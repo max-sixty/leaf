@@ -1,8 +1,11 @@
 /** Shared startup-spec helpers: widget fixtures, readiness/path utilities, SSE news
  *  peek, visibility toggles, aria-details comment notes, and hover previews. */
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import readline from "node:readline";
 import { expect, type Frame, type Locator, type Page } from "playwright/test";
+import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 
@@ -131,4 +134,118 @@ export async function collectErrorTexts(
     }
   }
   return out;
+}
+
+export const feedEntry = (
+  tag: string,
+  contract: string,
+  required: string[],
+  inputName = "rows",
+  property?: string,
+) => ({
+  description: `Test widget ${tag}.`,
+  attributes: { properties: { source: { type: "string" } }, required },
+  content: "empty",
+  inputs: {
+    [inputName]: { contract, source: "source", ...(property ? { property } : {}) },
+  },
+  example: `<${tag} id="example-${tag}"${required.includes("source") ? ' source="shared"' : ""}></${tag}>`,
+});
+
+export const DATA_PROJECTION_HTML = leafPage(
+  "data projection",
+  '<h1 id="title">Deployments</h1><p id="lede">Live status follows.</p><lf-feed id="deployments" source="deployments"></lf-feed>',
+);
+
+export const DATA_PROJECTION_FILES = {
+  "page/registry.json": JSON.stringify({
+    "lf-feed": feedEntry(
+      "lf-feed",
+      "deployment-rows",
+      ["id", "source"],
+      "rows",
+      "value",
+    ),
+    $data: {
+      contracts: {
+        "deployment-rows": {
+          description: "Current deployment status rows.",
+          schema: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                key: { type: "string", minLength: 1 },
+                value: { type: "string" },
+              },
+              required: ["key", "value"],
+              additionalProperties: false,
+            },
+          },
+        },
+      },
+    },
+  }),
+  "page/widgets/lf-feed.js": widgetFixture("data-feed.js"),
+};
+
+export async function serveDataProjection(serve: ServeFixture) {
+  const served = await serve(DATA_PROJECTION_HTML, { files: DATA_PROJECTION_FILES });
+  const set = (rows: unknown) => served.setData("deployments", rows);
+  await set([
+    { key: "api", value: "Ready" },
+    { key: "worker", value: "Ready" },
+  ]);
+  return { served, set };
+}
+
+export const KERNEL_PROTOCOL = (
+  JSON.parse(
+    fs.readFileSync(
+      path.join(REPO_ROOT, "browser", "runtime", "kernel-registry.json"),
+      "utf8",
+    ),
+  ) as {
+    $events: { protocol: number };
+  }
+).$events.protocol;
+
+/** Hold the lease a running `leaf wait` holds on a page no session claims, until the
+ *  answer is called. */
+export async function takeWaitLease(pageDir: string): Promise<() => Promise<void>> {
+  const script =
+    'import fs from "node:fs"; import { Effect, Option } from "effect";' +
+    'import { FileLock } from "./server/platform/file-lock.ts";' +
+    'import { writeAllSync } from "./server/platform/fs-ops.ts";' +
+    "await Effect.runPromise(Effect.scoped(Effect.gen(function* () {" +
+    "const lock = yield* (yield* FileLock).takeLease(process.argv[1], { prepare: (fd) => Effect.sync(() => {" +
+    "fs.ftruncateSync(fd, 0); writeAllSync(fd, new TextEncoder().encode(process.argv[2])); fs.fsyncSync(fd);" +
+    "}) }); if (Option.isNone(lock)) process.exit(2);" +
+    'process.stdout.write("locked\\n");' +
+    'yield* Effect.promise(() => new Promise<void>((r) => { process.stdin.resume(); process.stdin.once("end", r); }));' +
+    "})).pipe(Effect.provide(FileLock.layer)));";
+  const child = spawn(
+    "bun",
+    ["-e", script, path.join(pageDir, "waiter.lock"), String(KERNEL_PROTOCOL)],
+    { cwd: REPO_ROOT, stdio: ["pipe", "pipe", "inherit"] },
+  );
+  const exited = new Promise<number | null>((r) =>
+    child.once("exit", (code) => r(code)),
+  );
+  const lines = readline.createInterface({ input: child.stdout });
+  await new Promise<void>((resolve, reject) => {
+    lines.once("line", (l) =>
+      l.trim() === "locked" ? resolve() : reject(new Error(l)),
+    );
+    child.once("error", reject);
+    void exited.then((c) => reject(new Error(`lease helper exited (${String(c)})`)));
+  });
+  lines.close();
+  let released = false;
+  return async () => {
+    if (released) return;
+    released = true;
+    child.stdin.end();
+    await exited;
+  };
 }

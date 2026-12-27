@@ -84,6 +84,8 @@ export function watchSwaps({ followReading, builtIn }) {
   const sizes = new WeakMap();
   // The height each element had when it last appeared, inserted or shown.
   const appeared = new WeakMap();
+  // Each element that held words when it took its size, which Send may empty since.
+  const worded = new WeakSet();
   const roots = new WeakMap();
   const scopes = new Set();
   const draws = (size) => !!size && size.width > 0 && size.height > 0;
@@ -371,6 +373,7 @@ export function watchSwaps({ followReading, builtIn }) {
     if (!was || !is || Math.abs(is.height - was.height) < 1) return false;
     return (
       !holdsContent(taller.child) &&
+      !worded.has(taller.child) &&
       Math.abs(taller.size.height - appeared.get(taller.child)) < 1
     );
   };
@@ -424,7 +427,11 @@ export function watchSwaps({ followReading, builtIn }) {
           )
             report(place, before, after, left, came);
         }
-      for (const [element, size] of now) sizes.set(element, size);
+      for (const [element, size] of now) {
+        sizes.set(element, size);
+        if (draws(size) && holdsContent(element)) worded.add(element);
+        else if (draws(size)) worded.delete(element);
+      }
       // An element can leave unheard: one taken out of a departed subtree after the
       // subtree's departure was read, as a widget empties a message the page took
       // away, is no longer inside it, and no observer hears a removal off the page. So

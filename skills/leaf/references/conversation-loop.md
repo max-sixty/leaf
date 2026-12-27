@@ -46,19 +46,12 @@ widget, the line is the task's status, set in the same command as the work:
 leaf task status <page> <id> running --text "reading the reconnect traces" && <command>
 ```
 
-Write a new line whenever your phase changes, such as from reading to testing, in words
-the user uses ("checking the fix in Firefox"). If an update interrupted other work,
-start that work's line again afterwards.
+Write it in words the user uses ("checking the fix in Firefox"). If an update interrupted
+other work, start that work's line again afterwards.
 
-Open a task for work that runs past the current turn, whether asked in chat or begun on
-your own. Work that finishes inside the turn needs none unless an answer already promised
-it, and nor does housekeeping such as packages, restarts or merges. End each task when
-its work ends:
-
-```bash
-leaf task create <page> page --title "Add a glossary" --status running --text "drafting the glossary entries"
-leaf task status <page> <task> done --text "<where the result is>"
-```
+`SKILL.md`, "Author the page", opens and ends a task. Work that finishes inside the turn
+needs none unless an answer already promised it, and nor does housekeeping such as
+packages, restarts or merges.
 
 When work takes several steps and runs past the current turn, especially where steps
 wait on the user, open a task for the whole of it before you start, and one for each
@@ -90,7 +83,8 @@ its own session and page.
 Brief a worker for what the page needs: the evidence behind each finding, and for a
 decision, the question, options titled by their results, and what shows each result
 (`authoring-questions.md`, "What a question holds"). Put the page and task id in the brief
-so the worker updates the task's line and ends it.
+so the worker updates the task's line and ends it. A subagent that reviews code gets the
+brief in `SKILL.md`, "Author the page", instead.
 
 Where your work is in Git worktrees other than the one you work in, such as your
 subagents', or in branches on `origin` with no worktree here, name them all with
@@ -128,7 +122,8 @@ review, or outside action you need. That includes every option you present for t
 judgment, not only the one you recommend. Register each by a route below (grouped per
 `authoring-questions.md`) and keep it until decided or withdrawn; prose questions, headings,
 status lines, and chat don't appear in Questions, and informational material
-doesn't belong there.
+doesn't belong there. Neither does how they reach the page itself, as from a phone: chat
+settles that.
 
 Questions also lists updates the user needs to send again. Your own list is
 **Tasks**. Leaf adds no Done control to Questions: the user answers through the widget or

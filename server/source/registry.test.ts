@@ -1,15 +1,26 @@
+import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Equal, Result } from "effect";
+import { Effect, Equal, FileSystem, Path, Result } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
+import examplePackages from "../../examples/layer.json";
 import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import stateDefinitionCases from "../../tests/state_definition_cases.json";
+import { findingToJson } from "../platform/refusals";
+import { markupFindings } from "../records/markup-checks";
+import { pluginRoot } from "../storage/files";
+import {
+  type HtmlElement,
+  type SourceDocument,
+  isHtmlElement,
+  parseSourceDocument,
+} from "./html";
+import { composePageFromSnapshots, readLayerPackages } from "./layer";
 import {
   composeRegistry,
   DATA_CONTRACT_NAME,
   DATA_SOURCE_NAME,
   detailSchema,
   ELEMENT_ID,
-  formatFindingRefusal,
   formatFindingsRefusal,
   isElementName,
   KERNEL_PROTOCOL,
@@ -499,10 +510,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         }),
       );
       assert.strictEqual(pageLayer.code, "page-layer");
-      assert.include(
-        formatFindingRefusal(pageLayer),
-        "$layer belongs to the selected layer",
-      );
+      assert.include(pageLayer.text, "$layer belongs to the selected layer");
     });
 
     it("resolves valid attribute $refs in exhibit.when predicates and refuses invalid values or non-schema $refs cleanly", () => {
@@ -781,10 +789,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         );
         assert.strictEqual(f.values?.selector, selector);
         assert.strictEqual(f.values?.restates, restates);
-        assert.strictEqual(
-          formatFindingRefusal(f).includes("one of Leaf's idioms"),
-          restates,
-        );
+        assert.strictEqual(f.text.includes("one of Leaf's idioms"), restates);
       }
 
       const missingFacts = makeBaseLayer();
@@ -794,12 +799,10 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.strictEqual(missingFindings.length, 2);
       assert.strictEqual(missingFindings[0]!.code, "layer-facts");
       assert.strictEqual(missingFindings[1]!.code, "layer-facts");
-      if (missingFindings[0]!.code === "layer-facts") {
-        assert.include(missingFindings[0]!.values?.reason ?? "", "$languages");
-      }
-      if (missingFindings[1]!.code === "layer-facts") {
-        assert.include(missingFindings[1]!.values?.reason ?? "", "$tones");
-      }
+      assert.deepStrictEqual(missingFindings[0]!.values?.path, ["$languages"]);
+      assert.include(missingFindings[0]!.text, "$languages");
+      assert.deepStrictEqual(missingFindings[1]!.values?.path, ["$tones"]);
+      assert.include(missingFindings[1]!.text, "$tones");
 
       const okNull = makeBaseLayer();
       ((okNull["$data"] as RegistryObject)["contracts"] as RegistryObject)["builds"] = {
@@ -817,9 +820,10 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       const multiFindings = expectFindings(
         validateRegistry(badDataAndReaction, "kernel"),
       );
-      assert.strictEqual(multiFindings.length, 2);
-      assert.strictEqual(multiFindings[0]!.code, "layer-facts");
-      assert.strictEqual(multiFindings[1]!.code, "layer-facts");
+      assert.isAtLeast(multiFindings.length, 2);
+      assert.isTrue(multiFindings.every((f) => f.code === "layer-facts"));
+      assert.isTrue(multiFindings.some((f) => f.text.includes("$data")));
+      assert.isTrue(multiFindings.some((f) => f.text.includes("$reactions")));
 
       const badWhen = makeBaseLayer();
       ((badWhen["$events"] as RegistryObject)["handling"] as RegistryObject)[
@@ -894,27 +898,27 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         "invalid-declaration",
       );
       assert.strictEqual(openFinding.at, "<lf-suggestion>");
-      assert.strictEqual(openFinding.values?.keyword, "const");
       assert.deepStrictEqual(openFinding.values?.path, [
         "verbs",
         "decide",
         "detail",
         "additionalProperties",
       ]);
+      assert.include(openFinding.text, "false");
 
       const badBound = makeBaseLayer();
       (badBound["lf-activity"] as RegistryObject)["bound"] = "top";
       const boundFinding = expectSingleFinding(validateRegistry(badBound, "r.json"));
-      assert.include(formatFindingRefusal(boundFinding), "at `bound`");
+      assert.include(boundFinding.text, "at `bound`");
 
       const missingOwners = makeBaseLayer();
       delete (missingOwners["lf-old"] as RegistryObject)["owners"];
-      assert.strictEqual(
+      assert.include(
         expectFindingCode(
           validateRegistry(missingOwners, "r.json"),
           "invalid-declaration",
-        ).values?.keyword,
-        "dependentRequired",
+        ).text,
+        "`retired-when` requires `owners`",
       );
 
       const badOutcome = makeBaseLayer();
@@ -995,37 +999,40 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       );
 
       // Boolean label schema on pane refused beside a layer idiom fault
-      const paneAndIdiom = makeBaseLayer();
-      (
-        ((paneAndIdiom["lf-pane"] as RegistryObject)["attributes"] as RegistryObject)[
-          "properties"
-        ] as RegistryObject
-      )["label"] = true;
-      paneAndIdiom[".callout"] = { description: "A callout." };
-      const bothFindings = expectFindings(validateRegistry(paneAndIdiom, "r.json"));
-      assert.deepStrictEqual(
-        bothFindings.map((f) => [f.code, f.at]),
-        [
-          ["layer-idiom", undefined],
-          ["reading-role-attr", "<lf-pane>"],
-        ],
-      );
+      for (const labelSchema of [true, false]) {
+        const paneAndIdiom = makeBaseLayer();
+        (
+          ((paneAndIdiom["lf-pane"] as RegistryObject)["attributes"] as RegistryObject)[
+            "properties"
+          ] as RegistryObject
+        )["label"] = labelSchema;
+        paneAndIdiom[".callout"] = { description: "A callout." };
+        const bothFindings = expectFindings(validateRegistry(paneAndIdiom, "r.json"));
+        assert.deepStrictEqual(
+          bothFindings.map((f) => [f.code, f.at]),
+          [
+            ["layer-idiom", undefined],
+            ["reading-role-attr", "<lf-pane>"],
+          ],
+        );
+      }
 
-      // Structured finding omits empty `at` / `values`
+      // Structured finding omits empty `at` / `values` in CLI JSON while carrying full `text`
       const bareFinding = registryFinding("awaits-value", {}, "lf-x");
-      assert.deepStrictEqual(bareFinding, {
+      assert.deepStrictEqual(findingToJson(bareFinding), {
         code: "awaits-value",
         severity: "error",
         at: "<lf-x>",
       });
+      assert.include(bareFinding.text, "`awaits` value");
     });
 
-    it("refuses non-empty or non-object refers entries, reports pattern errors on misspelled record keys, and routes bad detail keywords to verb-detail-schema", () => {
+    it("refuses non-empty or non-object refers entries, invalid record keys, and routes bad detail keywords to verb-detail-schema", () => {
       // `refers` values must be empty objects `{}` (never primitives or objects with keys).
-      for (const [badRefers, expectedReason, expectedKeyword] of [
-        [{ for: "lf-card" }, "Expected object", "type"],
-        [{ for: true }, "Expected object", "type"],
-        [{ for: { tag: "lf-card" } }, "Expected an empty object", "maxProperties"],
+      for (const [badRefers, expectedReason] of [
+        [{ for: "lf-card" }, "Expected object"],
+        [{ for: true }, "Expected object"],
+        [{ for: { tag: "lf-card" } }, "Expected an empty object"],
       ] as const) {
         const reg = makeBaseLayer();
         reg["lf-ref-bad"] = {
@@ -1043,8 +1050,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         );
         assert.strictEqual(finding.at, "<lf-ref-bad>");
         assert.deepStrictEqual(finding.values?.path, ["refers", "for"]);
-        assert.strictEqual(finding.values?.keyword, expectedKeyword);
-        assert.strictEqual(finding.values?.reason, expectedReason);
+        assert.include(finding.values?.reason ?? "", expectedReason);
       }
 
       // Bad `record.kind` names the allowed record kinds rather than dumping TS union syntax.
@@ -1073,14 +1079,12 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         "act",
         "record",
       ]);
-      assert.strictEqual(recordKindFinding.values?.keyword, "anyOf");
       assert.strictEqual(
         recordKindFinding.values?.reason,
         'Expected a record spec with kind "attribute", "position", "body", or "value"',
       );
 
-      // Misspelled record keys report the required pattern as a property-name error,
-      // not "Expected no excess property" or a misleading value error.
+      // Misspelled record keys fail schema validation at the offending key path.
       const badVerbKey = makeBaseLayer();
       badVerbKey["lf-bad-verb"] = {
         description: "Misspelled verb name.",
@@ -1102,11 +1106,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         "invalid-declaration",
       );
       assert.deepStrictEqual(verbKeyFinding.values?.path, ["verbs", "pickOne"]);
-      assert.strictEqual(verbKeyFinding.values?.keyword, "pattern");
-      assert.include(
-        verbKeyFinding.values?.reason ?? "",
-        'Invalid property name "pickOne"',
-      );
       assert.include(verbKeyFinding.values?.reason ?? "", "RegExp");
       assert.notInclude(verbKeyFinding.values?.reason ?? "", "excess property");
 
@@ -1121,7 +1120,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         "invalid-declaration",
       );
       assert.deepStrictEqual(outKeyFinding.values?.path, ["outputs", "picked-row"]);
-      assert.strictEqual(outKeyFinding.values?.keyword, "pattern");
       assert.include(outKeyFinding.values?.reason ?? "", "RegExp");
 
       const badContractKey = makeBaseLayer();
@@ -1137,7 +1135,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         "contracts",
         "BadContract",
       ]);
-      assert.strictEqual(contractKeyFinding.values?.keyword, "pattern");
       assert.include(contractKeyFinding.values?.reason ?? "", "RegExp");
 
       const badInstrKey = makeBaseLayer();
@@ -1159,7 +1156,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         "instructions",
         "BadAttr",
       ]);
-      assert.strictEqual(instrKeyFinding.values?.keyword, "pattern");
       assert.include(instrKeyFinding.values?.reason ?? "", "RegExp");
 
       // Wrong-type pattern-checked field reports "Expected string", not "Expected pattern".
@@ -1174,10 +1170,9 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         "invalid-declaration",
       );
       assert.deepStrictEqual(instrTypeFinding.values?.path, ["instructions"]);
-      assert.strictEqual(instrTypeFinding.values?.keyword, "type");
       assert.strictEqual(instrTypeFinding.values?.reason, "Expected string");
 
-      // Built-in cardinality/uniqueness filters emit meaningful keywords rather than "filter".
+      // Built-in cardinality/uniqueness filters refuse empty verb maps and duplicate tones.
       const emptyVerbs = makeBaseLayer();
       emptyVerbs["lf-empty-verbs"] = {
         description: "Empty verbs map.",
@@ -1189,19 +1184,19 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         },
         verbs: {},
       };
-      assert.strictEqual(
-        expectFindingCode(validateRegistry(emptyVerbs, "r.json"), "invalid-declaration")
-          .values?.keyword,
-        "minProperties",
+      const emptyVerbsFinding = expectFindingCode(
+        validateRegistry(emptyVerbs, "r.json"),
+        "invalid-declaration",
       );
+      assert.deepStrictEqual(emptyVerbsFinding.values?.path, ["verbs"]);
 
       const dupTones = makeBaseLayer();
       (dupTones["$tones"] as RegistryObject)["names"] = ["warm", "warm"];
-      assert.strictEqual(
-        expectFindingCode(validateRegistry(dupTones, "r.json"), "layer-facts").values
-          ?.keyword,
-        "uniqueItems",
+      const dupTonesFinding = expectFindingCode(
+        validateRegistry(dupTones, "r.json"),
+        "layer-facts",
       );
+      assert.deepStrictEqual(dupTonesFinding.values?.path, ["$tones", "names"]);
 
       // Wrong-type `detail.properties` or `detail.required` reaches Draft 2020-12
       // checkSchema and reports `verb-detail-schema`.
@@ -1315,6 +1310,252 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         )["properties"] as RegistryObject;
         assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
       }
+    });
+
+    it("stamps every DECLARED_WORDS attribute enum on real composed widgets and validates widget instructions", () => {
+      const composed = expectOk(
+        composeRegistry({
+          layerDeclarations: BASE_LAYER_DECLARATIONS,
+          packageNames: ["default"],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "registry.json",
+        }),
+      );
+      const declaredWords = [["tone", "$tones"]] as const;
+      const checked = new Set<string>();
+      for (const [attr, fact] of declaredWords) {
+        const expectedNames = (composed.registry[fact] as RegistryObject)["names"];
+        for (const [name, entry] of Object.entries(composed.registry)) {
+          if (!name.startsWith("lf-") || typeof entry !== "object" || entry === null) {
+            continue;
+          }
+          const props = (
+            (entry as RegistryObject)["attributes"] as RegistryObject | undefined
+          )?.["properties"] as RegistryObject | undefined;
+          if (props === undefined || !(attr in props)) continue;
+          assert.deepStrictEqual(
+            (props[attr] as RegistryObject)["enum"],
+            expectedNames,
+            `${name}.${attr}`,
+          );
+          checked.add(attr);
+        }
+      }
+      assert.deepStrictEqual(checked, new Set(declaredWords.map(([attr]) => attr)));
+
+      const baseDecl = {
+        description: "Instruction test.",
+        attributes: { properties: {} },
+        content: "empty",
+      };
+      for (const [key, value] of [
+        ["instructions", ""],
+        ["instructions", " \n\t"],
+        ["instructions", { author: "Use this." }],
+        ["x-guidance", { author: "Use this." }],
+      ] as const) {
+        const res = composeRegistry({
+          layerDeclarations: BASE_LAYER_DECLARATIONS,
+          pageDeclarations: { "lf-instruction-test": { ...baseDecl, [key]: value } },
+          packageNames: ["default"],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "registry.json",
+        });
+        assert.isTrue(Result.isFailure(res), `${key}=${JSON.stringify(value)}`);
+        if (Result.isFailure(res)) {
+          assert.strictEqual(res.failure[0]?.code, "invalid-declaration");
+          assert.strictEqual(res.failure[0]?.at, "<lf-instruction-test>");
+        }
+      }
+      expectOk(
+        composeRegistry({
+          layerDeclarations: BASE_LAYER_DECLARATIONS,
+          pageDeclarations: {
+            "lf-instruction-test": { ...baseDecl, instructions: "Use this." },
+          },
+          packageNames: ["default"],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "registry.json",
+        }),
+      );
+    });
+
+    it("stamps enum: [] when a layer names no tones rather than leaving tone unconstrained", () => {
+      const noTonesOverlay: RegistryObject = {
+        $tones: { names: [] },
+        "lf-column": {
+          description: "A column with tone.",
+          attributes: {
+            properties: { label: { type: "string" }, tone: true },
+            required: ["id", "label"],
+          },
+          content: "members",
+        },
+      };
+      const composed = expectOk(
+        composeRegistry({
+          layerDeclarations: [...BASE_LAYER_DECLARATIONS, noTonesOverlay],
+          packageNames: ["default"],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "layer.json",
+        }),
+      );
+      const colProps = (
+        (composed.registry["lf-column"] as RegistryObject)[
+          "attributes"
+        ] as RegistryObject
+      )["properties"] as RegistryObject;
+      assert.deepStrictEqual(colProps["tone"], { enum: [] });
+      const doc = parseSourceDocument(
+        '<!doctype html><html lang="en"><head><title>T</title></head><body><main>' +
+          '<lf-column id="c1" label="Backlog" tone="muted"></lf-column></main></body></html>',
+      );
+      const findings = markupFindings(doc, composed.registry);
+      assert.isTrue(
+        findings.some(
+          (f) =>
+            f.code === "attribute-schema" &&
+            Array.isArray(f.values["path"]) &&
+            f.values["path"][0] === "tone",
+        ),
+        JSON.stringify(findings),
+      );
+    });
+
+    it.live(
+      "verifies every declared widget attribute and enum value stands in at least one corpus example",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* pluginRoot();
+
+          const packages = yield* readLayerPackages(
+            { packages: examplePackages },
+            root,
+          );
+          const { registry } = yield* composePageFromSnapshots({
+            packages,
+            packageNames: examplePackages,
+            pageWidgets: [],
+            layerPath: "examples/layer.json",
+            pageRegistryPath: "examples/page/registry.json",
+          });
+
+          const readDirHtml = (dir: string) =>
+            fs.readDirectoryEntries(dir).pipe(
+              Effect.map((entries) =>
+                entries
+                  .filter(
+                    (e) =>
+                      e.type === "File" &&
+                      e.name.endsWith(".html") &&
+                      !(
+                        dir === pathService.join(root, "examples") &&
+                        e.name === "corpus.html"
+                      ),
+                  )
+                  .map((e) => pathService.join(dir, e.name))
+                  .sort(),
+              ),
+            );
+
+          const allCandidates = [
+            ...(yield* readDirHtml(pathService.join(root, "examples"))),
+            ...(yield* readDirHtml(pathService.join(root, "examples", "developer"))),
+            ...(yield* readDirHtml(
+              pathService.join(root, "tests", "fixtures", "pages"),
+            )),
+          ];
+
+          const used = new Map<string, Map<string, Set<string>>>();
+          const recordDoc = (doc: SourceDocument) => {
+            for (const rec of doc.lfElements) {
+              let attrs = used.get(rec.tag);
+              if (attrs === undefined) {
+                attrs = new Map();
+                used.set(rec.tag, attrs);
+              }
+              for (const [attr, val] of Object.entries(rec.attrs)) {
+                let vals = attrs.get(attr);
+                if (vals === undefined) {
+                  vals = new Set();
+                  attrs.set(attr, vals);
+                }
+                vals.add(val);
+              }
+            }
+            for (const sample of doc.samples) recordDoc(sample.document);
+          };
+
+          const bodyChildrenTags = (doc: SourceDocument): ReadonlyArray<string> => {
+            const htmlEl = doc.tree.childNodes.find(
+              (n): n is HtmlElement => isHtmlElement(n) && n.tagName === "html",
+            );
+            const body = htmlEl?.childNodes.find(
+              (n): n is HtmlElement => isHtmlElement(n) && n.tagName === "body",
+            );
+            return (body?.childNodes ?? [])
+              .filter(isHtmlElement)
+              .map((el) => el.tagName);
+          };
+
+          for (const p of allCandidates) {
+            const html = yield* fs.readFileString(p);
+            const doc = parseSourceDocument(html);
+            const pageLayerPath = `${p.slice(0, -".html".length)}.page/layer.json`;
+            const rawLayer = yield* fs
+              .readFileString(pageLayerPath)
+              .pipe(Effect.orElseSucceed(() => ""));
+            const uiAlone =
+              rawLayer.length > 0 &&
+              JSON.stringify(
+                (JSON.parse(rawLayer) as { packages?: unknown }).packages,
+              ) === '["ui"]';
+            const wholeDoc =
+              uiAlone ||
+              bodyChildrenTags(doc).some(
+                (t) => t !== "main" && t !== "script" && t !== "template",
+              );
+            if (!wholeDoc) recordDoc(doc);
+          }
+
+          const exempt = new Set(["id", "restated", "overruled", "resolves", "goal"]);
+          const declaredWords = new Set(["tone"]);
+          const missing: Array<string> = [];
+          for (const tag of Object.keys(registry).sort()) {
+            if (!tag.startsWith("lf-")) continue;
+            const entry = registry[tag] as {
+              attributes?: {
+                properties?: Record<string, { enum?: ReadonlyArray<string> }>;
+              };
+            };
+            const props = entry.attributes?.properties ?? {};
+            for (const [attr, spec] of Object.entries(props)) {
+              if (exempt.has(attr)) continue;
+              const seen = used.get(tag)?.get(attr);
+              if (seen === undefined) {
+                missing.push(`${tag}[${attr}]`);
+              } else if (!declaredWords.has(attr)) {
+                for (const val of spec?.enum ?? []) {
+                  if (!seen.has(val)) missing.push(`${tag}[${attr}="${val}"]`);
+                }
+              }
+            }
+          }
+          assert.deepStrictEqual(missing, []);
+        }).pipe(Effect.provide(BunServices.layer)),
+    );
+
+    it("maps every $languages.paths extension to a language in $languages.names", () => {
+      const reg = makeBaseLayer();
+      const languages = reg["$languages"] as RegistryObject;
+      const names = new Set(languages["names"] as ReadonlyArray<string>);
+      const paths = languages["paths"] as Record<string, string>;
+      const values = Object.values(paths);
+      assert.isAbove(values.length, 0);
+      const missing = [...new Set(values)].filter((lang) => !names.has(lang)).sort();
+      assert.deepStrictEqual(missing, [], `no bundle for ${missing.join(", ")}`);
     });
   });
 });

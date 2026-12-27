@@ -76,7 +76,7 @@ async function fulfillInPage(route: Route): Promise<void> {
 
 // Ensure `/__lf_in_page/` sits at the top of `page`'s LIFO route stack, surviving
 // later catch-all routes and prior `page.unrouteAll()` calls.
-async function routeInPageModules(page: Page): Promise<void> {
+export async function routeInPageModules(page: Page): Promise<void> {
   await armInterception(page);
   if (routedPages.has(page)) {
     await page.unroute(IN_PAGE_ROUTE, fulfillInPage);

@@ -1,7 +1,7 @@
 /* The shipped package reader's registration, held where a test's calls reach it
-   (`package_workspace` with `control_reader`, tests/render_cases_interaction.py), and
-   what Leaf tells a reader each thread holds. The reader's module and a test's calls
-   import this module from one URL, so they share it within a document. */
+   (tests/e2e/browser/application-boundary/thread-readers.spec.ts), and what Leaf tells a
+   reader each thread holds. The reader's module and a test's calls import this module
+   from one URL, so they share it within a document. */
 import {
   getService,
   heldThreadsAtom,
@@ -14,9 +14,9 @@ import { type Context, Layer } from "/vendor/effect-ui.js";
 type Register = Context.Service.Shape<
   typeof ThreadActions
 >["registerThreadPresentation"];
-type Spec = Parameters<Register>[1];
+type Spec = { reveal: Parameters<Register>[1] };
 
-// The spec the registration opens threads through, so replacing its `reveal` steers it.
+// What the registration opens threads through, so replacing its `reveal` steers it.
 let spec: Spec | null = null;
 
 const exposed = () => {
@@ -33,13 +33,12 @@ export function exposeReader(): void {
     document,
     Layer.succeed(ThreadActions, {
       ...previous,
-      registerThreadPresentation: (owner, registered) => {
-        const held: Spec = { ...registered };
+      registerThreadPresentation: (owner, reveal) => {
+        const held: Spec = { reveal };
         spec = held;
-        return previous.registerThreadPresentation(owner, {
-          ...registered,
-          reveal: (...args) => held.reveal(...args),
-        });
+        return previous.registerThreadPresentation(owner, (...args) =>
+          held.reveal(...args),
+        );
       },
     }),
   );

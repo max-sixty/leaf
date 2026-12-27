@@ -1,7 +1,8 @@
 /* The two lists, Questions and Tasks, the application publishes: the server's selection
-   (`served_state.work_lists`), with this tab's unresolved sends placed against it. Each
-   case adopts a whole reading the server folded (`tests/served_records.py`), so the
-   lists it starts from are the ones `page state` prints. */
+   (server/records/activity.ts, `workLists`), with this tab's unresolved sends placed
+   against it. Each case adopts a whole reading the server folded
+   (`tests/served-records.ts`), so the lists it starts from are the ones `page state`
+   prints. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
@@ -69,7 +70,7 @@ test("a start gone quiet holds nothing, so its task reads Gone quiet, not On it"
   const words = Object.fromEntries(
     published(app).tasks.map(({ record }) => [
       record.prompt.text,
-      ownTaskWord(record).text,
+      ownTaskWord(record, "Claude").text,
     ]),
   );
   assert.deepEqual(words, {
@@ -257,7 +258,7 @@ test("an item lands in the Done of the list it left, newest first", () => {
   const { done } = published(app);
   const owners = Object.fromEntries(done.map((item) => [item.id, item.owner]));
   // The answered question leaves Questions, and the ended own task Tasks. The comment
-  // the agent answered by opening a task stays owed through it (`workflows.py`).
+  // the agent answered by opening a task stays owed through it.
   assert.deepEqual(owners, { "widget:ship": "user", e4: "agent" });
   const times = done.map((item) => Date.parse(itemEnding(item).ended));
   assert.ok(times.every(Number.isFinite));

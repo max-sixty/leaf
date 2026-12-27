@@ -12,9 +12,11 @@ import { documentRuntime } from "../base/effect-runtime.js";
 
 
 import {
+  indexSource,
   PAGE_OUTPUT_SCOPE,
   pageSourceIndexAtom,
-  sourceParentsOf,
+  sealed,
+
 
 
 
@@ -72,8 +74,10 @@ export const outputProducer = ({
         };
       }),
       ({ atom, token, unmount }) =>
-        Effect.sync(() => {
-          // A producer that took this one's place keeps what it published.
+        Effect.gen(function* () {
+          // A producer that took this one's place keeps what it published. One drawn in
+          // another place, as a container's module arrives, publishes later in this task.
+          yield* Effect.yieldNow;
           documentRuntime.registry.update(atom, (published) =>
             published?.token === token ? null : published,
           );
@@ -99,10 +103,9 @@ export const outputProducer = ({
 // of a slot it stands in retires the slot, or its own decision leaves it none of its
 // children. Its seat draws those slots from the same settlements (`settlementOf`).
 const retired = (get          , scope             , id        )          => {
-  const index = readSourceIndex(get, scope);
-  const producer = index.get(id)                             ;
+  const { byId, parents } = readSourceIndex(get, scope);
+  const producer = byId.get(id);
   if (!producer) return false;
-  const parents = sourceParentsOf(index);
   for (
     let slot = producer, holder = parents.get(slot);
     holder;
@@ -136,7 +139,7 @@ export function readWidgetOutput(
   if (!producerId) return null;
   const local =
     scope.kind === "message" &&
-    (readSourceIndex(get, scope).has(producerId) ||
+    (readSourceIndex(get, scope).byId.has(producerId) ||
       get(outputAtom(widgetKey(scope, producerId))) !== null);
   const at = local ? scope : PAGE_OUTPUT_SCOPE;
   return retired(get, at, producerId)
@@ -159,7 +162,8 @@ export function readWidgetOutput(
 
 /** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's
  *  question wording (`answerWords(value, source, state, get)`, read through the
- *  caller's `get`) and completion checks (`answered(state, source)`), kept names, the
+ *  caller's `get`) and completion checks (`answered(state, source)`), where `source` is
+ *  the element as its author wrote it (`SourceElement`: `source.attrs`), kept names, the
  *  place in each input's value an element reads (`select`, by input name, from the
  *  element's authored attributes; the whole value where it names none), and the words
  *  the widget's authored Source or its data settle, which Leaf reads wherever it names
@@ -198,61 +202,38 @@ export const registerWidgetMeta = (tag        , meta            )       => {
   documentRuntime.registry.set(widgetMetaAtoms(tag), Object.freeze({ ...meta }));
 };
 
-// Canonical SourceElement index per scope: `"page"` derives directly from
-// `pageSourceAtom` (`state/page-source.ts`), while each active thread message owns its
-// `Atom.family` entry (`setSourceIndex`/`dropSourceIndex`). Ownership tokens prevent stale
-// retirement from clearing a newer adopted message index under the same scope.
-const EMPTY_INDEX                               = new Map();
-const scopeIndexAtom = Atom.family((_key        ) =>
-  Atom.make                              (EMPTY_INDEX),
+// The index of each message's markup the page holds, by its scope, beside the page's own
+// (`pageSourceIndexAtom`).
+const EMPTY_INDEX = indexSource([]);
+const messageIndexesAtom = Atom.make                                  (new Map()).pipe(
+  Atom.keepAlive,
 );
-const scopeMounts = new Map                                                ();
-const activeMessageScopesAtom = Atom.make                   ([]).pipe(Atom.keepAlive);
+const messageIndexAtom = Atom.family((key        ) =>
+  Atom.make((get) => get(messageIndexesAtom).get(key) ?? EMPTY_INDEX),
+);
 
-const readScopeIndex = (get          , key        )                               =>
-  key === "page" ? get(pageSourceIndexAtom) : get(scopeIndexAtom(key));
+const readScopeIndex = (get          , key        )              =>
+  key === "page" ? get(pageSourceIndexAtom) : get(messageIndexAtom(key));
 
-/** Read the active page `SourceElement` index map through `get`. */
-export const readPageSourceIndex = (get          )                               =>
+/** The index of the page's source, read through `get`. */
+export const readPageSourceIndex = (get          )              =>
   get(pageSourceIndexAtom);
 
-/** Read the active `SourceElement` index map for `scope` through `get`. */
-export const readSourceIndex = (
-  get          ,
-  scope             ,
-)                               => readScopeIndex(get, scopeKeyOf(scope));
+/** The index of the source of `scope`, read through `get`. */
+export const readSourceIndex = (get          , scope             )              =>
+  readScopeIndex(get, scopeKeyOf(scope));
 
-export const setSourceIndex = (
-  scope                    ,
-  byId                              ,
-  token         = Symbol(scopeKeyOf(scope)),
-)         => {
-  const key = scopeKeyOf(scope);
-  const atom = scopeIndexAtom(key);
-  const existing = scopeMounts.get(key);
-  const unmount = existing?.unmount ?? documentRuntime.registry.mount(atom);
-  scopeMounts.set(key, { unmount, token });
-  documentRuntime.registry.set(atom, byId);
-  const active = documentRuntime.registry.get(activeMessageScopesAtom);
-  if (!active.includes(key))
-    documentRuntime.registry.set(activeMessageScopesAtom, [...active, key]);
-  return token;
-};
-
-export const dropSourceIndex = (scope                    , token         )       => {
-  const key = scopeKeyOf(scope);
-  const entry = scopeMounts.get(key);
-  if (!entry) return;
-  if (token !== undefined && entry.token !== token) return;
-  documentRuntime.registry.set(scopeIndexAtom(key), EMPTY_INDEX);
-  entry.unmount();
-  scopeMounts.delete(key);
-  const active = documentRuntime.registry.get(activeMessageScopesAtom);
-  if (active.includes(key))
-    documentRuntime.registry.set(
-      activeMessageScopesAtom,
-      active.filter((item) => item !== key),
-    );
+/** Has the page hold each message's index given, in one step, and none for a message
+ *  given `null`. */
+export const setMessageIndexes = (
+  given                                                                ,
+) => {
+  if (!given.length) return;
+  const held = new Map(documentRuntime.registry.get(messageIndexesAtom));
+  for (const [scope, index] of given)
+    if (index) held.set(scopeKeyOf(scope), index);
+    else held.delete(scopeKeyOf(scope));
+  documentRuntime.registry.set(messageIndexesAtom, sealed(held));
 };
 
 /** Read a canonical `SourceElement` by id through `get`, message-local first when
@@ -263,19 +244,19 @@ export const sourceNodeById = (
   get          ,
   id        ,
   scope                       ,
-)                      => {
+)                            => {
   if (!id) return undefined;
   const scopeKey =
     typeof scope === "string" ? scope : scope ? scopeKeyOf(scope) : undefined;
   if (scopeKey && scopeKey !== "page") {
-    const local = readScopeIndex(get, scopeKey).get(id);
+    const local = readScopeIndex(get, scopeKey).byId.get(id);
     if (local !== undefined) return local;
   }
-  const pageNode = readScopeIndex(get, "page").get(id);
+  const pageNode = readScopeIndex(get, "page").byId.get(id);
   if (pageNode !== undefined) return pageNode;
   if (!scopeKey) {
-    for (const key of get(activeMessageScopesAtom)) {
-      const found = readScopeIndex(get, key).get(id);
+    for (const { byId } of get(messageIndexesAtom).values()) {
+      const found = byId.get(id);
       if (found !== undefined) return found;
     }
   }

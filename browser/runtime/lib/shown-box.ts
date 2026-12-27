@@ -33,7 +33,7 @@ export const contentsRects = (node: Node) =>
   readContents(node, (range) => [...range.getClientRects()]);
 
 // Each part `el` shows as, handed to `each` in tree order: `el` where its box has area,
-// and otherwise the parts of each child it draws (`eachRenderedChild`), its runs of
+// or is a level or upright line's, and otherwise the parts of each child it draws (`eachRenderedChild`), its runs of
 // words included. An element without area can still draw what it holds, as a wrapper
 // that displays as its contents does, or a box of no height round floats. It draws none
 // of it where it displays nothing, and leaves undrawn what a closed disclosure or
@@ -51,6 +51,7 @@ export function eachShownPart(
 ) {
   const box = el.getBoundingClientRect();
   if (box.width && box.height) return each(el);
+  if ((box.width || box.height) && el instanceof SVGGeometryElement) return each(el);
   const style = getComputedStyle(el);
   if (style.display === "none") return;
   eachRenderedChild(el, (child) => {

@@ -8,6 +8,7 @@
 import { Effect, FiberHandle, FiberSet, HttpClient, Layer } from "/vendor/effect-ui.js";
 import { darkPreference, shownScheme } from "../base/color-scheme.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
+import { onFrameVisibility } from "../base/frame-visibility.js";
 import { layoutWindow } from "../dom/geometry.js";
 import { DocumentConfig } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
@@ -56,8 +57,8 @@ export const readerLayer = Layer.effectDiscard(
     }
 
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") runPending(Effect.void);
-      else schedule();
+      if (personSeesPage()) schedule();
+      else runPending(Effect.void);
     };
 
     const listeners = new AbortController();
@@ -68,11 +69,13 @@ export const readerLayer = Layer.effectDiscard(
     window.addEventListener("resize", schedule, { signal });
     darkPreference.addEventListener("change", schedule, { signal });
     const stopActive = serverClient.onSessionActive(schedule);
+    const stopFrame = onFrameVisibility(onVisibility);
 
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         listeners.abort();
         stopActive();
+        stopFrame();
       }),
     );
 

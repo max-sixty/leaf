@@ -13,7 +13,7 @@
    (card.ts, `PANEL_MESSAGES_SCOPE`).
 
    A drawing also names the question the user in it is in (`threadQuestion`): the one
-   the thread asks now (`askedQuestion`), else the one it is about, so the question's
+   the thread asks now (`askedQuestion`), else the open one it is about, so the question's
    digits answer it from anywhere in the drawing.
 
    Each reports while the user is in an element carrying its name, so a focus move
@@ -53,7 +53,7 @@ import {
 } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { questionScope, threadAskedQuestions } from "../../state/work/source.js";
-import { questionAt } from "../current-target.js";
+import { openQuestion, questionAt } from "../current-target.js";
 import { placedThread } from "./placement.js";
 import { createStateAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ThreadRecord } from "./workflow.js";
@@ -81,11 +81,12 @@ export function askedQuestion(thread: ThreadRecord | null) {
 
 /** The scope of the question the user in a drawing of `thread` is in, as
  *  records/current-target.ts, `questionIn`, reads it: the one the thread asks now, else,
- *  once none is open, the one holding the place the thread is about, so a digit in the
- *  thread revises no answer given in it. */
+ *  once it asks none, the open one holding the place it is about, so a digit in the
+ *  thread revises no answer. */
 export function threadQuestion(get: AtomRead, thread: ThreadRecord | null) {
   const question =
-    asking(thread) || (thread && questionAt(get, placedThread(get, thread.id)?.place));
+    asking(thread) ||
+    (thread && openQuestion(questionAt(get, placedThread(get, thread.id)?.place)));
   return question ? questionScope(question.id) : null;
 }
 

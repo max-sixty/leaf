@@ -1,0 +1,254 @@
+/** Plugin manifest safety, browser owner-index exports, README asset pin, and Markdown section citations. */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { delimiter, join, posix } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { parseSync } from "oxc-parser";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const ASSETS = join(ROOT, "browser");
+const utf8Strict = new TextDecoder("utf-8", { fatal: true });
+
+function exportedNames(filePath) {
+  const parsed = parseSync(filePath, readFileSync(filePath, "utf8"), {
+    sourceType: "module",
+  });
+  if (parsed.errors.length > 0) {
+    throw new Error(`${filePath}: ${parsed.errors[0].message}`);
+  }
+  return new Set(
+    parsed.module.staticExports.flatMap((exp) =>
+      exp.entries
+        .map((entry) => entry.exportName.name)
+        .filter((name) => name && name !== "default"),
+    ),
+  );
+}
+
+function shippedPayloadFiles() {
+  const listed = execFileSync(
+    "git",
+    ["-C", ROOT, "ls-files", "--cached", "--others", "--exclude-standard"],
+    { encoding: "utf8" },
+  );
+  const payload = new Map();
+  for (const rel of listed.split("\n")) {
+    if (!rel) continue;
+    const full = join(ROOT, rel);
+    try {
+      if (statSync(full).isFile()) payload.set(rel, full);
+    } catch {
+      // Skip deleted or broken-symlink entries.
+    }
+  }
+  return payload;
+}
+
+// A citation names a Markdown file, as a path or a file name, and the section's words in
+// double quotes after a comma: `tests/AGENTS.md`, "Races".
+const CITATION =
+  /(?<![\w./-])((?:[\w.-]+\/)*[\w.-]+\.md)`?(?:'s)?,\s*\\?"([^"\n]{2,160}?)\\?"/g;
+const CITED = /\.md`?(?:'s)?,/;
+// A citation wraps where its sentence does, in prose or behind a comment's marker, and in
+// Python across two adjacent string literals. A path wraps after one of its slashes.
+const LITERALS_JOINED = /(['"])[ \t]*\n[ \t]*\1/g;
+const WRAP = String.raw`[ \t]*\n[ \t]*(?:#+|\/\/+|\*|--|;+|>)?[ \t]*`;
+const PATH_WRAP = new RegExp(`/${WRAP}`, "g");
+const LINE_WRAP = new RegExp(WRAP, "g");
+// A section's name: a heading, or the bold words that open a rule, as
+// `- **Controls stay where the user aims.**` does.
+const SECTION = /^(?:#{1,6}[ \t]+(.+?)[ \t#]*|[ \t]*(?:[-*][ \t]+)?\*\*(.+?)\*\*.*)$/gm;
+// A quotation this long cites a sentence it quotes, wherever the sentence stands.
+const SENTENCE_WORDS = 6;
+
+function words(text) {
+  return text
+    .replace(/[`*_\\]/g, "")
+    .replaceAll("’", "'")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function reading(text) {
+  const sections = [];
+  for (const match of text.matchAll(SECTION)) {
+    const raw = match[1] ?? match[2] ?? "";
+    sections.push(
+      words(raw)
+        .trim()
+        .replace(/[.:]+$/, ""),
+    );
+  }
+  return { words: words(text), sections };
+}
+
+function holds(doc, quoted) {
+  const normalized = words(quoted).trim();
+  if (normalized.split(" ").filter(Boolean).length >= SENTENCE_WORDS) {
+    return doc.words.includes(normalized);
+  }
+  return doc.sections.some((section) => section.startsWith(normalized));
+}
+
+test("the plugin lists no packages for a harness to install", () => {
+  const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  assert.ok(
+    !Object.hasOwn(manifest, "dependencies"),
+    "package.json must not declare runtime dependencies (use devDependencies instead)",
+  );
+});
+
+test("each owner in the question index is exported by its module", () => {
+  const text = readFileSync(join(ASSETS, "runtime", "owners.md"), "utf8");
+  const afterHeading = text.split("## One answer for each question")[1];
+  assert.ok(afterHeading !== undefined, "owners.md is missing the question index");
+  const index = afterHeading.split("\n## ")[0];
+  const rows = index
+    .split("\n")
+    .filter(
+      (line) =>
+        line.startsWith("| ") &&
+        !line.startsWith("| ---") &&
+        !line.startsWith("| Question"),
+    )
+    .map((line) => line.split("|")[2] ?? "");
+
+  const owned = [];
+  for (const owner of rows) {
+    const names = [...owner.matchAll(/`([^`]+)`/g)].map(
+      ([, code]) => code.split("(")[0],
+    );
+    if (names.length > 0 && names[0].endsWith(".js")) {
+      owned.push([names[0], names.slice(1)]);
+    }
+  }
+  assert.ok(owned.length > 0, "the question index lists no owners");
+
+  const exportedByModule = new Map();
+  for (const [mod] of owned) {
+    if (!exportedByModule.has(mod)) {
+      exportedByModule.set(mod, exportedNames(join(ASSETS, "runtime", mod)));
+    }
+  }
+
+  const missing = [];
+  for (const [mod, names] of owned) {
+    const exportsSet = exportedByModule.get(mod);
+    for (const name of names) {
+      if (!name.startsWith("$") && !exportsSet.has(name)) {
+        missing.push(`${mod} ${name}`);
+      }
+    }
+  }
+  assert.deepEqual(
+    missing,
+    [],
+    `the question index names owners its modules don't export: ${JSON.stringify(missing)}`,
+  );
+});
+
+function pinnedAssetsDir(revision) {
+  const cacheRoot = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
+  const cached = join(cacheRoot, "leaf-dev", "leaf-assets", revision);
+  if (statSync(cached, { throwIfNoEntry: false })?.isDirectory()) return cached;
+  return execFileSync(
+    "bun",
+    [
+      "--no-install",
+      "--no-env-file",
+      "--config=/dev/null",
+      `--tsconfig-override=${join(ROOT, "dev/tsconfig.json")}`,
+      "-e",
+      'import { BunServices } from "@effect/platform-bun"; import { Effect, Layer } from "effect"; import { FileLock } from "./server/platform/file-lock.ts"; import { pinnedAssets } from "./dev/ts/lib/leaf-assets.ts"; process.stdout.write(await Effect.runPromise(pinnedAssets().pipe(Effect.provide(Layer.merge(BunServices.layer, FileLock.layer)))));',
+    ],
+    {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${join(homedir(), ".bun", "bin")}${delimiter}${process.env.PATH ?? ""}`,
+      },
+    },
+  ).trim();
+}
+
+test("the README draws its images from the pinned assets", () => {
+  const { repository, revision } = JSON.parse(
+    readFileSync(join(ROOT, ".config/leaf-assets.json"), "utf8"),
+  );
+  const prefix = `https://raw.githubusercontent.com/${repository}/`;
+  const [, ...refs] = readFileSync(join(ROOT, "README.md"), "utf8").split(prefix);
+  assert.ok(refs.length > 0, "the README draws no image from the asset repository");
+  const paths = [];
+  for (const ref of refs) {
+    assert.ok(
+      ref.startsWith(`${revision}/`),
+      `README asset URL not pinned to ${revision}: ${ref.slice(0, 60)}`,
+    );
+    paths.push(ref.slice(revision.length + 1).split(/["\s)]/, 1)[0]);
+  }
+  const assets = pinnedAssetsDir(revision);
+  const missing = paths.filter(
+    (assetPath) =>
+      !statSync(join(assets, assetPath), { throwIfNoEntry: false })?.isFile(),
+  );
+  assert.deepEqual(
+    missing,
+    [],
+    `README references asset paths missing from ${revision}: ${JSON.stringify(missing)}`,
+  );
+});
+
+test("every cited section is in the file it names", () => {
+  const payload = shippedPayloadFiles();
+  const documents = [...payload.keys()].filter((name) => name.endsWith(".md")).sort();
+  const held = new Map();
+  let cited = 0;
+  const stale = [];
+
+  for (const [name, fullPath] of payload) {
+    let text;
+    try {
+      text = utf8Strict.decode(readFileSync(fullPath));
+    } catch {
+      continue;
+    }
+    if (!CITED.test(text)) continue;
+    text = text.replace(LITERALS_JOINED, "");
+    text = text.replace(PATH_WRAP, "/").replace(LINE_WRAP, " ");
+    for (const match of text.matchAll(CITATION)) {
+      const document = match[1];
+      const quoted = match[2];
+      cited += 1;
+      const dir = posix.dirname(name);
+      const near = posix.normalize(dir === "." ? document : posix.join(dir, document));
+      const direct = posix.normalize(document);
+      let named = [near, direct].filter((d) => payload.has(d));
+      if (named.length === 0) {
+        named = documents.filter((d) => d.endsWith(`/${document}`));
+      }
+      if (named.length === 0) {
+        stale.push(`${name}: ${document} names no file`);
+        continue;
+      }
+      for (const d of named) {
+        if (!held.has(d)) {
+          held.set(d, reading(readFileSync(payload.get(d), "utf8")));
+        }
+      }
+      if (!named.some((d) => holds(held.get(d), quoted))) {
+        stale.push(`${name}: ${document}, "${quoted}"`);
+      }
+    }
+  }
+
+  assert.ok(cited > 0, "no section citations found");
+  assert.deepEqual(
+    stale,
+    [],
+    `citations of sections their file no longer names:\n${stale.join("\n")}`,
+  );
+});

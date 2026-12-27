@@ -19,6 +19,7 @@ import { beforeEach, test } from "node:test";
 import "./boot.mjs";
 
 import { fragmentKey, fragmentUrl } from "/runtime/base/anchor-coordinate.js";
+import { drawingLink } from "/runtime/records/thread/message-links.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
   addressedElement,
@@ -30,13 +31,15 @@ import {
   fragmentTarget,
   resolveAnchor,
   revealAddressed,
-  visualPartLabel,
-  visualParts,
 } from "/runtime/readings/anchor-resolution.js";
 import { targetElement } from "/runtime/readings/resolved-target.js";
 import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { registry } from "/runtime/state/registry.js";
-import { visualPartProblems } from "/runtime/state/visual-parts.js";
+import {
+  visualPartLabel,
+  visualPartProblems,
+  visualParts,
+} from "/runtime/state/visual-parts.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { handBack } from "/runtime/dom/focus-layers.js";
 
@@ -159,6 +162,14 @@ test("a fragment names a widget's key, and the URL built for one reads back as i
   assert.equal(new URL(fragmentUrl(widget, "b/3")).hash, "#items:b/3");
   for (const hash of ["#items", "#:b/3", "#items:"])
     assert.equal(fragmentKey(hash), null, hash);
+});
+
+test("a drawing's link names the element, and the part or line, it was drawn on", () => {
+  const link = (anchor) =>
+    drawingLink({ root: { drawing: {}, anchor }, drawn_on: null }).href;
+  assert.equal(link({ element: "a:b c" }), "#a%3Ab%20c");
+  assert.equal(link({ element: "chart", part: "node:Q1" }), "#chart:node:Q1");
+  assert.equal(link({ element: "log", datum: "50%" }), "#log:50%25");
 });
 
 test("a fragment names an element by its id first, else a widget's key", () => {
@@ -358,13 +369,12 @@ test("a visual whose lfParts reads nothing is read by the parts it marks", () =>
   });
   // A mark of the film's own that its prefixes don't admit is no part, and is what the
   // render check names.
-  const declaration = registry["lf-film"].visual;
-  assert.deepEqual(visualPartProblems(source, declaration), []);
+  assert.deepEqual(visualPartProblems(source), []);
   const mistyped = source.appendChild(document.createElement("span"));
   mistyped.dataset.lfPart = "frme:three";
   mistyped.textContent = "A third frame";
   assert.equal(inventory().length, 2);
-  assert.deepEqual(visualPartProblems(source, declaration), [
+  assert.deepEqual(visualPartProblems(source), [
     { kind: "unadmitted-parts", parts: ["frme:three"] },
   ]);
   mistyped.remove();

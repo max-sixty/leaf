@@ -1,4 +1,4 @@
-/* What tests/browser/threads/test_seated_threads.py does inside the page. */
+/* What tests/e2e/browser/threads/seated-threads.spec.ts does inside the page. */
 import { growthAfterIsSeen } from "/runtime/check-api.js";
 
 const frame = () => new Promise<number>(requestAnimationFrame);

@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { covered, declareCover, shownWindow } = await import("/runtime/dom/geometry.js");
+const { covered, declareCover, setAboveKeyboard, shownWindow } =
+  await import("/runtime/dom/geometry.js");
 
 test("a layout reading takes a cover's side from the layout viewport", (t) => {
   const surface = document.createElement("div");
@@ -14,13 +15,14 @@ test("a layout reading takes a cover's side from the layout viewport", (t) => {
   );
   const restore = Object.getOwnPropertyDescriptors(window.visualViewport);
   t.after(() => {
-    for (const name of ["offsetTop", "pageTop", "height", "scale"])
+    for (const name of ["offsetTop", "pageTop", "width", "height", "scale"])
       Object.defineProperty(window.visualViewport, name, restore[name]);
   });
   // A 900px layout viewport zoomed to three times and panned to show y=600-900.
   const zoomed = {
     offsetTop: 600,
     pageTop: window.scrollY + 600,
+    width: window.visualViewport.width / 3,
     height: 300,
     scale: 3,
   };
@@ -59,4 +61,31 @@ test("a cover at the window's foot covers no seat scrolled below the window", (t
   assert.equal(at(height + 1000, height + 1040), false);
   assert.equal(at(height - 10, height), true);
   assert.equal(at(100, 100), false);
+});
+
+test("a keyboard on its way out takes no room, however the window is panned", (t) => {
+  const { visualViewport } = window;
+  const { clientHeight } = document.documentElement;
+  const restore = Object.getOwnPropertyDescriptors(visualViewport);
+  t.after(() => {
+    setAboveKeyboard(Infinity, false);
+    for (const name of ["pageTop", "height"])
+      Object.defineProperty(visualViewport, name, restore[name]);
+  });
+  // Safari shows the lower part of the window above a keyboard 300px tall.
+  const shown = { pageTop: window.scrollY + 120, height: clientHeight - 300 };
+  for (const [name, value] of Object.entries(shown))
+    Object.defineProperty(visualViewport, name, {
+      configurable: true,
+      get: () => value,
+    });
+  const span = (viewport) => {
+    const { top, bottom } = shownWindow({ viewport });
+    return [top, bottom];
+  };
+  setAboveKeyboard(shown.height, false);
+  assert.deepEqual(span("visual"), [120, clientHeight - 180]);
+  setAboveKeyboard(Infinity, true);
+  for (const viewport of ["visual", "layout"])
+    assert.deepEqual(span(viewport), [0, clientHeight]);
 });

@@ -41,8 +41,8 @@
 
    Every way out closes the dialog by its draw. Escape, Close, a press outside the image
    and the platform's close request, such as Android's back, then return the user to the
-   image on screen (`DismissViewer`). `c` closes it the same way, brings that image into
-   view and runs the page's own `c` there. The viewer belongs to the place it opened
+   image on screen (`DismissViewer`). `c`, or Comment, closes it the same way, brings that
+   image into view and runs the page's own `c` there. The viewer belongs to the place it opened
    on, so a navigation that moves the user elsewhere, as the browser's Back, ends the
    opening as it commits and leaves the user to the navigation (records/dialog-opening.js).
    The dialog's `close` event, whether the viewer closed it or the browser did, ends the
@@ -81,7 +81,8 @@ import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { handBack } from "../dom/focus-layers.js";
-import { claimReachStop, focused, releaseReachStop } from "../dom/focus.js";
+import { focused } from "../dom/focus.js";
+import { claimReachStop, releaseReachStop } from "../dom/focus-targets.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { DOCUMENT, KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -145,9 +146,9 @@ import {
 
 
 // Page media is whatever a reference names under this directory. The name a file there
-// takes is the server's (Python's `schema.MEDIA_DIGEST`), which answers no other, so the
-// browser reads a reference by its directory, as Python's own readings do, and leaves the
-// name to the server.
+// takes is the server's (`MEDIA_DIGEST` in server/source/urls.ts), which answers no
+// other, so the browser reads a reference by its directory, as the server's own
+// readings do, and leaves the name to the server.
 const CANONICAL_MEDIA_ROOT = "/media/";
 export const ATTACHED_IMAGE_ALT = "Attached image";
 const DEFAULT_IMAGE_ALT = "Image";
@@ -362,7 +363,8 @@ const imageOf = (from         ) => {
     from,
     ...opening,
     ...caption,
-    commentable: !offlineInteractive && !closestAcross(from, "dialog:modal"),
+    commentable:
+      !offlineInteractive && !closestAcross(from, `dialog:modal, ${DRAFT_MEDIA}`),
   };
 };
 
@@ -767,8 +769,17 @@ const Inspect = Mount.makeStream(
                   ? 0
                   : motionTime("--lf-motion-fold"),
                 clickToCloseNonZoomable: false,
-                bgClickAction: "close",
-                tapAction: "zoom",
+                // A finger's tap does what a mouse's click does there.
+                tapAction: (point, event) =>
+                  pswp.gestures.tapHandler.click(point, event),
+                // The second tap's click is still to come, and would land on the page
+                // under a viewer that had closed.
+                doubleTapAction: (point, event) =>
+                  event.target instanceof HTMLImageElement
+                    ? pswp.gestures.tapHandler.click(point, event)
+                    : node.addEventListener("click", () => pswp.close(), {
+                        once: true,
+                      }),
               }),
           ),
           // A close PhotoSwipe began itself is its own to finish.
@@ -1151,6 +1162,20 @@ const viewerView = (
                 "image.zoom",
               ),
           ),
+          shown.image.commentable
+            ? actionPress(
+                h,
+                "symbol",
+                "",
+                "Comment on the image",
+                { key: "comment", action: "comment" },
+                (press) =>
+                  keys.control(
+                    press.on("click", MediaViewerMessage.Dismissed({ comments: true })),
+                    "image.comment",
+                  ),
+              )
+            : null,
           actionPress(
             h,
             "symbol",

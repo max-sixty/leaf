@@ -28,9 +28,10 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   it never stops at a wide table or diagram that scrolls: click it, then use the arrow
   keys. Find in page opens a fold that holds a match but may not scroll to it. Option
   titles differ as they do in Chrome. Diff folds, focus rings after a click and scaled
-  slides differ as they do in Firefox. When something above what you're reading is hidden
-  or shown, the page can jump by its height; before Safari 27, so can anything above that
-  grows or shrinks.
+  slides differ as they do in Firefox. An answer that arrives above what you're reading
+  leaves it in place, but when something above is hidden or shown, the page can jump by
+  its height. Before Safari 27 it also jumps when a picture above loads late, or when an
+  answer arrives above as you scroll.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
   Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
   keyboard opens.
@@ -247,8 +248,8 @@ removing the transition and pointing at two options of an exported page in turn.
 Safari on an iPhone cuts off a fixed box that hangs out of an ancestor with
 `overflow: clip` and `isolation: isolate`, where the box's containing block is a box
 around that ancestor: it draws the box only as far as the ancestor's shadow reaches. A
-draft's pictures hang out of the floating panel's card this way, from a panel seated by a
-Leaf icon, whose `contain: layout` makes it their containing block, so a pasted
+draft's pictures hang out of the floating panel's card this way, from a panel that the
+page seats, whose `contain: layout` makes it their containing block, so a pasted
 screenshot showed only its top 20 px. The pictures have a layer of their own
 (`will-change: transform`, `floating-panel.css`), which Safari draws whole. Seen on an
 iPhone and in the iOS 26.1 simulator; Playwright's WebKit 26.4 (build 2272) and 27.2
@@ -264,7 +265,7 @@ draws whole.
 A fixed box anchored to an element inside another fixed box ignores its anchor in Safari
 26 when the window is its containing block, and stands where its flow left it. A draft's
 pictures hang outside the floating panel's card this way, anchored to the panel's row, so
-in the panel at a page's foot they stand over the words. A panel seated by a Leaf icon
+in the panel at a page's foot they stand over the words. A panel that the page seats
 contains its layout (`floating-panel.css`), which makes it the pictures' containing
 block, and there Safari 26 places them by their anchors. Leaf leaves the panel at a
 page's foot as it is. Containing that panel's layout would also move its resting outline
@@ -411,12 +412,18 @@ Firefox has neither `calc-size()` ([bug
 animate `display` ([bug 1834877](https://bugzilla.mozilla.org/show_bug.cgi?id=1834877)).
 `foldBlock` and `unfoldBlock` (`browser/runtime/dom/motion.ts`) animate to or from a
 height measured in pixels there, and `foldBlock` sets `display` in the `style` of a
-block that is going away, to keep it drawn until its fold ends. The folds of a diff's
+block that is going away, to keep it drawn until its fold ends. `lf-deck`
+(`packages/deck/widgets/lf-deck.ts`, `animatesDisplay`) likewise holds a leaving card's
+or recap's computed `display` inline there so outgoing slides and the answer beat run as
+they do under CSS `display ... allow-discrete`. The folds of a diff's
 files (`packages/diff/styles/disclosure.css`) also need `interactivity`, which WebKit
 lacks too, so they close at once in both. When Firefox has `calc-size()`,
-`interpolate-size` and `display` animation, delete the pixel branches and the `display`
-that `foldBlock` sets. `test_a_decided_change_folds_away_rather_than_vanishing` runs in
-Chromium and Firefox.
+`interpolate-size` and `display` animation, delete the pixel branches, the `display`
+that `foldBlock` sets, and `lf-deck`'s `animatesDisplay` / `leavingDisplay` hold.
+`tests/e2e/browser/widgets/suggestions.spec.ts` ("a decided change folds away rather
+than vanishing") and `tests/e2e/browser/widgets/deck-motion-and-touch.spec.ts` ("deck
+steps mirror Back and leave the outgoing card out of tab order") run in Chromium and
+Firefox.
 
 ### A stuck sticky box bounces with the page
 
@@ -582,7 +589,7 @@ takes them as plain arguments and throws at the options. Chrome has no such call
 the edge of the tree the selection began in, though Chrome paints both sides. Delete
 each form once Leaf gives up the browsers that need it.
 
-### What Safari lacks before 18, 18.6, 26, 26.2, 27 and 27.3
+### What Safari lacks before 18, 18.6, 26, 26.2 and 27
 
 - **Before 18**, `URL.parse`, by which Leaf reads every link, so `prepaint.ts` turns the
   browser away.
@@ -597,32 +604,24 @@ each form once Leaf gives up the browsers that need it.
   no `window.navigation` keeps no place in its history entries, as a sandboxed sample's
   page does (`browser/runtime/records/history.ts`). Where the caret can't be read, a press
   on words names their element.
-- **Before 27**, [scroll anchoring](https://webkit.org/blog/17967/), so whatever changes
-  height above the window moves what the user reads. A new version still returns them to
-  their place (`features/version-continuity.ts`, `restoreView`).
+- **Before 27**, [scroll anchoring](https://webkit.org/blog/17967/). Leaf keeps the
+  reader's words in place across its own draws and new versions, but not while the page
+  scrolls, nor when a late picture or a page's own script changes the height above.
 
 `test_an_older_safari_answers_comments_and_hears_back` takes away what 18 lacks. Safari
 18.6 last did the whole job on December 22, 2026, on an iPhone simulator.
 
-The viewport's `interactive-widget=resizes-content`, which keeps the floating panel and
-an open comment box above the on-screen keyboard, arrives in [Safari
-27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
-2026). An iPhone gets a new Safari only with a new iOS, so for the ones before 27.3 Leaf
-measures the keyboard from the visible viewport (`windowHeight` in
-`browser/runtime/lib/scroll-range.ts`, `watchOnScreenKeyboard` in
-`browser/runtime/dom/on-screen-keyboard.ts`), which can go once most iPhones run 27.3. Playwright's Linux WebKit logs the unread viewport key
-as a console error, which
-`src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.
-
-Recheck on iOS 27.3 by opening `examples/catch-up.html`, sending an image from the
-bottom comment box, and opening an anchored comment box: the panel, thumbnail, Send and
-field should stay above the keyboard.
+On iOS 27.3, as in Chrome on Android, a page's viewport can ask the browser to shorten the
+window for the on-screen keyboard (`interactive-widget=resizes-content`). Leaf doesn't: the
+floating panel stands above the keyboard while the user types in it and behind it while
+they type on the page, and a shortened window looks the same as one with no keyboard
+(`browser/runtime/dom/on-screen-keyboard.ts`).
 
 ### A keyboard caret in Safari
 
 Safari has no caret browsing, so the keyboard can't select words to comment on
 (`panel/page-keys/page.ts`, `browser.caret`). An age an author wrote takes a Go-to hint
-that shows its time (`go-to-sequence.ts`, `pageAges`). An age a widget wrote, a
+that shows its time (`go-to-targets.ts`, `pageAges`). An age a widget wrote, a
 message's time, and the time of a row reached by arrows have no keyboard route there.
 Recheck: collapse the selection in a paragraph, press F7 and ArrowRight, and read
 whether `getSelection().focusOffset` moved.
@@ -634,10 +633,11 @@ browser to make a scroller focusable, as Chrome 132 and Firefox do.
 
 - **Safari** doesn't, so Option+Tab skips an overflowing table, diagram or pane body
   that holds no control. Clicking into the box and using the arrow keys scrolls it.
-  Document code blocks still take Tab (`claimReachStop`, `dom/focus.ts`).
-- **Chromium and Firefox** give such a scroller no focus from a click, so `dom/focus.ts`
-  gives the innermost one `tabindex="-1"` for the length of the press
-  (`pressedScroller`).
+  Document code blocks still take Tab (`codeAttributes`,
+  `readings/block-anchors.ts`).
+- **No engine** gives such a scroller focus from a click, so a press lends it a stop
+  (`browser/runtime/dom/focus.ts`, `pressedScroller`) and the scroll keys move the pane
+  clicked in, whatever holds it.
 - **Chromium** also skips a scroller whose only focusable descendant sits in a shadow
   root on a host with `tabindex="-1"`. Left as it is. Recheck by tabbing into such a
   scroller.
@@ -660,9 +660,9 @@ it is: `visibleFocus` (`dom/focus.ts`) takes the browser's answer. Recheck on
 `examples/review-a-plan.html`: click the first margin marker, press Shift, and read
 whether the card's `.lf-page-thread` matches `:focus-visible`.
 
-### Selecting words inside a button in WebKit
+### Selecting words inside a button by mouse in WebKit
 
-WebKit starts no text selection inside a form control. So a control whose label is the
+WebKit starts no text selection inside a form control under a mouse. So a control whose label is the
 page's own words is a span with a role (`browser/runtime/lib/controls.ts`,
 `selectableAttributes`). Recheck by double-clicking a word in a `<button>` styled
 `user-select: text` and reading the selection.
@@ -755,11 +755,13 @@ While a page shows a box placed by `anchor()`, `anchor-size()` or `position-area
 lets a change of height above the window move what the user reads. It skips noting where
 they are for a layout it runs inside a style update
 ([`LocalFrameView::willDoLayout`](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/LocalFrameView.cpp)),
-which such a box needs. The floating panel is one, on every page. Leaf leaves this as it
-is. On a Leaf page only setting or clearing `hidden` moved the reader: growing, adding,
-removing or rewording a box, or hiding it by a class, did not, and nor did anything on a
-page with no Layout. A `:has()` that names `[hidden]`, which Leaf's stylesheets use, is
-what brings `hidden` to it.
+which such a box needs. The floating panel is one, on every page. An answer that also
+changes the panel comes in such a layout, so Leaf has a layout of its own run before it
+draws one (`browser/runtime/readings/user-place.ts`, `ReadingPlace`).
+
+Leaf leaves the other case as it is: setting or clearing `hidden` on a box above the
+reader. A `:has()` that names `[hidden]`, which Leaf's stylesheets use, is what brings it
+to this.
 `test_hiding_a_box_above_the_reader_leaves_what_they_read_in_place` is marked to fail in
 WebKit on a Mac; Playwright's WebKit on Linux keeps the text still. Recheck on a plain
 page: scroll past a tall box, hide it, and read whether the text moved, with and without
@@ -843,7 +845,7 @@ layout, waits too. Firefox 162 and WebKit do the same, though Firefox 159 kept
 rendering. So the page around it waits for a sample's work only while the sample's frame
 shows, except for the first height of a sample laid out as a block
 (`browser/runtime/host/sample.ts`), and `page check --render` brings each waiting frame
-into view (`render_probes.py`, `start_near_work`). Recheck with
+into view (`startNearWork` in `server/render/probes.ts`). Recheck with
 `test_a_chart_in_a_sample_off_screen_waits_for_the_reader_and_a_check_shows_it`.
 
 ## Antigravity's built-in browser
@@ -894,7 +896,7 @@ Leaf's.
 Playwright turns off the back/forward cache in the browsers it launches, so
 `test_a_page_cache_round_trip_keeps_the_sample_connected` sends the page's lifecycle
 events itself and doesn't show that a browser keeps the page. When changing
-`CACHE_CONTROL` (`src/leaf/serving/http_security.py`) or a sample's lifetime, check a
+`CACHE_CONTROL` (`server/serving/delivery.ts`) or a sample's lifetime, check a
 real Back: launch full Chromium (`channel="chromium"`) without
 `--disable-back-forward-cache` and wait for Back's commit, since a restored page fires
 no `load`. Check Firefox in an installed copy, since Playwright's turns the cache off in
@@ -905,4 +907,4 @@ its own code. Safari has not been checked.
 Playwright's Firefox screencasts sometimes leave out fixed layers that a native
 screenshot of the same moment shows (Firefox 155, October 22, 2026), so a Firefox
 recording can't prove that something was on screen in every frame
-(`dev/leaf_dev/panel_paint.py` samples Chromium's instead).
+(`dev/ts/panel-paint.ts` samples Chromium's instead).

@@ -1,6 +1,5 @@
 /**
- * Event log JSONL serialization, parsing, and incremental tail reading
- * (`src/leaf/base/event_reader.py`, `src/leaf/log/event_log.py`).
+ * Event log JSONL serialization, parsing, and incremental tail reading.
  *
  * Pure parsing and cursor transitions stay plain TypeScript functions;
  * `readTail` reads incremental chunks through Effect's `FileSystem.File`.
@@ -11,10 +10,24 @@ import {
   Equal,
   FileSystem,
   Option,
-  type PlatformError,
+  Path,
+  PlatformError,
   Predicate,
   Schema,
+  Semaphore,
 } from "effect";
+import { appendFdAtomic, fstatFd } from "../platform/fs-ops";
+import { EVENTS_FILE, canonicalPath } from "../storage/files";
+import type {
+  Event as ContractEvent,
+  EventMap,
+  ServedActionWords,
+  ServedAnchor,
+  ServedMessageEdited,
+  ServedMessageWithdrawn,
+} from "../../browser/types/contract";
+
+export type { EventMap, ServedActionWords, ServedAnchor };
 
 /** The fields every event holds. The rest are its kind's. */
 export const EventRecord = Schema.StructWithRest(
@@ -27,7 +40,111 @@ export const EventRecord = Schema.StructWithRest(
   }),
   [Schema.Record(Schema.String, Schema.Unknown)],
 );
-export type EventRecord = typeof EventRecord.Type;
+
+export type EventRecord = ContractEvent;
+
+export type FoldedMessage = ContractEvent & {
+  readonly edited?: ServedMessageEdited;
+  readonly withdrawn?: ServedMessageWithdrawn;
+};
+
+export type FoldedEdit = EventMap["edit"] & { readonly was?: string };
+
+/** Look up `key` in `map`, inserting and returning `create()` when absent. */
+export const getOrInsert = <K, V>(map: Map<K, V>, key: K, create: () => V): V => {
+  const existing = map.get(key);
+  if (existing !== undefined) return existing;
+  const created = create();
+  map.set(key, created);
+  return created;
+};
+
+export const UNNAMED_AGENT = "Agent";
+
+/**
+ * Display name for an agent-authored event, or `null` for non-agent authors.
+ */
+export const agentName = (event: Readonly<Record<string, unknown>>): string | null => {
+  if (event["author"] !== "agent") return null;
+  const agent = event["agent"];
+  return Predicate.isString(agent) && agent.length > 0 ? agent : UNNAMED_AGENT;
+};
+
+/** Every event id recorded in `events`. */
+export const loggedIds = (
+  events: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): Set<string> => {
+  const ids = new Set<string>();
+  for (const event of events) {
+    if (Predicate.isString(event["id"])) {
+      ids.add(event["id"]);
+    }
+  }
+  return ids;
+};
+
+/**
+ * Admission's decision that this event changes work the agent owes.
+ */
+export const requiresAgentAttention = (
+  event: Readonly<Record<string, unknown>>,
+): boolean => event["attention"] === true;
+
+/**
+ * The acknowledgement cursor: the greatest `through` among `ack` events, or `0`
+ * before any.
+ */
+export const acknowledged = (events: ReadonlyArray<EventRecord>): number => {
+  let cursor = 0;
+  for (const event of events) {
+    if (event.kind === "ack" && event.through > cursor) {
+      cursor = event.through;
+    }
+  }
+  return cursor;
+};
+
+/** The ids of the events the agent has been handed or has worked on. */
+export const knownInput = (events: ReadonlyArray<EventRecord>): Set<string> =>
+  new Set(
+    events.flatMap((event) =>
+      event.kind === "pickup" && event.phase === "opened"
+        ? event.events
+        : event.kind === "start" || event.kind === "task_status"
+          ? [event.item]
+          : [],
+    ),
+  );
+
+/**
+ * Attention-marked events past `cursor`, with the edits a revision kept until the agent
+ * has been told of them or of a later edit in their place, less those the user has undone
+ * since, whose undo says so.
+ */
+export const unacknowledged = (
+  events: ReadonlyArray<EventRecord>,
+  cursor: number,
+): Array<EventRecord> => {
+  const told = knownInput(events);
+  const kept = new Set(events.flatMap((event) => Object.values(event.kept ?? {})));
+  const undone = new Set<string>();
+  for (const event of events) if (event.kind === "undo") undone.add(event.undoes);
+  const standing = events.filter((event) => !undone.has(event.id));
+  const lastTold = new Map<string, number>();
+  for (const event of standing) {
+    if (event.kind !== "action" || !told.has(event.id)) continue;
+    if (event.meaning.state?.record?.kind === "body") {
+      lastTold.set(event.widget, event.seq);
+    }
+  }
+  return standing.filter(
+    (event) =>
+      (event.seq > cursor && requiresAgentAttention(event)) ||
+      (event.kind === "action" &&
+        kept.has(event.id) &&
+        event.seq > (lastTold.get(event.widget) ?? 0)),
+  );
+};
 
 export class LogGoneError extends Schema.TaggedError<
   LogGoneError,
@@ -133,6 +250,27 @@ export const parseJsonlObjects = (
   return objects;
 };
 
+const isEventRecord = (value: unknown): value is EventRecord =>
+  Predicate.isObject(value) && Predicate.isNumber(value["seq"]);
+
+/**
+ * Construct an `EventRecord` from a parsed JSONL line, validated command, or
+ * test fixture, stripping private session `context` and optionally stamping `seq`.
+ */
+export const toEventRecord = (
+  record: Readonly<Record<string, unknown>>,
+  seq?: number,
+): EventRecord => {
+  const base =
+    "context" in record ? (({ context: _context, ...rest }) => rest)(record) : record;
+  const out: Record<string, unknown> =
+    seq !== undefined ? { ...base, seq } : { ...base };
+  if (!isEventRecord(out)) {
+    throw new Error("event record requires numeric seq");
+  }
+  return out;
+};
+
 /**
  * Parse events from raw log bytes as application readings consume them:
  * strips private session `context`, numbers each event by its 1-based line
@@ -140,10 +278,9 @@ export const parseJsonlObjects = (
  * Admission checked each event before it was logged, so none is checked again here.
  */
 export const parseEvents = (data: Uint8Array, before = 0): ReadonlyArray<EventRecord> =>
-  parseJsonlObjects(data, { before }).map(({ line, record }) => {
-    const { context: _context, ...rest } = record;
-    return { ...rest, seq: line } as EventRecord;
-  });
+  parseJsonlObjects(data, { before }).map(({ line, record }) =>
+    toEventRecord(record, line),
+  );
 
 export interface TailState {
   readonly inode: bigint | undefined;
@@ -177,7 +314,7 @@ export type TailAdvanceResult =
     };
 
 /**
- * Pure incremental `Tail` advance (`event_reader.Tail.read_on`):
+ * Pure incremental `Tail` advance:
  * verifies inode identity and the previously read last line bytes, consumes
  * only through the final LF (leaving any mid-flush partial line for the next
  * read), skips lines at or before `after` without parsing them, and updates
@@ -221,7 +358,8 @@ export const advanceTail = (
   };
 };
 
-const readRange = Effect.fnUntraced(function* (
+/** Up to `length` bytes of `file` from `offset`, fewer where it ends sooner. */
+export const readRange = Effect.fnUntraced(function* (
   file: FileSystem.File,
   offset: number,
   length: number,
@@ -297,4 +435,223 @@ export const readTail = Effect.fn("events.readTail")(function* (
     });
   }
   return { state: advanced.state, events: advanced.events };
+});
+
+interface EventLogSnapshot {
+  readonly tail: TailState;
+  readonly events: ReadonlyArray<EventRecord>;
+  readonly attempts: ReadonlySet<string>;
+}
+
+interface EventLogSlot {
+  readonly lock: Semaphore.Semaphore;
+  snapshot: EventLogSnapshot | undefined;
+}
+
+const eventLogCache = new WeakMap<FileSystem.FileSystem, Map<string, EventLogSlot>>();
+
+const slotForPath = (fs: FileSystem.FileSystem, logPath: string): EventLogSlot => {
+  let byPath = eventLogCache.get(fs);
+  if (byPath === undefined) {
+    byPath = new Map<string, EventLogSlot>();
+    eventLogCache.set(fs, byPath);
+  }
+  let slot = byPath.get(logPath);
+  if (slot === undefined) {
+    slot = { lock: Semaphore.makeUnsafe(1), snapshot: undefined };
+    byPath.set(logPath, slot);
+  }
+  return slot;
+};
+
+const makeSnapshot = (
+  tail: TailState,
+  events: ReadonlyArray<EventRecord>,
+): EventLogSnapshot => {
+  const attempts = new Set<string>();
+  for (const ev of events) {
+    if (typeof ev.attempt === "string" && ev.attempt.length > 0) {
+      attempts.add(ev.attempt);
+    }
+  }
+  return { tail, events: [...events], attempts };
+};
+
+const extendSnapshot = (
+  prev: EventLogSnapshot,
+  nextTail: TailState,
+  added: ReadonlyArray<EventRecord>,
+): EventLogSnapshot => {
+  if (added.length === 0) {
+    return { tail: nextTail, events: prev.events, attempts: prev.attempts };
+  }
+  let attempts = prev.attempts;
+  let copied: Set<string> | undefined;
+  for (const ev of added) {
+    if (typeof ev.attempt === "string" && ev.attempt.length > 0) {
+      if (copied === undefined) {
+        copied = new Set(prev.attempts);
+        attempts = copied;
+      }
+      copied.add(ev.attempt);
+    }
+  }
+  return {
+    tail: nextTail,
+    events: [...prev.events, ...added],
+    attempts,
+  };
+};
+
+const readCachedLog = Effect.fnUntraced(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  EventLogSnapshot | undefined,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const logPath = pathService.join(pageDir, EVENTS_FILE);
+  const slot = slotForPath(fs, logPath);
+
+  return yield* slot.lock.withPermits(1)(
+    Effect.gen(function* () {
+      const prev = slot.snapshot;
+      if (prev !== undefined) {
+        const step = yield* readTail(logPath, prev.tail).pipe(Effect.result);
+        if (step._tag === "Success") {
+          const next =
+            step.success.events.length > 0 ||
+            step.success.state.offset !== prev.tail.offset
+              ? extendSnapshot(prev, step.success.state, step.success.events)
+              : prev;
+          slot.snapshot = next;
+          return next;
+        }
+        if (step.failure._tag !== "LogGoneError") {
+          return yield* step.failure;
+        }
+        slot.snapshot = undefined;
+        if (step.failure.reason === "missing") {
+          return undefined;
+        }
+      }
+
+      const fresh = yield* readTail(logPath, initialTailState()).pipe(Effect.result);
+      if (fresh._tag === "Success") {
+        const next = makeSnapshot(fresh.success.state, fresh.success.events);
+        slot.snapshot = next;
+        return next;
+      }
+      if (fresh.failure._tag === "LogGoneError") {
+        return undefined;
+      }
+      return yield* fresh.failure;
+    }),
+  );
+});
+
+/**
+ * Read and parse `<pageDir>/events.jsonl` incrementally without taking the log
+ * lock, returning `[]` when absent. Unchanged logs parse 0 lines; appended logs
+ * parse only the newly written bytes; concurrent readers serialize per path.
+ */
+export const readEvents = Effect.fn("events.readEvents")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  ReadonlyArray<EventRecord>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const cached = yield* readCachedLog(pageDir);
+  return cached !== undefined ? [...cached.events] : [];
+});
+
+export interface PageLog {
+  readonly pageDir: string;
+  readonly events: ReadonlyArray<EventRecord>;
+  readonly cursor: number;
+}
+
+/**
+ * A page's log for a reading that writes nothing, or `undefined` once the page is
+ * gone. It takes no lock, so a person's send never waits for it.
+ */
+export const readPageLog = Effect.fn("events.readPageLog")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  PageLog | undefined,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const resolved = yield* canonicalPath(pageDir);
+  const cached = yield* readCachedLog(resolved);
+  if (cached === undefined) return undefined;
+  const { events } = cached;
+  return { pageDir: resolved, events, cursor: acknowledged(events) };
+});
+
+/**
+ * Return the subset of `candidates` already admitted in `<pageDir>/events.jsonl`
+ * via O(1) lookup against the incremental cached event tail.
+ */
+export const admittedAttempts = Effect.fn("events.admittedAttempts")(function* (
+  pageDir: string,
+  candidates: ReadonlyArray<string>,
+): Effect.fn.Return<
+  ReadonlySet<string>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  if (candidates.length === 0) return new Set();
+  const cached = yield* readCachedLog(pageDir).pipe(
+    Effect.orElseSucceed(() => undefined),
+  );
+  if (cached === undefined || cached.attempts.size === 0) return new Set();
+  const found = new Set<string>();
+  for (const candidate of candidates) {
+    if (cached.attempts.has(candidate)) found.add(candidate);
+  }
+  return found;
+});
+
+/** The log for the holder of its lock, which found the page there. */
+export const readLockedLog = (
+  pageDir: string,
+): Effect.Effect<
+  EventLogSnapshot,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> =>
+  readCachedLog(pageDir).pipe(
+    Effect.filterOrFail(Predicate.isNotUndefined, () =>
+      PlatformError.systemError({
+        _tag: "NotFound",
+        module: "FileSystem",
+        method: "open",
+        pathOrDescriptor: pageDir,
+      }),
+    ),
+  );
+
+/**
+ * End the locked log's last line where it lacks its newline, which only a writer that
+ * died leaves, and give the offset the next line starts at. The line then counts where
+ * it holds a whole event, and is skipped where it doesn't.
+ */
+export const endLastLine = Effect.fn("events.endLastLine")(function* (
+  pageDir: string,
+  fd: number,
+): Effect.fn.Return<
+  number,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const { tail } = yield* readLockedLog(pageDir);
+  const { size } = yield* fstatFd(fd);
+  const end = Number(size);
+  if (tail.offset === end) return end;
+  yield* appendFdAtomic(fd, Uint8Array.of(0x0a), end);
+  return end + 1;
 });

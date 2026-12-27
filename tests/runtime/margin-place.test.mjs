@@ -3,10 +3,10 @@ import test from "node:test";
 import {
   advanceCardIntent,
   decideCardTransition,
-  findThreadEntry,
   pickThreadEntryForTarget,
   resolveCard,
 } from "/runtime/annotations/annotation-overlay/margin-place.js";
+import { findThreadEntry } from "/runtime/features/margin-model.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";

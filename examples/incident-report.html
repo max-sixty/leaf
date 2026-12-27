@@ -51,7 +51,13 @@
         ["16:00", 412], ["16:30", 407], ["17:00", 411], ["17:20", 408],
         ["17:40", 395], ["17:50", 196], ["18:00", 182], ["18:30", 179],
       ].map(([time, ms]) => ({at: new Date(`2026-11-17T${time}Z`), ms})),
-      {x: "at", y: "ms", stroke: "var(--lf-series-1)", strokeWidth: 2},
+      {
+        x: "at",
+        y: "ms",
+        stroke: "var(--lf-series-1)",
+        strokeWidth: 2,
+        tip: {format: {x: "%H:%M"}},
+      },
     ),
     Plot.text(["4.2 reaches the first region"], {
       x: new Date("2026-11-17T14:02Z"),

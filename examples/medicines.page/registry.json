@@ -1,0 +1,327 @@
+{
+  "lf-medicine-week": {
+    "description": "A family's week of medicines, from a `medicine-papers` source: the seven-day box, the places where the papers disagree, the calls to make, what runs out when, and the letters. A comment names its subject as `datum`: `well/<time>/<day 0-6>`, `medicine/<id>`, `question/<id>`, `box/<id>`, `job/<id>`, `paper/<id>` for one it was given, or `letter/<id>` for one going out. Each action's `words` says in full what the family recorded. `say` is what they know themselves, `heard` what a pharmacist or doctor told them, and a dose is only ever settled by `heard`. An answer for tonight alone is `heard` with `/tonight` after the question. A `heard` of `other` is an answer the page can't place: `about` names the medicines it's about, or none for all of them, and each waits until `say` for `<question>/<medicine>` places it. `weigh` records a morning weight in kg. Carry out `send` as its `text` stands.",
+    "attributes": {
+      "properties": {
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "source"]
+    },
+    "content": "empty",
+    "inputs": {
+      "papers": {
+        "contract": "medicine-papers",
+        "source": "source",
+        "property": "papers"
+      }
+    },
+    "verbs": {
+      "say": {
+        "unit": "question",
+        "detail": {
+          "properties": {
+            "question": {
+              "type": "string"
+            },
+            "answer": {
+              "type": "string"
+            },
+            "words": {
+              "type": "string"
+            },
+            "said": {
+              "type": "string"
+            }
+          },
+          "required": ["question", "answer", "words"]
+        }
+      },
+      "heard": {
+        "unit": "question",
+        "attention": true,
+        "detail": {
+          "properties": {
+            "question": {
+              "type": "string"
+            },
+            "answer": {
+              "type": "string"
+            },
+            "who": {
+              "type": "string"
+            },
+            "when": {
+              "type": "string",
+              "format": "date"
+            },
+            "note": {
+              "type": "string"
+            },
+            "words": {
+              "type": "string"
+            },
+            "about": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["question", "answer", "words"]
+        }
+      },
+      "put": {
+        "unit": "medicine",
+        "detail": {
+          "properties": {
+            "medicine": {
+              "type": "string"
+            },
+            "in": {
+              "type": "boolean"
+            },
+            "plan": {
+              "type": "string"
+            },
+            "words": {
+              "type": "string"
+            }
+          },
+          "required": ["medicine", "in", "words"]
+        }
+      },
+      "count": {
+        "unit": "box",
+        "detail": {
+          "properties": {
+            "box": {
+              "type": "string"
+            },
+            "left": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 999
+            },
+            "words": {
+              "type": "string"
+            }
+          },
+          "required": ["box", "left", "words"]
+        }
+      },
+      "read": {
+        "unit": "reading",
+        "detail": {
+          "properties": {
+            "reading": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            },
+            "words": {
+              "type": "string"
+            }
+          },
+          "required": ["reading", "value", "words"]
+        }
+      },
+      "weigh": {
+        "unit": "day",
+        "detail": {
+          "properties": {
+            "day": {
+              "type": "string",
+              "format": "date"
+            },
+            "kg": {
+              "type": "number",
+              "minimum": 20,
+              "maximum": 250
+            },
+            "words": {
+              "type": "string"
+            }
+          },
+          "required": ["day", "kg", "words"]
+        }
+      },
+      "found": {
+        "unit": "box",
+        "detail": {
+          "properties": {
+            "box": {
+              "type": "string"
+            },
+            "where": {
+              "type": "string"
+            },
+            "words": {
+              "type": "string"
+            }
+          },
+          "required": ["box", "where", "words"]
+        }
+      },
+      "renewed": {
+        "unit": "box",
+        "detail": {
+          "properties": {
+            "box": {
+              "type": "string"
+            },
+            "done": {
+              "type": "boolean"
+            },
+            "words": {
+              "type": "string"
+            }
+          },
+          "required": ["box", "done", "words"]
+        }
+      },
+      "collect": {
+        "unit": "visit",
+        "detail": {
+          "properties": {
+            "visit": {
+              "type": "string"
+            },
+            "day": {
+              "type": "string",
+              "format": "date"
+            },
+            "words": {
+              "type": "string"
+            }
+          },
+          "required": ["visit", "day", "words"]
+        }
+      },
+      "give": {
+        "unit": "job",
+        "detail": {
+          "properties": {
+            "job": {
+              "type": "string"
+            },
+            "who": {
+              "type": "string"
+            },
+            "words": {
+              "type": "string"
+            }
+          },
+          "required": ["job", "who", "words"]
+        }
+      },
+      "send": {
+        "unit": "paper",
+        "attention": true,
+        "detail": {
+          "properties": {
+            "paper": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "words": {
+              "type": "string"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "day": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "required": ["paper", "to", "text", "words"]
+        }
+      }
+    },
+    "example": "<lf-medicine-week id=\"week\" source=\"medicines\"></lf-medicine-week>"
+  },
+  "$data": {
+    "contracts": {
+      "medicine-papers": {
+        "description": "One person's medicines as their papers have them. `medicines` are the ones to place, each with its two-letter `sign`, and the times and weekdays (0 is Sunday) the papers agree on. `boxes` are read off the pharmacy labels, with `left` counted from a photo, `or` a second reading of that count, `aside` for a box not to fill from and `missing` for one no photo shows. `papers` holds the discharge sheet, the doctor's list and the ward note in their own words. `questions` are the disagreements: the lines that differ, the wells they hold open (`opens`), what the family can say itself (`says`), whom to ask, in what words (`script`), and the answers they could hear (`hears`). An `effect` with `places` settles it, one with only `opens` narrows it. Give a dose or stop question no `says`: only a professional answers it. A question with no medicine of its own names its `subject`, as the kidneys do: it holds every medicine with a leaflet marked `about` it, and `also` names a second person to ask. `tonight` names the times still to come today and whom to ring now, with each question's own words for tonight. An `effect` with `holds` puts the medicines it names on hold until the appointment. `apart` keeps a medicine out of the box. Read every line of the discharge sheet, not only the medicines: what is to be done each day goes in the patient's `daily`. `today` is the evening the page is for: move it on once that night is over, since tonight's line stays until you do.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "today": {
+              "type": "string",
+              "format": "date"
+            },
+            "week": {
+              "type": "string",
+              "format": "date"
+            },
+            "patient": {
+              "type": "object"
+            },
+            "family": {
+              "type": "array",
+              "minItems": 2
+            },
+            "contacts": {
+              "type": "array"
+            },
+            "closed": {
+              "type": "object"
+            },
+            "times": {
+              "type": "array"
+            },
+            "medicines": {
+              "type": "array"
+            },
+            "boxes": {
+              "type": "array"
+            },
+            "papers": {
+              "type": "object"
+            },
+            "leaflets": {
+              "type": "array"
+            },
+            "questions": {
+              "type": "array"
+            },
+            "tonight": {
+              "type": "object"
+            },
+            "transfers": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "today",
+            "week",
+            "patient",
+            "family",
+            "contacts",
+            "closed",
+            "times",
+            "medicines",
+            "boxes",
+            "papers",
+            "leaflets",
+            "questions",
+            "tonight"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

@@ -1,7 +1,6 @@
 // Which of the words typed in a widget's field the agent has (records/carry.js,
 // `agentHas`), read from the log a tab holds.
-import "./dom.mjs";
-import assert from "./assert.mjs";
+import assert from "node:assert/strict";
 import test from "node:test";
 import { agentHas } from "/runtime/records/carry.js";
 import { adoptRegistry } from "/runtime/state/registry.js";

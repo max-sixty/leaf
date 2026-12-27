@@ -14,7 +14,7 @@
    first (dom/focus-layers.js, `letGo`) and then acts from what they see: no Leaf command settles,
    chooses or toggles what they can't see, Space pages on from what they read and Tab
    moves on from it. The let-go lands on what they see, so it moves nothing, and they
-   are not beside what they let go of, so no walk comes back to it (records/current-target.js,
+   are not beside what they let go of, so no walk comes back to it (records/walks.js,
    `walkOrigin`). It is not Escape's release: a card open beside what they left stays
    open where it rides. Chromium and WebKit still apply a radio's, slider's or select's
    own arrows at the control the key was aimed at, wherever focus has gone
@@ -27,18 +27,29 @@
    step, a key typed into a text field keeps the field, since typing brings its box back
    (readings/off-flow.js), and a modifier alone is half a press. Tab types nothing, so it goes on
    from what they read. A select's letters let go, since
-   they choose an option the user can't see. */
+   they choose an option the user can't see.
+
+   A press on a tab panel's words leaves the browser's focus on the panel, though the user
+   is at nothing (dom/focus.js, `pressedUnfocused`). The next key lands on the words, so
+   the browser rings no panel, and a Tab goes on from them, or from what the user reads
+   where they have scrolled the words out of sight. While words are selected only a Tab
+   lands so, since WebKit drops the selection as the browser's focus moves.
+   A control pressed there stays theirs (dom/focus.js, `pressedAt`), so a widget's
+   keys go on working after a click on its button, as they do where the browser gave the
+   button no focus outside a panel, until a key finds it scrolled out of sight. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { handKey } from "../../base/field-keys.js";
 import { readAtom } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
+import { pageSelection } from "../../annotations/composing/capture.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { controlNavigationKeys, typesText } from "../../dom/focus-targets.js";
-import { letGo } from "../../dom/focus-layers.js";
+import { leavePressed, pressedUnfocused } from "../../dom/focus.js";
+import { landAtReading, letGo } from "../../dom/focus-layers.js";
 import { landArrival } from "../../readings/landing-scroll.js";
 import { composingKey } from "../../lib/keys.js";
-import { focusPlace } from "../../readings/user-place.js";
+import { focusInSight, focusPlace } from "../../readings/user-place.js";
 
 // Whether a surface standing over the user claims every key (see the header).
 const claimedOver = () =>
@@ -52,9 +63,10 @@ export const capturedKeys = Layer.effectDiscard(
     const signal = yield* Effect.abortSignal;
     // Whether `ev` lets go of focus the user can't see (see the header). The key's own
     // target is where focus stands.
+    const stays = (ev               ) =>
+      composingKey(ev) || ev.key === "Escape" || MODIFIER_KEYS.includes(ev.key);
     const letsGo = (ev               ) => {
-      if (composingKey(ev) || ev.key === "Escape" || MODIFIER_KEYS.includes(ev.key))
-        return false;
+      if (stays(ev)) return false;
       const at = ev.composedPath()[0];
       if (!(at instanceof Element) || at === document.body) return false;
       if (typesText(at) && ev.key !== "Tab") return false;
@@ -75,8 +87,15 @@ export const capturedKeys = Layer.effectDiscard(
         // A Tab's arrival that still waits for its render lands first, so the let-go
         // reads the page as it stands after the frame (readings/landing-scroll.js).
         landArrival();
-        wentFrom = letsGo(ev) ? ev : null;
+        const pressed = pressedUnfocused();
+        wentFrom = !pressed && letsGo(ev) ? ev : null;
         if (wentFrom) letGo();
+        if (!pressed || composingKey(ev)) return;
+        const seen = stays(ev) || Boolean(focusInSight(pressed) ?? pageSelection());
+        const onPanel = ev.composedPath()[0] !== document.body;
+        if (ev.key === "Tab" ? onPanel || !seen : onPanel && !pageSelection())
+          landAtReading(pressed, seen);
+        else if (!seen) leavePressed();
       },
       { capture: true, signal },
     );

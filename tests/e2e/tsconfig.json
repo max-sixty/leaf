@@ -11,5 +11,6 @@
     "../../browser/types/*.ts",
     "../../.config/playwright.config.ts",
     "**/*.ts"
-  ]
+  ],
+  "exclude": ["leaf-host/main.ts"]
 }

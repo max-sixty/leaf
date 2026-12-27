@@ -1,22 +1,27 @@
 /** Where a margin pin stands over the content, how it folds and unfolds its actions,
  *  keeps clear of the page's controls, and hides with the annotation layer. */
-import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as PinReading from "../../../../dev/leaf_dev/in_page/pin_reading.ts";
+import {
+  anchors as pinCaseAnchors,
+  CASES as PIN_CASES,
+  events as pinCaseEvents,
+  PIN_VIEWPORTS,
+  type PinReading as PinCatalogueReading,
+  source as pinCatalogueSource,
+  unaccepted as pinCaseUnaccepted,
+  VIEWPORTS as PIN_CATALOGUE_VIEWPORTS,
+} from "../../../../dev/ts/commands/_placement/pin-cases.ts";
+import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginPins from "../../../in_page/margin_pins.ts";
 import { textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { FOLDING_PAGE, PANEL_PAGE, regionsSideBySide } from "../../harness/pages.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
-import {
-  exampleMediaDir,
-  REPO_ROOT,
-  SERVED_TIMEOUT_MS,
-  VENV_PYTHON,
-} from "../../harness/session.ts";
+import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import {
   evaluateProbe,
   marginsLaidOut,
@@ -27,10 +32,12 @@ import {
   rendered,
   resized,
   told,
+  waitUntilReady,
 } from "../../harness/waits.ts";
 import {
   claimPage,
   commentOn,
+  contributions,
   type Edges,
   expectNear,
   openNewPage,
@@ -41,6 +48,7 @@ import {
   wheelStep,
 } from "./helpers.ts";
 
+const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const marginPins = inPage<typeof MarginPins>("tests/in_page/margin_pins.js");
 const pinReadingInPage = inPage<typeof PinReading>(
   "dev/leaf_dev/in_page/pin_reading.js",
@@ -82,23 +90,6 @@ function pinDistance(carrier: Edges, parts: readonly Edges[]): number {
   );
 }
 
-function runPythonJson<T>(code: string, stdin?: string): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const child = execFile(
-      VENV_PYTHON,
-      ["-P", "-c", code],
-      { cwd: REPO_ROOT, timeout: SERVED_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
-      (err, stdout, stderr) =>
-        err
-          ? reject(
-              new Error(`python helper failed: ${stderr || stdout || err.message}`),
-            )
-          : resolve(JSON.parse(stdout) as T),
-    );
-    child.stdin?.end(stdin);
-  });
-}
-
 const FIXED_CANVAS = `<!doctype html>
 <html lang="en"><head><title>Canvas</title>
 <style>html { overflow: hidden } main { position: relative; width: 600px; height: 1000px }</style>
@@ -127,6 +118,77 @@ const FOOTER_QUESTION_PAGE = leafPage(
   <lf-pane id="ask-other" label="Notes"><div><p>Notes.</p></div></lf-pane></div>`,
   { head: regionsSideBySide("ask-split"), layout: "workspace" },
 );
+
+// A suggestion around a paragraph, whose row stands in the rail; one inside a wide
+// board, whose row falls to a pin; and commented words clear of both.
+const COVERED_WORDS = "Prose far enough below the changes";
+const RAIL_AND_PIN_PAGE = leafPage(
+  "rail and pin",
+  `<h1 id="t">Release</h1>
+<lf-suggestion id="sug-copy">
+  <lf-old><p>Refill every feeder each morning.</p></lf-old>
+  <lf-new><p>Refill a feeder when its camera shows it half-empty.</p></lf-new>
+</lf-suggestion>
+<lf-board id="plan">
+  <lf-column id="r1" label="Todo"><lf-card id="rk1" label="One"><strong>One</strong>
+    <lf-suggestion id="sug-card"><lf-old><p>By hand.</p></lf-old>
+      <lf-new><p>On the timer.</p></lf-new></lf-suggestion></lf-card></lf-column>
+  <lf-column id="r2" label="Doing"></lf-column>
+  <lf-column id="r3" label="Done"></lf-column>
+</lf-board>
+<p id="gap" style="margin-block: 600px">${COVERED_WORDS}.</p>`,
+);
+
+// Rows whose seats each kind of change moves: lines a hold parts, a pane and a sliding
+// block whose words come under the pins beside them, and two columns that share a level.
+const RIGHT_WORDS =
+  '<p style="margin:0;text-align:right">Long words that reach across to the right ' +
+  "edge, and then some more words to be sure they do.</p>";
+const besidePin = (id: string) =>
+  `<p id="${id}" style="margin:0;text-align:right">A paragraph whose words run right ` +
+  "across its line to the far edge, so the seat in its corner covers words, and then " +
+  "on for a second line of words.</p>";
+const SEATS_PAGE = leafPage(
+  "Seats",
+  `<article><h1>Seats</h1>
+<p id="intro">Words before the lines, long enough for a paragraph the margin reads around.</p>
+<p id="line-1" style="margin:0">Line 1.</p><p id="line-2" style="margin:0">Line 2.</p>
+<p id="after">Words after the lines, long enough for another paragraph.</p>
+<div id="float" style="float:right;width:240px">\u200b</div>
+<p id="below" style="margin:0">Words under it.</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;align-items:start">
+  <div><p id="grow">Short.</p><div style="height:200px"></div>
+    <p id="gridded">Words in the column.</p></div>
+  <div id="right"><button id="neighbour" style="position:relative">A button</button></div>
+</div>
+<section><h2 id="heading">A question</h2><p id="words">Some words about it.</p>
+  <lf-group id="q" label="Which one?"><h3 id="question">Which one?</h3>
+    <lf-options id="o" multiple><lf-option id="o-1" label="One">One</lf-option>
+      <lf-option id="o-2" label="Two">Two</lf-option></lf-options></lf-group></section>
+${Array.from({ length: 8 }, (_, n) => `<h2>Section ${n}</h2><p id="far-${n}">Words about section ${n}, enough for a line.</p>`).join("")}
+<div id="pane" style="height:84px;overflow:auto">${'<p style="margin:0">x</p>'.repeat(8)}${RIGHT_WORDS.repeat(6)}</div>
+${besidePin("t")}
+<div id="slide" class="away"><p style="margin:0">x</p>${RIGHT_WORDS}</div>
+${besidePin("v")}<p id="tail">A last paragraph.</p></article>`,
+  {
+    head: `<style>#slide { transition: transform 150ms linear }
+  #slide.away { transform: translateX(-110%) }</style>`,
+    layout: null,
+  },
+);
+
+const readSeats = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("[data-lf-margin-for]")].map((row) => {
+      const box = row.getBoundingClientRect();
+      return {
+        for: row.dataset["lfMarginFor"],
+        place: row.dataset["lfPlace"],
+        withheld: row.classList.contains("lf-withheld"),
+        box: [box.left, box.top, box.width].map(Math.round),
+      };
+    }),
+  );
 
 const REACTIONS = ["style", "class", "anchor-name"] as const;
 const CHIPS = `<div style="display: flex; height: 40px; padding-top: 2px">
@@ -520,6 +582,38 @@ test.describe("pin seating, folding, and controls", () => {
     }
   });
 
+  test(
+    "a comment on a level or upright line has a mark by it",
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const served = await serve(
+        leafPage(
+          "lines",
+          `<h1 id="t">Lines</h1><svg viewBox="0 0 600 300" width="600" height="300"
+            role="img" aria-label="Lines" stroke="#444" stroke-width="4">
+            <line id="level" x1="40" y1="60" x2="300" y2="60"/>
+            <g id="held"><path id="upright" d="M500 100 V260"/></g></svg>`,
+        ),
+        { events: [commentOn("level"), commentOn("held")] },
+      );
+      await openPage(page, served.url);
+      await marginsLaidOut(page);
+      for (const id of ["level", "held"]) {
+        const marker = rowFor(page, id).locator(".lf-margin-marker");
+        await expect(marker).toBeVisible();
+        const [mark, line] = await Promise.all([
+          readEdges(marker),
+          readEdges(page.locator(`#${id}`)),
+        ]);
+        expectNear(mark.top, line.top, 16, { id, mark, line });
+      }
+      await rowFor(page, "level").locator(".lf-margin-marker").click();
+      await expect(
+        page.getByText("A comment on this.", { exact: true }).first(),
+      ).toBeVisible();
+    },
+  );
+
   test("a pin in a scrolling box moves with it when a save pushes it far down", async ({
     page,
     serve,
@@ -883,9 +977,15 @@ test.describe("pin seating, folding, and controls", () => {
     const before = await readBoxes();
 
     const toggleAnnotations = async (expectedLabel: string) => {
-      const toggle = await panelControl(page, "command:annotations.toggle", "annotate");
+      const touch = { touch: true };
+      const toggle = await panelControl(
+        page,
+        "command:annotations.toggle",
+        "annotate",
+        touch,
+      );
       await expect(toggle).toContainText(expectedLabel);
-      await pressVisible(page, toggle, { touch: true });
+      await pressVisible(page, toggle, touch);
     };
     await toggleAnnotations("Hide annotations");
     await expect(page.locator(PANEL)).not.toHaveAttribute("data-lf-open", /./);
@@ -922,6 +1022,210 @@ test.describe("pin seating, folding, and controls", () => {
     await expect(
       page.getByText("A comment on this.", { exact: true }).first(),
     ).toBeVisible();
+  });
+
+  test("hidden annotations leave the rail, last a reload and give way to a question", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(RAIL_AND_PIN_PAGE, {
+      events: [commentOn("gap", undefined, COVERED_WORDS)],
+    });
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+    await marginsLaidOut(page);
+    const pin = rowFor(page, "sug-card");
+    const rail = rowFor(page, "sug-copy");
+    await expect(pin).toHaveAttribute("data-lf-place", "pin");
+    await expect(rail).toHaveAttribute("data-lf-place", "rail");
+    const chrome = page.locator(CHROME_ROOT);
+    const marked = () =>
+      page.evaluate(() => [...(CSS.highlights.get("lf-mark") ?? [])].join(" "));
+    await expect.poll(marked).toBe(COVERED_WORDS);
+    const field = page.locator(".lf-fp-field leaf-text");
+    const expectHidden = async () => {
+      await expect(chrome).toHaveAttribute("data-lf-annotations-hidden", "");
+      await expect(pin).toBeHidden();
+      await expect(rail).toBeVisible();
+      expect(await marked()).toBe("");
+    };
+
+    await page.keyboard.press("g");
+    await page.keyboard.press("Shift+H");
+    await expectHidden();
+    await page.locator("#gap").click();
+    await rendered(page);
+    await expect(page.locator(".lf-margin-preview")).toBeHidden();
+
+    await page.reload();
+    await waitUntilReady(page);
+    await marginsLaidOut(page);
+    await expectHidden();
+    // The panel says so for as long as it holds, a page mode included.
+    await expect(field).toHaveAttribute("placeholder", /^Annotations hidden · \S/);
+    await page.keyboard.press("w");
+    await expect(page.locator(".lf-fp-mode")).toHaveText("Draw");
+    await expect(field).toHaveAttribute("placeholder", /^Annotations hidden · \S/);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
+
+    // The passage follows both questions, so a step back lands on the last one.
+    await page.locator("#gap").click();
+    await page.keyboard.press("Shift+q");
+    await expect(page.locator("#sug-card")).toBeFocused();
+    await expect(pin).toBeVisible();
+    await focusInPage.call("releaseFocus", page);
+    await expectHidden();
+
+    await page.keyboard.press("g");
+    await page.keyboard.press("Shift+H");
+    await expect(chrome).not.toHaveAttribute("data-lf-annotations-hidden", /.*/);
+    await expect(pin).toBeVisible();
+    expect(await marked()).toBe(COVERED_WORDS);
+    await expect(field).not.toHaveAttribute("placeholder", /Annotations/);
+  });
+
+  // A pass for a change to the rows reads only what the change reaches, so its seats
+  // are held against a whole pass over the margin.
+  test("a pass for a change to the rows seats them as a whole pass would", async ({
+    browser,
+    serve,
+  }) => {
+    const page = await openNewPage(browser, (await serve(SEATS_PAGE)).url, {
+      viewport: { width: 1440, height: 900 },
+    });
+    const seat = (keys: readonly string[], entries = 1) =>
+      marginPins.call("seatRows", page, keys, entries);
+    const after = (change: string, act: () => Promise<unknown>) =>
+      test.step(change, async () => {
+        await act();
+        await rendered(page);
+        const seats = await readSeats(page);
+        await marginsLaidOut(page);
+        expect.soft(seats, change).toEqual(await readSeats(page));
+      });
+    // Heard only as the boxes the margin watches change size.
+    const rewrite = (id: string, words: string) =>
+      page.evaluate(
+        ([key, data]) => {
+          (document.getElementById(key!)!.firstChild as Text).data = data!;
+        },
+        [id, words],
+      );
+    await seat(["line-1", "line-2", "heading", "words", "question", "below"]);
+    await seat(["gridded", "t", "v"], 2);
+    await rendered(page);
+    await marginsLaidOut(page);
+
+    await after("a hold that parted two rows ends", async () => {
+      await rowFor(page, "line-2").hover();
+      await page.locator("#line-1").evaluate((line) => {
+        Object.assign(line.style, { position: "relative", top: "6px" });
+      });
+      await rendered(page);
+      await page.mouse.move(4, 4);
+      await rendered(page);
+      await seat(["after"]);
+    });
+    await after("a face grows", () => seat(["question"], 3));
+    await after("a row leaves", () =>
+      contributions.call("withdraw", page, "seat-line-1"),
+    );
+    await after("a pane beside a pin scrolls", async () => {
+      await page.locator("#pane").evaluate((pane) => {
+        pane.scrollTop = pane.scrollHeight;
+      });
+      await rendered(page);
+      await seat(["intro"]);
+    });
+    await after("a transition beside a pin ends", async () => {
+      await page.locator("#slide").evaluate(async (slide) => {
+        const ended = new Promise((resolve) =>
+          slide.addEventListener("transitionend", resolve, { once: true }),
+        );
+        slide.classList.remove("away");
+        await ended;
+      });
+      await rendered(page);
+      await seat(["tail"]);
+    });
+    const resolve = page.locator(".lf-margin-preview .lf-resolve");
+    await after("the page scrolls and a comment is sent", async () => {
+      await page.evaluate(() => {
+        scrollBy({ top: 240, behavior: "instant" });
+        const words = document.getElementById("far-3")!.firstChild!;
+        getSelection()!.setBaseAndExtent(words, 0, words, 21);
+      });
+      await page.keyboard.press("c");
+      await page.locator(".lf-anchored-comment-box-draft leaf-text").focus();
+      await page.keyboard.insertText("Why this section?");
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await expect(resolve).toBeVisible();
+    });
+    await after("the thread is resolved", () => pressVisible(page, resolve));
+
+    const more = " And many more words, enough to wrap the paragraph onto more lines.";
+    await after("a paragraph above the rows grows", () =>
+      rewrite("intro", more.repeat(4)),
+    );
+    await after("words come into a pin's seat", () => rewrite("float", more));
+    await after("they leave it", () => rewrite("float", "\u200b"));
+
+    // The other column holds a button only where this column's pin stands once the
+    // words above it grow.
+    const grown = "Words that wrap the column's line. ".repeat(12);
+    await rewrite("grow", grown);
+    await rendered(page);
+    await after("a button comes beside a column's pin", () =>
+      page.evaluate(() => {
+        const pin = document.querySelector('[data-lf-margin-for="gridded"]')!;
+        const right = document.getElementById("right")!;
+        const column = right.getBoundingClientRect();
+        const at = pin.getBoundingClientRect();
+        right.style.marginTop = `${at.top - column.top - 4}px`;
+        Object.assign(document.getElementById("neighbour")!.style, {
+          left: `${at.left - column.left - 12}px`,
+          width: `${at.width + 24}px`,
+          height: `${at.height + 8}px`,
+        });
+      }),
+    );
+    await after("the words above the column's pin shrink", () =>
+      rewrite("grow", "Short."),
+    );
+    await after("they carry the pin to the other column's button", () =>
+      rewrite("grow", grown),
+    );
+  });
+
+  test("a folded pin stands clear of words and unfolds without moving its toggle", async ({
+    browser,
+    serve,
+  }) => {
+    const page = await openNewPage(browser, (await serve(FOLDING_PAGE)).url, PHONE);
+    await marginsLaidOut(page);
+    const row = rowFor(page, "s");
+    const toggle = row.locator(".lf-margin-more");
+    await expect(row).toHaveAttribute("data-lf-folded", "");
+    await expect(toggle).toHaveAttribute("aria-label", /^Change, rewrite/);
+    const { entries, words, carrier, parts } = await pinReading(page, "s");
+    expect(entries).toHaveLength(1);
+    expect(words.filter((word) => rectsMeet(word, entries[0]!))).toEqual([]);
+    expect(pinDistance(carrier, parts)).toBeLessThanOrEqual(12);
+
+    const pressed = (await toggle.boundingBox())!;
+    await toggle.tap();
+    const accept = row.locator("[data-lf-margin-entry-key=accept]");
+    await expect(row.locator(".lf-margin-entry:visible")).toHaveCount(3);
+    await marginsLaidOut(page);
+    expect(await toggle.boundingBox()).toEqual(pressed);
+    expect((await accept.boundingBox())!.x).toBeLessThan(pressed.x);
+    for (const { left, right } of await visibleEntries(page, "s")) {
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(390);
+    }
+    await accept.tap();
+    await expect(page.locator("#s")).toHaveAttribute("data-lf-state", "accept");
   });
 
   test("status-only markers draw in the rail on the group and stay omitted off-rail", async ({
@@ -1085,41 +1389,26 @@ test.describe("pin seating, folding, and controls", () => {
     browser,
     serve,
   }) => {
-    const catalogue = await runPythonJson<{
-      source: string;
-      events: ReturnType<typeof commentOn>[];
-      viewports: { name: string; width: number; height: number; touch: boolean }[];
-      cases: {
-        name: string;
-        anchors: { element: string; quote?: string; says: string }[];
-      }[];
-    }>(
-      "import json; from leaf_dev.browser import WINDOWS; " +
-        "from leaf_dev.commands.placement import _pin_cases as pc; " +
-        "print(json.dumps({'source': pc.source(), 'events': pc.events(), " +
-        "'viewports': [{'name': v, 'width': WINDOWS[v].size[0], 'height': WINDOWS[v].size[1], 'touch': WINDOWS[v].touch} for v in pc.VIEWPORTS], " +
-        "'cases': [{'name': c.name, 'anchors': pc.anchors(c)} for c in pc.CASES]}))",
-    );
-    const served = await serve(catalogue.source, { events: catalogue.events });
-    for (const vp of catalogue.viewports) {
-      await test.step(vp.name, async () => {
+    const served = await serve(pinCatalogueSource(), { events: pinCaseEvents() });
+    for (const viewportName of PIN_CATALOGUE_VIEWPORTS) {
+      const vp = PIN_VIEWPORTS[viewportName];
+      await test.step(viewportName, async () => {
         const page = await openNewPage(browser, served.url, {
-          viewport: { width: vp.width, height: vp.height },
+          viewport: { width: vp.size[0], height: vp.size[1] },
           hasTouch: vp.touch,
           isMobile: vp.touch,
         });
         await marginsLaidOut(page);
-        const readings: Record<string, unknown> = {};
-        for (const item of catalogue.cases) {
-          readings[item.name] = await pinReadingInPage.call("read", page, item.anchors);
+        const faults: Record<string, ReturnType<typeof pinCaseUnaccepted>> = {};
+        for (const item of PIN_CASES) {
+          const reading = (await pinReadingInPage.call(
+            "read",
+            page,
+            pinCaseAnchors(item),
+          )) as PinCatalogueReading;
+          const found = pinCaseUnaccepted(item, reading, viewportName);
+          if (found.length > 0) faults[item.name] = found;
         }
-        const faults = await runPythonJson<Record<string, [string, string][]>>(
-          "import json, sys; from leaf_dev.commands.placement import _pin_cases as pc; " +
-            "p = json.load(sys.stdin); " +
-            "found = {c.name: pc.unaccepted(c, p['readings'][c.name], p['viewport']) for c in pc.CASES}; " +
-            "print(json.dumps({k: v for k, v in found.items() if v}))",
-          JSON.stringify({ viewport: vp.name, readings }),
-        );
         expect(faults).toEqual({});
       });
     }

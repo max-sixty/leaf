@@ -3,7 +3,7 @@
 `KEPT_IN_VIEW` is a `main` with no Layout, laid out as a grid holding a `header` across
 both tracks, the body and then an `aside`. From 50rem on screen the aside sticks beside
 the body and scrolls inside the window; below that and on paper it stacks under the body.
-The placement report's `grid` page and the browser tests' pages pass it as their head.
+The browser tests' pages pass it as their head.
 """
 
 KEPT_IN_VIEW = """<style>

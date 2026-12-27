@@ -58,7 +58,7 @@ import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { captureInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
-import { defineLeafIcon } from "./runtime/panel/leaf-icon.js";
+import { defineIcon } from "./runtime/panel/icon.js";
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";
 import { installMoveSelection } from "./runtime/dom/dom-move.js";
@@ -234,7 +234,7 @@ async function boot() {
       authored: deliveredRoot,
       connection: await window.lfSampleConnection,
     };
-    if (!offlineInteractive) defineLeafIcon();
+    if (!offlineInteractive) defineIcon();
     else document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
     // One root on `<body>` draws the page and, after it, the chrome (document-root.js),
     // within the scope that holds what the application's owners hear, once the state

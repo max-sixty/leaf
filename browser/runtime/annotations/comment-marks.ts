@@ -37,7 +37,6 @@
 import {
   Atom,
   AtomRegistry,
-  Command,
   Context,
   Effect,
   Html,
@@ -51,8 +50,13 @@ import {
 } from "/vendor/effect-ui.js";
 import { darkPreference, otherGround } from "../base/color-scheme.js";
 import { ringBox } from "../dom/focus-box.js";
-import { focused, onCurrentLocation, onPressTurn, visibleFocus } from "../dom/focus.js";
-import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
+import {
+  focused,
+  documentHoldsKeysAtom,
+  onCurrentLocation,
+  shownFocusAtom,
+  visibleFocus,
+} from "../dom/focus.js";
 import { onPress } from "../dom/press.js";
 import { overCharacter } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
@@ -85,7 +89,14 @@ import { pointedWords } from "./previews.js";
 import { closestAcross, holdingElement, shadowHost } from "../lib/shadow-tree.js";
 import { annotationsHiddenAtom } from "./annotation-layer.js";
 import { pageSourceDrawn } from "../state/page-source.js";
-import { type AtomRead, readAtom } from "../base/state-atom.js";
+import { afterScript } from "../base/rendering.js";
+import {
+  type AtomRead,
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../base/state-atom.js";
+import { LAYOUT } from "../lib/widget-events.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { eventSource, pointerAt, pressIsKeyboardActivation } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
@@ -93,16 +104,17 @@ import { ThreadActions } from "../records/thread/actions.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
-import { boxDraftAtom } from "./composing/box.js";
+import { boxDraftOnPage, CommentBox } from "./composing/box.js";
+import { inkStands } from "./composing/drawing-ink.js";
 import { standingReactions } from "./margin-reactions.js";
 import { Margin } from "./overlay.js";
-import { commentOnTarget } from "./composing/box-acts.js";
 import { clicksPage } from "./composing/page-selection.js";
 import { designStands, designTarget } from "./design-mode.js";
 import {
   contents,
   elementRef,
   listenEvents,
+  registered,
   strictRef,
 } from "../lib/effect-helpers.js";
 import type { Segment } from "../readings/passages.js";
@@ -139,19 +151,21 @@ type MarkReading = Readonly<{
 }>;
 
 // The parts an element target shows. One that shows none now, as one on a tab not
-// chosen, shows them once what hides it changes. The walk doesn't read every such
-// change (a tab's `hidden` is not among the attributes it reads), and it tells each
-// element holding a change it does read (`followDrawn`), so the reading follows every
-// holder of the target while it shows nothing, and reads again on any change the page
-// then makes.
+// chosen, shows them once what hides it changes. A widget says its layout changed before
+// its new view has drawn, so the reading asks again as that script ends (`laidOut`). The
+// walk tells each element holding a change it reads (`followDrawn`), so the reading
+// follows every holder of the target too while it shows nothing.
+const laidOut = invalidation();
 const shownTargetParts = (
   get: AtomRead,
   resolved: Parameters<typeof targetParts>[0],
 ) => {
   const parts = targetParts(resolved);
-  if (!parts.length)
+  if (!parts.length) {
+    get(laidOut);
     for (let at: Node | null = targetElement(resolved); at; at = readingParent(at))
       followDrawn(get, at);
+  }
   return parts;
 };
 
@@ -175,8 +189,9 @@ const markReadingAtom = Atom.make((get): MarkReading => {
     if (placement.status === "outdated" || thread.resolved) continue;
     if (targetElement(placement)) {
       remember(placement);
-      if (!thread.root.drawing) parts.set(thread.id, shownTargetParts(get, placement));
-    } else if (!thread.root.drawing && placement.kind === "passage")
+      if (!inkStands(get, thread))
+        parts.set(thread.id, shownTargetParts(get, placement));
+    } else if (!inkStands(get, thread) && placement.kind === "passage")
       passages.set(thread.id, {
         id: thread.id,
         ranges: placement.ranges ?? [],
@@ -187,7 +202,7 @@ const markReadingAtom = Atom.make((get): MarkReading => {
   // an anchor, unless the draft draws or its anchor stands on an outdated datum. The
   // draft says whether it stands, and placement where: placement reads it in a pass of
   // its own, so a draft the box let go of still has its last placement for a moment.
-  const draft = get(boxDraftAtom);
+  const draft = boxDraftOnPage(get);
   const resolved = draft?.anchor ? pendingPlacement(get) : null;
   if (resolved) remember(resolved);
   const drafted =
@@ -311,38 +326,31 @@ const LocatedSchema = Schema.Struct({
 type Located = typeof LocatedSchema.Type;
 type Moved = { aim: Aim; located: Located };
 
+// A painting that stands for as long as the scope does.
+type Held = Effect.Effect<unknown, never, Scope.Scope>;
 type Surface = {
   /** The page's marks as they stand. */
   readonly reading: () => MarkReading;
   /** Stand `ranges` in the highlight `name` for as long as the scope does. */
-  readonly stand: (
-    name: MarkName,
-    ranges: readonly Range[],
-  ) => Effect.Effect<void, never, Scope.Scope>;
+  readonly stand: (name: MarkName, ranges: readonly Range[]) => Held;
   /** The element holding a comment's or the draft's words named by the highlights'
    *  rules (`MARKED_WORDS`) for as long as the scope does. */
-  readonly holds: (element: Element) => Effect.Effect<void, never, Scope.Scope>;
+  readonly holds: (element: Element) => Held;
   /** The durable highlight stands in the registry for as long as the scope does. */
-  readonly shown: Effect.Effect<void, never, Scope.Scope>;
+  readonly shown: Held;
   /** An element's contour, drawn in `states` (space-separated), and the element
    *  wearing `data-lf-projected-mark`, for as long as the scope does
    *  (`createVisualMarkPaint`). */
-  readonly mark: (
-    element: Element,
-    states: string,
-  ) => Effect.Effect<void, never, Scope.Scope>;
-  readonly project: (element: Element) => Effect.Effect<void, never, Scope.Scope>;
+  readonly mark: (element: Element, states: string) => Held;
+  readonly project: (element: Element) => Held;
   /** The hand on the element the pointer stands on, for as long as the scope does. */
-  readonly hand: (element: Element) => Effect.Effect<void, never, Scope.Scope>;
+  readonly hand: (element: Element) => Held;
   /** The thread's row in Threads marked for as long as the scope does. */
-  readonly row: (id: string) => Effect.Effect<void, never, Scope.Scope>;
+  readonly row: (id: string) => Held;
   /** Where the pointer rests on the marks and where the user is, each frame the user's
-   *  aim, a scroll, a move, a key, a press's turn or end, or a change to the marks asks
-   *  for (`reread`). */
+   *  aim, a scroll, a move, a key, a press's turn or end, or a change to the marks,
+   *  which may move them under a still pointer, asks for. */
   readonly moves: Stream.Stream<Moved>;
-  /** Have the pointer and the location read again, the marks having moved under a
-   *  still pointer, or onto or off the element the user's focus is on. */
-  readonly reread: () => void;
 };
 
 /** The marks' reach into the page, the highlight registry and the pointer, which the
@@ -367,7 +375,8 @@ const threadRow = (id: string) => {
     ? document.querySelector(`${THREAD_ROW}[data-lf-key="${CSS.escape(key)}"]`)
     : null;
 };
-const surfaceLayer = Layer.effect(
+/** The page's marks, as its highlights, paint and pointer have them. */
+export const commentMarksLayer = Layer.effect(
   CommentMarkSurface,
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
@@ -383,26 +392,19 @@ const surfaceLayer = Layer.effect(
       [PENDING]: Object.assign(new Highlight(), { priority: 3 }),
       [LIT]: Object.assign(new Highlight(), { priority: -2 }),
     };
-    yield* Effect.acquireRelease(
-      Effect.sync(() => {
-        for (const name of [PENDING, LIT] as const)
-          CSS.highlights.set(name, highlights[name]);
-      }),
-      () =>
-        Effect.sync(() => {
-          for (const name of [MARK, PENDING, LIT] as const) CSS.highlights.delete(name);
-        }),
-    );
+    const inRegistry = (name: MarkName) =>
+      registered(() => {
+        CSS.highlights.set(name, highlights[name]);
+        return () => CSS.highlights.delete(name);
+      });
+    for (const name of [PENDING, LIT] as const) yield* inRegistry(name);
     const stand: Surface["stand"] = (name, ranges) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          for (const range of ranges) highlights[name].add(range);
-        }),
-        () =>
-          Effect.sync(() => {
-            for (const range of ranges) highlights[name].delete(range);
-          }),
-      );
+      registered(() => {
+        for (const range of ranges) highlights[name].add(range);
+        return () => {
+          for (const range of ranges) highlights[name].delete(range);
+        };
+      });
     // The highlights' rules name the elements whose words they paint (marks.css), so
     // each such element carries MARKED_WORDS while it holds a comment's or the draft's
     // words, hidden or shown. A mark then takes its colours from its own element's
@@ -415,19 +417,16 @@ const surfaceLayer = Layer.effect(
     // stands on.
     const holds: Surface["holds"] = (element) => {
       const name = () => keeps(element, MARKED_WORDS, otherGround(element) ?? "");
-      return Effect.acquireRelease(
-        Effect.sync(() => {
-          name();
-          darkPreference.addEventListener("change", name);
-          return registry.subscribe(pageSourceDrawn.atom, name);
-        }),
-        (unfollow) =>
-          Effect.sync(() => {
-            unfollow();
-            darkPreference.removeEventListener("change", name);
-            element.removeAttribute(MARKED_WORDS);
-          }),
-      );
+      return registered(() => {
+        name();
+        darkPreference.addEventListener("change", name);
+        const unfollow = registry.subscribe(pageSourceDrawn.atom, name);
+        return () => {
+          unfollow();
+          darkPreference.removeEventListener("change", name);
+          element.removeAttribute(MARKED_WORDS);
+        };
+      });
     };
 
     // An element's moments draw its contour: a draft, an action, the pointer on the
@@ -436,43 +435,34 @@ const surfaceLayer = Layer.effect(
     // substitutes its registered surface so compound pictures keep their contour.
     const targetPaint = createVisualMarkPaint();
     const mark: Surface["mark"] = (element, states) =>
-      Effect.acquireRelease(
-        Effect.sync(() =>
-          targetPaint.stand(reading().surfaces.get(element) ?? element, states),
-        ),
-        (release) => Effect.sync(release),
-      ).pipe(Effect.asVoid);
+      registered(() =>
+        targetPaint.stand(reading().surfaces.get(element) ?? element, states),
+      );
     const project: Surface["project"] = (element) =>
-      Effect.acquireRelease(
-        Effect.sync(() => targetPaint.project(element)),
-        (release) => Effect.sync(release),
-      ).pipe(Effect.asVoid);
+      registered(() => targetPaint.project(element));
 
     // The hand over a mark is a paint on the document's element under the pointer (a
     // shadow tree's host, whose cursor its tree inherits), which the margin's page
     // observer does not hear (base/page-paint.js) and whose cursor reaches only what it
     // holds. A class on `body` ran a margin pass at each change and restyled the whole
     // body. It stands only where a press opens the thread: a control or editing region
-    // keeps its own press there (composing/box-acts.js, the page's click), and so its
+    // keeps its own press there (composing/box.js, the page's click), and so its
     // own cursor.
     const hand: Surface["hand"] = (element) =>
-      Effect.acquireRelease(
-        Effect.sync(() => element.toggleAttribute(OVER_MARK, true)),
-        () => Effect.sync(() => element.removeAttribute(OVER_MARK)),
-      );
+      registered(() => {
+        element.toggleAttribute(OVER_MARK, true);
+        return () => element.removeAttribute(OVER_MARK);
+      });
 
     // The other half of the link: the row of the thread pointed at (`pointedAt`), on
     // its words, its margin entry or the row itself, is marked in Threads while
     // Threads is open.
     const row: Surface["row"] = (id) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const marked = threadRow(id);
-          marked?.classList.add(HOVER_ROW);
-          return marked;
-        }),
-        (marked) => Effect.sync(() => marked?.classList.remove(HOVER_ROW)),
-      ).pipe(Effect.asVoid);
+      registered(() => {
+        const marked = threadRow(id);
+        marked?.classList.add(HOVER_ROW);
+        return () => marked?.classList.remove(HOVER_ROW);
+      });
 
     // Current location follows focus, rather than the last travel
     // (records/thread/focus.js, `currentLocationThreadId`), and stays on a thread held
@@ -497,7 +487,6 @@ const surfaceLayer = Layer.effect(
     // where the user is, so the marks paint the frame's whole reading rather than half
     // of it. It reads inside the scheduled frame, since reconciliation could replace a
     // node captured at event time before paint.
-    const rereads = new Set<() => void>();
     const moves = listenEvents<Moved>((send, signal) => {
       // Whether the frame reads the pointer where the user's own input put it, and
       // whether it rests there rather than carrying a press, as selecting words
@@ -615,17 +604,19 @@ const surfaceLayer = Layer.effect(
         passive: true,
         signal,
       });
+      document.addEventListener(LAYOUT, () => afterScript(() => invalidate(laidOut)), {
+        signal,
+      });
       const stops = [
         onCurrentLocation(ask),
-        onDocumentKeyboardFocus(ask),
-        onPressTurn(ask),
+        registry.subscribe(shownFocusAtom, ask),
+        registry.subscribe(documentHoldsKeysAtom, ask),
+        registry.subscribe(markReadingAtom, ask),
         onPress(() => () => () => ask()),
       ];
-      rereads.add(ask);
       ask();
       return () => {
         for (const stop of stops) stop();
-        rereads.delete(ask);
         if (frame) cancelRender(frame);
         if (told) pointedWords(null);
       };
@@ -650,11 +641,12 @@ const surfaceLayer = Layer.effect(
     // come with), and the record would answer for wherever the pointer is parked, so that
     // one reads the event.
     const { threadActions } = yield* ThreadActions;
+    const comment = yield* CommentBox;
     const click = (event: MouseEvent) => {
       if (!clicksPage(event)) return;
       if (designStands()) {
         const target = designTarget(eventSource(event), margin);
-        if (target) commentOnTarget(target);
+        if (target) comment.commentOn(target);
         return;
       }
       const target = eventSource(event);
@@ -666,27 +658,18 @@ const surfaceLayer = Layer.effect(
       if (!hit) return;
       void threadActions.open(hit.id, { travel: false });
     };
-    yield* Effect.acquireRelease(
-      Effect.sync(() => document.addEventListener("click", click)),
-      () => Effect.sync(() => document.removeEventListener("click", click)),
-    );
+    document.addEventListener("click", click, { signal: yield* Effect.abortSignal });
 
     return CommentMarkSurface.of({
       reading,
       stand,
-      shown: Effect.acquireRelease(
-        Effect.sync(() => CSS.highlights.set(MARK, highlights[MARK])),
-        () => Effect.sync(() => CSS.highlights.delete(MARK)),
-      ).pipe(Effect.asVoid),
+      shown: inRegistry(MARK),
       holds,
       mark,
       project,
       hand,
       row,
       moves,
-      reread: () => {
-        for (const ask of rereads) ask();
-      },
     });
   }),
 );
@@ -765,20 +748,7 @@ type MarkModel = typeof MarkModelSchema.Type;
 
 const MarkPaintMessage = UiSchema.TaggedEnum({
   Moved: { aim: AimSchema, located: LocatedSchema },
-  // The marks moved, which may move them under a still pointer.
-  Read: {},
 });
-
-/** Have the aims and the location read again (`CommentMarkSurface`, `reread`). */
-class Reread extends Command.Service<Reread>()("CommentMarks.reread", { args: {} }) {}
-/** The page's marks, as its highlights, paint and pointer have them, and the reading again
- *  of the words they stand on (`Reread`). */
-export const commentMarksLayer = Reread.toLayer(
-  Effect.gen(function* () {
-    const surface = yield* CommentMarkSurface;
-    return () => Effect.sync(() => surface.reread());
-  }),
-).pipe(Layer.provideMerge(surfaceLayer));
 
 /** Paints the reading it is handed, and hears where the pointer rests and where the
  *  user is, which its own paintings follow. */
@@ -793,8 +763,6 @@ const MarkPaint = Html.component({
     located: { here: null, ring: null, pointed: null },
     latest: "aim" as const,
   }),
-  onPropsChange: (props, previous) =>
-    props.reading === previous.reading ? undefined : MarkPaintMessage.Read(),
   update: {
     // The keys turning to another thread take the lead (`pointedAt`), else the pointer
     // turning to one does.
@@ -808,7 +776,6 @@ const MarkPaint = Html.component({
             ? { latest: "aim" as const }
             : {}),
       }),
-    Read: ($) => $.run(Reread.make()),
   },
   subscriptions: ({ props: { reading }, model }) => {
     const { hand } = model.aim;

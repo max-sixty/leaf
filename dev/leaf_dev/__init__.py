@@ -7,13 +7,12 @@ the root dev group installs (`dev/pyproject.toml`).
 
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 # The checkout this package was installed from.
 ROOT = Path(__file__).resolve().parents[2]
-# Children of this environment reuse its interpreter; another checkout uses its launcher.
-LEAF_COMMAND = (sys.executable, "-m", "leaf")
+# This checkout's Bun launcher, shared by tests and leaf-dev tooling.
+LEAF_COMMAND = (str(ROOT / "bin" / "leaf"),)
 # The TypeScript build every helper below runs: this checkout's, whose dependencies
 # its `node_modules` holds, unless the `leaf-dev` that started this process handed
 # down its own. A preview worker runs another checkout's `leaf_dev`, which may have
@@ -43,13 +42,6 @@ def compile_typescript(root: Path = ROOT) -> None:
         _typescript(str(root))
 
 
-def check_typescript(root: Path = ROOT) -> None:
-    """Refuse a tree, this checkout or a copy of it such as an arm's plugin payload,
-    whose compiled `.js` outputs are stale, missing or diverged, as this checkout's
-    build judges them."""
-    _typescript("--check", str(root))
-
-
 def ensure_typescript(root: Path = ROOT) -> None:
     """Compile any missing or out-of-date TypeScript outputs in `root` and remove
     orphans, refusing if a differing `.js` was hand-edited or lacks the compiled
@@ -71,23 +63,3 @@ def state_home() -> Path:
     reads its paths, which inside a checkout would name the branch."""
     state = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
     return Path(state) / "leaf-dev"
-
-
-def declared_records() -> dict:
-    """Every `state.Record` by its kind, read once each module of `leaf` and
-    `leaf_website` that could declare one is imported. The Data structures page
-    (`docs.py`) and the browser build's protocol check (`contract-types.mjs`) both
-    read them here. It lives in this package because only the dev group installs
-    `leaf_website`."""
-    import importlib
-    import pkgutil
-
-    import leaf
-    import leaf_website
-    from leaf.base.state import RECORDS
-
-    for package in (leaf, leaf_website):
-        for module in pkgutil.walk_packages(package.__path__, f"{package.__name__}."):
-            if not module.name.endswith(".__main__"):
-                importlib.import_module(module.name)
-    return dict(sorted(RECORDS.items()))

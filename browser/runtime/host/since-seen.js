@@ -14,16 +14,16 @@
    user, who reads it in more than one browser and tab (`events.md`, "Read state").
 
    The version the user last saw is the newest stamped one at or before the newest
-   revision they saw: the higher of the server's `seen` (`read_state.seen_revision`),
-   which every tab of the page's one user writes, and what this tab showed itself. The
-   user chose to count from a version, which a notice can name, rather
-   than from the revision they left, from the previous version, or from each change
-   until they looked at it. So drafts between versions add up. Where the page has no
-   version at or before what the user saw, the count starts at the revision they left,
-   which Versions lists as "Your last visit". Once they have seen the live revision too,
-   Versions lists the one they saw before it (`last_visit`) as "An earlier visit". A
-   comparison with a visit follows that row, so coming back to a newer revision marks what
-   changed since they left.
+   revision they saw: the higher of the server's `seen` (server/records/read-state.ts,
+   `seenRevision`), which every tab of the page's one user writes, and what this tab
+   showed itself. The user chose to count from a version, which a notice can name,
+   rather than from the revision they left, from the previous version, or from each
+   change until they looked at it. So drafts between versions add up. Where the page has
+   no version at or before what the user saw, the count starts at the revision they
+   left, which Versions lists as "Your last visit". Once they have seen the live
+   revision too, Versions lists the one they saw before it (`last_visit`) as "An earlier
+   visit". A comparison with a visit follows that row, so coming back to a newer
+   revision marks what changed since they left.
 
    When the user comes back, by a load, a return to a hidden tab once its first
    refreshed reading is in, or focus returning to the window, to a revision newer than

@@ -18,7 +18,8 @@ export const isThreadEvent = (
 export const isTurnEvent = (event: Command) =>
   isThreadEvent(event) || event.kind === "edit";
 
-// The message a turn shows on: a rewrite's message, else its own (`events.turn_message`).
+// The message a turn shows on: a rewrite's message, else its own
+// (server/records/threads.ts, `turnMessage`).
 export const turnMessage = (turn: {
   kind: string;
   id: string;

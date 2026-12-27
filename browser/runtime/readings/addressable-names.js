@@ -107,8 +107,8 @@ export const kindWord = (node                             ) =>
 // asked about the element's own insides, since a section an agent sent in a reply
 // stands inside the floating panel's chrome and its heading is still its name. An
 // element the contract gives no name answers "". The server names a question's
-// element by the same rule off the document (`passages.element_name`), and
-// `tests/name_cases.json` holds both to the same cases.
+// element by the same rule off the document (server/source/passages.ts, `elementName`),
+// and `tests/name_cases.json` holds both to the same cases.
 //
 // Rejected: naming any element by a leading heading, looked for inside a <header> or
 // past an eyebrow, which names a `div` by where a heading happens to stand; and titling

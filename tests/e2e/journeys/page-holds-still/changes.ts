@@ -206,12 +206,14 @@ const answers =
   };
 
 /** The agent rewrites `id`, a message of its own, as `text`. The page shows it once the
- *  message has gained or lost `words`, or its thread holds the news behind its notice. */
+ *  message has gained or lost `words`; where the runtime `mayHold` the rewrite, the
+ *  thread's notice of it counts too. */
 async function rewritten(
   scene: Scene,
   id: string,
   text: string,
   words: { readonly gains: string } | { readonly loses: string },
+  { mayHold = false } = {},
 ): Promise<void> {
   const { page, built, leaf } = scene;
   await arriving(
@@ -219,20 +221,22 @@ async function rewritten(
     () => leaf("thread", "edit", built.served.pageDir, id, "--text", text),
     () =>
       page.waitForFunction(
-        ([selector, gains, loses]) => {
+        ([selector, gains, loses, mayHold]) => {
           const message = document.querySelector(selector);
           if (!message) return false;
           return (
             (gains !== null
               ? message.textContent.includes(gains)
               : !message.textContent.includes(loses!)) ||
-            message.closest(".lf-page-thread")!.querySelector(".lf-thread-news")
+            (mayHold &&
+              message.closest(".lf-page-thread")!.querySelector(".lf-thread-news"))
           );
         },
         [
           message(id),
           "gains" in words ? words.gains : null,
           "loses" in words ? words.loses : null,
+          mayHold,
         ] as const,
       ),
   );
@@ -247,7 +251,7 @@ async function edit(scene: Scene, id: string): Promise<void> {
   expect(await about(scene.page, `${message(id)} p`)).toMatchObject({ above: true });
   const rest = id === "m-read" ? `\n\n${BEING_READ}` : "";
   const text = `A first paragraph the agent grew. ${WORDS.repeat(3)}${rest}`;
-  await rewritten(scene, id, text, { gains: "grew" });
+  await rewritten(scene, id, text, { gains: "grew" }, { mayHold: true });
 }
 
 /** The agent rewrites a message of its own above the place shorter: the one read loses
@@ -258,14 +262,27 @@ async function shrink(scene: Scene, id: string): Promise<void> {
   const height = async () => (await boxOf(page.locator(message(id)))).height;
   const before = await height();
   await (id === "m-read"
-    ? rewritten(scene, id, BEING_READ, { loses: "A short first paragraph" })
-    : rewritten(scene, id, "Shortened.", { loses: WORDS.slice(0, 20) }));
+    ? rewritten(
+        scene,
+        id,
+        BEING_READ,
+        { loses: "A short first paragraph" },
+        { mayHold: true },
+      )
+    : rewritten(
+        scene,
+        id,
+        "Shortened.",
+        { loses: WORDS.slice(0, 20) },
+        { mayHold: true },
+      ));
   await settle(page);
   notes["message shrank"] = before - (await height());
 }
 
 /** The agent rewrites the paragraph of lines, adding five lines at its start or taking its
- *  first five away; the line read and those after it keep their words. */
+ *  first five away; the line read and those after it keep their words. The rewrite has to
+ *  draw: held behind the notice, it would leave the line read nothing to move it. */
 const linesGrow = (scene: Scene, id: string) =>
   rewritten(scene, id, `${lineList(0, 5, "New line")}  \n${lineList(0, 80)}`, {
     gains: "New line 0",

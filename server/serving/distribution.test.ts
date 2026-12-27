@@ -12,16 +12,13 @@ const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 const EMPTY_REGISTRY = new Uint8Array(0);
 
-const bundleKernel = Effect.fnUntraced(function* (
-  repoRoot: string,
-  assetsDir: string,
-  kernelDir: string,
-) {
+const bundleKernel = Effect.fnUntraced(function* (repoRoot: string, assetsDir: string) {
   const pathService = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const script = pathService.join(repoRoot, "build", "runtime-bundle.mjs");
+  const script = pathService.join(repoRoot, "server/platform/join-runtime.ts");
   const code = yield* spawner.exitCode(
-    ChildProcess.make("node", [script, assetsDir, kernelDir], {
+    ChildProcess.make("bun", [script], {
+      cwd: assetsDir,
       stdout: "inherit",
       stderr: "inherit",
     }),
@@ -60,7 +57,7 @@ describe("server/serving/distribution", () => {
         yield* fs.makeDirectory(pathService.join(temp, "packages"), {
           recursive: true,
         });
-        yield* bundleKernel(repoRoot, assets, kernel);
+        yield* bundleKernel(repoRoot, assets);
 
         const defaultLayerFiles = yield* composeLayerFiles(
           yield* readLayerPackages({ packages: [] }, temp),

@@ -100,7 +100,6 @@ import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { onPaper } from "../../lib/paper.js";
 import {
-  MARGIN_LAYOUT,
   marginColumn,
   marginLayout,
   marginLayoutNow,
@@ -151,6 +150,7 @@ import {
   closestAcross,
 } from "../../lib/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
+import { marginLaidOut } from "../page-geometry.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
 import { blurFocused,                       } from "../../dom/focus-targets.js";
 import {
@@ -168,7 +168,6 @@ import { currentLocationThreadId } from "../../records/thread/focus.js";
 import { questionNodeHere } from "../../records/questions/view.js";
 import {
   createStateAtom,
-  eventInvalidation,
   followKeys,
   invalidateKeys,
   readAtom,
@@ -524,8 +523,7 @@ export function createMarginProjection({
   // and asking would force that content's style and layout (`skipped`). The target and
   // the column are both read as the window draws them, so a zoom or transform on the
   // column scales the two alike, and the read costs two boxes however much the column
-  // holds. It is read again once a layout pass may have moved it (`lf-margin-layout`).
-  const layoutPassed = eventInvalidation(document, MARGIN_LAYOUT);
+  // holds. It is read again once a layout pass may have moved it (`marginLaidOut`).
   const focusedMarkerKey = Atom.make((get) => {
     const marker = roving.focusedRow(get);
     const row = marker ? rowOf(marker) : null;
@@ -534,7 +532,7 @@ export function createMarginProjection({
   const markerPlace = Atom.family((key        ) =>
     Atom.make((get)               => {
       if (get(focusedMarkerKey) !== key) return null;
-      get(layoutPassed);
+      get(marginLaidOut);
       const rail = get(railAtom);
       const entry = rail.byKey.get(key);
       const target = targetFor(entry);
@@ -669,7 +667,9 @@ export function createMarginProjection({
       leftRow();
       registeredWith?.unregister(row.element);
     };
-    return { registered, release };
+    const redrawn = (controls         ) =>
+      registeredWith?.redrawn(row.element, controls);
+    return { registered, redrawn, release };
   }
 
   // A press on the control `id` of the row for `key`: More opens or folds the options, the
@@ -1335,7 +1335,7 @@ export function createMarginProjection({
     if (!found) return held;
     // Whether its passage shows is geometry, read again as the margin's layout passes,
     // as a layout shows or hides the passage at a width.
-    get(layoutPassed);
+    get(marginLaidOut);
     const target = targetFor(found.entry);
     const passageDrawn = target !== null && visibleTargetParts(target).length > 0;
     if (held) return passageDrawn;
@@ -1958,14 +1958,11 @@ export function createMarginProjection({
               returnToCovered(raised.target, raised.from);
           }),
         );
-        const signal = yield* Effect.abortSignal;
-        document.addEventListener(
-          MARGIN_LAYOUT,
-          () => {
+        yield* registered(() =>
+          registry.subscribe(marginLaidOut, () => {
             accompanyShownRow();
             card.place();
-          },
-          { signal },
+          }),
         );
         // A drop is the change's own to put right: the margin follows where the user is.
         yield* registered(() =>

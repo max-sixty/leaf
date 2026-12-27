@@ -18,7 +18,7 @@ import {
 } from "../records/events";
 import { makeCheckFinding } from "../records/findings";
 import { unpointableBlocks } from "../records/markup-checks";
-import { pageReading } from "../records/projection";
+import { type PageReading, pageReading } from "../records/projection";
 import { type SourceCheck, revisionMoves } from "../records/source-checks";
 import { buildThreads, threadNames } from "../records/threads";
 import { PageServices } from "../serving/service-record";
@@ -191,6 +191,20 @@ const coveredRewrites = Effect.fnUntraced(function* (
   }
   return found;
 });
+
+/** What the user did that a changed declaration stopped, by widget and verb. */
+export const stoppedActions = (page: PageReading): Array<StructuredFinding> =>
+  [
+    ...Map.groupBy(page.projection.stopped, ({ widget, verb }) =>
+      JSON.stringify([widget, verb]),
+    ).values(),
+  ].map((actions) =>
+    makeCheckFinding("stopped-actions", "", {
+      element: actions[0]!.widget,
+      verb: actions[0]!.verb,
+      count: actions.length,
+    }),
+  );
 
 const droppedCss = Effect.fnUntraced(function* (
   pageDir: string,

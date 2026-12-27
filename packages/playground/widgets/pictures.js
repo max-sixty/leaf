@@ -297,8 +297,9 @@ export function hang(
   };
 
   // Anchor on the first change that tells the most options apart. First bring in any other
-  // change that tells more options apart and still lands inside the frame; then bring in
-  // nearby changes, most-distinguishing first, that leave the anchor at least half as large.
+  // change that tells more options apart while keeping the combined region inside the frame;
+  // then bring in nearby changes, most-distinguishing first, that keep the combined region
+  // inside the frame and the anchor at least half as large.
   const tells = (some                   ) =>
     new Set(copies.map((_, at) => some.map(({ as }) => as[at]).join("\0"))).size;
   const ordered = [...changes].sort((a, b) => tells([b]) - tells([a]));
@@ -309,13 +310,15 @@ export function hang(
     if (tells([...taken, next]) === tells(taken)) continue;
     const both = union([part, next.box]);
     const { y, down } = frameOf(both);
-    if (next.box.bottom > y + down) continue;
+    if (both.bottom > y + down) continue;
     part = both;
     taken.push(next);
   }
+  const anchor = scaleOf(first.box);
   for (const next of ordered) {
     const both = union([part, next.box]);
-    if (scaleOf(both) * 2 >= scaleOf(first.box)) part = both;
+    const { scale, y, down } = frameOf(both);
+    if (scale * 2 >= anchor && both.bottom <= y + down) part = both;
   }
 
   const { scale, tall, x, y } = frameOf(part);

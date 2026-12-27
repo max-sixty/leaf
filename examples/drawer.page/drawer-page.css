@@ -5,8 +5,10 @@ main > header p {
   margin: 0;
   color: var(--lf-muted);
 }
-#feel-stage {
+#feel {
   --tall: clamp(380px, calc(100dvh - 341px), 720px);
+}
+#feel-stage {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 390px));
   justify-content: center;
@@ -143,9 +145,15 @@ main > header #drawer-asked {
   main > header {
     position: static;
   }
+  #feel {
+    --tall: clamp(180px, 34dvh, 360px);
+  }
+  /* The drawers' height with their names and the curve. */
+  #feel > form {
+    --lf-top: calc(var(--tall) + 107px);
+  }
   #feel > #feel-stage {
     --shrink: 0.5;
-    --tall: clamp(180px, 34dvh, 360px);
     grid-row: 1;
     position: sticky;
     top: 0;

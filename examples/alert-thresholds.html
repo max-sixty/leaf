@@ -57,6 +57,7 @@
         gap: var(--lf-sp-4);
         min-width: 0;
         container: alert-board / inline-size;
+        --alert-top: var(--lf-top);
       }
 
       .alert-totals {
@@ -157,6 +158,17 @@
           .alert-bar {
             position: static;
           }
+
+          /* Room for the band over what focus or a link lands on, wrapped and not. */
+          .alert-pair {
+            --lf-top: calc(var(--alert-top) + 17.25rem);
+          }
+        }
+
+        @container alert-board (width >= 52rem) {
+          .alert-pair {
+            --lf-top: calc(var(--alert-top) + 10rem);
+          }
         }
 
         @container alert-board (width < 40rem) {
@@ -167,6 +179,10 @@
             top: var(--lf-top);
             --lf-head-inset: 0px;
             z-index: 2;
+          }
+
+          .alert-pair {
+            --lf-top: calc(var(--alert-top) + 11.75rem);
           }
         }
       }

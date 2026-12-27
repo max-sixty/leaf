@@ -69,9 +69,6 @@ export const PageInitResultSchema = Schema.Struct({
   page: Schema.String,
   packages: Schema.optionalKey(Schema.Array(Schema.String)),
   changed: Schema.optionalKey(Schema.Boolean),
-  findings: Schema.optionalKey(
-    Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
-  ),
 });
 
 export const pageInitCommand = resultCommand(

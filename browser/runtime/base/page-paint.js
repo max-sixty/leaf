@@ -93,10 +93,6 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // The anchor name a scroller of words gives its `::before`, so a mark can stand at the
   // start of those words (dom/css-anchors.js, `contentStart`; marks.css).
   contentStart: "data-lf-content-start",
-  // The comparison's mark on a changed block (features/version.js, marks.css). An
-  // attribute rather than a class so authored `class` revisions never collide with it
-  // and `readings/passages.js` hears none of it.
-  insBlock: "data-lf-ins-block",
   // The element marks (annotations/comment-marks.js, element-marks.css): the states
   // a box draws for the targets whose surfaces stand on it, and the mark each such
   // target wears.

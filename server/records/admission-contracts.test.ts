@@ -4,7 +4,7 @@
  * recorded dependencies.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Deferred, Effect, FileSystem, Layer, Path, Ref, Result } from "effect";
+import { Deferred, Effect, FileSystem, Layer, Path, Ref, Result, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultPackageRegistryJson from "../../packages/default/registry.json";
@@ -14,12 +14,11 @@ import { cmdInit } from "../pages/vendoring";
 import { FileLock, type HeldLock } from "../platform/file-lock";
 import { startPageServer } from "../serving/page-server";
 import { buildBrowserState } from "../serving/served-page";
-import stateSchema from "../serving/state.schema.json";
+import { ServedHistoryRow } from "../serving/served-state";
 import { parseSourceDocument } from "../source/html";
 import { enclosingIds } from "../source/passages";
 import { createSourceReading, type SourceReading } from "../source/reading";
 import type { ComposedRegistry, RegistryObject } from "../source/registry";
-import { type JsonSchema, dereferenceSchema } from "../source/schema";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import { activateSource } from "./activation";
 import { workState } from "./activity";
@@ -35,10 +34,9 @@ import { withPageTransaction } from "./transaction";
 const NOW = "2026-09-19T12:00:00+00:00";
 
 const BASE_REGISTRY = composeDefaultLayer();
-const STATE_DEREF = dereferenceSchema(stateSchema as JsonSchema);
-const HISTORY_ROW_SCHEMA = (
-  (STATE_DEREF.root as Record<string, unknown>)["$defs"] as Record<string, JsonSchema>
-)["HistoryRow"]!;
+const decodeHistoryRow = Schema.decodeUnknownSync(ServedHistoryRow, {
+  onExcessProperty: "error",
+});
 
 const IDLE_PRESENCE: PagePresence = {
   handover: {},
@@ -588,9 +586,7 @@ describe("Event admission contracts", () => {
 
   it("words served history rows accurately across removed questions, own words, value records, and Done", () => {
     const checkHistory = (rows: ReadonlyArray<unknown>) =>
-      rows.forEach((row) =>
-        expect(STATE_DEREF.validateSubschema(HISTORY_ROW_SCHEMA, row)).toBeNull(),
-      );
+      rows.forEach((row) => decodeHistoryRow(row));
 
     const optsHtml = (attrs = "", wrapped = false) => {
       const inner = `<lf-options id="route"${attrs}><lf-option id="fast" label="Fast path"><strong>Fast path</strong> Ships on Friday.</lf-option><lf-option id="slow">Slow path</lf-option></lf-options>`;

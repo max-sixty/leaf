@@ -46,5 +46,6 @@ export async function pageData<Value>(
   source: string,
 ): Promise<Value | undefined> {
   const state = (await (await fetchFleet(url, "/api/state")).json()) as ServedState;
-  return state.data.sources?.[source]?.value as Value | undefined;
+  const entry = state.data.sources?.[source];
+  return entry !== undefined && "value" in entry ? (entry.value as Value) : undefined;
 }

@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { type Page, type Route, webkit } from "playwright/test";
+import { type Locator, type Page, type Route, webkit } from "playwright/test";
 import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as PageWords from "../../../in_page/page_words.ts";
@@ -25,10 +25,12 @@ import {
   type ServeFixture,
 } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
+import { changeBar } from "../../harness/change-bars.ts";
 import {
   compareWith,
   fetchWholeState,
   openPage,
+  panelSettled,
   panelView,
   readTraffic,
   rendered,
@@ -308,6 +310,125 @@ test("a text document keeps comments on their lines across updates", async ({
   expect(await readRowState(310 + offset)).toEqual({ count: 1, ok: true });
 });
 
+test("comments, reactions and drafts follow a datum's subject across replacements", async ({
+  page,
+  serve,
+}) => {
+  const row = {
+    type: "object",
+    properties: {
+      id: { type: "string" },
+      label: { type: "string" },
+      updated: { type: "integer" },
+    },
+    required: ["id", "label", "updated"],
+    additionalProperties: false,
+  };
+  const served = await serve(DATA_PROJECTION_HTML, {
+    files: {
+      "page/registry.json": JSON.stringify({
+        "lf-feed": feedEntry(
+          "lf-feed",
+          "deployment-rows",
+          ["id", "source"],
+          "rows",
+          "value",
+        ),
+        $data: {
+          contracts: {
+            "deployment-rows": {
+              description: "Deployment records with durable ids.",
+              schema: {
+                type: "object",
+                properties: { rows: { type: "array", items: row } },
+                required: ["rows"],
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+      }),
+      "page/widgets/lf-feed.js": widgetFixture("keyed-record-feed.js"),
+    },
+  });
+  // The feed keys each row by its id and update, so an update changes a row's key.
+  const set = (...rows: readonly (readonly [string, string, number])[]) =>
+    served.setData("deployments", {
+      rows: rows.map(([id, label, updated]) => ({ id, label, updated })),
+    });
+  const seen = await set(["a", "Alpha", 1], ["b", "Beta", 1]);
+  await openPage(page, served.url);
+  const anchorOf = async (words: string) =>
+    (await served.readEvents()).find((e) => e["text"] === words)!["anchor"];
+  const before = page.locator('[data-lf-datum="a-1"]');
+  const box = page.locator(".lf-response-control");
+  const aim = async (datum: Locator) => {
+    await datum.click({ modifiers: ["Alt"] });
+    await expect(box).toBeFocused();
+  };
+
+  await commentOnDatum(page, '[data-lf-datum="a-1"]', "Check this deployment.");
+  expect(await anchorOf("Check this deployment.")).toMatchObject({
+    datum: "a-1",
+    source: "deployments",
+    identity: "a",
+    source_revision: seen,
+  });
+  await aim(before);
+  await page.keyboard.press("Tab");
+  const reaction = page.locator(
+    '.lf-anchored-comment-box .lf-react[data-lf-emoji="👍"]',
+  );
+  await sending(page, "the record reaction", () => reaction.click());
+  const marked = (await served.readEvents()).find((e) => e["emoji"] === "👍")!;
+  expect(marked["anchor"]).toMatchObject({ identity: "a" });
+  expect(marked["anchor"]).not.toHaveProperty("quote");
+
+  await before.click({ clickCount: 3 });
+  await writeField(box, "Keep this draft with the row.");
+  const current = await set(["b", "Alpha", 1], ["a", "Alpha", 2]);
+  const after = page.locator('[data-lf-datum="a-2"]');
+  await expect(after).toHaveAttribute("data-lf-source-revision", current);
+  await expect(box).toHaveJSProperty("value", "Keep this draft with the row.");
+  await expect(box).toBeFocused();
+  await expectCommentNotes(page, '[data-lf-datum="a-2"]', 1);
+  await expectCommentNotes(page, '[data-lf-datum="b-1"]', 0);
+  await sending(page, "the kept draft", () => box.press("ControlOrMeta+Enter"));
+  expect(await anchorOf("Keep this draft with the row.")).toMatchObject({
+    identity: "a",
+    source_revision: seen,
+  });
+
+  const [comment] = (await served.readEvents()).filter((e) => e.kind === "comment");
+  await expect(
+    (await openPanelThread(page, String(comment!["id"]))).locator(".lf-anchor-status"),
+  ).toHaveText("Changed");
+  await page.locator(".lf-fp-close").click();
+  await panelSettled(page, false);
+  await aim(after);
+  await page.keyboard.press("Tab");
+  await expect(reaction).toHaveAttribute("aria-pressed", "true");
+  await sending(page, "the reaction's withdrawal", () => reaction.click());
+  expect((await served.readEvents()).find((e) => e.kind === "undo")).toMatchObject({
+    undoes: marked["id"],
+  });
+
+  await test.step("a draft put away follows the row too", async () => {
+    await aim(after);
+    await writeField(box, "Hold this hidden draft.");
+    await page.keyboard.press("Escape");
+    await page.locator("#title").click({ clickCount: 3 });
+    await expect(box).toBeVisible();
+    await expect(box).toHaveJSProperty("value", "");
+    await page.keyboard.press("Escape");
+    await expect(box).toBeHidden();
+    const replaced = await set(["b", "Beta", 1], ["a", "Alpha", 2]);
+    await expect(after).toHaveAttribute("data-lf-source-revision", replaced);
+    await aim(after);
+    await expect(box).toHaveJSProperty("value", "Hold this hidden draft.");
+  });
+});
+
 // A widget that draws rows of its own binds no data, so its tag declares no `inputs`.
 const DERIVED_ENTRY = {
   description: "Readiness rows.",
@@ -538,11 +659,8 @@ test("a captured text document waits for its text, stays pointable, and pins acr
   await expect(page.locator("lf-text-document code")).toHaveText(skillText);
 
   await compareWith(page, 1);
-  await expect(page.locator("lf-text-document")).toHaveAttribute(
-    "data-lf-ins-block",
-    "",
-  );
-  await expect(page.locator("#latency-line")).toHaveAttribute("data-lf-ins-block", "");
+  await expect(changeBar(page, "skill-source")).toHaveCount(1);
+  await expect(changeBar(page, "latency-line")).toHaveCount(1);
   await compareWith(page, 1);
 
   const box = await wordBox(

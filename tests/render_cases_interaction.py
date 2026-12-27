@@ -3,10 +3,7 @@
 import json
 from typing import Any
 
-from interact_support import (
-    WIDGET_FIXTURES,
-    append_carried_log_record,
-)
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_harness import (
     ROOT,
@@ -138,18 +135,6 @@ SEATED_QUESTION_PAGE = leaf_page(
 </lf-test-plan>
 """,
 )
-# The outlet a fixture widget (`lf-test-task`, `lf-verdict`) seats its threads in.
-SEAT = ".lf-test-threads"
-
-
-def open_seat_box(page, host):
-    """Press the Comment control of the fixture widget `host` selects, and return its
-    outlet and the comment box now standing in it."""
-    seat = page.locator(f"{host} {SEAT}")
-    page.locator(f"{host} .lf-test-comment").click()
-    box = seat.locator(".lf-response-control")
-    expect(box).to_be_focused()
-    return seat, box
 
 
 # Where an exhibit's own boxes begin and end, which is what the marking beside them has
@@ -346,21 +331,6 @@ QUESTION_WITH_CONTEXT_PAGE = leaf_page(
 {"".join(f"<p id='tail-{i}'>Later finding {i}. " + "Background. " * 18 + "</p>" for i in range(8))}
 """,
 )
-# A group that takes a pick and a paragraph beside it, so the diff below has one real
-# change to find while the generated add-option cell remains runtime chrome.
-THREAD_DIFF_PAGE = leaf_page(
-    "thread-diff",
-    """
-<h1 id="cd-h">Bracket order</h1>
-<p id="cd-lede">The south pair is up and drawing traffic.</p>
-<lf-test-plan id="cd-command" label="Bracket extras">
-  <lf-test-task id="cd-q" status="active" talk>
-    <strong>Which extras go in?</strong>
-    <p>Choose between a seed tray and a second pole.</p>
-  </lf-test-task>
-</lf-test-plan>
-""",
-)
 LIVE_READING = (
     "The user is halfway through this account of the cutover and its evidence."
 )
@@ -484,11 +454,6 @@ SEATED_QUESTION_ENTRY: dict[str, Any] = {
 }
 
 
-# The press paints before it sends, which is what `lf-options` does with a pick and the
-# reason the browser door matters as much as the POST one: with the wrong list read here
-# the answer is already on the page, so a refusal is not a refusal the user can see —
-# the control flips, nothing is logged, and the next poll puts it back saying nothing.
-SEATED_QUESTION_MODULE = (WIDGET_FIXTURES / "seated-ask.js").read_text()
 SEATED_QUESTION_LAYER = {SEATED_QUESTION_TAG: SEATED_QUESTION_ENTRY}
 
 # The declaration of `lf-keyboard-probe`, a widget each keyboard test gives a module of
@@ -507,8 +472,6 @@ KEYBOARD_HINT_REGISTRY = {
         "question": SEATED_QUESTION_LAYER["lf-verdict"]["question"],
     }
 }
-
-SEATED_QUESTION_WIDGETS = {f"{SEATED_QUESTION_TAG}.js": SEATED_QUESTION_MODULE}
 
 
 # Three anchored threads in reading order: one with only its opening question, one

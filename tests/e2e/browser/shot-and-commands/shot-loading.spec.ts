@@ -13,7 +13,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { expectNear } from "../margin/helpers.ts";
+import { expectNear, openNewPage } from "../margin/helpers.ts";
 import {
   AFTER,
   BEFORE,
@@ -246,6 +246,154 @@ test("a shot masks the pair that replaced the one it was masking", async ({
   await releaseMask();
   await expect(mask).toHaveCSS("--lf-shot-pixels", /^url\(/);
 });
+
+// Firefox can hand back a stale decode of an image an element drew before.
+test(
+  "a shot keeps the reader's inspection as its captures are replaced and refused",
+  { tag: "@firefox" },
+  async ({ browser, serve }) => {
+    const large = [
+      capture(1200, 1000, [220, 230, 240]),
+      capture(1200, 1000, [240, 230, 220]),
+    ] as const;
+    const pageOf = (pair: readonly [typeof BEFORE, typeof AFTER], attrs?: string) =>
+      shotPage("Replaced captures", shotOf("replaced", pair, attrs));
+    const served = await serveShots(serve, pageOf([BEFORE, AFTER]), [
+      BEFORE,
+      AFTER,
+      ...large,
+    ]);
+    const page = await openNewPage(browser, served.baseUrl);
+    const restate = async (...state: Parameters<typeof pageOf>) => {
+      save(served, pageOf(...state));
+      await told(page);
+    };
+    const shot = page.locator("#replaced");
+    const slider = view(shot, "Slider");
+    const comparison = shot.locator(".lf-shotcomparison");
+    await slider.click();
+    await imageOptions(shot).click();
+    await shot.getByRole("button", { name: "100%", exact: true }).click();
+    const divider = shot.getByRole("slider");
+    await divider.press("Home");
+    await divider.press("ArrowRight");
+    await slider.focus();
+    await page.evaluate(() => {
+      const kept = [
+        document.activeElement!,
+        document.querySelector(".lf-shotframe")!,
+        document.querySelector(".lf-shotframe img")!,
+      ];
+      Object.assign(window, { lfKept: kept });
+    });
+    const expectKept = async () =>
+      expect(
+        await page.evaluate(() =>
+          (window as unknown as { lfKept: Element[] }).lfKept.map((node, i) =>
+            i === 0 ? node === document.activeElement : node.isConnected,
+          ),
+        ),
+      ).toEqual([true, true, true]);
+
+    await restate([AFTER, BEFORE]);
+    await expect(
+      shot.locator('.lf-shotframe[data-lf-state="before"] img'),
+    ).toHaveAttribute("src", new RegExp(`${AFTER.src}$`));
+    await expectKept();
+    await expect(slider).toHaveAttribute("aria-checked", "true");
+    await expect(comparison).toHaveAttribute("data-lf-position", "1");
+    await expect(
+      shot.getByRole("button", { name: "100%", exact: true, includeHidden: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    const refusal = shot.locator(".lf-error");
+    let error = "focus 500,200 200×200 CSS px falls outside its captured images";
+    await restate([AFTER, BEFORE], 'focus="500 200 200 200"');
+    await expect(refusal).toContainText(error);
+    await consumeBrowserErrors(page, error);
+    await expect(slider).toBeFocused();
+    const focused = 'density="2" focus="300 200 200 200"';
+    await restate(large, focused);
+    await expect(refusal).toHaveCount(0);
+    await expect(slider).toBeFocused();
+    // Taken at 2×, the 1200 px captures stand 600 CSS px wide at 100%.
+    await expect
+      .poll(() =>
+        shot
+          .locator(".lf-shotframe img")
+          .evaluateAll((images) =>
+            (images as HTMLImageElement[]).map((image) => [
+              image.naturalWidth,
+              image.naturalHeight,
+              image.getBoundingClientRect().width,
+            ]),
+          ),
+      )
+      .toEqual([
+        [1200, 1000, 600],
+        [1200, 1000, 600],
+      ]);
+
+    const pixels = view(shot, "Pixels");
+    await pixels.click();
+    const mask = shot.locator(".lf-shot-pixel-mask");
+    await expect(mask).toHaveCSS("--lf-shot-pixels", /^url\(/);
+    const painted = () =>
+      shot.evaluate((node) => ({
+        ground: node.querySelector<HTMLImageElement>(".lf-shotpixels img")!.src,
+        mask: node
+          .querySelector<HTMLElement>(".lf-shot-pixel-mask")!
+          .style.getPropertyValue("--lf-shot-pixels"),
+      }));
+    const previous = await painted();
+    // The next pair's mask waits for its release, so a refusal arrives as it encodes.
+    interface HeldMasks extends Window {
+      lfHeldMasks: (() => void)[];
+      lfReleaseMasks: () => void;
+    }
+    await page.evaluate(() => {
+      const held = window as unknown as HeldMasks;
+      const encode = OffscreenCanvas.prototype.convertToBlob;
+      held.lfHeldMasks = [];
+      OffscreenCanvas.prototype.convertToBlob = async function (...args) {
+        const blob = await encode.apply(this, args);
+        await new Promise<void>((resolve) => held.lfHeldMasks.push(resolve));
+        return blob;
+      };
+      held.lfReleaseMasks = () => {
+        OffscreenCanvas.prototype.convertToBlob = encode;
+        for (const release of held.lfHeldMasks) release();
+      };
+    });
+    save(served, pageOf([large[0], large[0]], focused));
+    await page.waitForFunction(
+      () => (window as unknown as HeldMasks).lfHeldMasks.length === 1,
+    );
+    expect(await painted()).toEqual({
+      ground: expect.stringMatching(new RegExp(`${large[0].src}$`)),
+      mask: "",
+    });
+    save(served, pageOf([large[0], large[0]], 'density="2" focus="900 200 200 200"'));
+    error = "focus 900,200 200×200 CSS px falls outside its captured images";
+    await expect(refusal).toContainText(error);
+    await consumeBrowserErrors(page, error);
+    expect(await painted()).toEqual({ ground: "", mask: "" });
+    await page.evaluate(() => (window as unknown as HeldMasks).lfReleaseMasks());
+
+    await restate([large[0], large[0]], focused);
+    await expect(refusal).toHaveCount(0);
+    await expect(pixels).toBeFocused();
+    await expect(pixels).toHaveAttribute("aria-checked", "true");
+    await expect(mask).toHaveCSS("--lf-shot-pixels", /^url\(/);
+    const corrected = await painted();
+    expect(corrected.mask).not.toBe(previous.mask);
+    expect(corrected.ground).toBe(
+      await shot
+        .locator('.lf-shotframe[data-lf-state="after"] img')
+        .evaluate((image) => (image as HTMLImageElement).src),
+    );
+  },
+);
 
 test("a shot shows its images until a new pair loads and ignores a superseded one", async ({
   browser,

@@ -164,7 +164,7 @@ function advance(
 export type Reach =
   | { reach: "reached" | "unreachable" | "refused" | "broken"; fault?: never }
   | { reach: "faulted"; fault: string };
-/** The state the server serves (`server/serving/state.schema.json`), whose type the
+/** The state the server serves (`server/serving/served-state.ts`), whose type the
  * build generates. The server answers `active` and `browser` null only before a page's
  * first revision, when it serves no document a runtime could run in
  * (server/serving/served-page.ts, `buildServedReading`), so every answer this runtime
@@ -1303,8 +1303,17 @@ export function createSemanticApplication({
         launching,
         widget: concerned,
       };
-      if (added.event.kind === "action" && before.authoritative)
-        added.event.through_seq = before.authoritative.browser.basis.through_seq;
+      if (added.event.kind === "action" && before.authoritative) {
+        // What the widget showed: an unanswered action it draws from hides what the log
+        // has at its coordinate since, and one an earlier page made comes with its own.
+        const drawn = before.effective.projection.desired.get(added.coordinate ?? "");
+        const over = before.unresolved.find(({ localId: id }) => id === drawn?.e.id);
+        added.event.through_seq = Math.min(
+          before.authoritative.browser.basis.through_seq,
+          added.event.through_seq ?? Infinity,
+          (over?.event as typeof added.event | undefined)?.through_seq ?? Infinity,
+        );
+      }
       const unresolved = [...before.unresolved, added];
       const word = concerned
         ? answered?.(concerned, kind, () => {

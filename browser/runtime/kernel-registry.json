@@ -540,7 +540,7 @@
             "required": ["detail"],
             "properties": { "detail": { "required": ["unmerged"] } }
           },
-          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put yours into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated`. Leave out a change of theirs, and one their words have overtaken."
+          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated`. Leave out one their words have overtaken."
         },
         {
           "when": {

@@ -9,7 +9,6 @@ import { transform as transformCss } from "lightningcss";
 import { describe, expect, it } from "vitest";
 import browserRegistryJson from "../../browser/registry.json";
 import { cmdInit } from "../pages/vendoring";
-import { ResultWriter } from "../platform/command-result";
 import { activateSource } from "../records/activation";
 import { SESSIONLESS_ENV, composeDefaultLayer } from "../records/contract-test-helpers";
 import { readEvents } from "../records/events";
@@ -602,9 +601,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
             );
             expect(res.status).toBe(200);
             const record = (yield* readEvents(canonPage)).at(-1)!;
-            const waitRes = yield* cmdWait(canonPage, { maxPasses: 1 }).pipe(
-              Effect.provideService(ResultWriter, () => Effect.void),
-            );
+            const waitRes = yield* cmdWait(canonPage, { maxPasses: 1 });
             expect(waitRes.exitCode).toBe(0);
             return { canonPage, record, waitedDelivery: waitRes.delivery! };
           }).pipe(Effect.provide(makeRouteLayer(stateHome)));

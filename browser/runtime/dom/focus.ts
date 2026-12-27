@@ -71,7 +71,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { userScrolls } from "../lib/scroll-range.js";
 import type { Caret } from "../base/held-place.js";
-import { onPress, pressAtom, pressHeld } from "./press.js";
+import { dragHeld, onPress, pressAtom, pressHeld } from "./press.js";
 import { handsBusy, hearInputs } from "./user-inputs.js";
 import {
   boxless,
@@ -344,11 +344,11 @@ export const documentHoldsKeysAtom = Atom.make((get) => {
 });
 
 /** Whether the user is in the middle of something a reload would cut short: typing,
- *  pressing, or only just done with a move the next press or key often follows
- *  (user-inputs.ts, `handsBusy`). An input method composes only in the editor holding
- *  focus, so typing covers it. */
+ *  pressing, holding something in a widget, or only just done with a move the next press
+ *  or key often follows (user-inputs.ts, `handsBusy`). An input method composes only in
+ *  the editor holding focus, so typing covers it. */
 export const midUse = (get: AtomRead) =>
-  typesText(focused(get)) || pressHeld(get) || handsBusy(get);
+  typesText(focused(get)) || pressHeld(get) || dragHeld(get) || handsBusy(get);
 
 // ---------- writing them ----------
 

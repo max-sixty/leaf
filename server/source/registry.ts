@@ -317,6 +317,10 @@ export const VerbSpecSchema = Schema.Struct({
   text: OptTrue,
   words: OptTrue,
 }).pipe(
+  Schema.annotate({
+    description:
+      "One verb a widget declares under `verbs`. Extending Leaf says what its fields mean.",
+  }),
   Schema.check(
     Schema.makeFilter((v) => {
       if (v.attention && v.unsent) {

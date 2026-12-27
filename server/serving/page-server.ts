@@ -520,9 +520,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   const pageScope = computePageScope(canonicalDir);
   const shutdownSignal = yield* Deferred.make<void>();
   const liveSamples = yield* makeSampleRegistry((childDir) =>
-    makeLivePageSource(childDir, { producer: source.producer }).pipe(
-      Effect.provideContext(routeContext),
-    ),
+    makeLivePageSource(childDir).pipe(Effect.provideContext(routeContext)),
   );
   const routerEffect = yield* exactRouter(PageRoutesLayer);
   const dispatch = makePageRouteDispatcher(routerEffect, routeContext);

@@ -257,10 +257,6 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   Leaf event or payload uses 64-bit integer IDs; if needed, stream raw lines for
   `page events` instead of round-tripping through `JSON.parse`.
 - **Post-cutover Effect-idiom cleanup backlog:**
-  - Fix the two remaining damaged-session-record paths that still read as "no session"
-    (`server/agents/harnesses/claude-code.ts:622` and
-    `server/agents/harnesses/codex.ts:204-205,230`); keep the deliberate `Effect.ignore`
-    sites on wake and transaction paths.
   - Replace repeated inner `provide(...)` / `withFsPath(...)` wrappers (~200 sites)
     with `Effect.fn` trailing combinators.
   - Remove Python bit-exact JSON hashing in `server/source/data.ts` once historical
@@ -269,12 +265,6 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   - Consolidate repeated page reads behind a `PageStore` service, tighten `endServer`
     PID `SIGTERM` handling, and simplify `bigint` microsecond timestamps where
     `DateTime` suffices.
-  - Consolidate `dev/ts/` onto one plain-promise Playwright helper library, deleting the
-    ~105 string-compiled `asBrowserFn(...)` calls (`dev/tsconfig.json` already has DOM
-    types), the Effect-wrapped copy of `inPage` (`dev/ts/lib/browser.ts`), duplicate
-    focus-ring readers (`dev/ts/lib/rings.ts`, `tests/e2e/harness/rings.ts`,
-    `dev/leaf_dev/rings.py`), and the two `as unknown as new (...)` constructors in
-    `dev/ts/commands/_journey/shared.ts`.
 
 ## Current state and remaining work
 
@@ -356,14 +346,10 @@ shares). Each remaining action deletes once its Python callers move:
    fan-out); and delete the remaining Python copies of `dev/leaf_dev/docs.py`,
    `prompts.py`, `corpus.py`, `commands/site/verify.py`, and dead site-verification
    code (`dev/leaf_dev/website.py` / `dev/tests/{process,browser}/test_website_server.py`
-   once verified covered by `dev/ts/commands/site.test.ts`).
-3. **Unify `dev/ts/` onto one plain-promise Playwright library before more `dev/`
-   ports:**
-   Replace the ~105 string-compiled `asBrowserFn(...)` calls, the Effect-wrapped copy
-   of `inPage`, the three duplicate ring readers, and the two `as unknown as new (...)`
-   constructors in `dev/ts/commands/_journey/shared.ts` (plus its two `website.ts`
-   callers) before porting `marks`, `margin_entries`, and `bench`.
-4. **Resume remaining `tests/journeys/` batches under the merge-into-sibling rule:**
+   once verified covered by `dev/ts/commands/site.test.ts`); and consolidate the
+   duplicate focus-ring readers (`dev/ts/lib/rings.ts`, `tests/e2e/harness/rings.ts`,
+   `dev/leaf_dev/rings.py`) once the `tests/e2e/harness/` freeze lifts.
+3. **Resume remaining `tests/journeys/` batches under the merge-into-sibling rule:**
    Instead of creating twin `journeys/` files beside existing `browser/` specs, each
    batch's Triage Ledger assigns every Python test one measured outcome: already
    covered, moved to `tests/runtime/`, merged into its existing `browser/` sibling spec
@@ -373,7 +359,7 @@ shares). Each remaining action deletes once its Python callers move:
    `tests/model/test_suite_source.py`, `tests/conftest.py`'s `LEAF_COMMAND` wiring,
    `tests/render_harness.py`, `tests/interact_support.py`, and in-page Python caller
    codegen to take `pytest` off pull requests and `main-suite`.
-5. **Finish `dev/leaf_dev/` ports:**
+4. **Finish `dev/leaf_dev/` ports:**
    Port `marks` + `margin_entries` as two data tables over one gallery runner, then
    `bench`, then prune unused `eval` cases and port what remains, retiring
    `dev/ts/server-bridge.ts` and keeping `dev/leaf_dev/commands/setup.py` only while

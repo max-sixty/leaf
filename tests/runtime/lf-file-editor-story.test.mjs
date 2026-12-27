@@ -52,6 +52,7 @@ test("a lost receipt is settled by a read before sending later typing", () =>
       SaveFile.make({ binding, revision: written.revision, text: later }),
     );
     story.resolve(SaveFile, { ...written, revision: "later", text: later });
+    story.resolve(Announce, Component.noop);
     story.expectNone();
     assert.equal(story.model.open.sent, null);
   }).pipe(Effect.scoped, Effect.runSync));
@@ -166,7 +167,8 @@ test("words a save hasn't put in the file are kept until one has", () =>
     story
       .resolve(SaveFile, { ...base, revision: "written", text: words.text })
       .expectHas(keep(null))
-      .resolve(KeepWords, Component.noop);
+      .resolve(KeepWords, Component.noop)
+      .resolve(Announce, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("unsaved typed words survive every interleaving of reads, saves, conflicts and retries", () => {

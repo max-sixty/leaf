@@ -46,8 +46,9 @@ import {
   waitUntilReady,
 } from "../../../../server/render/probes.ts";
 import { StateHome } from "../../../../server/storage/state-home.ts";
+import type * as QuotesMod from "../../../leaf_dev/in_page/quotes.ts";
 import {
-  callInPage,
+  inPage,
   launchHeadlessShell,
   openTab,
   settle,
@@ -104,33 +105,16 @@ const revisedDemoSource = (original: string): string => {
   return original.replace(pattern, DEMO_REVISED);
 };
 
-const QUOTES_MOD = "dev/leaf_dev/in_page/quotes.js";
-
-interface DemoBrowserGlobal {
-  scrollBy(x: number, y: number): void;
-  readonly document: {
-    querySelector(selector: string): { readonly content?: string } | null;
-  };
-  readonly CSS: {
-    readonly highlights: {
-      get(name: string): { readonly size: number } | undefined;
-    };
-  };
-}
+const quotesInPage = inPage<typeof QuotesMod>("dev/leaf_dev/in_page/quotes.js");
 
 const revisionEqualsFn = (expected: string): boolean =>
-  (globalThis as unknown as DemoBrowserGlobal).document.querySelector(
-    'meta[name="lf-revision"][data-lf-runtime]',
-  )?.content === expected;
+  document.querySelector<HTMLMetaElement>('meta[name="lf-revision"][data-lf-runtime]')
+    ?.content === expected;
 
 const selectText = (page: Playwright.Page, selector: string, text: string) =>
   Effect.gen(function* () {
-    const selected = yield* callInPage<string | null>(
-      page,
-      QUOTES_MOD,
-      "selectWords",
-      selector,
-      text,
+    const selected = yield* tryAsync(() =>
+      quotesInPage.call("selectWords", page, selector, text),
     );
     if (selected !== text) {
       return yield* userError(
@@ -431,7 +415,7 @@ const timeCard = (browser: Playwright.Browser, still: Uint8Array, words: string)
           <p>${words}</p>`,
         ),
       );
-      return yield* takeScreenshot(page);
+      return yield* tryAsync(() => takeScreenshot(page));
     }),
   );
 
@@ -451,19 +435,14 @@ const recordDemoFrames = Effect.fn("site.demo.record")(function* (
     Effect.gen(function* () {
       const state = yield* fetchState(page, url);
       yield* waitUntilReady(page, state).pipe(Effect.mapError(asUserError));
-      frames.push([yield* takeScreenshot(page), duration]);
+      frames.push([yield* tryAsync(() => takeScreenshot(page)), duration]);
     });
 
   yield* waitForListening(page, url);
   yield* tryAsync(() =>
-    page
-      .locator("#plan-request")
-      .evaluate((step: { getBoundingClientRect(): { readonly top: number } }) => {
-        (globalThis as unknown as DemoBrowserGlobal).scrollBy(
-          0,
-          step.getBoundingClientRect().top - 8,
-        );
-      }),
+    page.locator("#plan-request").evaluate((step) => {
+      scrollBy(0, step.getBoundingClientRect().top - 8);
+    }),
   );
   yield* selectText(page, DEMO_STEP, "This happens in the");
   yield* shot(250);
@@ -480,13 +459,11 @@ const recordDemoFrames = Effect.fn("site.demo.record")(function* (
   yield* shot(400);
   yield* tryAsync(async () => {
     await page.keyboard.insertText(DEMO_COMMENT);
-    await page.waitForFunction(() => {
-      const g = globalThis as unknown as DemoBrowserGlobal;
-      return (
-        g.document.querySelector(".lf-anchored-comment-box-draft") !== null &&
-        (g.CSS.highlights.get("lf-pending")?.size ?? 0) > 0
-      );
-    });
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".lf-anchored-comment-box-draft") !== null &&
+        (CSS.highlights.get("lf-pending")?.size ?? 0) > 0,
+    );
   });
   yield* shot(2900);
 
@@ -549,7 +526,7 @@ const shootCard = (browser: Playwright.Browser, url: string) =>
       yield* tryAsync(() => page.goto(url));
       const state = yield* waitForListening(page, url);
       const rev = renderedRevision(url, state);
-      yield* tryAsync(async () => {
+      return yield* tryAsync(async () => {
         await page.waitForFunction(revisionEqualsFn, String(rev));
         await page
           .locator('.lf-margin-marker[data-lf-kinds~="comment"]')
@@ -558,9 +535,9 @@ const shootCard = (browser: Playwright.Browser, url: string) =>
         await page.waitForSelector(
           ".lf-margin-preview .lf-page-thread .lf-msg[data-lf-author=agent]",
         );
+        await settle(page);
+        return takeScreenshot(page);
       });
-      yield* settle(page);
-      return yield* takeScreenshot(page);
     }),
   );
 

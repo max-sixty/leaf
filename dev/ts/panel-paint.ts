@@ -16,11 +16,9 @@
  * (`browser/browser-support.md`), so keep probe's default Chromium.
  */
 import os from "node:os";
-import { BunServices } from "@effect/platform-bun";
-import { DateTime, Effect } from "effect";
+import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
-import { oneFrame, rendered, waitForProbe } from "../../server/render/probes.ts";
-import { PANEL } from "./lib/browser.ts";
+import { oneFrame, PANEL, rendered, waitForProbe } from "./lib/browser.ts";
 
 type Route = readonly ["keyboard" | "pointer", string];
 type Rgb = readonly [number, number, number];
@@ -37,13 +35,9 @@ const ROUTES: ReadonlyArray<Route> = [
   ["pointer", ".lf-fp-minimize"],
 ];
 
-const runEffect = <A, E>(eff: Effect.Effect<A, E, BunServices.BunServices>) =>
-  Effect.runPromise(eff.pipe(Effect.provide(BunServices.layer)));
-
 const settled = async (page: Playwright.Page): Promise<void> => {
-  await runEffect(
-    rendered(page).pipe(Effect.andThen(waitForProbe(page, "restingIn", [PANEL]))),
-  );
+  await rendered(page);
+  await waitForProbe(page, "restingIn", [PANEL]);
 };
 
 // The mark's and the ring's colours as a screenshot holds them. Computed style keeps a
@@ -276,7 +270,7 @@ export async function run(
       } else {
         await page.locator(action).hover();
         await page.mouse.down();
-        await runEffect(oneFrame(page));
+        await oneFrame(page);
         await page.mouse.up();
       }
       await settled(page);

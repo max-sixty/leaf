@@ -258,6 +258,14 @@ describe("agents/antigravity contracts", () => {
             assert.deepStrictEqual(yield* stop(sid, "USER_CANCELED"), {});
             assert.isTrue(isTurnClosed(yield* sessions.readLifecycle(sid)));
 
+            // It holds a turn only once.
+            const held = (executionNum: number) =>
+              stop(sid, "NO_TOOL_CALL", { executionNum, continuationActive: false });
+            yield* pre(sid, 0);
+            assert.strictEqual((yield* held(0))["decision"], "continue");
+            assert.deepStrictEqual(yield* held(1), {});
+            assert.isTrue(isTurnClosed(yield* sessions.readLifecycle(sid)));
+
             // Oversized (> 48 KiB) delivery falls back to readable pointer.
             yield* appendComment(page, "x".repeat(52_000));
             const big = stepMsg(yield* pre(sid, 0));
@@ -280,7 +288,7 @@ describe("agents/antigravity contracts", () => {
             yield* sessions.promptTurn("agy-wake");
             assert.deepStrictEqual(yield* stop("agy-wake", "NO_TOOL_CALL"), {});
             assert.isTrue(isTurnClosed(yield* sessions.readLifecycle("agy-wake")));
-            assert.deepStrictEqual(woken, ["agy-wake"]);
+            assert.deepStrictEqual(woken, [sid, "agy-wake"]);
 
             // Started own task does not hold Stop or wake on idle, and shows at PreInvocation.
             const pTask = yield* setupPage(p.join(dir, "task"), "agy-task");
@@ -336,6 +344,43 @@ describe("agents/antigravity contracts", () => {
               }),
             ),
           );
+        }),
+      ),
+  );
+
+  it.live(
+    "asks once after each restart for a command that records the new process",
+    () =>
+      withDir("leaf-agy-restarted-", (dir, _fs, p) =>
+        Effect.gen(function* () {
+          const sid = "agy-restarted";
+          const env = {
+            XDG_STATE_HOME: p.join(dir, "state"),
+            ANTIGRAVITY_CONVERSATION_ID: sid,
+          };
+          const prompt = runHook({
+            hookEventName: "PreInvocation",
+            conversationId: sid,
+            invocationNum: 0,
+          });
+          const page = yield* setupPage(p.join(dir, "page"), sid).pipe(
+            Effect.provide(makeLayer({ env })),
+          );
+          for (const pid of [900_001, 900_002]) {
+            yield* Effect.gen(function* () {
+              assert.include(stepMsg(yield* prompt), `leaf server start ${page}`);
+              assert.deepStrictEqual(
+                yield* runHook({
+                  hookEventName: "Stop",
+                  conversationId: sid,
+                  executionNum: 0,
+                  terminationReason: "NO_TOOL_CALL",
+                }),
+                {},
+              );
+              assert.deepStrictEqual(yield* prompt, {});
+            }).pipe(Effect.provide(makeLayer({ env, proc: fixedProc(pid) })));
+          }
         }),
       ),
   );

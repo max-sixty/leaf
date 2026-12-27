@@ -527,7 +527,9 @@ function ended(
 ) {
   const { model, props } = $;
   const open = model.open.binding === file.binding;
-  const slow = next.slow && dirty(next) && !next.failure && !next.latest;
+  // Words whose last save failed are late until one lands.
+  const late = next.slow || Boolean(file.failure);
+  const slow = late && dirty(next) && !next.failure && !next.latest;
   const settled = {
     ...next,
     slow,

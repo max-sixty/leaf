@@ -72,6 +72,7 @@ import {
 import { canonicalPath, pluginRoot, statIfExists } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { capturePageSnapshot } from "./snapshot";
+import { versionDocument } from "../serving/page-paths";
 
 const textEncoder = new TextEncoder();
 
@@ -860,7 +861,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
     });
   }
   const version = asked ?? stamped.findLast(([, at]) => at === revision)?.[0] ?? null;
-  const url = version === null ? "/" : `/versions/v${version}.html`;
+  const url = version === null ? "/" : `/${versionDocument(version)}`;
 
   const loaded = yield* loadRevision(canonicalDir, revision, rawEvents);
   const document = loaded.reading.document;

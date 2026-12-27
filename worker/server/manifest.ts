@@ -10,6 +10,7 @@ import type { PageSource } from "../../server/serving/page-source";
 import { PAGE_RESOURCE_RE } from "../../server/serving/routes";
 import { canonicalPath } from "../../server/storage/files";
 import { SITE_MANIFEST } from "./constants";
+import { revisionPath } from "../../server/serving/page-paths";
 
 export { SITE_MANIFEST };
 export const SITE_ORIGIN = "https://leaf.page";
@@ -148,7 +149,7 @@ export const publishedRevisionRoot = Effect.fn("manifest.publishedRevisionRoot")
         otherExec.identity === current.identity &&
         namesEffectUi(otherExec.document.html) === currentEffectUi
       ) {
-        return `${page.assets}/revisions/${stem}`;
+        return `${page.assets}/${revisionPath(stem)}`;
       }
     }
     return null;

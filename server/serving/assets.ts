@@ -31,6 +31,7 @@ import {
 import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
 import type { PageSourceError } from "./page-source";
 import type { ServingResource } from "./runtime";
+import { revisionPath } from "./page-paths";
 
 export const REVISION_DOC_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}\.html$/;
 export const VERSION_DOC_RE = /^v([1-9][0-9]*)\.html$/;
@@ -223,7 +224,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       ctx.assetRoot !== undefined ? yield* ctx.assetRoot(revision) : null;
     const assetRoot =
       customAssetRoot ??
-      `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${artifact.identity}`;
+      `${ctx.pageRoot.replace(/\/+$/, "")}/${revisionPath(artifact.identity)}`;
     const shareUrl =
       !ctx.isSample && ctx.token.length > 0
         ? `${ctx.requestUrl.origin}${ctx.pageRoot}/?t=${encodeURIComponent(ctx.token)}`
@@ -368,7 +369,7 @@ export const servePageFile = Effect.fn("assets.servePageFile")(function* (
       ctx.assetRoot !== undefined ? yield* ctx.assetRoot(revision) : null;
     const assetRoot =
       customAssetRoot ??
-      `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${artifact.identity}`;
+      `${ctx.pageRoot.replace(/\/+$/, "")}/${revisionPath(artifact.identity)}`;
     const resource = deliveredResource(
       artifact,
       logicalPath,

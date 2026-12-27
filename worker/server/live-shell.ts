@@ -31,6 +31,11 @@ import {
   walkDirectoryFiles,
 } from "../../server/storage/files";
 import { PUBLICATION } from "./manifest";
+import {
+  revisionDocument,
+  revisionPath,
+  versionDocument,
+} from "../../server/serving/page-paths";
 
 const textEncoder = new TextEncoder();
 
@@ -112,7 +117,7 @@ export const initialState = Effect.fn("liveShell.initialState")(function* (
     latest.reading.document,
     active,
     {
-      url: `/revisions/${latest.name}.html`,
+      url: `/${revisionDocument(latest.name)}`,
       process: false,
       data,
       publication: PUBLICATION,
@@ -185,7 +190,7 @@ export const writeLiveShell = Effect.fn("liveShell.writeLiveShell")(
       const exec = yield* runtime.executing(loaded.artifact, canonicalDir);
       revisionNames.set(revision, loaded.name);
 
-      const relativeRoot = `revisions/${loaded.name}`;
+      const relativeRoot = revisionPath(loaded.name);
       const baseRoot = (options.assetRoot ?? pageRoot).replace(/\/+$/, "");
       const revisionRoot = `${baseRoot}/${relativeRoot}`;
       const version = reverseVersions.get(revision) ?? null;
@@ -233,11 +238,11 @@ export const writeLiveShell = Effect.fn("liveShell.writeLiveShell")(
 
     yield* writeUnique("index.html", documents.get(active)!);
     for (const [version, revision] of versions) {
-      yield* writeUnique(`versions/v${version}.html`, documents.get(revision)!);
+      yield* writeUnique(versionDocument(version), documents.get(revision)!);
     }
     for (const revision of revisions) {
       yield* writeUnique(
-        `revisions/${revisionNames.get(revision)!}.html`,
+        revisionDocument(revisionNames.get(revision)!),
         documents.get(revision)!,
       );
     }

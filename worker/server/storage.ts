@@ -103,6 +103,11 @@ import {
   readSiteManifest,
   siteMetadata,
 } from "./manifest";
+import {
+  revisionDocument,
+  revisionPath,
+  versionDocument,
+} from "../../server/serving/page-paths";
 
 export const CHUNK_BYTES = 1024 * 1024;
 const UPLOADS = 8;
@@ -515,7 +520,7 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
     loaded.reading.document,
     revision,
     {
-      url: `/revisions/${loaded.name}.html`,
+      url: `/${revisionDocument(loaded.name)}`,
       tx,
       process: false,
       publication: PUBLICATION,
@@ -534,7 +539,7 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
   if (captured.state.activity.answers.length === 0) paths.add("api/news");
   for (const [rev, name] of yield* snapshotSource.revisionNames) {
     paths.add(`api/state?revision=${rev}`);
-    paths.add(`revisions/${name}`);
+    paths.add(revisionPath(name));
     if ((yield* publishedRevisionRoot(snapshotSource, pageEntry, rev)) !== null)
       continue;
     const exec = yield* snapshotSource.executingFor(rev);
@@ -543,12 +548,12 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       ...Object.keys(exec.widgetAliases),
     ])) {
       if (!logical.startsWith(`/${MEDIA_DIR}/`)) {
-        paths.add(`revisions/${exec.identity}${logical}`);
+        paths.add(`${revisionPath(exec.identity)}${logical}`);
       }
     }
   }
   for (const version of (yield* snapshotSource.versionRevisionsMap).keys()) {
-    paths.add(`versions/v${version}.html`);
+    paths.add(versionDocument(version));
   }
   const mediaEntries = yield* fs
     .readDirectoryEntries(pathService.join(pageDir, MEDIA_DIR))

@@ -125,8 +125,8 @@ The Decision Inbox, code and timelines, a long press, an on-screen keyboard, a t
 Back, two tabs of one browser, paste and drop, and a playground's presets.
 
 `mixed_dropped_option.py`, `mixed_undone_comment.py`, `mixed_editor_removed.py`,
-`mixed_retried_file.py`, `mixed_resolved_box.py`, `mixed_undone_setting.py` and
-`mixed_choice_undone.py` play by hand the faults this player found on `main`
+`mixed_retried_file.py`, `mixed_resolved_box.py`, `mixed_undone_setting.py`,
+`mixed_choice_undone.py` and `mixed_stalled_tab.py` play by hand the faults this player found on `main`
 (found-mixed.md).
 
 ## The files, and how to add to them

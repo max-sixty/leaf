@@ -1,5 +1,13 @@
 # Found on `main` by the mixed histories
 
+## A tab in view that crashes as nothing answers loses what was typed since
+
+A phone that is locked, or shows another app, tells the page first, and every box then keeps
+its words on the device. A page process that dies in view, while requests neither answer nor
+fail, takes what was typed since they stopped answering, in every box and all three engines.
+On d51566fb54 and 09729e9a84: `python dev/history_fuzz/mixed_stalled_tab.py TREE comment bare
+2000 webkit`, and `hides` for `bare` for a phone.
+
 ## Ctrl+Z after "Use file version" gives nothing back if the agent writes the file again
 
 - **Doing**: their line of a file clashes with the agent's. They press Use file version, and

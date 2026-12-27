@@ -332,8 +332,8 @@ export const PanelFocus = Mount.makeStream(
 );
 
 // What presses.js says each press and edit does (`DoPress`).
-const doPress = <Next>(
-  $: { readonly run: (command: ReturnType<typeof DoPress.make>) => Next },
+const doPress = (
+  $: Component.Step<FloatingPanelModel, FloatingPanelMessage, never>,
   press: PanelEvents,
 ) => $.run(DoPress.make({ press }));
 const PRESSED = Object.fromEntries(

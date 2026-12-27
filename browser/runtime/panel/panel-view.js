@@ -332,8 +332,8 @@ export const PanelFocus = Mount.makeStream(
 );
 
 // What presses.js says each press and edit does (`DoPress`).
-const doPress =       (
-  $                                                                      ,
+const doPress = (
+  $                                                                 ,
   press             ,
 ) => $.run(DoPress.make({ press }));
 const PRESSED = Object.fromEntries(

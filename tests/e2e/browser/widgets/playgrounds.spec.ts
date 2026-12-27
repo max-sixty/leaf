@@ -1861,42 +1861,45 @@ function serveSlowVan(serve: ServeFixture, late = ""): Promise<ServedPage> {
   );
 }
 
-test("words typed while a page script loads are the user's", async ({
-  page,
-  serve,
-}) => {
-  const served = await serveSlowVan(
-    serve,
-    'document.querySelector("[name=note]").value = "None";',
-  );
-  await openPage(page, served.baseUrl);
-  const note = page.getByLabel("Note");
-  const packers = page.getByLabel("Packers");
-  await page.route("**/api/event", refuse);
-  await note.fill("Side door");
-  await holdRoutes(page, "**/held.js", async (held) => {
-    await Promise.all([held, page.reload({ waitUntil: "commit" })]);
+test(
+  "words typed while a page script loads are the user's",
+  {
+    tag: "@firefox",
+  },
+  async ({ page, serve }) => {
+    const served = await serveSlowVan(
+      serve,
+      'document.querySelector("[name=note]").value = "None";',
+    );
+    await openPage(page, served.baseUrl);
+    const note = page.getByLabel("Note");
+    const packers = page.getByLabel("Packers");
+    await page.route("**/api/event", refuse);
+    await note.fill("Side door");
+    await holdRoutes(page, "**/held.js", async (held) => {
+      await Promise.all([held, page.reload({ waitUntil: "commit" })]);
+      await expect(packers).toHaveValue("5");
+      await expect(note).toHaveValue("Side door");
+      await page.unroute("**/api/event", refuse);
+      await note.fill("Back gate");
+      await note.press("Tab");
+      await expect
+        .poll(() => lastValues(served), {
+          message: "the later words were never saved alone",
+        })
+        .toEqual([{ note: "Back gate" }]);
+    });
+    await waitUntilReady(page);
+    await expect(note).toHaveValue("Back gate");
+    await expect(page.locator("output[name=summary]")).toContainText("Book 5 packers.");
+    await sending(page, "the lift", () => page.getByLabel("Tail lift").check());
+    expect(await lastValues(served)).toEqual([{ note: "Back gate", lift: true }]);
+    await sending(page, "the reset", () => btn(page, "Reset", true).click());
     await expect(packers).toHaveValue("5");
-    await expect(note).toHaveValue("Side door");
-    await page.unroute("**/api/event", refuse);
-    await note.fill("Back gate");
-    await note.press("Tab");
-    await expect
-      .poll(() => lastValues(served), {
-        message: "the later words were never saved alone",
-      })
-      .toEqual([{ note: "Back gate" }]);
-  });
-  await waitUntilReady(page);
-  await expect(note).toHaveValue("Back gate");
-  await expect(page.locator("output[name=summary]")).toContainText("Book 5 packers.");
-  await sending(page, "the lift", () => page.getByLabel("Tail lift").check());
-  expect(await lastValues(served)).toEqual([{ note: "Back gate", lift: true }]);
-  await sending(page, "the reset", () => btn(page, "Reset", true).click());
-  await expect(packers).toHaveValue("5");
-  await expect(note).toHaveValue("None");
-  expect(await lastValues(served)).toEqual([{}]);
-});
+    await expect(note).toHaveValue("None");
+    expect(await lastValues(served)).toEqual([{}]);
+  },
+);
 
 for (const reloads of ["after", "before"] as const) {
   test(`a setting undone before the server has it stays undone, reloading ${reloads} the answer`, async ({

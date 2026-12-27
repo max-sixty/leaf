@@ -607,20 +607,18 @@ export const ReadingPlace = flushSubscription(
     let frame                = null;
     let holds                                   ;
     let keep                      = null;
-    // Safari holds the reader's words still from a place it notes before a layout, except
-    // a layout it runs inside a style update, as an answer's can be. This box gives it a
-    // layout of its own to note the place in, so an answer above the reader doesn't move
-    // the page.
-    const laid = document.createElement("div");
-    laid.dataset.lfRuntime = "";
-    laid.style.cssText =
-      "all: initial; position: fixed; contain: strict; height: 1px; visibility: hidden";
-    document.body.append(laid);
     const open = (which                        ) => {
       if (which || frame === null) holds = which;
       if (frame !== null) return;
-      laid.style.width = laid.style.width === "1px" ? "2px" : "1px";
-      void laid.offsetWidth;
+      // Safari holds the reader's words still from a place it notes before a layout,
+      // except a layout it runs inside a style update, as an answer's can be. Changing the
+      // live region's width, which nobody sees, gives Safari a layout of its own to note
+      // the place in, so an answer above the reader doesn't move the page.
+      const said = document.querySelector             ("body > .lf-chrome > .lf-live");
+      if (said) {
+        said.style.width = said.style.width ? "" : "2px";
+        void said.offsetWidth;
+      }
       frame = nextRender(() => {
         frame = null;
       });
@@ -642,7 +640,6 @@ export const ReadingPlace = flushSubscription(
         deafen();
         cancelRender(frame);
         keep?.();
-        laid.remove();
       },
     };
   },

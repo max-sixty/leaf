@@ -407,9 +407,7 @@ ${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. ${line}</p>`).join("
       ),
       { packages: ["ui"] },
     );
-    const root = appendComment(served, "How long is it?", {
-      anchor: { element: "p10" },
-    });
+    const root = appendComment(served, "How long is it?");
     await openPage(page, served.url);
     const read = page.locator("#p10");
     await read.evaluate((node) => node.scrollIntoView({ block: "center" }));

@@ -1,7 +1,8 @@
 /**
  * Puts `server/main.ts` in one file, with its bytecode beside it, in place of `start.js`.
  * Bun otherwise reads and compiles Leaf's source again for every command and hook,
- * which is over half the time a short one takes.
+ * which is over half the time a short one takes. It also joins the browser runtime's
+ * modules (`join-runtime.ts`), so a page served to a phone opens sooner.
  *
  * Bytecode serves only the Bun that made it (another reads the JavaScript instead), so
  * each copy builds its own. `bin/leaf` starts this in the background from Claude Code's
@@ -10,6 +11,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { LOCK_EX, LOCK_NB, openFlock } from "./flock";
+import { joinRuntime } from "./join-runtime";
 
 // Every write goes to this folder, even once an update has put another in its place.
 process.chdir(import.meta.dirname);
@@ -24,6 +26,12 @@ if (first && !fs.existsSync("start.js.jsc")) {
   try {
     // Fails before the work where this copy can't be written.
     fs.writeFileSync("start.js.tmp", "");
+    // leaf.page's image comes with the copy its pages were published with.
+    if (!fs.existsSync("../../dist/kernel")) {
+      process.chdir("../../browser");
+      await joinRuntime();
+      process.chdir("../server/platform");
+    }
     const { outputs } = await Bun.build({
       entrypoints: [path.join(server, "main.ts")],
       target: "bun",

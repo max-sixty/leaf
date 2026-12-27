@@ -14,7 +14,7 @@ import { brotliDecompressSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { Window } from "happy-dom";
 
-import { runtimeEntries } from "../../build/runtime-bundle.mjs";
+import { runtimeEntries } from "../../server/platform/join-runtime.ts";
 import { bundleSite } from "../bundle-runtime.mjs";
 import { widgetImports } from "../../browser/runtime/state/widget-imports.js";
 

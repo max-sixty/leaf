@@ -1,18 +1,25 @@
 /** The open thread between its card and the floating panel, as its passage stops showing
  *  and shows again: where it is drawn, and what the user in it keeps hold of. */
-import type { Browser, Locator, Page } from "playwright/test";
-import { PANEL_THREAD, panelField } from "../../harness/actions.ts";
+import { type Browser, devices, type Locator, type Page } from "playwright/test";
+import {
+  dispatchTouch,
+  openPanelThread,
+  PANEL_THREAD,
+  panelField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage, type ServeFixture } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   marginsLaidOut,
   openPage,
+  panelSettled,
   rendered,
   resized,
   scrollSettled,
   sending,
   told,
 } from "../../harness/waits.ts";
+import { appendComment } from "../threads/support.ts";
 import { commentOn, openNewPage, rowFor } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -77,6 +84,64 @@ async function openMessageEdit(browser: Browser, serve: ServeFixture) {
     },
   };
 }
+
+test("the wheel over the panel's thread goes on to the page from its ends", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const short = appendComment(served, "Which job comes first?");
+  const long = appendComment(served, "Every job, in order. ".repeat(200));
+  await openPage(page, served.url);
+  const view = page.locator(".lf-fp-view");
+  const tops = async () => [
+    await view.evaluate((node) => node.scrollTop),
+    await page.evaluate(() => window.scrollY),
+  ];
+  const wheelOver = async (thread: string) => {
+    await openPanelThread(page, thread);
+    await panelSettled(page, true, "thread");
+    await scrollSettled(page);
+    await view.evaluate((node) => node.scrollTo(0, 0));
+    const box = (await view.boundingBox())!;
+    await page.mouse.move(box.x + 80, box.y + 20);
+    await page.mouse.wheel(0, 200);
+  };
+  await wheelOver(short);
+  await expect.poll(tops).toEqual([0, 200]);
+  await wheelOver(long);
+  await expect.poll(tops).toEqual([200, 200]);
+});
+
+test("a finger's swipe past the end of the panel's thread leaves the page", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const thread = appendComment(served, "Every job, in order. ".repeat(200));
+  const page = await openNewPage(browser, served.url, devices["Pixel 7"]);
+  await openPanelThread(page, thread);
+  await panelSettled(page, true, "thread");
+  const view = page.locator(".lf-fp-view");
+  const box = (await view.boundingBox())!;
+  const phone = await page.context().newCDPSession(page);
+  const swipeUp = async () => {
+    const x = box.x + 80;
+    const y = box.y + box.height / 2;
+    await dispatchTouch(phone, "touchStart", [[x, y]]);
+    for (let moved = 40; moved <= 240; moved += 40)
+      await dispatchTouch(phone, "touchMove", [[x, y - moved]]);
+    await dispatchTouch(phone, "touchEnd", []);
+    await scrollSettled(page);
+  };
+  await view.evaluate((node) => node.scrollTo(0, 0));
+  await swipeUp();
+  expect(await view.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await view.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+  await swipeUp();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.close();
+});
 
 test("a passage showing again leaves the reply being typed in the panel", async ({
   browser,

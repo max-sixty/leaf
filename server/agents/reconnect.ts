@@ -66,15 +66,14 @@ export interface ReconnectService {
     startedMs: number,
     directory: string | null | undefined,
   ) => Effect.Effect<ReadonlyArray<SourceFinding>, LockedRecordError>;
-  readonly takeMoved: (
-    harness: HarnessInstance,
-    startedMs: number,
-    directory: string | null | undefined,
-  ) => Effect.Effect<ReadonlyArray<SourceFinding>, DeliveryWriteError>;
   readonly serveResumed: (
     harness: HarnessInstance,
-    options?: { readonly startedMs?: number | undefined },
-  ) => Effect.Effect<void, LockedRecordError>;
+    options?: {
+      readonly directory?: string | null | undefined;
+      readonly replaced?: string | null | undefined;
+      readonly startedMs?: number | undefined;
+    },
+  ) => Effect.Effect<ReadonlyArray<SourceFinding>, DeliveryWriteError>;
 }
 
 export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
@@ -216,6 +215,14 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         return refused;
       });
 
+      // Whoever has a page taken lists it, to take it back once resumed.
+      const listMoved = (session: string, page: string, moved: boolean) =>
+        sessions.updateState(session, (state) => {
+          const others = (state.movedPages ?? []).filter((other) => other !== page);
+          const movedPages = moved ? [...others, page] : others;
+          return Effect.succeed([{ ...state, movedPages }, undefined] as const);
+        });
+
       const claimFrom = (
         holder: HarnessInstance,
         pageDir: string,
@@ -237,7 +244,10 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
                       reason: "another session has taken the page, or it was released",
                     });
                   }
+                  if (holder.session !== claim.id)
+                    yield* listMoved(holder.session, pageDir, true);
                   yield* claims.publish(pageDir, claim);
+                  yield* listMoved(claim.id, pageDir, false);
                 }),
               ),
             );
@@ -328,66 +338,69 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         return [...found, ...(yield* moveServers(harness, startedMs))];
       });
 
-      const takeMoved: ReconnectService["takeMoved"] = Effect.fn("Reconnect.takeMoved")(
-        function* (harness, startedMs, directory) {
-          const existing = yield* sessions.readLifecycle(harness.session);
-          if (existing !== null) return [];
-
-          const moved = yield* harnesses.movedFrom(harness);
-          if (moved === null) return [];
-
-          const over = yield* sessions.readLifecycle(moved);
-          if (over === null) return [];
-
-          const owner = yield* harnesses.owner(harness);
-          const holder: HarnessInstance = { ...harness, session: moved };
-          yield* sessions.endSession(moved);
-          yield* sessions.carryOn(over, harness.session, owner);
-          if (over.providerNamedTurns) {
-            yield* sessions.recordHookSeen(harness.session);
-          }
-
-          const priorClaims = yield* claims.list(moved);
-          const untaken: Array<SourceFinding> = [];
-
-          for (const resolved of priorClaims) {
-            const pageDir = resolved.claim.page;
-            const ok = yield* Effect.gen(function* () {
-              const claim = yield* claims.prepare(
-                harness,
-                pageDir,
-                directory ?? resolved.claim.cwd,
-              );
-              yield* claimFrom(holder, pageDir, claim, startedMs);
-              return true;
-            }).pipe(Effect.orElseSucceed(() => false));
-            if (!ok) {
-              untaken.push(agentFindings.serverDown(pageDir));
-            }
-          }
-          return untaken;
-        },
-      );
-
       const serveResumed: ReconnectService["serveResumed"] = Effect.fn(
         "Reconnect.serveResumed",
       )(function* (harness, options) {
         const record = yield* sessions.readLifecycle(harness.session);
+        // At a resume, a missing owner env skips takeover rather than failing the hook,
+        // matching UserPromptSubmit, so `toServe` still revives the session's pages.
+        const named = harnesses.owner(harness);
+        const owner = yield* options?.replaced
+          ? named
+          : named.pipe(Effect.catchTag("RefusedError", () => Effect.undefined));
+
+        let moved = (yield* sessions.readState(harness.session))?.movedPages ?? [];
+        const over =
+          options?.replaced && record === null
+            ? yield* sessions.readLifecycle(options.replaced)
+            : null;
+        const elsewhere =
+          isSessionLive(over) &&
+          over.owner.kind === "pid" &&
+          owner?.kind === "pid" &&
+          over.owner.pid !== owner.pid;
+        if (over !== null && owner !== undefined && !elsewhere) {
+          moved = (yield* claims.list(over.id)).map(({ claim }) => claim.page);
+          yield* sessions.endSession(over.id);
+          yield* sessions.carryOn(over, harness.session, owner);
+          if (over.providerNamedTurns) {
+            yield* sessions.recordHookSeen(harness.session);
+          }
+        }
+
         const holder = isSessionLive(record) ? record.owner : undefined;
         // A prompt that came first may have begun a generation nothing owns yet.
-        if (record !== null && holder?.kind !== "unowned") {
-          // Missing owner env skips takeover rather than failing the hook, matching
-          // UserPromptSubmit, so `toServe` still revives the session's pages.
-          const owner = yield* harnesses
-            .owner(harness)
-            .pipe(Effect.catchTag("RefusedError", () => Effect.undefined));
-          // Compares owners, since another program can now have the old one's pid.
-          if (owner !== undefined && !Equal.equals(holder, owner)) {
-            yield* sessions.takeUp(record, owner);
-            if (record.providerNamedTurns) {
-              yield* sessions.recordHookSeen(harness.session);
-            }
+        // Compares owners, since another program can now have the old one's pid.
+        if (
+          record !== null &&
+          holder?.kind !== "unowned" &&
+          owner !== undefined &&
+          !Equal.equals(holder, owner)
+        ) {
+          yield* sessions.takeUp(record, owner);
+          if (record.providerNamedTurns) {
+            yield* sessions.recordHookSeen(harness.session);
           }
+        }
+
+        const startedMs = options?.startedMs ?? (yield* Clock.currentTimeMillis);
+        const untaken: Array<SourceFinding> = [];
+        for (const page of moved) {
+          const now = yield* claims.read(page);
+          if (now === null || !(yield* provide(initialized(page)))) continue;
+          // A session this process ran before may not have been recorded as ended yet.
+          const ended =
+            Equal.equals(now.session?.owner, owner) || !(yield* claims.isActive(now));
+          if (!ended) continue;
+          const { cwd, id } = now.claim;
+          yield* claims.prepare(harness, page, options?.directory ?? cwd).pipe(
+            Effect.flatMap((claim) =>
+              claimFrom({ ...harness, session: id }, page, claim, startedMs),
+            ),
+            Effect.catch(() =>
+              Effect.sync(() => untaken.push(agentFindings.serverDown(page))),
+            ),
+          );
         }
 
         const pages = yield* toServe(harness);
@@ -400,6 +413,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             .revive(pageDir, harness, { deadline })
             .pipe(Effect.ignore);
         }
+        return untaken;
       });
 
       return Reconnect.of({
@@ -407,7 +421,6 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         toMove,
         moveServers,
         serveAgain,
-        takeMoved,
         serveResumed,
       });
     }),

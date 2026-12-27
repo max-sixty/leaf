@@ -155,6 +155,8 @@ lf-filter {
 }
 .lf-filter-end {
   field-sizing: content;
+  /* Firefox gives an emptied field no width, which reads as out of the user's sight. */
+  min-inline-size: 1px;
   box-sizing: content-box;
   block-size: auto;
   padding: 0;

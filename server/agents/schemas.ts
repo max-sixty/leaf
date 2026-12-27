@@ -4,7 +4,7 @@
  *
  * State-home records (`SESSION_LIFECYCLE@70`, `PAGE_CLAIM@68`,
  * `SESSION_CHANGES@1`, `DELIVERY@83`, `COMPLETION@43`, `ANTIGRAVITY_APP@67`)
- * and per-session operational state (`SESSION_STATE@1`) decode timestamps
+ * and per-session operational state (`SESSION_STATE@2`) decode timestamps
  * directly to `DateTime.Utc`.
  */
 import { DateTime, Option, Schema } from "effect";
@@ -156,7 +156,7 @@ const AntigravityEndpointSchema = Schema.Struct({
 export type AntigravityEndpoint = typeof AntigravityEndpointSchema.Type;
 
 /**
- * Unified per-session operational state (`sessions/<key>.state@1.json`, mode
+ * Unified per-session operational state (`sessions/<key>.state@2.json`, mode
  * `0o600`, serialized under `sessions/<key>.delivery.lock`).
  *
  * Optional fields use `Schema.optional` so setting any field to `undefined`
@@ -172,12 +172,14 @@ const SessionStateSchema = Schema.Struct({
   lastWake: Schema.optional(LastWakeSchema),
   wokenByPage: Schema.optional(Schema.Record(Schema.String, PageWakeCountSchema)),
   nudgeBackoff: Schema.optional(Schema.Record(Schema.String, NudgeBackoffSchema)),
+  /** The pages another session took from this one by a session's start (`claimFrom`). */
+  movedPages: Schema.optional(Schema.Array(Schema.String)),
 });
 export type SessionState = typeof SessionStateSchema.Type;
 
 export const SESSION_STATE = defineRecord({
   kind: "session-state",
-  since: 1,
+  since: 2,
   schema: SessionStateSchema,
   mode: 0o600,
 });

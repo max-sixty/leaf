@@ -145,6 +145,7 @@ import { DocumentConfig } from "../state/context.js";
 import { ServerClient } from "../transport/server-client.js";
 import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
+import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
@@ -772,11 +773,12 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         return true;
       };
 
-      // Brings what the browser keeps for `ctx` up to date, where it keeps anything or
-      // the user has written on from a message, which their next save replaces on the
-      // server.
+      // Brings what the browser keeps for `ctx` up to date, where it keeps anything, the
+      // user has written on from a message, which their next save replaces on the server,
+      // or a widget saves words as the page is hidden, since no answer may reach it.
       const keepUnsentInLayer = (ctx: string) => {
         if (
+          document.visibilityState === "hidden" ||
           wroteOnFrom(ctx).length > 0 ||
           [...kept.values()].some((entry) => entry.ctx === ctx)
         )
@@ -1205,6 +1207,7 @@ export const settleDraft = (ctx: string, attempt: string) => {
   };
   keepDraft(ctx, record);
   dropWritingPlace(ctx, attempt);
+  getService(Errors).passErrorsAt(ctx);
   return record;
 };
 const createDraftRecord = (

@@ -1559,13 +1559,12 @@ export const Playground = Html.component({
       const model = { ...$.model, fields, seen, needs, buttons };
       if (by === "page") return model;
       const before = valuesOf($.model.fields);
-      // One that was theirs already and that this gesture leaves alone is theirs still.
-      const own = (field       ) =>
-        (field.name in $.model.mine && same(before[field.name], field.value)) ||
-        theirs($.props, field, field.value);
+      const own = fields.filter((field) => theirs($.props, field, field.value));
+      // One this gesture leaves alone stands, though the form has yet to show it.
+      const left = fields.filter(({ name, value }) => same(before[name], value));
       const mine =
         by === "user" && one === null
-          ? valuesOf(fields.filter(own))
+          ? { ...valuesOf(own), ...pick(model.mine, Object.keys(valuesOf(left))) }
           : {
               ...model.mine,
               ...valuesOf(

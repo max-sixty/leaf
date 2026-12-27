@@ -276,6 +276,14 @@ test("another device's setting that comes with an admission stands as this one g
     assert.deepEqual(s.model.mine, { ...tune, a: "3", b: "5" });
   }));
 
+test("another device's setting stands as this one types before the form shows it", () =>
+  story(verbs(), (s) => {
+    s.send(splitting({ note: "Hal" }));
+    log(s, { tune: { a: "9" } });
+    s.send(splitting({ note: "Half" }));
+    assert.deepEqual(s.model.mine, { a: "9", note: "Half" });
+  }));
+
 test("an act that gave way isn't given up again", () =>
   story(verbs(), (s) => {
     s.send(splitting({ b: "5", c: "3" }));

@@ -43,6 +43,9 @@ for (const target of PAGE_FIXTURES) {
   });
 }
 
+// Companion `.jsonl` seeds are hand-written and bypass `leaf thread reply` when
+// admitted by fixture builders, so this gate drives them through the real CLI door
+// rather than duplicating its markup checks (a copied list would miss new checks).
 test("every seeded fragment passes the real thread reply door", async ({
   browserName,
   isolatedSession: session,

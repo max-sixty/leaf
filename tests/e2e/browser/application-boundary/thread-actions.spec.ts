@@ -415,6 +415,18 @@ test("the gallery's headless inbox edits, replies, reacts, resolves, starts and 
     await expect(inbox.locator(".list li")).toHaveCount(2);
   });
 
+  await test.step("an edit in progress survives picking another thread and back", async () => {
+    const list = inbox.getByRole("list", { name: "Inbox threads" });
+    await edit.click();
+    await field.fill("Half-typed edit");
+    await list.getByRole("button", { name: /Second topic/ }).click();
+    await expect(field).toHaveCount(0);
+    await list.getByRole("button", { name: /Held edit before user reply/ }).click();
+    await expect(field).toHaveValue("Half-typed edit");
+    await rootTurn.getByRole("button", { name: "Cancel" }).click();
+    await expect(field).toHaveCount(0);
+  });
+
   await test.step("Jump lands on the message itself, not the thread's reply", async () => {
     await jump.click();
     await expect(

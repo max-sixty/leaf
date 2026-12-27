@@ -1248,52 +1248,56 @@ export function createMarginCard({
                     rises,
                   });
                   watch();
-                  const position = await driver.position(
-                    floatingUi.computePosition,
-                    commentReference(place, reference),
-                    { placement, middleware },
-                    plane,
-                    place.element,
-                  );
-                  if (!position || !stillCurrent()) return;
-                  active.arriving = false;
-                  if (held?.key === active.threadKey) held = null;
-                  const { scale } = active.side.landed(position);
-                  const anew = !active.followed;
-                  if (anew) active.followed = true;
-                  const region = boundary.cut;
-                  const reach = region ? shadowReach() : 0;
-                  driver.stand(position);
-                  carryPlaced?.();
-                  keeps(card, "data-lf-thread-placement", THREAD_SIDES[side]);
-                  const box = driver.clientBox(position);
-                  if (anew && active.sent)
-                    cardMotion.play(box, scale.y, active.sent.field);
-                  card.style.removeProperty("visibility");
-                  if (region) {
-                    const cuts = {
-                      "--lf-cut-top": (region.top - box.top) / scale.y,
-                      "--lf-cut-right": (box.right - region.right) / scale.x,
-                      "--lf-cut-bottom": (box.bottom - region.bottom) / scale.y,
-                      "--lf-cut-left": (region.left - box.left) / scale.x,
-                    };
-                    for (const [edge, cut] of Object.entries(cuts))
-                      card.style.setProperty(edge, layoutPx(Math.max(cut, -reach)));
-                  } else for (const edge of CUT_EDGES) card.style.removeProperty(edge);
-                  active.withheldFocus?.();
-                  active.withheldFocus = null;
-                  cardAway.set(
-                    box.bottom <= boundary.top || box.top >= boundary.bottom,
-                  );
-                  // Its thread fits its answer to where the card stands in this task,
-                  // which may follow a draw that changed the card's content.
-                  landed.set({
-                    route,
-                    key: active.threadKey,
-                    side,
-                    entry: subject.entry.key,
-                  });
-                  if (driver.resized()) placeNow(active);
+                  return driver
+                    .position(
+                      floatingUi.computePosition,
+                      commentReference(place, reference),
+                      { placement, middleware },
+                      plane,
+                      place.element,
+                    )
+                    .then((position) => {
+                      if (!position || !stillCurrent()) return;
+                      active.arriving = false;
+                      if (held?.key === active.threadKey) held = null;
+                      const { scale } = active.side.landed(position);
+                      const anew = !active.followed;
+                      if (anew) active.followed = true;
+                      const region = boundary.cut;
+                      const reach = region ? shadowReach() : 0;
+                      driver.stand(position);
+                      carryPlaced?.();
+                      keeps(card, "data-lf-thread-placement", THREAD_SIDES[side]);
+                      const box = driver.clientBox(position);
+                      if (anew && active.sent)
+                        cardMotion.play(box, scale.y, active.sent.field);
+                      card.style.removeProperty("visibility");
+                      if (region) {
+                        const cuts = {
+                          "--lf-cut-top": (region.top - box.top) / scale.y,
+                          "--lf-cut-right": (box.right - region.right) / scale.x,
+                          "--lf-cut-bottom": (box.bottom - region.bottom) / scale.y,
+                          "--lf-cut-left": (region.left - box.left) / scale.x,
+                        };
+                        for (const [edge, cut] of Object.entries(cuts))
+                          card.style.setProperty(edge, layoutPx(Math.max(cut, -reach)));
+                      } else
+                        for (const edge of CUT_EDGES) card.style.removeProperty(edge);
+                      active.withheldFocus?.();
+                      active.withheldFocus = null;
+                      cardAway.set(
+                        box.bottom <= boundary.top || box.top >= boundary.bottom,
+                      );
+                      // Its thread fits its answer to where the card stands in this task,
+                      // which may follow a draw that changed the card's content.
+                      landed.set({
+                        route,
+                        key: active.threadKey,
+                        side,
+                        entry: subject.entry.key,
+                      });
+                      if (driver.resized()) placeNow(active);
+                    });
                 };
                 void land().catch((error) => {
                   if (stillCurrent()) close();

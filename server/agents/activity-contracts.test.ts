@@ -1099,17 +1099,20 @@ describe("agents/activity-contracts", () => {
       ),
   );
 
-  it.live("page claim and server start handoff summary, preserving active starts", () =>
-    withAgentEnv(
-      {
-        prefix: "leaf-act-handoff-",
-        sid: "s1",
-        extraEnv: (dir, path) => ({
-          CLAUDE_CONFIG_DIR: path.join(dir, "claude-cfg"),
-          LEAF_DELIVERS: String(process.pid),
-        }),
-      },
-      testClaimAndServerHandoff,
-    ),
+  it.live(
+    "page claim and server start handoff summary, preserving active starts",
+    () =>
+      withAgentEnv(
+        {
+          prefix: "leaf-act-handoff-",
+          sid: "s1",
+          extraEnv: (dir, path) => ({
+            CLAUDE_CONFIG_DIR: path.join(dir, "claude-cfg"),
+            LEAF_DELIVERS: String(process.pid),
+          }),
+        },
+        testClaimAndServerHandoff,
+      ),
+    { tags: ["integration"] },
   );
 });

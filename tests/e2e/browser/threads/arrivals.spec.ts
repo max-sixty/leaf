@@ -437,6 +437,54 @@ ${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. ${line}</p>`).join("
   },
 );
 
+test("an answer above the reader leaves their words in place where the browser anchors no scroll", async ({
+  page,
+  serve,
+}) => {
+  // Safari before 27 has no scroll anchoring, which its support query says.
+  await page.addInitScript(() => {
+    const supports = CSS.supports.bind(CSS) as (...query: string[]) => boolean;
+    CSS.supports = (...query: string[]) =>
+      !query[0]!.startsWith("overflow-anchor") && supports(...query);
+  });
+  const served = await serve(
+    leafPage(
+      "The fix",
+      `<lf-diff id="fix" view="patch"><pre>
+diff --git a/a.py b/a.py
+index 1111111..2222222 100644
+--- a/a.py
++++ b/a.py
+@@ -1,2 +1,3 @@
+ alpha one
++beta two
+ gamma three
+</pre></lf-diff>
+${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. The rest of it runs on for a line.</p>`).join("\n")}`,
+      { head: "<style>html { overflow-anchor: none }</style>" },
+    ),
+    { packages: ["diff"] },
+  );
+  const root = appendComment(served, "Why this line?", {
+    anchor: { element: "fix", datum: JSON.stringify(["a.py", "new", "beta two"]) },
+  });
+  await openPage(page, served.url);
+  const thread = page.locator("#fix .lf-page-thread");
+  await expect(thread).toBeVisible();
+  const read = page.locator("#p20");
+  await read.evaluate((node) => node.scrollIntoView({ block: "center" }));
+  await scrollSettled(page);
+  const tall = (await thread.boundingBox())!.height;
+  const stood = (await read.boundingBox())!.y;
+
+  appendAgentReply(served, root, "It adds the second step. ".repeat(20));
+  await expect
+    .poll(async () => (await thread.boundingBox())!.height)
+    .toBeGreaterThan(tall);
+  await rendered(page);
+  expectClose((await read.boundingBox())!.y, stood, 1);
+});
+
 test.describe("panel reply arrival continuity and undo", () => {
   test.use({ watchShifts: false });
 

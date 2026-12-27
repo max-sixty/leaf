@@ -378,7 +378,8 @@ export class InteractionLog extends Context.Service<
       };
 
       // The page's server keeps the structural fields of what follows, and the words
-      // only where the user set `full_trace` (`observation_log.kept`).
+      // only where the user set `full_trace` (server/records/observations.ts,
+      // `keptInteractionEntries`).
       const signal = yield* Effect.abortSignal;
       for (const type of [
         "pointerdown",

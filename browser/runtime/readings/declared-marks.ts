@@ -74,7 +74,8 @@ const openingGroupHeading = (node: MarkableElement): MarkableElement | null => {
 };
 
 /** Accessible name for a `reading-role` element: its `label` attribute, falling back to
- *  its opening heading / `<hgroup>` for `group` (`passages.element_name`). */
+ *  its opening heading / `<hgroup>` for `group` (server/source/passages.ts,
+ *  `elementName`). */
 const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
   const label = node.attrs.label?.trim();
   if (label) return label;

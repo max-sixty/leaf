@@ -273,35 +273,6 @@ LONG_LINE_DIFF_PAGE = leaf_page(
 )
 
 
-# Where the two things in the right margin stand, and how much of the board is over the
-# controls. The controls stand in the rail, and they hang off the column rather than out
-# of the rail's strip, so the strip's own edge says nothing about where they are.
-RAIL_BAND_PAGE = leaf_page(
-    "rail band",
-    """
-<h1 id="t">Release</h1>
-<lf-suggestion id="sug-copy">
-  <lf-old><p id="old-line">Refill every feeder each morning.</p></lf-old>
-  <lf-new><p>Refill a feeder when its camera shows it half-empty.</p></lf-new>
-</lf-suggestion>
-<lf-board id="plan">
-  <lf-column id="r1" label="Todo"><lf-card id="rk1" label="One">    <strong>One</strong> <lf-suggestion id="sug-card">
-      <lf-old><p>By hand.</p></lf-old>
-      <lf-new><p>On the timer.</p></lf-new>
-    </lf-suggestion></lf-card></lf-column>
-  <lf-column id="r2" label="Doing"></lf-column>
-  <lf-column id="r3" label="Done"></lf-column>
-</lf-board>
-<p id="gap" style="margin-block: 600px">Prose far enough below the changes that no row
-reaches this part of the page.</p>
-<lf-board id="later">
-  <lf-column id="l1" label="Todo"><lf-card id="lk1" label="Two"><strong>Two</strong></lf-card></lf-column>
-  <lf-column id="l2" label="Done"></lf-column>
-</lf-board>
-""",
-)
-
-
 # A page hanging apparatus of its own in the margin, level with a wide widget. The theme
 # has no rule for a project's own furniture and cannot — this is the case the two claims
 # in it are declarations of, seen from the side where nobody has declared anything.

@@ -27,6 +27,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { fieldPress } from "../drafts/helpers.ts";
+import { latestPress } from "../projection/helpers.ts";
 import { appendComment, expectClose } from "../threads/support.ts";
 import { boxOf } from "../widgets/helpers.ts";
 import {
@@ -1238,4 +1239,94 @@ test("focusing the page field closes open tabbed views and Reply sits beside Sho
   await field(page).click();
   await expect(threads).toHaveCount(0);
   await expect(field(page)).toBeFocused();
+});
+
+test("a long Versions list opens beside the version shown, by finger and by key", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  for (let version = 2; version <= 13; version += 1)
+    await served.publish(
+      version,
+      LONG_PAGE.replace("Paragraph 0.", `Paragraph ${version} revised.`),
+      "Moved the rollout decision into its own section. ".repeat(3),
+    );
+  for (const by of ["finger", "key"] as const) {
+    await test.step(by, async () => {
+      const touch = by === "finger";
+      // A version takes one line under a mouse, so only a short window cuts the list off.
+      const page = touch
+        ? await openTouchPage(browser, served.url, { isMobile: true })
+        : await floating(
+            await browser.newPage({ viewport: { width: 390, height: 480 } }),
+            served.url,
+          );
+      const view = await panelMenuAt(page, "versions", { touch });
+      const older = view
+        .locator(".lf-fp-version > .lf-fp-item")
+        .filter({ hasText: /^\s*v2\b/ });
+      await (touch ? older.tap() : older.click());
+      await expect(page).toHaveURL(/\/versions\/v2\b/);
+      await waitUntilReady(page);
+
+      if (touch) await panelMenuAt(page, "versions", { touch });
+      else await fromBody(page, "g", "Shift+V");
+      await panelSettled(page, true, "versions");
+      expect(await view.evaluate((v) => v.scrollHeight > v.clientHeight)).toBe(true);
+      const shown = view.locator(".lf-fp-version[data-lf-current]");
+      await expect(shown).toContainText("Showing");
+      const [list, row] = [await boxOf(view), await boxOf(shown)];
+      expect(row.y).toBeGreaterThanOrEqual(list.y - 0.5);
+      expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height + 0.5);
+      // A key lands on the version Versions offers, the one before.
+      await expect(
+        touch ? view : view.locator(".lf-fp-version > .lf-fp-item").last(),
+      ).toBeFocused();
+      await page.close();
+    });
+  }
+});
+
+test("an older version says so in the row, whose press or key opens the latest", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await floating(page, served.url);
+  await settled(page);
+  const [icon, latest] = [await boxOf(leafBtn(page)), latestPress(page)];
+  await expect(latest).toHaveCount(0);
+  const expectOlder = async () => {
+    await expectPlaceholder(page, /^v1 of 2 · /);
+    await expect(latest).toBeVisible();
+  };
+  const expectLatest = async () => {
+    await expect(page.locator("main")).toContainText("Paragraph zero.");
+    await expect(latest).toHaveCount(0);
+    await expect(field(page)).not.toHaveAttribute("placeholder", /of 2/);
+  };
+
+  // The agent revises the page under the open tab, which keeps what it shows.
+  await served.publish(2, LONG_PAGE.replace("Paragraph 0.", "Paragraph zero."), "two");
+  await told(page);
+  await expectOlder();
+  await settled(page);
+  expect(await boxOf(leafBtn(page))).toEqual(icon);
+  await latest.click();
+  await expectLatest();
+
+  await (
+    await panelMenuAt(page, "versions")
+  )
+    .locator(".lf-fp-version:not([data-lf-current]) .lf-fp-label")
+    .click();
+  await expect(page).toHaveURL(/\/versions\/v1\b/);
+  await expectOlder();
+  await expect(latest.locator("kbd")).toHaveText(["g", "V", "l"]);
+  await fromBody(page, "g", "Shift+V");
+  await panelSettled(page, true, "versions");
+  await press(page, "l");
+  await expect(page).not.toHaveURL(/\/versions\//);
+  await expectLatest();
 });

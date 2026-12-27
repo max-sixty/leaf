@@ -52,8 +52,8 @@ export const panelThread = (page: Page, root: string) =>
   page.locator(`${PANEL_THREAD}[data-lf-thread="${root}"]`);
 export const markerFor = (page: Page, id: string) =>
   page.locator(`[data-lf-margin-for="${id}"] .lf-margin-marker`);
-export const expectClose = (a: number, b: number, tol: number) =>
-  expect(Math.abs(a - b)).toBeLessThanOrEqual(tol);
+export const expectClose = (a: number, b: number, tol: number, message?: string) =>
+  expect(Math.abs(a - b), message).toBeLessThanOrEqual(tol);
 
 export const widgetFiles = (
   tag: string,

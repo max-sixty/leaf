@@ -347,7 +347,7 @@ test("a Tab during travel to a reader keeps its focus and adds no history", asyn
   ).toBe(true);
 });
 
-test("a refused conversation gives its words back unless the user wrote others", async ({
+test("a refused conversation gives its words back ahead of any written since", async ({
   page,
   serve,
 }) => {
@@ -363,7 +363,9 @@ test("a refused conversation gives its words back unless the user wrote others",
       await expect(field).toHaveValue("");
       if (later) await field.fill(later);
       await refuseEvent(creation, "Deliberate creation refusal");
-      await expect(field).toHaveValue(later ?? "Refused conversation");
+      await expect(field).toHaveValue(
+        later ? `Refused conversation ${later}` : "Refused conversation",
+      );
     });
   expect(held.pending).toBe(0);
   await held.release();

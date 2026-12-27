@@ -2449,3 +2449,63 @@ test("native layer transitions change state without rewriting reflected attribut
     w.dialog.close();
   });
 });
+
+test("a focus move redraws the scopes it enters and leaves, however many the page has", async ({
+  browser,
+  serve,
+}) => {
+  const strip = (n: number) =>
+    `<lf-tabs id="tabs-${n}">${[0, 1, 2]
+      .map(
+        (part) =>
+          `<lf-tab id="s${n}-${part}" label="Part ${part}"><p>Strip ${n}.</p></lf-tab>`,
+      )
+      .join("")}</lf-tabs>`;
+  /** How often each function ran as focus went from one strip to another of `count`. */
+  const moved = async (count: number) => {
+    const page = await browser.newPage();
+    const strips = Array.from({ length: count }, (_, n) => strip(n)).join("");
+    const served = await serve(
+      leafPage("Many tab strips", `<h1>Many tab strips</h1>${strips}`),
+    );
+    await openPage(page, served.url);
+    await page.locator("#tabs-3").getByRole("tab").first().click();
+    await rendered(page);
+    const session = await openDevtools(page);
+    await session.send("Profiler.enable");
+    await session.send("Profiler.startPreciseCoverage", {
+      callCount: true,
+      detailed: true,
+    });
+    await session.send("Profiler.takePreciseCoverage");
+    await page
+      .locator("#tabs-7 [role=tab]")
+      .first()
+      .evaluate((tab: HTMLElement) => tab.focus({ preventScroll: true }));
+    await rendered(page);
+    const { result } = await session.send("Profiler.takePreciseCoverage");
+    const ran = new Map<string, number>();
+    for (const { url, functions } of result) {
+      const module = path.basename(url.split("?")[0]!);
+      for (const { functionName, ranges } of functions) {
+        const name = `${module}:${functionName}`;
+        const times = ranges[0]!.count;
+        if (times) ran.set(name, (ran.get(name) ?? 0) + times);
+      }
+    }
+    await page.close();
+    return ran;
+  };
+
+  const few = await moved(8);
+  const many = await moved(40);
+  expect(few.get("lf-tabs.js:tabKeys")).toBeGreaterThan(0);
+  expect(few.get("lf-tabs.js:tabKeys")).toBeLessThanOrEqual(4);
+  expect(many.get("lf-tabs.js:tabKeys")).toBe(few.get("lf-tabs.js:tabKeys"));
+  for (const name of [
+    "key-scopes.js:report",
+    "key-scopes.js:view",
+    "document-root.js:view",
+  ])
+    expect(many.get(name), name).toBeUndefined();
+});

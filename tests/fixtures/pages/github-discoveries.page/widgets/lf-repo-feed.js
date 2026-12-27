@@ -108,7 +108,6 @@ const RepoFeedProps = Schema.Struct({
   ...widgetProps,
   id: Schema.String,
   value: Schema.optional(Stories),
-  threads: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
 const RepoFeedModel = Schema.Struct({
   ...Filters,
@@ -191,7 +190,7 @@ export const StoryAges = UiAtom.family(storyAgesAtom, { name: "StoryAges" });
 const EMPTY_DATUM_THREADS = Object.freeze({});
 const EMPTY_DATUM_THREADS_ATOM = Atom.make(EMPTY_DATUM_THREADS);
 
-const DatumThreads = UiAtom.family(
+export const DatumThreads = UiAtom.family(
   (id) => {
     if (!id) return EMPTY_DATUM_THREADS_ATOM;
     return Atom.make((get) => {
@@ -382,7 +381,7 @@ export const RepoFeed = Html.component({
     },
     datumThreads: {
       provider: DatumThreads,
-      select: (_model, props) => (props.threads ? "" : (props.id ?? "")),
+      select: (_model, props) => props.id,
     },
     output: {
       provider: WidgetOutput,
@@ -490,7 +489,7 @@ export const RepoFeed = Html.component({
       });
     },
     ClickedDiscuss: ($, { id }) => {
-      const threads = $.props.threads ?? $.reads.datumThreads;
+      const threads = $.reads.datumThreads;
       const thread = Object.hasOwn(threads, id) ? threads[id] : null;
       if (thread) return $.run(OpenThread.make({ thread, part: "reply" }));
       const item = $.model.reading.shown.value?.items.find((story) => story.id === id);

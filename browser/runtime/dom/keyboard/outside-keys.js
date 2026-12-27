@@ -15,9 +15,9 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { KeyAddress, KeyScope, checkedScope,             } from "./key-reading.js";
-import { KeyPress, pressedRow } from "./key-scopes.js";
+import { KeyPress, pressedRow, sayRan } from "./key-scopes.js";
 
 
 const declared = createStateAtom                   ([]);
@@ -54,6 +54,23 @@ export function declareKeys(
     declared.set(declared.peek().filter((one) => one !== read));
   };
 }
+
+/** Offer one of the page's commands, as `row` reads it, until the returned stop, and run
+ *  `press` for each press that finds it running. */
+export const declarePageCommand = (
+  row                           ,
+  press               ,
+) =>
+  declareKeys(
+    Atom.make((get)                      => [
+      { scope: "page", stands: "page", title: null, rows: [row(get)] },
+    ]).pipe(Atom.withEquality(Equal.equals)),
+    (pressed, _scope, binding) => {
+      if (pressed.does !== "runs") return;
+      sayRan(pressed, binding);
+      press();
+    },
+  );
 
 // ---------------------------------------------------------------------------
 // The document's side (keyboard.ts)

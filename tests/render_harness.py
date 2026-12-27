@@ -499,7 +499,7 @@ TOKEN = "test-page-key"
 
 @cache
 def _leaf_bun() -> str:
-    """The Bun executable `bin/leaf` selects (`>= 1.4.5`)."""
+    """The Bun executable `bin/leaf` selects (`>= 1.5.0`)."""
     return subprocess.check_output(
         [str(ROOT / "bin" / "leaf"), "--root"],
         env={**os.environ, "BUN_OPTIONS": "--print process.execPath"},

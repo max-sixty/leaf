@@ -16,7 +16,7 @@ import {               Layer } from "/vendor/effect-ui.js";
 
 
 
-// The spec the registration opens threads through, so replacing its `reveal` steers it.
+// What the registration opens threads through, so replacing its `reveal` steers it.
 let spec              = null;
 
 const exposed = () => {
@@ -33,13 +33,12 @@ export function exposeReader()       {
     document,
     Layer.succeed(ThreadActions, {
       ...previous,
-      registerThreadPresentation: (owner, registered) => {
-        const held       = { ...registered };
+      registerThreadPresentation: (owner, reveal) => {
+        const held       = { reveal };
         spec = held;
-        return previous.registerThreadPresentation(owner, {
-          ...registered,
-          reveal: (...args) => held.reveal(...args),
-        });
+        return previous.registerThreadPresentation(owner, (...args) =>
+          held.reveal(...args),
+        );
       },
     }),
   );

@@ -2032,7 +2032,7 @@ describe("what a live page's server answers", () => {
           kind: "reply",
           parent: comment.event.id,
           revision: 1,
-          text: "Yes",
+          emoji: "👍",
         };
         expect((yield* say(reply)).error).toBe("The message this answers was deleted");
 

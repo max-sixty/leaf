@@ -26,7 +26,7 @@
    that moved it, and needs no draw first: a draft saved in another tab is placed before
    anything on this page draws it. What does need a draw first reaches placement from
    the draw that owns it, which asks it to place every anchor again (`placeAgain`): a
-   package's reader once it has drawn its parts (records/thread/presentation.js), since
+   package's reader once it has drawn its parts (records/thread/primary-reader.js), since
    what a reader draws can hold an element an anchor names; a revision's draw
    (features/version.js); a widget's seat turning rendered (host/widget-seat.js); a
    widget's data changing (records/projection/data.js); a travel that has a widget draw

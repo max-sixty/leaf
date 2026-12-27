@@ -33,13 +33,7 @@ import type { PageModesService } from "../dom/page-modes.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
-import {
-  inlineText,
-  joinInline,
-  quotedInline,
-  sameInline,
-  type Inline,
-} from "../lib/inline.js";
+import { inlineText, joinInline, quotedInline, type Inline } from "../lib/inline.js";
 import { labelWords } from "../lib/words.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { marginRow, threadMarks } from "./margin-model.js";
@@ -498,7 +492,8 @@ export function createAnnotationInventory({
 
   // An entry is a function of its group (`marginRow`). Array fields hold items
   // retained by identity (items via `captureItem`, offers that carry controls), while
-  // scalar/record fields (such as `workflowReceipt`) compare structurally via `Equal.equals`.
+  // its title and scalar/record fields (such as `workflowReceipt`) compare structurally
+  // via `Equal.equals`.
   // A group holding what the last collection's entry under its key was made from keeps
   // that entry.
   function keptEntry(group: EntryGroup, previous: Made): InventoryRow {
@@ -506,9 +501,7 @@ export function createAnnotationInventory({
     if (!last) return marginRow(group);
     const held = (field: keyof EntryGroup) => {
       const [was, now] = [last.group[field], group[field]];
-      if (field === "title")
-        return sameInline(was as Inline | undefined, now as Inline | undefined);
-      return Array.isArray(now) && Array.isArray(was)
+      return field !== "title" && Array.isArray(now) && Array.isArray(was)
         ? was.length === now.length && now.every((thing, at) => thing === was[at])
         : Equal.equals(was, now);
     };

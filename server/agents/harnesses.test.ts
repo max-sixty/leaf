@@ -28,7 +28,14 @@ import {
   SCRUBBED_IDENTITY_OVERLAY,
   uncountedName,
 } from "./harnesses/index";
-import { ANTIGRAVITY_APP, type SessionLifecycle } from "./schemas";
+import {
+  ANTIGRAVITY_APP,
+  LIFECYCLE_SUFFIX,
+  SESSION_LIFECYCLE,
+  SESSION_STATE,
+  type SessionLifecycle,
+  STATE_SUFFIX,
+} from "./schemas";
 import { Sessions } from "./sessions";
 import { DeadHttpLayer, makeAgentTestLayer } from "./test-helpers";
 
@@ -1125,6 +1132,85 @@ console.log(resp);
         }).pipe(
           Effect.provide(
             makeTestLayer({ XDG_STATE_HOME: dir }, DeadHttpLayer, fakeProc),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.effect(
+    "propagates RecordCorruptError from Claude Code normalizeHookPayload and Codex liveTurn/transcriptPath while preserving missing-record defaults",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-h-corrupt-" });
+        const codexHome = pathService.join(dir, "codex");
+        yield* fs.makeDirectory(codexHome, { recursive: true });
+
+        yield* Effect.gen(function* () {
+          const home = yield* StateHome;
+          const harnesses = yield* Harnesses;
+          const codex = (session: string) =>
+            ({ name: "codex", session, agent: "Codex" }) as const;
+
+          assert.isNull(yield* harnesses.liveTurn(codex("cx-missing")));
+          assert.isUndefined(yield* harnesses.transcriptPath(codex("cx-missing")));
+
+          // A damaged optional state file falls back to null on Codex just as
+          // Presence.liveFacts does on every harness.
+          const corruptStateFile = SESSION_STATE.file(
+            home.sessionFile("cx-corrupt-state", STATE_SUFFIX),
+            pathService,
+          );
+          yield* fs.makeDirectory(pathService.dirname(corruptStateFile), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(corruptStateFile, "{corrupt json");
+          assert.isNull(yield* harnesses.liveTurn(codex("cx-corrupt-state")));
+
+          const cases: ReadonlyArray<{
+            readonly file: string;
+            readonly read: () => Effect.Effect<unknown, { readonly _tag: string }>;
+          }> = [
+            {
+              file: SESSION_LIFECYCLE.file(
+                home.sessionFile("cc-corrupt-lc", LIFECYCLE_SUFFIX),
+                pathService,
+              ),
+              read: () =>
+                harnesses.normalizeHookPayload("claude-code", {
+                  session_id: "cc-corrupt-lc",
+                  prompt_id: "p2",
+                  hook_event_name: "UserPromptSubmit",
+                }),
+            },
+            {
+              file: SESSION_LIFECYCLE.file(
+                home.sessionFile("cx-corrupt-lc", LIFECYCLE_SUFFIX),
+                pathService,
+              ),
+              read: () => harnesses.liveTurn(codex("cx-corrupt-lc")),
+            },
+            {
+              file: SESSION_LIFECYCLE.file(
+                home.sessionFile("cx-corrupt-lc", LIFECYCLE_SUFFIX),
+                pathService,
+              ),
+              read: () => harnesses.transcriptPath(codex("cx-corrupt-lc")),
+            },
+          ];
+
+          for (const { file, read } of cases) {
+            yield* fs.makeDirectory(pathService.dirname(file), { recursive: true });
+            yield* fs.writeFileString(file, "{corrupt json");
+            assert.strictEqual((yield* Effect.flip(read()))._tag, "RecordCorruptError");
+          }
+        }).pipe(
+          Effect.provide(
+            makeTestLayer(
+              { XDG_STATE_HOME: dir, CODEX_HOME: codexHome },
+              DeadHttpLayer,
+            ),
           ),
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

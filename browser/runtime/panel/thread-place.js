@@ -18,10 +18,10 @@ import { carried, layoutWindow, placeBox, visualViewport } from "../dom/geometry
 import { focused } from "../dom/focus.js";
 import { aboveKeyboardAtom } from "../dom/on-screen-keyboard.js";
 import { clickOwed } from "../dom/press.js";
-import { pageScroller } from "../dom/scrolling.js";
 import { layoutPx } from "../lib/keeps.js";
 import { windowHoldsCardWith } from "../readings/content-layout.js";
 import { leafSurface } from "../readings/passages.js";
+import { scrollersOf } from "../readings/scroll-containers.js";
 import { travelling } from "../records/thread/destination.js";
 import { inRewrite } from "../records/thread/message-edit.js";
 import { threadDestination } from "../records/thread/placement.js";
@@ -60,10 +60,12 @@ function placeFor(
   // `visibleWindow`). As a keyboard goes, the window comes to stand at that corner.
   const { offsetTop, pageTop } = visualViewport;
   const corner = start && offsetTop - Math.max(0, pageTop - scrollY);
-  // A walk's route lands as its glide sets off, with the subject still to come.
-  const goal = glideGoal(pageScroller);
-  const ahead =
-    goal === null ? 0 : carried(subject, pageScroller, goal - pageScroller.scrollTop);
+  // A walk's route lands as its glides set off, with the subject still to come.
+  let ahead = 0;
+  for (const scroller of scrollersOf(subject)) {
+    const goal = glideGoal(scroller);
+    if (goal !== null) ahead += carried(subject, scroller, goal - scroller.scrollTop);
+  }
   const top = box.top + corner - ahead;
   const bottom = box.bottom + corner - ahead;
   const middle = start + height / 2;

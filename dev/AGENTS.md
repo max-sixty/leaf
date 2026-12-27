@@ -29,7 +29,7 @@ command whose name doesn't suggest it, or in a shared module (page directories i
 `dev/ts/lib/browser.ts` and `browser.py`, subprocesses in `dev/ts/lib/process.ts`,
 arms in `dev/ts/lib/arms.ts` and `arms.py`, visits and catalogue states in
 `dev/ts/lib/visits.ts`, `dev/ts/lib/states/`, `visits.py`, and `states.py`, a Leaf page
-of captures in `gallery.py`). Before writing a mechanism,
+of captures in `dev/ts/lib/gallery.ts` and `gallery.py`). Before writing a mechanism,
 search `dev/`, `evals/` and `server/` by
 the calls it has to make (the widget whose markup it writes, the library it draws or
 measures with) rather than by name, and move what you find into a module both tools

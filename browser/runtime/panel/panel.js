@@ -386,7 +386,6 @@ import { agentLayout, chosenGrouping } from "./question-groups.js";
 
 
 
-
 import {                 } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
@@ -416,7 +415,6 @@ import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { typingAtom } from "../dom/on-screen-keyboard.js";
 
 // A thread's row in Threads, which names the thread by its key.
-
 
 
 
@@ -482,7 +480,6 @@ function panelCore({
   comment,
   modes,
   threadActions,
-  registerChromeThreadPresentation,
   read: { firstUnread },
   workListActions,
   withdraw,
@@ -498,7 +495,6 @@ function panelCore({
   const thread = createPanelThread({
     modes,
     threadActions,
-    registerChromeThreadPresentation,
     threadOpening,
     showElement,
     moveThread,
@@ -508,7 +504,6 @@ function panelCore({
     commentOn: comment.commentOn,
     workListActions,
     withdraw,
-    hasPrimaryReader: thread.hasPrimaryReader,
   });
   const field = createField({
     comment,

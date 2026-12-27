@@ -30,6 +30,7 @@ import {
   Atom,
   Component,
   Effect,
+  Equal,
   Html,
   Mount,
   Schema,
@@ -120,13 +121,11 @@ export const widgetOutletsAtom = Atom.family((_widget: string) => {
   return held.pipe(Atom.keepAlive);
 });
 const WidgetOutlets = UiAtom.family(widgetOutletsAtom, { name: "WidgetOutlets" });
-const sameOffers = (a: Offers, b: Offers) =>
-  a.length === b.length && a.every((offer, at) => offer === b[at]);
 const outletsAtom = Atom.family((widget: string) =>
   Atom.make((get): Offers => {
     const held = get(widgetOutletsAtom(widget));
     return held.size ? [...held.values()].flat() : NONE;
-  }).pipe(Atom.withEquality(sameOffers)),
+  }).pipe(Atom.withEquality(Equal.equals)),
 );
 // The first outlet offered for each datum the widget draws, and for the widget itself
 // (null).
@@ -260,12 +259,6 @@ export function seatedIn(get: AtomRead, thread: ThreadRecord): SeatOffer | null 
   return offer && seatable(anchor, placement, threadOutlet(thread)) ? offer : null;
 }
 
-// Whether two seatings seat the same threads in the same outlets.
-const sameSeating = (
-  a: ReadonlyMap<string, SeatOffer>,
-  b: ReadonlyMap<string, SeatOffer>,
-) => a.size === b.size && [...a].every(([id, offer]) => b.get(id) === offer);
-
 /** The outlet that draws each seated thread, by the thread's id, read through `get`. */
 export const seatedThreadsAtom = Atom.make((get) => {
   const seated = new Map<string, SeatOffer>();
@@ -274,7 +267,7 @@ export const seatedThreadsAtom = Atom.make((get) => {
     if (offer) seated.set(thread.id, offer);
   }
   return seated as ReadonlyMap<string, SeatOffer>;
-}).pipe(Atom.withEquality(sameSeating));
+}).pipe(Atom.withEquality(Equal.equals));
 
 /** The outlet the comment box being written on `composing` stands in, read through
  *  `get`: the offer for its target, where placement finds it exactly. */
@@ -290,11 +283,6 @@ export function anchoredCommentBoxOutlet(
     ? offer
     : null;
 }
-
-const sameMarks = (
-  a: ReadonlyMap<string, MarkOffer>,
-  b: ReadonlyMap<string, MarkOffer>,
-) => a.size === b.size && [...a].every(([id, offer]) => b.get(id) === offer);
 
 /** DOM id of Leaf's floating thread card, shared by margin rows and `<ThreadMark />`
  *  so each disclosure opener names the same `aria-controls` target. */
@@ -315,7 +303,7 @@ export const markedThreadsAtom = Atom.make((get) => {
       marked.set(thread.id, offer);
   }
   return marked as ReadonlyMap<string, MarkOffer>;
-}).pipe(Atom.withEquality(sameMarks));
+}).pipe(Atom.withEquality(Equal.equals));
 
 /** The `<ThreadMark />` outlet owning each put-away new-comment draft, by draft context. */
 export const markedDraftsAtom = Atom.make((get) => {
@@ -338,7 +326,7 @@ export const markedDraftsAtom = Atom.make((get) => {
       marked.set(draft.context, offer);
   }
   return marked as ReadonlyMap<string, MarkOffer>;
-}).pipe(Atom.withEquality(sameMarks));
+}).pipe(Atom.withEquality(Equal.equals));
 
 // Live `<ThreadMark />` buttons, registered while mounted so the margin card hangs from
 // and hands focus back to the widget's mark rather than a duplicate margin row.

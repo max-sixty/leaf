@@ -58,8 +58,7 @@ import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.js";
 import { openThreadLayer } from "./host/leaf-services.js";
 import { datumOf } from "./records/thread/outlets.js";
-import { createThreadPresentation } from "./records/thread/presentation.js";
-import { endGoneReplies } from "./records/thread/replies.js";
+import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
   attachPrimary,
   createThreadDestinations,
@@ -77,7 +76,11 @@ import {
 } from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
 import { showHeld } from "./records/thread/held-news.js";
-import { composeThread as composeThreadAt } from "./records/thread/surfaces.js";
+import { readerAt } from "./records/thread/primary-reader.js";
+import {
+  composeThread as composeThreadAt,
+  declareOutletSide,
+} from "./records/thread/surfaces.js";
 import { landInThread, landSent } from "./records/thread/landing.js";
 import { ThreadsHere, threadKeysLayer } from "./records/thread/thread-keys.js";
 import {
@@ -538,21 +541,13 @@ export function applicationLayer({
         read,
         openThread: openPageThread,
       };
-      const threadPresenter = createThreadPresentation({
-        composition: {
-          open: comment.commentOn,
-          // The outlet the open box stands in, by the id its element wears.
-          outlet: (get: AtomRead) => get(commentSeatAtom)?.outlet ?? null,
-        },
-        attachPrimary,
-      });
+      // The outlet the open box stands in, by the id its element wears.
+      declareOutletSide((get) => get(commentSeatAtom)?.outlet ?? null);
       const floatingPanel = createPanel({
         comment,
         modes,
         read,
         threadActions,
-        registerChromeThreadPresentation:
-          threadPresenter.registerChromeThreadPresentation,
         workListActions,
         withdraw: undo.withdraw,
         threadOpening: threadDestinations,
@@ -585,7 +580,8 @@ export function applicationLayer({
           composeThread: (caller, datum) =>
             composeThreadAt(caller, datum, comment.commentOn),
           pressMark: margin.pressMark,
-          registerThreadPresentation: threadPresenter.registerThreadPresentation,
+          registerThreadPresentation: (owner, open) =>
+            attachPrimary({ owner, open, reader: readerAt(owner) }),
           // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the
           // user on the thread it starts as a send from Leaf's own comment box does
           // (annotations/composing/box.js), with the page left where it stands, and
@@ -622,7 +618,10 @@ export function applicationLayer({
             if (isTask(item)) return workListActions.open(id);
             if (item.thread !== null && answeredInWords(item)) {
               showHeld(item.thread);
-              return openPageThread(item.message, { part: "message" });
+              return openPageThread(item.message, {
+                part: "message",
+                focus: "visible",
+              });
             }
             return questionWalk.goToQuestion(item, drawnWidget(caller));
           },
@@ -680,7 +679,7 @@ export function applicationLayer({
             }),
           ),
         ),
-        endGoneReplies,
+        keepRepliedThreads,
         // The revision a visible tab showed, sent as the user leaves; the event door
         // keeps a send alive past its document (transport/server-client.js, `postEvent`).
         // Nothing draws it ahead of the answer.

@@ -2,7 +2,7 @@
 # The one launcher. Claude Code appends plugin bin/ directories to its Bash tool's
 # PATH; hooks and Codex resolve this launcher from the plugin or skill directory.
 #
-# Every launcher runs the tree it sits in on Bun (>= 1.4.5) from
+# Every launcher runs the tree it sits in on Bun (>= 1.5.0) from
 # `server/platform/start.js`: `server/main.ts`, or the bundle Claude Code's copy makes of
 # it at its first hook (`server/platform/build.ts`), with
 # `--tsconfig-override="$root/server/vendor/tsconfig.json"`. So a harness session runs
@@ -11,7 +11,7 @@
 # registration's and payload's to say, or a shell command's environment's, never
 # this launcher's.
 #
-# bun (>= 1.4.5) is the one program Leaf can't start without. This runs the first on PATH
+# bun (>= 1.5.0) is the one program Leaf can't start without. This runs the first on PATH
 # or in ~/.bun/bin that is new enough, passing over older ones and a version manager's
 # shim with no version set. The bundle can't check instead: a Bun from before 1.1.30 loads
 # it, runs none of it and exits 0, and one that handed over to a newer Bun would keep the
@@ -69,7 +69,7 @@ while [ -n "$rest" ]; do
     [ -f "$cand" ] && [ -x "$cand" ] || continue
     ver=$(ask_version "$cand") || continue
     case "$ver" in
-    1.4.[5-9]* | 1.4.[1-9][0-9]* | 1.[5-9].* | 1.[1-9][0-9].* | [2-9].* | [1-9][0-9].*)
+    1.[5-9].* | 1.[1-9][0-9].* | [2-9].* | [1-9][0-9].*)
         bun=$cand
         break
         ;;
@@ -79,11 +79,12 @@ while [ -n "$rest" ]; do
 done
 why=""
 if [ -n "$old" ] && [ -z "$bun" ]; then
-    why="Leaf needs Bun 1.4.5 or later, and found $old. Upgrade it with: bun upgrade"
+    why="Leaf needs Bun 1.5.0 or later, and found $old. Install the latest:"
 elif [ -z "$bun" ]; then
-    why="Leaf needs Bun to run, and it isn't in ~/.bun/bin or on the PATH your agent started with. Install it to finish setting up Leaf: curl -fsSL https://bun.sh/install | bash"
+    why="Leaf needs Bun to run, and it isn't in ~/.bun/bin or on the PATH your agent started with. Install it to finish setting up Leaf:"
 fi
 if [ -n "$why" ]; then
+    why="$why curl -fsSL https://bun.sh/install | bash"
     case "$*" in
     "hook --harness codex"*)
         case "$(cat)" in

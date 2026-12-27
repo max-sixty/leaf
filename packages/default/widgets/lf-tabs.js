@@ -72,10 +72,8 @@ import { counted } from "/runtime/lib/words.js";
 import { tally } from "/runtime/lib/tally.js";
 import { TitleWhereCut } from "/runtime/lib/tooltip.js";
 import {
-  createSearchCountsFamily,
   EMPTY_SEARCH_COUNTS,
-  makeSearchIndex,
-  rangeStartNode,
+  searchCounts,
   SearchCountsSchema,
 } from "./search-counts.js";
 
@@ -224,19 +222,18 @@ export function rowFacts(
   };
 }
 
-export const TabSearch = createSearchCountsFamily({
-  name: "TabSearch",
-  ready: (ids                   ) => ids.length > 0,
-  build: (ids) => {
-    const slots = new Map(ids.map((id, index) => [id, index]));
-    return makeSearchIndex(ids.length, (match) => {
-      for (let at = upFrom(rangeStartNode(match)); at; at = upFrom(at)) {
+export const TabSearch = searchCounts("TabSearch", (ids                   ) => {
+  const slots = new Map(ids.map((id, index) => [id, index]));
+  return {
+    size: ids.length,
+    slotOf(node) {
+      for (let at = upFrom(node); at; at = upFrom(at)) {
         const slot = slots.get(at.id);
         if (slot !== undefined) return slot;
       }
       return -1;
-    });
-  },
+    },
+  };
 });
 
 const StripRef = Html.ref("Tabs.strip", "div");

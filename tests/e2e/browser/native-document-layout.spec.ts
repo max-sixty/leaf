@@ -382,6 +382,52 @@ test("lf-scroll uncaps direct media but keeps table images fitted", async ({
   expect(r.imgW).toBeLessThan(r.tableClientW / 2);
 });
 
+test("a column on a child of main measures main as its shell", async ({
+  browser,
+  serve,
+}) => {
+  const body =
+    '<h1>Migration plan</h1><h2 id="move">Move</h2><p id="prose">Shift one cohort at a time.</p>' +
+    '<div id="room" data-width="available">Available evidence.</div>' +
+    '<div style="height: 1200px"></div>';
+  const inChild = `<section id="box" class="layout-column">${body}</section>`;
+  const placed = async (content: string, options: Parameters<typeof leafPage>[2]) => {
+    const { url } = await serve(leafPage("Layout box", content, options));
+    const page = await openPage(await browser.newPage(), url);
+    await resized(page, 1440, 800);
+    const { box, ...parts } = await readMainIdEdges(page);
+    const shell = await page.locator("main").evaluate((main) => {
+      const left = main.getBoundingClientRect().left + main.clientLeft;
+      return [left, left + main.clientWidth] as const;
+    });
+    expect(await rootOverflow(page)).toBe(0);
+    return { box, parts, shell };
+  };
+
+  const onMain = await placed(body, {});
+  expect((await placed(inChild, { layout: null })).parts).toEqual(onMain.parts);
+  for (const [name, css] of [
+    ["narrowed", "main { max-width: 900px; margin-inline: auto; }"],
+    [
+      "bordered with gutters",
+      "main { border-inline: 100px solid; height: 700px; overflow-y: auto;" +
+        " scrollbar-gutter: stable both-edges; } main::-webkit-scrollbar { width: 40px; }",
+    ],
+  ] as const) {
+    await test.step(name, async () => {
+      const { box, parts, shell } = await placed(inChild, {
+        layout: null,
+        head: `<style>${css}</style>`,
+      });
+      expect(shell[1] - shell[0]).toBeLessThan(1300);
+      for (const edges of [box!, parts["room"]!]) {
+        expect(edges[0]).toBeGreaterThanOrEqual(shell[0]);
+        expect(edges[1]).toBeLessThanOrEqual(shell[1]);
+      }
+    });
+  }
+});
+
 test("annotations read the native prose track with authored geometry", async ({
   browser,
   serve,

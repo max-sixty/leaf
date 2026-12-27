@@ -769,7 +769,13 @@ test("the question walk starts again at the question let go of, ahead of the thr
     [row(said), row(widget)],
   );
   const letGoAt = (question) =>
-    QUESTION_WALK.near({ node: null, place: null, kind: "at", thread, question });
+    QUESTION_WALK.on(readAtom, {
+      node: null,
+      place: null,
+      kind: "at",
+      thread,
+      question,
+    });
   try {
     assert.equal(letGoAt(widget.id), `question:${widget.id}`);
     assert.equal(letGoAt(null), `thread:${thread}`);

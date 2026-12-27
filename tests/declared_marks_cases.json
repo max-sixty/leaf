@@ -41,7 +41,7 @@
         "table": { "data-lf-space": "wide" },
         "quote": { "data-lf-exhibit": "" },
         "working": {},
-        "src": { "data-lf-content": "data", "data-lf-asking": "" },
+        "src": { "data-lf-content": "data", "data-lf-question": "" },
         "lit": { "data-lf-content": "data", "data-lf-verbatim": "" },
         "tabs": { "data-lf-views": "", "data-lf-view-members": "lf-tab" },
         "t1": { "data-lf-flow": "", "data-lf-reach": "wide" }

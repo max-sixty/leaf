@@ -454,7 +454,7 @@ export function ringsDrawn(rectangles                  )                     {
     // A decision's ring while the user is on its margin marker: the landing reveals
     // the marker, not the decision, so a decision taller than its room is held only
     // through the marker's own ring, not the edge rule below.
-    const unlanded = !own && el.matches("[data-lf-question]") && !fitsWhole(el);
+    const unlanded = !own && el.matches("[data-lf-in-question]") && !fitsWhole(el);
     const pastFoot =
       !own &&
       b.bottom >= innerHeight - 0.5 &&

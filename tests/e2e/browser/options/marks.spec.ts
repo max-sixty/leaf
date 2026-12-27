@@ -338,7 +338,9 @@ test.describe("marks at rest and picked", () => {
 
     await test.step("a keyboard arrival rings the card alone", async () => {
       await tabOnto(mark);
-      await expect(page.locator("#approach-decision[data-lf-question]")).toHaveCount(1);
+      await expect(page.locator("#approach-decision[data-lf-in-question]")).toHaveCount(
+        1,
+      );
       expect(await mark.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
       expect((await readMark(group))?.width ?? 0).toBe(0);
       expect((await readMark(option))?.width ?? 0).toBeGreaterThan(0);
@@ -395,7 +397,9 @@ test.describe("marks at rest and picked", () => {
     await test.step("the focused option alone draws a band, and keeps its frame", async () => {
       const mark = page.locator("#storage-evict .lf-pick");
       await tabOnto(mark);
-      await expect(page.locator("#storage-decision[data-lf-question]")).toHaveCount(1);
+      await expect(page.locator("#storage-decision[data-lf-in-question]")).toHaveCount(
+        1,
+      );
       await rendered(page);
       expect(await mark.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
       expect((await readMark(page.locator("#storage-decision")))?.width ?? 0).toBe(0);

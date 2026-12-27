@@ -262,7 +262,7 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     expect(heading).to_be_focused()
     page.keyboard.press("q")
     card = page.locator(".lf-margin-preview")
-    expect(card.locator("lf-group[data-lf-question]")).to_be_focused()
+    expect(card.locator("lf-group[data-lf-in-question]")).to_be_focused()
     page.keyboard.press("Escape")
     expect(card).to_be_hidden()
     assert page.evaluate("() => document.activeElement === document.body")
@@ -1033,7 +1033,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     question_code = address_code(page, "Margin entry", "opts-decision", question_key)
     page.keyboard.type(question_code)
     expect(page.locator("#opts-decision")).to_be_focused()
-    expect(page.locator("#opts-decision")).to_have_attribute("data-lf-question", "1")
+    expect(page.locator("#opts-decision")).to_have_attribute("data-lf-in-question", "1")
 
     # Scroll past the links to give the hyperlinks filter no members. An empty
     # filter stays empty through resize; Escape restores the complete map.

@@ -529,7 +529,7 @@ test("a modifier key after clicking a decision option shows its focus ring immed
   );
   await openPage(page, served.url);
   await page.locator("#left .lf-pick").click();
-  await expect(page.locator("#decision")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#decision")).toHaveAttribute("data-lf-in-question", "1");
   await rendered(page);
   expect(
     await page.locator("#decision").evaluate((el) => getComputedStyle(el).outlineStyle),

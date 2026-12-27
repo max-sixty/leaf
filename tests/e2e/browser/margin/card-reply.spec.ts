@@ -901,7 +901,7 @@ test("Next question rings its card or embedded options whole", async ({
     await page.keyboard.press("q");
     const options = page.locator(".lf-margin-preview lf-options#merge");
     await expect(options).toBeFocused();
-    await expect(options).toHaveAttribute("data-lf-question", "1");
+    await expect(options).toHaveAttribute("data-lf-in-question", "1");
     const drawn = await ringsDrawn(page);
     const expectedWho = await controlName.call("named", options);
     expect(

@@ -1384,11 +1384,11 @@ test("holding a key repeats only where the press is a walk", async ({
   await expect(walked).toBeFocused();
 
   await page.keyboard.press("q");
-  await expect(page.locator("#live-question-decision[data-lf-question]")).toHaveCount(
-    1,
-  );
+  await expect(
+    page.locator("#live-question-decision[data-lf-in-question]"),
+  ).toHaveCount(1);
   await press("q", true);
-  await expect(page.locator("#sug-refill[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#sug-refill[data-lf-in-question]")).toHaveCount(1);
 
   const questions = page.locator(panelView("work-list"));
   await page.keyboard.press("g");
@@ -2115,9 +2115,9 @@ test("a label press keeps the controls current keyboard location", async ({
   const words = page.locator("#frame-label span");
   await first.focus();
   const currentLocation = await availableCommands(page);
-  await expect(page.locator("#first-question-decision[data-lf-question]")).toHaveCount(
-    1,
-  );
+  await expect(
+    page.locator("#first-question-decision[data-lf-in-question]"),
+  ).toHaveCount(1);
 
   await page.evaluate(() => {
     const init: PointerEventInit = {
@@ -2160,9 +2160,9 @@ test("a label press keeps the controls current keyboard location", async ({
   await page.mouse.down();
   expect(await currentLocationRing(page)).toBeNull();
   expect(await availableCommands(page)).toEqual(currentLocation);
-  await expect(page.locator("#first-question-decision[data-lf-question]")).toHaveCount(
-    1,
-  );
+  await expect(
+    page.locator("#first-question-decision[data-lf-in-question]"),
+  ).toHaveCount(1);
   expect(await first.evaluate((el) => el.matches(":focus"))).toBe(false);
   expect(await currentLocationRing(page)).toBeNull();
   expect(
@@ -2184,9 +2184,9 @@ test("a label press keeps the controls current keyboard location", async ({
   await page.mouse.up();
   await expect(control).toBeChecked();
   await expect(control).toBeFocused();
-  await expect(page.locator("#frame-question-decision[data-lf-question]")).toHaveCount(
-    1,
-  );
+  await expect(
+    page.locator("#frame-question-decision[data-lf-in-question]"),
+  ).toHaveCount(1);
 
   await holdSelection(
     page,

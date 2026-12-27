@@ -101,9 +101,9 @@ export function paintProxyRing(
 
 // The decision the user stands in, and each box it shows through.
 const decisionBoxes = (element: Element) => [element, ...shownParts(element)];
-// `data-lf-question` stamps the decision without drawing a ring of its own, so what
+// `data-lf-in-question` stamps the decision without drawing a ring of its own, so what
 // reads it, such as a landing's scroll clearance (element-marks.css), finds the decision.
-const paintDecision = keepsOnEach(RUNTIME_PAINT_ATTRIBUTE.question);
+const paintDecision = keepsOnEach(RUNTIME_PAINT_ATTRIBUTE.inQuestion);
 
 // Stamps `element`, the decision the user stands in (records/questions/view.js,
 // `stampQuestionHere`), or none. Keyboard focus, explicit travel arrivals, and the

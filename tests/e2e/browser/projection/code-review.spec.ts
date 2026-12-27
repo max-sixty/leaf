@@ -8,7 +8,12 @@ import type * as ProjectionCodeReview from "../../../in_page/projection_code_rev
 import { openPanelThread, postUserEvent, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import {
+  leafPage,
+  patchManifest,
+  runLeaf,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   openPage,
@@ -130,11 +135,6 @@ function newFilePatch(filePath: string, lines: number): string {
     `diff --git a/${filePath} b/${filePath}\nnew file mode 100644\n--- /dev/null\n` +
     `+++ b/${filePath}\n@@ -0,0 +1,${lines} @@\n${body}`
   );
-}
-
-async function patchManifest(patch: string, env: NodeJS.ProcessEnv): Promise<unknown> {
-  const args = ["package", "run", "diff", "patch_manifest.ts"];
-  return JSON.parse(await runLeaf(args, env, { input: patch }));
 }
 
 async function commentId(

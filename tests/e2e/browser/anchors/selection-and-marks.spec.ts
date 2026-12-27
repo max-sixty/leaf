@@ -16,6 +16,7 @@ import {
   execLeaf,
   leafPage,
   LONG_PAGE,
+  patchManifest,
   runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
@@ -47,7 +48,6 @@ import {
   markPoint,
   openSelectedComment,
   PANEL,
-  patchManifest,
   pendingText,
   readExample,
   showOnPage,

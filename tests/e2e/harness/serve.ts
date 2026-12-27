@@ -131,6 +131,22 @@ export async function runLeaf(
   return result.stdout;
 }
 
+export interface PatchManifest {
+  files: Array<Record<string, unknown>>;
+}
+
+/** The diff package's manifest for a unified patch, as a page's data source takes it. */
+export async function patchManifest(
+  patch: string,
+  env: NodeJS.ProcessEnv,
+): Promise<PatchManifest> {
+  return JSON.parse(
+    await runLeaf(["package", "run", "diff", "patch_manifest.ts"], env, {
+      input: patch,
+    }),
+  ) as PatchManifest;
+}
+
 function normalizePackages(
   packages: readonly string[] | undefined,
   reading: boolean,

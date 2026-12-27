@@ -6,7 +6,7 @@ import { openDevtools } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { oneFrame, openPage } from "../harness/waits.ts";
-import { consumeBrowserErrors } from "../harness/watches.ts";
+import { consumeBrowserErrors, judgeWatches } from "../harness/watches.ts";
 import { expectReported } from "./margin/helpers.ts";
 
 const ROW = `<!doctype html><body style="margin:0">
@@ -51,26 +51,12 @@ const stillRow = (first: string) =>
   `<!doctype html><body style="margin:0"><div id="row" style="display:flex;width:300px">${first}</div>`;
 
 interface WatchWindow extends Window {
-  lfShiftsJudged?: () => Promise<void>;
-  lfWordsJudged?: () => Promise<void>;
   lfSwapsJudged?: () => Promise<void>;
 }
 
 async function openDoc(page: Page, html: string): Promise<void> {
   await page.goto(dataHtml(html));
   await oneFrame(page);
-}
-
-async function judgeWatches(page: Page): Promise<void> {
-  for (const frame of page.frames()) {
-    if (frame.isDetached()) continue;
-    await frame.evaluate(async () => {
-      const w = window as WatchWindow;
-      await w.lfShiftsJudged?.();
-      await w.lfWordsJudged?.();
-      await w.lfSwapsJudged?.();
-    });
-  }
 }
 
 async function rowPage(browser: Browser, swap: string, tall: boolean): Promise<Page> {

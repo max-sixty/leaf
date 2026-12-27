@@ -923,7 +923,7 @@ const CHECK_TEMPLATES = {
       _at,
       v: { readonly element: string; readonly verb: string; readonly count: number },
     ) =>
-      `${v.count} of the user's \`${v.verb}\` actions in #${v.element} no longer count, because its widget no longer declares that verb as they were recorded; put the verb and its fields back, or if they're to go, mark #${v.element} \`restated\``,
+      `${v.count} of the user's \`${v.verb}\` actions in #${v.element} no longer count, because its widget no longer declares that verb as they were recorded; put the verb and its fields back, or tell the user what they'll have to do again`,
   ),
   "another-leaf-serving": defineTemplate(
     (

@@ -437,7 +437,7 @@ describe("agents/advice", () => {
   );
 
   it.live(
-    "counts what the user did under a verb the widget no longer declares, until it's back or restated",
+    "counts what the user did under a verb the widget no longer declares, until it's back",
     () =>
       scoped(
         Effect.gen(function* () {
@@ -469,8 +469,6 @@ describe("agents/advice", () => {
                 },
               }),
             );
-          const rota = (attrs = "") =>
-            write(document(`<lf-rota id="week"${attrs}>Week</lf-rota>`));
           const heard = (command: string) =>
             run("page", command, page).pipe(
               Effect.map(({ findings }) =>
@@ -480,7 +478,7 @@ describe("agents/advice", () => {
               ),
             );
           yield* declare("swap", "who");
-          yield* rota();
+          yield* write(document('<lf-rota id="week">Week</lf-rota>'));
           assert.deepStrictEqual(yield* heard("claim"), []);
           for (const [day, who] of [
             ["mon", "Ada"],
@@ -508,9 +506,6 @@ describe("agents/advice", () => {
           }
           yield* declare("swap", "who");
           assert.deepStrictEqual(yield* heard("claim"), []);
-          yield* declare("move", "who");
-          yield* rota(" restated");
-          assert.deepStrictEqual(yield* heard("check"), []);
         }),
       ),
     300_000,

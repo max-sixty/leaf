@@ -35,6 +35,7 @@ import {
 import { expectKeyFaces } from "../widgets/helpers.ts";
 import {
   ACTION_ON_QUESTION,
+  cardWrites,
   claimPage,
   COMMENT_ON_QUESTION,
   commentOn,
@@ -45,6 +46,7 @@ import {
   openNewPage,
   PARAGRAPH_ON_QUESTION,
   readFixturePage,
+  scrollWrites,
 } from "./helpers.ts";
 
 const marginCardPlacement = inPage<typeof MarginCardPlacement>(
@@ -155,9 +157,6 @@ const readPaneCard = (page: Page, footId = "pane-body") =>
     footId,
   );
 
-const cardWrites = (writes: readonly ScrollWrite[]) =>
-  writes.filter((w) => w.target.some((s) => s.includes("lf-margin-preview")));
-
 async function startWorking(
   pageDir: string,
   env: NodeJS.ProcessEnv,
@@ -170,60 +169,6 @@ async function startWorking(
   );
   const { id } = JSON.parse(out.trim().split("\n").at(-1)!) as { id: string };
   await runLeaf(["task", "status", pageDir, id, "running", "--text", line], env);
-}
-
-interface ScrollWrite {
-  readonly type: string;
-  readonly attribute?: string;
-  readonly target: readonly string[];
-}
-
-interface WriteWatchWindow extends Window {
-  lfWrites?: ScrollWrite[] | null;
-  lfWriteStep?: number | null;
-}
-
-async function scrollWrites(
-  page: Page,
-  steps: readonly number[],
-  scrollerId?: string,
-): Promise<ScrollWrite[]> {
-  await page.mouse.move(2, 300);
-  await rendered(page);
-  await page.evaluate(() => {
-    const win = window as WriteWatchWindow;
-    win.lfWrites = [];
-    win.lfWriteStep = null;
-  });
-  const readTop = () =>
-    page.evaluate(
-      (id) =>
-        (id ? document.getElementById(id)! : document.scrollingElement!).scrollTop,
-      scrollerId,
-    );
-  const start = await readTop();
-  for (const [index, step] of steps.entries()) {
-    await page.evaluate(
-      ([i, dy, id]: readonly [number, number, string | undefined]) => {
-        (window as WriteWatchWindow).lfWriteStep = i;
-        (id ? document.getElementById(id)! : document.scrollingElement!).scrollBy(
-          0,
-          dy,
-        );
-      },
-      [index, step, scrollerId] as const,
-    );
-    await rendered(page);
-  }
-  expect(await readTop(), "the scroll did not go where its steps lead").toBe(
-    start + steps.reduce((a, b) => a + b, 0),
-  );
-  return page.evaluate(() => {
-    const win = window as WriteWatchWindow;
-    const writes = win.lfWrites ?? [];
-    win.lfWrites = null;
-    return writes;
-  });
 }
 
 async function assertHeadLineWithNews(

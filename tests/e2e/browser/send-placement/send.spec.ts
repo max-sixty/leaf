@@ -1,8 +1,10 @@
 /** How Send turns the comment box into its card: the growth out of the field, the words'
  *  line breaks, the page scrolling in the same task, and a phone's thread. */
-import type { Page } from "playwright/test";
+import { type Browser, chromium, type Locator, type Page } from "playwright/test";
+import type * as AnchoredBox from "../../../in_page/anchored_box.ts";
 import { selectionField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -10,23 +12,34 @@ import {
   paneScrollBehavior,
   panelSettled,
   rendered,
+  resized,
   sending,
+  wordBox,
 } from "../../harness/waits.ts";
-import { expectNear, openNewPage, readEdges } from "../margin/helpers.ts";
-import { holdMotion } from "../threads/support.ts";
+import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
+import { type Edges, expectNear, openNewPage, readEdges } from "../margin/helpers.ts";
+import { cardAtRest, holdMotion } from "../threads/support.ts";
 import {
   BOX,
   boxEdges,
   CARD,
   commentOnWords,
   FIELD,
+  firstSlot,
   linesOf,
   openSized,
   PAGE,
   placement,
   pointAt,
+  pressSend,
   sendFromBox,
+  shownCard,
+  standAt,
+  tapOnWords,
+  typeInBox,
 } from "./helpers.ts";
+
+const anchoredBox = inPage<typeof AnchoredBox>("tests/in_page/anchored_box.js");
 
 type HeldMotion = Window & { __lfHeld: Animation[] };
 
@@ -110,7 +123,6 @@ for (const touch of [false, true]) {
       hasTouch: touch,
       isMobile: touch,
     });
-    // A finger's Return starts a new line, so touch sends with the box's own button.
     await pointAt(page.locator("#step-workspace"));
     await page.keyboard.insertText(
       "This step should say which runner it targets, and whether the workspace it " +
@@ -121,14 +133,7 @@ for (const touch of [false, true]) {
       (await lines).map(({ words }) => words);
     const commented = await wordsOf(linesOf(page.locator(FIELD)));
     expect(commented.length).toBeGreaterThan(1);
-    if (touch) {
-      await page
-        .locator(BOX)
-        .getByRole("button", { name: "Comment", exact: true })
-        .tap();
-    } else {
-      await page.keyboard.press("Enter");
-    }
+    await pressSend(page, touch);
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-lf-thread-placement", /./);
     await rendered(page);
@@ -172,12 +177,7 @@ for (const { side, width, height, at } of [
       reducedMotion: "no-preference",
     });
     const subject = page.locator("#step-workspace");
-    await subject.evaluate(
-      (el, at) =>
-        scrollTo(0, el.getBoundingClientRect().top + scrollY - innerHeight * at),
-      at,
-    );
-    await rendered(page);
+    await standAt(subject, at);
     await pointAt(subject);
     await page.keyboard.insertText(`Outward expand check (${side}).`);
     await rendered(page);
@@ -359,3 +359,427 @@ test("a phone's Send keeps every line of a passage clear of its thread", async (
     });
   }
 });
+
+/** Leave a comment on the step, so its margin row stands before the next one's box. */
+async function commentBefore(page: Page, open: () => Promise<void>): Promise<void> {
+  await open();
+  await page.keyboard.insertText("An earlier comment");
+  await sendFromBox(page);
+  await page.keyboard.press("Escape");
+  await page.mouse.click(4, 300);
+  await expect(page.locator(CARD)).toBeHidden();
+  await rendered(page);
+}
+
+const WORDS = "replace the Actions";
+const STEP = "#step-workspace";
+
+interface StandingCase {
+  readonly name: string;
+  readonly size: readonly [number, number];
+  /** An element pointed at, or the long paragraph's words where null. */
+  readonly block?: string;
+  /** Whether the element is pointed at on its last line. */
+  readonly foot?: boolean;
+  /** Where the subject's top stands, as a fraction of the window's height. */
+  readonly at?: number;
+  readonly touch?: boolean;
+  /** Whether the subject already has a thread. */
+  readonly again?: boolean;
+  readonly beside?: boolean;
+}
+
+const STANDING: readonly StandingCase[] = [
+  { name: "words in a wide window", size: [1440, 900], beside: true },
+  { name: "words with a thread", size: [1920, 1080], again: true, beside: true },
+  { name: "a wide window's step", size: [1440, 900], block: STEP, beside: true },
+  // Too little room right of the paragraph for the box's least width.
+  { name: "words in a laptop's window", size: [1100, 900] },
+  { name: "a narrower window's step", size: [1024, 900], block: STEP },
+  { name: "words under a finger", size: [1024, 768], touch: true },
+  // The window has scrolled past the paragraph's top.
+  {
+    name: "a tall paragraph's foot",
+    size: [1024, 500],
+    block: "#long",
+    foot: true,
+    at: -0.3,
+  },
+];
+
+for (const {
+  name,
+  size: [width, height],
+  block,
+  foot = false,
+  at = 0.4,
+  touch = false,
+  again = false,
+  beside = false,
+} of STANDING) {
+  test(`a comment on ${name} stands ${beside ? "level with" : "clear of"} its subject and stays there sent`, async ({
+    browser,
+    serve,
+  }) => {
+    const page = await openSized(browser, await serve(PAGE), width, height, {
+      hasTouch: touch,
+      isMobile: touch,
+    });
+    const subject = page.locator(block ?? "#long");
+    const open = async () => {
+      if (block === undefined) {
+        await (touch ? tapOnWords : commentOnWords)(subject, WORDS);
+        return;
+      }
+      const y = foot ? (await subject.boundingBox())!.height - 12 : 8;
+      await subject.click({ modifiers: ["Alt"], position: { x: 40, y } });
+    };
+    if (again) await commentBefore(page, open);
+    await standAt(subject, at);
+    await open();
+    const box = await typeInBox(page, "This step should say which runner it targets");
+    const [boxSide, inline, firstLine, about, room, scrolled] = [
+      (await page.locator(BOX).getAttribute("data-lf-placement"))!.split("-")[0]!,
+      await anchoredBox.call("heldEdge", page),
+      await firstSlot(page),
+      await readEdges(subject),
+      await placement.call("commentRoom", page),
+      await page.evaluate(() => scrollY),
+    ];
+    const words = block === undefined ? (await wordBox(subject, WORDS)).y : about.top;
+
+    await pressSend(page, touch);
+    const card = page.locator(CARD);
+    await expect(card).toHaveAttribute("data-lf-thread-placement", /./);
+    const shown = await shownCard(page);
+    // A card that scrolled the page is read where it stands on the page as it was.
+    const carried = (await page.evaluate(() => scrollY)) - scrolled;
+    if (touch) expect(carried).toBe(0);
+    const placed: Edges = {
+      ...shown,
+      top: shown.top + carried,
+      bottom: shown.bottom + carried,
+    };
+    const cardSide = (await card.getAttribute("data-lf-thread-placement"))!;
+    const firstMessage =
+      (await readEdges(card.locator(".lf-msg").first())).top + carried;
+
+    for (const [side, edges, first] of [
+      [{ top: "above", bottom: "below" }[boxSide] ?? boxSide, box, firstLine],
+      [cardSide, placed, firstMessage],
+    ] as const) {
+      if (beside) {
+        expect(side).toBe("right");
+        expectNear(first, words, 8);
+        continue;
+      }
+      // Which of under and over has more room turns on a platform's fonts.
+      expect(["above", "below"]).toContain(side);
+      const gap =
+        side === "above" ? about.top - edges.bottom : edges.top - about.bottom;
+      // Typing never scrolls the page to make room, so under a finger a box that outgrew
+      // its side slides over the paragraph as far as the window's edge requires.
+      if (touch && gap < 0) {
+        const edge = side === "above" ? "top" : "bottom";
+        expectNear(edges[edge], room[edge], 0.75, { side, edges, room });
+      } else {
+        expect(gap).toBeGreaterThanOrEqual(0);
+        expect(gap).toBeLessThanOrEqual(48);
+      }
+    }
+    expectNear(placed[inline], box[inline], 8, { box, placed });
+    const held = cardSide === "above" ? "bottom" : "top";
+    expectNear(placed[held], box[held], 8, { box, placed });
+  });
+}
+
+interface SendFrame {
+  readonly words: readonly number[];
+  readonly opacity: number;
+  readonly scroll: number;
+  readonly frame: Edges;
+}
+interface Growth {
+  readonly typed: SendFrame;
+  readonly painted: boolean;
+  readonly sent: SendFrame[];
+  grew: boolean;
+}
+interface GrowthWindow extends Window {
+  marginEditorRoots: WeakMap<Element, ShadowRoot>;
+  lfGrowth?: Growth;
+}
+
+/** Read the box as typed, then the card at every frame it stands, until it has grown. */
+async function recordGrowth(page: Page, send: () => Promise<void>) {
+  await page.evaluate(() => {
+    /** Each word's box, line by line, inside `blocks`. The editor splits long text into
+     *  nodes, and a word measured whole across them reads as it is painted. */
+    const wordsIn = (blocks: Iterable<Element>): number[] =>
+      [...blocks].flatMap((block) => {
+        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        const texts: Text[] = [];
+        while (walker.nextNode()) texts.push(walker.currentNode as Text);
+        const range = document.createRange();
+        return [
+          ...texts
+            .map((text) => text.data)
+            .join("")
+            .matchAll(/\S+/g),
+        ].flatMap(({ index, 0: word }) => {
+          let [node, start] = [0, index];
+          while (start >= texts[node]!.length) start -= texts[node++]!.length;
+          range.setStart(texts[node]!, start);
+          let end = start + word.length;
+          while (end > texts[node]!.length) end -= texts[node++]!.length;
+          range.setEnd(texts[node]!, end);
+          const { x, y, width, height } = range.getBoundingClientRect();
+          return [x, y, width, height];
+        });
+      });
+    const edges = ({ left, top, right, bottom }: DOMRect) => ({
+      left,
+      top,
+      right,
+      bottom,
+    });
+    const w = window as unknown as GrowthWindow;
+    const bar = document.querySelector(".lf-anchored-comment-box")!;
+    const style = getComputedStyle(bar);
+    const editor = w.marginEditorRoots.get(bar.querySelector(".lf-response-control")!)!;
+    const growth: Growth = (w.lfGrowth = {
+      typed: {
+        words: wordsIn(editor.querySelectorAll(".cm-line")),
+        opacity: 1,
+        scroll: scrollY,
+        frame: edges(bar.getBoundingClientRect()),
+      },
+      painted:
+        style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.boxShadow !== "none",
+      sent: [],
+      grew: false,
+    });
+    const sample = () => {
+      if (w.lfGrowth !== growth) return;
+      const card = document.querySelector(".lf-margin-preview");
+      growth.grew ||= Boolean(
+        card?.querySelector(".lf-margin-preview-card")!.getAnimations().length,
+      );
+      const body = card?.querySelector(".lf-msg-body");
+      if (card?.checkVisibility() && body)
+        growth.sent.push({
+          words: wordsIn(body.children),
+          opacity: Number(getComputedStyle(body.closest(".lf-msg")!).opacity),
+          scroll: scrollY,
+          frame: edges(card.getBoundingClientRect()),
+        });
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await send();
+  await cardAtRest(page);
+  await rendered(page);
+  return page.evaluate(() => {
+    const w = window as unknown as GrowthWindow;
+    const growth = w.lfGrowth!;
+    delete w.lfGrowth;
+    return growth;
+  });
+}
+
+const SENTENCE =
+  "Keep the runner checkout fixed while the disposable workspace is safely removed. ";
+
+interface GrowthCase {
+  readonly name: string;
+  readonly size: readonly [number, number];
+  readonly at?: number;
+  readonly text?: string;
+  /** What the test does beyond sending. */
+  readonly also?: "again" | "options" | "reopen" | "touch";
+  /** Which end of a draft that scrolls the user reads as they send it. */
+  readonly read?: "end" | "start";
+  readonly tag?: "@firefox";
+}
+
+const GROWTH: readonly GrowthCase[] = [
+  { name: "a comment under its subject", size: [1024, 844], at: 0.12, also: "reopen" },
+  { name: "a comment over its subject", size: [1024, 600], at: 0.75 },
+  { name: "a comment with options", size: [1024, 600], at: 0.75, also: "options" },
+  { name: "a comment by an earlier thread", size: [1440, 900], also: "again" },
+  { name: "a finger's comment", size: [1440, 900], also: "touch" },
+  {
+    name: "two paragraphs",
+    size: [1440, 900],
+    text: "First paragraph.\n\nSecond paragraph.",
+  },
+  {
+    name: "one line at the least width",
+    size: [1728, 999],
+    text: "Show it in the text box, then move it to the errors list.",
+    tag: "@firefox",
+  },
+  {
+    name: "a scrolling comment",
+    size: [1024, 600],
+    text: SENTENCE.repeat(80),
+    read: "end",
+  },
+  {
+    name: "a scrolling comment read from its start",
+    size: [1024, 600],
+    text: SENTENCE.repeat(80),
+    read: "start",
+  },
+];
+
+for (const {
+  name,
+  size: [width, height],
+  at = 0.4,
+  text = SENTENCE.repeat(2),
+  also,
+  read,
+  tag,
+} of GROWTH) {
+  test(
+    `Send grows the card around the words of ${name}`,
+    tag === undefined ? {} : { tag },
+    async ({ browser, cpuThrottle, serve, watchShifts }) => {
+      const touch = also === "touch";
+      const served = await serve(PAGE);
+      const run = async (from: Pick<Browser, "newContext">) => {
+        const page = await openSized(from, served, width, height, {
+          reducedMotion: "no-preference",
+          hasTouch: touch,
+          isMobile: touch,
+        });
+        const subject = page.locator(touch ? "#long" : STEP);
+        const open = () => (touch ? tapOnWords(subject, WORDS) : pointAt(subject));
+        if (also === "again") await commentBefore(page, open);
+        await standAt(subject, at);
+        await open();
+        await page.keyboard.insertText(text);
+        await rendered(page);
+        const writing = page.locator(FIELD);
+        if (read !== undefined) {
+          expect(
+            await writing.evaluate((el) => el.scrollHeight > el.clientHeight),
+          ).toBe(true);
+          if (read === "start") await writing.evaluate((el) => el.scrollTo({ top: 0 }));
+        }
+        if (also === "options") {
+          await page.keyboard.press("Tab");
+          await rendered(page);
+          await writing.focus();
+        }
+        await rendered(page);
+
+        const { typed, painted, sent, grew } = await recordGrowth(page, () =>
+          sending(page, "the comment", () => pressSend(page, touch)),
+        );
+        expect(painted, "the box being written painted its frame").toBe(false);
+        expect(grew, "the card showed without growing").toBe(true);
+        expect(sent.length).toBeGreaterThan(0);
+        // The card keeps the box's reserved width and rows, and the sent words opaque and
+        // still where they were typed, on every frame. The options' row goes with the box.
+        const near = (a: readonly number[], b: readonly number[]) =>
+          a.length === b.length && a.every((at, i) => Math.abs(at - b[i]!) <= 0.75);
+        const sides = ({ left, right, top, bottom }: Edges) =>
+          also === "options" ? [left, right, top] : [left, right, top, bottom];
+        const strayed = sent.filter(
+          ({ words, opacity, scroll, frame }) =>
+            !near(words, typed.words) ||
+            !near(sides(frame), sides(typed.frame)) ||
+            opacity !== 1 ||
+            scroll !== typed.scroll,
+        );
+        expect(strayed.slice(0, 1), JSON.stringify(typed)).toEqual([]);
+        const { left, right, top, bottom } = sent.at(-1)!.frame;
+        for (const inset of [left, top, width - right, height - bottom])
+          expect(inset).toBeGreaterThanOrEqual(-0.75);
+        const card = page.locator(CARD);
+        if (read === undefined)
+          expect(
+            await card
+              .locator(".lf-thread-transcript")
+              .evaluate((el) => el.scrollHeight - el.clientHeight),
+          ).toBeLessThanOrEqual(0);
+        await expect(
+          card.getByRole("button", { name: "Resolve thread" }),
+        ).toBeVisible();
+        await expect(card.locator('leaf-text[name="reply"]')).toBeVisible();
+        if (also === "reopen") await expectReopensWhole(page, subject);
+      };
+      // Hidden scrollbars take no room in the box while the card's `scrollbar-gutter`
+      // still does, a pairing no user's browser makes, so a draft that scrolls draws its.
+      if (read !== undefined)
+        await withLaunchedWatchedBrowser(
+          () => chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] }),
+          { watchShifts, cpuThrottle },
+          run,
+        );
+      else await run(browser);
+    },
+  );
+}
+
+/** Reply in the open card, then expect its messages, their names and its empty reply to
+ *  share one reading edge, before and after it is closed and opened again, and to stand
+ *  whole beside its subject when opened in a shorter window. */
+async function expectReopensWhole(page: Page, subject: Locator): Promise<void> {
+  const card = page.locator(CARD);
+  await card.locator('leaf-text[name="reply"]').click();
+  await page.keyboard.insertText("The same placement works for a reply.");
+  await sending(page, "reply", () => page.keyboard.press("Enter"));
+  await rendered(page);
+  const expectOneReadingEdge = async () => {
+    const edges = await card.evaluate((node) =>
+      [
+        ...node.querySelectorAll(
+          ".lf-msg-head > b, .lf-msg-body, .lf-compose-placeholder",
+        ),
+      ].map((part) => {
+        const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const at = (walker.currentNode as Text).data.search(/\S/);
+          if (at < 0) continue;
+          const letter = document.createRange();
+          letter.setStart(walker.currentNode, at);
+          letter.setEnd(walker.currentNode, at + 1);
+          return letter.getBoundingClientRect().left;
+        }
+        return NaN;
+      }),
+    );
+    expect(edges).toHaveLength(5);
+    expect(Math.max(...edges) - Math.min(...edges)).toBeLessThanOrEqual(0.75);
+  };
+  const reopen = async () => {
+    await page.keyboard.press("Enter");
+    await expect(card).toBeVisible();
+    await rendered(page);
+  };
+  await expectOneReadingEdge();
+  await card.locator(".lf-margin-preview-close").click();
+  await reopen();
+  await expectOneReadingEdge();
+
+  await card.locator(".lf-margin-preview-close").click();
+  // A page at its end couldn't scroll to make the card room.
+  await page.locator("main").evaluate((el) => {
+    el.style.paddingBlockEnd = "300px";
+  });
+  await resized(page, 1024, 600);
+  await standAt(subject, 0.4);
+  await reopen();
+  const [room, shown, about] = [
+    await placement.call("commentRoom", page),
+    await readEdges(card),
+    await readEdges(subject),
+  ];
+  expect(shown.top).toBeGreaterThanOrEqual(room.top - 1);
+  expect(shown.bottom).toBeLessThanOrEqual(room.bottom + 1);
+  expect(shown.top >= about.bottom || shown.bottom <= about.top).toBe(true);
+}

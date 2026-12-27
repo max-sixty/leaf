@@ -344,8 +344,10 @@ async function expectRoomMovesTogether(
       }
       for (const { key, send, sendCorner, keyCorner } of [first, last])
         expect({ key, send, sendCorner, keyCorner }).toEqual({
-          ...{ key: 1, send: 1 },
-          ...{ sendCorner: false, keyCorner: false },
+          key: 1,
+          send: 1,
+          sendCorner: false,
+          keyCorner: false,
         });
     }
   });
@@ -392,7 +394,9 @@ async function expectRoomMovesTogether(
   await test.step("a reply past its cap keeps the cap as the thread widens", async () => {
     await draft(Array.from({ length: 25 }, (_, i) => `Reply line ${i}`).join("\n"));
     expectOneDirection(await roomFrames(page, headExpand), [
-      ...(["width", "height", "rowHeight"] as const),
+      "width",
+      "height",
+      "rowHeight",
     ]);
   });
 }
@@ -1283,7 +1287,193 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     expect(res.hidden).toBeLessThanOrEqual(1);
     expect(res.landed).toBeGreaterThan(90);
     expect(res.scrollTop).toBeGreaterThan(90);
+
+    // A picture pasted while the field grows leaves it holding the whole draft.
+    await holdPanelHeight(page);
+    await expand.click();
+    await pausePanelTransitions(page);
+    await pasteImage(field(page), solidPng(40, 30, [255, 128, 64]));
+    await finishPanelTransitions(page);
+    expect(await field(page).evaluate((b) => b.scrollHeight - b.clientHeight)).toBe(0);
   });
+});
+
+test("a long draft offers more room at a press, and a view open over it takes the corner", async ({
+  page,
+  serve,
+}) => {
+  await floating(page, (await serve(LONG_PAGE)).url);
+  const expand = page.locator(".lf-fp-expand");
+  const close = page.locator(".lf-fp-controls .lf-fp-close");
+  const words = "A line of words long enough to wrap in the panel's field, ".repeat(2);
+  await field(page).click();
+  await page.keyboard.insertText(words);
+  await expect(expand).toBeHidden();
+  const [narrow, slot] = [await boxOf(panel(page)), await boxOf(field(page))];
+  await page.keyboard.insertText(words);
+  await expect(expand).toBeVisible();
+  const before = await boxOf(field(page));
+  expect(before.width).toBe(slot.width);
+  await page.mouse.move(5, 5);
+  await expect(expand).toHaveCSS("opacity", "0");
+  await field(page).hover();
+  await expect(expand).toHaveCSS("opacity", "1");
+
+  /** With Threads open, its Close ends the controls and the field reaches the icon. */
+  const openThreadsOverDraft = async () => {
+    await press(page, "Escape", "g", "Shift+T");
+    await expect(viewOf(page, "threads")).toBeVisible();
+    await expect(expand).toBeHidden();
+    await expect(close).toBeVisible();
+    await settled(page);
+    const [icon, box] = [
+      await boxOf(leafBtn(page)),
+      await boxOf(page.locator(".lf-fp-field")),
+    ];
+    expect(icon.x - (box.x + box.width)).toBeLessThan(12);
+    await close.click();
+    await expect(viewOf(page, "threads")).toBeHidden();
+    await field(page).click();
+  };
+  await openThreadsOverDraft();
+  await expect(expand).toHaveAttribute("aria-pressed", "false");
+  await expand.click();
+  await expect(expand).toHaveAttribute("aria-pressed", "true");
+  await expect(field(page)).toBeFocused();
+  await settled(page);
+  expect((await boxOf(panel(page))).width).toBeGreaterThan(narrow.width + 100);
+  // Wider, the draft keeps at least the height it had, short of a third of the window.
+  const { height } = await boxOf(field(page));
+  expect(height).toBeGreaterThanOrEqual(before.height - 1);
+  expect(height).toBeLessThan(page.viewportSize()!.height / 3);
+  await openThreadsOverDraft();
+
+  await press(page, "ControlOrMeta+a", "Backspace");
+  await expect(expand).toBeHidden();
+  await settled(page);
+  expectClose((await boxOf(panel(page))).width, narrow.width, 1);
+});
+
+/** Open the first of two threads in the panel, with what a test of its width reads. */
+async function openWidening(page: Page, serve: ServeFixture) {
+  const served = await serve(LONG_PAGE);
+  appendComment(served, "First thread with a table to read.", {
+    anchor: { element: "p0" },
+  });
+  appendComment(served, "Second thread in the queue.");
+  await floating(page, served.url);
+  await resized(page, 1280, 800);
+  await threadsInPanel.call("choose", page);
+  const [threads, view] = [viewOf(page, "threads"), viewOf(page, "thread")];
+  const openFirst = async () => {
+    await threads.locator(".lf-fp-thread").first().click();
+    await expect(view).toBeVisible();
+  };
+  await openThreads(page);
+  await openFirst();
+  await settled(page);
+  return {
+    threads,
+    view,
+    openFirst,
+    head: page.locator(".lf-fp-head-expand"),
+    row: page.locator(".lf-fp-expand"),
+    close: headOf(page, ".lf-fp-close"),
+    back: headOf(page, ".lf-fp-back"),
+    expectWide: async (wide: boolean) => {
+      await settled(page);
+      await expect(page.locator(".lf-floating-panel[data-lf-expanded]")).toHaveCount(
+        wide ? 1 : 0,
+      );
+    },
+  };
+}
+
+test("a thread widens from its head without its reply growing, and stays wide as the user works on", async ({
+  page,
+  serve,
+}) => {
+  const { threads, view, openFirst, head, row, back, expectWide } = await openWidening(
+    page,
+    serve,
+  );
+  const width = async () => (await boxOf(panel(page))).width;
+  await expect(row).toBeHidden();
+  const [narrow, reply] = [await width(), await boxOf(field(page))];
+  await field(page).click();
+  await head.click();
+  await expectWide(true);
+  await expect(field(page)).toBeFocused();
+  expect(await width()).toBeGreaterThan(narrow + 200);
+  expectClose((await boxOf(field(page))).height, reply.height, 1);
+  await head.click();
+  await expectWide(false);
+  expectClose(await width(), narrow, 1);
+
+  await head.click();
+  await field(page).click();
+  await typeLines(page, "one", "two", "three", "four", "five");
+  await expect(row).toBeHidden();
+  await sending(page, "the reply", () => press(page, "Enter"));
+  await expectWide(true);
+  await sending(page, "the resolve", () => headOf(page, ".lf-resolve").click());
+  await expect(view).toBeVisible();
+  await expectWide(true);
+  await back.click();
+  await expect(threads).toBeVisible();
+  await expectWide(false);
+  await openFirst();
+  await expectWide(true);
+  await resized(page, 390, 800);
+  await expect(head).toBeHidden();
+});
+
+test("a thread opens narrow after the panel closes, apart from a draft's own room", async ({
+  page,
+  serve,
+}) => {
+  const { threads, view, openFirst, head, row, close, back, expectWide } =
+    await openWidening(page, serve);
+  await head.click();
+  await expectWide(true);
+  for (const [way, leave] of Object.entries({
+    "the page's field": async () => {
+      await back.click();
+      await field(page).click();
+      await expect(threads).toHaveCount(0);
+      await press(page, "Escape");
+    },
+    Close: () => close.click(),
+    c: async () => {
+      await back.click();
+      await expect(threads).toBeVisible();
+      await press(page, "c");
+      await expect(threads).toHaveCount(0);
+      await press(page, "Escape");
+    },
+  })) {
+    await test.step(way, async () => {
+      await leave();
+      await expect(page.locator(".lf-fp-view")).toHaveCount(0);
+      await expectWide(false);
+      await fromBody(page, "g", "Shift+T");
+      await openFirst();
+      await expectWide(false);
+      await head.click();
+      await expectWide(true);
+    });
+  }
+
+  await close.click();
+  await field(page).click();
+  await typeLines(page, "a", "b", "c", "d", "e");
+  await row.click();
+  await expectWide(true);
+  await press(page, "Escape", "t");
+  await expect(view).toBeVisible();
+  await expectWide(false);
+  await close.click();
+  await expectWide(true);
 });
 
 test.describe("motion of each painted part", () => {

@@ -10,6 +10,7 @@ import {
   openPage,
   panelSettled,
   panelTab,
+  panelView,
   rendered,
   resized,
   scrollSettled,
@@ -916,4 +917,85 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await expect(viewOf(page, "thread")).toHaveCount(0);
     await expect(page.locator("#elsewhere")).toBeFocused();
   });
+});
+
+test("a phone gives a long draft its room without a press", async ({
+  browser,
+  serve,
+}) => {
+  const page = await floating(
+    await browser.newPage({ viewport: { width: 390, height: 800 } }),
+    (await serve(LONG_PAGE)).url,
+  );
+  await field(page).click();
+  await page.keyboard.insertText(
+    "A line of words long enough to wrap in the panel's field, ".repeat(16),
+  );
+  await settled(page);
+  await expect(page.locator(".lf-fp-expand")).toBeHidden();
+  expect((await boxOf(field(page))).height).toBeGreaterThan(400);
+});
+
+test("a sample shows the thread its host names, and a narrow Full view keeps its panel's controls", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "A sample's threads",
+      `<style>#sample { height: 400px; }</style><h1>Containing page</h1>
+<button id="show-thread" type="button" commandfor="sample" command="--show-thread" value="panel:question">Show the thread</button>
+<script id="history" type="application/json">
+[{"id":"question","kind":"comment","author":"user","text":"Can we schedule lunch?"},
+ {"id":"answered","kind":"comment","author":"user","text":"Is the room booked?"},
+ {"id":"settled","kind":"resolve","author":"user","thread":"answered"}]
+</script>
+<lf-sample id="sample" window>
+  <template id="sample-page" data-sample data-sample-events="history">
+    <h1>Schedule</h1><p>Lunch is the remaining question.</p>
+  </template>
+</lf-sample>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await expect(page.locator("#sample")).toHaveAttribute("data-lf-load-state", "ready");
+  const child = page.frameLocator("#sample iframe");
+  const [threads, reader, close] = [
+    child.locator(panelView("threads")),
+    child.locator(panelView("thread")),
+    child.getByRole("button", { name: "Close", exact: true }),
+  ];
+  await page.locator("#show-thread").click();
+  await expect(reader.locator(".lf-msg")).toContainText("Can we schedule lunch?");
+
+  await resized(page, 390, 844);
+  await page.getByRole("button", { name: "Full view", exact: true }).click();
+  await child.getByRole("button", { name: "Back to Threads" }).click();
+  await expect(threads).toBeVisible();
+  const [bounds, button] = [
+    await boxOf(child.locator(".lf-fp-controls")),
+    await boxOf(close),
+  ];
+  expect(button.x).toBeGreaterThanOrEqual(bounds.x);
+  expect(button.x + button.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+
+  await threads.locator(".lf-fp-settled").click();
+  const rows = child.locator(".lf-fp-thread");
+  await expect(rows).toHaveCount(2);
+  await rows.filter({ hasText: "Is the room booked?" }).click();
+  await expect(reader.locator(".lf-msg")).toContainText("Is the room booked?");
+  await expect(
+    child.getByRole("button", { name: "Reopen", exact: true }),
+  ).toBeVisible();
+  await child.getByRole("button", { name: "Back to Threads" }).click();
+  await child
+    .getByRole("button", { name: "Find a thread or message", exact: true })
+    .click();
+  await child.getByRole("combobox", { name: "Search threads" }).fill("booked");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Is the room booked?");
+  await child.getByRole("button", { name: "Close search", exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await close.click();
+  await expect(threads).toHaveCount(0);
 });

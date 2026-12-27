@@ -35,6 +35,7 @@ import {
   openPage,
   rendered,
   resized,
+  roundTrip,
   scrollSettled,
   waitUntilReady,
 } from "../harness/waits.ts";
@@ -468,6 +469,8 @@ export async function surfaceFindings(
       await page.keyboard.press("Escape");
       await rendered(page);
     }
+    // A thread a surface showed counts as read once the page has heard back.
+    await roundTrip(page);
     return readerState(page);
   };
 

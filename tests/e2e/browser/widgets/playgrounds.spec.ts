@@ -1350,6 +1350,26 @@ test("words sent while the next version waits do not come back", async ({
   await consumeBrowserErrors(page, { code: "words-left-screen" });
 });
 
+test("a slider's number reads as the words around it do", async ({ page, serve }) => {
+  const { url } = await serve(
+    leafPage(
+      "Rows",
+      `<h1>Rows</h1><lf-playground id="rows" controls="rail" label="How many rows?"><form>
+<label>Rows <input type="range" name="row" min="1" max="9" value="4"></label>
+<p id="beside"><output for="row">4</output> ms</p><button>Use it</button></form>
+<output name="summary">Draw <output for="row">4</output> rows.</output></lf-playground>`,
+    ),
+  );
+  await openPage(page, url);
+  const look = (selector: string) =>
+    page.locator(selector).evaluate((node) => {
+      const { color, fontFamily, fontSize } = getComputedStyle(node);
+      return { color, fontFamily, fontSize };
+    });
+  expect(await look("#beside output")).toEqual(await look("#beside"));
+  expect(await look("#rows output output")).toEqual(await look("output[name=summary]"));
+});
+
 test("a number beside a slider follows it after a save changes it", async ({
   page,
   serve,

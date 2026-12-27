@@ -17,11 +17,11 @@
  */
 import { Predicate, Schema, SchemaRepresentation } from "effect";
 import type { Event, EventMap } from "../../browser/types/contract";
+import { ActivityCounts, ActivityDetailSource } from "../records/activity";
 import { VerbSpecSchema } from "../source/registry";
 import {
   type JsonSchemaObject,
   type JsonSchemaValidator,
-  LEAF_RESOURCES,
   jsonValidator,
   withLeafResources,
 } from "../source/schema";
@@ -81,29 +81,15 @@ function logged(
   options?: { readonly message?: true },
 ): Schema.Codec<unknown> {
   const $defs: Record<string, JsonSchemaObject> = {};
-  const recordRef = (kind: EventKind) => {
-    const $ref = `leaf:event/${kind}`;
-    if (!options?.message) return { $ref };
-    const $id = `leaf:message/${kind}`;
-    const record = LEAF_RESOURCES[$ref]!;
-    const properties = record["properties"] as JsonSchemaObject;
-    $defs[$id] = {
-      ...record,
-      $id,
-      properties: { ...properties, text: { type: "string" } },
-    };
-    return { $ref: $id };
-  };
-
   let fragment: JsonSchemaObject;
   if (target === undefined) {
-    const kinds = Object.keys(LEAF_RESOURCES).sort();
-    $defs["leaf:event"] = { $id: "leaf:event", anyOf: kinds.map(($ref) => ({ $ref })) };
     fragment = { $ref: "leaf:event", unevaluatedProperties: false };
   } else if (typeof second === "string") {
     fragment = { $ref: `leaf:event/${target as EventKind}#/properties/${second}` };
   } else {
-    const refs = [target].flat().map(recordRef);
+    const refs = [target].flat().map((kind) => ({
+      $ref: `leaf:${options?.message ? "message" : "event"}/${kind}`,
+    }));
     const added = Schema.toJsonSchemaDocument(Schema.Struct(second ?? {}), {
       onExcessProperty: "error",
     });
@@ -238,19 +224,12 @@ const ServedWorkKind = named(
 
 // --- Activity & workflows ---
 
-const ActivityCounts = doc(
-  Schema.Struct({
-    running: Schema.Int,
-    waiting: Schema.Int,
-    stalled: Schema.Int,
-    undelivered: Schema.Int,
-  }),
-  "The answers the agent owes, each counted once: as `undelivered` where no turn has taken its update in and nothing is at work on it, and otherwise by where its update stands.",
-);
-
 const CompactActivityBase = {
   detail: Schema.String,
-  counts: ActivityCounts,
+  counts: doc(
+    ActivityCounts,
+    "The answers the agent owes, each counted once: as `undelivered` where no turn has taken its update in and nothing is at work on it, and otherwise by where its update stands.",
+  ),
   ts: NullableString,
   next_transition_at: NullableString,
 };
@@ -318,9 +297,7 @@ const ServedActivity = named(
   "Activity",
   Schema.Union(
     compactActivityBranches({
-      detail_source: Schema.NullOr(
-        Schema.Struct({ event_id: Schema.String, item: Schema.String }),
-      ),
+      detail_source: ActivityDetailSource,
       answers: doc(
         Strings,
         "The ids of the tasks updates opened whose next actor is the agent: the answers it owes (`activity.canonicalActivity`).",
@@ -1501,19 +1478,25 @@ named(
 
 // --- JSON Schema projection for build tools and docs ---
 
-/** Effect wraps a described `$ref` in `allOf`; Leaf's schema readers take the two side by side. */
-const unwrapAllOf = (_key: string, value: unknown): unknown => {
+/**
+ * Point a reference to the state at the document's root, which it is, and put a
+ * described `$ref` beside its description, where Effect wraps it in `allOf`.
+ */
+const settleRefs = (_key: string, value: unknown): unknown => {
+  if (value === "#/$defs/State") return "#";
   if (!Predicate.isObject(value) || !Array.isArray(value["allOf"])) return value;
   const { allOf, ...rest } = value;
   return Object.assign(rest, ...allOf);
 };
 
-/** `child` as `base`'s reference and the fields it adds. */
+/** `child` as a reference to the `$defs` entry it extends, left open for it, and the fields it adds. */
 const extending = (
   child: JsonSchemaObject,
   baseName: string,
-  base: JsonSchemaObject,
+  $defs: Record<string, JsonSchemaObject>,
 ): JsonSchemaObject => {
+  const base = $defs[baseName]!;
+  delete base["additionalProperties"];
   const { additionalProperties: _, properties, required, ...rest } = child;
   const added = Object.entries(properties as JsonSchemaObject).filter(
     ([key]) => !Object.hasOwn(base["properties"] as JsonSchemaObject, key),
@@ -1532,10 +1515,11 @@ const extending = (
 /**
  * Compile the served-state schemas into one Draft 2020-12 JSON Schema document
  * (root `ServedState` + `$defs` in reading order) for `build/browser/server-schemas.mjs`
- * and `dev/ts/lib/docs.ts`.
+ * and `dev/ts/lib/docs.ts`. Every `#` reference resolves in it, and `withLeafResources`
+ * supplies the `leaf:` ones.
  */
 export const servedStateJsonSchema = (): JsonSchemaObject => {
-  const ordered = { Reading: ServedReading, ...definitions };
+  const ordered = { Reading: ServedReading, ...definitions, Verb: ServedVerb };
   const { definitions: emitted } = JSON.parse(
     JSON.stringify(
       SchemaRepresentation.toJsonSchemaMultiDocument(
@@ -1546,15 +1530,11 @@ export const servedStateJsonSchema = (): JsonSchemaObject => {
         { onExcessProperty: "error" },
       ),
     ),
-    unwrapAllOf,
+    settleRefs,
   ) as { definitions: Record<string, JsonSchemaObject> };
   const $defs = Object.fromEntries(
     Object.keys(ordered).map((name) => [name, emitted[name]!]),
   );
-  $defs["LivePage"] = extending(
-    $defs["LivePage"]!,
-    "PageListing",
-    $defs["PageListing"]!,
-  );
-  return { ...extending(emitted["State"]!, "Reading", $defs["Reading"]!), $defs };
+  $defs["LivePage"] = extending($defs["LivePage"]!, "PageListing", $defs);
+  return { ...extending(emitted["State"]!, "Reading", $defs), $defs };
 };

@@ -460,7 +460,7 @@ def test_a_desktop_at_the_widest_window_keeps_its_own_screens(
         for name in view["files"]
     }
     assert re.fullmatch(
-        r"desktop; <div id=board> scrolls \d+px past what it shows",
+        r"desktop, the whole page; <div id=board> scrolls \d+px past what it shows",
         shows["desktop-1920px-1.png"],
     ), shows
     assert not [name for name in shows if name.startswith("widest-")], shows
@@ -685,17 +685,21 @@ def test_plain_check_shows_the_author_the_page_and_names_every_fault_at_once(
 
     browser, errors = check(broken, 1)
     assert errors == ["unnamed-question", "page-report"]
-    [view] = browser["screens"]["views"]
-    assert view["shows"].startswith("desktop, the first of the page's "), view
-    picture = Path(browser["screens"]["directory"]) / view["files"][0]
-    with Image.open(picture) as drawn:
-        assert drawn.size == (1280, 720)
-        darkest, lightest = drawn.convert("L").getextrema()
-        assert darkest != lightest, "the picture is one flat color"
+    desktop, phone = browser["screens"]["views"]
+    assert desktop["shows"] == "desktop, the whole page"
+    assert phone["shows"].startswith("phone, the whole page"), phone
+    for view, size in ((desktop, (1280, 720)), (phone, (390, 720))):
+        assert len(view["files"]) > 1, view
+        with Image.open(
+            Path(browser["screens"]["directory"]) / view["files"][0]
+        ) as drawn:
+            assert drawn.size == size
+            darkest, lightest = drawn.convert("L").getextrema()
+            assert darkest != lightest, "the picture is one flat color"
 
     browser, errors = check(leaf_page("Clean", '<p id="words">Words.</p>'), 0)
-    [view] = browser["screens"]["views"]
-    assert (errors, view["shows"]) == ([], "desktop")
+    shows = [view["shows"] for view in browser["screens"]["views"]]
+    assert (errors, shows) == ([], ["desktop, the whole page", "phone, the whole page"])
 
     browser, errors = check("<title>No head</title><p>Words.</p>", 1)
     assert ("head-count" in errors, browser) == (True, None)

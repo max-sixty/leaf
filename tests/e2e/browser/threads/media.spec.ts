@@ -38,6 +38,8 @@ import {
   holdRoutes,
   oneFrame,
   openPage,
+  panelControl,
+  panelSettled,
   pressVisible,
   rendered,
   resized,
@@ -1923,7 +1925,22 @@ test("a finger's drag captures on its lift, and a tap captures nothing", async (
   const before = await served.readEvents();
   const items = page.locator(".lf-compose-media-item");
 
-  let surface = await openCaptureArea(page, false, true);
+  const openTouchCaptureArea = async (): Promise<Locator> => {
+    await pressVisible(
+      page,
+      await panelControl(page, "command:capture.area.open", "annotate", {
+        touch: true,
+      }),
+      { touch: true },
+    );
+    const surface = page.getByRole("region", { name: "Capture area", exact: true });
+    await expect(surface).toBeVisible();
+    await expect(surface.locator(".lf-region-selection")).toBeHidden();
+    await panelSettled(page, false);
+    return surface;
+  };
+
+  let surface = await openTouchCaptureArea();
   await drag(3, 2);
   await rendered(page);
   await expect(surface).toBeVisible();
@@ -1934,7 +1951,7 @@ test("a finger's drag captures on its lift, and a tap captures nothing", async (
   expect([await lastTouchTaken(2), await lastTouchTaken(1)]).toEqual([true, false]);
   await expect(items).toHaveCount(0);
 
-  surface = await openCaptureArea(page, false, true);
+  surface = await openTouchCaptureArea();
   // The lift ends the capture, and the tap after it is a press of its own, before any
   // work the drag queued runs.
   await page.clock.install({ time: 0 });

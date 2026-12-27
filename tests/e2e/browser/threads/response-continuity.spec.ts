@@ -37,8 +37,8 @@ import {
   readFirstLine,
   SEATED_QUESTION_PAGE,
   seatPatch,
-  shiftsJudged,
 } from "./support.ts";
+import { shiftsJudged } from "./shifts.ts";
 
 const continuity = inPage<typeof ThreadResponseContinuity>(
   "tests/in_page/thread_response_continuity.js",

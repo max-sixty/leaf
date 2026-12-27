@@ -293,19 +293,14 @@ export async function showHeldNews(card: Locator): Promise<void> {
 /** Enter the screenshot tool through the Leaf menu and wait for it to dim the page and
  *  for the panel to fold to its row. Where it is `nested` in a standing Design mode,
  *  which a press on the icon would end, the menu is the one behind Versions. */
-export async function openCaptureArea(
-  page: Page,
-  nested = false,
-  touch = false,
-): Promise<Locator> {
+export async function openCaptureArea(page: Page, nested = false): Promise<Locator> {
   if (nested) {
     await goToVersions(page);
     await page.keyboard.press("Escape");
   }
   await pressVisible(
     page,
-    await panelControl(page, "command:capture.area.open", "annotate", { touch }),
-    { touch },
+    await panelControl(page, "command:capture.area.open", "annotate"),
   );
   const surface = page.getByRole("region", { name: "Capture area", exact: true });
   await expect(surface).toBeVisible();
@@ -394,10 +389,3 @@ export function readFirstLine(locator: Locator): Promise<readonly [number, numbe
     throw new Error("no drawn text in locator");
   });
 }
-
-/** Wait until the shift watch has judged every frame painted so far, so the moves it
- *  reports after this are of what the test does next. */
-export const shiftsJudged = (page: Page): Promise<void> =>
-  page.evaluate(() =>
-    (window as Window & { lfShiftsJudged?: () => Promise<void> }).lfShiftsJudged?.(),
-  );

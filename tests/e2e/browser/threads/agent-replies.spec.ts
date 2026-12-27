@@ -52,9 +52,9 @@ import {
   panelThread,
   SEAT_FILLER,
   SEATED_QUESTION_PAGE,
-  shiftsJudged,
   THREAD_DIFF_PAGE,
 } from "./support.ts";
+import { shiftsJudged } from "./shifts.ts";
 
 const threadsAgentReplies = inPage<typeof ThreadsAgentReplies>(
   "tests/in_page/threads_agent_replies.js",

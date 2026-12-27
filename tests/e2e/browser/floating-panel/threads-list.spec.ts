@@ -17,12 +17,8 @@ import {
 } from "../../harness/waits.ts";
 import { withDeckKeys } from "../navigation/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
-import {
-  appendComment,
-  expectClose,
-  shiftsJudged,
-  summarizeThread,
-} from "../threads/support.ts";
+import { appendComment, expectClose, summarizeThread } from "../threads/support.ts";
+import { shiftsJudged } from "../threads/shifts.ts";
 import { boxOf } from "../widgets/helpers.ts";
 import {
   AGENDA_PAGE,

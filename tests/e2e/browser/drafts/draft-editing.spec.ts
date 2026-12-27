@@ -312,7 +312,7 @@ const tellOfEdits = async (page: Page, served: ServedPage) => {
   await recordPickup(
     page,
     served,
-    edits.map(({ id }) => id),
+    edits.map(({ id }) => String(id)),
   );
 };
 const actionValues = async (served: ServedPage) =>

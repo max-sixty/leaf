@@ -18,7 +18,7 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
-import { runtime } from "../state/context.js";
+import { runtime, runtimeAtoms } from "../state/context.js";
 import { applicationState, readApplication } from "../state/semantic-state.js";
 import { PENDING } from "../state/thread/identity.js";
 import { isReaction, turns } from "../state/thread/model.js";
@@ -274,7 +274,7 @@ function createDelivery({
         // user will see.
         if (refusal) {
           // Quick presses on one thing refused together are told once, by the last.
-          const more = readApplication().unresolved.some(
+          const more = read(runtimeAtoms.unresolved).some(
             ({ coordinate, state }) =>
               thing && coordinate === thing && state === "sending",
           );

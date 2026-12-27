@@ -952,81 +952,85 @@ test("a long draft shares the window and leaves an open view its head", async ({
 });
 
 test("pasted images hang above the panel, arrive at natural size, and keep draft standing in image viewer", async ({
+  browserName,
   page,
   serve,
 }) => {
-  await test.step("thumbnail arrives at picture size from frame 1 while bytes are held", async () => {
-    await floating(page, (await serve(LONG_PAGE)).url);
-    // Held over DevTools, since a page route turns the browser's cache off, and
-    // Chromium 161 then fetches a picture again that it has already decoded.
-    const cdp = await page.context().newCDPSession(page);
-    const held: string[] = [];
-    let wakePaused: ((id: string) => void) | null = null;
-    cdp.on("Fetch.requestPaused", (paused: { requestId: string }) => {
-      if (wakePaused) {
-        const wake = wakePaused;
-        wakePaused = null;
-        wake(paused.requestId);
-      } else {
-        held.push(paused.requestId);
-      }
-    });
-    await cdp.send("Fetch.enable", {
-      patterns: [{ urlPattern: "*/media/*.png" }],
-    });
-    try {
-      await page.evaluate(() => {
-        const win = window as Window & { tileSizes?: [number, number][] };
-        win.tileSizes = [];
-        const SEL = ".lf-fp-box .lf-compose-media-item > .lf-compose-media-open";
-        const find = (root: Document | ShadowRoot): Element | null => {
-          const hit = root.querySelector(SEL);
-          if (hit) return hit;
-          for (const h of root.querySelectorAll("*")) {
-            if (h.shadowRoot) {
-              const inner = find(h.shadowRoot);
-              if (inner) return inner;
-            }
-          }
-          return null;
-        };
-        const read = () => {
-          const tile = find(document);
-          if (tile) {
-            const { width, height } = tile.getBoundingClientRect();
-            const last = win.tileSizes!.at(-1);
-            if (!last || last[0] !== width || last[1] !== height)
-              win.tileSizes!.push([width, height]);
-          }
-          requestAnimationFrame(read);
-        };
-        requestAnimationFrame(read);
+  // Holding the picture's bytes needs DevTools' Fetch domain, which only Chromium has.
+  if (browserName === "chromium") {
+    await test.step("thumbnail arrives at picture size from frame 1 while bytes are held", async () => {
+      await floating(page, (await serve(LONG_PAGE)).url);
+      // Held over DevTools, since a page route turns the browser's cache off, and
+      // Chromium 161 then fetches a picture again that it has already decoded.
+      const cdp = await page.context().newCDPSession(page);
+      const held: string[] = [];
+      let wakePaused: ((id: string) => void) | null = null;
+      cdp.on("Fetch.requestPaused", (paused: { requestId: string }) => {
+        if (wakePaused) {
+          const wake = wakePaused;
+          wakePaused = null;
+          wake(paused.requestId);
+        } else {
+          held.push(paused.requestId);
+        }
       });
-      await field(page).click();
-      await dispatchPaste(field(page), ORANGE);
-      const requestId =
-        held.shift() ??
-        (await new Promise<string>((resolve) => {
-          wakePaused = resolve;
-        }));
-      await waitTwoFrames(page);
-      await cdp.send("Fetch.continueRequest", { requestId });
-      while (held.length > 0) {
-        await cdp.send("Fetch.continueRequest", { requestId: held.shift()! });
+      await cdp.send("Fetch.enable", {
+        patterns: [{ urlPattern: "*/media/*.png" }],
+      });
+      try {
+        await page.evaluate(() => {
+          const win = window as Window & { tileSizes?: [number, number][] };
+          win.tileSizes = [];
+          const SEL = ".lf-fp-box .lf-compose-media-item > .lf-compose-media-open";
+          const find = (root: Document | ShadowRoot): Element | null => {
+            const hit = root.querySelector(SEL);
+            if (hit) return hit;
+            for (const h of root.querySelectorAll("*")) {
+              if (h.shadowRoot) {
+                const inner = find(h.shadowRoot);
+                if (inner) return inner;
+              }
+            }
+            return null;
+          };
+          const read = () => {
+            const tile = find(document);
+            if (tile) {
+              const { width, height } = tile.getBoundingClientRect();
+              const last = win.tileSizes!.at(-1);
+              if (!last || last[0] !== width || last[1] !== height)
+                win.tileSizes!.push([width, height]);
+            }
+            requestAnimationFrame(read);
+          };
+          requestAnimationFrame(read);
+        });
+        await field(page).click();
+        await dispatchPaste(field(page), ORANGE);
+        const requestId =
+          held.shift() ??
+          (await new Promise<string>((resolve) => {
+            wakePaused = resolve;
+          }));
+        await waitTwoFrames(page);
+        await cdp.send("Fetch.continueRequest", { requestId });
+        while (held.length > 0) {
+          await cdp.send("Fetch.continueRequest", { requestId: held.shift()! });
+        }
+      } finally {
+        await cdp.send("Fetch.disable").catch(() => undefined);
+        await cdp.detach().catch(() => undefined);
       }
-    } finally {
-      await cdp.send("Fetch.disable").catch(() => undefined);
-      await cdp.detach().catch(() => undefined);
-    }
-    await expect(field(page)).not.toHaveAttribute("aria-busy", "true");
-    await expect(page.locator(".lf-fp-box .lf-compose-media-item")).toHaveCount(1);
-    await settled(page);
-    expect(
-      await page.evaluate(
-        () => (window as Window & { tileSizes?: [number, number][] }).tileSizes,
-      ),
-    ).toEqual([[40, 30]]);
-  });
+      await expect(field(page)).not.toHaveAttribute("aria-busy", "true");
+      await expect(page.locator(".lf-fp-box .lf-compose-media-item")).toHaveCount(1);
+      await settled(page);
+      expect(
+        await page.evaluate(
+          () => (window as Window & { tileSizes?: [number, number][] }).tileSizes,
+        ),
+      ).toEqual([[40, 30]]);
+    });
+  }
 
   await test.step("shelf hangs over panel, opens band under view, closes during search, and survives image viewer", async () => {
     await floating(page, (await serve(LONG_PAGE)).url);

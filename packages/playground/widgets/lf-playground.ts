@@ -1312,11 +1312,12 @@ const set = (props: Props, model: Model, mine: Values) => {
   // One on what an earlier act set is part of it.
   const apart = model.acts.filter((each) => !each.some((name) => act.includes(name)));
   act = [...new Set([...model.acts.filter((e) => !apart.includes(e)).flat(), ...act])];
-  const next = { ...model, mine, acts: [...apart, act] };
-  return [
-    { ...next, had: model.mine, unsent: true, acted: true },
-    [Pause.make(), ...hold(props, next)],
-  ] as const;
+  // What another device recorded is no part of an act, though a send is on its way.
+  const state = tunedIn(props.state);
+  const logged = model.unsent || same(state, model.sent) ? model.logged : state;
+  const own = { mine, logged, acts: [...apart, act], had: model.mine };
+  const next = { ...model, ...own, unsent: true, acted: true };
+  return [next, [Pause.make(), ...hold(props, next)]] as const;
 };
 
 /** Whether a field's value is the user's: one the page doesn't start it on, or one they

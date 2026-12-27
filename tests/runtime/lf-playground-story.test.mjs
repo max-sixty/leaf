@@ -300,6 +300,22 @@ test("another device's settings outlast a refusal that comes as this one goes on
     assert.deepEqual(s.model.mine, { a: "9", b: "6", lit: "on", note: "Mine" });
   }));
 
+test("another device's settings that arrive during a send are never given up as this one's", () =>
+  story(verbs(), (s) => {
+    s.send(splitting({ b: "3", c: "5" }));
+    pause(s);
+    log(s, { tune: { b: "3", c: "5" } });
+    s.send(splitting({ b: "3", c: "5", note: "Mine" }));
+    record(s);
+    pause(s);
+    log(s, { tune: { b: "3", c: "5", note: "Mine" } });
+    log(s, { tune: { b: "7", c: "1" } });
+    s.send(splitting({ b: "7", c: "1", lit: "on" }));
+    log(s, { tune: { b: "6", c: "2" } });
+    assert.equal(told(s), 0);
+    assert.deepEqual(s.model.mine, { b: "6", c: "2", lit: "on" });
+  }));
+
 test("an act that gave way isn't given up again", () =>
   story(verbs(), (s) => {
     s.send(splitting({ b: "5", c: "3" }));

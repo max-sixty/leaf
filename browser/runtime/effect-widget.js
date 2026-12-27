@@ -800,7 +800,7 @@ const saying = (tag        , options               )                => {
  *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`, `standIn`;
  *  state/widget-output.js,
  *  `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
- *  composed registry and that Leaf fills every prop `component` requires, and returns
+ *  composed registry and that Leaf fills every prop `component` names, and returns
  *  `component` (export the return value as `default`). */
 export function defineWidget
 
@@ -815,9 +815,8 @@ export function defineWidget
     ),
   ];
   const { props } = component;
-  const fields = "fields" in props ? (props.fields                        ) : {};
-  const unfilled = Object.keys(fields).find(
-    (name) => !fields[name] .ast.context?.isOptional && !filled.includes(name),
+  const unfilled = Object.keys("fields" in props ? (props.fields          ) : {}).find(
+    (name) => !filled.includes(name),
   );
   if (declared && unfilled !== undefined)
     throw new Error(

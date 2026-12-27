@@ -256,14 +256,11 @@ function mountMarkup(html, { onError, keys = false } = {}) {
 
 const Message = UiSchema.TaggedEnum({ ClickedShip: {} });
 
-// A widget that shows its `state.decide.value` and an optional `note` prop, renders
+// A widget that shows its `state.decide.value`, renders
 // authored children inside `drawAuthored`, and records "ship" when its button is pressed.
 const Verdict = Html.component({
   name: "Verdict",
-  props: Schema.Struct({
-    ...widgetProps,
-    note: Schema.optional(InputReading()),
-  }),
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({}),
   message: Message,
 }).make({
@@ -285,7 +282,6 @@ const Verdict = Html.component({
           h.output.children(
             String(/** @type {any} */ (h.props.state)?.decide?.value ?? "none"),
           ),
-          h.span.class("note").children(h.props.note?.value ?? ""),
           h.button.on("click", Message.ClickedShip()).children("Ship"),
           h.props.children?.length ? drawAuthored(h, h.props.children) : null,
         ),
@@ -4818,6 +4814,7 @@ test("what a widget owes the page lasts while a page script keeps its element ou
   const tag = registerWidget(
     `lf-effect-${++tags}`,
     heldReader("DetachedReader", holding),
+    { decl: { content: "data" } },
   );
   const id = `detached-${tags}`;
   const region = `widget:${id}:render`;
@@ -4855,6 +4852,7 @@ test("a widget that goes while it holds the page gives its work up, and one whos
   const tag = registerWidget(
     `lf-effect-${++tags}`,
     heldReader("LeavingReader", holding),
+    { decl: { content: "data" } },
   );
   /** @type {string[]} */
   const phases = [];

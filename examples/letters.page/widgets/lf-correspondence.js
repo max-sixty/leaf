@@ -2754,5 +2754,4 @@ function yesterdays(h, post, id) {
 
 export default defineWidget("lf-correspondence", Correspondence, {
   kept: ["at", "edits"],
-  datumLabel: (key) => key,
 });

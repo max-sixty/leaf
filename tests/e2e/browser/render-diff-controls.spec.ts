@@ -3,8 +3,13 @@
  *  manifest evidence checks, resolved and inline threads, file-tree standalone and
  *  search behavior, and evidence disclosure motion. */
 import type { Locator } from "playwright/test";
+import type * as Aims from "../../in_page/aims.ts";
+import type * as DiffHolds from "../../in_page/diff_holds.ts";
+import { openDevtools, saveSource } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { leafPage, patchManifest } from "../harness/serve.ts";
+import { inPage } from "../harness/in-page.ts";
+import { leafPage, patchManifest, runLeaf } from "../harness/serve.ts";
+import { SERVED_TIMEOUT_MS } from "../harness/session.ts";
 import {
   holdMatching,
   oneFrame,
@@ -21,6 +26,8 @@ import { consumeBrowserErrors } from "../harness/watches.ts";
 import { lineKey } from "./drafts/helpers.ts";
 import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
 
+const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
+const diffHolds = inPage<typeof DiffHolds>("tests/in_page/diff_holds.js");
 const ALL_ENGINES = { tag: ["@firefox", "@webkit"] };
 const SCROLLING_TREE = "<style>#files { --lf-file-tree-height: 90px; }</style>";
 
@@ -1400,6 +1407,49 @@ test("a file tree offers search only where its list scrolls", async ({
   expect([after.x, after.y]).toEqual([before.x, before.y]);
 });
 
+test("a call tree's fold toggle takes a finger above a one-line summary", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Call toggle",
+      '<lf-call-diff id="calls" source="calls" for="patch"></lf-call-diff>' +
+        '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  await served.setData("calls", callDiff(callNode("root", [callNode("step")])));
+  await served.setData(
+    "patch-data",
+    await patchManifest(ONE_FILE_PATCH, isolatedSession.env),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cdp = await openDevtools(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await openPage(page, served.url);
+  const widget = page.locator("#calls");
+  const toggle = widget.locator(".lf-call-toggle");
+  await expect(toggle).toBeVisible();
+  // One line of summary leaves the tools row only as tall as the toggle's face, so
+  // the row's own padding has to hold the reach that `lf-call-diff`'s clip would cut.
+  const summary = widget.locator(".lf-call-summary");
+  expect(
+    await summary.evaluate(
+      (el) =>
+        el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+    ),
+  ).toBeLessThan(1.5);
+  const measured = await aimsInPage.all("flooredAims", widget, {
+    selectors: ".lf-call-toggle",
+    deadline: SERVED_TIMEOUT_MS,
+  });
+  expect(measured.floor).toBe(44);
+  expect(measured.seen).toBe(1);
+  expect(measured.short).toEqual([]);
+});
+
 // Explicitly scrubs native CSS transitions on ::details-content.
 test.describe("evidence fold transitions", () => {
   test.use({ watchShifts: false });
@@ -1526,3 +1576,314 @@ test.describe("evidence fold transitions", () => {
     },
   );
 });
+
+test("a diff's line numbers stay readable under a pointer, in a long line and beside a conversation", async ({
+  browser,
+  serve,
+}) => {
+  const patch =
+    "diff --git a/config.py b/config.py\n--- a/config.py\n+++ b/config.py\n@@ -998,3 +998,3 @@\n" +
+    ` before = True\n-enabled = False\n+enabled = True\n after = True  # ${"long-source-value".repeat(20)}\n`;
+  const served = await serve(
+    leafPage(
+      "Config change",
+      `<h1>Config change</h1><lf-diff id="patch"><pre>${escapeHtml(patch)}</pre></lf-diff>`,
+    ),
+  );
+  for (const phone of [false, true]) {
+    await test.step(phone ? "phone" : "desktop", async () => {
+      const page = await browser.newPage({
+        viewport: { width: phone ? 390 : 1280, height: 844 },
+        hasTouch: phone,
+        isMobile: phone,
+      });
+      await openPage(page, served.url);
+      const diff = page.locator("#patch");
+      const buttons = diff.locator(".lf-diff-line-comment");
+      await expect(buttons).toHaveCount(4);
+      const plus = (at: number) =>
+        buttons.nth(at).evaluate((button) => {
+          const { content, opacity } = getComputedStyle(button, "::before");
+          const { width, height } = button.getBoundingClientRect();
+          return { content, opacity, width, height };
+        });
+      const resting = await plus(0);
+      if (phone) {
+        // A phone's gutter has no room for the mark beside its numbers.
+        expect(resting.content).toBe("none");
+      } else {
+        expect(resting.opacity).toBe("0");
+        await diff.locator(".lf-diff-line > [data-line]").first().hover();
+        expect(await plus(0)).toEqual({ ...resting, opacity: "1" });
+        await diff.locator(".lf-diff-line > [data-line]").nth(1).hover();
+        expect((await plus(0)).opacity).toBe("0");
+        expect((await plus(1)).opacity).toBe("1");
+      }
+
+      const reader = diff.locator("code[data-code]");
+      const conversationFits = async () => {
+        const port = (await reader.boundingBox())!;
+        const box = (await diff.locator("[data-lf-thread-surface]").boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(port.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(port.x + port.width + 1);
+      };
+      await buttons.nth(2).click();
+      await expect(diff.locator(".lf-response-control")).toBeFocused();
+      await conversationFits();
+      await reader.evaluate((node) => {
+        node.scrollLeft = 200;
+      });
+      // The pinned numbers take their ground once the scrollport marks its reach.
+      await expect(reader).toHaveAttribute("data-lf-more-before", "");
+      await conversationFits();
+      const pinned = await reader.evaluate((code) => {
+        const number = code.querySelector(".lf-diff-line-number")!;
+        return {
+          scrolled: code.scrollLeft,
+          from: number.getBoundingClientRect().left - code.getBoundingClientRect().left,
+          ground: getComputedStyle(number).backgroundColor,
+        };
+      });
+      expect(pinned.scrolled).toBeGreaterThan(0);
+      expectClose(pinned.from, 0, 0.5);
+      expect(pinned.ground).not.toBe("rgba(0, 0, 0, 0)");
+      await page.context().close();
+    });
+  }
+});
+
+test("worktrees keep what the reader opened through revisions, a rebuild and a reload", async ({
+  page,
+  serve,
+}) => {
+  const patch = escapeHtml(singleLinePatch(["app.py", "tests.py"]));
+  const source = leafPage(
+    "Review worktrees",
+    `<h1>Review worktrees</h1><lf-worktree-diffs id="trees">
+<lf-worktree id="drafts" label="retain-drafts" path="/workspace/drafts" status="changed" files="2" additions="2" deletions="2" open>
+<p>Keep reply drafts.</p><details id="snapshot"><summary>Snapshot details</summary><p>Taken at noon.</p></details>
+<lf-diff id="patch"><pre>${patch}</pre></lf-diff></lf-worktree>
+<lf-worktree id="missing" label="missing checkout" path="/workspace/missing" status="unavailable"><p>The checkout could not be read.</p></lf-worktree>
+<lf-worktree id="clean" label="clean" path="/workspace/clean" status="clean"><p>No changes.</p></lf-worktree>
+</lf-worktree-diffs><lf-worktree-diffs id="empty"></lf-worktree-diffs>
+<lf-file-tree id="files" for="patch"></lf-file-tree>`,
+  );
+  const served = await serve(source, { packages: ["diff", "file-tree"] });
+  await openPage(page, served.baseUrl);
+  const overview = page.locator("#trees .lf-worktree-overview");
+  for (const words of ["3 worktrees", "2 files", "+2", "−2", "1 not counted"])
+    await expect(overview).toContainText(words);
+  await expect(page.locator("#empty")).toContainText("No worktrees supplied");
+
+  const row = page.locator("#drafts .lf-worktree-disclosure");
+  const summary = row.locator(":scope > summary");
+  const missing = page.locator("#missing .lf-worktree-summary");
+  const diff = page.locator("#patch");
+  const search = diff.getByLabel("Filter diff files");
+  const file = diff.locator("details", {
+    has: page.locator(":scope > summary", { hasText: "app.py" }),
+  });
+  await page.locator("#snapshot > summary").click();
+  await search.fill("app.py");
+  await file.locator("summary").click();
+  const nested = async () => {
+    await expect(search).toHaveValue("app.py");
+    await expect(file).not.toHaveAttribute("open");
+    await expect(page.getByText("Taken at noon.")).toBeVisible();
+  };
+  await nested();
+
+  // Closing one row leaves its reading inside it, and Tab and Enter open the next on
+  // its own.
+  await summary.click();
+  await expect(search).toBeHidden();
+  await page.keyboard.press("Tab");
+  await expect(missing).toBeFocused();
+  await expect(missing).toContainText("Unavailable");
+  await expect(missing).not.toContainText("0 files");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("The checkout could not be read.")).toBeVisible();
+  await summary.click();
+  await nested();
+  await page.locator("#clean .lf-worktree-summary").click();
+
+  const revised = source
+    .replace("could not be read", "is away for now")
+    .replace("Keep reply drafts.", "Keep reply drafts safely.");
+  await saveSource(served, page, revised);
+  await expect(page.getByText("Keep reply drafts safely.")).toBeVisible();
+  await expect(page.getByText("The checkout is away for now.")).toBeVisible();
+  await nested();
+
+  // Picking a file opens the worktree around it as well as the file.
+  await summary.click();
+  await expect(row).not.toHaveAttribute("open");
+  await page
+    .locator("#files")
+    .getByRole("treeitem", { name: /^app\.py,/ })
+    .click();
+  await expect(row).toHaveAttribute("open", "");
+  await expect(file.locator("[data-line]", { hasText: "new" })).toBeVisible();
+
+  // A changed attribute rebuilds the rows, and each keeps the reader's choice: closing
+  // one the author opened, and opening one the author closed.
+  await summary.click();
+  const kept = async () => {
+    await expect(row).not.toHaveAttribute("open");
+    await expect(page.getByText("The checkout is away for now.")).toBeVisible();
+    await expect(page.getByText("No changes.")).toBeVisible();
+  };
+  await saveSource(
+    served,
+    page,
+    revised.replace('path="/workspace/missing"', 'path="/workspace/gone"'),
+  );
+  await expect(page.locator("#missing")).toContainText("/workspace/gone");
+  await kept();
+  await page.reload();
+  await waitUntilReady(page);
+  await kept();
+});
+
+test("a file tree and its diff keep one selection by pointer, key and step, through new data", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const manifest = (first: string, second: string) =>
+    patchManifest(
+      singleLinePatch(["src/importer.py"], `-old\n+${first}\n`) +
+        singleLinePatch(["tests/importer.py"], `-old\n+${second}\n`),
+      isolatedSession.env,
+    );
+  const served = await serve(
+    leafPage(
+      "Browse patch files",
+      '<h1>Review the importer</h1><lf-file-tree id="files" for="patch"></lf-file-tree>' +
+        '<lf-diff id="patch" source="change" view="file" collapsed></lf-diff>',
+    ),
+  );
+  await served.setData("change", await manifest("keep_names", "assert keep_names"));
+  await openPage(page, served.url);
+  const tree = page.locator("#files");
+  const row = (at: string) => tree.locator(`[data-item-path="${at}"]`);
+  const [first, second] = [row("src/importer.py"), row("tests/importer.py")];
+  const folds = page.locator("#patch .lf-diff-fold");
+  const shows = async (at: 0 | 1, words: string) => {
+    await expect(folds.nth(at)).toBeVisible();
+    await expect(folds.nth(1 - at)).toBeHidden();
+    await expect(folds.nth(at).locator("pre")).toContainText(words);
+    for (const [index, item] of [first, second].entries())
+      await expect(item).toHaveAttribute("aria-selected", String(index === at));
+  };
+
+  // The selected file opens again once its patch was closed.
+  await first.click();
+  await folds.first().locator("summary").click();
+  await expect(folds.first()).not.toHaveAttribute("open");
+  await first.click();
+  await expect(folds.first()).toHaveAttribute("open", "");
+  await expect(first).toBeFocused();
+
+  // The arrows walk folders and files, and Space and Enter fold a folder as a press does.
+  const folder = tree.getByRole("treeitem", { name: "src", exact: true });
+  await page.keyboard.press("ArrowLeft");
+  await expect(folder).toBeFocused();
+  for (const [key, expanded] of [
+    ["ArrowLeft", "false"],
+    ["ArrowRight", "true"],
+    [" ", "false"],
+    ["Enter", "true"],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(folder).toHaveAttribute("aria-expanded", expanded);
+  }
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowDown");
+  await expect(second).toBeFocused();
+  await page.keyboard.press("Enter");
+  await shows(1, "assert keep_names");
+  await folds.nth(1).locator("summary").press("{");
+  await shows(0, "keep_names");
+
+  // A step taken while new data is still drawing stands once it has drawn.
+  await diffHolds.call("holdDiffs", page);
+  await served.setData("change", await manifest("new_names", "assert new_names"));
+  await diffHolds.waitFor("holds", page, [1]);
+  await folds.first().locator("summary").press("}");
+  await diffHolds.call("releaseDiffs", page);
+  await shows(1, "assert new_names");
+
+  // New data replaces the tree's files, and data taken away leaves it none.
+  await served.setData(
+    "change",
+    await patchManifest(singleLinePatch(["src/reader.py"]), isolatedSession.env),
+  );
+  await expect(row("src/reader.py")).toBeVisible();
+  await expect(second).toHaveCount(0);
+  await runLeaf(["data", "clear", served.pageDir, "change"], isolatedSession.env);
+  await expect(tree.getByRole("treeitem")).toHaveCount(0);
+});
+
+test(
+  "a narrow rename keeps both file names whole before either folder",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const before = "legacy/worktrunk/skills/worktrunk/reference/original.py";
+    const after = "plugins/worktrunk/skills/worktrunk/reference/config.py";
+    const patch =
+      `diff --git a/${before} b/${after}\nsimilarity index 50%\n` +
+      `rename from ${before}\nrename to ${after}\n--- a/${before}\n+++ b/${after}\n` +
+      "@@ -1 +1 @@\n-old()\n+new()\n";
+    const served = await serve(
+      leafPage(
+        "Rename allocation",
+        `<lf-diff id="patch"><pre>${escapeHtml(patch)}</pre></lf-diff>`,
+        { layout: null },
+      ),
+    );
+    await openPage(page, served.url);
+    const head = page.locator("#patch .lf-diff-head");
+    const read = () =>
+      head.evaluate((el) => {
+        const path = el.querySelector(".lf-diff-path")!;
+        const arrow = path.querySelector(".lf-diff-arrow")!;
+        const margins = getComputedStyle(arrow);
+        const names = [...path.querySelectorAll(".lf-diff-base")].map((base) => {
+          const words = new Range();
+          words.selectNodeContents(base);
+          const { left, right, width } = base.getBoundingClientRect();
+          return { left, right, width, whole: words.getBoundingClientRect().width };
+        });
+        const { left, right, width } = arrow.getBoundingClientRect();
+        return {
+          names,
+          arrow: { left, right },
+          folders: [...path.querySelectorAll(".lf-diff-dir")].map(
+            (dir) => dir.getBoundingClientRect().width,
+          ),
+          fits:
+            names.reduce((sum, name) => sum + name.whole, 0) +
+              width +
+              parseFloat(margins.marginLeft) +
+              parseFloat(margins.marginRight) <=
+            path.getBoundingClientRect().width,
+        };
+      });
+
+    const fitted = new Set<boolean>();
+    for (const width of [280, 390, 800, 280]) {
+      await resized(page, width, 900);
+      const { names, arrow, folders, fits } = await read();
+      fitted.add(fits);
+      for (const name of names)
+        expect(name.width).toBeGreaterThan(fits ? name.whole - 0.5 : 0);
+      if (!fits) expect(folders.every((folder) => folder === 0)).toBe(true);
+      expect(arrow.left).toBeGreaterThan(names[0]!.right);
+      expect(names[1]!.left).toBeGreaterThan(arrow.right);
+    }
+    expect([...fitted], "a width that fits both names and one that doesn't").toEqual([
+      false,
+      true,
+    ]);
+  },
+);

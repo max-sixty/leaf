@@ -47,6 +47,11 @@ const ATTACHMENT_PAGE = leafPage(
 <h2 id="first">First section</h2>
 <p id="ordinary" tabindex="0">An ordinary paragraph remains visible at both widths.</p>
 <h2 id="second">Second section</h2><p>Another section gives the outline destinations.</p>
+<details id="disclosure" open><summary>Disclosure</summary><p id="detail-word" tabindex="0">A comment target inside a disclosure.</p></details>
+<section id="tabbed-section"><h2 id="views-title">A tabbed section</h2>
+<lf-tabs id="views"><lf-tab id="active-view" label="First view"><p id="tab-word" tabindex="0">A comment target in the first view.</p></lf-tab>
+<lf-tab id="other-view" label="Other view"><p>The other view can appear without closing a draft.</p></lf-tab></lf-tabs></section>
+<p id="offscreen-word" tabindex="0">A comment target whose paragraph can scroll away.</p>
 <p id="quote-holder" style="height:72px;overflow:auto">Quoted words stay attached to this paragraph.${"<br> More lines inside its reading region.".repeat(9)}</p>
 <section id="reading-space" style="min-height:1400px"><h2 id="reading-title">Reading space</h2><p>Scroll downward while a comment remains open, then return.</p></section>
 `,
@@ -75,7 +80,7 @@ async function openAttachmentPage(page: Page, serve: ServeFixture) {
   );
 }
 
-/** Reach `target` by Tab, press `c`, and write a draft about it. */
+/** Open the attachment page, reach `target` by Tab, press `c`, and write a draft. */
 async function openDraftOn(
   page: Page,
   serve: ServeFixture,
@@ -147,6 +152,8 @@ test("a draft whose subject hides keeps editing and its deliberate dismissal", a
   await expect(page.locator(COMMENT_BAR)).toHaveAttribute(PLANE, "window");
   expect(await storedDraftText(page, CONTENTS_DRAFT)).toBe(words);
   await resized(page, 1200, 900);
+  await expectWriting(field, words);
+  await expect(page.locator(COMMENT_BAR)).toHaveAttribute(PLANE, "window");
   await page.keyboard.press("Escape");
   await resumeWriting(page);
   await expectWriting(field, words);
@@ -345,3 +352,110 @@ for (const change of ["none", "text", "replacement", "revision"] as const) {
     }
   });
 }
+
+test("an open draft on a visible target keeps its plane across responsive widths", async ({
+  page,
+  serve,
+}) => {
+  const words = await openDraftOn(page, serve, "#ordinary");
+  const field = page.locator(COMMENT_FIELD);
+  await expectWriting(field, words);
+  for (const width of [480, 1200] as const) {
+    await resized(page, width, 900);
+    await rendered(page);
+    await expect(page.locator(COMMENT_BAR)).toHaveAttribute(PLANE, "page");
+    await expectWriting(field, words);
+  }
+});
+
+test("an open reply moves to the panel at phone width and returns with its caret", async ({
+  browser,
+  serve,
+}) => {
+  for (const target of ["#ordinary", CONTENTS_LINK] as const) {
+    await test.step(target, async () => {
+      const page = await browser.newPage();
+      await openDraftOn(page, serve, target);
+      await sending(page, "the responsive-target comment", () =>
+        page.keyboard.press("ControlOrMeta+Enter"),
+      );
+      const preview = page.locator(".lf-margin-preview");
+      await expect(preview).toBeVisible();
+      await rendered(page);
+      await page.keyboard.press("c");
+      const cardField = preview.locator("leaf-text").first();
+      await expect(cardField).toBeFocused();
+      const words = `A reply about ${target}`;
+      await writeField(cardField, words);
+      await page.keyboard.press("ArrowLeft");
+      await rendered(page);
+      await expectWriting(cardField, words);
+
+      await resized(page, 480, 900);
+      await rendered(page);
+      const panelReply = panelField(page);
+      await expect(page.locator(".lf-fp-view")).toHaveCount(1);
+      await expectWriting(panelReply, words);
+      expect(
+        await panelReply.evaluate((el) => (el as HTMLTextAreaElement).selectionStart),
+      ).toBe(words.length - 1);
+
+      await resized(page, 1200, 900);
+      await rendered(page);
+      await page.getByRole("button", { name: "Show on page", exact: true }).click();
+      await expect(page.locator(".lf-fp-view")).toHaveCount(0);
+      await expectWriting(cardField, words);
+      expect(
+        await cardField.evaluate((el) => (el as HTMLTextAreaElement).selectionStart),
+      ).toBe(words.length - 1);
+    });
+  }
+});
+
+test("resume reveals an open draft when its existing subject hides", async ({
+  browser,
+  serve,
+}) => {
+  const cases: readonly {
+    readonly name: string;
+    readonly target: string;
+    readonly hide: (page: Page) => Promise<void>;
+  }[] = [
+    {
+      name: "disclosure",
+      target: "#detail-word",
+      hide: (p) =>
+        p.evaluate(() => {
+          (document.getElementById("disclosure") as HTMLDetailsElement).open = false;
+        }),
+    },
+    {
+      name: "inactive-tab",
+      target: "#tab-word",
+      hide: (p) => renderAim.call("revealView", p.locator("#other-view")),
+    },
+    {
+      name: "offscreen",
+      target: "#offscreen-word",
+      hide: (p) =>
+        p.evaluate(() => {
+          scrollTo(0, document.documentElement.scrollHeight);
+        }),
+    },
+  ];
+
+  for (const { name, target, hide } of cases) {
+    await test.step(name, async () => {
+      const page = await browser.newPage();
+      const words = await openDraftOn(page, serve, target);
+      await hide(page);
+      await rendered(page);
+      const field = page.locator(COMMENT_FIELD);
+      await expect(field).toHaveJSProperty("value", words);
+      await page.keyboard.press("Escape");
+      await resumeWriting(page);
+      await expectWriting(field, words);
+      await expect(page.locator(COMMENT_BAR)).toHaveAttribute(PLANE, "page");
+    });
+  }
+});

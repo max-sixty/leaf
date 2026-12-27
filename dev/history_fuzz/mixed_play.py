@@ -212,7 +212,9 @@ class Play(Troubles):
         for _ in range(5):
             with suppress(Error, KeyError, json.JSONDecodeError):
                 answer = self.devices[0].page.request.get(f"{base}api/drafts", timeout=10000).json()
-                return {k: v["text"] for k, v in answer["drafts"].items() if v.get("text")}
+                # A file's words are in what its draft carries (lf-file-editor.ts).
+                words = lambda k, v: v.get("text") or k.startswith("widget:file") and json.dumps(v.get("payload"))
+                return {k: words(k, v) for k, v in answer["drafts"].items() if words(k, v)}
             self.pump(400)
         raise Stop("the server doesn't answer once it is back", self.leaf.server())
 

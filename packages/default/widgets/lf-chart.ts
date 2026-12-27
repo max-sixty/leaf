@@ -45,11 +45,14 @@ import {
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
+import { offerAttributes } from "/runtime/lib/controls.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { measure } from "/runtime/lib/shown-box.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { ComposeThread } from "/runtime/threads.js";
 import {
   AXIS,
   axisName,
@@ -89,6 +92,9 @@ const axes = (axis: typeof PlotInfo.Type.axis) =>
 const Said = Schema.Struct({
   name: Schema.String,
   detail: Schema.Array(Schema.String),
+  // The point's part, once the user has chosen it, which a press on the tooltip comments
+  // on: a mark in a chart holds no words to select.
+  part: Schema.NullOr(Schema.String),
 });
 const sameSaid = Schema.toEquivalence(Schema.NullOr(Said));
 // One sequenced gesture forwarded from the component to `ChartSurface`.
@@ -108,6 +114,7 @@ const Message = UiSchema.TaggedEnum({
   Stepped: { key: Schema.String },
   SteppedTo: { said: Schema.NullOr(Said), words: Schema.String },
   Dismissed: {},
+  Commented: { part: Schema.String },
 });
 type Msg = typeof Message.Type;
 
@@ -244,7 +251,9 @@ const ChartSurface = Mount.makeStream(
           stand(null);
         };
         const saidOf = (point: Point | null, mode: By) =>
-          point && mode !== "placed" ? sayPoint(point) : null;
+          point && mode !== "placed"
+            ? { ...sayPoint(point), part: mode === "kept" ? POINT + datumOf(point) : null }
+            : null;
         const select = (nextAt: Point | null, nextBy: By) => {
           if (nextAt !== at) clearWalk();
           at = nextAt;
@@ -464,7 +473,7 @@ const ChartSurface = Mount.makeStream(
             const walk = walkPlace(plot, landed, shown.ring);
             walked = true;
             stand(walk);
-            send(Message.SteppedTo({ said: sayPoint(landed), words: walk.words }));
+            send(Message.SteppedTo({ said: saidOf(at, by), words: walk.words }));
           } else {
             clearWalk();
             send(Message.SteppedTo({ said: null, words: "" }));
@@ -587,6 +596,17 @@ const rows = (info: typeof PlotInfo.Type | null) => {
   }));
 };
 
+// The press takes the whole tooltip (chart.css). Focus stays on the chart, whose blur
+// lets go of the point.
+const commentPress = (h: Html.H<Msg>, part: string) =>
+  h.button
+    .attrs(offerAttributes("button", "lf-chart-comment"))
+    .attr("tabindex", "-1")
+    .attr("aria-label", "Comment on this point")
+    .on("mousedown", () => undefined, { preventDefault: "always" })
+    .on("click", Message.Commented({ part }))
+    .children(symbolSvg(h, "comment", "lf-chart-comment-symbol"));
+
 export const Chart = Html.component({
   name: "Chart",
   props: Props,
@@ -618,6 +638,7 @@ export const Chart = Html.component({
       const seq = ($.model.action?.seq ?? 0) + 1;
       return $.evolve({ said: null, action: { seq, kind: "dismiss" as const } });
     },
+    Commented: ($, { part }) => $.run(ComposeThread.make({ datum: part })),
   },
   view: (h, { waiting, info, said, action }) => {
     const ring = h.id("point");
@@ -633,7 +654,9 @@ export const Chart = Html.component({
       placedTip(h, {
         at: `#${CSS.escape(ring)}`,
         dismissed: Message.Dismissed(),
-        ...said,
+        hoverable: said.part !== null,
+        name: [said.name, said.part !== null && commentPress(h, said.part)],
+        detail: said.detail,
       });
     // The keys stand on the chart's own element, so they work wherever in it the user is.
     return drawRoot(h, (root) =>

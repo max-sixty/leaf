@@ -129,3 +129,33 @@ lf-chart .lf-chart-reach path {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* The sign that the chosen point takes a comment, at the end of its tooltip's first
+   line. The whole tooltip is its press. A finger's tap chooses the point and would press
+   the tooltip it had just opened, so it reads the point as before. */
+lf-chart .lf-chart-comment {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin-inline-start: 10px;
+  background: none;
+  color: var(--lf-muted);
+  vertical-align: -2px;
+}
+lf-chart .lf-chart-comment::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+lf-chart .lf-preview:hover .lf-chart-comment {
+  color: var(--lf-ink);
+}
+lf-chart .lf-chart-comment-symbol {
+  display: block;
+  inline-size: 14px;
+  block-size: 14px;
+}
+@media (hover: none) {
+  lf-chart .lf-chart-comment {
+    display: none;
+  }
+}

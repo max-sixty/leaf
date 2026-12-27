@@ -703,13 +703,26 @@ describe("serving/server-lifetime contracts", () => {
           );
 
           // 2. watchServiceLifetime: disabled -> "stopped", unclaimed session -> "orphaned".
-          yield* writeService(page, { enabled: false, lifetime: "persistent" });
-          const stoppedReason = yield* Effect.scoped(
-            watchServiceLifetime(page, "fixture-server", {
-              pollMs: 10,
-              orphanGraceMs: 20,
-            }),
+          //    A stop is heard as it is written, however far off the next poll is.
+          yield* writeService(page, { enabled: true, lifetime: "persistent" });
+          const looked = yield* Deferred.make<void>();
+          const watching = yield* watchServiceLifetime(page, "fixture-server", {
+            pollMs: 3_600_000,
+          }).pipe(
+            Effect.updateService(PageServices, (real) =>
+              PageServices.of({
+                ...real,
+                readService: (pageDir) =>
+                  real
+                    .readService(pageDir)
+                    .pipe(Effect.ensuring(Deferred.succeed(looked, undefined))),
+              }),
+            ),
+            Effect.forkScoped,
           );
+          yield* Deferred.await(looked);
+          yield* writeService(page, { enabled: false, lifetime: "persistent" });
+          const stoppedReason = yield* Fiber.join(watching);
           assert.strictEqual(stoppedReason, "stopped");
           yield* recordServerExit(page, 0, stoppedReason);
 

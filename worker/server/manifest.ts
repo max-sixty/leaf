@@ -9,9 +9,9 @@ import { runtimeElement } from "../../server/serving/delivery";
 import type { PageSource } from "../../server/serving/page-source";
 import { PAGE_RESOURCE_RE } from "../../server/serving/routes";
 import { canonicalPath } from "../../server/storage/files";
+import { SITE_MANIFEST } from "./constants";
 
-/** Manifest written by `leaf-dev site build`, relative to the site root. */
-export const SITE_MANIFEST = "_leaf/site.json";
+export { SITE_MANIFEST };
 export const SITE_ORIGIN = "https://leaf.page";
 const SITE_NAME = "leaf";
 export const WEBSITE_AGENT = "Agent";

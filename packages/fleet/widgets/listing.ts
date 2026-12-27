@@ -1,7 +1,7 @@
 /* What Fleet's sidebar and the scripts of the agent that orders it both read from the
  * list of live pages: which session holds a page, and what waits on the user there. The
- * sidebar hides an agent's reason, and `scripts/order.ts` wakes the agent, by the one
- * rule here (`waitingChanged`).
+ * sidebar hides an agent's reason, and `scripts/order.ts` tells the agent what changed,
+ * by the one rule here (`waitingChanged`).
  *
  * It imports no module of Leaf's runtime, since the scripts run outside a page, where
  * `/runtime/` names nothing. */

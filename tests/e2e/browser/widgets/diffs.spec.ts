@@ -3582,6 +3582,8 @@ for (const source of ["push-1", "push-2"])
 
     if (source === "push-1") await served.setData(source, patch(next));
     else {
+      // The page hears of the new source and of the version that names it at once.
+      const states = await holdMatching(page, () => true, "**/api/state*");
       await runLeaf(
         [
           ...["data", "set", served.pageDir, source, "--contract", "unified-diff"],
@@ -3590,6 +3592,7 @@ for (const source of ["push-1", "push-2"])
         isolatedSession.env,
       );
       await served.publish(2, review(source), "the author's next push");
+      await states.release();
       await waitForRevision(page, 2);
     }
     await expect(

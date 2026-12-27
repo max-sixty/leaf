@@ -181,6 +181,7 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
 import { typesText } from "../dom/focus-targets.js";
 import { userInputLayer } from "../dom/user-inputs.js";
+import { valueDigest } from "../lib/digest.js";
 import { contents, registered } from "../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { PENDING } from "../state/thread/identity.js";
@@ -835,7 +836,8 @@ export const UndoKeys = Html.component({
 // isn't kept, but its undo is, and the page next opened, which reads the log, names it
 // where the log holds the act (`undoes`) and no undo of it. Words come back as a draft
 // instead (records/drafts.js, `tellUnsent`). A later act in the same `place`, the part of
-// a widget whose state the act set, stands instead of it.
+// a widget whose state the act set, stands instead of it. One whose verb is `unsent` wakes
+// nobody, so that page sends it if its place and widget are as they were (`over`).
 const Unsent = Schema.Struct({
   attempt: Schema.String,
   // The attempt of the act an undo takes back.
@@ -845,9 +847,27 @@ const Unsent = Schema.Struct({
   // The act itself, whose place the error's press goes to.
   act: Schema.Record(Schema.String, Schema.Unknown),
   words: Schema.String,
+  typed: Schema.optional(Schema.Array(Schema.String)),
+  over: Schema.optional(Schema.String),
   at: Schema.Number,
 });
 
+const holds = (value         ) => (words        ) =>
+  JSON.stringify([value]).includes(JSON.stringify(words));
+const lastIn = (get          , act           ) =>
+  get(runtimeAtoms.state)?.events.findLast(
+    (event) => event.widget === act.widget && unitIn(event) === unitIn(act),
+  );
+const overIn = (get          , act           ) => {
+  const over = [sourceNodeById(get, act.widget ?? ""), lastIn(get, act)?.id];
+  return valueDigest(JSON.stringify(over, (key, it) => (key === "key" ? 0 : it)));
+};
+const typedIn = (act           ) => {
+  const fields = `[id="${act.widget}"] :is(input, textarea)`;
+  return [...document.querySelectorAll                  (fields)]
+    .flatMap((field) => (typesText(field) && field.value ? [field.value] : []))
+    .filter(holds(act.detail));
+};
 const notSent = (get          , one            )                 => {
   const { undoes } = one;
   const undone = one.event.kind === "undo";
@@ -876,6 +896,7 @@ const notSent = (get          , one            )                 => {
     place: one.coordinate ?? what,
     act,
     words: `${undone ? "Not undone" : "Not sent"}: ${what}`,
+    ...("unsent" in (one.projection?.spec ?? {}) && { typed: typedIn(act) }),
     at: Date.now(),
   };
 };
@@ -888,7 +909,8 @@ const standingAnswer = (get          , widget        ) => {
   const words = asked?.answered && inlineText(answerWordsWith(get, asked));
   return words ? `. ${capitalized(agentName(get))} still has “${words}”` : "";
 };
-const unsentLayer = (show                                                 ) =>
+
+const unsentLayer = (show                                             , post      ) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       if (offlineInteractive) return;
@@ -921,8 +943,13 @@ const unsentLayer = (show                                                 ) =>
         const last = new Map(acts.map((act) => [act.undoes ?? act.place, act]));
         const standing = new Set([...last.values()].map(({ attempt }) => attempt));
         for (const attempt of kept) if (!standing.has(attempt)) forget(attempt);
-        for (const act of last.values())
-          if (!kept.has(act.attempt)) run(Effect.ignore(browser.set(act.attempt, act)));
+        for (const one of last.values()) {
+          if ([...kept, ...left.map((each) => each.attempt)].includes(one.attempt))
+            continue;
+          const over =
+            one.typed && overIn((atom) => registry.get(atom), one.act             );
+          run(Effect.ignore(browser.set(one.attempt, { ...one, over })));
+        }
         kept = standing;
       };
       // A send names its draft just after its gesture joins the ledger, in the same task.
@@ -946,7 +973,7 @@ const unsentLayer = (show                                                 ) =>
           : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
         void afterPresentation(() => {
           const read           = (atom) => registry.get(atom);
-          for (const one of left) {
+          const settle = async (one         , at        ) => {
             const { attempt, undoes, widget, place, words } = one;
             const held = undoes && own.events.find((event) => event.attempt === undoes);
             const act = (held || one.act)             ;
@@ -956,10 +983,23 @@ const unsentLayer = (show                                                 ) =>
               );
             if ((undoes && !held) || settled(own.events)) {
               forget(attempt);
-              continue;
+              return;
             }
+            const last = lastIn(read, act)?.detail;
+            const answer = widget ? standingAnswer(read, widget) : "";
+            const later = left
+              .slice(at + 1)
+              .some((other) => !other.undoes && other.place === place);
+            // One that would open an answered question again is the agent's to hear of.
+            const wakes = answer && !one.act["answered"];
+            if (one.typed && one.over === overIn(read, act) && !later && !wakes) {
+              const { id: _id, ts: _ts, meaning: _meaning, ...event } = one.act;
+              if (await post(event                  )) return;
+              run(Effect.ignore(browser.set(attempt, one)));
+            }
+            const typed = (one.typed ?? []).filter((said) => !holds(last)(said));
             const { id, clear } = errors.raiseError(
-              `${words}${widget ? standingAnswer(read, widget) : ""}`,
+              `${typed.length ? `Not sent: “${typed.join("”, “")}”` : words}${answer}`,
               {
                 line: true,
                 press: {
@@ -983,12 +1023,13 @@ const unsentLayer = (show                                                 ) =>
             // The log can take it late, and the user can act there again.
             const over = (get          ) =>
               settled(get(runtimeAtoms.state)?.events ?? []) ||
-              get(runtimeAtoms.unresolved).some(
-                (one) => notSent(get, one)?.place === place,
+              get(runtimeAtoms.unresolved).some((one) =>
+                [place, ...typed].every(holds(notSent(get, one))),
               ) ||
               null;
             void until(over).then(clear);
-          }
+          };
+          left.forEach(settle);
         });
       }).pipe(Effect.ignore, Effect.forkScoped);
     }),
@@ -1270,7 +1311,7 @@ export function createUndo({
     // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
       Layer.effectDiscard(registered(registerRow)),
-      unsentLayer(show).pipe(Layer.provide(unsentActStore)),
+      unsentLayer(show, post).pipe(Layer.provide(unsentActStore)),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
       keepTypingLayer,

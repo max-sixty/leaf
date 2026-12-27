@@ -32,7 +32,7 @@
  * (`agentReason`): a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
  * read thread or not), on any of its pages (`sessionWaiting`). Reading a thread is no
- * change, since the order stands. `scripts/order.ts` wakes the agent by the same rule.
+ * change, since the order stands. `scripts/order.ts` wakes the agent for new questions.
  * Until the agent gives a new reason, the line is the title of what waits
  * (`waitingTitle`). A question in its agent's window or a stall takes it over both
  * (`rowSubtitle`), since it says what the session needs now.

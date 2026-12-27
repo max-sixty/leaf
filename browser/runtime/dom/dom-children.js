@@ -128,15 +128,20 @@ function order(
 
 // The longest run of `nodes`' elements already in order under `parent`: a longest
 // increasing subsequence of their places. `ends` holds, for each length, the run that
-// ends soonest.
+// ends soonest, so a binary search finds the one a node lengthens.
 function staying(parent      , nodes                 ) {
   const places = new Map([...parent.childNodes].map((node, place) => [node, place]));
   const ends        = [];
   for (const node of nodes) {
     const place = places.get(node             );
     if (place === undefined || !(node instanceof Element)) continue;
-    const longer = ends.findLastIndex((run) => run.place < place) + 1;
-    ends[longer] = { node, place, before: ends[longer - 1] };
+    let [length, longest] = [0, ends.length];
+    while (length < longest) {
+      const middle = (length + longest) >> 1;
+      if (ends[middle] .place < place) length = middle + 1;
+      else longest = middle;
+    }
+    ends[length] = { node, place, before: ends[length - 1] };
   }
   const stay = new Set      ();
   for (let run = ends.at(-1); run; run = run.before) stay.add(run.node);

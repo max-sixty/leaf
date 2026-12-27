@@ -3,7 +3,8 @@
  * (`resultCommand`), or of each line where it prints several (`linesCommand`). The
  * handler returns values of the schema's type, the command prints them, and `--help`
  * ends with the schema's fields (`resultHelp`), which is what an agent reads to write a
- * `jq` filter.
+ * `jq` filter. It names the `findings` that `resultCommand` adds itself, since a filter
+ * written without them would drop what Leaf noted.
  *
  * A field's words are its `description` (`annotateKey`). A schema with an `identifier`
  * shows by that name where a field holds it, and its fields once, below. Give each
@@ -20,6 +21,7 @@ import {
   Stream,
 } from "effect";
 import { Command } from "effect/cli";
+import { styleText } from "node:util";
 import { writeFdLine } from "./fs-ops";
 import {
   ExitStatusError,
@@ -338,43 +340,72 @@ const typeOf = (schema: Json): string => {
   return (schema.type as string | undefined) ?? "any";
 };
 
+type Style = (as: "bold" | "green" | "dim", text: string) => string;
+
 /** Each field of the objects `schema` holds, a line each, theirs indented below. */
-const fieldLines = (schema: Json, indent: string): ReadonlyArray<string> => {
+const fieldLines = (
+  schema: Json,
+  indent: string,
+  style: Style,
+): ReadonlyArray<string> => {
   const required = (schema.required as ReadonlyArray<string> | undefined) ?? [];
   const fields = Object.entries((schema.properties ?? {}) as Record<string, Json>);
   return [
     ...fields.flatMap(([name, field]) => {
       const words = [field, ...listOf(field.allOf)].find((each) => each.description);
       return [
-        `${indent}${name}${required.includes(name) ? "" : "?"}: ${typeOf(field)}` +
+        `${indent}${style("green", name)}${required.includes(name) ? "" : "?"}: ` +
+          style("dim", typeOf(field)) +
           (words === undefined ? "" : ` — ${words.description}`),
-        ...fieldLines(field, `${indent}  `),
+        ...fieldLines(field, `${indent}  `, style),
       ];
     }),
     // `StructWithRest`: what an open object may hold besides its declared fields.
     ...listOf(schema.allOf).flatMap(({ additionalProperties: rest }) =>
-      isSchema(rest) ? [`${indent}[key]: ${typeOf(rest)}`] : [],
+      isSchema(rest) ? [`${indent}[key]: ${style("dim", typeOf(rest))}`] : [],
     ),
     ...[...listOf(schema.anyOf), schema.items, schema.additionalProperties].flatMap(
-      (held) => (isSchema(held) ? fieldLines(held, indent) : []),
+      (held) => (isSchema(held) ? fieldLines(held, indent, style) : []),
     ),
   ];
 };
 
-/** The end of a command's help, "" for a command that declares no result. */
-export const resultHelp = (annotations: Context.Context<never>): string => {
+/** What `resultCommand` adds to an object whose schema doesn't declare it. */
+const NOTED: Json = {
+  type: "array",
+  items: { type: "object" },
+  description: "what Leaf noted, each with its `severity` and `text`",
+};
+
+/**
+ * The end of a command's help, "" for a command that declares no result. Its colors are
+ * those `CliOutput.defaultFormatter` gives a heading, a flag's name and its type.
+ */
+export const resultHelp = (
+  annotations: Context.Context<never>,
+  colors: boolean,
+): string => {
   const declared = Context.get(annotations, Result);
   if (declared === undefined) return "";
+  const style: Style = (as, text) =>
+    colors ? styleText(as, text, { validateStream: false }) : text;
   const { definitions, schema } = Schema.toJsonSchemaDocument(declared.schema);
   const names = Object.keys(definitions);
+  const fields = schema.properties as Record<string, Json> | undefined;
   return [
     "",
-    declared.heading,
-    ...(schema.properties === undefined
-      ? [`  ${typeOf(schema)}`]
-      : fieldLines(schema, "  ")),
-    ...(names.length === 0 ? [] : ["", "TYPES"]),
-    ...fieldLines({ properties: definitions, required: names }, "  "),
+    style("bold", declared.heading),
+    ...(fields === undefined
+      ? [`  ${style("dim", typeOf(schema))}`]
+      : fieldLines(
+          declared.heading === "RESULT" && fields["findings"] === undefined
+            ? { ...schema, properties: { ...fields, findings: NOTED } }
+            : schema,
+          "  ",
+          style,
+        )),
+    ...(names.length === 0 ? [] : ["", style("bold", "TYPES")]),
+    ...fieldLines({ properties: definitions, required: names }, "  ", style),
   ]
     .map((line) => `\n${line}`)
     .join("");

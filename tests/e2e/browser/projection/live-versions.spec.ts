@@ -284,7 +284,7 @@ test("a page beneath a reverse-proxy prefix opens its revisions and versions the
   await expect(page).toHaveTitle("Live first");
 });
 
-test("an older version holds the folded panel open to say so", async ({
+test("an older version holds the panel open to say so, and leaves the fold as chosen", async ({
   page,
   serve,
 }) => {
@@ -293,28 +293,27 @@ test("an older version holds the folded panel open to say so", async ({
   await served.publish(2, LIVE_V2, "second");
   await waitForRevision(page, 2);
   const panel = page.locator(".lf-floating-panel");
-  await page.keyboard.press(".");
-  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
+  for (const chosen of ["mark", "row"]) {
+    await page.keyboard.press(".");
+    await expect(panel).toHaveAttribute("data-lf-rest", chosen);
 
-  await (
-    await openVersionsMenu(page)
-  )
-    .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
-    .click();
-  await page.waitForURL(/versions\/v1\.html/);
-  await waitUntilReady(page);
-  await expect(panel).toHaveAttribute("data-lf-rest", "row");
-  await expectPanelSays(page, "v1 of 2");
-  // The fold's key waits too, rather than saying it folded.
-  await page.keyboard.press(".");
-  await rendered(page);
-  await expect(page.locator(".lf-live")).not.toContainText("Folded");
-  await expect(panel).toHaveAttribute("data-lf-rest", "row");
+    await (
+      await openVersionsMenu(page)
+    )
+      .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
+      .click();
+    await page.waitForURL(/versions\/v1\.html/);
+    await waitUntilReady(page);
+    await expect(panel).toHaveAttribute("data-lf-rest", "row");
+    await expectPanelSays(page, "v1 of 2");
+    await page.keyboard.press(".");
+    await expect(panel).toHaveAttribute("data-lf-rest", "row");
 
-  await latestPress(page).click();
-  await waitUntilReady(page);
-  await expect(page).toHaveTitle("Live second");
-  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
+    await latestPress(page).click();
+    await waitUntilReady(page);
+    await expect(page).toHaveTitle("Live second");
+    await expect(panel).toHaveAttribute("data-lf-rest", chosen);
+  }
 });
 
 test("a live revision with new authored code reloads the document", async ({

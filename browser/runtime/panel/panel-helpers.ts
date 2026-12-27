@@ -27,7 +27,7 @@ import { clockWords } from "../state/clock-words.js";
 
 const ROW_REF_NAME = "FloatingPanel.row";
 // Walk stops in the panel's lists span `<button>` and `<section>` (work-list cards).
-// Both share one ref name so `PanelWalk` and `HtmlCommand.focus` resolve any stop by key.
+// Both share one ref name so `HtmlCommand.focus` resolves any stop by key.
 export const PanelRowRef = Html.ref(ROW_REF_NAME, "button");
 export const PanelRowSectionRef = Html.ref(ROW_REF_NAME, "section");
 export const PanelRowAnyRef = Renderer.ref<HTMLElement>(ROW_REF_NAME);
@@ -37,6 +37,12 @@ export const keepsFocus = { preventDefault: "always" } as const;
 // in the field. The row's tooltip hears the press before the list round it could, so
 // the row keeps it itself.
 export const holdsSearch = (combobox: boolean) => (combobox ? keepsFocus : {});
+
+/** A row of a list's walk, by its walk key, and whether it is the list's one Tab stop. */
+export const walkRow = (key: string, isStop: boolean) => ({
+  "data-lf-walk-key": key,
+  tabindex: isStop ? "0" : "-1",
+});
 
 /** Combobox option attributes shared across Menu and Threads rows. */
 export const optionAttrs = (
@@ -215,7 +221,7 @@ export const BandedGroups = <Msg, T, R = never>(
   groups: readonly BandedGroup<T>[],
   renderRow: (item: T, group: BandedGroup<T>) => View.Content<Msg, R>,
   onToggle?: (key: string) => Msg,
-  options?: { readonly listbox?: boolean },
+  options?: { readonly listbox?: boolean; readonly stop?: string | null },
 ) => {
   const listbox = Boolean(options?.listbox);
   return groups.flatMap<View.Content<Msg, R>>((group) => {
@@ -231,7 +237,9 @@ export const BandedGroups = <Msg, T, R = never>(
           ? h.button
               .ref(PanelRowRef.at(`group:${group.key}`))
               .attrs(pressAttributes("row", "lf-fp-settled lf-disclosure-marker"))
-              .attr("data-lf-walk-key", `group:${group.key}`)
+              .attrs(
+                walkRow(`group:${group.key}`, options?.stop === `group:${group.key}`),
+              )
               .attr("data-lf-band", "")
               .attr("aria-expanded", isOpen ? "true" : "false")
               .on("click", () => onToggle?.(group.key))

@@ -44,11 +44,7 @@ import { type EventRecord, readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { type StoredData, readData } from "../source/data";
 import { grantedFiles } from "../source/file-bindings";
-import {
-  type PayloadProvenance,
-  payloadProvenance,
-  readLayerRecord,
-} from "../source/layer";
+import { readLayerRecord } from "../source/layer";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import {
   type LoadedRevision,
@@ -116,7 +112,6 @@ export interface NewsFrame {
 export interface PageSource {
   readonly pageDir: string;
   readonly writable: boolean;
-  readonly producer: PayloadProvenance;
   readonly dataResources: ReadonlyMap<string, ServingResource>;
   readonly activeRevision: Effect.Effect<number | null, PageSourceError>;
   readonly revisionNames: Effect.Effect<ReadonlyMap<number, string>, PageSourceError>;
@@ -285,7 +280,6 @@ type LivePageSourceDeps =
 export interface LivePageSourceOptions {
   readonly preview?: PreviewRecord | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
-  readonly producer?: PayloadProvenance | undefined;
   readonly release?: string | undefined;
 }
 
@@ -313,9 +307,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     (yield* pageServices
       .readPreview(canonicalDir)
       .pipe(Effect.orElseSucceed(() => undefined)));
-  const producer =
-    options.producer ??
-    (yield* payloadProvenance().pipe(Effect.orElseSucceed(() => ({}))));
+  const producer = yield* runtime.producer;
 
   const heldRef = yield* Ref.make<HeldActivation | null>(null);
   const tailStore = makeTailStore();
@@ -718,7 +710,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   return {
     pageDir: canonicalDir,
     writable: true,
-    producer,
     dataResources: new Map(),
     activeRevision: loadEvents.pipe(Effect.map(latestRevision)),
     revisionNames: loadEvents.pipe(Effect.map(revisionNamesMap)),

@@ -1,15 +1,19 @@
 /**
- * Real-Chromium end-to-end tests for `server/render/*`.
+ * Real-browser end-to-end tests for `server/render/*`.
  *
  * @module-tag integration
  */
+import zlib from "node:zlib";
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Path } from "effect";
+import { ConfigProvider, Effect, FileSystem, Path } from "effect";
 import { launchBrowser } from "../platform/playwright";
 import { pluginRoot } from "../storage/files";
+import { StateHome } from "../storage/state-home";
+import { runBrowserPageCheck } from "./check";
 import { standInOtherPages, withHoldingPresses } from "./console";
 import type { RenderFinding } from "./findings";
+import { formatRenderFinding } from "./format-finding";
 import {
   PageNotReadyError,
   ProbeTimeoutError,
@@ -45,7 +49,7 @@ const runLeaf = (
     return { stdout, stderr, exitCode };
   });
 
-describe("render/check end-to-end (real Chromium)", () => {
+describe("render/check end-to-end (real browsers)", () => {
   it.live(
     "runs `bin/leaf page check --render` end-to-end, saves screens, and refuses render faults",
     () =>
@@ -59,10 +63,15 @@ describe("render/check end-to-end (real Chromium)", () => {
           });
           const stateHome = pathService.join(tmp, "state");
           const pageDir = pathService.join(tmp, "page");
+          // Every variable that names a browser is empty, which is a host that named none
+          // and gets the installed Chrome.
           const env = {
             XDG_STATE_HOME: stateHome,
             LEAF_RENDER_VIEWPORT: "fixed",
             LEAF_RENDER_PASS: "off",
+            LEAF_BROWSER_EXECUTABLE: "",
+            CHROME_PATH: "",
+            CHROME_BIN: "",
           };
 
           const init = yield* runLeaf(root, ["page", "init", pageDir], { env });
@@ -89,6 +98,7 @@ describe("render/check end-to-end (real Chromium)", () => {
           assert.strictEqual(clean.exitCode, 0, clean.stdout + clean.stderr);
           const cleanReport = JSON.parse(clean.stdout);
           assert.strictEqual(cleanReport.status, 0);
+          assert.strictEqual(cleanReport.browser.browser, "Chrome");
           assert.deepStrictEqual(cleanReport.browser.asked, [
             "page code",
             "render check",
@@ -114,6 +124,8 @@ describe("render/check end-to-end (real Chromium)", () => {
   <p id="long" style="width: 200px; overflow: hidden; white-space: nowrap">
     A line of words that runs on past the width of the paragraph that holds it.
   </p>
+  <div id="veiled" style="display: contents"><p>Words in a box of their own.</p></div>
+  <div id="ghost" style="display: contents">Words in no box at all.</div>
   <script type="module">throw new Error("render-check-boom");</script>
 </main>
 </body>
@@ -139,6 +151,26 @@ describe("render/check end-to-end (real Chromium)", () => {
             )?.text,
             'scroll it sideways with class="lf-scroll"',
           );
+          // Only a layout engine sees that a comment has nowhere to land on loose words.
+          assert.deepStrictEqual(
+            brokenReport.findings
+              .filter((f: { code: string }) => f.code === "unmarkable")
+              .map((f: { at: string; severity: string }) => [f.at, f.severity]),
+            [["<div id=ghost>", "error"]],
+          );
+          const brokenScreens = brokenReport.browser.screens;
+          const saved = brokenScreens.views.flatMap(
+            (view: { files: ReadonlyArray<string> }) => view.files,
+          );
+          assert.includeMembers(saved, [
+            "desktop-1280px-1.png",
+            "widest-1920px.png",
+            "phone-390px-1.png",
+          ]);
+          assert.includeMembers(
+            yield* fs.readDirectory(brokenScreens.directory as string),
+            saved,
+          );
 
           yield* fs.writeFileString(
             pathService.join(pageDir, "index.html"),
@@ -154,6 +186,96 @@ describe("render/check end-to-end (real Chromium)", () => {
           assert.isObject(browser.screens);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  // `page check` drives a Firefox reader's page over WebDriver BiDi, which hands a route no
+  // post's body and refuses `emulateMedia` on a page holding an iframe.
+  it.live("checks a page and saves both schemes' screens in Firefox over BiDi", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = yield* pluginRoot();
+      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-render-bidi-" });
+      const pageDir = pathService.join(tmp, "page");
+      const env = { XDG_STATE_HOME: pathService.join(tmp, "state") };
+      const run = Effect.fnUntraced(function* (...args: ReadonlyArray<string>) {
+        const ran = yield* runLeaf(root, args, { env, cwd: tmp });
+        assert.strictEqual(ran.exitCode, 0, ran.stdout + ran.stderr);
+        return JSON.parse(ran.stdout) as { readonly url?: string };
+      });
+      const stamp = Effect.fnUntraced(function* (body: string) {
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          `<!doctype html><html lang="en"><head><title>Firefox</title></head><body><main class="layout-column"><h1 id="t">Firefox</h1>${body}</main></body></html>`,
+        );
+        yield* run("page", "stamp", pageDir, "--text", "Drawn in Firefox");
+      });
+      // The reading theme draws in either scheme.
+      yield* run("page", "init", "--package", "reading", pageDir);
+      yield* stamp('<iframe title="Inner" srcdoc="<p>Inner</p>"></iframe>');
+      const { url } = yield* Effect.acquireRelease(
+        run("server", "start", pageDir),
+        () => run("server", "stop", pageDir).pipe(Effect.ignore),
+      );
+      const { firefox } = yield* Effect.promise(() => import("playwright-core"));
+      const { browser, name } = yield* launchBrowser({
+        engine: "firefox",
+        launchOptions: { executablePath: firefox.executablePath() },
+      });
+      assert.strictEqual(name, "Firefox");
+      const check = (render: boolean) =>
+        runBrowserPageCheck(
+          browser,
+          {
+            url: url!,
+            pageDir,
+            render,
+            screens: true,
+            desktop: { width: 1280, height: 720 },
+            scheme: "light",
+          },
+          [],
+        ).pipe(
+          Effect.provide(StateHome.layer),
+          Effect.provideService(
+            ConfigProvider.ConfigProvider,
+            ConfigProvider.fromUnknown(env),
+          ),
+        );
+
+      const clean = yield* check(true);
+      assert.isTrue(clean.render!.complete);
+      assert.deepStrictEqual(
+        [...clean.pageCode, ...clean.render!.findings]
+          .map(formatRenderFinding)
+          .filter(({ refuses }) => refuses),
+        [],
+      );
+      /** The ground a screen's first pixel shows, from 0 for black to 255 for white. */
+      const ground = Effect.fnUntraced(function* (file: string) {
+        const png = Buffer.from(
+          yield* fs.readFile(pathService.join(clean.screens!.directory, file)),
+        );
+        const packed: Array<Buffer> = [];
+        for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at))
+          if (png.toString("latin1", at + 4, at + 8) === "IDAT")
+            packed.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+        // No filter changes a picture's first pixel, which follows its row's filter byte.
+        return zlib.inflateSync(Buffer.concat(packed))[1]!;
+      });
+      assert.isAbove(yield* ground("desktop-1280px-1.png"), 128);
+      assert.isBelow(yield* ground("dark-1280px.png"), 128);
+
+      yield* stamp(
+        '<script type="module">throw new Error("thrown by the page");</script>',
+      );
+      const thrown = yield* check(false);
+      assert.deepStrictEqual(
+        thrown.pageCode.map(({ code }) => code),
+        ["page-report"],
+      );
+      assert.include(String(thrown.pageCode[0]!.values?.["text"]), "thrown by the page");
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(

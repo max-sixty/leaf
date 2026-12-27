@@ -11,6 +11,8 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import {
+  changeBar,
+  changeBars,
   compareWith,
   openPage,
   panelSettled,
@@ -290,14 +292,8 @@ test("a thread seated in a widget is not a change to the document", async ({
   await expect(page.locator("#cd-q .lf-msg")).toHaveCount(2);
 
   await compareWith(page);
-  await page.waitForFunction(
-    () => document.querySelectorAll("[data-lf-ins-block]").length > 0,
-  );
-  expect(
-    await page.evaluate(() =>
-      [...document.querySelectorAll("[data-lf-ins-block]")].map((e) => e.id),
-    ),
-  ).toEqual(["cd-new"]);
+  await expect(changeBar(page, "cd-new")).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
 });
 
 test("an agent message edit updates the panel and its inline thread", async ({

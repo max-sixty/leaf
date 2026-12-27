@@ -20,6 +20,8 @@ import {
 } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  changeBar,
+  changeBars,
   compareWith,
   openPage,
   rendered,
@@ -680,9 +682,8 @@ test.describe("marks at rest and picked", () => {
     );
     await waitForRevision(page, 2);
     await compareWith(page);
-    const inserted = page.locator("[data-lf-ins-block]");
-    await expect(inserted).toHaveCount(1);
-    await expect(inserted).toHaveAttribute("id", "c-bearer");
+    await expect(changeBar(page, "c-bearer")).toHaveCount(1);
+    await expect(changeBars(page)).toHaveCount(1);
   });
 
   test("a drawn option's text is its author's", async ({ page, serve }) => {

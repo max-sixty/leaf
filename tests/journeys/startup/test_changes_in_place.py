@@ -9,6 +9,8 @@ from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    barred_ids,
+    change_bars,
     compare_with,
     expect_panel_says,
     open_page,
@@ -84,12 +86,6 @@ def revise(page_dir, *edits):
     return activated.revision
 
 
-def marked_ids(page):
-    return page.locator("main [data-lf-ins-block]").evaluate_all(
-        "blocks => blocks.map(b => b.id)"
-    )
-
-
 def visibility(page, state):
     page.evaluate(
         """state => {
@@ -130,7 +126,7 @@ def test_g_V_v_marks_what_changed_since_the_latest_version_and_takes_marks_off(
     wait_for_revision(page, 2)
     revise(d, DELTA)
     wait_for_revision(page, 3)
-    marked = page.locator("main [data-lf-ins-block]")
+    marked = change_bars(page)
     # The arrivals' news passes first, so what follows is the presses' alone.
     expect(panel_field(page)).to_have_attribute("data-lf-says", "status")
     # Since v2, not v1: only Delta changed. The field's standing words say the
@@ -138,7 +134,7 @@ def test_g_V_v_marks_what_changed_since_the_latest_version_and_takes_marks_off(
     # the press has drawn, while its notice's moment still stands.
     show_changes(page)
     expect(page.locator('.lf-change-bar[data-lf-for="d"]')).to_have_count(1)
-    assert marked_ids(page) == ["d"]
+    assert barred_ids(page) == ["d"]
     rendered(page)
     assert re.match(
         r"1 change since v2 · ", panel_field(page).get_attribute("placeholder") or ""
@@ -179,7 +175,7 @@ def test_on_a_touchscreen_the_news_offers_no_press(browser, serve):
     panel_tab(page, "Menu").tap()
     page.locator('.lf-fp-item[data-lf-row="versions"]').tap()
     page.get_by_role("button", name="Compare with v1 (last seen)").tap()
-    expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
+    expect(change_bars(page)).to_have_count(2)
 
 
 def test_news_s_press_goes_with_its_words_under_a_resting_pointer(browser, serve):
@@ -216,7 +212,7 @@ def test_coming_back_says_how_much_changed_and_g_V_v_marks_it(browser, serve):
     url = live_url(serve(PAGE))
     d = serve.page_dir
     page = open_page(browser, url)
-    marked = page.locator("main [data-lf-ins-block]")
+    marked = change_bars(page)
     visibility(page, "hidden")
     wait_for_seen(d, [1], "leaving the page named no revision it showed")
     stamp_page(d, revised(PAGE, BETA), "rewrote Beta")
@@ -237,7 +233,7 @@ def test_coming_back_says_how_much_changed_and_g_V_v_marks_it(browser, serve):
     expect_panel_says(page, "Show changes", says=False)
     page.keyboard.press("v")
     expect(marked).to_have_count(2)
-    assert marked_ids(page) == ["b", "d"]
+    assert barred_ids(page) == ["b", "d"]
     # Once the comparison stands, the news that the press would show it goes with it,
     # read once the press has drawn, well before its moment would end.
     rendered(page)
@@ -255,7 +251,7 @@ def test_a_page_with_no_version_counts_from_the_last_visit(browser, serve):
     (d / "events.jsonl").write_text("")
     assert revise(d) == 1
     page = open_page(browser, url)
-    marked = page.locator("main [data-lf-ins-block]")
+    marked = change_bars(page)
     visibility(page, "hidden")
     wait_for_seen(d, [1], "leaving the page named no revision it showed")
     revise(d, BETA)
@@ -270,13 +266,13 @@ def test_a_page_with_no_version_counts_from_the_last_visit(browser, serve):
     page.keyboard.press("Shift+V")
     page.get_by_role("button", name="Compare with An earlier visit").click()
     expect(marked).to_have_count(1)
-    assert marked_ids(page) == ["b"]
+    assert barred_ids(page) == ["b"]
 
     visibility(page, "hidden")
     revise(d, DELTA)
     visibility(page, "visible")
     expect(marked).to_have_count(1)
-    expect(page.locator("#d[data-lf-ins-block]")).to_be_visible()
+    expect(page.locator('.lf-change-bar[data-lf-for="d"]')).to_have_count(1)
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     hide = page.get_by_role("button", name="Hide changes since")

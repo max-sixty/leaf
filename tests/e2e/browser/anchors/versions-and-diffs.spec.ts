@@ -11,6 +11,9 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, patchManifest } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
+  barredIds,
+  changeBar,
+  changeBars,
   compareWith,
   expectPanelSays,
   goToVersions,
@@ -254,7 +257,7 @@ test("a state-only version change does not offer an empty card", async ({
   await waitForRevision(page, 2);
 
   await compareWith(page, 1);
-  await expect(page.locator("#card")).toHaveAttribute("data-lf-ins-block", "");
+  await expect(changeBar(page, "card")).toHaveCount(1);
   const change = page.locator('[data-lf-margin-for="card"] [data-lf-kinds~="change"]');
   await expect(change).not.toHaveAttribute("aria-expanded", /.*/);
   await expect(change).not.toHaveAttribute("aria-controls", /.*/);
@@ -351,12 +354,8 @@ test("version comparison distinguishes authored graphics from button icons", asy
   await expect(page.locator("#decoration-icon[data-lf-gen]")).toHaveCount(1);
 
   await compareWith(page, 1);
-  await expect(page.locator("#route")).toHaveAttribute("data-lf-ins-block", "");
-  expect(
-    await page
-      .locator("[data-lf-ins-block]")
-      .evaluateAll((els) => els.map((e) => e.id).sort()),
-  ).toEqual(["new-map", "route"]);
+  await expect(changeBar(page, "route")).toHaveCount(1);
+  await expect.poll(() => barredIds(page)).toEqual(["new-map", "route"]);
 });
 
 test("a version published under an open menu reaches it", async ({ page, serve }) => {
@@ -421,13 +420,13 @@ test("pending comparison moves with a live revision", async ({ page, serve }) =>
     await waitForRevision(page, 3);
     await failed;
 
-    await expect(page.locator("#compound")).toHaveAttribute("data-lf-ins-block", "");
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(2);
+    await expect(changeBar(page, "compound")).toHaveCount(1);
+    await expect(changeBars(page)).toHaveCount(2);
     expect(requests.length).toBeGreaterThanOrEqual(2);
 
     await first.continue().catch(() => {});
     await rendered(page);
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(2);
+    await expect(changeBars(page)).toHaveCount(2);
   } finally {
     await held.release();
   }
@@ -446,12 +445,12 @@ test("the menu compares with any older version and retries after a failed compar
 
   await test.step("menu compares with any older version, toggles off, and works by keyboard", async () => {
     await compareWith(page, 2);
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(1);
-    await expect(page.locator("#compound")).toHaveAttribute("data-lf-ins-block", "");
+    await expect(changeBars(page)).toHaveCount(1);
+    await expect(changeBar(page, "compound")).toHaveCount(1);
 
     await compareWith(page, 1);
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(2);
-    await expect(page.locator("#p2")).toHaveAttribute("data-lf-ins-block", "");
+    await expect(changeBars(page)).toHaveCount(2);
+    await expect(changeBar(page, "p2")).toHaveCount(1);
 
     let menu = await goToVersions(page);
     await expect(
@@ -463,7 +462,7 @@ test("the menu compares with any older version and retries after a failed compar
     );
 
     await menu.getByRole("button", { name: "Hide changes since v1" }).click();
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(0);
+    await expect(changeBars(page)).toHaveCount(0);
 
     menu = await openVersionsMenu(page);
     await menu
@@ -475,7 +474,34 @@ test("the menu compares with any older version and retries after a failed compar
     const compare = menu.getByRole("button", { name: "Compare with v1" });
     await expect(compare).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(2);
+    await expect(changeBars(page)).toHaveCount(2);
+  });
+
+  await test.step("a version pressed again before another has loaded is read afresh", async () => {
+    const held = await holdMatching(
+      page,
+      (req) => req.url().includes("/api/view?"),
+      "**/api/view*",
+    );
+    try {
+      await compareWith(page, 2);
+      await held.next();
+      await expect(changeBars(page)).toHaveCount(0);
+      await compareWith(page, 1);
+      const again = await held.next();
+      // The held read keeps the page from settling, so this waits for two frames alone.
+      await page.evaluate(
+        () =>
+          new Promise((drawn) =>
+            requestAnimationFrame(() => requestAnimationFrame(drawn)),
+          ),
+      );
+      await expect(changeBars(page)).toHaveCount(0);
+      await again.continue();
+      await expect(changeBars(page)).toHaveCount(2);
+    } finally {
+      await held.release();
+    }
   });
 
   await test.step("a failed comparison clears its pending choice and can retry", async () => {
@@ -487,7 +513,7 @@ test("the menu compares with any older version and retries after a failed compar
     try {
       await compareWith(page, 2);
       const route = await held.next();
-      await expect(page.locator("[data-lf-ins-block]")).toHaveCount(0);
+      await expect(changeBars(page)).toHaveCount(0);
       await route.fulfill({
         status: 500,
         contentType: "application/json",
@@ -503,8 +529,8 @@ test("the menu compares with any older version and retries after a failed compar
     const compare = menu.getByRole("button", { name: "Compare with v2" });
     await expect(compare).toHaveAttribute("aria-pressed", "false");
     await compare.click();
-    await expect(page.locator("[data-lf-ins-block]")).toHaveCount(1);
-    await expect(page.locator("#compound")).toHaveAttribute("data-lf-ins-block", "");
+    await expect(changeBars(page)).toHaveCount(1);
+    await expect(changeBar(page, "compound")).toHaveCount(1);
   });
 });
 

@@ -6,6 +6,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { QUESTION_PAGE, SETTLED_QUESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  changeBar,
   compareWith,
   holdMatching,
   openPage,
@@ -406,7 +407,7 @@ test("an option's changed state offers no card", async ({ page, serve }) => {
   );
   await waitForRevision(page, 2);
   await compareWith(page);
-  await expect(page.locator("#job-mounts")).toHaveAttribute("data-lf-ins-block", "");
+  await expect(changeBar(page, "job-mounts")).toHaveCount(1);
   const change = page.locator(
     '[data-lf-margin-for="job-mounts"] [data-lf-kinds~="change"]',
   );

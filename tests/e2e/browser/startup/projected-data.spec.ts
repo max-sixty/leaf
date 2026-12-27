@@ -26,6 +26,7 @@ import {
 } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
+  changeBar,
   compareWith,
   fetchWholeState,
   openPage,
@@ -538,11 +539,8 @@ test("a captured text document waits for its text, stays pointable, and pins acr
   await expect(page.locator("lf-text-document code")).toHaveText(skillText);
 
   await compareWith(page, 1);
-  await expect(page.locator("lf-text-document")).toHaveAttribute(
-    "data-lf-ins-block",
-    "",
-  );
-  await expect(page.locator("#latency-line")).toHaveAttribute("data-lf-ins-block", "");
+  await expect(changeBar(page, "skill-source")).toHaveCount(1);
+  await expect(changeBar(page, "latency-line")).toHaveCount(1);
   await compareWith(page, 1);
 
   const box = await wordBox(

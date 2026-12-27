@@ -896,7 +896,7 @@ export function diffWith(
     gapAfter: read(gapAfter),
     gapIn: read(gapIn),
   }).map((change) => pairByWords(change, paired, words));
-  return { marked, paired, words, changes };
+  return { paired, words, changes };
 }
 
 // A base's document and the server's projection of it at the log this tab has applied,

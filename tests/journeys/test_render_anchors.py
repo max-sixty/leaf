@@ -23,6 +23,8 @@ from render_harness import (
     PASSAGE_SOURCES,
     WORDS_RANGE,
     allow_clipboard,
+    barred_ids,
+    change_bars,
     command_reference_rows,
     compare_with,
     consume_browser_errors,
@@ -1601,7 +1603,7 @@ def test_a_change_opens_what_it_replaced_in_a_card_over_it(browser, serve):
     example = named_source("log-retention")
     page = open_page(browser, serve(example))
     compare_with(page, 1)
-    expect(page.locator("main [data-lf-ins-block]")).to_have_count(5)
+    expect(change_bars(page)).to_have_count(5)
 
     # Nothing stands open until a user asks: the marks are the whole first reading.
     card = page.locator("#lf-change-card")
@@ -1669,10 +1671,10 @@ def test_a_change_opens_what_it_replaced_in_a_card_over_it(browser, serve):
     page.keyboard.press("Escape")
     expect(card).to_have_count(0)
     expect(step).to_have_attribute("aria-expanded", "false")
-    expect(page.locator("main [data-lf-ins-block]")).to_have_count(5)
+    expect(change_bars(page)).to_have_count(5)
     assert page.evaluate(marks) == 2
     compare_with(page, 1)
-    expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
+    expect(change_bars(page)).to_have_count(0)
     assert stranded_quotes(page) == []
 
 
@@ -1705,10 +1707,8 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
     page.locator(".lf-fp-icon").click()
 
     compare_with(page, 1)
-    expect(page.locator("main [data-lf-ins-block]")).to_have_count(5)
-    marked = page.eval_on_selector_all(
-        "main [data-lf-ins-block]", "els => els.map(e => e.id).sort()"
-    )
+    expect(change_bars(page)).to_have_count(5)
+    marked = barred_ids(page)
     assert marked == [
         "ret-cost-body",
         "ret-cost-keep",

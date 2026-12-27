@@ -18,6 +18,8 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import {
+  barredIds,
+  changeBars,
   compareWith,
   compose,
   expectPanelSays,
@@ -60,11 +62,8 @@ function revise(
   return reviseSource(served, revised(fs.readFileSync(indexPath, "utf8"), ...edits));
 }
 
-const insBlocks = (page: Page) => page.locator("main [data-lf-ins-block]");
 const changeEntry = (page: Page, id: string) =>
   page.locator(`[data-lf-margin-for="${id}"] [data-lf-kinds~="change"]`);
-const markedIds = (page: Page) =>
-  insBlocks(page).evaluateAll((els) => els.map((b) => b.id));
 const pressKeys = async (page: Page, ...keys: readonly string[]) => {
   for (const key of keys) await page.keyboard.press(key);
 };
@@ -161,7 +160,10 @@ test(
     await test.step("brings distant change into view alone and during PageDown", async () => {
       const page = await openPage(await browser.newPage(), served.baseUrl);
       await compareWith(page, 1);
-      await expect(insBlocks(page)).toHaveCount(1);
+      await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
+        "aria-label",
+        "1 change since v1",
+      );
       const delta = page.locator("#d");
       await expect(delta).not.toBeInViewport();
       await page.keyboard.press("h");
@@ -186,7 +188,10 @@ test(
       const page = await openPage(await browser.newPage(), served.baseUrl);
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await compareWith(page, 1);
-      await expect(insBlocks(page)).toHaveCount(1);
+      await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
+        "aria-label",
+        "1 change since v1",
+      );
       const delta = page.locator("#d");
       await page.keyboard.press("h");
       await expect(delta).toBeFocused();
@@ -235,8 +240,8 @@ test("comparison marks each change with a bar, walks with h, toggles with g H, a
   await waitForRevision(page, 3);
   await compareWith(page, 1);
 
-  await expect(insBlocks(page)).toHaveCount(2);
-  expect(await markedIds(page)).toEqual(["b", "d"]);
+  await expect(changeBars(page)).toHaveCount(2);
+  expect(await barredIds(page)).toEqual(["b", "d"]);
   const bars = page.locator(".lf-change-bar");
   await expect(bars).toHaveCount(2);
   expect(
@@ -298,7 +303,7 @@ test("comparison marks each change with a bar, walks with h, toggles with g H, a
   ).toEqual({ shared: true, clear: true, covers: true });
 
   await page.keyboard.press("Escape");
-  await expect(insBlocks(page)).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(0);
 });
 
 test("versions controls changes navigation, Escape unwind, and latest target", async ({
@@ -350,7 +355,7 @@ test("versions controls changes navigation, Escape unwind, and latest target", a
   await expect(items.nth(1)).toBeFocused();
 
   await page.keyboard.press("v");
-  await expect(insBlocks(page)).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
   await expect(page.locator(".lf-fp-mode")).toHaveText("Changes");
   await expect(page.locator(".lf-fp-row .lf-fp-exit")).toHaveAccessibleName(
     "Hide changes",
@@ -362,19 +367,19 @@ test("versions controls changes navigation, Escape unwind, and latest target", a
   await expect(hideV2).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(page.locator('.lf-fp-view[data-lf-route="menu"]')).toBeVisible();
-  await expect(insBlocks(page)).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.locator(".lf-fp-view")).toHaveCount(0);
-  await expect(insBlocks(page)).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
   await page.keyboard.press("Escape");
-  await expect(insBlocks(page)).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(0);
   await expect(page.locator(".lf-fp-mode")).toHaveText("");
 
   await pressKeys(page, "g", "Shift+V", "v");
-  await expect(insBlocks(page)).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
   await pressKeys(page, "g", "Shift+V");
   await items.first().click();
-  await expect(insBlocks(page)).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(0);
   expect(page.url()).toBe(live);
 
   await pressKeys(page, "g", "Shift+V");
@@ -431,7 +436,7 @@ test("change pips and mode transitions behave cleanly with threads and Draw mode
   await revise(served, ["<title>Since</title>", "<title>Plan</title>"]);
   await waitForRevision(page, 4);
   await compareWith(page, 1);
-  await expect(insBlocks(page)).toHaveCount(2);
+  await expect(changeBars(page)).toHaveCount(2);
   await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");
 
   const press = page.locator(".lf-fp-field .lf-compose-press");
@@ -477,15 +482,15 @@ test("change pips and mode transitions behave cleanly with threads and Draw mode
   await expect(page.locator(".lf-fp-mode")).toHaveText("Draw");
   await expect(press.locator(".lf-compose-press-word")).toHaveText("Close");
   await expect(press.locator("kbd")).toHaveText("esc");
-  await expect(insBlocks(page)).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator(".lf-fp-mode")).toHaveText("");
 
   await compareWith(page, 1);
-  await expect(insBlocks(page)).toHaveCount(2);
+  await expect(changeBars(page)).toHaveCount(2);
   await pressKeys(page, "g", "Shift+T");
   await expect(page.locator('.lf-fp-view[data-lf-route="threads"]')).toBeVisible();
-  await expect(insBlocks(page)).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(0);
 });
 
 for (const count of [8, 20])
@@ -509,7 +514,7 @@ for (const count of [8, 20])
     );
     await waitForRevision(page, 2);
     await compareWith(page, 1);
-    await expect(insBlocks(page)).toHaveCount(count);
+    await expect(changeBars(page)).toHaveCount(count);
     await page.keyboard.press("Shift+h");
     await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
       "aria-label",
@@ -602,8 +607,8 @@ test("returning after working elsewhere counts unseen changes once, even during 
     await attention(page, true);
     await expect(page.locator(".lf-live")).toHaveText("1 change since v2");
     await pressKeys(page, "g", "Shift+V", "v");
-    await expect(insBlocks(page)).toHaveCount(1);
-    expect(await markedIds(page)).toEqual(["d"]);
+    await expect(changeBars(page)).toHaveCount(1);
+    expect(await barredIds(page)).toEqual(["d"]);
   });
 
   await test.step("on the folded icon, a press on the words marks the changes", async () => {
@@ -620,8 +625,8 @@ test("returning after working elsewhere counts unseen changes once, even during 
     await waitForRevision(page, 2);
     await attention(page, true);
     await page.getByRole("button", { name: "1 change since v1" }).click();
-    await expect(insBlocks(page)).toHaveCount(1);
-    expect(await markedIds(page)).toEqual(["b"]);
+    await expect(changeBars(page)).toHaveCount(1);
+    expect(await barredIds(page)).toEqual(["b"]);
     await page.context().clearCookies({ name: "lf-chrome-rest" });
   });
 
@@ -860,8 +865,7 @@ test("section rewritten whole is grouped as one change separated by untouched bl
   await revise(served, [section, rewritten], DELTA);
   await openPage(page, served.baseUrl);
   await compareWith(page, 1);
-  await expect(insBlocks(page)).toHaveCount(8);
-  await expect(page.locator("#owners [data-lf-ins-block]")).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(8);
   await expect(page.locator('.lf-margin-marker[data-lf-kinds~="change"]')).toHaveCount(
     2,
   );
@@ -892,7 +896,10 @@ test("disclosures and tabs bound changes, mark closed summaries, and open on h w
       await revise(served, ["Gamma reads one way.", "Gamma reads another way."], DELTA);
       await openPage(page, served.baseUrl);
       await compareWith(page, 1);
-      await expect(insBlocks(page)).toHaveCount(2);
+      await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
+        "aria-label",
+        "2 changes since v1",
+      );
       await expect(changeEntry(page, "d")).toBeVisible();
     });
   }
@@ -972,7 +979,7 @@ test("paragraph removed stands as a change at its gap with ring, outline, and ca
   );
   await openPage(page, served.baseUrl);
   await compareWith(page, 1);
-  await expect(insBlocks(page)).toHaveCount(1);
+  await expect(changeBars(page)).toHaveCount(1);
   await expect(
     page.locator('.lf-change-bar[data-lf-gap="before"][data-lf-for="d"]'),
   ).toHaveCount(1);
@@ -1085,9 +1092,7 @@ test("words change wherever they stand across divs, wrappers, lists, and form co
     "only",
     "field",
   ];
-  await expect(insBlocks(page)).toHaveCount(10);
-  expect(await markedIds(page)).toEqual([...blocks, "sizes"]);
-  const bars = page.locator(".lf-change-bar:not([data-lf-gap])");
+  const bars = changeBars(page);
   await expect(bars).toHaveCount(10);
   const beside = await bars.evaluateAll((els) =>
     Object.fromEntries(
@@ -1166,22 +1171,21 @@ test("drawings, charts, pictures, and authored controls mark changes from their 
   await expect(page.locator("#moved")).toHaveValue("4");
   await compareWith(page, 1);
 
-  await expect(insBlocks(page)).toHaveCount(8);
-  expect(await markedIds(page)).toEqual([
-    "drawn",
+  await expect(changeBars(page)).toHaveCount(8);
+  expect(await barredIds(page)).toEqual([
     "",
-    "picture",
-    "inline",
     "chart",
+    "drawn",
+    "inline",
+    "labelled",
+    "picture",
     "size",
     "sources",
-    "labelled",
   ]);
   await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
     "aria-label",
     "8 changes since v1",
   );
-  // A bar is drawn a frame or more after its change is marked.
   for (const name of ["inline", "size", "sources", "labelled"])
     await expect(page.locator(`.lf-change-bar[data-lf-for="${name}"]`)).toBeVisible();
   for (const name of ["inline", "size", "sources"]) {
@@ -1307,7 +1311,7 @@ test("live revisions elsewhere keep change cards open and entries bound to curre
         await revise(served, DELTA);
         await waitForRevision(page, 3);
         if (openBefore) {
-          await expect(insBlocks(page)).toHaveCount(2);
+          await expect(changeBars(page)).toHaveCount(2);
         } else {
           await expect(changeEntry(page, "d")).toHaveCount(1);
           await entry.click();
@@ -1347,7 +1351,7 @@ test("live revisions while comparing preserve gap focus and open comment drafts"
     });
     await revise(served, ["Alpha stays as it was.", "Alpha reads another way."]);
     await waitForRevision(page, 3);
-    await expect(insBlocks(page)).toHaveCount(1);
+    await expect(changeBars(page)).toHaveCount(1);
     await expect(standIn).toBeFocused();
     await expect(page.locator(".lf-change-ring")).toBeVisible();
     expect(
@@ -1360,7 +1364,7 @@ test("live revisions while comparing preserve gap focus and open comment drafts"
     await revise(served, BETA);
     await openPage(page, served.baseUrl);
     await compareWith(page, 1);
-    await expect(insBlocks(page)).toHaveCount(1);
+    await expect(changeBars(page)).toHaveCount(1);
     await selectWords(page, "#a");
     await expect(page.getByRole("group", { name: /^Respond to “Alpha/ })).toBeVisible();
     await page.keyboard.press("c");
@@ -1371,7 +1375,7 @@ test("live revisions while comparing preserve gap focus and open comment drafts"
     await expect(box).toHaveJSProperty("selectionStart", 1);
     await revise(served, DELTA);
     await waitForRevision(page, 3);
-    await expect(insBlocks(page)).toHaveCount(2);
+    await expect(changeBars(page)).toHaveCount(2);
     await expect(box).toBeFocused();
     await expect(box).toHaveJSProperty("value", words);
     await expect(box).toHaveJSProperty("selectionStart", 1);

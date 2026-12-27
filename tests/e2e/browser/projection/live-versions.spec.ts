@@ -29,6 +29,7 @@ import {
   told,
   waitForRevision,
   waitUntilReady,
+  changeBars,
   compareWith,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
@@ -273,7 +274,7 @@ test("a page beneath a reverse-proxy prefix opens its revisions and versions the
   expect(asked.some((p) => p.startsWith(`/triage${own}/revisions/r2-`))).toBe(true);
 
   await compareWith(page, 1);
-  await expect(page.locator("main [data-lf-ins-block]")).not.toHaveCount(0);
+  await expect(changeBars(page)).not.toHaveCount(0);
   expect(asked).toContain(`/triage${own}/versions/v1.html`);
 
   await (

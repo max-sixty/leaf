@@ -9,6 +9,8 @@ import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   availableCommands,
   closePanelMenu,
+  changeBar,
+  changeBars,
   compareWith,
   compose,
   draftControl,
@@ -365,7 +367,7 @@ test("the page has one door to a comparison", async ({ page, serve }) => {
 
   await page.keyboard.press("=");
   await expect(versions).toBeHidden();
-  await expect(page.locator("[data-lf-ins-block]")).toHaveCount(0);
+  await expect(changeBars(page)).toHaveCount(0);
 
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+v");
@@ -375,7 +377,7 @@ test("the page has one door to a comparison", async ({ page, serve }) => {
   await closePanelMenu(page);
 
   await compareWith(page);
-  await expect(page.locator("#p3")).toHaveAttribute("data-lf-ins-block", "");
+  await expect(changeBar(page, "p3")).toHaveCount(1);
 });
 
 // The browser's own undo reaches the last field typed in from anywhere on the page.

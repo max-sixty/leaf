@@ -1352,9 +1352,9 @@ const rebased = (model       , given        , now        ) => {
   const { logged, acts, fields } = model;
   const there = setElsewhere(logged, given, now);
   const typed = fields.filter(({ kind }) => /^text/.test(kind)).map(({ name }) => name);
-  const has = (act                   , names          ) =>
-    act.some((name) => names.includes(name));
+  const has = (act          , of          ) => act.some((name) => of.includes(name));
   const lost = acts
+    .map((act) => act.filter((name) => !same(given[name], logged[name])))
     .filter((act) => act[1] && has(act, there) && !has(act, typed))
     .flat();
   const gone = Object.entries(pick(given, lost)).map((each) => each.join(" "));
@@ -1633,7 +1633,7 @@ export const Playground = Html.component({
       const settled = $.evolve({ sent: null, logged: now });
       if (admitted && !unsent)
         return settled.evolve({ acts: [] }).run(...hold($.props));
-      if (admitted) return settled;
+      if (admitted) return settled.run(...hold($.props, { ...$.model, logged: now }));
       const held = same(now, logged) ? null : heldIn($.props);
       const wanted = held?.mine ?? (unsent ? mine : values);
       const [still, said] = rebased($.model, wanted, now);

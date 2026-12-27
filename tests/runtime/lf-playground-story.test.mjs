@@ -190,25 +190,26 @@ test("settings refused over another device's go again over them", () =>
   }));
 
 // Two devices with a form where a script moves one field as the user sets another.
-const twoDevices = (acts, there) => {
+const splitting = (set) => {
   const start = { a: "4", b: "4", c: "4", lit: "off", note: "" };
-  const reading = (set) => {
-    const message = read(set, { start });
-    const fields = message.fields.map((field) => ({
-      ...field,
-      kind: field.name === "note" ? "text" : "number",
-    }));
-    return Message.Read({ ...message, fields });
-  };
+  const message = read(set, { start });
+  const fields = message.fields.map((field) => ({
+    ...field,
+    kind: field.name === "note" ? "text" : "number",
+  }));
+  return Message.Read({ ...message, fields });
+};
+const told = (s) => pending(s, "leaf/Announce").length;
+const twoDevices = (acts, there) => {
   let all;
   let kept;
   story(verbs(), (s) => {
-    for (const set of acts) s.send(reading((all = { ...all, ...set })));
+    for (const set of acts) s.send(splitting((all = { ...all, ...set })));
     pause(s);
     log(s, { tune: all });
     log(s, { tune: there });
     record(s, "refused");
-    kept = { mine: s.model.mine, said: pending(s, "leaf/Announce").length };
+    kept = { mine: s.model.mine, said: told(s) };
   });
   return kept;
 };
@@ -235,6 +236,44 @@ test("acts on different fields both stand, and one that holds typed words is kep
     said: 0,
   });
 });
+
+test("an act the log has is no longer given up as another device changes its fields", () => {
+  // B takes one from C, and the next act is made with that still on its way.
+  const first = { b: "5", c: "3" };
+  for (const [act, there] of [
+    [{ lit: "on" }, { b: "2", c: "6" }],
+    [
+      { a: "3", b: "6" },
+      { b: "5", c: "2" },
+    ],
+  ])
+    story(verbs(), (s) => {
+      s.send(splitting(first));
+      pause(s);
+      log(s, { tune: first });
+      s.send(splitting({ ...first, ...act }));
+      record(s);
+      // What a reload would find.
+      let kept;
+      s.props((props) => ({ kept } = props) && props);
+      log(s, { tune: there });
+      const mine = { ...there, ...act };
+      assert.deepEqual({ mine: s.model.mine, said: told(s) }, { mine, said: 0 });
+      assert.deepEqual(kept.logged, first);
+    });
+});
+
+test("an act that gave way isn't given up again", () =>
+  story(verbs(), (s) => {
+    s.send(splitting({ b: "5", c: "3" }));
+    for (const there of [
+      { a: "5", b: "3" },
+      { a: "6", b: "2" },
+    ]) {
+      log(s, { tune: there });
+      assert.deepEqual({ mine: s.model.mine, said: told(s) }, { mine: there, said: 1 });
+    }
+  }));
 
 test("settings sent after a reload outlive a refusal over another device's", () => {
   const state = verbs({ tune: { tone: "loud" } });

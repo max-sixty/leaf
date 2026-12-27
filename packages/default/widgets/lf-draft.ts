@@ -494,7 +494,7 @@ const HostDraft = Mount.makeStream(
             const text = editor.value;
             const kept = unsentEdit(args.id);
             if (kept?.text !== text)
-              edit.save(text, { over: kept?.over ?? over, typed: true });
+              edit.save(text, { over: kept?.over ?? over });
             send(DraftMessage.TypedInEditor({ text }));
           },
           { signal },
@@ -654,19 +654,18 @@ export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, ()
   Effect.sleep(SAVED_MS).pipe(Effect.as(DraftMessage.ClearedSaved())),
 );
 
-// The unsent edit the draft store holds, with the words it began from (`over`), which an
-// undo names too. Words an undo took back aren't one until the user asks for them by
-// Resume writing (`takeUpEdit`): only then, or once typed or joined to words another
-// device typed, are they `typed`.
+// The unsent edit the draft store holds, with the words it began from (`over`). While its
+// words are only those an undo took back (`undone`), it isn't one until the user asks for
+// them by Resume writing (`takeUpEdit`).
 const unsentEdit = (id: string) => {
   const kept = draft(id, "edit").read();
-  const beside = kept?.payload as { over?: string; typed?: true } | undefined;
-  return kept && beside?.typed ? { text: kept.text, over: beside.over } : null;
+  const { over, undone } = (kept?.payload ?? {}) as { over?: string; undone?: string };
+  return kept && kept.text !== undone ? { text: kept.text, over } : null;
 };
 const takeUpEdit = (id: string) => {
   const edit = draft(id, "edit");
   const kept = edit.read();
-  if (kept && !unsentEdit(id)) edit.save(kept.text, { ...kept.payload, typed: true });
+  if (kept && !unsentEdit(id)) edit.save(kept.text, { ...kept.payload, undone: undefined });
 };
 const clearEdit = (id: string) => {
   if (unsentEdit(id)) draft(id, "edit").clear();

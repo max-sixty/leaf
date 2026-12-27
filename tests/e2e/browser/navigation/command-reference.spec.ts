@@ -23,6 +23,7 @@ import {
   tabOnto,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { appendComment } from "../threads/support.ts";
 import { CONTROL_LABEL_PAGE, userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -777,6 +778,7 @@ test("nested scopes list each key where it lands and open from both menu routes"
   serve,
 }) => {
   const served = await serve(NOTED_PAGE);
+  appendComment(served, "Which passage?", { anchor: { element: "p1" } });
   await openPage(page, served.url);
   await nestScopes(page);
   const reference = page.locator(".lf-command-reference");
@@ -829,13 +831,13 @@ test("nested scopes list each key where it lands and open from both menu routes"
     await page.keyboard.press("Escape");
     await expect(reference).toBeHidden();
 
-    await page.locator("#inner").focus();
+    await page.locator(".lf-margin-marker").first().focus();
     await panelMenu(page);
-    await page.getByRole("combobox", { name: "Search menu" }).fill("Run inner");
+    await page.getByRole("combobox", { name: "Search menu" }).fill("Next marker");
     await page.locator('[data-lf-walk-key="find-commands"]').click();
     const search = page.getByRole("combobox", { name: "Search commands" });
-    await expect(search).toHaveValue("Run inner");
-    await expect(reference.locator('[data-lf-command="test.inner"]')).toHaveCount(1);
+    await expect(search).toHaveValue("Next marker");
+    await expect(reference.locator('[data-lf-command="margin.next"]')).toHaveCount(1);
   });
 });
 

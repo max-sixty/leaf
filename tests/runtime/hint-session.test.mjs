@@ -28,7 +28,7 @@ import { keyWords, leafSays, wordsText } from "/runtime/base/voice.js";
 import { declareCover } from "/runtime/dom/geometry.js";
 import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
-import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
+import { offerKeys, OfferedKeys } from "./keyboard-host.mjs";
 import {
   Atom,
   AtomRegistry,
@@ -124,7 +124,8 @@ const Root = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => contents(h, [Keys(h, { key: "keys" })]),
+  view: (h) =>
+    contents(h, [Keys(h, { key: "keys" }), OfferedKeys(h, { key: "offered" })]),
 });
 {
   const at = document.createElement("div");
@@ -262,7 +263,7 @@ function hintMap(t, names) {
   // The walk's rows in a scope over the page, as a caller's stand, so a heard target says
   // the key that takes it; a press of one goes back to the session.
   const rows = Atom.make(hintWalkRows(state));
-  const withdraw = declareKeys(
+  const withdraw = offerKeys(
     Atom.make((get) => [
       { scope: "go-to", stands: "over", title: "Hints", rows: get(rows) },
     ]),

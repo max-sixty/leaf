@@ -27,22 +27,22 @@
 import {
   Atom,
   AtomRegistry,
+  Command,
   Context,
   Effect,
   Equal,
   Layer,
   Option,
+  Schema,
 } from "/vendor/effect-ui.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { type AtomRead, readAtom, weakFamily } from "../../base/state-atom.js";
 import { focused } from "../../dom/focus.js";
 import { seenRect, whenChanges } from "../../dom/geometry.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
-import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { pressHeld } from "../../dom/press.js";
 import { openedChangeAtom } from "../../features/version.js";
-import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { under } from "../../lib/shadow-tree.js";
 import { kindWord } from "../../readings/addressable-names.js";
@@ -62,7 +62,7 @@ import { ThreadActions } from "../../records/thread/actions.js";
 import { landInThread, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
-import { ThreadsHere } from "../../records/thread/thread-keys.js";
+import { ThreadsHere, threadsHereAtom } from "../../records/thread/thread-keys.js";
 import {
   box,
   boxAnchor,
@@ -337,6 +337,17 @@ const boxKeys = Atom.make((get): readonly KeyScope[] => {
     });
   return scopes;
 }).pipe(Atom.withEquality(Equal.equals));
+class PressComment extends Command.Service<PressComment>()("leaf/PressComment", {
+  args: { command: Schema.String },
+}) {}
+export const CommentKeys = reportedKeys(
+  "CommentKeys",
+  Atom.make((get): readonly KeyScope[] => {
+    const here = get(threadsHereAtom);
+    return here ? [...get(pageKeysFrom(here)), ...get(boxKeys)] : [];
+  }).pipe(Atom.withEquality(Equal.equals)),
+  ({ command }) => PressComment.make({ command }),
+);
 const presses: Record<string, (here: Here, acting: Acting) => unknown> = {
   "comment.create": (here, acting) =>
     commentDestination(readAtom, here, true).go(acting),
@@ -352,9 +363,9 @@ const lastDraft = Atom.make(
     get(box.atom).on?.draft ?? Option.getOrNull(get.self<string | null>()),
 );
 /** What every page keeps for as long as the document's root stands: the last box's editing
- *  session, so its passage opened again takes up its caret and history, and the keys of
- *  `c` and of the box. */
-export const commentLayer = Layer.effectDiscard(
+ *  session, so its passage opened again takes up its caret and history; and what the keys
+ *  of `c` and of the box do. */
+export const commentLayer = PressComment.toLayer(
   Effect.gen(function* () {
     const { keep } = yield* EditorSessions;
     // Kept in the task that opens the box, whose history a drawing's first stroke joins
@@ -371,13 +382,7 @@ export const commentLayer = Layer.effectDiscard(
       field: yield* PageField,
       threads: yield* ThreadActions,
     };
-    for (const keys of [pageKeysFrom(here), boxKeys])
-      yield* registered(() =>
-        declareKeys(keys, (row, _scope, binding) => {
-          void presses[row.command]?.(here, acting);
-          sayRan(row, binding);
-        }),
-      );
+    return ({ command }) => Effect.sync(() => void presses[command]?.(here, acting));
   }),
 );
 

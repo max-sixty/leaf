@@ -6,9 +6,8 @@
    scope the page may hold many of, such as a thread or an option group, is drawn with
    `KeyScopeHere`, whose commands count only while the user is in it.
 
-   `KeyScopeRows` reads two shared keys, which the document's root provides (keyboard.ts),
-   and so does each root a view of Leaf's chrome still has to itself (outside-keys.ts): one
-   collects the reports, the other shares the last press. A press is a fact with a count,
+   `KeyScopeRows` reads two shared keys, which the document's root provides (keyboard.ts):
+   one collects the reports, the other shares the last press. A press is a fact with a count,
    so two presses of one key are two, and an owner that mounts after a press never hears it
    (Effect UI's `reads.onChange` starts from the value as the reader binds).
 
@@ -33,6 +32,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
+
 import { objectIds } from "../../base/ids.js";
 import { keyLocation } from "./key-location.js";
 import {
@@ -162,17 +162,21 @@ export const KeyScopeRows = Html.component({
 const KeysMessage = UiSchema.TaggedEnum({
   Pressed: {
     scope: Schema.String,
+    of: Schema.optional(Schema.String),
     command: Schema.String,
     binding: Schema.NullOr(Schema.String),
   },
 });
 /** The view, named `name`, that reports the commands `scopes` holds now, for as long as
  *  the chrome draws it, and runs `press` for each press of one: the keys of a page mode,
- *  a walk or the page itself, which draw nothing of their own. */
+ *  a walk or the page itself, which draw nothing of their own. `press` gives null where
+ *  no press runs anything, as for a row the browser answers. */
 export const reportedKeys =    (
   name        ,
   scopes                                ,
-  press                                                                               ,
+  press
+
+                                                ,
 ) =>
   Html.component({
     name,
@@ -181,7 +185,12 @@ export const reportedKeys =    (
     reads: { scopes: UiAtom.share(scopes, { name: `${name}.scopes` }) },
   }).make({
     init: () => null,
-    update: { Pressed: ($, pressed) => $.run(press(pressed)) },
+    update: {
+      Pressed: ($, pressed) => {
+        const command = press(pressed);
+        return command ? $.run(command) : $.model;
+      },
+    },
     view: (h) =>
       contents(
         h,
@@ -191,12 +200,26 @@ export const reportedKeys =    (
             props: { scope },
             onEmit: {
               Pressed: (pressed) =>
-                KeysMessage.Pressed({ scope: scope.scope, ...pressed }),
+                KeysMessage.Pressed({ scope: scope.scope, of: scope.of, ...pressed }),
             },
           }),
         ),
       ),
   });
+
+/** `reportedKeys` for one of the page's commands, as `row` reads it. */
+export const pageCommand =            (
+  name        ,
+  row                           ,
+  press                                                 ,
+) =>
+  reportedKeys(
+    name,
+    Atom.make((get)                      => [
+      { scope: "page", stands: "page", title: null, rows: [row(get)] },
+    ]).pipe(Atom.withEquality(Equal.equals)),
+    press,
+  );
 
 // The place each owner under a name has, by the owner, and the scope it files there, null
 // until it has filed one. A write files in an open place alone, so one that comes before

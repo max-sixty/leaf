@@ -64,8 +64,8 @@ from leaf_dev.example_data import named_source
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-# A question's digits beside a command by 1 of its own around a sample note, which an
-# owner outside Effect UI gives it (`render_navigation.giveSampleKeys`).
+# A question's digits beside a command by 1 of its own around a sample note
+# (`render_navigation.giveSampleKeys`).
 QUICK_KEYS_PAGE = leaf_page(
     "quick keys",
     """

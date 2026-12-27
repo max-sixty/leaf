@@ -139,9 +139,8 @@ import { onMenuPressAway, onPressAway } from "../../dom/press.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { KEY_SCOPE, keyLocation } from "../../dom/keyboard/key-location.js";
-import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 
 import {
   nativeLayerHolding,
@@ -174,7 +173,17 @@ import {
   readAtom,
 
 } from "../../base/state-atom.js";
-import { AtomRegistry, Atom, Effect, Equal, Layer, Option } from "/vendor/effect-ui.js";
+import {
+  AtomRegistry,
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Equal,
+  Layer,
+  Option,
+  Schema,
+} from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import {
   markControl,
@@ -1251,40 +1260,42 @@ export function createMarginProjection({
     "margin-options": optionsRung,
   }         ;
   const COMMANDS = { card: "margin.back", "margin-options": "margin.options.close" };
-  const declareCardKeys = () =>
-    declareKeys(
-      Atom.make((get)                      =>
-        (["card", "margin-options"]         ).flatMap((place) => {
-          const step = steps[place](get);
-          return step
-            ? [
-                {
-                  scope: place,
-                  stands: "page"         ,
-                  title: null,
-                  rows: [
-                    {
-                      command: COMMANDS[place],
-                      keys: ["Escape"],
-                      title: step.title,
-                      does: "runs"         ,
-                    },
-                  ],
-                },
-              ]
-            : [];
-        }),
-      ).pipe(Atom.withEquality(Equal.equals)),
-      (row, { scope }, binding) => {
-        const step =
-          scope === "card" || scope === "margin-options"
-            ? steps[scope](readAtom)
-            : null;
-        if (!step || row.does !== "runs") return;
-        step.out();
-        sayRan(row, binding);
-      },
-    );
+  const TakeStep = Command.make(
+    "Margin.takeStep",
+    { args: { place: Schema.Literals(["card", "margin-options"]) } },
+    ({ place }) =>
+      Effect.sync(() => {
+        steps[place](readAtom)?.out();
+        return Component.noop;
+      }),
+  );
+  const StepKeys = reportedKeys(
+    "MarginStepKeys",
+    Atom.make((get)                      =>
+      (["card", "margin-options"]         ).flatMap((place) => {
+        const step = steps[place](get);
+        return step
+          ? [
+              {
+                scope: place,
+                stands: "page"         ,
+                title: null,
+                rows: [
+                  {
+                    command: COMMANDS[place],
+                    keys: ["Escape"],
+                    title: step.title,
+                    does: "runs"         ,
+                  },
+                ],
+              },
+            ]
+          : [];
+      }),
+    ).pipe(Atom.withEquality(Equal.equals)),
+    ({ command }) =>
+      TakeStep.make({ place: command === COMMANDS.card ? "card" : "margin-options" }),
+  );
 
   // A press on a margin control, which stands only where its entry has a margin host;
   // the Page Map runs its own rows' acts (panel/page-map-dialog.js, `PressMapItem`). The
@@ -1876,7 +1887,11 @@ export function createMarginProjection({
       );
     }),
   );
-  const chrome                   = card.chrome(drawnRail.MarginRail, follows);
+  const chrome                   = card.chrome(
+    drawnRail.MarginRail,
+    [roving.MarginKeys, StepKeys],
+    follows,
+  );
 
   // A widget's press of its `ThreadMark`, for the thread or draft the margin leaves to it.
   function pressMark(widgetId        ) {
@@ -1920,13 +1935,12 @@ export function createMarginProjection({
       return entry ? shownEntryControl(entry) : null;
     },
   };
-  // The margin's keys and where the user is in it, for as long as the document's root
+  // Where the user is in the margin, for as long as the document's root
   // stands (margin-roving.js), what its card reports to the thread opening it can draw
   // (records/thread/destination.js, `supplyCard`), and its focus on one of its controls,
   // which travel lands by (features/anchor-travel.js, `supplyFocus`).
   const layer = Layer.mergeAll(
     roving.layer,
-    Layer.effectDiscard(registered(declareCardKeys)),
     Layer.effectDiscard(registered(() => opening.supplyCard(marginCard))),
     Layer.effectDiscard(registered(() => supplyFocus(roving.focusForNavigation))),
   );

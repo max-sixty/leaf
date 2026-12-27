@@ -286,6 +286,7 @@ import { alike } from "../../records/drafts.js";
 import { MarginChrome } from "../margin-chrome.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 
+
 import {
   resolveCard,
 
@@ -369,6 +370,7 @@ const isObject = (value         )                  =>
 
 
 // The margin's rail, which the margin's chrome draws after the card (`chrome`).
+
 
 /** The margin's chrome layer, as the card composes it with the rail. */
 
@@ -1611,14 +1613,16 @@ export function createMarginCard({
   // The margin's chrome (annotations/margin-chrome.js): the rail (margin-rail.js), and
   // after it the card, which its thread asks the margin's growth rule as it decides
   // (card.ts, `FloatingThread`), with what follows the page's readings for them
-  // (`follows`), and the beacon toward a comment box a scroll carried away
-  // (writing-beacon.js). The card follows the rail so that Tab reaches it from the rail's stop
-  // and leaves it past the rail (`cardKeys`); their z-indexes, not this order, decide
-  // which paints over the other. The application builds it on Effect UI's sync
-  // Scheduler, with the root's other views (application.js, `applicationLayer`): what
-  // the user types in the card's reply reaches its draft in the task they type in.
+  // (`follows`), the beacon toward a comment box a scroll carried away
+  // (writing-beacon.js), and the margin's keys. The card follows the rail so that Tab
+  // reaches it from the rail's stop and leaves it past the rail (`cardKeys`); their
+  // z-indexes, not this order, decide which paints over the other. The application
+  // builds it on Effect UI's sync Scheduler, with the root's other views
+  // (application.js, `applicationLayer`): what the user types in the card's reply
+  // reaches its draft in the task they type in.
   const chrome = (
     rail          ,
+    keys                     ,
     follows                                                      ,
   ) => {
     const MarginChromeView = Html.component({
@@ -1635,6 +1639,7 @@ export function createMarginCard({
           rail(h, { key: "rail", props: {} }),
           MarginCard(h, { key: "card", props: h.reads.card }),
           h.reads.writing ? WritingBeacon(h, { key: "beacon" }) : null,
+          ...keys.map((Keys) => Keys(h, {})),
         ]),
     });
     return MarginChrome.toLayer(

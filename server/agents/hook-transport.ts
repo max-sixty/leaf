@@ -298,7 +298,10 @@ export class HookTransport extends Context.Service<
               }
 
               const work = reading.work;
-              const pending = yield* delivery.deliverable(log, { reading });
+              const pending = yield* delivery.deliverable(log, {
+                reading,
+                along: options?.lists,
+              });
               const listening = work.presence.listening;
               const watched = yield* harnesses.watcherLive(harness, listening);
               const redelivered = new Set(pending.map((e) => e.id));

@@ -59,6 +59,7 @@ import {
   readCaret,
   setCaret,
   storedDraftText,
+  tellOfEdits,
 } from "./helpers.ts";
 import { caretTruthfulProbe, draftBoxes, draftBoxParityDiffs } from "./probes.ts";
 
@@ -2368,6 +2369,7 @@ test("a reopened draft undoes the typing its saved words came from", async ({
   await expect(shown).toHaveText("First words.");
   expect(await actionValues(served)).toEqual(["Second words.", "First words."]);
 
+  await tellOfEdits(page, served);
   await served.publish(
     3,
     source("Revised notes", " restated", "Words the agent wrote."),
@@ -2403,6 +2405,7 @@ test("saved words survive a later revision that still marks the draft", async ({
     await pressDraftControl(page, "save", "note");
     await roundTrip(page);
     await expect(shown).toHaveText(words);
+    await tellOfEdits(page, served);
   };
 
   await save("Rent rises by five.");
@@ -2422,6 +2425,34 @@ test("saved words survive a later revision that still marks the draft", async ({
   await waitForRevision(page, 3);
   await expect(page.locator("h1")).toHaveText("Notice to tenants");
   await expect(shown).toHaveText("Rent stays as it is.");
+});
+
+test("saved words stand over a rewrite by an agent that hasn't read them, until they are undone", async ({
+  page,
+  serve,
+}) => {
+  const source = (mark: string, words: string) =>
+    leafPage(
+      "Notice",
+      `<h1>Notice</h1><lf-draft id="note"${mark}><pre>${words}</pre></lf-draft>`,
+    );
+  const served = await serve(source("", "Rent rises."));
+  await openPage(page, served.baseUrl);
+  const shown = page.locator("#note .lf-draft-body");
+  const editor = await openEdit(page, "note");
+  await writeField(editor, "Rent rises by five.");
+  await pressDraftControl(page, "save", "note");
+  await roundTrip(page);
+
+  await served.publish(
+    2,
+    source(" restated", "Rent rises by ten."),
+    "Revise the notice",
+  );
+  await waitForRevision(page, 2);
+  await expect(shown).toHaveText("Rent rises by five.");
+  await undo(page);
+  await expect(shown).toHaveText("Rent rises by ten.");
 });
 
 test(

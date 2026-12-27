@@ -36,6 +36,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
+import { recordPickup } from "../margin/helpers.ts";
 import { appendComment, LANDING_WORDS } from "../threads/support.ts";
 
 export { pageComment, selectWords };
@@ -509,3 +510,14 @@ export async function callOnActiveShadow<T>(
   })) as { result: { value: T } };
   return called.result.value;
 }
+
+/** Record that the agent has been told of every edit saved so far, so that its next
+ *  rewrite of a draft takes effect. */
+export const tellOfEdits = async (page: Page, served: ServedPage) => {
+  const edits = (await served.readEvents()).filter(({ kind }) => kind === "action");
+  await recordPickup(
+    page,
+    served,
+    edits.map(({ id }) => String(id)),
+  );
+};

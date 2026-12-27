@@ -6,13 +6,12 @@ import { Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
 import { makeFinding, type RenderFinding } from "./findings";
 import {
-  type PageNotReadyError,
   type PlaywrightOpError,
-  SERVED_TIMEOUT_MS,
   tryPlaywright,
   waitForProbe,
   type WindowErrorPayload,
 } from "./probes";
+import { type PageNotReadyError, SERVED_TIMEOUT_MS } from "./readiness";
 
 /** What a frame of another live Leaf page shows during a check. */
 const OTHER_LEAF = "<!doctype html><p>Another Leaf page, checked on its own.</p>";

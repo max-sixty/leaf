@@ -108,7 +108,7 @@ or a test that scans one language's source for the other's names, is the last re
 ## Startup and presentation
 
 Code outside the page waits on `pageReadiness`, through `waitUntilReady`
-(`server/render/probes.ts`), rather than combining the readiness stamps itself.
+(`server/render/readiness.ts`), rather than combining the readiness stamps itself.
 
 ## Working on the runtime
 

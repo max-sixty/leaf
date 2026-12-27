@@ -6,7 +6,7 @@ import {
   asFinding,
   type ProbeFinding,
   renderRevision,
-  startNearWorkProbe,
+  startNearWork,
   worded,
 } from "../browser/check/helpers.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -94,15 +94,13 @@ for (const source of AUTHORED_SOURCES) {
         .map((f) => f.text),
       "at rest": await atRest(page),
       framing,
-      "apparatus among authored": (await worded(apparatusRaw.map(asFinding))).map(
+      "apparatus among authored": worded(apparatusRaw.map(asFinding)).map(
         (f) => f.text,
       ),
-      "words in form controls": (await worded(wordsRaw.map(asFinding))).map(
-        (f) => f.text,
-      ),
+      "words in form controls": worded(wordsRaw.map(asFinding)).map((f) => f.text),
     };
 
-    await startNearWorkProbe(page);
+    await startNearWork(page);
     findings["scrolled"] = await scrollFindings(page);
     findings["closed surfaces"] = await surfaceFindings(page);
     findings["resized from the widest"] = await resizeFindings(page, RESIZE_PATH);

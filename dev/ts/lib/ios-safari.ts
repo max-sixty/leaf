@@ -6,13 +6,13 @@ import net from "node:net";
 import { Clock, Duration, Effect, Scope } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { askedAgain } from "../../../server/render/probes.ts";
 import {
-  askedAgain,
   HANDOVER_DEADLINE_MS,
   refusedFn,
   standingMovedFn,
   UNREADY_MESSAGES,
-} from "../../../server/render/probes.ts";
+} from "../../../server/render/readiness.ts";
 import type { Scheme } from "./browser.ts";
 import { asUserError, tryAsync, userError } from "./cli.ts";
 import { runChecked } from "./process.ts";

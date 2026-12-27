@@ -26,8 +26,7 @@ import type * as ThreadReading from "../../in_page/thread_reading.ts";
 import {
   asFinding,
   type ProbeFinding,
-  startNearWorkProbe,
-  waitUntilReadyProbe,
+  startNearWork,
   worded,
 } from "../browser/check/helpers.ts";
 import { openDevtools } from "../harness/actions.ts";
@@ -589,7 +588,7 @@ export async function resizeFindings(
   };
 
   await leftAlone(page);
-  await startNearWorkProbe(page);
+  await startNearWork(page);
   // A sample can hold its child's growth while visible; this warmup trip releases any
   // held height so the baseline and return trip compare settled layouts at each width.
   await resized(page, widths.at(-1)!, 900);
@@ -836,7 +835,7 @@ export async function unreadSyntax(page: Page): Promise<string[]> {
   const findings: string[] = [];
   await forEachScheme(page, async (scheme) => {
     const raw = await evaluateProbe<ProbeFinding[]>(page, "unreadSyntax");
-    const formatted = await worded(raw.map(asFinding));
+    const formatted = worded(raw.map(asFinding));
     for (const finding of formatted) {
       findings.push(`[${scheme}] ${finding.text}`);
     }
@@ -1460,7 +1459,7 @@ export async function arrivalFindings(
 
     try {
       await page.goto(url, { waitUntil: "load" });
-      await waitUntilReadyProbe(page);
+      await waitUntilReady(page);
     } catch {
       return [
         "[arrivals] the page never came up unarranged, so nothing could be arranged — " +
@@ -1476,7 +1475,7 @@ export async function arrivalFindings(
       notices.length = 0;
       try {
         await page.reload({ waitUntil: "load" });
-        await waitUntilReadyProbe(page);
+        await waitUntilReady(page);
       } catch {
         found.push(
           `[${restored}] the page never finished coming up — ` +

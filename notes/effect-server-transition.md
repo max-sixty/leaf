@@ -316,17 +316,9 @@ shares). Each remaining action deletes once its Python callers move:
    they don't force large test-migration PRs to re-run the whole suite. Linux `test`
    stays unsharded per the Dec 22 `#10576` decision; `#12107` shards only daily
    `test-macos-e2e` and `test-firefox-e2e` to stay inside GitHub Actions' six-hour cap.
-2. **Post-`#11950` harness, readiness-driver, and suite-lint cleanup:**
-   Once `#11950` lands, delete `tests/e2e/journeys/fixtures-helper.ts` by moving its
-   sole remaining caller (`render-startup.spec.ts:60`) onto `#11950`'s `serve.authored`
-   (rather than adding a new `leaf-host` operation), and replace the remaining inline
-   `bun -e` scripts (`PREPARE_AUTHORED_SCRIPT`, `takeWaitLease`, `contents.spec.ts`)
-   with typed operations on `tests/e2e/leaf-host/`; stop
-   `tests/e2e/browser/widgets/helpers.ts` from re-exporting `widgetFixture` through
-   `startup/helpers.ts` (cutting its 82-spec fan-out); extract one plain-promise
-   readiness driver out of `server/render/probes.ts` (wrapping once at the render-check
-   boundary so `dev/ts/lib/browser.ts` and `tests/e2e/harness/waits.ts` share it,
-   keeping the "still asking for a paint" diagnostic and five-minute stall limit);
+2. **Post-`#11950` harness and suite-lint cleanup:**
+   Once `#11950` lands, stop `tests/e2e/browser/widgets/helpers.ts` from re-exporting
+   `widgetFixture` through `startup/helpers.ts` (cutting its 82-spec fan-out);
    consolidate the duplicate focus-ring readers (`dev/ts/lib/rings.ts`,
    `tests/e2e/harness/rings.ts`); and add a small TypeScript check enforcing the
    deadline and no-sleep rules of `tests/model/test_suite_source.py` across

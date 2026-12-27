@@ -5,6 +5,7 @@ import { execFileSync, fork } from "node:child_process";
 import path from "node:path";
 import type {
   HostAnswer,
+  HostComposedDoc,
   HostOperation,
   HostOutputReading,
   HostReplyAddress,
@@ -58,6 +59,18 @@ export interface LeafHost {
     eventId: string,
     env: NodeJS.ProcessEnv,
   ): Promise<string>;
+  /** Prepare the page at `pageDir` from one authored example, fixture page or the
+   *  generated `corpus` (`dev/ts/lib/page-fixtures.ts`), and return its last version. */
+  prepareAuthored(
+    source: string,
+    pageDir: string,
+    env: NodeJS.ProcessEnv,
+  ): Promise<number>;
+  /** Compose the site page at `source` (`dev/ts/lib/docs.ts`). */
+  composeDoc(source: string, env: NodeJS.ProcessEnv): Promise<HostComposedDoc>;
+  /** Hold the lease a running `leaf wait` holds on a page no session claims, until the
+   *  answer is called. */
+  takeWaitLease(pageDir: string, env: NodeJS.ProcessEnv): Promise<() => Promise<void>>;
   /** Hold a live Codex claim and wait lease on `pageDir` in the scope of `url`. */
   claimCodex(url: string, pageDir: string, env: NodeJS.ProcessEnv): Promise<void>;
   dispose(): void;
@@ -163,6 +176,27 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
         eventId,
         env,
       }),
+    async prepareAuthored(source, pageDir, env) {
+      return Number(
+        await ask(`preparing ${source}`, {
+          op: "prepareAuthored",
+          source,
+          pageDir,
+          env,
+        }),
+      );
+    },
+    async composeDoc(source, env) {
+      return JSON.parse(
+        await ask(`composing ${source}`, { op: "composeDoc", source, env }),
+      ) as HostComposedDoc;
+    },
+    async takeWaitLease(pageDir, env) {
+      await ask(`leasing ${pageDir}`, { op: "takeWaitLease", pageDir, env });
+      return async () => {
+        await ask(`releasing ${pageDir}`, { op: "releaseWaitLease", pageDir });
+      };
+    },
     async claimCodex(url, pageDir, env) {
       await ask(`claiming ${pageDir} for Codex`, {
         op: "claimCodex",

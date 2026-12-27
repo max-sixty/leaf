@@ -104,19 +104,35 @@ export const acknowledged = (events: ReadonlyArray<EventRecord>): number => {
   return cursor;
 };
 
+/** The ids of the events the agent has been handed or has worked on. */
+export const knownInput = (events: ReadonlyArray<EventRecord>): Set<string> =>
+  new Set(
+    events.flatMap((event) =>
+      event.kind === "pickup" && event.phase === "opened"
+        ? event.events
+        : event.kind === "start" || event.kind === "task_status"
+          ? [event.item]
+          : [],
+    ),
+  );
+
 /**
- * Attention-marked events past `cursor`, less those the user has undone since, whose
- * undo says so.
+ * Attention-marked events past `cursor`, with the edits a revision kept that the agent
+ * hasn't been told of, less those the user has undone since, whose undo says so.
  */
 export const unacknowledged = (
   events: ReadonlyArray<EventRecord>,
   cursor: number,
 ): Array<EventRecord> => {
+  const told = knownInput(events);
+  const kept = new Set(events.flatMap((event) => Object.values(event.kept ?? {})));
   const pending = events.filter(
-    (event) => event.seq > cursor && requiresAgentAttention(event),
+    (event) =>
+      (event.seq > cursor && requiresAgentAttention(event)) ||
+      (kept.has(event.id) && !told.has(event.id)),
   );
   const undone = new Set<string>();
-  for (const event of pending) if (event.kind === "undo") undone.add(event.undoes);
+  for (const event of events) if (event.kind === "undo") undone.add(event.undoes);
   return pending.filter((event) => !undone.has(event.id));
 };
 

@@ -1671,15 +1671,38 @@ describe("commands/page-state — behavioral contract & CLI", () => {
                 s.state.filter((i) => i.verb === "edit").map((i) => i.detail["value"]),
               ),
             );
+        const tell = (id: string) =>
+          d.post({
+            kind: "pickup",
+            author: "page",
+            events: [id],
+            phase: "opened",
+            session: null,
+            turn: null,
+          });
+        const waiting = () => d.state().pipe(Effect.map((s) => s.unacknowledged));
         yield* writeDraft("Ship the flag dark, then backfill.");
         yield* d.stamp("v1");
-        yield* d.act("d1", "edit", { value: "Cut the flag; backfill first." }, true);
+        const cut = yield* d.act(
+          "d1",
+          "edit",
+          { value: "Cut the flag; backfill first." },
+          true,
+        );
+        yield* tell(cut.id);
         yield* writeDraft("A new authored draft.");
         yield* d.stamp("revise draft");
         expect(yield* draftEdits()).toEqual(["Cut the flag; backfill first."]);
         yield* writeDraft("Ship it to everyone.", " restated");
         expect(yield* draftEdits()).toEqual([]);
-        yield* d.act("d1", "edit", { value: "Ship it on Monday." }, true, 3);
+        const monday = yield* d.act(
+          "d1",
+          "edit",
+          { value: "Ship it on Monday." },
+          true,
+          3,
+        );
+        yield* tell(monday.id);
         for (const [words, attrs, standing] of [
           ["Ship it to a tenth.", " restated", ["Ship it on Monday."]],
           ["Ship it to a tenth.", "", ["Ship it on Monday."]],
@@ -1687,6 +1710,27 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         ] as const) {
           yield* writeDraft(words, attrs);
           expect(yield* draftEdits()).toEqual([...standing]);
+        }
+
+        // An edit saved while the agent writes stands over its rewrite, marked or not,
+        // until it has been told; its next version then takes effect.
+        for (const [mark, words] of [
+          [" restated", "Ship it in June."],
+          ["", "Ship it in July."],
+        ] as const) {
+          yield* writeDraft(`${words} Then rest.`);
+          const { revision } = (yield* d.state()).active!;
+          const value = `${words} My own.`;
+          const saved = yield* d.act("d1", "edit", { value }, true, revision);
+          expect(yield* waiting()).toBe(0);
+          yield* writeDraft(`${words} Rest then.`, mark);
+          yield* writeDraft(`${words} Rest, then.`, " restated");
+          expect(yield* draftEdits()).toEqual([value]);
+          expect(yield* waiting()).toBe(1);
+          yield* tell(saved.id);
+          expect(yield* waiting()).toBe(0);
+          yield* writeDraft(`${words} Rest. My own.`, " restated");
+          expect(yield* draftEdits()).toEqual([]);
         }
 
         // 5. Revisions drop lost visual part, then drop anchor when element disappears

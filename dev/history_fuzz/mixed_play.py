@@ -1078,6 +1078,10 @@ class Play(Troubles):
         for w, entry in self.typed.items():
             if entry["kind"] != "letter" or not entry.get("away") or "dr" in self.rewritten:
                 continue
+            # Words an undo took back wait for Resume writing, and a save that the other device's
+            # own came before is refused, with its words kept in the box.
+            if entry.get("undone") or any(x["kind"] == "letter" and x["device"] != entry["device"] for x in self.typed.values()):
+                continue
             d = next(d for d in self.devices if d.name == entry["device"])
             # The editor stands open without the caret, and nothing by it says "Not saved".
             if [x for x in found.get(w, []) if x not in ("draft widget", f"box letter:dr on {d.name}")] or not d.js("mx.kept('#dr')"):

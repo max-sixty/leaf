@@ -31,6 +31,7 @@ import { REPO_ROOT } from "../../harness/session.ts";
 import {
   expectPanelSays,
   holdMatching,
+  holdRoutes,
   oneFrame,
   openPage,
   panelControl,
@@ -87,12 +88,12 @@ const FIREFOX_PREFS = {
   "mousewheel.transaction.timeout": 0,
 } as const;
 
+const PICTURE = "![Attached image](/media/051bee487bfb5d13.png)";
 const PICTURED =
   "Fit the north bracket first.  The south one hangs from it, and its " +
   "two bolts take the weight of the shelf once both brackets stand level.\n\n" +
   "##\n\n" +
-  "Tighten   both bolts after.\n\n" +
-  "![Attached image](/media/051bee487bfb5d13.png)";
+  `Tighten   both bolts after.\n\n${PICTURE}`;
 
 const LISTED =
   "Ready?  Three checks before the bracket goes up:\n\n" +
@@ -2570,3 +2571,159 @@ for (const stands of ["fits its card whole", "is read back from its end"])
       expect(box.y + box.height).toBeLessThanOrEqual(room.y + room.height);
     },
   );
+
+test("a rewrite left empty keeps nothing, and one saved empty deletes its message until undone", async ({
+  browser,
+  serve,
+}) => {
+  const { served, page, message, mine } = await openRewriteSurface(
+    browser,
+    serve,
+    "panel",
+  );
+  const words = message.locator(".lf-msg-text");
+  const editor = message.locator(".lf-msg-editor leaf-text");
+  const deleted = message.locator(".lf-msg-deleted");
+  const reopen = async () => {
+    await page.reload();
+    await waitUntilReady(page);
+    return openPanelThread(page, mine);
+  };
+  const empty = async () => {
+    await expect(editor).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+  };
+  const edits = async () =>
+    (await served.readEvents()).filter((e) => e.kind === "edit");
+
+  await words.dblclick();
+  await empty();
+  await rendered(page);
+  await reopen();
+  await expect(message.locator(".lf-msg-kept")).toHaveCount(0);
+  await expect(editor).toHaveJSProperty("value", "Fit the north bracket.");
+
+  await empty();
+  await expect(message.locator(".lf-msg-edit-save")).toHaveAccessibleName("Delete");
+  await expect(editor).toHaveAttribute("placeholder", /^Delete message/);
+  await sending(page, "the deletion", () => page.keyboard.press("Enter"));
+  await expect(deleted).toHaveText("Deleted");
+  await expect(message.locator(".lf-msg-edit, .lf-edited")).toHaveCount(0);
+  const [deletion, ...others] = await edits();
+  expect([deletion!["text"], others]).toEqual(["", []]);
+
+  await (await reopen()).focus();
+  await expect(deleted).toHaveText("Deleted");
+  await expect(message.locator(".lf-msg-edit")).toHaveCount(0);
+
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await page.keyboard.press("ControlOrMeta+z");
+    await held;
+    await expect(words).toHaveText("Fit the north bracket.");
+  });
+  await roundTrip(page);
+  await expect(deleted).toHaveCount(0);
+  expect((await served.readEvents()).at(-1)).toMatchObject({
+    kind: "undo",
+    undoes: deletion!["id"],
+  });
+  await expect(words).toHaveText("Fit the north bracket.");
+  await expect(message.locator(".lf-msg-edit")).toHaveCount(1);
+});
+
+test("a rewrite reads a message's pictures with its words", async ({
+  browser,
+  serve,
+}) => {
+  await test.step("unchanged, it sends nothing", async () => {
+    const { served, page, message } = await openRewriteSurface(
+      browser,
+      serve,
+      "panel",
+      { text: PICTURED },
+    );
+    await message.locator(".lf-msg-text").dblclick();
+    await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
+    await roundTrip(page);
+    expect((await served.readEvents()).filter((e) => e.kind === "edit")).toEqual([]);
+  });
+
+  await test.step("with one picture taken off, it saves the other", async () => {
+    const { served, page, message } = await openRewriteSurface(
+      browser,
+      serve,
+      "panel",
+      { text: `${PICTURE}\n\n${PICTURE}` },
+    );
+    await message.locator(".lf-msg-edit").click();
+    const editor = message.locator(".lf-msg-editor leaf-text");
+    await expect(editor).toBeFocused();
+    await message
+      .getByRole("button", { name: "Remove image, 2 of 2", exact: true })
+      .click();
+    await expect(editor).toBeFocused();
+    await sending(page, "the rewrite", () => page.keyboard.press("Enter"));
+    await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
+    const edits = (await served.readEvents()).filter((e) => e.kind === "edit");
+    expect(edits.map((e) => e["text"])).toEqual([PICTURE]);
+    await expect(message.locator("img")).toHaveCount(1);
+  });
+});
+
+test("a rewrite opened on words another tab has since changed is refused and kept", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(THREAD_DIFF_PAGE);
+  const mine = appendComment(served, "Fit the north bracket.", {
+    anchor: { element: "cd-q" },
+  });
+  const context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  const openTab = async () => {
+    const page = await openPage(await context.newPage(), served.url);
+    const message = byEvent(await openPanelThread(page, mine), mine);
+    return { page, message, editor: message.locator(".lf-msg-editor leaf-text") };
+  };
+  const [a, b] = [await openTab(), await openTab()];
+  await b.message.locator(".lf-msg-text").dblclick();
+  await expect(b.editor).toBeFocused();
+
+  await a.page.bringToFront();
+  await a.message.locator(".lf-msg-text").dblclick();
+  await a.page.keyboard.press("ControlOrMeta+a");
+  await a.page.keyboard.type("Saved in A.");
+  // The tabs share the rewrite's draft, which A's save clears. B writes once it has heard
+  // both, so no late word of the draft lands between its keys.
+  await expect(b.editor).toHaveJSProperty("value", "Saved in A.");
+  await sending(a.page, "A's rewrite", () => a.page.keyboard.press("Enter"));
+  await expect(b.editor).toHaveJSProperty("value", "Fit the north bracket.");
+
+  await b.page.bringToFront();
+  await b.editor.focus();
+  await b.page.keyboard.press("ControlOrMeta+a");
+  await b.page.keyboard.type("Saved in B.");
+  await sending(b.page, "B's rewrite", () => b.page.keyboard.press("Enter"));
+  await consumeBrowserErrors(b.page, httpErrorConsole(400));
+  await expect(b.editor).toHaveCount(0);
+  await expect(b.message.locator(".lf-msg-kept")).toHaveText("unsaved edit");
+  const edits = async () =>
+    (await served.readEvents()).filter((e) => e.kind === "edit");
+  expect((await edits()).map((e) => e["text"])).toEqual(["Saved in A."]);
+
+  // Opened again, it stands on A's words and is written over them.
+  await b.message.locator(".lf-msg-text").dblclick();
+  await expect(b.editor).toHaveJSProperty("value", "Saved in B.");
+  await expect(b.message.locator(".lf-edited")).toHaveAttribute(
+    "title",
+    /Before, it said: “Fit the north bracket\.”/,
+  );
+  await sending(b.page, "B's second rewrite", () => b.page.keyboard.press("Enter"));
+  const saved = await edits();
+  expect(saved.map((e) => [e["text"], e["base"]])).toEqual([
+    ["Saved in A.", mine],
+    ["Saved in B.", saved[0]!["id"]],
+  ]);
+});

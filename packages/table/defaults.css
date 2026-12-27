@@ -4,11 +4,13 @@
  * one of `theme.css`; this sheet gives the generated ones the same, draws the marks, holds the header in view while a long table passes, and stacks
  * each row where the columns no longer fit.
  *
- * A mark's face says whose word it is, in Leaf's own colours (tokens.css, "Leaf's own
- * marks"). The agent's proposal is a dashed ring in the agent's blue, which the header
- * names once and a stacked row beside each, and nothing fills it, so nobody takes it for a
- * choice. The user's answer is a filled green disc with a check. A changed row wears the
- * wash and keeps the dashed ring, fainter, where the agent put it. */
+ * A mark's face shows how a row's answer stands, in the user-answer green of
+ * `tokens.css` ("Leaf's own marks"). The agent's proposal is a solid green ring filled
+ * with `--lf-ok-tint` (the maintainer's choice over a dashed blue ring), named once in
+ * the header and beside each mark when a row stacks, with no check so nobody takes it
+ * for a confirmed choice. The user's answer is a filled green disc with a check. A
+ * changed row wears `--lf-ok-wash` and keeps the proposal ring, fainter, where the
+ * agent put it. */
 /* How far the columns' room falls short of what they need, cut to 1px: anything over 0
  * stacks the rows. */
 @property --lf-table-short {
@@ -103,7 +105,7 @@ th.lf-table-answer {
   position: absolute;
   inset-block-start: 3px;
   inset-inline-end: 100%;
-  color: var(--lf-accent);
+  color: var(--lf-ok-ink);
   font: var(--lf-font-fine);
   &::before {
     content: "";
@@ -112,8 +114,9 @@ th.lf-table-answer {
     inline-size: 10px;
     block-size: 10px;
     margin-inline-end: 3px;
-    border: 1.5px dashed;
+    border: 1.5px solid var(--lf-ok);
     border-radius: 50%;
+    background: var(--lf-ok-tint);
     vertical-align: -1px;
   }
   & > .lf-key-badge {
@@ -158,10 +161,10 @@ th.lf-table-answer {
   border-radius: 50%;
 }
 .lf-table-mark[data-lf-proposed]::before {
-  border: 2px dashed var(--lf-accent);
+  border-color: var(--lf-ok);
+  background: var(--lf-ok-tint);
 }
 tr[data-lf-row="changed"] > .lf-table-answer > [data-lf-proposed]::before {
-  border-width: 1.5px;
   opacity: 0.55;
 }
 .lf-table-mark[aria-checked="true"]::before,
@@ -189,6 +192,25 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   }
   .lf-table-mark:hover:not([aria-disabled="true"])::before {
     border-color: var(--lf-ok);
+  }
+  .lf-table-mark[data-lf-proposed]:hover:not(
+      [aria-disabled="true"],
+      [aria-checked="true"]
+    )::before {
+    border-color: var(--lf-ok-ink);
+    opacity: 1;
+  }
+}
+/* A forced palette drops the tint fill, so a dashed Highlight ring keeps proposals
+ * distinct from unproposed rows. */
+@media (forced-colors: active) {
+  .lf-table-key::before,
+  .lf-table-mark[data-lf-proposed]:not([aria-checked="true"])::before {
+    border-style: dashed;
+    border-color: Highlight;
+  }
+  .lf-table-mark[data-lf-proposed]:not([aria-checked="true"])::before {
+    border-width: 2px;
   }
 }
 
@@ -297,7 +319,7 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   }
   tr[data-lf-row="left"] [data-lf-proposed] > .lf-table-word::after {
     content: " proposed";
-    color: var(--lf-accent);
+    color: var(--lf-ok-ink);
     font: var(--lf-font-small);
   }
 }

@@ -155,6 +155,24 @@ test(
   },
 );
 
+test("a message's age moves on with the clock's tick", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-16T03:20:00Z") });
+  await tick();
+  const seen = [];
+  const stop = documentRuntime.registry.subscribe(
+    Said.family("2026-11-16T03:19:30Z"),
+    ({ time }) => seen.push(time),
+    { immediate: true },
+  );
+  try {
+    t.mock.timers.tick(MINUTE);
+    await tick();
+    assert.deepEqual(seen, ["just now", "2m ago"]);
+  } finally {
+    stop();
+  }
+});
+
 test("Clock updates on server calibration as well as ticks, and isolates calibration errors", async (t) => {
   const base = Date.parse("2026-11-16T00:00:00Z");
   t.mock.timers.enable({ apis: ["Date"], now: base });

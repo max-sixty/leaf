@@ -6,8 +6,9 @@
  * frame; `write_watch` remains active and strict across every frame. */
 import fs from "node:fs";
 import path from "node:path";
+import type { Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
-import { openPage } from "../harness/waits.ts";
+import { openPage, refuse, sending } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
@@ -306,3 +307,46 @@ test("a double tap that opens a question answers nothing in it", async ({
   await option.locator("#t-30s").tap();
   await expect.poll(answers).toBe(1);
 });
+
+for (const [act, where] of [
+  ["snooze", "tab"],
+  ["snooze", "device"],
+  ["unsnooze", "device"],
+] as const)
+  test(`${act} with no signal stands beside a snooze made meanwhile in another ${where}`, async ({
+    browser,
+    page,
+    serve,
+  }) => {
+    const packages = ["ui", "inbox"];
+    const lasting = { packages, reading: false, lifetime: "persistent" } as const;
+    await serve(MULTI_PAGE_HTML, lasting);
+    const queue = await serve(INBOX_SPLIT_HTML, lasting);
+    const RETRY = "Which retry schedule should ship?";
+    const TIMEOUT = "Default client timeout?";
+    const rows = (on: Page) => on.locator("lf-inbox .lf-inbox-row");
+    const press = async (on: Page, name: "Snooze" | "Unsnooze", title: string) => {
+      await rows(on).filter({ hasText: title }).click();
+      await on.getByRole("button", { name, exact: true }).click();
+    };
+
+    await openPage(page, queue.baseUrl);
+    if (act === "unsnooze")
+      await sending(page, "a snooze", () => press(page, "Snooze", RETRY));
+    const context = where === "tab" ? page.context() : await browser.newContext();
+    const other = await openPage(await context.newPage(), queue.baseUrl);
+    await other.route("**/api/event", refuse);
+    if (act === "unsnooze") {
+      await other.locator("lf-inbox .lf-inbox-group-toggle").click();
+      await press(other, "Unsnooze", RETRY);
+    } else await press(other, "Snooze", RETRY);
+    await sending(page, "a snooze", () => press(page, "Snooze", TIMEOUT));
+    await other.unroute("**/api/event", refuse);
+
+    const open = act === "unsnooze" ? [RETRY] : [];
+    await expect(page.locator("lf-inbox .lf-inbox-group-count")).toHaveText(
+      String(2 - open.length),
+    );
+    await expect(rows(page)).toHaveCount(open.length);
+    await expect(rows(page)).toContainText(open);
+  });

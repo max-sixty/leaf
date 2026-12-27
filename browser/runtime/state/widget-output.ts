@@ -167,12 +167,12 @@ export type StandIn = (
  *  place in each input's value an element reads (`select`, by input name, from the
  *  element's authored attributes; the whole value where it names none), and the words
  *  the widget's authored Source or its data settle, which Leaf reads wherever it names
- *  the widget or an item of its data, drawn or not: the word for its kind (`word`), as
+ *  the widget or an item of its data: the word for its kind (`word`), as
  *  a suggestion is a rewrite, an insertion or a deletion; the words that name it where
  *  its author gave it no name (`says`), as a suggestion says the change it suggests,
- *  read through the caller's `get`; what it calls the item of its data a key names
- *  (`datumLabel`), or null; and, for a key the widget hasn't drawn, what its data
- *  holds for it (`standIn`). */
+ *  read through the caller's `get`; and, for a key the widget hasn't drawn, what it
+ *  calls the item (`datumLabel`), or null, and what its data holds for it
+ *  (`standIn`). */
 export type WidgetMeta = Readonly<{
   answerWords?: (
     value: unknown,

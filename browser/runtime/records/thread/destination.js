@@ -459,6 +459,70 @@ export const openingMoves = Atom.make((get)                 => ({
   seats: get(seatedThreadsAtom),
 })).pipe(Atom.withEquality                (sameFields));
 
+const addressedPart = (thread              , id        , part            ) => ({
+  part,
+  message:
+    part === "message"
+      ? (thread.msgs.find((message) => message.id === id)?.key ?? null)
+      : null,
+});
+// Prefer a shown destination in the same order opening asks: the primary reader,
+// then the page's own surfaces. Otherwise return a retained node to reveal; a
+// hidden primary's retained rows must not mask the page's open card. An arrival on
+// the page (`page`) lands on the page's drawing, never on the primary's view: the
+// primary declined the thread or is about to put its view away, and its view can
+// still draw the message, as Questions' card does, closing as the user arrives, which
+// would leave them on nothing.
+const threadFocusTarget = (
+  id        ,
+  { part = null, page = false }                                        = {},
+) => {
+  const thread = threadNamed(id, readAtom(threadStateAtom));
+  const presentation = primaryNow();
+  // The primary's view of a thread the reading has moved to the page, which stands
+  // until the user lands there (`handedOn`), is no destination.
+  const now = drawnNow();
+  const moved = now?.key === thread?.key && now?.at !== "primary";
+  const primary =
+    !page && !moved && thread && presentation?.owner.isConnected
+      ? presentation.reader.destination(thread, addressedPart(thread, id, part))
+      : null;
+  const candidates = [
+    primary,
+    surfaceFocusTarget(readAtom, id, { part }),
+    marginCard.peek()?.focusTarget(id, { part }),
+  ].filter((candidate) => candidate != null);
+  return candidates.find(presented) ?? candidates[0] ?? null;
+};
+
+// Back to last thread (`g b`) goes to that last thread from anywhere but inside it,
+// and from inside it to the one the user was in before (`before`), so arriving swaps
+// the two and a second press comes back, as an editor's alternate file does. A thread
+// keeps its place under a new name, as when the log names a thread just sent: a name
+// is the held thread's where what it opens (`threadFocusTarget`) is drawn under the
+// held thread's name (`names`).
+// The tab keeps both, since a revision reloads the page.
+const lastIn = stateOf(LAST_THREAD);
+const before = stateOf(THREAD_BEFORE);
+const keep = (last        , earlier               ) => {
+  lastIn.set(last);
+  before.set(earlier);
+};
+// Whether `name` names the thread drawn as `here`, under either name.
+const names = (name               , here               ) =>
+  name !== null &&
+  here !== null &&
+  (name === here ||
+    drawnThreadId(threadFocusTarget(name, { part: "thread" })) === here);
+const returnName = (here               , last               , earlier               ) =>
+  names(last, here) ? earlier : last;
+// The thread `g b` goes back to (`returnName`), read through `get` by Go-to's row, or
+// as the user stands now by its press.
+export const returnThread = (get          ) =>
+  returnName(drawnThreadId(heldThread(get)), get(lastIn.atom), get(before.atom));
+export const returnThreadNow = () =>
+  returnName(currentLocationThreadId(), lastIn.peek(), before.peek());
+
 /** The readings of the opening that need where placement puts a thread (`placedAt`,
  *  `placeFirst`, which a test replaces) and the threads at a page node (`threadIdsAt`,
  *  the inventory's), which the application makes before its owners. */
@@ -500,23 +564,6 @@ export function createThreadDestinations({
       .filter((thread) => ids.some((id) => id === drawnThreadId(thread)));
     return drawn.length === 1 ? drawn[0] : null;
   };
-  // Discussion identity precedes the view that realizes it: where no thread is shown,
-  // the thread at the place the user was last in, else the first there, so a walk back
-  // to a place they let go of returns to the thread they left.
-  //
-  // Back to last thread (`g b`) goes to that last thread from anywhere but inside it,
-  // and from inside it to the one the user was in before (`before`), so arriving swaps
-  // the two and a second press comes back, as an editor's alternate file does. A thread
-  // keeps its place under a new name, as when the log names a thread just sent: a name
-  // is the held thread's where what it opens (`threadFocusTarget`) is drawn under the
-  // held thread's name (`names`).
-  // The tab keeps both, since a revision reloads the page.
-  const lastIn = stateOf(LAST_THREAD);
-  const before = stateOf(THREAD_BEFORE);
-  const keep = (last        , earlier               ) => {
-    lastIn.set(last);
-    before.set(earlier);
-  };
   const followLast = () =>
     onCurrentLocation((node) => {
       const here = drawnThreadId(threadIn(node));
@@ -524,18 +571,10 @@ export function createThreadDestinations({
       const last = lastIn.peek();
       keep(here, names(last, here) ? before.peek() : last);
     });
-  // Whether `name` names the thread drawn as `here`, under either name.
-  const names = (name               , here               ) =>
-    name !== null &&
-    here !== null &&
-    (name === here ||
-      drawnThreadId(threadFocusTarget(name, { part: "thread" })) === here);
-  const returnName = (
-    here               ,
-    last               ,
-    earlier               ,
-  ) => (names(last, here) ? earlier : last);
   const threadHere = (get          ) => threadAt(get, focused(get));
+  // Discussion identity precedes the view that realizes it: where no thread is shown,
+  // the thread at the place the user was last in, else the first there, so a walk back
+  // to a place they let go of returns to the thread they left.
   const threadAtCurrentLocation = (get          , active = focused(get)) => {
     const here = drawnThreadId(threadAt(get, active));
     if (here) return here;
@@ -543,42 +582,6 @@ export function createThreadDestinations({
     const last = get(lastIn.atom);
     return (ids.some((id) => id === last) ? last : ids[0]) ?? null;
   };
-  const addressedPart = (thread              , id        , part            ) => ({
-    part,
-    message:
-      part === "message"
-        ? (thread.msgs.find((message) => message.id === id)?.key ?? null)
-        : null,
-  });
-  // Prefer a shown destination in the same order opening asks: the primary reader,
-  // then the page's own surfaces. Otherwise return a retained node to reveal; a
-  // hidden primary's retained rows must not mask the page's open card. An arrival on
-  // the page (`page`) lands on the page's drawing, never on the primary's view: the
-  // primary declined the thread or is about to put its view away, and its view can
-  // still draw the message, as Questions' card does, closing as the user arrives, which
-  // would leave them on nothing.
-  const threadFocusTarget = (
-    id        ,
-    { part = null, page = false }                                        = {},
-  ) => {
-    const thread = threadNamed(id, readAtom(threadStateAtom));
-    const presentation = primaryNow();
-    // The primary's view of a thread the reading has moved to the page, which stands
-    // until the user lands there (`handedOn`), is no destination.
-    const now = drawnNow();
-    const moved = now?.key === thread?.key && now?.at !== "primary";
-    const primary =
-      !page && !moved && thread && presentation?.owner.isConnected
-        ? presentation.reader.destination(thread, addressedPart(thread, id, part))
-        : null;
-    const candidates = [
-      primary,
-      surfaceFocusTarget(readAtom, id, { part }),
-      marginCard.peek()?.focusTarget(id, { part }),
-    ].filter((candidate) => candidate != null);
-    return candidates.find(presented) ?? candidates[0] ?? null;
-  };
-
   // The reader of the view that shows the thread now (`reader: "standing"`).
   const standingReader = (id        )               => {
     const shown = threadFocusTarget(id, { part: "thread" });
@@ -589,13 +592,6 @@ export function createThreadDestinations({
         ? "primary"
         : "card";
   };
-  // The thread `g b` goes back to (`returnName`), read through `get` by Go-to's row, or
-  // as the user stands now by its press.
-  const returnTo = (get          ) =>
-    returnName(drawnThreadId(heldThread(get)), get(lastIn.atom), get(before.atom));
-  const returnNow = () =>
-    returnName(currentLocationThreadId(), lastIn.peek(), before.peek());
-
   // The last thread the user was in, for as long as the document's root stands.
   const layer = Layer.effectDiscard(registered(followLast));
 
@@ -624,7 +620,5 @@ export function createThreadDestinations({
     placeFirst,
     addressedPart,
     standingReader,
-    returnTo,
-    returnNow,
   };
 }

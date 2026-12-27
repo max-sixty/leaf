@@ -11,8 +11,7 @@
    window up past it, leaves the icon where it is.
 
    Seats inside `.lf-chrome` or a rendered message body, which hides them
-   (`rendered.css`), are skipped on registration so they never claim a seat or count
-   toward `hasAuthoredIcon()`. */
+   (`rendered.css`), are skipped on registration so they never claim a seat. */
 import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
@@ -21,7 +20,6 @@ import { renderedOrder } from "../lib/shadow-tree.js";
 const TAG = "lf-icon";
 const shown = new Map                     ();
 const activeSeat = createStateAtom               (null);
-let authoredCount = 0;
 let activeIcon                     = null;
 let iconHandlers
 
@@ -58,14 +56,9 @@ export const panelAnchoredAtom = Atom.make((get) => get(activeSeat.atom) !== nul
 /** Synchronous read of `panelAnchoredAtom` for imperative panel handlers. */
 export const isPanelAnchored = () => activeSeat.peek() !== null;
 
-/** Whether the page mounts at least one authored `<lf-icon>` outside chrome or
- *  message bodies (including seats currently hidden or scrolled out of view). */
-export const hasAuthoredIcon = () => authoredCount > 0;
-
 /** Registers a mounted `<lf-icon>` as a candidate seat; returns its cleanup. */
 export function registerIcon(id        , el             )             {
   if (inChrome(el) || el.closest(MESSAGE_BODY)) return () => {};
-  authoredCount += 1;
   const update = (inWindow         ) => {
     if (inWindow && el.checkVisibility({ visibilityProperty: true })) shown.set(id, el);
     else if (shown.get(id) === el) shown.delete(id);
@@ -78,7 +71,6 @@ export function registerIcon(id        , el             )             {
   );
   observer.observe(el);
   return () => {
-    authoredCount -= 1;
     observer.disconnect();
     update(false);
   };

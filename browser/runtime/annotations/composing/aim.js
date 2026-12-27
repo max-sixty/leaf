@@ -31,7 +31,7 @@ import {
 import { inChrome } from "../../base/ui-marks.js";
 import { WORKS } from "../../dom/control-selectors.js";
 import { spell } from "../../dom/keyboard/bindings.js";
-import { declarePageCommand } from "../../dom/keyboard/outside-keys.js";
+import { pageCommand } from "../../dom/keyboard/key-scopes.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { pressHeld } from "../../dom/press.js";
 import { declaredRoot } from "../../dom/shadow.js";
@@ -226,26 +226,22 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
   );
 }
 
-// Whether ⌥ is held, and its row among the keys. It binds no key: the browser's click
-// answers it.
-const holdModifier = Effect.gen(function* () {
-  yield* registered(() =>
-    watchModifier(
-      (event) =>
-        event.key === AIM_MODIFIER ? event.type === "keydown" : modifierHeld.peek(),
-      modifierHeld.set,
-    ),
-  );
-  yield* registered(() =>
-    declarePageCommand(
-      (get) => ({
-        command: "aim.comment",
-        title: "Comment under the pointer",
-        keys: [],
-        label: `${spell(AIM_MODIFIER)} click`,
-        does: aims(get) ? "browser" : "unavailable",
-      }),
-      () => {},
-    ),
-  );
-});
+const holdModifier = registered(() =>
+  watchModifier(
+    (event) =>
+      event.key === AIM_MODIFIER ? event.type === "keydown" : modifierHeld.peek(),
+    modifierHeld.set,
+  ),
+);
+/** The aim's row among the keys. It binds no key: the browser's click answers it. */
+export const AimKeys = pageCommand(
+  "AimKeys",
+  (get) => ({
+    command: "aim.comment",
+    title: "Comment under the pointer",
+    keys: [],
+    label: `${spell(AIM_MODIFIER)} click`,
+    does: aims(get) ? "browser" : "unavailable",
+  }),
+  () => null,
+);

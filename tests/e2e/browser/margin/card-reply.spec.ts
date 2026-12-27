@@ -57,6 +57,7 @@ import {
   LONG_THREAD,
   LONG_THREAD_PAGE,
   LONG_THREAD_ROOT,
+  LOW_PASSAGE_PAGE,
   marginCardInPage,
   openNewPage,
   PANE_PIN_PAGE,
@@ -70,11 +71,6 @@ test.use({ watchShifts: false });
 const controlName = inPage<typeof ControlName>("dev/leaf_dev/in_page/control_name.js");
 const layoutPasses = inPage<typeof LayoutPasses>(
   "dev/leaf_dev/in_page/layout_passes.js",
-);
-
-const LOW_PASSAGE_PAGE = leafPage(
-  "A box at the window's foot",
-  '<div style="height: 100vh"></div><p id="open">Review the open questions.</p><div style="height: 200vh"></div>',
 );
 
 const FAR_THREAD_PAGE = leafPage(

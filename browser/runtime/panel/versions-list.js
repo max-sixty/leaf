@@ -22,7 +22,7 @@ import { asReadingRegion } from "../readings/reading-regions.js";
 
 import { menuRow } from "./menu-row.js";
 import { PanelEvents } from "./panel-events.js";
-import { PanelRowRef } from "./panel-helpers.js";
+import { PanelRowRef, walkRow } from "./panel-helpers.js";
 
 
 // Each row is named by the revision it is (`versionKey`), so the row the user stood on comes
@@ -38,6 +38,8 @@ const VersionView =      (
   entry       ,
   at         ,
   comparing         ,
+  isStop         ,
+  compareIsStop         ,
 ) => {
   const { name, note, current, comparable } = entry;
   const key = versionKey(entry);
@@ -51,7 +53,7 @@ const VersionView =      (
         h,
         menuRow(h, note ? [name, " ", h.span.class("lf-fp-note").children(note)] : name)
           .ref(PanelRowRef.at(key))
-          .attr("data-lf-walk-key", key)
+          .attrs(walkRow(key, isStop))
           .attr("data-lf-key", key)
           .attr("aria-current", current ? "location" : undefined)
           .on("click", pressedVersion(entry)),
@@ -70,7 +72,7 @@ const VersionView =      (
             (press) =>
               press
                 .ref(PanelRowRef.at(compareKey(key)))
-                .attr("data-lf-walk-key", compareKey(key))
+                .attrs(walkRow(compareKey(key), compareIsStop))
                 .attr("data-lf-walk-column", "")
                 .attr("data-lf-key", compareKey(key))
                 .attr("aria-pressed", comparing ? "true" : "false")
@@ -116,6 +118,7 @@ export const versionsWalkModel = (reading                 ) => {
 export const versionsListView =      (
   h                           ,
   reading                 ,
+  stop                = null,
 ) => {
   const { rows, picker, selection, latest } = reading;
   return h.div.children(
@@ -141,6 +144,8 @@ export const versionsListView =      (
             row,
             opensAt(reading, row),
             selection.on && selection.base === row.revision,
+            stop === versionKey(row),
+            stop === compareKey(versionKey(row)),
           ),
         ),
       ),

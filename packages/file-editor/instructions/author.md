@@ -25,8 +25,9 @@ comments because typing changes them under the comment.
 ## Autosave, conflicts, and surgical edits
 
 Edits save automatically while typing and when switching files. External writes highlight
-changed lines and merge non-overlapping edits; overlapping edits keep the reader's draft
-and show a conflict status line with resolution choices.
+changed lines and merge with the reader's unsaved edits. A line both changed keeps the
+reader's words in the editor and yours in the file until they choose between them, while
+every other line goes on saving.
 
 Edit a bound file surgically with a patch or edit tool against its current contents,
 never by rewriting the whole file from an earlier read: a full rewrite overwrites words

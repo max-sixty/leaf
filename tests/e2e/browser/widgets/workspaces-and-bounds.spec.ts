@@ -1243,7 +1243,7 @@ test("a bound at its end follows a rebuilt feed until the user scrolls back", as
   expect(await page.locator("#feed").evaluate((feed) => feed.scrollTop)).toBe(200);
 });
 
-for (const aim of ["PageUp", "wheel"] as const) {
+for (const aim of ["PageUp", "PageUp on a link", "wheel", "wheel across"] as const) {
   test(
     `the next line after a scroll up leaves the reader where the page put them (${aim})`,
     { tag: "@firefox" },
@@ -1263,8 +1263,23 @@ for (const aim of ["PageUp", "wheel"] as const) {
       await page.evaluate(() =>
         (window as WorkspaceWindow).followUntilInput!(document.getElementById("log")!),
       );
-      if (aim === "wheel") await page.mouse.wheel(0, -300);
-      else await page.keyboard.press(aim);
+      if (aim === "PageUp on a link") {
+        await page.evaluate(() => {
+          const link = Object.assign(document.createElement("a"), {
+            href: "#t",
+            textContent: "Aimed at",
+          });
+          document.getElementById("log")!.append(link);
+          link.focus({ preventScroll: true });
+        });
+        await page.keyboard.press("PageUp");
+      } else if (aim === "wheel across") {
+        await page.mouse.wheel(300, 0);
+      } else if (aim === "wheel") {
+        await page.mouse.wheel(0, -300);
+      } else {
+        await page.keyboard.press(aim);
+      }
       await page.waitForFunction(() =>
         Boolean((window as WorkspaceWindow).firstUpdate),
       );
@@ -1272,6 +1287,89 @@ for (const aim of ["PageUp", "wheel"] as const) {
         () => (window as WorkspaceWindow).firstUpdate!,
       );
       expect(update.after).toBeLessThanOrEqual(update.before + 1);
+      await scrollSettled(page, "#log", aim === "wheel across" ? "x" : "y");
+      const stood = await log.evaluate((el) => ({
+        short: el.scrollHeight - el.clientHeight - el.scrollTop,
+        across: el.scrollLeft,
+        room: el.clientHeight,
+      }));
+      if (aim === "wheel across") {
+        expect(stood.across).toBeGreaterThan(0);
+      } else {
+        expect(stood.short).toBeGreaterThan(stood.room / 2);
+      }
+    },
+  );
+}
+
+for (const aim of ["u", "wheel across"] as const) {
+  test(
+    `reading a streaming log follows ${aim} without losing its place`,
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const served = await serve(leafPage("A log a stream feeds", STREAMED_LOG));
+      await openPage(page, served.baseUrl);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await resized(page, 1280, 900);
+      const log = page.locator("#log");
+      await log.focus();
+      const box = await boxOf(log);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      for (let trial = 0; trial < 3; trial += 1) {
+        await log.evaluate((el) =>
+          el.scrollTo({ top: el.scrollHeight, left: 0, behavior: "instant" }),
+        );
+        await scrollSettled(page, "#log");
+        // Stream one entry per frame so the input contends with live arrivals without a wall-clock sleep.
+        await page.evaluate((t) => {
+          const win = window as Window & {
+            lfStreamStarted?: Promise<void>;
+            lfStreamDone?: Promise<void>;
+          };
+          let started!: () => void;
+          win.lfStreamStarted = new Promise((r) => {
+            started = r;
+          });
+          win.lfStreamDone = new Promise((done) => {
+            const el = document.getElementById("log")!;
+            let n = 0;
+            const tick = () => {
+              el.append(
+                Object.assign(document.createElement("p"), {
+                  textContent: `Streamed ${t}.${n}`,
+                }),
+              );
+              n += 1;
+              if (n === 4) started();
+              if (n < 30) requestAnimationFrame(tick);
+              else done();
+            };
+            requestAnimationFrame(tick);
+          });
+        }, trial);
+        await page.evaluate(
+          () =>
+            (window as Window & { lfStreamStarted?: Promise<void> }).lfStreamStarted,
+        );
+        if (aim === "wheel across") await page.mouse.wheel(300, 0);
+        else await page.keyboard.press(aim);
+        await page.evaluate(
+          () => (window as Window & { lfStreamDone?: Promise<void> }).lfStreamDone,
+        );
+        await scrollSettled(page, "#log", "x");
+        await scrollSettled(page, "#log", "y");
+        const { short, across, room } = await log.evaluate((el) => ({
+          short: el.scrollHeight - el.clientHeight - el.scrollTop,
+          across: el.scrollLeft,
+          room: el.clientHeight,
+        }));
+        if (aim === "wheel across") {
+          expect(across, `trial ${trial}`).toBeGreaterThan(0);
+          expect(short, `trial ${trial}`).toBeLessThanOrEqual(2);
+        } else {
+          expect(short, `trial ${trial}`).toBeGreaterThan(room / 2);
+        }
+      }
     },
   );
 }
@@ -1901,4 +1999,92 @@ test("focused pane keeps its inset ring above lifted body content", async ({
   for (const widths of Object.values(edges)) {
     expect(Math.min(...widths)).toBeGreaterThanOrEqual(1);
   }
+});
+
+test("the page end clears the bottom chrome around a workspace", async ({
+  browser,
+  serve,
+}) => {
+  const documentPage = await browser.newPage();
+  const documentServed = await serve(
+    leafPage(
+      "a pane mid-document",
+      `<h1>A document with a pane</h1><p>Before the pane.</p>${LONG_PANE}` +
+        `${"<p>After the pane.</p>".repeat(30)}<p id="document-end">The document's last line.</p>`,
+    ),
+  );
+  await openPage(documentPage, documentServed.url);
+  await resized(documentPage, 1280, 720);
+  await paneScrollBehavior(documentPage.locator("#workspace-pane"), "flow");
+  expect(
+    await documentPage.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.body).paddingBottom),
+    ),
+  ).toBe(0);
+  const docEnd = await workspacesInPage.call(
+    "clearOfTheBottomChrome",
+    documentPage.locator("#document-end"),
+  );
+  expect(docEnd.clear, JSON.stringify(docEnd)).toBe(true);
+  await documentPage.close();
+
+  const rootPage = await browser.newPage();
+  await openPage(
+    rootPage,
+    (await serve(leafPage("a workspace", LONG_PANE, { layout: "workspace" }))).url,
+  );
+  await rootPage.locator("body").focus();
+  await rootPage.keyboard.press(".");
+  await expect(rootPage.locator(".lf-floating-panel")).toHaveAttribute(
+    "data-lf-rest",
+    "row",
+  );
+  await resized(rootPage, 1280, 420);
+  await paneScrollBehavior(rootPage.locator("#workspace-pane"), "flow");
+  const rootEnd = await workspacesInPage.call(
+    "clearOfTheBottomChrome",
+    rootPage.locator("#pane-end"),
+  );
+  expect(rootEnd.clear, JSON.stringify(rootEnd)).toBe(true);
+  await resized(rootPage, 1280, 720);
+  await paneScrollBehavior(rootPage.locator("#workspace-pane"), "bounded");
+  await fillsTheWindow(rootPage.locator("main"), true);
+  await rootPage.close();
+
+  const gridPage = await browser.newPage();
+  await openPage(
+    gridPage,
+    (
+      await serve(
+        leafPage(
+          "a workspace grid of panes",
+          `<div id="cells">${LONG_PANE}<lf-pane id="second-pane" label="Second"><div><p>Second</p></div></lf-pane></div>`,
+          {
+            head: "<style>#cells { display: grid; grid-template-columns: 1fr 1fr; }</style>",
+            layout: "workspace",
+          },
+        ),
+      )
+    ).url,
+  );
+  await gridPage.locator("body").focus();
+  await gridPage.keyboard.press(".");
+  await expect(gridPage.locator(".lf-floating-panel")).toHaveAttribute(
+    "data-lf-rest",
+    "row",
+  );
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+  ] as const) {
+    await resized(gridPage, width, height);
+    await paneScrollBehavior(gridPage.locator("#workspace-pane"), "flow");
+    const end = await workspacesInPage.call(
+      "clearOfTheBottomChrome",
+      gridPage.locator("#pane-end"),
+    );
+    expect(end.clear, `${width}x${height} ${JSON.stringify(end)}`).toBe(true);
+  }
+  await resized(gridPage, 1280, 720);
+  await paneScrollBehavior(gridPage.locator("#workspace-pane"), "bounded");
 });

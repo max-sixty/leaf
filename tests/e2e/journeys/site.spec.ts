@@ -25,6 +25,7 @@ import { serveExample } from "../harness/examples.ts";
 import { inPage } from "../harness/in-page.ts";
 import { runLeaf } from "../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
+import { changeBars } from "../harness/change-bars.ts";
 import {
   closePanelMenu,
   compareWith,
@@ -678,7 +679,7 @@ test("a website example keeps its version identity, diff comparison, and history
     page.waitForRequest(`${url}versions/v1.html`),
     compareWith(page, 1),
   ]);
-  await expect(page.locator("main [data-lf-ins-block]")).not.toHaveCount(0);
+  await expect(changeBars(page)).not.toHaveCount(0);
 
   await (
     await openVersionsMenu(page)

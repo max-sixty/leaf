@@ -818,14 +818,15 @@ const bundles = {
     },
   }),
 
-  // The same array comparison for the default package's text documents and, since
-  // `default` precedes every selected package, the diff package's prose diff. A
-  // runtime bundle `$public-modules` doesn't name is no package's to import.
+  // The array comparisons of the default package: jsdiff's for its text documents and,
+  // since `default` precedes every selected package, the diff package's prose diff, and
+  // node-diff3's three-way one for its drafts. A runtime bundle `$public-modules`
+  // doesn't name is no package's to import.
   "array-diff": () => ({
     out: `${packageVendor("default")}/array-diff.esm.js`,
     entryPoints: [input("entries/array-diff/entry.mjs")],
     banner: {
-      js: `/*! jsdiff ${version("diff")} — BSD-3-Clause — https://github.com/kpdecker/jsdiff */`,
+      js: `/*! jsdiff ${version("diff")} — BSD-3-Clause; node-diff3 ${version("node-diff3")} — MIT — licenses: array-diff.LICENSES.txt */`,
     },
   }),
 

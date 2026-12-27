@@ -460,18 +460,17 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
       // Tells the user, once, of words they sent from a page before this one that are a
       // draft again. The server's answer comes first, since the log may hold them, and a
       // document the browser kept on disk may carry an old one.
-      const tellUnsent = (ctx        ) => {
-        const record = activeDraftRecord(ctx);
-        if (!record || copyOf(ctx)?.pending || !cameBack.delete(record.attempt)) return;
-        void afterPresentation(() =>
-          getService(Notifications).notice("Not sent. Kept as a draft", {
-            press: currentWritingPlace() && RESUME_WRITING,
-            stands: (get) => activeDraft(get, ctx) !== null,
-          }),
-        );
-      };
-      const tellAllUnsent = () => {
-        for (const ctx of registry.get(copies).keys()) tellUnsent(ctx);
+      const tellUnsent = () => {
+        for (const [ctx, { pending }] of registry.get(copies)) {
+          const record = activeDraftRecord(ctx);
+          if (!record || pending || !cameBack.delete(record.attempt)) continue;
+          void afterPresentation(() =>
+            getService(Notifications).notice("Not sent. Kept as a draft", {
+              press: currentWritingPlace() && RESUME_WRITING,
+              stands: (get) => activeDraft(get, ctx) !== null,
+            }),
+          );
+        }
       };
 
       // The server's answer to a write: the draft as it now holds it. A generation this
@@ -547,7 +546,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             }),
         ).pipe(serverClient.whileAnswering);
         hearReading(payload);
-        tellAllUnsent();
+        tellUnsent();
       }).pipe(
         Effect.repeat({
           while: () => news?.store === heard.store && behind(news),
@@ -764,8 +763,6 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
               // An answer that settles a generation this document is sending lifts
               // its mask too, and views hear both as one change.
               Atom.batch(() => heardWrite(ctx, sent, answer));
-              tellUnsent(ctx);
-              flushWaiting();
             }
           }),
           { onlyIfMissing: true },
@@ -783,7 +780,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
       const hearDraftsInLayer = (heardNews            ) => {
         news = heardNews;
         flushWaiting();
-        if (!behind(heardNews)) return tellAllUnsent();
+        if (!behind(heardNews)) return tellUnsent();
         if (heardNews.version === 0) return hearReading({ ...heardNews, drafts: {} });
         readDraftsInLayer();
       };
@@ -855,16 +852,6 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
       const served = document.getElementById("lf-drafts")?.textContent;
       if (served) hearReading(JSON.parse(served)                 );
       else flushWaiting();
-      // Sending a comment moves Resume writing to the thread it opens, which no page
-      // holds once the comment is unsent again.
-      const records                = [...registry.get(copies).values(), ...entries].map(
-        ({ record }) => record,
-      );
-      for (const record of records) {
-        const under = replyContext(record.attempt);
-        if (!record.settled && !draftHoldsWork(under)) dropWritingPlace(under);
-      }
-
       // Each new generation of a draft goes to the server, and each send brings what the
       // browser keeps of its draft up to date. Only the draft that changed is written, so a
       // letter in one never sends another's lost write again.

@@ -517,7 +517,9 @@ test("a comment on the page over selected words leaves a folded panel folded", a
   await expectRest(page, "mark");
   await page.locator("#passage").tap();
   await expectRest(page, "row");
-  await (await phoneMenu(page))
+  await (
+    await phoneMenu(page)
+  )
     .locator('.lf-fp-item[data-lf-row="command:comment.page"]')
     .tap();
   await expect(field(page)).toBeFocused();

@@ -114,12 +114,7 @@ import {
 } from "./held-news.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
-import {
-  openWalkedRewrite,
-  openRewrites,
-  rewritingAtom,
-  threadRewrites,
-} from "./message-edit.js";
+import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
 import { changeResolution, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
@@ -451,8 +446,6 @@ const CardWork = Mount.makeStream(
               messageNode: (id) => node.querySelector(messageWithId(id)),
               box: () => threadPart(node, "reply"),
               home: () => node,
-              // Opening a rewrite shows what the thread holds.
-              opening: release,
             });
             // A press on a reply's reactions is the user acting in the thread, so what it
             // holds shows with it.
@@ -548,9 +541,7 @@ const CardWork = Mount.makeStream(
             const report = (next: typeof args) => {
               decided = next.reading;
               const drawn = next.shown;
-              const change = drawn
-                ? threadChange(drawn, next.reading, readAtom(openRewrites))
-                : null;
+              const change = drawn ? threadChange(drawn, next.reading) : null;
               const resolution = node.querySelector(THREAD_SAY_ROW);
               registry.set(placesAtom(key), {
                 _tag: "Measured",
@@ -707,12 +698,6 @@ const CardWork = Mount.makeStream(
               yield* registered(() =>
                 registry.subscribe(surface.placement, (placed) => {
                   if (placed) settle();
-                }),
-              );
-              // What waited for a rewrite in the card's thread shows once it is over.
-              yield* registered(() =>
-                registry.subscribe(rewritingAtom(key), (open) => {
-                  if (!open) remeasure();
                 }),
               );
             }

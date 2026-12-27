@@ -393,13 +393,12 @@ test(
   },
 );
 
-for (const [typing, key, rests] of [
-  ["a comment", "c", "commented words"],
-  ["a comment", "c", "Send"],
-  ["a search", "/", "commented words"],
+for (const [typing, key] of [
+  ["a comment", "c"],
+  ["a search", "/"],
 ] as const)
   test(
-    `Escape leaves ${typing} being typed while the pointer rests on ${rests}`,
+    `Escape leaves ${typing} being typed while the pointer rests on commented words`,
     { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       const served = await serveThreadOnPassage(serve, 80);
@@ -410,12 +409,9 @@ for (const [typing, key, rests] of [
       const field = page.locator("leaf-text:focus, input:focus");
       await expect(field).toHaveCount(1);
       await page.keyboard.type("ship");
-      if (rests === "Send") await page.locator("button.lf-compose-submit").hover();
-      else {
-        const line = await markLine(page, MARKED);
-        await page.mouse.move(line.left - 20, line.top - 20);
-        await page.mouse.move(line.left + 10, line.top + line.height / 2, { steps: 3 });
-      }
+      const line = await markLine(page, MARKED);
+      await page.mouse.move(line.left - 20, line.top - 20);
+      await page.mouse.move(line.left + 10, line.top + line.height / 2, { steps: 3 });
       await dwelt(page);
       await expect(tip).toBeVisible();
       await expect(field).toHaveJSProperty("value", "ship");

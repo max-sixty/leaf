@@ -36,8 +36,8 @@
    the other away, as a pointer on its way to a row's tooltip crosses a control of the
    row's own, or a Tab reaches a control while the pointer rests on another.
 
-   While a tooltip stands it is Escape's first step, unless the user is typing in a field
-   (dom/keyboard/key-reading.ts, `POINTED`). Each says it stands to the page
+   While a tooltip stands it is Escape's first step, and Escape does nothing else
+   (browser/AGENTS.md, "Pointing reads; pressing acts"). Each says it stands to the page
    (`StandingTooltips`), which takes that step in its one order of what closes next
    and tells every standing tooltip to close; under a root that provides none, as a
    story's, the kit's own Escape closes it. */

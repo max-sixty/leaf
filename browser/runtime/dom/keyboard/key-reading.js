@@ -7,11 +7,13 @@
    `aria-keyshortcuts` all read (keyboard.ts), so no two of them can disagree.
 
    Scopes are read innermost first, in one order for every key:
-   1. `over`: a layer standing over whatever the user is in, such as Go-to, in the
+   1. `over`: a layer standing over whatever the user is in, such as a tooltip, in the
       order of `PLACES`. Inside a modal, only a surface standing within the modal stands
       over the user (key-location.ts); any other is inert beneath it, and is read past
-      the modal, as the page's own scopes are. What pointing opened (`POINTED`) answers
-      no key while the user types in a field, which Escape then leaves.
+      the modal, as the page's own scopes are. A preview (annotations/previews.ts)
+      answers no key while the user is in a field that takes typing: it opens by itself
+      on the words they may have started a comment on, and would take the Escape that
+      leaves the field.
    2. The scope whose own element the user is on, then the keys the focused control keeps
       for itself (`KeyControl`): a text box's letters, a button's Enter and Space.
    3. `around` and `open`: the scopes around the user, as the document holds them, with a
@@ -137,11 +139,6 @@ const PLACES = [
   "changes",
   "page",
 ]         ;
-// What pointing opens: a preview or a tooltip.
-const POINTED                      = new Set                         ([
-  "preview",
-  "hint",
-]);
 /** `Name`, or `never` if it holds a space. An element lists its scopes separated by
  *  spaces (key-location.ts, `KEY_SCOPE`), so a scope named with a space would read as two
  *  names. Checking `PLACES` against this type makes the type check refuse such a place. */
@@ -389,7 +386,7 @@ function stepsOf({ location, scopes }          )         {
   const within = modal && "layer" in modal ? (modal.within ?? []) : null;
   const over = (scope             ) => within === null || within.includes(scope.scope);
   const standing = placed(scopes, "over").filter(
-    ({ scope }) => !(location.control.types && POINTED.has(scope)),
+    ({ scope }) => !(location.control.types && scope === "preview"),
   );
   return [
     ...standing.filter(over).map((scope) => offering(scope, false)),

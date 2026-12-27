@@ -109,8 +109,8 @@ press there is no last step, so back leaves the page.
 
 - The document is the base. One more Escape returns focus to the containing page in a live
   sample, or notifies a connected embedding host (`base/embed-host.js`).
-- A preview or tooltip is the first step: Escape puts it away and does nothing else.
-  While the user is typing in a field, Escape leaves the field first.
+- A preview standing over the page is the first step: Escape puts it away and does
+  nothing else (`annotations/previews.ts`). A user in a field leaves the field first.
 - Page modes and targeting modes share one slot (`dom/page-modes.ts`). Opening a
   reading or writing surface leaves them, keeping drafts and ink, except a thread the
   panel opens as a send's last resort, which keeps the mode; it and the surfaces opened

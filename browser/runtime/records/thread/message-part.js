@@ -54,7 +54,7 @@ import {
 
 
 } from "./held-news.js";
-import { openRewrites, threadRewrites } from "./message-edit.js";
+import { threadRewrites } from "./message-edit.js";
 import { drawingLink } from "./message-links.js";
 import { messageReading } from "./messages.js";
 
@@ -106,7 +106,7 @@ const measureParts = (
   const { registry } = documentRuntime;
   const places = placesAtom(reading.key);
   const drawn = shownIn(registry.get(places), PARTS);
-  const change = drawn && threadChange(drawn, reading, registry.get(openRewrites));
+  const change = drawn && threadChange(drawn, reading);
   registry.set(places, {
     _tag: "Measured",
     place: PARTS,

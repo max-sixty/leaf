@@ -237,7 +237,6 @@ const readerCommandsAtom = Atom.family(([widget, key]: readonly [string, string]
           `[data-lf-part-of="${CSS.escape(key)}"] ${messageWithId(id)}`,
         ),
       box: () => partsReply(view(), key),
-      opening: () => showHeld(key),
     });
   }),
 );

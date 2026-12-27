@@ -175,13 +175,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { focusThread } from "./focus.js";
-import {
-  editable,
-  isReaction,
-  messageKey,
-  threadKey,
-  turns,
-} from "../../state/thread/model.js";
+import { isReaction, messageKey, threadKey, turns } from "../../state/thread/model.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { THREAD, wholeThread } from "./selectors.js";
 import { runtimeAtoms } from "../../state/context.js";
@@ -224,24 +218,20 @@ function drawnFolds({ summaries, messages }: ChangeReading) {
 const rewritten = (message: Pick<MessageReading, "base" | "id">) =>
   message.base === message.id ? null : message.base;
 
-// The messages being rewritten, by id (message-edit.js, `openRewrites`). A new revision of
-// one is never held back while it is still the user's to rewrite, since its box writes
-// over the words the message says now.
-type Rewriting = { has(id: string): boolean };
-
 // How the seat would draw `message` differently in its words from `prior`, the same
 // message as it drew it, or null where they stand as drawn:
 // - "joined": a turn new to the thread, the agent's reply or a message of the user's
 //   such as one from another tab;
 // - "rewritten": words a new revision changed, an edit;
 // - "grew": words that changed under the same revision, still that message arriving.
+// The words of a message being rewritten are never held back, so they are no news.
 function messageChange(
   prior: MessageReading | undefined,
   message: MessageReading,
-  rewriting: Rewriting,
+  rewriting: ThreadReading["rewriting"],
 ) {
   if (!prior) return "joined";
-  if (rewriting.has(message.id) && message.editable) return null;
+  if (rewriting.has(message.id)) return null;
   if (JSON.stringify(prior.body) === JSON.stringify(message.body)) return null;
   return rewritten(prior) === rewritten(message) ? "grew" : "rewritten";
 }
@@ -249,7 +239,7 @@ function messageChange(
 /** What a thread's news is read from (`threadChange`). */
 export type ChangeReading = Pick<
   ThreadReading,
-  "messages" | "resolved" | "working" | "summaries" | "source"
+  "messages" | "resolved" | "working" | "summaries" | "rewriting" | "source"
 >;
 
 // What of `now` the seat would draw differently from `was`, the thread as it drew it:
@@ -271,11 +261,7 @@ export type ChangeReading = Pick<
 // what was said: the reply, the work under way on it and that work's fold. The floating
 // panel's view shows such news at once (`decide`). A message the log took back is no
 // news: it goes. Null where nothing differs.
-export function threadChange(
-  was: ChangeReading,
-  now: ChangeReading,
-  rewriting: Rewriting,
-) {
+export function threadChange(was: ChangeReading, now: ChangeReading) {
   const drawn = new Map(was.messages.map((message) => [message.key, message]));
   const settled =
     Boolean(was.resolved) === Boolean(now.resolved)
@@ -297,7 +283,7 @@ export function threadChange(
   const arrived = new Set<string>();
   for (const message of now.messages) {
     const prior = drawn.get(message.key);
-    const change = messageChange(prior, message, rewriting);
+    const change = messageChange(prior, message, now.rewriting);
     if (!prior) arrived.add(message.id);
     // A step joins the thread as its working message, not as a reply, so it is the
     // working message's news (`news.working`), which the notice doesn't say.
@@ -400,7 +386,7 @@ export function threadChange(
     !folds.summaries.length &&
     (!news.appended || appendedAtEnd) &&
     said.isDisjointFrom(new Set([...changed, ...folds.messages]));
-  return { news, changed, folds, appendedAtEnd, footFold, answers, rewriting };
+  return { news, changed, folds, appendedAtEnd, footFold, answers };
 }
 
 // The thread `now` with what `was`, the thread as the seat drew it, did not show held
@@ -415,7 +401,11 @@ export function threadChange(
 // derives them: they change the title's status and a message's head row in place, as
 // in a thread that holds nothing, so a resolution held from the card already takes its
 // turn off the title.
-export function withheld(was: ThreadRecord, now: ThreadRecord, rewriting: Rewriting) {
+export function withheld(
+  was: ThreadRecord,
+  now: ThreadRecord,
+  rewriting: ThreadReading["rewriting"],
+) {
   const current = new Map(now.msgs.map((message) => [messageKey(message), message]));
   // How the drawn reading ended each message held from it, by the held message.
   const drawnEnd = new Map<object, string | null | undefined>();
@@ -426,8 +416,9 @@ export function withheld(was: ThreadRecord, now: ThreadRecord, rewriting: Rewrit
     if (isReaction(prior) && !isReaction(message)) return [prior];
     // Its content version is the one its drawn words are, so the words a rewrite holds
     // back are neither marked read nor taken for the rewrite.
-    const words = rewriting.has(message.id) && editable(message) ? message : prior;
-    const { text, body, edited, content_version } = words;
+    const { text, body, edited, content_version } = rewriting.has(message.id)
+      ? message
+      : prior;
     const { reactions } = prior;
     const held = { ...message, text, body, edited, content_version, reactions };
     drawnEnd.set(held, prior.completed_by);
@@ -751,9 +742,11 @@ function heldReading(
   change: ThreadChange,
   agent: string,
 ): ShownThread {
+  const { rewriting } = reading;
   const held = threadReading(
-    withheld(drawn.source, reading.source, change.rewriting),
+    withheld(drawn.source, reading.source, rewriting),
     agent,
+    rewriting,
   );
   return Object.freeze({
     ...held,
@@ -882,7 +875,7 @@ export function decide(state: Places, news: PlaceNews, facts: Facts): Places {
       const now =
         standing.source === facts.record
           ? standing
-          : (current ??= threadReading(facts.record, facts.agent));
+          : (current ??= threadReading(facts.record, facts.agent, standing.rewriting));
       const present = new Set(now.summaries.map(({ id }) => id));
       const keeps = kept.filter((id) => present.has(id));
       return Object.freeze({

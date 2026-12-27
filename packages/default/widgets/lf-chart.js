@@ -47,11 +47,10 @@ import {
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { actionPress } from "/runtime/lib/controls.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { measure } from "/runtime/lib/shown-box.js";
-import { symbolSvg } from "/runtime/lib/symbols.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { ComposeThread, readThreads } from "/runtime/threads.js";
@@ -190,9 +189,12 @@ function walkPlace(drawing              , landed       , ring        ) {
   };
 }
 
-// Whether the ring follows the pointer, stays where a tap, a Tab or a key put it, or marks
-// where a command placed focus, which shows no tooltip.
+// Whether the ring follows the pointer, stays where a click, a Tab or a key put it or a tap
+// did, or marks where a command placed focus, which shows no tooltip.
 
+// How long the pointer rests on another point before that point takes over from a kept one,
+// so the pointer can cross other points on its way to the kept one's tooltip.
+const REST_MS = 100;
 
 const ChartSurface = Mount.makeStream(
   "ChartSurface",
@@ -229,6 +231,7 @@ const ChartSurface = Mount.makeStream(
                 )
               : Effect.void,
           );
+        const rest = yield* FiberHandle.makeRuntime                    ();
         let shown = initial;
         let drawing                          ;
         let at               = null;
@@ -300,6 +303,12 @@ const ChartSurface = Mount.makeStream(
           away = null;
           if (by === "pointer" && at) select(null, "pointer");
         };
+        const read = () => {
+          const hit = over && pointer ? drawing?.hit(pointer.x, pointer.y) : null;
+          if (!hit || hit === away || (hit === at && by === "kept")) return;
+          away = null;
+          select(hit, "pointer");
+        };
         const aim = (event              ) => {
           if (event.pointerType === "mouse" && event.buttons) return;
           // A move to where it stood is the browser's, as what covered the chart goes.
@@ -319,11 +328,9 @@ const ChartSurface = Mount.makeStream(
             return;
           }
           over = true;
-          const hit = drawing.hit(event.clientX, event.clientY);
-          // A point clicked, or reached by the keys, stands as it is under the pointer.
-          if (!hit || hit === away || (hit === at && by === "kept")) return;
-          away = null;
-          select(hit, "pointer");
+          if (by === "kept")
+            rest(Effect.sleep(REST_MS).pipe(Effect.andThen(Effect.sync(read))));
+          else read();
         };
         node.addEventListener("pointermove", aim, { signal, passive: true });
         node.addEventListener(
@@ -357,7 +364,7 @@ const ChartSurface = Mount.makeStream(
               (event.type === "pointermove" && !zoomed())) &&
             event.target instanceof Node &&
             drawing.nodes.svg.contains(event.target);
-          select(on ? drawing.hit(event.clientX, event.clientY) : null, "kept");
+          select(on ? drawing.hit(event.clientX, event.clientY) : null, "tapped");
         };
         for (const type of [
           "pointerover",
@@ -598,33 +605,33 @@ const rows = (info                             ) => {
   }));
 };
 
-// Whether the chart named `id` takes comments, as one in an exported page doesn't.
-const Commentable = UiAtom.family(
-  Atom.family((id        ) => Atom.make((get) => readThreads(get, id).commentable)),
+// Whether the page takes comments, as an exported one doesn't.
+const Commentable = UiAtom.share(
+  Atom.make((get) => readThreads(get).commentable),
   { name: "Chart.commentable" },
 );
 // The press takes the whole tooltip (chart.css). Focus stays on the chart, whose blur
 // lets go of the point.
 const commentPress = (h             , part        ) =>
-  h.button
-    .attrs(offerAttributes("button", "lf-chart-comment"))
-    .attr("tabindex", "-1")
-    .attr("aria-label", "Comment on this point")
-    .on("mousedown", () => undefined, { preventDefault: "always" })
-    .on("click", Message.Commented({ part }))
-    .children(symbolSvg(h, "comment", "lf-chart-comment-symbol"));
+  actionPress(
+    h,
+    "mark",
+    "lf-chart-comment",
+    "Comment on this point",
+    { action: "comment", disabled: true },
+    (press) =>
+      press
+        .attr("tabindex", "-1")
+        .on("mousedown", () => undefined, { preventDefault: "always" })
+        .on("click", Message.Commented({ part })),
+  );
 
 export const Chart = Html.component({
   name: "Chart",
   props: Props,
   model: Model,
   message: Message,
-  reads: {
-    commentable: {
-      provider: Commentable,
-      select: (_model, props) => props.id ?? "",
-    },
-  },
+  reads: { commentable: Commentable },
 }).make({
   init: () => ({
     waiting: true,
@@ -662,7 +669,7 @@ export const Chart = Html.component({
       .attr("data-lf-gen", "1")
       .onMount(ChartSurface({ source, ring, action }));
     const hold = waiting && Busy(h, {});
-    const part = h.reads.commentable ? said?.part : null;
+    const part = h.reads.commentable && h.props.surface !== "message" && said?.part;
     const tip =
       said &&
       placedTip(h, {

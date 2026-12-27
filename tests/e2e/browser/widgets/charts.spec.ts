@@ -1349,7 +1349,7 @@ test("a chart's place goes as the pointer takes the reader to another point", as
   await page.clock.runFor(100);
   expect(await panelSays(page)).toContain("Point 2 of 12");
   await chart.locator("[data-lf-plot=bar] rect").nth(3).hover();
-  await page.clock.runFor(100);
+  await page.clock.runFor(200);
   expect(await panelSays(page)).not.toContain("Point 2 of 12");
   // Effect UI places its popup from a scroll listener (Effect-TS/effect#12041).
   if (browserName === "firefox") {
@@ -1630,12 +1630,14 @@ test(
 );
 
 test(
-  "a press on a clicked point's figures comments on the point",
+  "a press on a clicked point's figures comments on the point, whatever it crosses",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(VALUES_PAGE);
+    await page.clock.install();
     await openPage(page, served.url);
     const figures = page.locator(PREVIEW);
+    const details = figures.locator(".lf-preview-detail");
     const sign = figures.getByRole("button", { name: "Comment on this point" });
     await expect(page.locator("#hours svg[role=img]")).toBeVisible();
 
@@ -1644,8 +1646,15 @@ test(
     await expect(sign).toHaveCount(0);
     await page.mouse.click(...(await column(page, "hours", "w2", 0.15)));
     await expect(sign).toBeVisible();
+
+    await page.clock.pauseAt(Date.now() + 1_000);
+    await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));
+    await page.clock.runFor(50);
     const box = (await figures.boundingBox())!;
     await page.mouse.move(box.x + 12, box.y + box.height - 8, { steps: 12 });
+    await page.clock.runFor(1_000);
+    await expect(details).toHaveText(["hours 14", "week w2"]);
+    await page.clock.resume();
     await page.mouse.down();
     await page.mouse.up();
     await expect(page.locator(".lf-response-control")).toBeFocused();
@@ -1654,6 +1663,7 @@ test(
     await sending(page, "the comment", () => page.keyboard.press("Enter"));
     const [anchor] = await commentAnchors(served);
     expect(anchor?.element).toBe("hours");
+    expect(anchor?.part).toContain("fill=fixes");
     expect(anchor?.part).toContain("w2");
   },
 );

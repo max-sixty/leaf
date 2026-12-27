@@ -1235,7 +1235,7 @@ const Model = Schema.Struct({
   logged: Values,
   sent: Schema.NullOr(Values),
   unsent: Schema.Boolean,
-  /** What `mine` was before the change last given to the log, where an undo returns. */
+  /** What `mine` was before its last change, which an undo puts back. */
   had: Values,
   /** What a reset, or the presets tried since, replaced in the fields of `form` they set,
    *  and what they left there. */
@@ -1307,7 +1307,7 @@ const heldIn = ({ kept }       ) => {
 /** The model with `mine` as the user's own, to be recorded once they pause. */
 const set = (props       , model       , mine        ) =>
   [
-    { ...model, mine, had: model.unsent ? model.had : model.mine, unsent: true, acted: true },
+    { ...model, mine, had: model.mine, unsent: true, acted: true },
     [Pause.make(), ...hold(props, { mine, logged: model.logged })],
   ]         ;
 

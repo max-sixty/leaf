@@ -211,8 +211,8 @@ export function createPanelKeys(
   // from there, and Go-to's `g Q` and `g A` open each list by name. Folding to the icon
   // is the page's command, so it has a key and a row in the menu. While `<lf-icon>`
   // seats the panel, closing a view already folds it, so the menu leaves the row out.
-  // While a page mode holds the row up to name it (`panelRow`), the fold waits for the
-  // mode to end. A listener hears the panel go, or come back, which nothing else says to
+  // While a page mode or an older version holds the row up to name it (`panelRow`), the
+  // fold waits. A listener hears the panel go, or come back, which nothing else says to
   // them.
   function page(get: AtomRead): Key[] {
     const { anchored, held, canClose, restsFolded, folded } = panelRow(get);

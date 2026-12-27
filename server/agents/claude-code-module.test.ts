@@ -198,6 +198,7 @@ const startCC = Effect.fn(function* (
     spawns: yield* Queue.unbounded<Obj>(),
     environ: yield* Queue.unbounded<Record<string, string | null>>(),
     delivers: yield* Queue.unbounded<string | null>(),
+    cleared: yield* Queue.unbounded<string | null>(),
     commands: yield* Queue.unbounded<Obj>(),
   };
   const stdinQ = yield* Queue.unbounded<Uint8Array>();
@@ -230,6 +231,8 @@ const startCC = Effect.fn(function* (
         const e = r["environ"] as Record<string, string | null>;
         if ("LEAF_DELIVERS" in e)
           return Queue.offer(q.delivers, e["LEAF_DELIVERS"] ?? null);
+        if ("LEAF_CLEARED" in e)
+          return Queue.offer(q.cleared, e["LEAF_CLEARED"] ?? null);
         return "LEAF_RAN" in e ? Effect.void : Queue.offer(q.environ, e);
       }
       return Queue.offer(answers, r);
@@ -1089,14 +1092,12 @@ describe("agents/claude-code-module", () => {
     const mended = path.join(dir, "mended");
     const stub = yield* writeLeaf(
       dir,
-      `[ -e '${mended}' ] || { echo 'Leaf needs bun' >&2; exit 127; }\nexec '${yield* launcher()}' "$@"`,
+      `[ -e '${mended}' ] || { echo 'Leaf needs Bun' >&2; exit 127; }\nexec '${yield* launcher()}' "$@"`,
     );
     const cc = yield* startCC("cc-mended", { pluginRoot: dir });
     const services = yield* Layer.build(makeAgentTestLayer(cc.env()));
     yield* cc.emit("session.start", { cwd: dir, isInteractive: true });
-    expect(yield* take(cc.diagnostics)).toBe(
-      "the pages follower exited with code 127: Leaf needs bun",
-    );
+    expect(yield* take(cc.diagnostics)).toBe("Leaf needs Bun");
     yield* waitPause(cc);
     const claim = call(`${stub} page claim ${pageDir}`, "u", { runs: true });
     yield* cc.emit("tool.call", claim);
@@ -1556,6 +1557,26 @@ describe("agents/claude-code-module", () => {
     yield* take(own.bands);
     yield* own.settle();
     yield* expectEmpty(own.environ);
+  });
+
+  test("a clear names the session it ends once the process has held a page", function* () {
+    const pageDir = yield* createPage(yield* tempDir, PAGE_HTML);
+    const cc = yield* startCC("cc-clear", {}, yield* tempDir);
+    const clear = (sessionId: string) =>
+      cc.emit("session.end", { reason: "clear", sessionId });
+    yield* cc.emit("prompt.submit", { text: "hi" });
+    yield* clear("s1");
+    yield* expectEmpty(cc.cleared);
+
+    yield* holdingPage(cc, pageDir, true);
+    yield* take(cc.environ);
+    yield* clear("s2");
+    expect(yield* take(cc.cleared)).toBe("s2");
+    yield* clear("s3");
+    expect(yield* take(cc.cleared)).toBe("s3");
+    // As `/branch` and `/resume` end one.
+    yield* cc.emit("session.end", { reason: "resume", sessionId: "s4" });
+    expect(yield* take(cc.cleared)).toBe("");
   });
 
   test("the band draws no line for a developer preview", function* () {

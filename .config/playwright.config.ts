@@ -133,6 +133,11 @@ export default defineConfig<LeafTestOptions>({
       use: { browserName: "webkit" },
     },
     {
+      name: "smoke-firefox",
+      testMatch: /smoke\/.*\.spec\.ts/,
+      use: firefoxUse,
+    },
+    {
       name: "browser-firefox",
       testMatch: /browser\/.*\.spec\.ts/,
       use: firefoxUse,

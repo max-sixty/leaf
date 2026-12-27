@@ -2,6 +2,7 @@
  *  including across live versions. */
 import fs from "node:fs";
 import path from "node:path";
+import axe from "axe-core";
 import type { Locator, Page } from "playwright/test";
 import type * as CommandsRan from "../../../in_page/commands_ran.ts";
 import type * as Focus from "../../../in_page/focus.ts";
@@ -42,7 +43,6 @@ import {
   claimPage,
   commentOn,
   contributions,
-  loadAxeSource,
   dispatchResizes,
   openNewPage,
   openPageMap,
@@ -132,7 +132,7 @@ async function openMapDialog(page: Page): Promise<Locator> {
 }
 
 async function runAxeSerious(page: Page): Promise<string[]> {
-  await page.evaluate(loadAxeSource());
+  await page.evaluate(axe.source);
   return page.evaluate(async () => {
     type AxeRun = (
       ctx: Document,

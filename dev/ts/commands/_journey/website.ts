@@ -1346,14 +1346,14 @@ const makeLocalWorkerHandle = (
       return ids;
     });
 
-  const python = <T = unknown>(container: string, source: string) =>
+  const bun = <T = unknown>(container: string, source: string) =>
     Effect.gen(function* () {
       yield* checkFlag(
         (yield* containers()).has(container),
         "the page container is not owned by this verifier",
       );
       const result = yield* runDocker(
-        ["exec", "--interactive", container, "python", "-"],
+        ["exec", "--interactive", container, "bun", "-"],
         { input: source, timeoutSeconds: 120 },
       );
       const lines = result.trimEnd().split("\n");
@@ -1442,7 +1442,7 @@ const makeLocalWorkerHandle = (
       );
     });
 
-  return { origin, release, evidence, containers, python, stop, empty };
+  return { origin, release, evidence, containers, bun, stop, empty };
 };
 
 export type LocalWorkerHandle = ReturnType<typeof makeLocalWorkerHandle>;

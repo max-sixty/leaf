@@ -208,7 +208,7 @@ export const isProductDocument = (filePath: string): boolean => {
 };
 
 /** The authored markup installed for one version, composing product docs from their owners. */
-const authoredMarkup = (
+export const authoredMarkup = (
   source: string,
   assets?: string,
 ): Effect.Effect<
@@ -274,7 +274,7 @@ export const fileBindings = (source: string): Record<string, string> => {
   return bindings;
 };
 
-const exampleVersions = (source: string): Array<string> => {
+export const exampleVersions = (source: string): Array<string> => {
   const versionsDir = path.join(path.dirname(source), "versions");
   const stem = fileStem(source);
   const prefix = `${stem}.v`;
@@ -404,7 +404,7 @@ const capturedValue = (
     return selected.join("");
   });
 
-const dataOperations = (
+export const dataOperations = (
   source: string,
   runLeaf: LeafRunner,
   options?: {
@@ -748,7 +748,7 @@ export const refreshData = (
     }
   });
 
-const readEventLines = (filePath: string): Array<Record<string, unknown>> =>
+export const readEventLines = (filePath: string): Array<Record<string, unknown>> =>
   readFileSync(filePath, "utf8")
     .split("\n")
     .filter((line) => line.trim().length > 0)

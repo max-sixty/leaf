@@ -1,4 +1,4 @@
-/* Compiled from render_startup.ts by build/typescript.mjs; edit that file. */ /* What tests/journeys/test_render_startup.py draws inside the page. */
+/* Compiled from render_startup.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/journeys/render-startup.spec.ts draws inside the page. */
 import { textNodesUnder } from "/runtime/check-api.js";
 import { drawnByTheClock } from "../../dev/leaf_dev/in_page/clock.js";
 import { failSoft } from "/runtime/lib/failure.js";

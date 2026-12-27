@@ -146,6 +146,7 @@ import { DocumentConfig } from "../state/context.js";
 import { ServerClient } from "../transport/server-client.js";
 import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
+import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
@@ -780,11 +781,12 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         return true;
       };
 
-      // Brings what the browser keeps for `ctx` up to date, where it keeps anything or
-      // the user has written on from a message, which their next save replaces on the
-      // server.
+      // Brings what the browser keeps for `ctx` up to date, where it keeps anything, the
+      // user has written on from a message, which their next save replaces on the server,
+      // or a widget saves words as the page is hidden, since no answer may reach it.
       const keepUnsentInLayer = (ctx        ) => {
         if (
+          document.visibilityState === "hidden" ||
           wroteOnFrom(ctx).length > 0 ||
           [...kept.values()].some((entry) => entry.ctx === ctx)
         )
@@ -1213,6 +1215,7 @@ export const settleDraft = (ctx        , attempt        ) => {
   };
   keepDraft(ctx, record);
   dropWritingPlace(ctx, attempt);
+  getService(Errors).passErrorsAt(ctx);
   return record;
 };
 const createDraftRecord = (
@@ -1428,16 +1431,17 @@ export const draftSends = (draft             ) =>
           : "Draft";
 
 // ---------- writing place ----------
-// Resume writing is mechanical page state: only a content edit changes its destination;
+// Resume writing goes to the newest writing place that holds unsent words or a drawing,
+// and to the newest of all only when none does (`resumeWritingPlace`). It is mechanical
+// page state: only a content edit, a send or words given back changes its destination;
 // focus, draft mirroring and automatic recovery do not. Where there is none, a draft left
 // in another browser becomes it as the page names it (panel/left-drafts.ts). Each entry pairs its context
 // and caret with the active draft attempt so a stored selection applies only to that
 // generation, and settling a draft clears its matching entry. No editor node is stored
 // as identity. The stack holds the current place first followed by up to eight earlier
-// places, one per context, so a place whose words are put away hands Resume writing
-// back to the latest earlier one still holding words or a drawing. The entry lives in
-// `pageEntry` (state/storage.js), so every tab in this browser reads and updates one
-// live stack across `storage` events, though the words are every device's.
+// places, one per context. The entry lives in `pageEntry` (state/storage.js), so every
+// tab in this browser reads and updates one live stack across `storage` events, though
+// the words are every device's.
 const CaretDirectionSchema = Schema.Literals(["forward", "backward", "none"]);
 const CaretSchema = Schema.Tuple([
   Schema.Int,
@@ -1464,13 +1468,16 @@ export const hasWritingPlaceAtom = Atom.make(
   (get) => get(writingPlaces.atom).length > 0,
 );
 export const currentWritingPlace = () => writingPlaces.peek()[0] ?? null;
-const findWritingPlace = (ctx        ) =>
-  writingPlaces.peek().find((place) => place.context === ctx) ?? null;
+const findWritingPlace = (found                          ) =>
+  writingPlaces.peek().find(({ context }) => found(context)) ?? null;
+/** Where Resume writing goes. Words being sent count as none (`activeDraftRecord`). */
+export const resumeWritingPlace = () =>
+  findWritingPlace((ctx) => holdsWork(activeDraftRecord(ctx))) ?? currentWritingPlace();
 /** Return the saved caret for `ctx` only while it matches the active draft attempt. */
 export const savedWritingSelection = (ctx        )               => {
   const attempt = activeDraftRecord(ctx)?.attempt;
   if (!attempt) return null;
-  const place = findWritingPlace(ctx);
+  const place = findWritingPlace((held) => held === ctx);
   return place?.attempt === attempt ? place.selection : null;
 };
 const editWritingPlace = (

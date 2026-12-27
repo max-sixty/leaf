@@ -8,6 +8,7 @@ import {
   Effect,
   Fiber,
   FileSystem,
+  Layer,
   Option,
   Path,
   PubSub,
@@ -17,6 +18,7 @@ import { TestClock } from "effect/testing";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { Leases, SERVING_LOCK } from "../platform/leases";
+import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
 import { openWatchFeed } from "../serving/page-inputs";
@@ -41,8 +43,14 @@ import { readEvents } from "../records/events";
 import { appendComment } from "../records/test-helpers";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
-import { LIFECYCLE_SUFFIX, SESSION_LIFECYCLE, type SessionLifecycle } from "./schemas";
-import { isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
+import {
+  LIFECYCLE_SUFFIX,
+  PAGE_CLAIM,
+  SESSION_LIFECYCLE,
+  type SessionLifecycle,
+} from "./schemas";
+import { ServerControl } from "./server-control";
+import { isSessionLive, isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
 import { claimPage, makeAgentTestLayer } from "./test-helpers";
 import {
   checkServerState,
@@ -749,7 +757,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-heard-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-heard-",
+        });
 
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
@@ -810,7 +820,11 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
                   emit: () => Effect.void,
                 })
               : watchBetweenTurns(
-                  { name: "antigravity", session: "sess-own", agent: "Antigravity" },
+                  {
+                    name: "antigravity",
+                    session: "sess-own",
+                    agent: "Antigravity",
+                  },
                   { hook_event_name: "Stop" },
                   { maxPasses: 10 },
                 ),
@@ -914,7 +928,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-idle-" });
+      const dir = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-codex-idle-",
+      });
       const page = yield* canonicalPath(pathService.join(dir, "page"));
       yield* fs.makeDirectory(page);
       yield* fs.writeFileString(pathService.join(page, EVENTS_FILE), "");
@@ -1008,7 +1024,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const stateHome = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-resume-" });
+        const stateHome = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-resume-",
+        });
 
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
@@ -1026,7 +1044,10 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           yield* reconnect.serveResumed(harness);
           const resumed = yield* sessions.readLifecycle(harness.session);
           assert.strictEqual(resumed?.generation, left.generation);
-          assert.deepStrictEqual(resumed?.owner, { kind: "pid", pid: process.pid });
+          assert.deepStrictEqual(resumed?.owner, {
+            kind: "pid",
+            pid: process.pid,
+          });
           assert.isTrue(isTurnClosed(resumed));
 
           const prompted = yield* sessions.promptTurn(harness.session, "p-1");
@@ -1048,11 +1069,206 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live(
+    "SessionStart resume skips takeover and still revives held pages when owner env is missing",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-resume-no-owner-",
+        });
+        const stateHome = pathService.join(dir, "state");
+        const pageDir = pathService.join(dir, "page");
+        const harness = {
+          name: "claude-code" as const,
+          session: "sess-resume-no-owner",
+          agent: "Claude",
+        };
+
+        const page = yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          const pageServices = yield* PageServices;
+          yield* cmdInit(pageDir, { selected: [] });
+          const canonical = yield* canonicalPath(pageDir);
+          yield* pageServices.writeService(canonical, {
+            host: "127.0.0.1",
+            bind: "127.0.0.1",
+            port: 8000,
+            enabled: true,
+            lifetime: "session",
+            runtime: {},
+            serverId: "srv-prior",
+          });
+          yield* claims.publish(
+            canonical,
+            yield* claims.prepare(harness, canonical, dir),
+          );
+          return canonical;
+        }).pipe(
+          Effect.provide(
+            makeAgentTestLayer({
+              XDG_STATE_HOME: stateHome,
+              CLAUDE_CODE_SESSION_ID: harness.session,
+              CLAUDE_PID: String(process.ppid),
+              LEAF_DELIVERS: String(process.ppid),
+            }),
+          ),
+        );
+
+        const revived: Array<string> = [];
+        yield* Effect.gen(function* () {
+          const hooks = yield* Hooks;
+          const sessions = yield* Sessions;
+          yield* hooks.cmdHook("claude-code", {
+            hook_event_name: "SessionStart",
+            session_id: harness.session,
+            source: "resume",
+          });
+          assert.deepStrictEqual(
+            (yield* sessions.readLifecycle(harness.session))?.owner,
+            { kind: "pid", pid: process.ppid },
+          );
+          assert.deepStrictEqual(revived, [page]);
+        }).pipe(
+          Effect.provide(
+            makeAgentTestLayer(
+              {
+                XDG_STATE_HOME: stateHome,
+                CLAUDE_CODE_SESSION_ID: harness.session,
+                CLAUDE_PID: undefined,
+                CLAUDE_JOB_DIR: undefined,
+                CLAUDE_CODE_HOST_SESSION_ID: undefined,
+              },
+              {
+                serverControl: Layer.succeed(
+                  ServerControl,
+                  ServerControl.of({
+                    revive: (p) =>
+                      Effect.sync(() => {
+                        revived.push(p);
+                        return undefined;
+                      }),
+                    moveServer: () => Effect.void,
+                  }),
+                ),
+              },
+            ),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "a start in place of another session preserves that one and fails when owner lookup fails",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-takemoved-owner-",
+        });
+        const stateHome = pathService.join(dir, "state");
+        const jobDir = pathService.join(dir, "job");
+        const pageDir = pathService.join(dir, "page");
+        yield* fs.makeDirectory(jobDir, { recursive: true });
+
+        const oldHarness = {
+          name: "claude-code" as const,
+          session: "sess-old",
+          agent: "Claude",
+        };
+        const newHarness = {
+          name: "claude-code" as const,
+          session: "sess-new",
+          agent: "Claude",
+        };
+
+        const page = yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          yield* cmdInit(pageDir, { selected: [] });
+          const canonical = yield* canonicalPath(pageDir);
+          yield* claims.publish(
+            canonical,
+            yield* claims.prepare(oldHarness, canonical, dir),
+          );
+          return canonical;
+        }).pipe(
+          Effect.provide(
+            makeAgentTestLayer({
+              XDG_STATE_HOME: stateHome,
+              CLAUDE_CODE_SESSION_ID: "sess-old",
+              CLAUDE_PID: String(process.pid),
+              LEAF_DELIVERS: String(process.pid),
+            }),
+          ),
+        );
+
+        // 1. Real Claude Code harness: a missing job state fails `movedFrom`.
+        yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          const sessions = yield* Sessions;
+
+          const err = yield* (yield* Harnesses).movedFrom(newHarness).pipe(Effect.flip);
+          assert.instanceOf(err, RefusedError);
+          assert.include(err.reason, "CLAUDE_JOB_DIR names no job record");
+          assert.isTrue(isSessionLive(yield* sessions.readLifecycle("sess-old")));
+          assert.strictEqual((yield* claims.holder(page))?.claim.id, "sess-old");
+          assert.isNull(yield* sessions.readLifecycle("sess-new"));
+        }).pipe(
+          Effect.provide(
+            makeAgentTestLayer({
+              XDG_STATE_HOME: stateHome,
+              CLAUDE_CODE_SESSION_ID: "sess-new",
+              CLAUDE_JOB_DIR: jobDir,
+              CLAUDE_PID: String(process.pid),
+              LEAF_DELIVERS: String(process.pid),
+            }),
+          ),
+        );
+
+        // 2. Direct reorder check: `owner` fails before `endSession("sess-old")` would run.
+        yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          const sessions = yield* Sessions;
+          const reconnect = yield* Reconnect;
+
+          const err = yield* reconnect
+            .serveResumed(newHarness, { replaced: "sess-old", directory: dir })
+            .pipe(Effect.flip);
+          assert.instanceOf(err, RefusedError);
+          assert.include(err.reason, "owner unavailable");
+          assert.isTrue(isSessionLive(yield* sessions.readLifecycle("sess-old")));
+          assert.strictEqual((yield* claims.holder(page))?.claim.id, "sess-old");
+          assert.isNull(yield* sessions.readLifecycle("sess-new"));
+        }).pipe(
+          Effect.provide(
+            makeAgentTestLayer(
+              {
+                XDG_STATE_HOME: stateHome,
+                CLAUDE_CODE_SESSION_ID: "sess-new",
+              },
+              {
+                wrapHarnesses: (real) =>
+                  Harnesses.of({
+                    ...real,
+                    owner: () =>
+                      Effect.fail(new RefusedError({ reason: "owner unavailable" })),
+                  }),
+              },
+            ),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("hands over a comment while something else holds the page's trace", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-trace-held-" });
+      const dir = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-trace-held-",
+      });
 
       yield* Effect.gen(function* () {
         const harness = (yield* (yield* Harnesses).fromEnv)!;
@@ -1113,11 +1329,17 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-uncounted-" });
+      const dir = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-uncounted-",
+      });
       yield* fs.makeDirectory(pathService.join(dir, "sessions"));
       yield* fs.writeFileString(
         pathService.join(dir, "sessions", `${process.pid}.json`),
-        JSON.stringify({ pid: process.pid, sessionId: "sess-count", name: "🍃1 Work" }),
+        JSON.stringify({
+          pid: process.pid,
+          sessionId: "sess-count",
+          name: "🍃1 Work",
+        }),
       );
 
       yield* Effect.gen(function* () {
@@ -1213,7 +1435,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hook-faults-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-hook-faults-",
+        });
         const pageDir = pathService.join(dir, "page");
 
         const layer = makeAgentTestLayer({
@@ -1244,6 +1468,33 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             })
             .pipe(Effect.flip);
           assert.strictEqual(lcErr._tag, "RecordCorruptError");
+
+          // 1b. Corrupt page claim record also surfaces RecordCorruptError on UserPromptSubmit.
+          const damagedDir = pathService.join(dir, "damaged-claim-page");
+          yield* cmdInit(damagedDir, { selected: [] });
+          const damagedPage = yield* canonicalPath(damagedDir);
+          const damagedHarness = {
+            name: "claude-code" as const,
+            session: "sess-corrupt-claim",
+            agent: "Claude",
+          };
+          yield* claims.publish(
+            damagedPage,
+            yield* claims.prepare(damagedHarness, damagedPage, dir),
+          );
+          const damagedClaimPath = PAGE_CLAIM.file(
+            home.claimPath(damagedPage),
+            pathService,
+          );
+          yield* fs.writeFileString(damagedClaimPath, "{corrupt claim");
+          const claimErr = yield* hooks
+            .dispatchHook("claude-code", {
+              session_id: "sess-corrupt-claim",
+              hook_event_name: "UserPromptSubmit",
+            })
+            .pipe(Effect.flip);
+          assert.strictEqual(claimErr._tag, "RecordCorruptError");
+          assert.include(claimErr.message, damagedClaimPath);
 
           // 2. Unreadable page log at Stop still closes the turn despite confirmEntered I/O error,
           //    and an unreadable page folder pauses neither UserPromptSubmit nor cmdPages.
@@ -1359,7 +1610,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-proto-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-codex-proto-",
+        });
 
         yield* Effect.gen(function* () {
           const pageDir = pathService.join(dir, "page");
@@ -1405,9 +1658,13 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-retry-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-codex-retry-",
+        });
         const codex = pathService.join(dir, "codex");
-        yield* fs.writeFileString(codex, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+        yield* fs.writeFileString(codex, "#!/bin/sh\nexit 0\n", {
+          mode: 0o755,
+        });
 
         yield* Effect.gen(function* () {
           const pageDir = pathService.join(dir, "page");

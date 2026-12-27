@@ -214,8 +214,9 @@ answer the agent already gave it still settles the inputs before it.
 The undo shortcut withdraws the user's newest event, leaving aside undos, events already
 withdrawn, `read` and `seen`, or does nothing. Where that event no longer sets anything
 on the page, such as a pick of an option that a later revision restated, the shortcut
-does nothing rather than reach past it to an older one. The server serves the list it
-walks (`../serving/served-page.ts`), and the browser applies no rule of its own.
+does nothing rather than reach past it to an older one, and a notice says why. The
+server serves the list it walks (`../serving/served-page.ts`), and the browser applies
+no rule of its own.
 
 ## Authorship and attention
 

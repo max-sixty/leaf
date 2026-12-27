@@ -1,7 +1,9 @@
 /* Compiled from question-walk.ts by build/typescript.mjs; edit that file. */ /* The question walk, `q` and Shift+`q`: everything waiting on the user, in the order the
    panel's Questions lists it (question-groups.ts). What waits is the server's reading
-   (`work_lists.questions`); the walk decides none of it, and stops once at each place a
-   question is arrived at, however many items share it.
+   (`work_lists.questions`), less a thread the page draws resolved before the server has
+   the resolve, so the user's next step goes on to the next question at once. The walk
+   decides none of the rest, and stops once at each place a question is arrived at,
+   however many items share it.
 
    Each stop is arrived at by its item's owner: a widget's question by the question view,
    a thread by the opening `t` uses, and an action handed back, which has none, by travel.
@@ -90,6 +92,9 @@ function stopsAmong(get          , items                         ) {
       stop.key;
     if (list.has(at)) continue;
     const thread = stop.thread && threadNamed(stop.thread, threads);
+    // Resolved here, and the list hasn't heard. What the list holds of a thread whose
+    // resolve the log has, such as a reply that failed since, still waits on the user.
+    if (thread && thread.resolved && thread.resolved.seq === undefined) continue;
     list.set(at, {
       ...stop,
       place,

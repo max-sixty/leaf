@@ -3,7 +3,7 @@
  * pane with Leaf's plugin (`dev/leaf-dev journey run claude-code [--sandbox]`).
  *
  * Runs under managed settings (`MANAGED`, seating Claude Code's outermost guard)
- * and default permissions (approving prompts in `ClaudeCode.approve`).
+ * and default permissions (approving prompts in `makeClaudeCode`).
  *
  * Steps and promises, in order (`setup`, `release`, `answered-twice`, `mid-turn`,
  * `escape`, `edited`, and `quit` follow `shared.ts`'s `Terminal` contract):
@@ -57,13 +57,14 @@ import { shellQuote } from "../../../../server/platform/util.ts";
 import { parseJsonlObjects } from "../../../../server/records/events.ts";
 import { readObservations } from "../../../../server/records/observations.ts";
 import { userError } from "../../lib/cli.ts";
+import { makePageClient } from "../../lib/page-client.ts";
+import { runProcess } from "../../lib/process.ts";
 import {
   claudeCodeDebugRecords,
   claudeCodeRecords,
   endsTurn,
   instantS,
   LEAF_WAKE,
-  type PhaseRecord,
 } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -73,21 +74,20 @@ import {
   attempt,
   checkFlag,
   clockS,
-  execCommand,
   forkSummary,
   type Isolation,
   type JourneyServices,
   type JsonRecord,
   type LeafState,
+  makeTerminal,
   MODELS,
-  PageClient,
   pickedUpTurns,
   postComment,
   prepareReviewPage,
   readPageEvents,
   requireValue,
   SLEEP,
-  Terminal,
+  type Terminal,
   toUserError,
   type User,
   USER_TURN,
@@ -127,8 +127,8 @@ export const runs = Effect.fn("journey.claudeCode.runs")(function* (
   pid: number,
   needle: string,
 ): Effect.fn.Return<boolean, never, ChildProcessSpawner.ChildProcessSpawner> {
-  const out = yield* execCommand("ps", ["-ww", "-eo", "pid=,ppid=,args="]).pipe(
-    Effect.orElseSucceed(() => ({ status: 1, stdout: "", stderr: "" })),
+  const out = yield* runProcess("ps", ["-ww", "-eo", "pid=,ppid=,args="]).pipe(
+    Effect.orElseSucceed(() => ({ exitCode: 1, stdout: "", stderr: "" })),
   );
   const children = new Map<
     number,
@@ -374,155 +374,104 @@ const toolHoldPath = (place: Isolation): string => path.join(place.root, "tool-h
 // ClaudeCode interactive tmux terminal
 // ============================================================================
 
-export class ClaudeCode extends Terminal {
-  readonly pane: string;
-  readonly home: string;
-  readonly exited: string;
-  readonly kept: string;
-  readonly debug: string;
-  readonly evidence: string;
-  readCount = 0;
-  rows: Record<string, number> = {};
+export type ClaudeCode = ReturnType<typeof makeClaudeCode>;
 
-  constructor(
-    place: {
-      readonly root: string;
-      readonly work: string;
-      readonly payload: string;
-      readonly evidence: string;
-    },
-    leaf: LeafState,
-    sessionId: string = crypto.randomUUID(),
-  ) {
-    super(leaf);
-    this.session = sessionId;
-    this.pane = `leaf-journey-claude-code-${process.pid}`;
-    this.home = path.join(place.root, "home");
-    this.exited = path.join(place.root, "exited");
-    this.kept = path.join(place.evidence, "screen.txt");
-    this.debug = path.join(place.evidence, "debug.log");
-    this.evidence = place.evidence;
-  }
+export const makeClaudeCode = (
+  place: {
+    readonly root: string;
+    readonly work: string;
+    readonly payload: string;
+    readonly evidence: string;
+  },
+  leaf: LeafState,
+  session: string = crypto.randomUUID(),
+) => {
+  const pane = `leaf-journey-claude-code-${process.pid}`;
+  const home = path.join(place.root, "home");
+  const exited = path.join(place.root, "exited");
+  const kept = path.join(place.evidence, "screen.txt");
+  const debug = path.join(place.evidence, "debug.log");
+  const evidence = place.evidence;
+  const approved: Array<string> = [];
+  let readCount = 0;
+  let rows: Record<string, number> = {};
 
-  tmux(
+  const tmux = (
     ...args: ReadonlyArray<string>
-  ): Effect.Effect<string, never, ChildProcessSpawner.ChildProcessSpawner> {
-    return execCommand("tmux", args).pipe(
+  ): Effect.Effect<string, never, ChildProcessSpawner.ChildProcessSpawner> =>
+    runProcess("tmux", args).pipe(
       Effect.map((out) => out.stdout),
       Effect.orElseSucceed(() => ""),
     );
-  }
 
-  screen(): Effect.Effect<string, never, ChildProcessSpawner.ChildProcessSpawner> {
-    return this.tmux("capture-pane", "-p", "-t", this.pane);
-  }
+  const screen = tmux("capture-pane", "-p", "-t", pane);
+  const shown = tmux("capture-pane", "-p", "-S", "-", "-t", pane);
 
-  shown(): Effect.Effect<string, never, ChildProcessSpawner.ChildProcessSpawner> {
-    return this.tmux("capture-pane", "-p", "-S", "-", "-t", this.pane);
-  }
-
-  keep(
-    label: string,
-  ): Effect.Effect<void, never, ChildProcessSpawner.ChildProcessSpawner> {
-    return this.shown().pipe(
+  const keep = (label: string) =>
+    shown.pipe(
       Effect.map((text) => {
         if (text.length > 0) {
-          fsSync.appendFileSync(this.kept, `──── ${label} ────\n${text}\n`);
+          fsSync.appendFileSync(kept, `──── ${label} ────\n${text}\n`);
         }
       }),
     );
-  }
 
-  launch(
-    place: {
-      readonly root: string;
-      readonly work: string;
-      readonly payload: string;
-      readonly evidence: string;
-    },
-    env: Readonly<Record<string, string>>,
-    model: string,
-    settings?: Readonly<Record<string, unknown>>,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const argv = [
-        "claude",
-        "--session-id",
-        this.session,
-        "--model",
-        model,
-        "--plugin-dir",
-        place.payload,
-        ...(settings ? ["--settings", JSON.stringify(settings)] : []),
-        "--managed-settings",
-        JSON.stringify(MANAGED),
-        "--strict-mcp-config",
-        "--permission-mode",
-        "default",
-        "--add-dir",
-        place.payload,
-        "--allowedTools",
-        "Bash Read Write Edit Glob Grep Skill",
-        "--debug-file",
-        this.debug,
-      ];
-      const scriptPath = path.join(place.root, "claude.sh");
-      const keepVars = ` ${Object.keys(env).join(" ")} PWD `;
-      const script =
-        `cd ${shellQuote(place.work)}\n` +
-        `keep=${shellQuote(keepVars)}\n` +
-        "for name in $(compgen -e); do\n" +
-        '  [[ $keep == *" $name "* ]] || unset "$name" 2> /dev/null\n' +
-        "done\n" +
-        `${argv.map(shellQuote).join(" ")} 2> ${shellQuote(path.join(place.evidence, "stderr.txt"))}\n` +
-        `echo $? > ${shellQuote(this.exited)}\n`;
-      fsSync.writeFileSync(scriptPath, script);
+  const state = readClaudeCodeState(path.join(home, ".claude"), session);
+  const idle = state.pipe(Effect.map((s) => s === "idle"));
 
-      const assignments = Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
-      yield* this.tmux(
-        "new-session",
-        "-d",
-        "-s",
-        this.pane,
-        "-x",
-        "200",
-        "-y",
-        "50",
-        "-c",
-        place.work,
-        ...assignments,
-        `bash ${shellQuote(scriptPath)}`,
-      );
-      yield* this.until(
-        () =>
-          this.screen().pipe(
-            Effect.map((s) => s.includes("? for shortcuts") || s.includes("❯")),
-          ),
-        "Claude Code did not start",
-      );
-      const debugText = fsSync.existsSync(this.debug)
-        ? fsSync.readFileSync(this.debug, "utf8")
-        : "";
-      yield* checkFlag(
-        debugText.includes(GUARD_SEATED),
-        "Claude Code did not seat its guard, so this is no managed session",
-      );
-    });
-  }
+  const running = Effect.fnUntraced(function* (command: string) {
+    const panePid = (yield* tmux(
+      "display-message",
+      "-p",
+      "-t",
+      pane,
+      "#{pane_pid}",
+    )).trim();
+    if (!/^\d+$/.test(panePid)) return false;
+    return yield* runs(Number(panePid), command);
+  });
 
-  override say(text: string): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const boxes = (yield* this.screen())
-        .split("\n")
-        .filter((line) => line.startsWith("❯"));
-      if (boxes.length > 0 && boxes.at(-1)!.slice(1).trim().length > 0) {
-        yield* this.tmux("send-keys", "-t", this.pane, "C-u");
-      }
-      yield* this.tmux("send-keys", "-t", this.pane, "-l", text);
-      yield* Effect.sleep(Duration.millis(500));
-      yield* this.tmux("send-keys", "-t", this.pane, "Enter");
-    });
-  }
+  const sleeping = running(SLEEP);
+
+  const approve = Effect.gen(function* () {
+    if ((yield* state) !== "terminal") return;
+    const screenText = yield* screen;
+    yield* tmux("send-keys", "-t", pane, "Enter");
+    const deadline = (yield* clockS) + 10;
+    while ((yield* state) === "terminal" && (yield* clockS) < deadline) {
+      yield* Effect.sleep(Duration.millis(100));
+    }
+    approved.push(asked(screenText));
+  });
+
+  const hear = Effect.fnUntraced(function* (seconds: number) {
+    if (fsSync.existsSync(exited)) {
+      return yield* userError(`Claude Code exited\n${yield* screen}`);
+    }
+    yield* approve;
+    yield* Effect.sleep(Duration.millis(Math.round(seconds * 1000)));
+  });
+
+  const failure = (
+    what: string,
+    limit: number,
+  ): Effect.Effect<CliError.UserError, never, JourneyServices> =>
+    screen.pipe(
+      Effect.map((s) => userError(`${what} within ${limit.toFixed(0)} s\n${s}`)),
+    );
+
+  const until: Terminal["until"] = (done, what, limit) =>
+    terminal.until(done, what, limit);
+
+  const say = Effect.fnUntraced(function* (text: string) {
+    const boxes = (yield* screen).split("\n").filter((line) => line.startsWith("❯"));
+    if (boxes.length > 0 && boxes.at(-1)!.slice(1).trim().length > 0) {
+      yield* tmux("send-keys", "-t", pane, "C-u");
+    }
+    yield* tmux("send-keys", "-t", pane, "-l", text);
+    yield* Effect.sleep(Duration.millis(500));
+    yield* tmux("send-keys", "-t", pane, "Enter");
+  });
 
   /**
    * Press Escape until `ended` says the turn has (default: `idle`), waiting up
@@ -531,230 +480,201 @@ export class ClaudeCode extends Terminal {
    * otherwise it interrupts the turn a watch or nudge opened next, which can
    * start before Claude Code's registry record reads idle.
    */
-  override pressEscape(
+  const pressEscape = Effect.fnUntraced(function* (
     ended?: () => Effect.Effect<boolean, CliError.UserError, JourneyServices>,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      const checkDone = ended ?? (() => this.idle());
-      for (let i = 0; i < 3; i++) {
-        yield* this.tmux("send-keys", "-t", this.pane, "Escape");
-        const deadline = (yield* clockS) + 5;
-        while ((yield* clockS) < deadline) {
-          if (yield* checkDone()) return;
-          yield* Effect.sleep(Duration.millis(250));
-        }
+  ) {
+    const checkDone = ended ?? (() => idle);
+    for (let i = 0; i < 3; i++) {
+      yield* tmux("send-keys", "-t", pane, "Escape");
+      const deadline = (yield* clockS) + 5;
+      while ((yield* clockS) < deadline) {
+        if (yield* checkDone()) return;
+        yield* Effect.sleep(Duration.millis(250));
       }
-      return yield* userError(`the turn went on after Escape\n${yield* this.screen()}`);
-    });
-  }
+    }
+    return yield* userError(`the turn went on after Escape\n${yield* screen}`);
+  });
 
-  state() {
-    return readClaudeCodeState(path.join(this.home, ".claude"), this.session);
-  }
-
-  override idle(): Effect.Effect<boolean, CliError.UserError, JourneyServices> {
-    return this.state().pipe(Effect.map((s) => s === "idle"));
-  }
-
-  running(
-    command: string,
-  ): Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> {
-    return Effect.gen({ self: this }, function* () {
-      const panePid = (yield* this.tmux(
-        "display-message",
-        "-p",
-        "-t",
-        this.pane,
-        "#{pane_pid}",
-      )).trim();
-      if (!/^\d+$/.test(panePid)) return false;
-      return yield* runs(Number(panePid), command);
-    });
-  }
-
-  sleeping(): Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> {
-    return this.running(SLEEP);
-  }
-
-  override work(
-    turn: string = USER_TURN,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.until(
-        () => this.sleeping().pipe(Effect.map((s) => !s)),
+  const terminal: Terminal = makeTerminal({
+    session,
+    leaf,
+    approved,
+    hear,
+    idle,
+    say,
+    work: Effect.fnUntraced(function* (turn: string = USER_TURN) {
+      yield* until(
+        () => sleeping.pipe(Effect.map((s) => !s)),
         "an earlier turn's command still runs",
       );
-      yield* this.say(turn);
-      yield* this.until(
-        () => this.sleeping(),
-        "the user's turn did not start its command",
-      );
-    });
-  }
-
-  override awaitCommand(
-    text: string,
-    what: string,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return this.until(() => this.running(text), what);
-  }
-
-  approve(): Effect.Effect<void, never, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      if ((yield* this.state()) !== "terminal") return;
-      const screen = yield* this.screen();
-      yield* this.tmux("send-keys", "-t", this.pane, "Enter");
-      const deadline = (yield* clockS) + 10;
-      while ((yield* this.state()) === "terminal" && (yield* clockS) < deadline) {
-        yield* Effect.sleep(Duration.millis(100));
-      }
-      this.approved.push(asked(screen));
-    });
-  }
-
-  override hear(
-    seconds: number,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      if (fsSync.existsSync(this.exited)) {
-        return yield* userError(`Claude Code exited\n${yield* this.screen()}`);
-      }
-      yield* this.approve();
-      yield* Effect.sleep(Duration.millis(Math.round(seconds * 1000)));
-    });
-  }
-
-  compacting(): Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> {
-    return this.screen().pipe(Effect.map((s) => s.includes("Compacting conversation")));
-  }
-
-  override compact(): Effect.Effect<
-    () => Effect.Effect<
-      ReadonlyArray<Readonly<Record<string, unknown>>>,
-      CliError.UserError,
-      JourneyServices
-    >,
-    CliError.UserError,
-    JourneyServices
-  > {
-    return Effect.gen({ self: this }, function* () {
-      const before = nativeRecords(this.home, this.session).length;
-      yield* this.say("/compact");
-      return () =>
-        Effect.gen({ self: this }, function* () {
-          const records = nativeRecords(this.home, this.session).slice(before);
-          const idx = records.findIndex((r) => r["subtype"] === "compact_boundary");
-          yield* checkFlag(idx !== -1, "the session did not compact");
-          return records.slice(idx).map(contextRecord);
-        });
-    });
-  }
-
-  override get records(): Effect.Effect<ReadonlyArray<PhaseRecord>> {
-    return Effect.sync(() => {
-      const logged = fsSync.existsSync(this.debug)
-        ? fsSync.readFileSync(this.debug, "utf8")
-        : "";
+      yield* say(turn);
+      yield* until(() => sleeping, "the user's turn did not start its command");
+    }),
+    awaitCommand: (text, what) => until(() => running(text), what),
+    pressEscape: () => pressEscape(),
+    compact: Effect.fnUntraced(function* () {
+      const before = nativeRecords(home, session).length;
+      yield* say("/compact");
+      return Effect.fnUntraced(function* () {
+        const records = nativeRecords(home, session).slice(before);
+        const idx = records.findIndex((r) => r["subtype"] === "compact_boundary");
+        yield* checkFlag(idx !== -1, "the session did not compact");
+        return records.slice(idx).map(contextRecord);
+      });
+    }),
+    records: Effect.sync(() => {
+      const logged = fsSync.existsSync(debug) ? fsSync.readFileSync(debug, "utf8") : "";
       return [
-        ...claudeCodeRecords(nativeRecords(this.home, this.session)),
+        ...claudeCodeRecords(nativeRecords(home, session)),
         ...claudeCodeDebugRecords(logged),
       ].sort((a, b) => instantS(a.received_at) - instantS(b.received_at));
-    });
-  }
-
-  override failure(
-    what: string,
-    limit: number,
-  ): Effect.Effect<CliError.UserError, never, JourneyServices> {
-    return this.screen().pipe(
-      Effect.map((s) => userError(`${what} within ${limit.toFixed(0)} s\n${s}`)),
-    );
-  }
-
-  override between(
-    pageDir: string,
-    name: string,
-    comments: Readonly<Record<string, string>> = {},
-  ): Effect.Effect<Array<string>, CliError.UserError, JourneyServices> {
-    const baseLines = super.between(pageDir, name, comments);
-    return Effect.gen({ self: this }, function* () {
-      const lines = yield* baseLines;
-      const records = nativeRecords(this.home, this.session);
+    }),
+    failure,
+    afterBetween: Effect.fnUntraced(function* (_pageDir, name) {
+      const records = nativeRecords(home, session);
       yield* checkFlag(
         !stopContinued(records),
         `${name}: a Stop hook continued a turn with input`,
       );
       yield* checkFlag(
-        !(yield* this.shown()).includes(INLINE_OPENING),
+        !(yield* shown).includes(INLINE_OPENING),
         `${name}: a delivery was printed in the terminal`,
       );
-      this.rows = leafRows(records.slice(this.readCount));
-      this.readCount = records.length;
+      rows = leafRows(records.slice(readCount));
+      readCount = records.length;
       const barred =
         name === "dropped" || name === "withdrawn"
           ? new Set(["notice"])
           : new Set(["empty", "notice"]);
       yield* checkFlag(
-        !Object.keys(this.rows).some((k) => barred.has(k)),
-        `${name}: Leaf put an empty wake or a notice in the conversation: ${JSON.stringify(this.rows)}`,
+        !Object.keys(rows).some((k) => barred.has(k)),
+        `${name}: Leaf put an empty wake or a notice in the conversation: ${JSON.stringify(rows)}`,
       );
-      yield* this.keep(name);
-      const shown = Object.entries(this.rows)
+      yield* keep(name);
+      const shownSummary = Object.entries(rows)
         .map(([k, count]) => `${count} ${k}`)
         .join(", ");
-      return [...lines, `shown: ${shown || "none"}`];
-    });
-  }
-
-  override passed(
-    user: User,
-    pageDir: string,
-    name: string,
-    started: number,
-    comments: ReadonlyArray<string> = [],
-    detail?: string,
-  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    const basePassed = super.passed(user, pageDir, name, started, comments, detail);
-    return Effect.gen({ self: this }, function* () {
-      yield* basePassed;
+      return [`shown: ${shownSummary || "none"}`];
+    }),
+    afterPassed: (user) => {
       const last = user.steps.at(-1);
-      if (last !== undefined) last["shown"] = this.rows;
-    });
-  }
-
-  override leave(): Effect.Effect<void, CliError.UserError, JourneyServices> {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.say("/exit");
-      yield* this.until(
-        () => Effect.sync(() => fsSync.existsSync(this.exited)),
+      if (last !== undefined) last["shown"] = rows;
+    },
+    leave: Effect.fnUntraced(function* () {
+      yield* say("/exit");
+      yield* until(
+        () => Effect.sync(() => fsSync.existsSync(exited)),
         "quit: Claude Code did not exit",
         60,
       );
-    });
-  }
+    }),
+  });
 
-  close(): Effect.Effect<void, never, ChildProcessSpawner.ChildProcessSpawner> {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.tmux("kill-session", "-t", this.pane);
-      yield* Effect.sync(() => {
-        const projectsDir = path.join(this.home, ".claude", "projects");
-        if (!fsSync.existsSync(projectsDir)) return;
-        const kept = path.join(this.evidence, "claude");
-        for (const project of fsSync.readdirSync(projectsDir)) {
-          const dir = path.join(projectsDir, project);
-          if (!fsSync.statSync(dir).isDirectory()) continue;
-          for (const entry of fsSync.readdirSync(dir)) {
-            if (!entry.startsWith(this.session)) continue;
-            fsSync.mkdirSync(kept, { recursive: true });
-            fsSync.cpSync(path.join(dir, entry), path.join(kept, entry), {
-              recursive: true,
-            });
-          }
+  const launch = Effect.fnUntraced(function* (
+    env: Readonly<Record<string, string>>,
+    model: string,
+    settings?: Readonly<Record<string, unknown>>,
+  ) {
+    const argv = [
+      "claude",
+      "--session-id",
+      session,
+      "--model",
+      model,
+      "--plugin-dir",
+      place.payload,
+      ...(settings ? ["--settings", JSON.stringify(settings)] : []),
+      "--managed-settings",
+      JSON.stringify(MANAGED),
+      "--strict-mcp-config",
+      "--permission-mode",
+      "default",
+      "--add-dir",
+      place.payload,
+      "--allowedTools",
+      "Bash Read Write Edit Glob Grep Skill",
+      "--debug-file",
+      debug,
+    ];
+    const scriptPath = path.join(place.root, "claude.sh");
+    const keepVars = ` ${Object.keys(env).join(" ")} PWD `;
+    const script =
+      `cd ${shellQuote(place.work)}\n` +
+      `keep=${shellQuote(keepVars)}\n` +
+      "for name in $(compgen -e); do\n" +
+      '  [[ $keep == *" $name "* ]] || unset "$name" 2> /dev/null\n' +
+      "done\n" +
+      `${argv.map(shellQuote).join(" ")} 2> ${shellQuote(path.join(place.evidence, "stderr.txt"))}\n` +
+      `echo $? > ${shellQuote(exited)}\n`;
+    fsSync.writeFileSync(scriptPath, script);
+
+    const assignments = Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
+    yield* tmux(
+      "new-session",
+      "-d",
+      "-s",
+      pane,
+      "-x",
+      "200",
+      "-y",
+      "50",
+      "-c",
+      place.work,
+      ...assignments,
+      `bash ${shellQuote(scriptPath)}`,
+    );
+    yield* until(
+      () =>
+        screen.pipe(
+          Effect.map((s) => s.includes("? for shortcuts") || s.includes("❯")),
+        ),
+      "Claude Code did not start",
+    );
+    const debugText = fsSync.existsSync(debug)
+      ? fsSync.readFileSync(debug, "utf8")
+      : "";
+    yield* checkFlag(
+      debugText.includes(GUARD_SEATED),
+      "Claude Code did not seat its guard, so this is no managed session",
+    );
+  });
+
+  const close = Effect.gen(function* () {
+    yield* tmux("kill-session", "-t", pane);
+    yield* Effect.sync(() => {
+      const projectsDir = path.join(home, ".claude", "projects");
+      if (!fsSync.existsSync(projectsDir)) return;
+      const keptDir = path.join(evidence, "claude");
+      for (const project of fsSync.readdirSync(projectsDir)) {
+        const dir = path.join(projectsDir, project);
+        if (!fsSync.statSync(dir).isDirectory()) continue;
+        for (const entry of fsSync.readdirSync(dir)) {
+          if (!entry.startsWith(session)) continue;
+          fsSync.mkdirSync(keptDir, { recursive: true });
+          fsSync.cpSync(path.join(dir, entry), path.join(keptDir, entry), {
+            recursive: true,
+          });
         }
-      });
+      }
     });
-  }
-}
+  });
+
+  return {
+    ...terminal,
+    pane,
+    home,
+    debug,
+    tmux,
+    screen,
+    keep,
+    launch,
+    pressEscape,
+    state,
+    sleeping,
+    compacting: screen.pipe(Effect.map((s) => s.includes("Compacting conversation"))),
+    close,
+  };
+};
 
 // ============================================================================
 // Claude Code journey steps
@@ -781,7 +701,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
         for (const name of names) {
           if (!(yield* user.answered(name))) return false;
         }
-        return yield* cc.idle();
+        return yield* cc.idle;
       });
 
   const closed = (turn: string) =>
@@ -923,7 +843,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
       () =>
         Effect.gen(function* () {
           const reps = yield* answersFor(page, updateId);
-          return reps.length > 0 && (yield* cc.idle());
+          return reps.length > 0 && (yield* cc.idle);
         }),
       `${name}: nobody answered the message`,
       240,
@@ -1046,7 +966,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   started = yield* clockS;
   yield* cc.userTurn(page);
   const more = String(
-    (yield* new PageClient(server.url).post({
+    (yield* makePageClient(server.url).post({
       kind: "reply",
       parent: askedId,
       attempt: attempt("fork-follow-up"),
@@ -1143,20 +1063,20 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   const wokenId = yield* user.comment("woken");
   yield* Effect.sleep(Duration.seconds(2));
   yield* checkFlag(
-    (yield* cc.sleeping()) &&
-      (yield* cc.listening()) &&
+    (yield* cc.sleeping) &&
+      (yield* cc.listening) &&
       (yield* pickedUpTurns(page, wokenId)).length === 0,
     "woken: the comment did not wait for the running turn",
   );
   yield* cc.pressEscape(() =>
     Effect.gen(function* () {
-      return (yield* cc.idle()) || (yield* closed(turn));
+      return (yield* cc.idle) || (yield* closed(turn));
     }),
   );
   yield* cc.until(
     () =>
       Effect.gen(function* () {
-        return (yield* cc.listening()) || (yield* closed(turn));
+        return (yield* cc.listening) || (yield* closed(turn));
       }),
     "woken: no watch after Escape",
     30,
@@ -1164,7 +1084,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   const actAfterEscape = yield* activityOf(leaf, page);
   const escapedDetail =
     `after Escape: turn ${(yield* closed(turn)) ? "closed" : "open"}, ` +
-    `${(yield* cc.listening()) ? "a" : "no"} watch running, the page reads ` +
+    `${(yield* cc.listening) ? "a" : "no"} watch running, the page reads ` +
     actAfterEscape.join(" and ");
   yield* cc.until(answered("woken"), "woken: the watch after Escape did not answer it");
   yield* user.comment("after-wake");
@@ -1196,7 +1116,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
         Effect.sync(() => fsSync.rmSync(slow, { force: true })),
       );
       yield* checkFlag(
-        (yield* cc.state()) === "busy",
+        (yield* cc.state) === "busy",
         `${updateId}: the slow hook ended before Escape could land`,
       );
       const held = nativeRecords(cc.home, session).length;
@@ -1225,7 +1145,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
     "Never mind, I'll check this myself.",
   );
   const withdrawal = String(
-    (yield* new PageClient(server.url).post({
+    (yield* makePageClient(server.url).post({
       kind: "undo",
       undoes: wdComment,
       attempt: attempt("undo"),
@@ -1270,7 +1190,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
     Effect.sync(() => fsSync.rmSync(hold, { recursive: true, force: true })),
   );
   const [boundaryId, atEscape] = escaped;
-  yield* cc.until(() => cc.idle(), "boundary: Escape did not end the turn");
+  yield* cc.until(() => cc.idle, "boundary: Escape did not end the turn");
   yield* cc.say("Carry on.");
   yield* cc.until(
     answered("first-wake", "boundary"),
@@ -1323,15 +1243,11 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
 
   // 12. compacting
   started = yield* clockS;
-  yield* cc.compact();
-  yield* cc.until(
-    () => cc.compacting(),
-    "compacting: the compaction did not start",
-    30,
-  );
+  yield* cc.compact!();
+  yield* cc.until(() => cc.compacting, "compacting: the compaction did not start", 30);
   yield* user.comment("compacting");
   yield* checkFlag(
-    yield* cc.compacting(),
+    yield* cc.compacting,
     "compacting: the compaction ended before the comment",
   );
   yield* cc.until(answered("compacting"), "compacting: the comment was not answered");
@@ -1406,14 +1322,14 @@ export const answeringClaudeCode = Effect.fn("journey.claudeCode.answering")(fun
     };
   }
 
-  const cc = new ClaudeCode(place, place.leaf);
+  const cc = makeClaudeCode(place, place.leaf);
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
       yield* cc.keep("end");
-      yield* cc.close();
+      yield* cc.close;
     }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
   );
-  yield* cc.launch(place, place.env, MODELS["claude-code"], settings);
+  yield* cc.launch(place.env, MODELS["claude-code"], settings);
   const started = yield* clockS;
   yield* cc.setup(place.page);
   const user = yield* withUserAt(browser, place, cc, started);

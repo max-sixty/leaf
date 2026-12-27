@@ -987,6 +987,22 @@ test("diff line beside a seated thread lists copy keys in order and settles with
   });
 });
 
+test(
+  "slash in a thread inside a diff of one file searches the page",
+  { tag: ["@firefox"] },
+  async ({ page, serve }) => {
+    const { served, root } = await seatedThread(serve, "diff", 1);
+    await openPage(page, served.url);
+    const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
+    await thread.focus();
+    await page.keyboard.press("/");
+    await page.keyboard.type("remark");
+    await expect(page.getByRole("searchbox", { name: "Search page text" })).toHaveValue(
+      "remark",
+    );
+  },
+);
+
 for (const kind of ["diff", "bounded-short"] as const) {
   test(`a turn arriving leaves a user who scrolled away from their box reading (${kind})`, async ({
     page,

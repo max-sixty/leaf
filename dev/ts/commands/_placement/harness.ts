@@ -21,7 +21,7 @@ import {
 } from "../../lib/arms.ts";
 import { browserProbes, ENGINES } from "../../lib/browser.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
-import { PageClient } from "../../lib/page-client.ts";
+import { makePageClient } from "../../lib/page-client.ts";
 import { packageSelectionArgs } from "../../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import type { Box } from "./pin-cases.ts";
@@ -121,13 +121,13 @@ export const serveArmPage = Effect.fn(function* (
   ]);
 
   const url = yield* spawnTempServer(arm.directory, stateDir, pageDir);
-  const client = new PageClient(url);
+  const client = makePageClient(url);
 
   return {
     pageDir,
     url,
     leaf: (args: ReadonlyArray<string>) => runArmLeaf(arm.directory, stateDir, args),
-    getState: client.state(),
+    getState: client.state,
     postEvent: (event: Readonly<Record<string, unknown>>) =>
       client.post(event).pipe(Effect.asVoid),
   };

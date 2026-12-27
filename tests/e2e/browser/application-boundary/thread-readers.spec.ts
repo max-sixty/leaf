@@ -227,6 +227,57 @@ test("a multiple choice counts as answered only once the user is done", async ({
   await expect(questions).toHaveCount(1);
 });
 
+for (const width of [1440, 390])
+  test.describe(() => {
+    test.use({
+      viewport: { width, height: 900 },
+      hasTouch: width < 500,
+      isMobile: width < 500,
+    });
+
+    test(`a reader ${width}px wide keeps a draft and widgets across its views, and one reply answers two questions`, async ({
+      page,
+      serve,
+    }) => {
+      const served = await packageWorkspace(serve);
+      for (const text of ["Should it stay concise?", "When should it send?"])
+        served.appendEvent({
+          kind: "reply",
+          author: "agent",
+          revision: 1,
+          parent: "opening",
+          text,
+          question: true,
+        });
+      await openPage(page, served.url);
+      const { workspace, press, openAnswered, reply } = workspaceOf(page);
+      const email = workspace.locator("lf-option#email");
+      await expect(email).toBeVisible();
+      if (width < 500) {
+        // Playwright's own scroll before a click is no user's to the shift watcher.
+        await workspace.locator(".reader").hover();
+        await page.mouse.wheel(0, 100);
+      }
+      await sending(page, "the answer", () => email.getByRole("checkbox").click());
+      await openAnswered();
+      await writeField(reply, "A shared draft");
+      await press("Feed");
+      await expect(reply).toHaveJSProperty("value", "A shared draft");
+      await press("Shelf");
+      await expect(email.getByRole("checkbox")).toBeChecked();
+      await expect(reply.last()).toHaveJSProperty("value", "A shared draft");
+      await sending(page, "the retained reply", () =>
+        reply.last().press("Control+Enter"),
+      );
+      await expect(
+        workspace.getByText("A shared draft", { exact: true }),
+      ).toBeVisible();
+      await expect(workspace.locator(".counts")).toHaveText(
+        "0 questions · 3 answered · Email",
+      );
+    });
+  });
+
 test("a reader that fails gives its threads to the panel", async ({ page, serve }) => {
   const view = "  view: (h) =>\n    ConversationWorkspace(";
   const served = await packageWorkspace(serve, {

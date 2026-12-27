@@ -25,7 +25,6 @@ from render_harness import (
     write,
 )
 
-from journeys.startup.test_readiness import answer_as_another_runtime
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.in_page import threads_in_panel
 
@@ -54,6 +53,25 @@ def hold_the_next_documents_widget(page):
         lambda route: held.append(route) if gate["hold"] else route.continue_(),
     )
     return held
+
+
+def answer_as_another_runtime(page):
+    restarted = {"answers": True}
+
+    def another_runtime(route):
+        if not restarted["answers"]:
+            route.continue_()
+            return
+        response = route.fetch()
+        route.fulfill(
+            response=response,
+            headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
+        )
+        if route.request.url.endswith("/registry.json"):
+            restarted["answers"] = False
+
+    page.route("**/api/**", another_runtime)
+    page.route("**/registry.json", another_runtime)
 
 
 def release(page, held):

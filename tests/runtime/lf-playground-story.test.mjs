@@ -263,6 +263,19 @@ test("an act the log has is no longer given up as another device changes its fie
     });
 });
 
+test("another device's setting that comes with an admission stands as this one goes on", () =>
+  story(verbs(), (s) => {
+    s.send(splitting({ lit: "on" }));
+    pause(s);
+    log(s, { tune: { lit: "on" } });
+    s.send(splitting({ lit: "on", a: "3", b: "5" }));
+    const tune = { lit: "on", note: "Theirs" };
+    s.props((props) => ({ ...props, state: verbs({ tune }) }));
+    record(s);
+    log(s, { tune });
+    assert.deepEqual(s.model.mine, { ...tune, a: "3", b: "5" });
+  }));
+
 test("an act that gave way isn't given up again", () =>
   story(verbs(), (s) => {
     s.send(splitting({ b: "5", c: "3" }));

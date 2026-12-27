@@ -1633,10 +1633,10 @@ export const Playground = Html.component({
       const settled = $.evolve({ sent: null, logged: now });
       if (admitted && !unsent)
         return settled.evolve({ acts: [] }).run(...hold($.props));
-      if (admitted) return settled.run(...hold($.props, { ...$.model, logged: now }));
-      const held = same(now, logged) ? null : heldIn($.props);
+      const base = admitted ? { ...$.model, logged: values } : $.model;
+      const held = admitted || same(now, logged) ? null : heldIn($.props);
       const wanted = held?.mine ?? (unsent ? mine : values);
-      const [still, said] = rebased($.model, wanted, now);
+      const [still, said] = rebased(base, wanted, now);
       return settled
         .evolve({ mine: still, unsent: true, acted: false })
         .run(

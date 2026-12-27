@@ -593,27 +593,26 @@ test(
   },
 );
 
+const commentGuide = async (page: Page) => {
+  await page.getByRole("tab", { name: "Comment on the code" }).click();
+  const guide = page.locator("#code-reader-feedback-guide");
+  return { mouse: guide.locator(".by-mouse"), touch: guide.locator(".by-touch") };
+};
+
 test(
   "the code comparison teaches a finger its own way to comment",
   { tag: ["@firefox", "@webkit"] },
   async ({ browser, serve }) => {
-    const { url } = await serveExample(serve, "code-comparison");
-    for (const [options, taught, other] of [
-      [{}, ".by-mouse", ".by-touch"],
-      [
-        { viewport: { width: 402, height: 714 }, hasTouch: true },
-        ".by-touch",
-        ".by-mouse",
-      ],
-    ] as const) {
-      const context = await browser.newContext(options);
-      const page = await openPage(await context.newPage(), url);
-      await page.getByRole("tab", { name: "Comment on the code" }).click();
-      const guide = page.locator("#code-reader-feedback-guide");
-      await expect(guide.locator(taught)).toBeVisible();
-      await expect(guide.locator(other)).toBeHidden();
-      await context.close();
-    }
+    const context = await browser.newContext({
+      viewport: { width: 402, height: 714 },
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    await openPage(page, (await serveExample(serve, "code-comparison")).url);
+    const guide = await commentGuide(page);
+    await expect(guide.touch).toBeVisible();
+    await expect(guide.mouse).toBeHidden();
+    await context.close();
   },
 );
 
@@ -674,6 +673,10 @@ test("each candidate of the code comparison follows its own settings", async ({
   await playground.getByRole("button", { name: "Reset", exact: true }).click();
   await expect.poll(spacing).toEqual([1.25, 1.65]);
   await expect(candidate("A")).toHaveCSS("width", "320px");
+
+  const guide = await commentGuide(page);
+  await expect(guide.mouse).toBeVisible();
+  await expect(guide.touch).toBeHidden();
 });
 
 test(

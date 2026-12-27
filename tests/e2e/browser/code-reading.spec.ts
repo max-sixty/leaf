@@ -206,7 +206,7 @@ test("a finger's first tap on a block shows its Copy without pressing it", async
   const served = await serve(
     leafPage(
       "Code copy by touch",
-      `<h1 id="title">Code copy by touch</h1><pre id="plain"><code>${source}</code></pre>`,
+      `<h1 id="title">Code copy by touch</h1><pre id="plain" style="white-space: pre"><code>${source}</code></pre>`,
     ),
   );
   const context = await browser.newContext({
@@ -239,7 +239,10 @@ test("a finger's first tap on a block shows its Copy without pressing it", async
     expect(await copiedText(control, () => control.tap())).toBe(source);
   });
 
-  await test.step("a sideways swipe scrolls the focused block", async () => {
+  await test.step("a sideways swipe scrolls the block", async () => {
+    // Off the block, whose Copy would otherwise stand where the finger lands.
+    await page.locator("#title").tap();
+    await expect(control).toHaveCount(0);
     const frame = (await block.boundingBox())!;
     const cdp = await openDevtools(page);
     const [x, y] = [frame.x + frame.width - 60, frame.y + 20];

@@ -22,6 +22,7 @@ from render_harness import (
     heard_draft,
     holding,
     leaf_page,
+    let_window_focus_go,
     open_page,
     page_comment,
     panel_field,
@@ -52,7 +53,9 @@ from browser.drafts import (
 from leaf_support import read_events
 
 
-def test_one_draft_edit_is_what_every_tab_of_the_page_shows(browser, serve, one_user):
+def test_one_draft_edit_is_what_every_tab_of_the_page_shows(
+    window_focus_browser, serve
+):
     """An edit is one set of words wherever the user typed them, and the two halves
     of that fail in opposite directions. A keystroke has to reach the box the other tab
     has open, or two tabs hold two halves of one thought and whichever is closed takes
@@ -62,14 +65,18 @@ def test_one_draft_edit_is_what_every_tab_of_the_page_shows(browser, serve, one_
     A closed box stays closed for a keystroke made elsewhere: news arriving has no
     gesture behind it, and the words are there at the next opening either way."""
     url = serve(JOURNEY_V1)
-    first = open_page(browser, url, context=one_user)
-    second = open_page(browser, url, context=one_user)
+    user = window_focus_browser.new_context()
+    first = open_page(window_focus_browser, url, context=user)
+    second = open_page(window_focus_browser, url, context=user)
     first_draft = first.locator("#draft-ops")
     second_draft = second.locator("#draft-ops")
 
     edited = "Run the migration after the backup."
-    first_draft.locator('[data-lf-draft-action="edit"]').click()
+    let_window_focus_go(second)
     second_draft.locator('[data-lf-draft-action="edit"]').click()
+    first.bring_to_front()
+    second.wait_for_function("() => !document.hasFocus()", polling=50)
+    first_draft.locator('[data-lf-draft-action="edit"]').click()
     write(first_draft.locator("leaf-text"), edited)
     expect(second_draft.locator("leaf-text")).to_have_js_property("value", edited)
 

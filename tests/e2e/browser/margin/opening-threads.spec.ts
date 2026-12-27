@@ -4,6 +4,7 @@ import type { Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginOpeningThreads from "../../../in_page/margin_opening_threads.ts";
 import {
+  openQuestions,
   openThreads,
   PANEL_THREAD,
   panelField,
@@ -1955,6 +1956,70 @@ test("Open in panel moves the card's thread and its reply to the panel", async (
   await expect(preview).toBeVisible();
   await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
   await expect(reply).toHaveJSProperty("value", "Halfway through a reply");
+});
+
+test("only a press on a marker opens its card, which keeps its draft through close and reopen", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE, {
+    events: [ACTION_ON_QUESTION, COMMENT_ON_QUESTION],
+  });
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  const marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]');
+  const preview = page.locator(".lf-margin-preview");
+  const thread = preview.locator(".lf-page-thread");
+  const reply = preview.locator("leaf-text");
+  const scrolled = () => page.evaluate(() => document.scrollingElement!.scrollTop);
+
+  await marker.hover();
+  await marker.focus();
+  await rendered(page);
+  await expect(preview).toBeHidden();
+  const stood = await scrolled();
+  await marker.click();
+  await expect(reply).toBeFocused();
+  await expect(marker).toHaveAttribute("aria-expanded", "true");
+  expect(await scrolled()).toBe(stood);
+  await marker.click();
+  await expect(preview).toBeHidden();
+
+  await test.step("a press puts Questions away for the card", async () => {
+    await openQuestions(page);
+    await marker.click();
+    await expect(preview).toBeVisible();
+    await panelSettled(page, false);
+  });
+
+  const draft = "Keep this draft visible.";
+  await writeField(reply, draft);
+  await preview.locator(".lf-margin-preview-close").click();
+  await expect(preview).toBeHidden();
+  await expect(marker).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(thread).toBeFocused();
+  await expect(reply).toHaveJSProperty("value", draft);
+
+  const root = (await thread.getAttribute("data-lf-thread"))!;
+  for (const route of ["key", "pointer"] as const) {
+    await test.step(`Reopen by ${route} returns to the draft the agent resolved under`, async () => {
+      await reply.click();
+      served.appendEvent({
+        kind: "resolve",
+        author: "agent",
+        agent: "Codex",
+        thread: root,
+      });
+      await told(page);
+      const reopen = preview.getByRole("button", { name: /· Reopen$/ });
+      await sending(page, "the reopen", () =>
+        route === "key" ? reopen.press("Enter") : reopen.click(),
+      );
+      await expect(reply).toBeFocused();
+      await expect(reply).toHaveJSProperty("value", draft);
+    });
+  }
 });
 
 test("opening a margin marker by keyboard closes a standing panel thread", async ({

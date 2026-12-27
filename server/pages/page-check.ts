@@ -15,7 +15,7 @@ import {
   Result,
   Schema,
 } from "effect";
-import { revisionAdvice } from "../agents/advice";
+import { revisionAdvice, stoppedActions } from "../agents/advice";
 import { FileLock } from "../platform/file-lock";
 import { launchBrowser } from "../platform/playwright";
 import {
@@ -27,6 +27,7 @@ import {
 } from "../platform/refusals";
 import { prospectiveActivation } from "../records/activation";
 import { readEvents } from "../records/events";
+import { pageReading } from "../records/projection";
 import { readReader } from "../records/reader";
 import { type DrawnVisual, writeRenderReading } from "../records/render-reading";
 import { checkSource } from "../records/source-checks";
@@ -438,6 +439,13 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
   const staticFindings: Array<SourceFinding> = [
     ...result.errors.map(toSourceFinding),
     ...advice.map(toSourceFinding),
+    ...stoppedActions(
+      pageReading(
+        result.reading,
+        activation === null ? events : [...events, activation],
+        result.revision.candidate,
+      ),
+    ).map(toSourceFinding),
     ...linted,
     ...otherDrafts,
   ];

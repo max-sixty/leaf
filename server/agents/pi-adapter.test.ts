@@ -103,56 +103,61 @@ describe("agents/pi (extension, WatchOwner, ranking, titling)", () => {
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
-  it.live("the Pi extension keeps a run going for input that arrives in it", () =>
-    inDirectory(
-      () => BunServices.layer,
-      (dir, state) =>
-        Effect.gen(function* () {
-          const pageDir = yield* createPage(dir);
-          const pi = yield* drivenPi("pi-s1", "print", state);
-          const comment = yield* Effect.gen(function* () {
-            yield* claimFromEnv(pageDir);
-            // The extension carries input only for a page that is being served.
-            const serverId = "pi-test-srv";
-            yield* (yield* PageServices).writeService(pageDir, {
-              host: "127.0.0.1",
-              bind: "127.0.0.1",
-              port: 1,
-              enabled: true,
-              lifetime: "persistent",
-              runtime: {},
-              serverId,
-            });
-            const lease = yield* (yield* FileLock).acquire(`${pageDir}/${SERVER_LOCK}`);
-            yield* writeLeaseFd(lease.fd, serverId);
-            yield* pi.start;
-            yield* pi.emit("before_agent_start");
-            yield* pi.emit("agent_start");
-            const { record } = yield* withPageTransaction(pageDir, {}, (txn) =>
-              txn.appendAdmitted({
-                kind: "comment",
-                author: "user",
-                revision: 1,
-                text: "one more",
-              }),
-            );
-            return record;
-          }).pipe(Effect.provide(makeAgentTestLayer(pi.env)));
+  it.live(
+    "the Pi extension keeps a run going for input that arrives in it",
+    () =>
+      inDirectory(
+        () => BunServices.layer,
+        (dir, state) =>
+          Effect.gen(function* () {
+            const pageDir = yield* createPage(dir);
+            const pi = yield* drivenPi("pi-s1", "print", state);
+            const comment = yield* Effect.gen(function* () {
+              yield* claimFromEnv(pageDir);
+              // The extension carries input only for a page that is being served.
+              const serverId = "pi-test-srv";
+              yield* (yield* PageServices).writeService(pageDir, {
+                host: "127.0.0.1",
+                bind: "127.0.0.1",
+                port: 1,
+                enabled: true,
+                lifetime: "persistent",
+                runtime: {},
+                serverId,
+              });
+              const lease = yield* (yield* FileLock).acquire(
+                `${pageDir}/${SERVER_LOCK}`,
+              );
+              yield* writeLeaseFd(lease.fd, serverId);
+              yield* pi.start;
+              yield* pi.emit("before_agent_start");
+              yield* pi.emit("agent_start");
+              const { record } = yield* withPageTransaction(pageDir, {}, (txn) =>
+                txn.appendAdmitted({
+                  kind: "comment",
+                  author: "user",
+                  revision: 1,
+                  text: "one more",
+                }),
+              );
+              return record;
+            }).pipe(Effect.provide(makeAgentTestLayer(pi.env)));
 
-          const continued = yield* pi.emit("agent_before_settle");
-          assert.strictEqual(continued.continue, true);
-          assert.strictEqual(continued.entries.length, 1);
-          const [delivery]: readonly [Words, string] = inlineDelivery(
-            continued.entries[0].content,
-          )!;
-          assert.deepStrictEqual(
-            delivery["batches"].map(({ events }: Words) =>
-              events.map((e: Words) => e.id),
-            ),
-            [[comment.id]],
-          );
-        }),
-    ),
+            const continued = yield* pi.emit("agent_before_settle");
+            assert.strictEqual(continued.continue, true);
+            assert.strictEqual(continued.entries.length, 1);
+            const [delivery]: readonly [Words, string] = inlineDelivery(
+              continued.entries[0].content,
+            )!;
+            assert.deepStrictEqual(
+              delivery["batches"].map(({ events }: Words) =>
+                events.map((e: Words) => e.id),
+              ),
+              [[comment.id]],
+            );
+          }),
+      ),
+    { tags: ["integration"] },
   );
 
   it.live("Pi and Claude Code nested either way rank by process ancestry", () =>
@@ -268,5 +273,6 @@ describe("agents/pi (extension, WatchOwner, ranking, titling)", () => {
             assert.isAtLeast(Number(generated?.["apiDurationMs"]), 0);
           }),
       ),
+    { tags: ["integration"] },
   );
 });

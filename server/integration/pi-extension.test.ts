@@ -2,6 +2,8 @@
  * Pi as a harness: the TUI extension (`hooks/pi.ts`) carrying page input across
  * idle watches, mid-run cancellation, `/reload`, dead server revival, turn-end
  * delivery, and Escape hand-over (`tests/pi_driver.mjs` against real `bin/leaf`).
+ *
+ * @module-tag integration
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";

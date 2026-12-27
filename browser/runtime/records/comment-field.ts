@@ -644,7 +644,7 @@ const fieldServices = Layer.mergeAll(
             Effect.gen(function* () {
               const refs = yield* Renderer.Refs;
               const editor = Option.getOrUndefined(yield* refs.lookup(EditorRef));
-              yield* Effect.promise(() => sessions.dictate(draft, editor));
+              yield* Effect.sync(() => sessions.dictate(draft, editor));
             })
           : act === "back"
             ? backFrom(

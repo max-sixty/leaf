@@ -20,7 +20,7 @@ STEPS: list[tuple[list[str], list[str]]] = [
     # NVDA reads a new page aloud until a key stops it.
     (
         ["hear", "wait", "1"],
-        ["Fruit order", "The van leaves at noon.", "(still speaking)"],
+        ["Fruit order", "The van leaves at noon.", "Plums", "still speaking"],
     ),
     (["hear", "press", "Ctrl"], ["keys so far"]),
     (["hear", "wait", "3"], []),

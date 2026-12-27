@@ -26,8 +26,8 @@ import comtypes.client
 from PIL import ImageGrab
 
 ADDRESS = ("127.0.0.1", 7001)
-# The speech is over once neither a key nor a phrase has come for this long. NVDA answers a
-# key in some tenths of a second; a phrase that comes later still is in the next command.
+# The speech is over once the voice has been silent for this long. NVDA answers a key in some
+# tenths of a second; a phrase that comes later still is in the next command.
 QUIET = 1.5
 # NVDA may read on for minutes, and the person can stop it with a key at any time.
 LONGEST_WAIT = 10
@@ -181,6 +181,7 @@ class Speech:
         self.read_to = 0
         self.header: re.Match[str] | None = None
         self.unheard: list[tuple[float, str]] = []
+        self.speaking = False
         self.last = time.monotonic()
 
     def read(self) -> None:
@@ -196,6 +197,9 @@ class Speech:
                 if text := words(line.removeprefix("Speaking ")):
                     self.unheard.append((self.seconds(self.header[2]), text))
                     self.last = time.monotonic()
+            elif self.header and line in ("Voice starts", "Voice stops"):
+                self.speaking = line == "Voice starts"
+                self.last = time.monotonic()
 
     def seconds(self, clock: str) -> float:
         """The log gives the time of day alone."""
@@ -218,7 +222,7 @@ class Desk:
     def settle(self) -> bool:
         """Wait until the speech is over, and say whether it is."""
         began = self.speech.last = time.monotonic()
-        while time.monotonic() - self.speech.last < QUIET:
+        while self.speech.speaking or time.monotonic() - self.speech.last < QUIET:
             if time.monotonic() - began > LONGEST_WAIT:
                 return False
             time.sleep(0.05)
@@ -262,6 +266,7 @@ class Desk:
                 raise TimeoutError(f"{browser} did not come to the front")
             time.sleep(0.1)
             self.speech.read()
+        user32.ShowWindow(user32.GetForegroundWindow(), 3)  # maximized
         return f"{browser} is open"
 
     def look(self) -> tuple[bytes, str]:
@@ -293,7 +298,7 @@ def tree(window: int) -> str:
         "aria": uia.UIA_AriaPropertiesPropertyId,
         "focused": uia.UIA_HasKeyboardFocusPropertyId,
         "selected": uia.UIA_SelectionItemIsSelectedPropertyId,
-        "toggled": uia.UIA_ToggleToggleStatePropertyId,
+        "checked": uia.UIA_ToggleToggleStatePropertyId,
     }
     role, name = uia.UIA_LocalizedControlTypePropertyId, uia.UIA_NamePropertyId
     request = automation.CreateCacheRequest()

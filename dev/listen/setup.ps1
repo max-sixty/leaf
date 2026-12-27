@@ -31,6 +31,8 @@ foreach ($policy in 'BrowserSignin', 'DefaultBrowserSettingEnabled', 'MetricsRep
     'PasswordManagerEnabled', 'PrivacySandboxPromptEnabled', 'PromotionalTabsEnabled') {
     Set-ItemProperty $chrome $policy 0 -Type DWord
 }
+# Without a choice of what it opens with, Chrome shows a bar that offers to restore tabs.
+Set-ItemProperty $chrome RestoreOnStartup 5 -Type DWord
 $firefox = 'C:\Program Files\Mozilla Firefox\distribution'
 New-Item -ItemType Directory -Force $firefox | Out-Null
 @{
@@ -39,6 +41,8 @@ New-Item -ItemType Directory -Force $firefox | Out-Null
         DisableTelemetry = $true
         DontCheckDefaultBrowser = $true
         OfferToSaveLogins = $false
+        # Firefox otherwise has Windows ask whether to pin it to the taskbar.
+        Preferences = @{ 'browser.bypassAutoTriggerActions' = @{ Value = $true; Status = 'locked' } }
         OverrideFirstRunPage = ''
         OverridePostUpdatePage = ''
         SkipTermsOfUse = $true
@@ -46,8 +50,7 @@ New-Item -ItemType Directory -Force $firefox | Out-Null
     }
 } | ConvertTo-Json -Depth 4 | Set-Content $firefox\policies.json
 
-# Windows and Firefox otherwise offer things in notices, which NVDA reads out.
-reg add HKCU\Software\Microsoft\Windows\CurrentVersion\PushNotifications /v ToastEnabled /t REG_DWORD /d 0 /f | Out-Null
+try { Set-DisplayResolution 1920 1080 -Force } catch { "resolution: $_" }
 
 # `phone.ts` comes in as `runner`, whom only a key lets in: nobody learns this password.
 $password = ConvertTo-SecureString "$(New-Guid)Aa1" -AsPlainText -Force

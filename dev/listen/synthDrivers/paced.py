@@ -3,12 +3,15 @@
 NVDA hands its voice a few lines at a time and goes on when the voice has reached them.
 NVDA's own silent voice never says so, so reading a whole page stops after some lines, and a
 voice that answers at once would race through the page before any key could stop it.
+
+It writes to NVDA's log when it starts and stops, for `desk.py` to know when NVDA is silent.
 """
 
 import queue
 import threading
 
 import synthDriverHandler as handler  # ty: ignore[import-not-found]
+from logHandler import log  # ty: ignore[import-not-found]
 from speech.commands import IndexCommand  # ty: ignore[import-not-found]
 
 # About 300 words a minute, an unhurried pace for someone who uses a screen reader daily.
@@ -51,14 +54,22 @@ class SynthDriver(handler.SynthDriver):
         self._waiting.put(None)
 
     def _run(self):
+        speaking = False
         while (item := self._waiting.get()) is not None:
-            cancelled, sequence = item
-            for part in sequence:
-                if isinstance(part, str):
-                    cancelled.wait(len(part) / CHARACTERS_PER_SECOND)
-                if cancelled.is_set():
-                    break
-                if isinstance(part, IndexCommand):
-                    handler.synthIndexReached.notify(synth=self, index=part.index)
-            else:
-                handler.synthDoneSpeaking.notify(synth=self)
+            if not speaking:
+                log.io("Voice starts")
+                speaking = True
+            self._say(*item)
+            if self._waiting.empty():
+                log.io("Voice stops")
+                speaking = False
+
+    def _say(self, cancelled, sequence):
+        for part in sequence:
+            if isinstance(part, str):
+                cancelled.wait(len(part) / CHARACTERS_PER_SECOND)
+            if cancelled.is_set():
+                return
+            if isinstance(part, IndexCommand):
+                handler.synthIndexReached.notify(synth=self, index=part.index)
+        handler.synthDoneSpeaking.notify(synth=self)

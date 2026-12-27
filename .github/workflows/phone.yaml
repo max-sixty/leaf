@@ -88,7 +88,7 @@ jobs:
             StrictHostKeyChecking yes
             LogLevel ERROR
           END
-          (sleep 170; netstat -an | grep ':2222') &
+          (while sleep 60; do echo "connected: $(netstat -an | grep -cE '127\.0\.0\.1:2222 .*ESTABLISHED')"; done) &
           PYTHONUTF8=1 python 'C:\listen\selftest.py' ssh
       - if: inputs.selftest && always()
         run: |

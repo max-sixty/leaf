@@ -346,6 +346,7 @@
       // Leaf sends this once it has drawn the page, and again after each revision.
       document.addEventListener("lf-page-interface", () => {
         settings.observe(playground(), { attributes: true });
+        measure();
         for (const bar of document.querySelectorAll(BARS)) heights.observe(bar);
         draw();
       });

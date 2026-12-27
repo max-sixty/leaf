@@ -362,10 +362,6 @@ const schemaReference = (ref: string): string => {
   const hash = ref.indexOf("#");
   const uri = hash === -1 ? ref : ref.slice(0, hash);
   const pointer = hash === -1 ? "" : ref.slice(hash + 1);
-  if (ref === "#/$defs/State") return '<a href="#served-state">served state</a>';
-  if (ref === "#/$defs/Verb") {
-    return '<a href="/extending/#verbs">verb (<code>verbs</code>)</a>';
-  }
   if (!uri) {
     const name = pointer.startsWith("/$defs/")
       ? pointer.slice("/$defs/".length)

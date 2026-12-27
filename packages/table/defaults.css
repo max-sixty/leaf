@@ -4,11 +4,13 @@
  * one of `theme.css`; this sheet gives the generated ones the same, draws the marks, holds the header in view while a long table passes, and stacks
  * each row where the columns no longer fit.
  *
- * A mark's face shows how a row's answer stands. The agent's proposal is a solid green
- * ring with a soft green tint, named once in the header and beside each mark when a row
- * stacks, with no check so nobody takes it for a choice. The user's answer is a filled
- * green disc with a check. A changed row wears the wash and keeps the proposal ring,
- * fainter, where the agent put it. */
+ * A mark's face shows how a row's answer stands, in the user-answer green of
+ * `tokens.css` ("Leaf's own marks"). The agent's proposal is a solid green ring filled
+ * with `--lf-ok-tint` (the maintainer's choice over a dashed blue ring), named once in
+ * the header and beside each mark when a row stacks, with no check so nobody takes it
+ * for a confirmed choice. The user's answer is a filled green disc with a check. A
+ * changed row wears `--lf-ok-wash` and keeps the proposal ring, fainter, where the
+ * agent put it. */
 /* How far the columns' room falls short of what they need, cut to 1px: anything over 0
  * stacks the rows. */
 @property --lf-table-short {

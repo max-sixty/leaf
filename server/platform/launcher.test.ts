@@ -107,14 +107,14 @@ describe("platform/launcher (bin/leaf)", () => {
       const watch = yield* leaf("_watch-rewake", ...hook, "--watch");
       assert.deepStrictEqual([watch.exitCode, watch.stdout, watch.stderr], [0, "", ""]);
 
-      // 2. Old bun (1.3.5): refuses with the same command.
-      yield* writeBunStub(homeBun, "", "1.3.5");
+      // 2. Old bun (1.4.5): refuses with the same command.
+      yield* writeBunStub(homeBun, "", "1.4.5");
       const old = yield* leaf("--version");
       assert.deepStrictEqual([old.exitCode, old.stdout], [127, ""]);
-      assert.match(old.stderr, /^.*1\.4\.5.*1\.3\.5.*\n$/);
+      assert.match(old.stderr, /^.*1\.5\.0.*1\.4\.5.*\n$/);
       assert.include(old.stderr, INSTALL_BUN);
 
-      // 3. Once bun >= 1.4.5 exists in ~/.bun/bin, retry starts without PATH change or uv.
+      // 3. Once bun >= 1.5.0 exists in ~/.bun/bin, retry starts without PATH change or uv.
       yield* writeBunStub(homeBun, "echo started");
       const started = yield* leaf("--version");
       assert.deepStrictEqual([started.exitCode, started.stdout], [0, "started\n"]);
@@ -131,7 +131,7 @@ describe("platform/launcher (bin/leaf)", () => {
       // A bun that can't run here, as Windows's in WSL.
       yield* writeStub(
         at("windows/bun"),
-        '[ "$1" = --version ] && echo 1.4.5 || exit 1',
+        '[ "$1" = --version ] && echo 1.5.0 || exit 1',
       );
 
       const leaf = (dirs: ReadonlyArray<string>, env?: Record<string, string>) =>

@@ -275,7 +275,7 @@ one-time verification rather than a standing CI test in `test:server`.
 ### Landed runtime cutover
 
 - `bin/leaf` runs all server, CLI, hook, render-check, and agent commands on host
-  `bun >= 1.4.5` (`server/main.ts` with tree-shaken `server/vendor/` bundles and
+  `bun >= 1.5.0` (`server/main.ts` with tree-shaken `server/vendor/` bundles and
   `server/vendor/tsconfig.json`, Option A2; no committed first-party bundle).
 - `worker/server/` and `worker/Dockerfile` run the hosted website container on Bun,
   replacing `worker/leaf_website/`.
@@ -394,7 +394,7 @@ _(No open maintainer decisions.)_
 - `leaf package run` runs a package's `.ts` scripts on Leaf's own Bun and its PEP 723
   Python scripts through an optional host `uv`. Keep one server process per page.
 - **Distribution (Option A2) and `bin/leaf` refusals:** Ship committed `server/*.ts` run
-  by host `bun >= 1.4.5` with generated, tree-shaken `server/vendor/` bundles +
+  by host `bun >= 1.5.0` with generated, tree-shaken `server/vendor/` bundles +
   `server/vendor/tsconfig.json` via `--tsconfig-override` (no committed first-party
   `dist/leaf.mjs` and no compiled binaries). Keep `bin/leaf`'s five specific Bun
   refusal messages.
@@ -433,7 +433,7 @@ _(No open maintainer decisions.)_
   CI, landed in `#11381`) as applicable so main-push and pull-request Firefox and
   WebKit coverage stays intact. Every `bin/leaf` command cutover deletes every Python
   command handler, module, and test with no remaining caller in the same PR.
-- **Host Bun floor in project setup and CI:** Keep the `bun >= 1.4.5` floor in
+- **Host Bun floor in project setup and CI:** Keep the `bun >= 1.5.0` floor in
   `dev/leaf_dev/commands/setup.py` (`wt setup`), `.github/actions/setup/action.yaml`,
   `publish-site.yaml`, and `worker/Dockerfile`. Have `bin/leaf` scan every `bun`
   binary across `$PATH:$HOME/.bun/bin` so an older first entry never shadows a

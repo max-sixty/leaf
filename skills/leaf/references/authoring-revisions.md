@@ -2,9 +2,9 @@
 
 ## Read before editing
 
-Where a user's action on a widget differs from your HTML, the page shows the action. So
-before changing or removing a widget, run `leaf page state <page> <widget-id>`, whose
-`state` lists the actions in force.
+The page shows a user's action on a widget over your HTML. Before changing or removing a
+widget, run `leaf page state <page> <widget-id>`, whose `state` lists the actions in
+force.
 
 After a compaction, or on a page another session wrote, read all of `leaf page state
 <page>` beside the live HTML, `active.file`:

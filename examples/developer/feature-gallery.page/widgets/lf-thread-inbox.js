@@ -4,11 +4,16 @@
  * `PrimaryReader` or `ThreadCards`.
  *
  * Start, reply, and inline edit live in child components so typing never rebuilds
- * the thread list or sibling turns. Reply drafts and edit counters are keyed by
- * thread so switching threads preserves unsent drafts and restores a refusal only
- * to the thread it was sent from. Inline edit opens a multiline textarea seeded
- * from raw Markdown (`turn.text`), skips unchanged saves, moves focus via
- * `HtmlCommand.focus`, and distinguishes stale-base conflicts from other refusals.
+ * the thread list or sibling turns. Reply drafts are keyed by thread so switching
+ * threads preserves unsent drafts and restores a refusal only to the thread it was
+ * sent from. A refused send comes back ahead of anything typed in its box since
+ * (`giveBack`), as Leaf's own boxes give refused words back, so no words are lost.
+ * Inline edit opens a multiline textarea seeded from raw Markdown (`turn.text`),
+ * skips unchanged saves, moves focus via `HtmlCommand.focus`, and distinguishes
+ * stale-base conflicts from other refusals. A turn's row is drawn only while its
+ * thread is selected, so each row hands its edit to the inbox (`Kept`) whenever the
+ * edit opens, closes, is refused or loses focus, as it does when the user picks
+ * another thread, and a row drawn again resumes it.
  * `HoldReading` holds a changed reading of the thread list and messages while their
  * growth would move what the reader sees; each of the user's own gestures and
  * "Show updates" release it. The page's theme.css styles what the view draws. */
@@ -59,7 +64,6 @@ const StartBoxMessage = UiSchema.TaggedEnum({
   Settled: {
     outcome: Schema.Literals(["admitted", "refused", "unrecorded"]),
     text: Schema.String,
-    edit: Schema.Number,
   },
 });
 
@@ -67,35 +71,36 @@ const InboxActionEvent = UiSchema.TaggedEnum({
   Acted: {},
 });
 
+// Refused words back in their box, ahead of what the user has typed there since.
+// The boxes are single-line, so a space joins the two.
+const giveBack = (refused, draft) => (draft ? `${refused} ${draft}` : refused);
+
 export const StartBox = Html.component({
   name: "StartBox",
   props: Schema.Struct({ commentable: Schema.Boolean }),
-  model: Schema.Struct({ draft: Schema.String, edit: Schema.Number }),
+  model: Schema.Struct({ draft: Schema.String }),
   message: StartBoxMessage,
   events: InboxActionEvent,
 }).make({
-  init: () => ({ draft: "", edit: 0 }),
+  init: () => ({ draft: "" }),
   update: {
-    Typed: ($, { text }) => $.evolve({ draft: text, edit: $.model.edit + 1 }),
+    Typed: ($, { text }) => $.evolve({ draft: text }),
     Submitted: ($) => {
       const text = $.model.draft.trim();
       if (!text) return $;
-      const edit = $.model.edit + 1;
-      return $.evolve({ draft: "", edit })
+      return $.evolve({ draft: "" })
         .emit(InboxActionEvent.Acted())
         .run(
           ThreadAction.make({ action: { kind: "start", text } }).pipe(
-            Command.map((outcome) => StartBoxMessage.Settled({ outcome, text, edit })),
+            Command.map((outcome) => StartBoxMessage.Settled({ outcome, text })),
           ),
         );
     },
-    Settled: ($, { outcome, text, edit }) => {
-      const step =
-        outcome !== "admitted" && $.model.edit === edit && !$.model.draft
-          ? $.evolve({ draft: text })
-          : $;
-      return step.emit(InboxActionEvent.Acted());
-    },
+    Settled: ($, { outcome, text }) =>
+      (outcome === "admitted"
+        ? $
+        : $.evolve({ draft: giveBack(text, $.model.draft) })
+      ).emit(InboxActionEvent.Acted()),
   },
   view: (h, model) =>
     h.form
@@ -125,7 +130,6 @@ const ReplyBoxMessage = UiSchema.TaggedEnum({
     outcome: Schema.Literals(["admitted", "refused", "unrecorded"]),
     thread: Schema.String,
     text: Schema.String,
-    edit: Schema.Number,
   },
 });
 
@@ -134,44 +138,37 @@ export const ReplyBox = Html.component({
   props: Schema.Struct({ thread: Schema.String, commentable: Schema.Boolean }),
   model: Schema.Struct({
     drafts: Schema.Record(Schema.String, Schema.String),
-    edits: Schema.Record(Schema.String, Schema.Number),
   }),
   message: ReplyBoxMessage,
   events: InboxActionEvent,
 }).make({
-  init: () => ({ drafts: {}, edits: {} }),
+  init: () => ({ drafts: {} }),
   update: {
     Typed: ($, { thread, text }) =>
-      $.evolve({
-        drafts: { ...$.model.drafts, [thread]: text },
-        edits: { ...$.model.edits, [thread]: ($.model.edits[thread] ?? 0) + 1 },
-      }),
+      $.evolve({ drafts: { ...$.model.drafts, [thread]: text } }),
     Submitted: ($, { thread }) => {
       const text = ($.model.drafts[thread] ?? "").trim();
       if (!text) return $;
-      const edit = ($.model.edits[thread] ?? 0) + 1;
-      return $.evolve({
-        drafts: { ...$.model.drafts, [thread]: "" },
-        edits: { ...$.model.edits, [thread]: edit },
-      })
+      return $.evolve({ drafts: { ...$.model.drafts, [thread]: "" } })
         .emit(InboxActionEvent.Acted())
         .run(
           ThreadAction.make({ action: { kind: "reply", thread, text } }).pipe(
             Command.map((outcome) =>
-              ReplyBoxMessage.Settled({ outcome, thread, text, edit }),
+              ReplyBoxMessage.Settled({ outcome, thread, text }),
             ),
           ),
         );
     },
-    Settled: ($, { outcome, thread, text, edit }) => {
-      const step =
-        outcome !== "admitted" &&
-        ($.model.edits[thread] ?? 0) === edit &&
-        !($.model.drafts[thread] ?? "")
-          ? $.evolve({ drafts: { ...$.model.drafts, [thread]: text } })
-          : $;
-      return step.emit(InboxActionEvent.Acted());
-    },
+    Settled: ($, { outcome, thread, text }) =>
+      (outcome === "admitted"
+        ? $
+        : $.evolve({
+            drafts: {
+              ...$.model.drafts,
+              [thread]: giveBack(text, $.model.drafts[thread] ?? ""),
+            },
+          })
+      ).emit(InboxActionEvent.Acted()),
   },
   view: (h, model) => {
     const { thread, commentable } = h.props;
@@ -212,9 +209,15 @@ const TurnConflict = Schema.Struct({
   draft: Schema.String,
   reason: Schema.Literals(["refused", "unrecorded"]),
 });
+const TurnEdit = Schema.Struct({
+  editing: Schema.NullOr(TurnEditingState),
+  conflict: Schema.NullOr(TurnConflict),
+});
+const NO_EDIT = { editing: null, conflict: null };
 const TurnRowMessage = UiSchema.TaggedEnum({
   BeganEdit: {},
   TypedEdit: { text: Schema.String },
+  LeftEdit: {},
   CancelledEdit: {},
   SavedEdit: {},
   EditSettled: {
@@ -226,6 +229,13 @@ const TurnRowMessage = UiSchema.TaggedEnum({
   ActionSettled: {},
   Jumped: {},
 });
+const TurnRowEvent = UiSchema.TaggedEnum({
+  Acted: {},
+  Kept: { edit: TurnEdit },
+});
+
+// The row's edit, handed to the inbox so the row resumes it when drawn again.
+const keep = ($, edit) => $.evolve(edit).emit(TurnRowEvent.Kept({ edit }));
 
 export const TurnRow = Html.component({
   name: "TurnRow",
@@ -233,40 +243,39 @@ export const TurnRow = Html.component({
     thread: Schema.String,
     turn: Turn,
     commentable: Schema.Boolean,
+    kept: TurnEdit,
   }),
-  model: Schema.Struct({
-    editing: Schema.NullOr(TurnEditingState),
-    conflict: Schema.NullOr(TurnConflict),
-  }),
+  model: TurnEdit,
   message: TurnRowMessage,
-  events: InboxActionEvent,
+  events: TurnRowEvent,
 }).make({
-  init: () => ({ editing: null, conflict: null }),
+  init: ({ props }) => props.kept,
   update: {
     BeganEdit: ($) => {
       const { turn } = $.props;
       if (turn.contentVersion === null) return $;
       const kept = $.model.conflict ? $.model.conflict.draft : turn.rawText;
-      return $.evolve({
+      return keep($, {
         editing: { base: turn.contentVersion, original: turn.rawText, text: kept },
         conflict: null,
       }).run(HtmlCommand.focus(EditFieldRef, noop));
     },
     TypedEdit: ($, { text }) =>
       $.model.editing ? $.evolve({ editing: { ...$.model.editing, text } }) : $,
+    LeftEdit: ($) => ($.model.editing ? keep($, $.model) : $),
     CancelledEdit: ($) =>
-      $.evolve({ editing: null }).run(HtmlCommand.focus(EditButtonRef, noop)),
+      keep($, { editing: null, conflict: $.model.conflict }).run(
+        HtmlCommand.focus(EditButtonRef, noop),
+      ),
     SavedEdit: ($) => {
       const editing = $.model.editing;
       if (!editing) return $;
       const text = editing.text.trim();
       if (!text) return $;
-      const closed = $.evolve({ editing: null, conflict: null }).run(
-        HtmlCommand.focus(EditButtonRef, noop),
-      );
+      const closed = keep($, NO_EDIT).run(HtmlCommand.focus(EditButtonRef, noop));
       if (text === editing.original.trim()) return closed;
       const { thread, turn } = $.props;
-      return closed.emit(InboxActionEvent.Acted()).run(
+      return closed.emit(TurnRowEvent.Acted()).run(
         ThreadAction.make({
           action: {
             kind: "edit",
@@ -289,10 +298,13 @@ export const TurnRow = Html.component({
     EditSettled: ($, { outcome, base, draft }) =>
       (outcome === "admitted"
         ? $
-        : $.evolve({ conflict: { base, draft, reason: outcome } })
-      ).emit(InboxActionEvent.Acted()),
+        : keep($, {
+            editing: $.model.editing,
+            conflict: { base, draft, reason: outcome },
+          })
+      ).emit(TurnRowEvent.Acted()),
     ToggledReaction: ($, { emoji, on }) =>
-      $.emit(InboxActionEvent.Acted()).run(
+      $.emit(TurnRowEvent.Acted()).run(
         ThreadAction.make({
           action: {
             kind: "react",
@@ -303,7 +315,7 @@ export const TurnRow = Html.component({
           },
         }).pipe(Command.map(() => TurnRowMessage.ActionSettled())),
       ),
-    ActionSettled: ($) => $.emit(InboxActionEvent.Acted()),
+    ActionSettled: ($) => $.emit(TurnRowEvent.Acted()),
     Jumped: ($) =>
       $.run(
         OpenThread.make({
@@ -344,7 +356,8 @@ export const TurnRow = Html.component({
                 .attrs(offerAttributes("textarea"))
                 .attr("aria-label", "Edit message")
                 .prop("value", editing.text)
-                .on("input", ({ value }) => TurnRowMessage.TypedEdit({ text: value })),
+                .on("input", ({ value }) => TurnRowMessage.TypedEdit({ text: value }))
+                .on("focusout", TurnRowMessage.LeftEdit()),
               h.div.class("edit-actions").children(
                 h.button
                   .attrs(pressAttributes("word", "", "Save"))
@@ -410,9 +423,12 @@ const InboxModel = Schema.Struct({
   shown: InboxThreads,
   holding: Schema.Boolean,
   release: Schema.Number,
+  // Each turn's edit by `thread:turn`, kept while its row isn't drawn.
+  edits: Schema.Record(Schema.String, TurnEdit),
 });
 const InboxMessage = UiSchema.TaggedEnum({
   SelectedThread: { key: Schema.String },
+  KeptEdit: { key: Schema.String, edit: TurnEdit },
   ToggledResolve: { thread: Schema.String, resolved: Schema.Boolean },
   OpenedThread: { thread: Schema.String },
   RequestedUpdates: {},
@@ -443,12 +459,19 @@ export const ThreadInbox = Html.component({
     shown: props.threads,
     holding: false,
     release: 0,
+    edits: {},
   }),
   update: {
     SelectedThread: ($, { key }) =>
       selectedOf($.model.shown, $.model.selected)?.key === key
         ? $
         : $.evolve({ selected: key }),
+    KeptEdit: ($, { key, edit }) => {
+      const { [key]: _, ...edits } = $.model.edits;
+      return $.evolve({
+        edits: edit.editing || edit.conflict ? { ...edits, [key]: edit } : edits,
+      });
+    },
     ToggledResolve: ($, { thread, resolved }) =>
       $.evolve({ release: $.model.release + 1 }).run(
         ThreadAction.make({
@@ -588,9 +611,17 @@ export const ThreadInbox = Html.component({
                                   thread: selected.key,
                                   turn,
                                   commentable,
+                                  kept:
+                                    model.edits[`${selected.key}:${turn.key}`] ??
+                                    NO_EDIT,
                                 },
                                 onEmit: {
                                   Acted: () => InboxMessage.RequestedUpdates(),
+                                  Kept: ({ edit }) =>
+                                    InboxMessage.KeptEdit({
+                                      key: `${selected.key}:${turn.key}`,
+                                      edit,
+                                    }),
                                 },
                               }),
                             ),

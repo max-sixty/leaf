@@ -44,7 +44,7 @@ test("Feed stays selected for a reveal of a message or reply", () =>
     );
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("a refused conversation restores its text unless the user wrote a new draft", () =>
+test("a refused conversation comes back ahead of any draft written since", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ConversationBox, {});
     const send = () => {
@@ -66,7 +66,7 @@ test("a refused conversation restores its text unless the user wrote a new draft
       .keepPending(ThreadAction)
       .send({ _tag: "TypedConversation", text: "New draft" });
     story.resolve(ThreadAction, "refused").expectNone();
-    assert.equal(story.model.draft, "New draft");
+    assert.equal(story.model.draft, "My comment New draft");
 
     send();
     story
@@ -74,7 +74,7 @@ test("a refused conversation restores its text unless the user wrote a new draft
       .send({ _tag: "TypedConversation", text: "New draft" });
     story.send({ _tag: "TypedConversation", text: "" });
     story.resolve(ThreadAction, "refused").expectNone();
-    assert.equal(story.model.draft, "");
+    assert.equal(story.model.draft, "My comment");
 
     send();
     story.resolve(ThreadAction, "admitted").expectNone();

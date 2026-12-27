@@ -156,9 +156,8 @@ export const PAGE_DRAFT = "general";
 // This document's copy of each draft: the generation it shows (`record`); the one it will
 // replace, with the payload it started from (`pending`), null once the server holds this
 // copy; the server's store and its version when this document last heard of the draft; the
-// attempts of its writes still unanswered, whose arrival in a reading is this document's
-// own words (`ours`); and the words the change that made generation `attempt` put ahead of
-// what the draft held (`ahead`).
+// attempts of its writes still unanswered (`ours`); and the words the change that made
+// generation `attempt` put ahead of what the draft held (`ahead`).
 const copies = Atom.make                                (new Map()).pipe(
   Atom.keepAlive,
 );

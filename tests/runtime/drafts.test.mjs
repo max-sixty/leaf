@@ -475,6 +475,21 @@ test("leaving asks first while an unsaved draft is waiting to send offline", asy
   assert.equal(leave(), true);
 });
 
+// The layer hears of every edit, whichever draft it is in.
+test("typing in one draft sends no other draft's lost write again", async () => {
+  await writesSettled();
+  unreachable = true;
+  saveDraft("reply:lost", "Typed while the server was away.");
+  await writesSettled();
+  const writes = draftWrites.length;
+  saveDraft("reply:typed-in", "Another thought.");
+  await writesSettled();
+  assert.equal(draftWrites.length, writes + 1);
+  unreachable = false;
+  for (const ctx of ["reply:lost", "reply:typed-in"]) clearDraft(ctx);
+  await writesSettled();
+});
+
 // A comment's drawing is the user's work as its words are, so a draft holding only a
 // drawing that no write carries asks before leaving too.
 test("leaving asks first while a drawing waits that no write carries", async () => {

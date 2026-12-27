@@ -50,25 +50,23 @@ const FoldedAnswer = Html.component({
           .attrs({ type: "button", "aria-expanded": open ? "true" : "false" })
           .on("click", Message.Toggled())
           .children("Write an answer"),
-        ...(open
-          ? [
-              WidgetField(h, {
-                key: "answer",
-                props: {
-                  widget: h.props.id ?? "",
-                  verb: "answer",
-                  name: "answer",
-                  label: "Answer",
-                  hint: "Say more",
-                  sends: "send",
-                },
-                onEmit: {
-                  Edited: ({ value }) => Message.Edited({ value }),
-                  RequestedSend: () => Message.Sent(),
-                },
-              }),
-            ]
-          : []),
+        open
+          ? WidgetField(h, {
+              key: "answer",
+              props: {
+                widget: h.props.id ?? "",
+                verb: "answer",
+                name: "answer",
+                label: "Answer",
+                hint: "Say more",
+                sends: "send",
+              },
+              onEmit: {
+                Edited: ({ value }) => Message.Edited({ value }),
+                RequestedSend: () => Message.Sent(),
+              },
+            })
+          : null,
       ),
     ),
 });

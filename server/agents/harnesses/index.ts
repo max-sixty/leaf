@@ -27,7 +27,7 @@ import { readEnv } from "../../platform/util";
 import type { RecordCorruptError } from "../../storage/records";
 import { StateHome } from "../../storage/state-home";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
-import { Sessions } from "../sessions";
+import { isSessionLive, Sessions } from "../sessions";
 import { ANTIGRAVITY_SPEC, makeAntigravityRuntime } from "./antigravity";
 import { CLAUDE_CODE_SPEC, makeClaudeCodeRuntime } from "./claude-code";
 import { CODEX_SPEC, makeCodexRuntime } from "./codex";
@@ -308,11 +308,18 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         }
 
         const customAgent = yield* readEnv(AGENT_VARIABLE);
-        return {
-          name: chosen.name,
+        const instance = {
           session: chosen.session,
           agent: customAgent ?? chosen.spec.defaultAgent ?? chosen.name,
         };
+        // A host that drives App Server starts the session's turns itself, so a page its
+        // agent claims stays the host's.
+        const record = yield* sessions
+          .readLifecycle(chosen.session)
+          .pipe(Effect.orElseSucceed(() => null));
+        return isSessionLive(record) && record.owner.kind === "app-server"
+          ? { ...instance, name: "embedded", appServerPid: record.owner.pid }
+          : { ...instance, name: chosen.name };
       }).pipe(Effect.withSpan("Harnesses.fromEnv"));
 
       const fromHook = Effect.fn("Harnesses.fromHook")(function* (

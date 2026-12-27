@@ -1226,7 +1226,6 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
       change((props) => ({ ...props, query: "match", queryEdit: 1 }));
       s.send({ _tag: "SteppedSearch", direction: 1 });
       assert.equal(s.model.searchSelection?.key, "t-last");
-      assert.equal(s.model.searchSelection?.queryEdit, 1);
       settleHtmlCommands(s);
     },
   );

@@ -66,13 +66,13 @@ const VersionView = <Msg>(
             "word",
             "lf-fp-compare",
             undefined,
-            { key: `compare:${key}` },
+            { key: compareKey(key) },
             (press) =>
               press
-                .ref(PanelRowRef.at(`compare:${key}`))
-                .attr("data-lf-walk-key", `compare:${key}`)
+                .ref(PanelRowRef.at(compareKey(key)))
+                .attr("data-lf-walk-key", compareKey(key))
                 .attr("data-lf-walk-column", "")
-                .attr("data-lf-key", `compare:${key}`)
+                .attr("data-lf-key", compareKey(key))
                 .attr("aria-pressed", comparing ? "true" : "false")
                 .attr(
                   "aria-label",
@@ -96,25 +96,21 @@ export const opensAt = ({ selection }: VersionsReading, entry: Entry) =>
     ? entry.current
     : entry.comparable && entry.revision === selection.offered;
 
+/** The version whose row, or whose Compare, the walk key `key` names. */
+export const versionOf = (key: string) => key.replace(/^compare:/, "");
+/** The walk key of the Compare beside the version `key`. */
+export const compareKey = (key: string) => `compare:${key}`;
+
 export const versionsWalkModel = (reading: VersionsReading) => {
-  const stops: string[] = [];
-  const rovingKeys: string[] = [];
-  const compareFor = new Map<string, string>();
-  const versionFor = new Map<string, string>();
-  let defaultAtKey: string | null = null;
-  for (const row of reading.rows) {
-    const key = versionKey(row);
-    stops.push(key);
-    rovingKeys.push(key);
-    if (opensAt(reading, row)) defaultAtKey ??= key;
-    if (row.comparable) {
-      const compareKey = `compare:${key}`;
-      rovingKeys.push(compareKey);
-      compareFor.set(key, compareKey);
-      versionFor.set(compareKey, key);
-    }
-  }
-  return { stops, rovingKeys, defaultAtKey, compareFor, versionFor };
+  const at = reading.rows.find((row) => opensAt(reading, row));
+  return {
+    stops: reading.rows.map(versionKey),
+    rovingKeys: reading.rows.flatMap((row) => {
+      const key = versionKey(row);
+      return row.comparable ? [key, compareKey(key)] : [key];
+    }),
+    defaultAtKey: at ? versionKey(at) : null,
+  };
 };
 
 export const versionsListView = <Msg>(

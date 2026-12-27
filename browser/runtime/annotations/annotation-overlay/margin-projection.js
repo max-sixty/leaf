@@ -83,6 +83,8 @@ import { clusterMarginEntries, createMarginRoving } from "./margin-roving.js";
 import {
   createMarginRail,
   MARKER,
+  MORE,
+  SPILL,
   readingId,
   rowFaces,
   threadControl,
@@ -215,7 +217,6 @@ import { sameFields } from "../../base/snapshot.js";
 
 
 
-
 const CLOSED          = Object.freeze({ key: null, owner: null });
 
 export function createMarginProjection({
@@ -229,9 +230,6 @@ export function createMarginProjection({
   opening,
   supplyFocus,
 }
-
-
-
 
 
 
@@ -674,35 +672,28 @@ export function createMarginProjection({
     return { registered, release };
   }
 
-  // A marker's press: its thread, or the act its lone item carries.
-  function pressMarker(key        , marker             ) {
-    const entry = entryNamed(key);
-    const choice = entry && primaryReading(entry);
-    if (!entry || !choice) return;
-    if (choice.kind !== "comment") {
-      activate(choice.items[0], entry);
-      return;
-    }
-    openThreadChoice(entry, marker);
-  }
-  // An option's reading: its thread, or, folding the options back onto the toggle, the
-  // act its lone item carries.
-  function pressReading(key        , reading        , control             ) {
-    const entry = entryNamed(key);
-    const choice = entry?.choices.find((candidate) => candidate.key === reading);
-    if (!entry || !choice) return;
-    if (choice.kind === "comment") {
-      openThreadChoice(entry, control);
-      return;
-    }
-    setOptionsOpen(entry, false, { land: "toggle" });
-    activate(choice.items[0], entry);
-  }
-  function pressMore(key        ) {
+  // A press on the control `id` of the row for `key`: More opens or folds the options, the
+  // spill opens the Page Map, a reading opens its thread or runs the act its lone item
+  // carries, an option folding the options back onto the toggle first, and a contributed
+  // control's press is its contribution's.
+  function pressRow(key        , id        , control             ) {
+    if (contributionEntryRecord(control).owner)
+      return void pressContributionControl(control);
     const entry = entryNamed(key);
     if (!entry) return;
-    const openNow = openKey() !== key;
-    setOptionsOpen(entry, openNow, { focusOption: openNow ? "first" : null });
+    if (id === MORE) {
+      const opens = openKey() !== key;
+      return setOptionsOpen(entry, opens, { focusOption: opens ? "first" : null });
+    }
+    if (id === SPILL) return pressSpill(key, control);
+    const choice =
+      id === MARKER
+        ? primaryReading(entry)
+        : entry.choices.find((candidate) => readingId(candidate) === id);
+    if (!choice) return;
+    if (choice.kind === "comment") return openThreadChoice(entry, control);
+    if (id !== MARKER) setOptionsOpen(entry, false, { land: "toggle" });
+    activate(choice.items[0], entry);
   }
   // The spill's press: the Page Map, on the first option the spill holds.
   function pressSpill(key        , spill             ) {
@@ -784,14 +775,15 @@ export function createMarginProjection({
   // before they stand, since it can own their entry's disclosure and its close retires
   // that fold, which would put them away again; whether the margin shows them at their
   // target now; and the user they covered put back on the control they left, as the row
-  // draws it again (`restoreEntryFocus`).
+  // draws it again (`landing`).
   const closeCard = () => {
     if (card.isOpen()) closePreview();
   };
   const reactionsShown = () => openOwner() === MARGIN_REACTIONS;
   function returnToCovered(target         , control         ) {
     const entry = pageInventory().find((candidate) => targetFor(candidate) === target);
-    if (entry) restoreEntryFocus(entry, savedEntry(control), retainUserIntent());
+    const id = entry && drawnId(entry, contributionEntryRecord(control));
+    if (entry && id) postLanding(entry.key, "control", { control: id });
   }
 
   function visibleMarginEntries() {
@@ -848,28 +840,22 @@ export function createMarginProjection({
   // (`followCard`), by row and id or by a widget's mark's outlet, so the next move can
   // tell whether the user stood on it and whether a draw replaced it.
 
-
-
   let lastOpener                   = null;
   const openerNow = (get          )                   => {
     const shown = card.selection(get);
     if (!shown) return null;
+    const { key } = shown.entry;
     const outlet = entryMarkOutlet(shown.entry);
-    return outlet
-      ? { entry: shown.entry.key, outlet }
-      : {
-          entry: shown.entry.key,
-          id: get(rowReading(shown.entry.key))?.opener ?? null,
-        };
+    return {
+      entry: key,
+      outlet,
+      id: outlet ? null : (get(rowReading(key))?.opener ?? null),
+    };
   };
   const openerNode = (ref                  ) =>
-    !ref
-      ? null
-      : ref.outlet !== undefined
-        ? markControl(null, ref.outlet)
-        : ref.id !== null
-          ? (controls.get(`${ref.entry}|${ref.id}`) ?? null)
-          : null;
+    (ref?.outlet
+      ? markControl(null, ref.outlet)
+      : controls.get(`${ref?.entry}|${ref?.id}`)) ?? null;
   const syncOpener = () => {
     lastOpener = openerNow(readAtom);
   };
@@ -1624,43 +1610,17 @@ export function createMarginProjection({
     if (under(node, preview())) return targetFor(card.selection(get)?.entry);
     return null;
   });
-  // The entry a margin control stands for, by its contribution's key and owner, which a
-  // redrawn row finds it again by (`restoreEntryFocus`).
-  const savedEntry = (control         )             => ({
-    key: contributionEntryRecord(control).key,
-    owner: contributionEntryRecord(control).owner ?? null,
-  });
-  // Puts the user back on the entry `focus` names in `entry`'s row, by its contribution's
-  // key and owner, now where it stands, else as the row draws it again (`landing`),
-  // while the intent holds.
-  function restoreEntryFocus(entry       , focus            , intent            ) {
-    const control = clusterMarginEntries(rowNamed(entry.key)?.element).find(
-      (candidate) =>
-        contributionEntryRecord(candidate).key === focus.key &&
-        (contributionEntryRecord(candidate).owner ?? null) === focus.owner,
-    );
-    if (control && focused(readAtom) === control) return true;
-    if (control) {
-      // Roving tabindex is painted in the margin's next layout frame. The semantic
-      // destination is already known here, so lend it a stop if that frame has not run.
-      intent.handoff(() => focusDestination(control, "return"));
-      return true;
-    }
-    const id = savedControl(entry, focus);
-    if (id) postLanding(entry.key, "control", { intent, control: id });
-    return false;
-  }
   // The id the rail draws a control under (margin-rail.js), from the key and owner its
   // contribution owner records: a contribution's by both, the rail's own by their keys,
   // a reading on the marker where the marker shows it.
-  function savedControl(
+  function drawnId(
     entry       ,
-    { key, owner }                                                    ,
+    { key, owner }                                            ,
   ) {
     if (!key) return null;
     if (owner) return controlId({ owner, key });
-    if (key === "options") return "more";
-    if (key === "all-options") return "spill";
+    if (key === "options") return MORE;
+    if (key === "all-options") return SPILL;
     if (!key.startsWith("reading:")) return null;
     const faces = facesOf(entry);
     const primary = primaryReading(entry);
@@ -1686,11 +1646,7 @@ export function createMarginProjection({
     rowsChanged: roving.sync,
     registration,
     follow,
-    pressMarker,
-    pressReading,
-    pressMore,
-    pressSpill,
-    pressControl: pressContributionControl,
+    press: pressRow,
     landed: (asked) => {
       const pending = landing.peek();
       if (

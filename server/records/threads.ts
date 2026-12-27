@@ -523,10 +523,21 @@ export class InForce {
     const winners = [...this.winners().values()].map(({ event }) => event);
     for (const winner of new Set(winners)) {
       if (this.waits(winner)) {
-        result.push(unsentReading(winner, this.lastSent(winner.widget)));
+        const reading = unsentReading(this.held(winner), this.lastSent(winner.widget));
+        result.push(reading);
       }
     }
     return result;
+  }
+
+  /** An action's own map without the members a later one has set since. */
+  private held(action: EventMap["action"]): EventMap["action"] {
+    const { unit = "" } = action.meaning.state ?? {};
+    const named = action.detail[unit];
+    if (!Predicate.isObject(named)) return action;
+    const own = eventCoordinates(action).filter((at) => this.winner(at) === action);
+    const kept = Object.fromEntries(own.map(([, member]) => [member, named[member]]));
+    return { ...action, detail: { ...action.detail, [unit]: kept } };
   }
 
   standing(): Map<string, EventMap["action"]> {

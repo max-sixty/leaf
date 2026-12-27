@@ -133,8 +133,20 @@ const actions = async (served: ServedPage) =>
     (e) => e.kind === "action",
   ) as unknown as ActionEvent[];
 const lastAction = async (served: ServedPage) => (await actions(served)).at(-1)!;
-const lastValues = async (served: ServedPage) =>
-  (await actions(served)).map((each) => each.detail.values).slice(-1);
+/** The settings of `widget` after each act that set one, of those that stand. */
+async function settingsIn(served: ServedPage, widget?: string) {
+  const events = await served.readEvents();
+  const undone = new Set(events.map((each) => each["undoes"]));
+  let fields: ActionDetail["values"] = {};
+  return (await actions(served)).flatMap(({ id, verb, widget: on, detail }) => {
+    if (verb !== "tune" || undone.has(id) || (widget && on !== widget)) return [];
+    fields = { ...fields, ...detail.values };
+    return [
+      Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null)),
+    ];
+  });
+}
+const lastValues = async (served: ServedPage) => (await settingsIn(served)).slice(-1);
 const btn = (scope: Page | Locator, name: string, exact = false) =>
   scope.getByRole("button", { name, exact });
 const onUser = async (page: Page) =>
@@ -198,7 +210,7 @@ async function tunedValues(served: ServedPage, widget: string) {
     expect(e.verb).toBe("tune");
     expect(e.attention).toBe(false);
   }
-  return made.filter((e) => e.widget === widget).map((e) => e.detail.values);
+  return settingsIn(served, widget);
 }
 
 const fieldValues = (pg: Locator) =>
@@ -370,14 +382,9 @@ test("a hidden field holds what a page script edits", async ({ page, serve }) =>
   // pauses, so a reload keeps it.
   await field.fill("us-east-1");
   await expect
-    .poll(
-      async () =>
-        (await actions(served))
-          .filter((e) => e.verb === "tune")
-          .map((e) => e.detail.values)
-          .slice(-1),
-      { message: "the paused edit was never recorded" },
-    )
+    .poll(async () => lastValues(served), {
+      message: "the paused edit was never recorded",
+    })
     .toEqual([{ filters: '{"region":"us-east-1"}' }]);
   await reloadReady(page);
   await expect(field).toHaveValue("us-east-1");
@@ -811,7 +818,7 @@ test("a playground keeps one typed working state until the user chooses", async 
   const instruction =
     "Use a 17px radius, compact spacing set to on, a bold tone, #8b4a5f accents, and the title Ridge note; alert.";
   expect(await fieldValues(pg)).toEqual(wanted);
-  expect(tunes.at(-1)?.detail.values).toEqual(wanted);
+  expect(await lastValues(served)).toEqual([wanted]);
   await expect(pg).toHaveAttribute(`${FIELD}title`, "Ridge note; alert");
   await expect(card).toHaveCSS("border-radius", "17px");
   await expect(card).toHaveCSS("padding", "8px");
@@ -1559,7 +1566,7 @@ test("an author can revise fields the user left alone", async ({ page, serve }) 
     await roundTrip(page);
   }
   await sending(page, "the checkbox edit", () => soup.uncheck());
-  expect((await lastAction(served)).detail).toEqual({ values: { soup: false } });
+  expect(await lastValues(served)).toEqual([{ soup: false }]);
   await monday.fill("Lentil soup");
   await heading.click();
   await roundTrip(page);
@@ -1587,10 +1594,7 @@ test("an author can revise fields the user left alone", async ({ page, serve }) 
   expect(await fieldValues(week)).toEqual(expected);
 
   await sending(page, "the dinners", () => btn(week, "Send it").click());
-  const tunes = (await actions(served))
-    .filter((e) => e.verb === "tune")
-    .map((e) => e.detail.values);
-  expect(tunes).toEqual([
+  expect(await settingsIn(served)).toEqual([
     { monday: "Lentil soup" },
     {},
     { soup: false },
@@ -1657,7 +1661,7 @@ test("a script has the last word on what it works out", async ({ page, serve }) 
   await instead.fill("Two trays");
   await sending(page, "the order so far", () => page.keyboard.press("Tab"));
   const recorded = { qty: 3, instead: "Two trays", total: "30" };
-  expect((await lastAction(served)).detail.values).toEqual(recorded);
+  expect(await lastValues(served)).toEqual([recorded]);
 
   await saveSource(served, page, source(12));
   await expect(total).toHaveValue("36");
@@ -1741,20 +1745,17 @@ for (const kind of ["classic", "module"] as const) {
       await sending(page, "no lift", () => lift.uncheck());
       await packers.fill("");
       await sending(page, "no packers", () => packers.press("Tab"));
-      const theirs = { packers: null, lift: false };
-      expect((await lastAction(served)).detail.values).toEqual(theirs);
+      const theirs = { packers: "", lift: false };
+      expect(await lastValues(served)).toEqual([theirs]);
       await reloadReady(page);
       await shows("", false, "packers, with the tail lift off.", "£0");
       await note.fill("Side door");
       await sending(page, "the note", () => note.press("Tab"));
-      expect((await lastAction(served)).detail.values).toEqual({
-        ...theirs,
-        note: "Side door",
-      });
+      expect(await lastValues(served)).toEqual([{ ...theirs, note: "Side door" }]);
       if (!sends) {
         await sending(page, "the reset", () => btn(page, "Reset", true).click());
         await shows(...filled);
-        expect((await lastAction(served)).detail.values).toEqual({});
+        expect(await lastValues(served)).toEqual([{}]);
       }
     });
   }
@@ -1838,10 +1839,7 @@ test("a new script's value fills only what the user left alone", async ({
     await page.reload();
   }
   await waitUntilReady(page);
-  expect((await lastAction(served)).detail.values).toEqual({
-    packers: 3,
-    lift: false,
-  });
+  expect(await lastValues(served)).toEqual([{ packers: 3, lift: false }]);
 });
 
 /** A form that one of the page's scripts fills as it loads, before another arrives,
@@ -1987,9 +1985,11 @@ for (const fails of ["hangs", "throws", "is missing"] as const) {
       await expect
         .poll(verbs, { message: "it was never sent" })
         .toEqual(["tune", "tune", "choose"]);
-      expect(await lastValues(served)).toEqual([
-        { packers: 5, note: "Side door", lift: true },
-      ]);
+      expect((await lastAction(served)).detail.values).toEqual({
+        packers: 5,
+        note: "Side door",
+        lift: true,
+      });
     } finally {
       // Firefox reports a script that never came, once the test has ended.
       for (const route of unanswered.splice(0)) {
@@ -2029,7 +2029,7 @@ test(
         revision: 1,
         widget: "van",
         verb: "tune",
-        detail: { values: {} },
+        detail: { values: { packers: null, lift: null } },
         answered: false,
       });
       await expect(body).not.toHaveAttribute("data-lf-reading", before);
@@ -2075,10 +2075,10 @@ test("words added or sent while a page script loads keep what the form shows", a
       await expect(page.getByLabel("Packers")).toHaveValue("5");
       await btn(page, "Book it").click();
       await expect
-        .poll(() => lastValues(served), {
+        .poll(async () => (await lastAction(served)).detail.values, {
           message: "what the form showed was never sent",
         })
-        .toEqual([sent]);
+        .toEqual(sent);
       await expect(note).toHaveValue("Side door, by noon");
     });
     await waitUntilReady(page);
@@ -2282,12 +2282,10 @@ test("a recorded setting leaves the preview beside the rail where it stands", as
 <div id="first">First</div><div id="second">Second</div></lf-playground>`,
   );
   await resized(page, 1280, 900);
-  const words = page.locator("#rail > .lf-quiet");
   const tops = async () => [
     (await boxOf(page.locator("#rail > form"))).y,
     (await boxOf(page.locator("#first"))).y,
   ];
-  await expect(words).toHaveCount(0);
   const before = await tops();
   expect(before[0]).toBe(before[1]);
   const first = await boxOf(page.locator("#first"));
@@ -2297,10 +2295,8 @@ test("a recorded setting leaves the preview beside the rail where it stands", as
     await page.getByLabel("Rows", { exact: true }).press("ArrowRight");
     await page.getByLabel("Rows", { exact: true }).blur();
   });
-  await expect(words).toHaveCount(1);
   expect(await tops()).toEqual(before);
   await reloadReady(page);
-  await expect(words).toHaveCount(1);
   expect(await tops()).toEqual(before);
 });
 
@@ -2829,7 +2825,7 @@ test("a choice made while the settings hold a retired field reads as chosen", as
     revision: 1,
     widget: "notification-playground",
     verb: "tune",
-    detail: { values: { ...values, retired: "kept" } },
+    detail: { values: { retired: "kept" } },
     // A tune answers nothing until the choice that follows it.
     answered: false,
   });
@@ -3143,7 +3139,7 @@ test("one button undoes changes, then resets, then undoes that", async ({
   await expect(send).toHaveAttribute("title", SENT);
   expect((await lastAction(served)).detail.values).toEqual({
     when: "now",
-    pounds: null,
+    pounds: "",
     note: "Before the ferry changes over",
   });
   await undo(page);
@@ -3175,9 +3171,9 @@ test("a number box records what it shows", async ({ page, serve }) => {
     ),
   );
   const recorded = async () => {
-    const values = (await lastAction(served)).detail.values;
+    const [values = {}] = await lastValues(served);
     // A box on its own number isn't recorded.
-    return [values["pounds"] ?? null, "beds" in values ? values["beds"] : 4] as const;
+    return [values["pounds"] ?? "", "beds" in values ? values["beds"] : 4] as const;
   };
 
   const pounds = page.getByLabel("Pounds");
@@ -3198,7 +3194,7 @@ test("a number box records what it shows", async ({ page, serve }) => {
       await page.keyboard.press("Tab");
     });
   }
-  expect(await recorded()).toEqual([null, null]);
+  expect(await recorded()).toEqual(["", ""]);
   await reloadReady(page);
   await expect(pounds).toHaveValue("");
   await expect(beds).toHaveValue("");
@@ -4038,7 +4034,7 @@ for (const when of ["input", "submit", "neither"] as const) {
         const detail = (await lastAction(served)).detail;
         const sent = {
           ...baseSent,
-          tables: when === "input" ? turn + 2 : null,
+          tables: when === "input" ? turn + 2 : "",
         };
         expect(detail.values).toEqual(sent);
         expect(detail.says?.["summary"]).toBe(`Book it for £${sent.total}.`);
@@ -4565,7 +4561,6 @@ for (const then of [
       await expect(device.getByLabel("Lit")).toBeChecked();
       await expect(device.getByLabel("Wide")).toBeChecked({ checked: wide });
     }
-    if (!reloads) await consumeBrowserErrors(phone, httpErrorConsole(400));
   });
 
 const ORDERS = leafPage(
@@ -4734,8 +4729,9 @@ test("an explorer keeps what the user set as its page reloads", async ({
   const others = { replica: false, load: "even", hash: "md5", servers: 4 };
   expect(await fieldValues(first)).toEqual(settings);
 
+  // Reloaded before the user pauses, the last words come back once the page has opened.
   await reloadReady(page);
-  await expect(page.locator("#drawn")).toHaveText("one: cart:42, cart:7");
+  await expect(second.getByLabel("Key")).toHaveValue("cart:7");
   expect(await fieldValues(first)).toEqual(settings);
   expect(await fieldValues(second)).toEqual({
     ...others,
@@ -4828,12 +4824,13 @@ test("a second form keeps what the user set and the choice leaves it out", async
   const made = await actions(served);
   expect(made.at(-1)?.verb).toBe("choose");
   expect(made.at(-1)?.detail.values).toEqual({ radius: 4 });
-  const settings = Object.fromEntries(
-    made.slice(0, -1).map((e) => [e.widget, e.detail.values]),
-  );
+  const settings = {
+    explorer: (await settingsIn(served, "explorer")).at(-1),
+    sender: (await settingsIn(served, "sender")).at(-1),
+  };
   const seen = { theme: "dark", grid: true };
-  expect(settings["sender"]).toEqual({ ...seen, caption: "The sender" });
-  expect(settings["explorer"]).toEqual({ ...seen, caption: "The explorer", radius: 8 });
+  expect(settings.sender).toEqual({ ...seen, caption: "The sender" });
+  expect(settings.explorer).toEqual({ ...seen, caption: "The explorer", radius: 8 });
 });
 
 test("an explorer's settings outlast a change to the page's script", async ({
@@ -5777,7 +5774,9 @@ test("a playground records an edit made while loading or as the page leaves", as
   const titles = async () =>
     (await actions(served))
       .filter((event) => event.verb === "tune")
-      .map((event) => event.detail.values["title"]);
+      .flatMap(({ detail }) =>
+        "title" in detail.values ? [detail.values["title"]] : [],
+      );
 
   // An edit the pause hadn't recorded when the page reloads records as it leaves.
   await title.fill("Leaving note");
@@ -5803,17 +5802,13 @@ test("a playground records an edit made while loading or as the page leaves", as
     .toEqual(["Loading note"]);
 
   // Leaving records nothing else, even when a logged out-of-range value draws as default.
-  const values = {
-    ...(await fieldValues(page.locator("#card-playground"))),
-    radius: 40,
-  };
   const lastEvent = (await served.readEvents()).at(-1)!;
   await served.postEvent({
     kind: "action",
     revision: lastEvent["revision"],
     widget: "card-playground",
     verb: "tune",
-    detail: { values },
+    detail: { values: { radius: 40 } },
     answered: false,
   });
   const recorded = (await titles()).length;

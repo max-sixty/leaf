@@ -18,10 +18,32 @@ const children = (() => {
   return walkSource(page.content, { declarations: {} });
 })();
 
+// The page shows an act recorded at once.
+const show = (made) => {
+  for (const { command } of made.pending) {
+    const { verb, detail } = command.args ?? {};
+    if (command.name !== "leaf/RecordAction" || verb !== "tune" || shown.has(command))
+      continue;
+    shown.add(command);
+    const units = Object.fromEntries(
+      Object.keys(detail.values).map((name) => [name, { action: { id: "t" }, detail }]),
+    );
+    made.props((props) => {
+      const { tune } = props.state;
+      const now = { ...tune, units: { ...tune.units, ...units } };
+      return { ...props, state: { ...props.state, tune: now } };
+    });
+  }
+};
+const shown = new WeakSet();
 const verbs = ({ tune = null, choose = null, available = true } = {}) => ({
   tune: {
-    action: tune && { id: "t" },
-    detail: tune ? { values: tune } : {},
+    units: Object.fromEntries(
+      Object.entries(tune ?? {}).map(([name, value]) => [
+        name,
+        { action: { id: "t" }, detail: { values: { [name]: value } } },
+      ]),
+    ),
     available,
   },
   choose: {
@@ -74,7 +96,7 @@ const story = (state, body, kept) =>
       id: "card",
       attrs: { id: "card", label: "Which card?" },
       children,
-      ...(kept && { kept: { mine: kept, logged: state.tune.detail.values ?? {} } }),
+      ...(kept && { kept: { edits: kept } }),
     });
     const s = {
       ...["props", "resolve"].reduce(
@@ -83,6 +105,7 @@ const story = (state, body, kept) =>
           [name]: (...args) => {
             made[name](...args);
             keep(made);
+            show(made);
           },
         }),
         {},
@@ -92,6 +115,20 @@ const story = (state, body, kept) =>
         for (const { command } of made.pending) made.keepPending(command);
         made.send(message);
         keep(made);
+        show(made);
+      },
+      /** The values that are the user's. */
+      get mine() {
+        const { units } = made.current.props.state.tune;
+        const logged = Object.entries(units).map(([name, { detail }]) => [
+          name,
+          detail.values[name],
+        ]);
+        const all = Object.entries({
+          ...Object.fromEntries(logged),
+          ...made.model.edits,
+        });
+        return Object.fromEntries(all.filter(([, value]) => value !== null));
       },
       get model() {
         return made.model;
@@ -100,7 +137,7 @@ const story = (state, body, kept) =>
         return made.pending;
       },
     };
-    s.send(read({ ...state.tune.detail.values, ...kept }, { by: "page" }));
+    s.send(read(s.mine, { by: "page" }));
     body(s);
     for (const { command } of [...s.pending])
       s.resolve(
@@ -112,9 +149,8 @@ const story = (state, body, kept) =>
 const pending = (s, name) =>
   s.pending.map(({ command }) => command).filter((command) => command.name === name);
 const pause = (s) => {
-  const [wait] = pending(s, "PlaygroundPause");
-  assert.ok(wait, "nothing waits to be recorded");
-  s.resolve(wait, Message.Paused());
+  assert.ok(Object.keys(s.model.edits).length, "nothing waits to be recorded");
+  s.send(Message.Paused());
 };
 const record = (s, answer = "admitted") => {
   const [action] = pending(s, "leaf/RecordAction");
@@ -139,114 +175,61 @@ test("what the user set is recorded once they pause, and the rest is left to the
     // Put back to the page's own words, it follows the author again.
     s.send(read());
     pause(s);
-    assert.deepEqual(record(s).detail, { values: {} });
+    assert.deepEqual(record(s).detail, { values: { title: null } });
   }));
 
 // The log as it stands with `tune` and `choose` recorded.
 const log = (s, recorded) => {
   s.props((current) => ({ ...current, state: verbs(recorded) }));
-  s.send(Message.ReadLog());
 };
 
-test("an edit waits for a page that can record, and outlives a refusal", () =>
+test("an edit waits for a page that can record", () =>
   story(
     verbs({ available: false }),
     (s) => {
-      assert.deepEqual(s.model.mine, { title: "Ridge note" });
+      assert.deepEqual(s.mine, { title: "Ridge note" });
       s.send(Message.Paused());
       assert.deepEqual(pending(s, "leaf/RecordAction"), []);
       log(s, {});
       pause(s);
-      // The page shows the edit recorded at once, and takes it back as it is refused.
-      log(s, { tune: { title: "Ridge note" } });
-      log(s, {});
-      assert.deepEqual(s.model.mine, {});
-      record(s, "refused");
-      assert.equal(s.model.unsent, true);
-      assert.deepEqual(s.model.mine, { title: "Ridge note" });
+      assert.deepEqual(record(s).detail, { values: { title: "Ridge note" } });
     },
     { title: "Ridge note" },
   ));
-
-test("settings refused over another device's go again over them", () =>
-  story(verbs({ tune: { tone: "calm" } }), (s) => {
-    s.send(read({ tone: "calm", width: "narrow" }));
-    pause(s);
-    log(s, { tune: { tone: "calm", width: "narrow" } });
-    // Another change, made before the first is answered, holds the first one too.
-    s.send(read({ tone: "loud", width: "narrow" }));
-    pause(s);
-    log(s, { tune: { tone: "loud", width: "narrow" } });
-    record(s, "refused");
-    assert.equal(s.model.unsent, false);
-    log(s, { tune: { tone: "calm", title: "Typed there" } });
-    record(s, "refused");
-    const all = { tone: "loud", width: "narrow", title: "Typed there" };
-    assert.deepEqual(s.model.mine, all);
-    pause(s);
-    log(s, { tune: all });
-    assert.deepEqual(record(s).detail, { values: all });
-    assert.equal(s.model.unsent, false);
-  }));
-
-test("settings sent after a reload outlive a refusal over another device's", () => {
-  const state = verbs({ tune: { tone: "loud" } });
-  const mine = { tone: "loud", title: "Ridge note" };
-  story(
-    state,
-    (s) => {
-      s.send(Message.Paused());
-      // The other device puts the form back to how the page starts it.
-      log(s, {});
-      record(s, "refused");
-      assert.deepEqual(s.model.mine, { title: "Ridge note" });
-      pause(s);
-      record(s);
-    },
-    mine,
-  );
-});
 
 test("a setting the author has taken up stays the user's as they change another", () =>
   story(verbs({ tune: { title: "Ridge note" } }), (s) => {
     const start = { ...START, title: "Ridge note" };
     s.send(read({}, { start, by: "page" }));
     s.send(read({ width: "narrow" }, { start }));
-    assert.deepEqual(s.model.mine, { title: "Ridge note", width: "narrow" });
+    assert.deepEqual(s.mine, { title: "Ridge note", width: "narrow" });
   }));
 
 test("another tab's settings and an undo replace what this one shows, but no unsent edit", () =>
   story(verbs({ tune: { tone: "loud" } }), (s) => {
     log(s, { tune: { tone: "calm" } });
-    assert.deepEqual(s.model.mine, { tone: "calm" });
+    assert.deepEqual(s.mine, { tone: "calm" });
     s.send(read({ tone: "calm", title: "Typing" }));
     log(s, { tune: { tone: "bold", width: "narrow" } });
-    assert.deepEqual(s.model.mine, { tone: "bold", width: "narrow", title: "Typing" });
-  }));
-
-test("a script's sums stand beside the user's settings, and what it clears comes back", () =>
-  story(verbs({ tune: { title: "Ridge note", tone: "loud" } }), (s) => {
-    s.send(read({ title: "", tone: "louder" }, { by: "script", over: s.model.mine }));
-    assert.deepEqual(s.model.mine, { title: "Ridge note", tone: "louder" });
-    assert.equal(s.model.unsent, false);
+    assert.deepEqual(s.mine, { tone: "bold", width: "narrow", title: "Typing" });
   }));
 
 test("a preset and a reset each give back what they replaced", () =>
   story(verbs({ tune: { title: "Ridge note", width: "narrow" } }), (s) => {
     const mine = { title: "Ridge note", width: "narrow" };
     s.send(Message.PressedPreset({ query: "title=Field+note&tone=loud" }));
-    assert.deepEqual(s.model.mine, { width: "narrow", tone: "loud" });
+    assert.deepEqual(s.mine, { width: "narrow", tone: "loud" });
     s.send(read({ width: "narrow", tone: "loud" }));
     s.send(Message.WentBack({ form: 0 }));
-    assert.deepEqual(s.model.mine, mine);
+    assert.deepEqual(s.mine, mine);
     // A reset is its own form's alone.
     s.send(Message.WasReset({ form: 0 }));
     s.send(read({ width: "narrow" }));
-    assert.deepEqual(s.model.mine, { width: "narrow" });
+    assert.deepEqual(s.mine, { width: "narrow" });
     s.send(Message.WentBack({ form: 1 }));
-    assert.deepEqual(s.model.mine, { width: "narrow" });
+    assert.deepEqual(s.mine, { width: "narrow" });
     s.send(Message.WentBack({ form: 0 }));
-    assert.deepEqual(s.model.mine, mine);
+    assert.deepEqual(s.mine, mine);
   }));
 
 test("the presets tried one after another give back what stood before them all", () =>
@@ -258,7 +241,7 @@ test("the presets tried one after another give back what stood before them all",
     // The scene is the other form's, and changing it leaves the way back standing.
     s.send(read({ title: "Two", tone: "loud", width: "narrow" }));
     s.send(Message.WentBack({ form: 0 }));
-    assert.deepEqual(s.model.mine, { title: "Ridge note", width: "narrow" });
+    assert.deepEqual(s.mine, { title: "Ridge note", width: "narrow" });
   }));
 
 const press = (button, { entered = false, time = 5000, spoken = {} } = {}) =>
@@ -268,7 +251,8 @@ test("a press sends the choices and not the scene, after what waits to be record
   story(verbs(), (s) => {
     s.send(read({ tone: "loud", width: "narrow" }));
     s.send(press(0, { spoken: { summary: "A loud card." } }));
-    assert.deepEqual(record(s).detail, { values: { tone: "loud", width: "narrow" } });
+    const set = { tone: "loud", width: "narrow" };
+    assert.deepEqual(record(s).detail, { values: set });
     assert.deepEqual(record(s), {
       verb: "choose",
       detail: {
@@ -284,9 +268,9 @@ test("a value changed since it was sent is the user's, though the page has it to
   story(verbs({ choose: { title: "Field note", tone: "loud" } }), (s) => {
     s.send(read({ tone: "loud" }));
     s.send(read());
-    assert.deepEqual(s.model.mine, { tone: "quiet" });
+    assert.deepEqual(s.mine, { tone: "quiet" });
     s.send(Message.WentBack({ form: 0 }));
-    assert.deepEqual(s.model.mine, { tone: "loud" });
+    assert.deepEqual(s.mine, { tone: "loud" });
   }));
 
 test("a preset or a reset after a choice was sent is one change, and gives back what it replaced", () => {
@@ -298,25 +282,25 @@ test("a preset or a reset after a choice was sent is one change, and gives back 
       Message.PressedPreset({ query: "tone=quiet&title=Two", time });
     s.send(preset(1000));
     s.send(read({ title: "Two" }));
-    assert.equal(s.model.unsent, false);
+    assert.deepEqual(s.model.edits, {});
     s.send(preset(3000));
-    assert.deepEqual(s.model.mine, { tone: "loud" });
+    assert.deepEqual(s.mine, { tone: "loud" });
   });
   story(reading, (s) => {
     s.send(read({ tone: "loud", title: "Two" }));
     s.send(Message.WasReset({ form: 0 }));
     s.send(read());
-    assert.equal(s.model.unsent, false);
+    assert.deepEqual(s.model.edits, {});
     s.send(Message.WentBack({ form: 0 }));
-    assert.deepEqual(s.model.mine, { tone: "loud", title: "Two" });
+    assert.deepEqual(s.mine, { tone: "loud", title: "Two" });
   });
   // What was sent is the page's own again, so going back to it leaves nothing to record.
   story(verbs({ choose: { ...sent, tone: "quiet" } }), (s) => {
     s.send(read({ tone: "loud" }));
     s.send(Message.WentBack({ form: 0 }));
     s.send(read());
-    assert.deepEqual(s.model.mine, {});
-    assert.equal(s.model.unsent, false);
+    assert.deepEqual(s.mine, {});
+    assert.deepEqual(s.model.edits, {});
   });
 });
 

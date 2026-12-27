@@ -28,7 +28,6 @@ import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 
 import { contentTop } from "./box-motion.js";
-import { drawnPanelIcon } from "./icon.js";
 import {
   panelRouteKey,
 
@@ -59,7 +58,13 @@ import {
   restPanel,
   viewStands,
 } from "./panel-state.js";
-import { inPanel, panelNodes, shownView, viewStanding } from "./panel-nodes.js";
+import {
+  drawnPanelIcon,
+  inPanel,
+  panelNodes,
+  shownView,
+  viewStanding,
+} from "./panel-nodes.js";
 
 
 

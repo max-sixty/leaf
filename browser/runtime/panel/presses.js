@@ -16,7 +16,6 @@ import { Errors, errorsAtom } from "../transport/errors.js";
 import { noticeReadingAtom, peekPress } from "../transport/notifications.js";
 import { fitView } from "./box-motion.js";
 import { fieldWalk, pressReading,                  } from "./field.js";
-import { drawnPanelIcon } from "./icon.js";
 
 
 import { chooseGrouping, layOutAgentList } from "./question-groups.js";
@@ -33,7 +32,7 @@ import {
   putAwayThen,
   turnPanelTab,
 } from "./panel-nav.js";
-import { panelNodes, threadView } from "./panel-nodes.js";
+import { drawnPanelIcon, panelNodes, threadView } from "./panel-nodes.js";
 import { FOLD, GROUPS,                 } from "./panel-routes.js";
 import {
   clearFieldExpanded,

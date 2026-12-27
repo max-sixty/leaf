@@ -1435,7 +1435,7 @@ test("a reload that startup's recovery asks for again returns the words selected
     if (req.resourceType() === "document" && ++documents === 2) recovery.resolve();
   });
   await page.route(
-    "**/runtime/base/rendering.js",
+    "**/vendor/effect-ui.js",
     (route) => route.abort("internetdisconnected"),
     { times: 1 },
   );

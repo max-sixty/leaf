@@ -345,7 +345,7 @@ async function withFailedEntry(
     if (req.isNavigationRequest() && req.frame() === page.mainFrame()) documents += 1;
   };
   page.on("request", onRequest);
-  const loseRoute = await page.route("**/runtime/base/rendering.js", async (route) => {
+  const loseRoute = await page.route("**/vendor/effect-ui.js", async (route) => {
     if (documents === 1 || replacement === "fails too") {
       failed.push(route.request().url());
       await route.abort("internetdisconnected");
@@ -1061,7 +1061,7 @@ test("failed entry locks editing, preserves copyable carried words, and recovers
       ),
     );
     const page = await openPage(await browser.newPage(), served.baseUrl);
-    await page.route("**/runtime/base/rendering.js", (route) =>
+    await page.route("**/vendor/effect-ui.js", (route) =>
       route.abort("internetdisconnected"),
     );
     await page.route("**/registry.json", async (route) => {
@@ -1071,7 +1071,7 @@ test("failed entry locks editing, preserves copyable carried words, and recovers
     const notice = page.getByText(WAITING);
     await expect(notice).toHaveJSProperty("isContentEditable", false);
     await expect(page.locator("body")).toHaveJSProperty("isContentEditable", false);
-    await page.unroute("**/runtime/base/rendering.js");
+    await page.unroute("**/vendor/effect-ui.js");
     await Promise.all([
       page.waitForNavigation({ waitUntil: "commit" }),
       notice.getByRole("button", { name: "Reload" }).click(),
@@ -1116,7 +1116,7 @@ test("words typed before the root fails come back after its reload", async ({
 }) => {
   const served = await serve(leafPage("Restarted", EVERY_EDITABLE));
   const context = await browser.newContext();
-  await context.route("**/runtime/document-root.js*", async (route) => {
+  await context.route("**/leaf.js*", async (route) => {
     const body = await (await route.fetch()).text();
     const failing = body.replace(
       "...drawNodes(h, h.reads.nodes),",
@@ -2373,7 +2373,7 @@ test(
       serve,
       `${EVERY_EDITABLE}<script>document.title = "Ran";</script>`,
     );
-    await holdRoutes(page, "**/runtime/base/rendering.js", async (held) => {
+    await holdRoutes(page, "**/vendor/effect-ui.js", async (held) => {
       await page.reload({ waitUntil: "commit" });
       await held;
       await expect(page.locator("#town")).toBeDisabled();

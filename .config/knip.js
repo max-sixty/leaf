@@ -58,6 +58,7 @@ export default {
     ".config/vitest.server.config.ts",
     "dev/ts/main.ts",
     "dev/ts/panel-paint.ts",
+    "dev/ts/drawn-parts.ts",
     "dev/ts/lib/arm-records.ts",
     "dev/ts/**/*.test.ts",
     "dev/ts/bench-server.ts",

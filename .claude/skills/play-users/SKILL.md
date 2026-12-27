@@ -95,7 +95,10 @@ Then weigh each fault by what it cost the person and how often a real one would 
 Where the agent on the page puts a matter right once the person says so, that usually
 needs no new code.
 
-Fix a fault's cause, or hand it to whoever is working in that area. Give each such owner
-one list when the round ends, worst first: what the person saw, how often in how many
-tries, its cause, and the branch that holds the steps. Report to the user what the round
-found, where each fix stands, and what held up, since that is what a release rests on.
+Fix a fault's cause, or hand it to whoever is working in that area. Before a second fix
+to the same file or condition, say in a sentence what is missing there, and run that
+case in a different widget. If it fails too, fix what the two share, and take out the
+first fix if that replaces it. Give each such owner one list when the round ends, worst
+first: what the person saw, how often in how many tries, its cause, and the branch that
+holds the steps. Report to the user what the round found, where each fix stands, and
+what held up, since that is what a release rests on.

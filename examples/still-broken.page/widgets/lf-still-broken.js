@@ -2091,5 +2091,4 @@ function about(h, pile) {
 
 export default defineWidget("lf-still-broken", Widget, {
   kept: ["filters", "at", "notes", "words"],
-  datumLabel: (key) => `#${key}`,
 });

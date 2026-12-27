@@ -10,6 +10,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { ringFaults, ringsDrawn, tokenColour } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
+  expectPanelSays,
   goToVersions,
   holdMatching,
   panelControl,
@@ -22,6 +23,7 @@ import {
   sending,
   tabOnto,
   told,
+  waitUntilReady,
 } from "../../harness/waits.ts";
 import {
   dispatchPaste,
@@ -530,14 +532,18 @@ test("Draw mode owns the row from Menu and stays named across Escape steps from 
     expect(wayOut.x).toBeGreaterThan(box.x + box.width);
     expectClose(wayOut.width, wayOut.height, 0.5);
 
-    await field(page).click();
-    await expect(field(page)).not.toBeFocused();
-    await settled(page);
-    expect([await boxOf(fieldSlot), await boxOf(exitStep)]).toEqual([box, wayOut]);
-
-    await fromBody(page, "c");
-    await rendered(page);
-    await expect(field(page)).not.toBeFocused();
+    for (const write of [() => field(page).click(), () => press(page, "c")]) {
+      await write();
+      await expect(field(page)).toBeFocused();
+      await expect(html).not.toHaveAttribute("data-lf-draw-mode", "");
+      await expect(exitStep).toHaveCount(0);
+      await press(page, "Escape");
+      await expect(field(page)).not.toBeFocused();
+      await press(page, "w");
+      await expect(html).toHaveAttribute("data-lf-draw-mode", "");
+      await settled(page);
+      expect(await boxOf(exitStep)).toEqual(wayOut);
+    }
     await press(page, "g", "Shift+T");
     await expect(viewOf(page, "threads")).toBeVisible();
     await expect(html).not.toHaveAttribute("data-lf-draw-mode", "");
@@ -585,6 +591,13 @@ test("Draw mode owns the row from Menu and stays named across Escape steps from 
     await expectRest(page, "mark");
     await page.locator("#on").click();
     await expect(page).toHaveURL(/#later$/);
+
+    await fromBody(page, "w");
+    await expect(chip).toHaveText("Draw");
+    await field(page).click();
+    await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
+    await expect(field(page)).toBeFocused();
+    await expectRest(page, "row");
   });
 });
 
@@ -690,6 +703,15 @@ test("the panel follows the reading column axis and falls back to viewport centr
   expectClose(back.panel!.centre, back.prose!.centre, 1);
 });
 
+/** Expect each part of the panel's row centred on the field's last line of words. */
+async function expectOnWordsLine(page: Page, ...parts: readonly string[]) {
+  const line = await field(page).evaluate((n) => n.getBoundingClientRect().bottom - 16);
+  for (const part of parts) {
+    const box = await boxOf(page.locator(part));
+    expectClose(box.y + box.height / 2, line, 0.5, part);
+  }
+}
+
 test("field corner Send, ring placement, click inside ring, scroll on Shift+Enter, and writing entry", async ({
   page,
   serve,
@@ -698,10 +720,13 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     await floating(page, (await serve(LONG_PAGE)).url);
     await settled(page);
     const beside = await boxOf(leafBtn(page));
+    const mark = ".lf-fp-icon > svg[data-lf-symbol=leaf]";
+    await expectOnWordsLine(page, mark);
 
     await field(page).click();
     await settled(page);
     expect(await boxOf(leafBtn(page))).toEqual(beside);
+    await expectOnWordsLine(page, mark, ".lf-fp-field .lf-compose-dictate svg");
     const opened = await boxOf(field(page));
     const send = page.locator(".lf-fp-send");
     await press(page, "Shift+Enter", "Backspace");
@@ -759,6 +784,8 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     } finally {
       await handle.dispose();
     }
+    await settled(page);
+    await expectOnWordsLine(page, mark, ".lf-fp-field .lf-compose-submit svg");
 
     await press(page, "ControlOrMeta+a", "Backspace");
     await page.mouse.click(5, 5);
@@ -933,6 +960,26 @@ test("a long draft shares the window and leaves an open view its head", async ({
   await page.keyboard.insertText(
     Array.from({ length: 40 }, (_, n) => `Line ${n} of a long draft\n`).join(""),
   );
+  // A scrollbar would flash with each line, so the words fade where they run on instead.
+  await expect(field(page)).toHaveCSS("scrollbar-width", "none");
+  for (const [scrollTop, above, below] of [
+    [null, true, false],
+    [0, false, true],
+    [100, true, true],
+  ] as const) {
+    if (scrollTop !== null)
+      await field(page).evaluate((box, top) => {
+        box.scrollTop = top;
+      }, scrollTop);
+    await expect
+      .poll(() =>
+        field(page).evaluate((box) => [
+          box.matches(":state(more-above)"),
+          box.matches(":state(more-below)"),
+        ]),
+      )
+      .toEqual([above, below]);
+  }
   await page.getByRole("button", { name: "More room to write", exact: true }).click();
   await press(page, "Escape", "g", "Shift+T");
   const view = viewOf(page, "threads");
@@ -952,81 +999,85 @@ test("a long draft shares the window and leaves an open view its head", async ({
 });
 
 test("pasted images hang above the panel, arrive at natural size, and keep draft standing in image viewer", async ({
+  browserName,
   page,
   serve,
 }) => {
-  await test.step("thumbnail arrives at picture size from frame 1 while bytes are held", async () => {
-    await floating(page, (await serve(LONG_PAGE)).url);
-    // Held over DevTools, since a page route turns the browser's cache off, and
-    // Chromium 161 then fetches a picture again that it has already decoded.
-    const cdp = await page.context().newCDPSession(page);
-    const held: string[] = [];
-    let wakePaused: ((id: string) => void) | null = null;
-    cdp.on("Fetch.requestPaused", (paused: { requestId: string }) => {
-      if (wakePaused) {
-        const wake = wakePaused;
-        wakePaused = null;
-        wake(paused.requestId);
-      } else {
-        held.push(paused.requestId);
-      }
-    });
-    await cdp.send("Fetch.enable", {
-      patterns: [{ urlPattern: "*/media/*.png" }],
-    });
-    try {
-      await page.evaluate(() => {
-        const win = window as Window & { tileSizes?: [number, number][] };
-        win.tileSizes = [];
-        const SEL = ".lf-fp-box .lf-compose-media-item > .lf-compose-media-open";
-        const find = (root: Document | ShadowRoot): Element | null => {
-          const hit = root.querySelector(SEL);
-          if (hit) return hit;
-          for (const h of root.querySelectorAll("*")) {
-            if (h.shadowRoot) {
-              const inner = find(h.shadowRoot);
-              if (inner) return inner;
-            }
-          }
-          return null;
-        };
-        const read = () => {
-          const tile = find(document);
-          if (tile) {
-            const { width, height } = tile.getBoundingClientRect();
-            const last = win.tileSizes!.at(-1);
-            if (!last || last[0] !== width || last[1] !== height)
-              win.tileSizes!.push([width, height]);
-          }
-          requestAnimationFrame(read);
-        };
-        requestAnimationFrame(read);
+  // Holding the picture's bytes needs DevTools' Fetch domain, which only Chromium has.
+  if (browserName === "chromium") {
+    await test.step("thumbnail arrives at picture size from frame 1 while bytes are held", async () => {
+      await floating(page, (await serve(LONG_PAGE)).url);
+      // Held over DevTools, since a page route turns the browser's cache off, and
+      // Chromium 161 then fetches a picture again that it has already decoded.
+      const cdp = await page.context().newCDPSession(page);
+      const held: string[] = [];
+      let wakePaused: ((id: string) => void) | null = null;
+      cdp.on("Fetch.requestPaused", (paused: { requestId: string }) => {
+        if (wakePaused) {
+          const wake = wakePaused;
+          wakePaused = null;
+          wake(paused.requestId);
+        } else {
+          held.push(paused.requestId);
+        }
       });
-      await field(page).click();
-      await dispatchPaste(field(page), ORANGE);
-      const requestId =
-        held.shift() ??
-        (await new Promise<string>((resolve) => {
-          wakePaused = resolve;
-        }));
-      await waitTwoFrames(page);
-      await cdp.send("Fetch.continueRequest", { requestId });
-      while (held.length > 0) {
-        await cdp.send("Fetch.continueRequest", { requestId: held.shift()! });
+      await cdp.send("Fetch.enable", {
+        patterns: [{ urlPattern: "*/media/*.png" }],
+      });
+      try {
+        await page.evaluate(() => {
+          const win = window as Window & { tileSizes?: [number, number][] };
+          win.tileSizes = [];
+          const SEL = ".lf-fp-box .lf-compose-media-item > .lf-compose-media-open";
+          const find = (root: Document | ShadowRoot): Element | null => {
+            const hit = root.querySelector(SEL);
+            if (hit) return hit;
+            for (const h of root.querySelectorAll("*")) {
+              if (h.shadowRoot) {
+                const inner = find(h.shadowRoot);
+                if (inner) return inner;
+              }
+            }
+            return null;
+          };
+          const read = () => {
+            const tile = find(document);
+            if (tile) {
+              const { width, height } = tile.getBoundingClientRect();
+              const last = win.tileSizes!.at(-1);
+              if (!last || last[0] !== width || last[1] !== height)
+                win.tileSizes!.push([width, height]);
+            }
+            requestAnimationFrame(read);
+          };
+          requestAnimationFrame(read);
+        });
+        await field(page).click();
+        await dispatchPaste(field(page), ORANGE);
+        const requestId =
+          held.shift() ??
+          (await new Promise<string>((resolve) => {
+            wakePaused = resolve;
+          }));
+        await waitTwoFrames(page);
+        await cdp.send("Fetch.continueRequest", { requestId });
+        while (held.length > 0) {
+          await cdp.send("Fetch.continueRequest", { requestId: held.shift()! });
+        }
+      } finally {
+        await cdp.send("Fetch.disable").catch(() => undefined);
+        await cdp.detach().catch(() => undefined);
       }
-    } finally {
-      await cdp.send("Fetch.disable").catch(() => undefined);
-      await cdp.detach().catch(() => undefined);
-    }
-    await expect(field(page)).not.toHaveAttribute("aria-busy", "true");
-    await expect(page.locator(".lf-fp-box .lf-compose-media-item")).toHaveCount(1);
-    await settled(page);
-    expect(
-      await page.evaluate(
-        () => (window as Window & { tileSizes?: [number, number][] }).tileSizes,
-      ),
-    ).toEqual([[40, 30]]);
-  });
+      await expect(field(page)).not.toHaveAttribute("aria-busy", "true");
+      await expect(page.locator(".lf-fp-box .lf-compose-media-item")).toHaveCount(1);
+      await settled(page);
+      expect(
+        await page.evaluate(
+          () => (window as Window & { tileSizes?: [number, number][] }).tileSizes,
+        ),
+      ).toEqual([[40, 30]]);
+    });
+  }
 
   await test.step("shelf hangs over panel, opens band under view, closes during search, and survives image viewer", async () => {
     await floating(page, (await serve(LONG_PAGE)).url);
@@ -1359,4 +1410,76 @@ test("a draft draws a list at the exact inset, height, and markers the sent mess
   expect(placed(away)).toEqual(placed(shown));
   expect(draftedWords).toEqual(await wordOffsets(sent, false));
   expect(draftedWords[0]).toBe(Math.round(away[1]!.words));
+});
+
+test("a page comment put by comes back into an empty field, across a reload and beside another", async ({
+  page,
+  serve,
+}) => {
+  await floating(page, (await serve(LONG_PAGE)).url);
+  const [first, second] = [
+    "Check retry backoff in workers",
+    "Audit cache invalidation",
+  ];
+  const unsent = (count: number) =>
+    count === 0
+      ? expect(leafBtn(page)).not.toHaveAccessibleName(/drafts? unsent/)
+      : expect(leafBtn(page)).toHaveAccessibleName(
+          new RegExp(`${count} drafts? unsent`),
+        );
+  const putBy = async () => {
+    await press(page, "ControlOrMeta+Shift+s");
+    await expect(field(page)).not.toBeFocused();
+    await expectValue(page, "");
+  };
+  const bringBack = async (words: string) => {
+    await field(page).click();
+    await press(page, "ControlOrMeta+Shift+s");
+    await expect(field(page)).toBeFocused();
+    await expectValue(page, words);
+  };
+
+  await bringBack("");
+  await expect(page.locator(".lf-live")).toHaveText("No saved page comment");
+  await page.keyboard.type(first);
+  await putBy();
+  await expectPanelSays(page, "Draft kept");
+  await unsent(1);
+  await bringBack(first);
+  await expect(field(page)).toHaveJSProperty("selectionStart", first.length);
+  await unsent(0);
+  await putBy();
+  await field(page).click();
+  await page.keyboard.type(second);
+  await putBy();
+  await unsent(2);
+
+  await page.reload();
+  await waitUntilReady(page);
+  await unsent(2);
+  await bringBack(second);
+  await press(page, "Escape");
+  await expect(inField(page, ".lf-compose-submit")).toBeVisible();
+
+  // Taking up one draft puts the words standing in the field by.
+  await openThreads(page);
+  const rows = panel(page).locator(".lf-fp-draft");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(first);
+  await rows.click();
+  await panelSettled(page, false);
+  await expect(field(page)).toBeFocused();
+  await expectValue(page, first);
+  await sending(page, "the draft taken up", () =>
+    inField(page, ".lf-compose-submit").click(),
+  );
+  await page.locator(".lf-fp-close").click();
+  await panelSettled(page, false);
+  await unsent(1);
+  await bringBack(second);
+  await unsent(0);
+  await putBy();
+  await press(page, "g", "i");
+  await expect(field(page)).toBeFocused();
+  await expectValue(page, second);
 });

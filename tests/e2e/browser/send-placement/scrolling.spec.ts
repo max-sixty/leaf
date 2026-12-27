@@ -1,10 +1,13 @@
 /** The comment box and its card follow what they are about as it scrolls: in every frame
  *  Chrome draws, through scaled and nested scrollers, and during a placement's solve. */
-import { firefox, type Locator } from "playwright/test";
+import { firefox, type Locator, type Page } from "playwright/test";
+import type * as Landing from "../../../in_page/landing.ts";
 import { textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { serveExample } from "../../harness/examples.ts";
+import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   marginsLaidOut,
   openPage,
@@ -13,6 +16,7 @@ import {
   resized,
   scrollSettled,
   sending,
+  told,
   waitUntilReady,
   wordBox,
 } from "../../harness/waits.ts";
@@ -20,6 +24,7 @@ import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
 import { readCaret } from "../drafts/helpers.ts";
 import {
   assertFollowsInEveryFrame,
+  cardWrites,
   commentOn,
   compositorFrames,
   expectNear,
@@ -28,9 +33,15 @@ import {
   openNewPage,
   readEdges,
   rowFor,
+  scrollWrites,
   SUBJECT_MARK,
 } from "../margin/helpers.ts";
-import { appendAgentReply } from "../threads/support.ts";
+import {
+  appendAgentReply,
+  cardAtRest,
+  holdMotion,
+  releaseMotion,
+} from "../threads/support.ts";
 import {
   BOX,
   boxEdges,
@@ -43,6 +54,8 @@ import {
   reopenCard,
   wheelBy,
 } from "./helpers.ts";
+
+const landing = inPage<typeof Landing>("tests/in_page/landing.js");
 
 const boundsOf = async (locator: Locator) => (await locator.boundingBox())!;
 
@@ -565,6 +578,113 @@ test("a card stays in a pane whose rows all show", async ({ browser, serve }) =>
   expect(card.right).toBeLessThanOrEqual(pane.right + 0.5);
   expect(card.top).toBeGreaterThanOrEqual(pane.top - 0.5);
   expect(card.bottom).toBeLessThanOrEqual(pane.bottom + 0.5);
+});
+
+/** Expect an answer to the comment open on `served` to grow the card whole from where it
+ *  stands, rather than scroll inside it. */
+async function expectAnswerGrowsCard(page: Page, served: ServedPage): Promise<void> {
+  const card = page.locator(CARD);
+  await expect(card).toBeVisible();
+  await cardAtRest(page);
+  const stood = await readEdges(card);
+  const root = (await served.readEvents()).findLast(({ kind }) => kind === "comment")!;
+  await holdMotion(page);
+  appendAgentReply(
+    served,
+    String(root["id"]),
+    "Because each tenant restores alone. ".repeat(12),
+  );
+  await told(page);
+  await expect(card.locator(".lf-msg")).toHaveCount(2);
+  await rendered(page);
+  const start = await readEdges(card);
+  for (const edge of ["left", "top", "right", "bottom"] as const)
+    expectNear(start[edge], stood[edge], 0.5, { edge, start, stood });
+  // The shift watch judges the step that grows the card past the window's edge on the
+  // reading after it.
+  for (const ms of [40, 80]) {
+    await page.evaluate((at) => {
+      for (const motion of (window as unknown as { __lfHeld: Animation[] }).__lfHeld)
+        motion.currentTime = at;
+    }, ms);
+    await rendered(page);
+  }
+  await releaseMotion(page);
+  await cardAtRest(page);
+  expect(
+    await card
+      .locator(".lf-thread-transcript")
+      .evaluate((list) => list.scrollHeight - list.clientHeight),
+  ).toBeLessThanOrEqual(1);
+}
+
+/** Write a comment in the open box and send it. */
+async function askWhy(page: Page): Promise<void> {
+  await writeField(page.locator(FIELD), "Why this?");
+  await sending(page, "comment", () => page.keyboard.press("Enter"));
+}
+
+for (const shown of ["at Fit", "at Fit at the window's foot", "at 100%"] as const) {
+  test(`an answer grows the card on a screenshot ${shown} into the window's room`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serveExample(serve, "release-notes");
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+    const shot = page.locator("#rn-console-shot");
+    await shot.getByRole("radio", { name: "Slider", exact: true }).click();
+    // Stand it whole where Leaf's own landing brings it, above the panel.
+    const foot =
+      shown === "at Fit at the window's foot"
+        ? 900
+        : (await landing.call("band", page)).bottom;
+    await shot.evaluate(
+      (el, foot) =>
+        scrollBy({
+          top: el.getBoundingClientRect().bottom - foot,
+          behavior: "instant",
+        }),
+      foot,
+    );
+    await rendered(page);
+    if (shown === "at 100%") {
+      await shot.getByRole("button", { name: "Image options" }).click();
+      await shot.getByRole("button", { name: "100%", exact: true }).click();
+      await page.keyboard.press("Escape");
+    }
+    await shot.locator(".lf-shotcomparison").click({
+      modifiers: ["Alt"],
+      position: { x: (await boundsOf(shot)).width / 4, y: 80 },
+    });
+    await askWhy(page);
+    await expectAnswerGrowsCard(page, served);
+
+    // Held in by the window's head, the card stands in the window's plane, so the page
+    // scrolls under it.
+    const card = page.locator(CARD);
+    await expect(card).toHaveAttribute("data-lf-thread-placement", "above");
+    const { top, bottom } = await readEdges(card);
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(bottom).toBeLessThanOrEqual(900);
+    expect(cardWrites(await scrollWrites(page, [5, 5, -5, 5]))).toEqual([]);
+    expectNear((await readEdges(card)).top, top, 0.5);
+  });
+}
+
+test("an answer grows the card of a pane the page scrolls", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Notes in flow",
+      `<lf-pane id="notes" label="Notes"><div>${PASSAGE}${"<p>More notes on the export.</p>".repeat(4)}</div></lf-pane>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  await paneScrollBehavior(page.locator("#notes"), "flow");
+  await commentOnWords(page.locator("#paint-target"), "The export keeps each");
+  await askWhy(page);
+  await expectAnswerGrowsCard(page, served);
 });
 
 test("a card on a log row stands beside the log and leaves with its row", async ({

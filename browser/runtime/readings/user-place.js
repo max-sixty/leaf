@@ -595,22 +595,6 @@ export function holdUserPlace(holds                                      = () =>
   };
 }
 
-// Safari holds the reader's words still from a place it notes before a layout, except a
-// layout it runs inside a style update, as an answer's can be. This box gives it a layout
-// of its own to note the place in, so an answer above the reader doesn't move the page.
-let laid                         ;
-function notePlace() {
-  if (!laid) {
-    laid = document.createElement("div");
-    laid.dataset.lfRuntime = "";
-    laid.style.cssText =
-      "all: initial; position: fixed; contain: strict; height: 1px; visibility: hidden";
-    document.body.append(laid);
-  }
-  laid.style.width = laid.style.width === "1px" ? "2px" : "1px";
-  void laid.offsetWidth;
-}
-
 /** The document root's hold on the user's place across what Effect UI draws of a
  *  reading (the header): around each flush from the reading's adoption to the frame it
  *  draws in. A revision's place on the page is version continuity's to keep
@@ -623,10 +607,20 @@ export const ReadingPlace = flushSubscription(
     let frame                = null;
     let holds                                   ;
     let keep                      = null;
+    // Safari holds the reader's words still from a place it notes before a layout, except
+    // a layout it runs inside a style update, as an answer's can be. This box gives it a
+    // layout of its own to note the place in, so an answer above the reader doesn't move
+    // the page.
+    const laid = document.createElement("div");
+    laid.dataset.lfRuntime = "";
+    laid.style.cssText =
+      "all: initial; position: fixed; contain: strict; height: 1px; visibility: hidden";
+    document.body.append(laid);
     const open = (which                        ) => {
       if (which || frame === null) holds = which;
       if (frame !== null) return;
-      notePlace();
+      laid.style.width = laid.style.width === "1px" ? "2px" : "1px";
+      void laid.offsetWidth;
       frame = nextRender(() => {
         frame = null;
       });
@@ -648,6 +642,7 @@ export const ReadingPlace = flushSubscription(
         deafen();
         cancelRender(frame);
         keep?.();
+        laid.remove();
       },
     };
   },

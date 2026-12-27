@@ -559,10 +559,12 @@ test.describe("under a page mode", () => {
     await page.evaluate(() => {
       const said: string[] = [];
       Object.assign(window, { said });
-      new MutationObserver((records) => {
-        for (const { addedNodes } of records)
-          for (const node of addedNodes) said.push(node.textContent ?? "");
-      }).observe(document.querySelector(".lf-live[aria-live]")!, { childList: true });
+      const live = document.querySelector(".lf-live[aria-live]")!;
+      new MutationObserver(() => said.push(live.textContent ?? "")).observe(live, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
     });
     return () => page.evaluate(() => (window as unknown as { said: string[] }).said);
   };

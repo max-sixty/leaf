@@ -87,7 +87,7 @@ test("thread rows name action owed, unread answers, and untitled replies", async
     const row = await threadRow(page, answered);
     await expect(row.locator(".lf-row-end")).not.toContainText("Your turn");
     await expect(row).toHaveAttribute("data-lf-unread", "");
-    await expect(row).toHaveAccessibleName(/^New Why/);
+    await expect(row).toHaveAccessibleName(/^New\s+Why/);
 
     const widget = optionsGroup("backend-decision", "Which backend?", "backend", [
       ["backend-sqlite", "<strong>SQLite</strong>", "SQLite"],

@@ -179,7 +179,7 @@ test("only an open thread says New in Threads", async () => {
       const openRow = s.get(Locator.attr("data-lf-key", "open-msg"));
       const closedRow = s.get(Locator.attr("data-lf-key", "closed-msg"));
       assert.equal(openRow.attrs["data-lf-unread"], "");
-      assert.equal(Locator.textOf(Locator.get(openRow, markSel)), "New");
+      assert.equal(Locator.textOf(Locator.get(openRow, markSel)), "New\u00a0");
       assert.equal(closedRow.attrs["data-lf-resolved"], "");
       assert.equal(closedRow.attrs["data-lf-unread"], undefined);
       assert.equal(Locator.textOf(Locator.get(closedRow, markSel)), "");

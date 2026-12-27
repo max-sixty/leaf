@@ -6,6 +6,7 @@ import type * as Landing from "../../../in_page/landing.ts";
 import type * as NavigationThreads from "../../../in_page/navigation_threads.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
 import {
+  openDevtools,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
@@ -25,6 +26,7 @@ import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
 import {
   leafPage,
   LONG_PAGE,
+  runLeaf,
   type ServeFixture,
   type ServedPage,
 } from "../../harness/serve.ts";
@@ -2544,4 +2546,36 @@ test("a card the user scrolled away stays there until they go back into it", asy
     expect(await scrollYOf(page)).toBe(held);
     expectClose((await reply.boundingBox())!.y, at.y, 0.5);
   });
+});
+
+test("a Threads row's parts are read apart", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  await openPage(page, served.url);
+  await runLeaf(
+    [
+      ...["thread", "create", served.pageDir, "--title", "Booking"],
+      ...["--text", "Has the hall confirmed?", "--question"],
+    ],
+    isolatedSession.env,
+  );
+  await openThreads(page);
+  await expect(page.locator(".lf-fp-thread")).toHaveCount(1);
+  const cdp = await openDevtools(page);
+  const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+  await cdp.detach();
+  const byId = new Map(nodes.map((node) => [node.nodeId, node]));
+  // The text a screen reader joins, with nothing between its runs.
+  const run = (node: (typeof nodes)[number]): string =>
+    node.role?.value === "StaticText"
+      ? String(node.name?.value)
+      : (node.childIds ?? []).map((id) => run(byId.get(id)!)).join("");
+  const row = nodes.find(
+    ({ role, name }) =>
+      role?.value === "button" && /^New\s+Booking/.test(String(name?.value)),
+  )!;
+  expect(run(row).replaceAll("\u00a0", " ")).toMatch(/^New Booking \S/);
 });

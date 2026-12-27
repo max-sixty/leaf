@@ -397,7 +397,7 @@ test("overlapping announcements deliver each announcement instead of cancelling 
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
 
-  // Each announcement the live region draws in a node of its own (`LiveRegion`).
+  // Each announcement the live region draws (`LiveRegion`).
   const spoken = [];
   t.after(
     documentRuntime.registry.subscribe(announcementAtom, (said) => {

@@ -45,7 +45,11 @@ import {
 } from "../../harness/watches.ts";
 import {
   collectErrorTexts,
+  DATA_PROJECTION_FILES,
+  DATA_PROJECTION_HTML,
+  feedEntry,
   readFirstNews,
+  serveDataProjection,
   setVisibility,
   widgetFixture,
 } from "./helpers.ts";
@@ -73,68 +77,6 @@ const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading
 
 const valueDigest = (v: unknown) =>
   crypto.createHash("md5").update(JSON.stringify(v)).digest("hex").slice(0, 16);
-
-const feedEntry = (
-  tag: string,
-  contract: string,
-  required: string[],
-  inputName = "rows",
-  property?: string,
-) => ({
-  description: `Test widget ${tag}.`,
-  attributes: { properties: { source: { type: "string" } }, required },
-  content: "empty",
-  inputs: {
-    [inputName]: { contract, source: "source", ...(property ? { property } : {}) },
-  },
-  example: `<${tag} id="example-${tag}"${required.includes("source") ? ' source="shared"' : ""}></${tag}>`,
-});
-
-const DATA_PROJECTION_HTML = leafPage(
-  "data projection",
-  '<h1 id="title">Deployments</h1><p id="lede">Live status follows.</p><lf-feed id="deployments" source="deployments"></lf-feed>',
-);
-const DATA_PROJECTION_FILES = {
-  "page/registry.json": JSON.stringify({
-    "lf-feed": feedEntry(
-      "lf-feed",
-      "deployment-rows",
-      ["id", "source"],
-      "rows",
-      "value",
-    ),
-    $data: {
-      contracts: {
-        "deployment-rows": {
-          description: "Current deployment status rows.",
-          schema: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                key: { type: "string", minLength: 1 },
-                value: { type: "string" },
-              },
-              required: ["key", "value"],
-              additionalProperties: false,
-            },
-          },
-        },
-      },
-    },
-  }),
-  "page/widgets/lf-feed.js": widgetFixture("data-feed.js"),
-};
-
-async function serveDataProjection(serve: ServeFixture) {
-  const served = await serve(DATA_PROJECTION_HTML, { files: DATA_PROJECTION_FILES });
-  const set = (rows: unknown) => served.setData("deployments", rows);
-  await set([
-    { key: "api", value: "Ready" },
-    { key: "worker", value: "Ready" },
-  ]);
-  return { served, set };
-}
 
 async function commentOnDatum(page: Page, selector: string, text: string) {
   await page.locator(selector).click({ clickCount: 3 });

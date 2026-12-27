@@ -19,6 +19,7 @@ import {
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import type { ServedReading } from "../../browser/types/contract";
+import { stoppedActions } from "../agents/advice";
 import { Claims, claimantMatches } from "../agents/claims";
 import { preparingAdapter } from "../agents/codex-adapter";
 import { Delivery } from "../agents/delivery";
@@ -274,10 +275,12 @@ export const handoffPage = Effect.fn("hosting.handoffPage")(function* (
         questions: lists.questions.length,
         tasks: lists.tasks.length,
         sourceError: activation.error,
+        stopped: work.durable.page === null ? [] : stoppedActions(work.durable.page),
       };
     }),
   );
 
+  yield* noteFindings(...summary.stopped);
   if (summary.owed.length > 0) {
     yield* noteFindings(
       agentFindings.pageOpenOwes(

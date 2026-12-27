@@ -1471,7 +1471,7 @@ test.describe(
         await page.getByRole("heading", { name: "Orders" }).click();
         await page.keyboard.press("ControlOrMeta+z");
         await expect(line(page, 14)).toHaveValue("");
-        await keeps(page, "Not undone");
+        await keeps(page, '"undoes":"');
         await page.close();
         const p = await openOrders(user, served);
         await expect(lost(p)).toContainText("Not undone: Changed “Packing”");

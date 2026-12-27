@@ -496,6 +496,19 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         return agy !== undefined ? ([agy, "agentapi"] as const) : undefined;
       });
 
+    // Antigravity gives its address to the agent's commands and not to hooks, so when a
+    // conversation goes on in a new process, a prompt serves its pages again but can't
+    // record where to wake it.
+    const watcherLive = (
+      harness: HarnessInstance,
+      listening: boolean,
+    ): Effect.Effect<boolean> =>
+      listening
+        ? Effect.succeed(true)
+        : readEndpoint(harness.session).pipe(
+            Effect.map((endpoint) => endpoint !== undefined),
+          );
+
     const inputWakes = (harness: HarnessInstance): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const endpoint = yield* readEndpoint(harness.session);
@@ -690,8 +703,12 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       sidecarUrl,
       normalizeHookPayload,
       formatHookContext,
+      watcherLive,
       inputUnpicked: () =>
         "Leaf's Antigravity hooks put them in your context at your next turn.",
+      nothingListening: (pageDir) =>
+        "a comment can't wake this conversation while you are idle, because Leaf doesn't " +
+        `know where it runs. Run \`leaf server start ${pageDir}\` once, which records it.`,
     };
 
     return { runtime, ownerLives };

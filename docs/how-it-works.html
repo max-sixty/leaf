@@ -1054,7 +1054,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             <code>/reload-plugins</code> in an open session. To update in Codex, quit it
             and run the command below, which replaces <code>~/.codex/leaf</code> once
             the new copy has unpacked. Then start Codex again straight away and choose
-            “Trust all and continue”.
+            “Trust all and continue”. In Antigravity, run
+            <code>agy plugin install https://github.com/max-sixty/leaf</code> again.
           </p>
           <pre
             id="machine-update-codex"
@@ -1156,10 +1157,12 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             >Sandbox settings</a
           >
           gives each agent’s setting to stop it asking, and what that allows. Apart from
-          the sandbox, Claude Code’s auto mode rarely asks about Leaf’s commands. In its
-          manual mode you approve most of them. Leaf’s skill allows the ones that only
-          read or change a page, but Claude usually writes them in a line that also sets
-          a variable or runs something else, and Claude Code asks about those.
+          the sandbox, Claude Code and Antigravity rarely ask about Leaf’s commands in
+          their auto modes. Antigravity’s default mode asks about every one, and in
+          Claude Code’s manual mode you approve most of them. Leaf’s skill allows the
+          ones that only read or change a page, but Claude usually writes them in a line
+          that also sets a variable or runs something else, and Claude Code asks about
+          those.
         </p>
       </section>
 

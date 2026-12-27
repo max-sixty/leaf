@@ -224,7 +224,7 @@ function drawnFolds({ summaries, messages }               ) {
 const rewritten = (message                                     ) =>
   message.base === message.id ? null : message.base;
 
-// The messages being rewritten, by id (message-edit.js, `rewritesAtom`). A new revision of
+// The messages being rewritten, by id (message-edit.js, `openRewrites`). A new revision of
 // one is never held back while it is still the user's to rewrite, since its box writes
 // over the words the message says now.
 

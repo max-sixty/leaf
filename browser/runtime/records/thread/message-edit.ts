@@ -88,9 +88,11 @@
    it holds them beside the words it stands at. A rewrite names the revision it was
    written over, and the log refuses it once another tab has rewritten the message
    since; opening a rewrite shows what its thread holds, so it starts from the words as
-   they stand. Until the user changes them, the editor follows the message: a rewrite
-   the reader draws on it, such as one held back as news until the editor opened,
-   moves the editor's words and revision too. Words the message already says are no
+   they stand. Until the user changes them, the editor follows the message, words and
+   revision, since no revision of it is held back as news while the editor stands
+   (held-news.js, `Rewriting`). Changed words saved or discarded on another device stay
+   in the editor while the user is in it (records/comment-field.js, `AttachEditor`), and
+   their next letter starts a rewrite of what the message then says. Words the message already says are no
    rewrite, so saving them closes the editor and sends nothing. Saving no words at all
    deletes the message (events.md, "Messages"), which then reads Deleted in its place
    (messages.js): a box emptied of words says so before the press, its field reading
@@ -156,17 +158,17 @@ type OpenRewrite = {
 // `detail.walked` is true when ↑ reached the message from the reply box or another rewrite.
 export const OPEN_MESSAGE_EDIT = "lf-open-message-edit";
 
-/** The open rewrites, each by its message's id. */
-export const rewritesAtom = Atom.make<ReadonlyMap<string, OpenRewrite>>(new Map()).pipe(
+// The open rewrites, each by its message's id.
+export const openRewrites = Atom.make<ReadonlyMap<string, OpenRewrite>>(new Map()).pipe(
   Atom.keepAlive,
 );
 const rewriteOwnerAtom = Atom.family((id: string) =>
-  Atom.make((get) => get(rewritesAtom).get(id) ?? null),
+  Atom.make((get) => get(openRewrites).get(id) ?? null),
 );
 /** Whether a message of thread `thread` is being rewritten. */
 export const rewritingAtom = Atom.family((thread: string) =>
   Atom.make((get) =>
-    [...get(rewritesAtom).values()].some((open) => open.thread === thread),
+    [...get(openRewrites).values()].some((open) => open.thread === thread),
   ),
 );
 /** Whether `node` stands in a message being rewritten: in its box, or on its Save or
@@ -202,7 +204,7 @@ export const KeptRewrite = UiAtom.family(keptRewriteAtom, {
 const isUnchanged = (id: string) => !draftHasContent(rewriteContext(id));
 
 function setOpen(id: string, state: OpenRewrite | null) {
-  documentRuntime.registry.update(rewritesAtom, (open) => {
+  documentRuntime.registry.update(openRewrites, (open) => {
     const next = new Map(open);
     if (state) next.set(id, state);
     else next.delete(id);
@@ -238,7 +240,7 @@ export function releaseRewrite(id: string, surface: string) {
  *  writing the thread's reply, which keeps its words. */
 export function openRewrite(id: string, surface: string, thread: string) {
   Atom.batch(() => {
-    for (const [other, open] of readAtom(rewritesAtom))
+    for (const [other, open] of readAtom(openRewrites))
       if (other !== id && open.thread === thread && isUnchanged(other))
         closeRewrite(other, { discard: true });
     setOpen(id, { owner: surface, thread });

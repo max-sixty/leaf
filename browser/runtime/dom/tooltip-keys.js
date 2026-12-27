@@ -6,8 +6,8 @@
    page whether one does. The root shares the turn below which its tooltips are put away.
    When a second one stands, the root moves that turn up to the newer one's, so the older
    closes. While one stands anywhere, the document's root draws `HintKeys`, which offers
-   putting them away at the keyboard's `hint` place, ahead of every other step, and Escape
-   does nothing else (browser/AGENTS.md, "Pointing reads; pressing acts"); while none
+   putting them away at the keyboard's `hint` place, Escape's first step unless the user is
+   typing in a field (dom/keyboard/key-reading.ts, `POINTED`); while none
    does, nothing of theirs reports to the keyboard. A press of it moves the turn past
    every tooltip's at each root where one stands, and every tooltip standing there then
    closes, so the kit's own Escape never meets one: the keyboard takes the key first. So

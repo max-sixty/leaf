@@ -16,8 +16,8 @@
    A card reads as it opens: a link's place once, a thread's lines as they change.
 
    While a card stands, putting it away is Escape's first step, at the keyboard's
-   `preview` place, and Escape does nothing else (browser/AGENTS.md, "Pointing reads;
-   pressing acts"). So is a press beside it, one Leaf takes for its own included, as Alt
+   `preview` place, unless the user is typing in a field, which Escape leaves first
+   (dom/keyboard/key-reading.ts, `POINTED`). So is a press beside it, one Leaf takes for its own included, as Alt
    and a click that comments, which the kit never hears. Either closes the card through
    its own state, as a close the kit asks for does. A press on a link also suppresses
    hover-triggered opens until the pointer leaves the link, so clicking a link in a

@@ -116,7 +116,7 @@ import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
 import {
   openWalkedRewrite,
-  rewritesAtom,
+  openRewrites,
   rewritingAtom,
   threadRewrites,
 } from "./message-edit.js";
@@ -549,7 +549,7 @@ const CardWork = Mount.makeStream(
               decided = next.reading;
               const drawn = next.shown;
               const change = drawn
-                ? threadChange(drawn, next.reading, readAtom(rewritesAtom))
+                ? threadChange(drawn, next.reading, readAtom(openRewrites))
                 : null;
               const resolution = node.querySelector(THREAD_SAY_ROW);
               registry.set(placesAtom(key), {

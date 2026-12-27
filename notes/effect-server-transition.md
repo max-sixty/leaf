@@ -433,7 +433,7 @@ _(No open maintainer decisions.)_
   CI, landed in `#11381`) as applicable so main-push and pull-request Firefox and
   WebKit coverage stays intact. Every `bin/leaf` command cutover deletes every Python
   command handler, module, and test with no remaining caller in the same PR.
-- **Host Bun floor in project setup and CI:** Keep the `bun >= 1.4.5` floor in
+- **Host Bun floor in project setup and CI:** Keep the `bun >= 1.5.0` floor in
   `dev/leaf_dev/commands/setup.py` (`wt setup`), `.github/actions/setup/action.yaml`,
   `publish-site.yaml`, and `worker/Dockerfile`. Have `bin/leaf` scan every `bun`
   binary across `$PATH:$HOME/.bun/bin` so an older first entry never shadows a

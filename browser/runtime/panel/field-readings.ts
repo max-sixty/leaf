@@ -18,7 +18,8 @@
  * which would otherwise be said twice; where the user stands comes back with the status
  * a moment later. The Go-to word follows the standing facts.
  *
- * In a mode the field keeps its draft but takes no words (`still`). Close
+ * In a mode the field keeps its draft but takes no words (`still`) until the user goes
+ * to write in it, by a press, `c` or Enter on a thread, which ends the mode. Close
  * replaces the page's usual action unless the user can act on a notice,
  * a walk in this mode or a selection. A comparison offers Next change from
  * the start when it has more than one change.

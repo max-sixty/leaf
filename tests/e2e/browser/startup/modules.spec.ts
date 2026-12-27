@@ -15,7 +15,8 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
+import { TYPED_PARTS_PAGE } from "../../harness/pages.ts";
+import { leafPage, LONG_PAGE, patchManifest, runLeaf } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   holdRoutes,
@@ -29,7 +30,7 @@ import {
   wordBox,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { pagePath, readiness, TYPED_PARTS_PAGE } from "./helpers.ts";
+import { pagePath, readiness } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -459,14 +460,10 @@ test("a page with a diff loads the renderer when it draws lines", async ({
       '<h1 id="t">Review</h1><lf-diff id="patch" source="review-patch" collapsed></lf-diff>',
     ),
   );
-  const manifest = await runLeaf(
-    ["package", "run", "diff", "patch_manifest.ts"],
-    isolatedSession.env,
-    {
-      input: MULTI_HUNK_PATCH,
-    },
+  await served.setData(
+    "review-patch",
+    await patchManifest(MULTI_HUNK_PATCH, isolatedSession.env),
   );
-  await served.setData("review-patch", JSON.parse(manifest));
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const asked = trackAsked(context);

@@ -1,6 +1,8 @@
 /**
  * What a server that outlives an in-place update or removal of its Leaf copy keeps
  * serving (`server/storage/loaded-copy.ts`).
+ *
+ * @module-tag integration
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";

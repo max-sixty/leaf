@@ -12,7 +12,6 @@ export const MAX_LLM_INPUT_BYTES = 64 * 1024;
 export const CLAUDE_CODE_MODEL = "haiku";
 export const CLAUDE_CODE_MAX_TOKENS = 64_000;
 
-export const CODEX_MODEL = "gpt-6-luna";
 export const CODEX_EFFORT = "none";
 export const CODEX_SERVER_ARGUMENTS = [
   "--disable",

@@ -270,6 +270,8 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
         page.clock.run_for(50)
     attachment = page.locator(".lf-compose-media-item img")
     expect(attachment).to_have_attribute("src", re.compile("/media/"))
+    # The ✕ stands elsewhere until the picture has its size.
+    expect(attachment).to_have_js_property("complete", True)
     image = Image.open(
         serve.page_dir / page_path(attachment.get_attribute("src")).lstrip("/")
     )

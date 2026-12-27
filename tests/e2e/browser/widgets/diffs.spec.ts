@@ -22,6 +22,7 @@ import { readMark } from "../../harness/rings.ts";
 import {
   execLeaf,
   leafPage,
+  patchManifest,
   runLeaf,
   type ServedPage,
   type ServeFixture,
@@ -92,17 +93,6 @@ const serveCommentedLongDiff = (serve: ServeFixture, tail = "") =>
       },
     ],
   });
-
-async function patchManifest(
-  patch: string,
-  env: NodeJS.ProcessEnv,
-): Promise<{ files: Array<Record<string, unknown>> }> {
-  return JSON.parse(
-    await runLeaf(["package", "run", "diff", "patch_manifest.ts"], env, {
-      input: patch,
-    }),
-  ) as { files: Array<Record<string, unknown>> };
-}
 
 const setPatch = async (
   served: ServedPage,
@@ -1037,6 +1027,31 @@ test("a diff gutter numbers each file in its own column", async ({ page, serve }
   await rendered(page);
   await expect(cmpButtons).toHaveCount(2);
   expect(await readCmpCells()).toEqual(["1", "2"]);
+});
+
+test("hidden lines open above a patch whose other hunks were left out", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_LINE_DIFF_PAGE);
+  // The hunks left out added a line above the first shown and took one after it, so
+  // the two sides count a different number of lines hidden above it.
+  const line = (n: number) => `value_${n} = ${n}`;
+  const hunk = (at: number, from: number) =>
+    `@@ -${at},3 +${from},3 @@\n ${line(at)}\n-${line(at + 1)}\n+changed_${at}\n ${line(at + 2)}\n`;
+  await served.setData("review-patch", {
+    files: [
+      {
+        path: "app.py",
+        before: Array.from({ length: 60 }, (_, n) => `${line(n + 1)}\n`).join(""),
+        patch: `diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n${hunk(10, 11)}${hunk(40, 40)}`,
+      },
+    ],
+  });
+  await openPage(page, served.url);
+  await waitDiffsRendered(page);
+  await page.locator('[data-lf-gap="before:10"] [data-lf-expand="both"]').click();
+  await expect(page.locator("lf-diff [data-line]", { hasText: line(5) })).toBeVisible();
 });
 
 test("inline diff lines and files can start comments", async ({ page, serve }) => {

@@ -1828,14 +1828,17 @@ describe("isolation cleanup and environment hygiene", () => {
     const outsideHome = makeTempDir("leaf-stop-other-");
     fs.mkdirSync(insideHome, { recursive: true });
     // Spawn Bun (non-SIP on macOS, matching claude/codex/pi/leaf) so `ps axeww` exposes HOME.
-    const inside = spawn(process.execPath, ["-e", "await Bun.sleep(30_000)"], {
-      env: { ...process.env, HOME: insideHome },
-      stdio: "ignore",
-    });
-    const outside = spawn(process.execPath, ["-e", "await Bun.sleep(30_000)"], {
-      env: { ...process.env, HOME: outsideHome },
-      stdio: "ignore",
-    });
+    // Each child says it has started, so `ps` reads its own HOME rather than the
+    // parent's from before its exec.
+    const sleeper = (home: string) =>
+      spawn(process.execPath, ["-e", "console.log('up'); await Bun.sleep(30_000)"], {
+        env: { ...process.env, HOME: home },
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    const started = (child: ReturnType<typeof sleeper>) =>
+      new Promise((resolve) => child.stdout.once("data", resolve));
+    const inside = sleeper(insideHome);
+    const outside = sleeper(outsideHome);
     const isAlive = (pid: number): boolean => {
       try {
         process.kill(pid, 0);
@@ -1845,7 +1848,7 @@ describe("isolation cleanup and environment hygiene", () => {
       }
     };
     try {
-      await Bun.sleep(200);
+      await Promise.all([started(inside), started(outside)]);
       expect(isAlive(inside.pid!)).toBe(true);
       expect(isAlive(outside.pid!)).toBe(true);
       const stopped = await runEffect(stopLeftRunning(root));

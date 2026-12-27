@@ -329,6 +329,28 @@ export function takeBrowserErrors(page: Page): BrowserProblem[] {
   return stateOf(page).errors.splice(0);
 }
 
+/** Run `body` while setting aside `ResizeObserver loop` notices on `page`; every other
+ *  browser problem still reaches the collector. */
+export async function ignoringResizeNotices<T>(
+  page: Page,
+  body: () => Promise<T>,
+): Promise<T> {
+  const state = stateOf(page);
+  const outside = state.resizeNotices;
+  state.resizeNotices = [];
+  try {
+    return await body();
+  } finally {
+    state.resizeNotices = outside;
+  }
+}
+
+/** Discard any `ResizeObserver loop` notices buffered inside an enclosing
+ *  `confirmingResizeNotices` / `ignoringResizeNotices` block. */
+export function clearResizeNotices(page: Page): void {
+  stateOf(page).resizeNotices?.splice(0);
+}
+
 /** Run `attempt`, classifying single-load vs recurring ResizeObserver loop notices. */
 export async function confirmingResizeNotices(
   page: Page,
@@ -435,6 +457,23 @@ async function judgeFrameWatches(frame: Frame): Promise<void> {
     undefined,
     { polling: 10, timeout: SERVED_TIMEOUT_MS },
   );
+}
+
+/** Run every frame's shift, word and swap judgements to completion, throwing the
+ *  first problem a watch reports. A frame that detaches meanwhile is skipped. */
+export async function judgeWatches(page: Page): Promise<void> {
+  for (const frame of page.frames()) {
+    try {
+      await judgeFrameWatches(frame);
+    } catch (err) {
+      if (!frame.isDetached() && !page.isClosed()) {
+        throw new Error(
+          `judging the watches in ${frame.url()}: ${err instanceof Error ? err.message : String(err)}`,
+          { cause: err },
+        );
+      }
+    }
+  }
 }
 
 export interface WatchedBrowser {
@@ -707,18 +746,7 @@ export function createWatchedBrowser(
           for (const page of watchedPages) {
             const state = pageWatchStates.get(page);
             if (!state || !state.javaScriptEnabled || page.isClosed()) continue;
-            for (const frame of page.frames()) {
-              try {
-                await judgeFrameWatches(frame);
-              } catch (err) {
-                if (!frame.isDetached() && !page.isClosed()) {
-                  throw new Error(
-                    `judging the watches in ${frame.url()}: ${err instanceof Error ? err.message : String(err)}`,
-                    { cause: err },
-                  );
-                }
-              }
-            }
+            await judgeWatches(page);
           }
         } catch (err) {
           drainError = err;

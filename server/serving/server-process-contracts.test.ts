@@ -3523,209 +3523,216 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
     );
   });
 
-  it("handles active-request graceful shutdown, idle keep-alive close, stalled partial-body drop, preconnect, dual-stack IPv4+IPv6, EADDRINUSE, TIME_WAIT/FIN_WAIT_2 rebind, EAFNOSUPPORT fallback, and stop-during-start", async () => {
-    await runIsolated(() =>
-      Effect.gen(function* () {
-        const pathService = yield* Path.Path;
-        const fileLock = yield* FileLock;
-        const { pageDir } = yield* initPage();
+  it(
+    "handles active-request graceful shutdown, idle keep-alive close, stalled partial-body drop, preconnect, dual-stack IPv4+IPv6, EADDRINUSE, TIME_WAIT/FIN_WAIT_2 rebind, EAFNOSUPPORT fallback, and stop-during-start",
+    { tags: ["integration"] },
+    async () => {
+      await runIsolated(() =>
+        Effect.gen(function* () {
+          const pathService = yield* Path.Path;
+          const fileLock = yield* FileLock;
+          const { pageDir } = yield* initPage();
 
-        // 1. Scope close waits for an active in-flight request to finish.
-        const reqEntered = yield* Deferred.make<void>();
-        const releaseReq = yield* Deferred.make<void>();
-        const activeScope = yield* Effect.acquireRelease(Scope.make(), (s) =>
-          Scope.close(s, Exit.void),
-        );
-        const activeSrv = yield* startPageServer({ pageDir }).pipe(
-          Scope.provide(activeScope),
-        );
-        const origStateFor = activeSrv.source.stateFor;
-        Object.assign(activeSrv.source, {
-          stateFor: (rev: number | undefined) =>
-            Deferred.succeed(reqEntered, undefined).pipe(
-              Effect.andThen(Deferred.await(releaseReq)),
-              Effect.andThen(origStateFor(rev)),
-            ),
-        });
-        const inFlight = yield* Effect.forkChild(
-          makeClient(activeSrv).get("/api/state"),
-        );
-        yield* Deferred.await(reqEntered);
-        const closing = yield* Effect.forkChild(Scope.close(activeScope, Exit.void));
-        yield* Deferred.succeed(releaseReq, undefined);
-        expect((yield* Fiber.join(inFlight)).status).toBe(200);
-        yield* Fiber.join(closing);
-
-        // 2. Preconnect gets 200; idle keep-alive + stalled partial POST do not hang scope close.
-        const lifeScope = yield* Effect.acquireRelease(Scope.make(), (s) =>
-          Scope.close(s, Exit.void),
-        );
-        const lifeSrv = yield* startPageServer({ pageDir }).pipe(
-          Scope.provide(lifeScope),
-        );
-        const preconnected = yield* openRawTcp("127.0.0.1", lifeSrv.port);
-        expect((yield* makeClient(lifeSrv).get("/api/state")).status).toBe(200);
-        yield* preconnected.writeAll(
-          `GET ${lifeSrv.pageRoot}/?t=${lifeSrv.token} HTTP/1.1\r\nHost: 127.0.0.1:${lifeSrv.port}\r\nConnection: keep-alive\r\n\r\n`,
-        );
-        expect((yield* preconnected.readHttp()).status).toBe(200);
-
-        const stalled = yield* openRawTcp("127.0.0.1", lifeSrv.port);
-        yield* stalled.writeAll(
-          `POST ${lifeSrv.pageRoot}/api/event?t=${lifeSrv.token} HTTP/1.1\r\n` +
-            `Host: 127.0.0.1:${lifeSrv.port}\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{`,
-        );
-        yield* Scope.close(lifeScope, Exit.void);
-        yield* preconnected.close;
-        yield* stalled.close;
-
-        // 3. Dual-stack :: accepts IPv4 & IPv6; occupied 127.0.0.1 & :: preserve EADDRINUSE;
-        //    exact port rebind succeeds over TIME_WAIT & FIN_WAIT_2.
-        for (const bindHost of ["127.0.0.1", "::"] as const) {
-          const occupied = yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              Bun.listen({ hostname: bindHost, port: 0, socket: { data() {} } }),
-            ),
-            (listener) => Effect.sync(() => listener.stop(true)),
+          // 1. Scope close waits for an active in-flight request to finish.
+          const reqEntered = yield* Deferred.make<void>();
+          const releaseReq = yield* Deferred.make<void>();
+          const activeScope = yield* Effect.acquireRelease(Scope.make(), (s) =>
+            Scope.close(s, Exit.void),
           );
-          const bindFail = yield* startPageServer({
-            pageDir,
-            bindHost,
-            host: "127.0.0.1",
-            port: occupied.port,
-          }).pipe(Effect.flip);
-          expect(bindFail._tag).toBe("ServeError");
-          expect(String((bindFail as { cause?: unknown }).cause)).toMatch(
-            /in use|EADDRINUSE/i,
+          const activeSrv = yield* startPageServer({ pageDir }).pipe(
+            Scope.provide(activeScope),
           );
+          const origStateFor = activeSrv.source.stateFor;
+          Object.assign(activeSrv.source, {
+            stateFor: (rev: number | undefined) =>
+              Deferred.succeed(reqEntered, undefined).pipe(
+                Effect.andThen(Deferred.await(releaseReq)),
+                Effect.andThen(origStateFor(rev)),
+              ),
+          });
+          const inFlight = yield* Effect.forkChild(
+            makeClient(activeSrv).get("/api/state"),
+          );
+          yield* Deferred.await(reqEntered);
+          const closing = yield* Effect.forkChild(Scope.close(activeScope, Exit.void));
+          yield* Deferred.succeed(releaseReq, undefined);
+          expect((yield* Fiber.join(inFlight)).status).toBe(200);
+          yield* Fiber.join(closing);
 
-          for (const clientCloses of bindHost === "127.0.0.1"
-            ? [true]
-            : [true, false]) {
-            const s1Scope = yield* Effect.acquireRelease(Scope.make(), (s) =>
-              Scope.close(s, Exit.void),
+          // 2. Preconnect gets 200; idle keep-alive + stalled partial POST do not hang scope close.
+          const lifeScope = yield* Effect.acquireRelease(Scope.make(), (s) =>
+            Scope.close(s, Exit.void),
+          );
+          const lifeSrv = yield* startPageServer({ pageDir }).pipe(
+            Scope.provide(lifeScope),
+          );
+          const preconnected = yield* openRawTcp("127.0.0.1", lifeSrv.port);
+          expect((yield* makeClient(lifeSrv).get("/api/state")).status).toBe(200);
+          yield* preconnected.writeAll(
+            `GET ${lifeSrv.pageRoot}/?t=${lifeSrv.token} HTTP/1.1\r\nHost: 127.0.0.1:${lifeSrv.port}\r\nConnection: keep-alive\r\n\r\n`,
+          );
+          expect((yield* preconnected.readHttp()).status).toBe(200);
+
+          const stalled = yield* openRawTcp("127.0.0.1", lifeSrv.port);
+          yield* stalled.writeAll(
+            `POST ${lifeSrv.pageRoot}/api/event?t=${lifeSrv.token} HTTP/1.1\r\n` +
+              `Host: 127.0.0.1:${lifeSrv.port}\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{`,
+          );
+          yield* Scope.close(lifeScope, Exit.void);
+          yield* preconnected.close;
+          yield* stalled.close;
+
+          // 3. Dual-stack :: accepts IPv4 & IPv6; occupied 127.0.0.1 & :: preserve EADDRINUSE;
+          //    exact port rebind succeeds over TIME_WAIT & FIN_WAIT_2.
+          for (const bindHost of ["127.0.0.1", "::"] as const) {
+            const occupied = yield* Effect.acquireRelease(
+              Effect.sync(() =>
+                Bun.listen({ hostname: bindHost, port: 0, socket: { data() {} } }),
+              ),
+              (listener) => Effect.sync(() => listener.stop(true)),
             );
-            const s1 = yield* startPageServer({
+            const bindFail = yield* startPageServer({
               pageDir,
               bindHost,
               host: "127.0.0.1",
-              port: 0,
-            }).pipe(Scope.provide(s1Scope));
-            const port = s1.port;
+              port: occupied.port,
+            }).pipe(Effect.flip);
+            expect(bindFail._tag).toBe("ServeError");
+            expect(String((bindFail as { cause?: unknown }).cause)).toMatch(
+              /in use|EADDRINUSE/i,
+            );
 
-            if (bindHost === "::" && clientCloses) {
-              for (const host of ["127.0.0.1", "[::1]"]) {
-                expect(
-                  (yield* Effect.promise(() =>
-                    fetch(
-                      `http://${host}:${port}${s1.pageRoot}/api/state?t=${s1.token}`,
-                    ),
-                  )).status,
-                ).toBe(200);
+            for (const clientCloses of bindHost === "127.0.0.1"
+              ? [true]
+              : [true, false]) {
+              const s1Scope = yield* Effect.acquireRelease(Scope.make(), (s) =>
+                Scope.close(s, Exit.void),
+              );
+              const s1 = yield* startPageServer({
+                pageDir,
+                bindHost,
+                host: "127.0.0.1",
+                port: 0,
+              }).pipe(Scope.provide(s1Scope));
+              const port = s1.port;
+
+              if (bindHost === "::" && clientCloses) {
+                for (const host of ["127.0.0.1", "[::1]"]) {
+                  expect(
+                    (yield* Effect.promise(() =>
+                      fetch(
+                        `http://${host}:${port}${s1.pageRoot}/api/state?t=${s1.token}`,
+                      ),
+                    )).status,
+                  ).toBe(200);
+                }
               }
+
+              const keepAlive = yield* openRawTcp("127.0.0.1", port);
+              yield* keepAlive.writeAll(
+                `GET ${s1.pageRoot}/api/state?t=${s1.token} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: keep-alive\r\n\r\n`,
+              );
+              expect((yield* keepAlive.readHttp()).status).toBe(200);
+              yield* Scope.close(s1Scope, Exit.void);
+              if (clientCloses) yield* keepAlive.close;
+
+              yield* Effect.scoped(
+                Effect.gen(function* () {
+                  const s2 = yield* startPageServer({
+                    pageDir,
+                    bindHost,
+                    host: "127.0.0.1",
+                    port,
+                  });
+                  expect(
+                    (yield* Effect.promise(() =>
+                      fetch(
+                        `http://127.0.0.1:${port}${s2.pageRoot}/api/state?t=${s2.token}`,
+                      ),
+                    )).status,
+                  ).toBe(200);
+                }),
+              );
+              if (!clientCloses) yield* keepAlive.close;
             }
-
-            const keepAlive = yield* openRawTcp("127.0.0.1", port);
-            yield* keepAlive.writeAll(
-              `GET ${s1.pageRoot}/api/state?t=${s1.token} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: keep-alive\r\n\r\n`,
-            );
-            expect((yield* keepAlive.readHttp()).status).toBe(200);
-            yield* Scope.close(s1Scope, Exit.void);
-            if (clientCloses) yield* keepAlive.close;
-
-            yield* Effect.scoped(
-              Effect.gen(function* () {
-                const s2 = yield* startPageServer({
-                  pageDir,
-                  bindHost,
-                  host: "127.0.0.1",
-                  port,
-                });
-                expect(
-                  (yield* Effect.promise(() =>
-                    fetch(
-                      `http://127.0.0.1:${port}${s2.pageRoot}/api/state?t=${s2.token}`,
-                    ),
-                  )).status,
-                ).toBe(200);
-              }),
-            );
-            if (!clientCloses) yield* keepAlive.close;
           }
-        }
 
-        // 4. EAFNOSUPPORT fallback: :: -> 0.0.0.0 while literal IPv6 fails.
-        const origServe = Bun.serve;
-        const afSpy = vi.spyOn(Bun, "serve").mockImplementation(((opts: unknown) => {
-          if (
-            typeof opts === "object" &&
-            opts !== null &&
-            "hostname" in opts &&
-            typeof opts.hostname === "string" &&
-            opts.hostname.includes(":")
-          ) {
-            throw Object.assign(new Error("Address family not supported by protocol"), {
-              code: "EAFNOSUPPORT",
+          // 4. EAFNOSUPPORT fallback: :: -> 0.0.0.0 while literal IPv6 fails.
+          const origServe = Bun.serve;
+          const afSpy = vi.spyOn(Bun, "serve").mockImplementation(((opts: unknown) => {
+            if (
+              typeof opts === "object" &&
+              opts !== null &&
+              "hostname" in opts &&
+              typeof opts.hostname === "string" &&
+              opts.hostname.includes(":")
+            ) {
+              throw Object.assign(
+                new Error("Address family not supported by protocol"),
+                {
+                  code: "EAFNOSUPPORT",
+                },
+              );
+            }
+            return origServe(opts as Parameters<typeof Bun.serve>[0]);
+          }) as typeof Bun.serve);
+          try {
+            const literalErr = yield* startPageServer({
+              pageDir,
+              bindHost: "fd7a:115c:a1e0::1",
+              port: 0,
+            }).pipe(Effect.flip);
+            expect([
+              literalErr._tag,
+              (literalErr as { cause?: { code?: string } }).cause?.code,
+            ]).toEqual(["ServeError", "EAFNOSUPPORT"]);
+
+            const fallbackSrv = yield* startPageServer({
+              pageDir,
+              bindHost: "::",
+              host: "127.0.0.1",
+              port: 0,
             });
-          }
-          return origServe(opts as Parameters<typeof Bun.serve>[0]);
-        }) as typeof Bun.serve);
-        try {
-          const literalErr = yield* startPageServer({
-            pageDir,
-            bindHost: "fd7a:115c:a1e0::1",
-            port: 0,
-          }).pipe(Effect.flip);
-          expect([
-            literalErr._tag,
-            (literalErr as { cause?: { code?: string } }).cause?.code,
-          ]).toEqual(["ServeError", "EAFNOSUPPORT"]);
-
-          const fallbackSrv = yield* startPageServer({
-            pageDir,
-            bindHost: "::",
-            host: "127.0.0.1",
-            port: 0,
-          });
-          expect(fallbackSrv.bindHost).toBe("0.0.0.0");
-          expect(
-            (yield* Effect.promise(() =>
-              fetch(
-                `http://127.0.0.1:${fallbackSrv.port}${fallbackSrv.pageRoot}/api/state?t=${fallbackSrv.token}`,
-              ),
-            )).status,
-          ).toBe(200);
-        } finally {
-          afSpy.mockRestore();
-        }
-
-        // 5. Stop during detached start waits for the starting server and stops it cleanly.
-        const { pageDir: stopRaceDir } = yield* initPage();
-        const pageServices = yield* PageServices;
-        yield* pageServices.writeService(stopRaceDir, {
-          host: "127.0.0.1",
-          bind: "127.0.0.1",
-          port: 0,
-          enabled: true,
-          lifetime: "persistent",
-          runtime: {},
-          serverId: "",
-        });
-        yield* Effect.addFinalizer(() => cmdStop(stopRaceDir).pipe(Effect.ignore));
-        let stopFiber: Fiber.Fiber<boolean, unknown> | undefined;
-        yield* fileLock.withLock(pathService.join(stopRaceDir, SERVER_LOCK), () =>
-          Effect.gen(function* () {
+            expect(fallbackSrv.bindHost).toBe("0.0.0.0");
             expect(
-              yield* revivePage(stopRaceDir, null, { deadline: Duration.zero }),
-            ).toBeUndefined();
-            stopFiber = yield* Effect.forkChild(cmdStop(stopRaceDir));
-            yield* Effect.yieldNow;
-          }),
-        );
-        expect(yield* Fiber.join(stopFiber!)).toBe(true);
-        expect(yield* pageServices.runningServer(stopRaceDir)).toBeUndefined();
-        expect((yield* pageServices.readService(stopRaceDir))?.enabled).toBe(false);
-      }),
-    );
-  });
+              (yield* Effect.promise(() =>
+                fetch(
+                  `http://127.0.0.1:${fallbackSrv.port}${fallbackSrv.pageRoot}/api/state?t=${fallbackSrv.token}`,
+                ),
+              )).status,
+            ).toBe(200);
+          } finally {
+            afSpy.mockRestore();
+          }
+
+          // 5. Stop during detached start waits for the starting server and stops it cleanly.
+          const { pageDir: stopRaceDir } = yield* initPage();
+          const pageServices = yield* PageServices;
+          yield* pageServices.writeService(stopRaceDir, {
+            host: "127.0.0.1",
+            bind: "127.0.0.1",
+            port: 0,
+            enabled: true,
+            lifetime: "persistent",
+            runtime: {},
+            serverId: "",
+          });
+          yield* Effect.addFinalizer(() => cmdStop(stopRaceDir).pipe(Effect.ignore));
+          let stopFiber: Fiber.Fiber<boolean, unknown> | undefined;
+          yield* fileLock.withLock(pathService.join(stopRaceDir, SERVER_LOCK), () =>
+            Effect.gen(function* () {
+              expect(
+                yield* revivePage(stopRaceDir, null, { deadline: Duration.zero }),
+              ).toBeUndefined();
+              stopFiber = yield* Effect.forkChild(cmdStop(stopRaceDir));
+              yield* Effect.yieldNow;
+            }),
+          );
+          expect(yield* Fiber.join(stopFiber!)).toBe(true);
+          expect(yield* pageServices.runningServer(stopRaceDir)).toBeUndefined();
+          expect((yield* pageServices.readService(stopRaceDir))?.enabled).toBe(false);
+        }),
+      );
+    },
+  );
 });

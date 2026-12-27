@@ -46,7 +46,7 @@ const runStory = (component, props, fn) =>
     fn(steps);
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("StartBox restores draft on refusal unless the user typed since", () =>
+test("StartBox gives a refused send back ahead of words typed since", () =>
   runStory(StartBox, { commentable: true }, (s) => {
     s.send({ _tag: "Typed", text: "First idea" }).expectNone();
     s.send({ _tag: "Submitted" })
@@ -65,7 +65,17 @@ test("StartBox restores draft on refusal unless the user typed since", () =>
       .resolve(ThreadAction, "refused")
       .emitted({ _tag: "Acted" })
       .expectNone();
-    assert.equal(s.model.draft, "Newer idea");
+    assert.equal(s.model.draft, "First idea Newer idea");
+
+    // Words typed and cleared since the send leave the refused words to come back.
+    s.send({ _tag: "Typed", text: "Third idea" }).expectNone();
+    s.send({ _tag: "Submitted" }).emitted({ _tag: "Acted" }).keepPending(ThreadAction);
+    s.send({ _tag: "Typed", text: "draft" });
+    s.send({ _tag: "Typed", text: "" })
+      .resolve(ThreadAction, "unrecorded")
+      .emitted({ _tag: "Acted" })
+      .expectNone();
+    assert.equal(s.model.draft, "Third idea");
   }));
 
 test("ReplyBox keys drafts by thread so a refused reply in A never leaks into B", () =>
@@ -102,6 +112,17 @@ test("ReplyBox keys drafts by thread so a refused reply in A never leaks into B"
       .expectNone();
     assert.equal(s.model.drafts.t2, "");
     assert.equal(s.model.drafts.t1, "Reply for A");
+
+    // A reply refused after the user began another in its thread comes back ahead.
+    s.props({ thread: "t1", commentable: true });
+    s.send({ _tag: "Submitted", thread: "t1" })
+      .emitted({ _tag: "Acted" })
+      .keepPending(ThreadAction);
+    s.send({ _tag: "Typed", thread: "t1", text: "And another" })
+      .resolve(ThreadAction, "refused")
+      .emitted({ _tag: "Acted" })
+      .expectNone();
+    assert.equal(s.model.drafts.t1, "Reply for A And another");
   }));
 
 test("TurnRow seeds raw Markdown, skips unchanged saves, moves focus, and retains conflict drafts", () =>

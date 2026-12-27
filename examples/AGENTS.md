@@ -60,4 +60,4 @@ A page's typefaces, each beside its licence, and any other file of its own too l
 the tree live at their path in `<stem>.page/` there too, and every builder adds them to
 the ones here. Data of more than about 400 KB lives under `examples/data/`, and the
 page's `.data.json` names it as an `asset` capture. Publish either with
-`leaf_dev.leaf_assets`'s `clone` and `publish`.
+`cloneAssets` and `publishAssets` (`dev/ts/lib/leaf-assets.ts`).

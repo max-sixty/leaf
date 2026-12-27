@@ -16,8 +16,8 @@ a revision or a closed layer moves focus.
 
 This file holds the keyboard policy they share. Each module's header owns its contract:
 `key-reading.ts` the fields of a scope and a row and the order a key is read in,
-`key-scopes.ts` how a view reports and hears a press, `outside-keys.ts` the one door for
-an owner outside Effect UI, `keyboard.ts` when Leaf hears a key.
+`key-scopes.ts` how a view reports and hears a press, `outside-keys.ts` how code outside
+the root's views asks for a command, `keyboard.ts` when Leaf hears a key.
 
 ## Ownership
 
@@ -31,9 +31,9 @@ control shows only a key that runs it, and a capability is reported once.
 
 A press decides nothing. It reaches the owner by the command's address, and the owner
 checks that it still offers the command and does what the control's click does. A view
-reports with `KeyScopeRows`, or `KeyScopeHere` for a scope the page may hold many of; a
-widget with `withKeys` (`../../effect-widget.ts`); an owner still outside Effect UI with
-`declareKeys`, which carries its report in and a press back out and decides nothing.
+reports with `KeyScopeRows`, or `KeyScopeHere` for a scope the page may hold many of; an
+owner that draws nothing with `reportedKeys` or `pageCommand`; and a widget with `withKeys`
+(`../../effect-widget.ts`).
 Availability comes from state read through `get`, never from the document read as a
 scope is computed.
 

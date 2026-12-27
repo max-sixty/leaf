@@ -401,19 +401,26 @@ test("c comments on words selected while the page was busy", async ({
   await pressKeys(page, "g", "Shift+V", "v");
   await expect(page.locator(".lf-fp-mode")).toHaveText("Changes");
 
-  // A busy page gets the key before the selection's `selectionchange`, as one task does
-  // here.
-  await page.locator("#a").evaluate((el) => {
-    getSelection()!.selectAllChildren(el);
-    document.body.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "c",
-        code: "KeyC",
-        bubbles: true,
-        cancelable: true,
+  // A busy page gets a key pressed meanwhile before the selection's `selectionchange`.
+  const begun = page.waitForEvent("console", (said) => said.text() === "busy");
+  const busy = page.evaluate(
+    () =>
+      new Promise((heard) => {
+        const order: string[] = [];
+        addEventListener("keydown", () => order.push("key"), { capture: true });
+        document.addEventListener("selectionchange", () => {
+          order.push("selection");
+          heard(order);
+        });
+        getSelection()!.selectAllChildren(document.querySelector("#a")!);
+        console.log("busy");
+        const until = performance.now() + 500;
+        while (performance.now() < until);
       }),
-    );
-  });
+  );
+  await begun;
+  await page.keyboard.press("c");
+  expect((await busy) as string[]).toEqual(["key", "selection"]);
   await expect(page.locator(".lf-anchored-comment-box-draft blockquote")).toContainText(
     "Alpha stays as it was.",
   );

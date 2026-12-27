@@ -49,16 +49,18 @@ The player gets `hear` alone; whoever sets up or judges has the other two.
 - **`look NAME`** saves `NAME.png`, the screen, and `NAME.txt`, the accessibility tree of the
   window in front, in the session's folder. Fetch them with `scp -F ssh 'phone:NAME.*' .`
 
-Each `hear` waits until NVDA has been quiet for 1.5 seconds, or for 10 seconds while it
-reads on. It then prints every phrase since the last `hear`, with seconds since the start,
-and the number of keys so far. What NVDA says later is in the next `hear`.
+Each `hear` waits until NVDA has been silent for 1.5 seconds. NVDA reads a new page aloud
+until a key stops it, so after 10 seconds `hear` stops waiting and says `(still speaking)`.
+It then prints every phrase since the last `hear`, with seconds since the start, and the
+number of keys so far. What NVDA says later is in the next `hear`.
 
 ## What it can't show
 
-- **What was cut off.** `hear` prints a phrase when NVDA hands it to its voice. The voice here
-  is silent but takes the time to speak, about 300 words a minute, so that a key can stop NVDA
-  from reading on. The person might not have heard the end of the last phrases before a
-  key, and while NVDA reads a whole page they are up to ten lines ahead.
+- **What was cut off.** The voice is silent but takes the time to speak, about 300 words a
+  minute, and a key stops it as on any machine. `hear` prints a phrase as soon as NVDA hands
+  it to the voice, though, so of several keys in one command, or after `(still speaking)`,
+  the person may have missed the last phrases before a key. While NVDA reads a page those
+  are up to ten lines.
 - **Sounds.** A beep or chime isn't in the output. NVDA is set to say "Browse mode" and "Focus
   mode", which it marks with a sound by default. Its other settings are its defaults.
 - **How it sounds**: pronunciation, pitch, and whether two phrases run together.

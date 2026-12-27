@@ -42,6 +42,13 @@ jobs:
           Start-Process pythonw C:\listen\desk.py, C:\listen, $nvda
           do { Start-Sleep 1 } until (Select-String ready C:\listen\desk.log)
 
+      # A browser's first start is slow, and NVDA then says less of the page.
+      - name: Start the browsers
+        run: |
+          open about:blank firefox
+          open about:blank chrome
+          hear wait 1
+
       - name: Let in the key's holder
         env:
           KEY: ${{ inputs.key }}

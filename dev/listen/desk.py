@@ -308,10 +308,16 @@ def tree(window: int) -> str:
     lines = []
 
     def add(element, depth: int) -> None:
-        facts = {
-            key: element.GetCachedPropertyValue(value) for key, value in shown.items()
-        }
-        said = "".join(f" {key}={value!r}" for key, value in facts.items() if value)
+        said = ""
+        for key, property_id in shown.items():
+            value = element.GetCachedPropertyValueEx(property_id, True)
+            if key == "aria" and value:
+                value = ";".join(
+                    p for p in value.split(";") if not p.endswith("=false")
+                )
+            # An element without the property gives an object that says so.
+            if value and isinstance(value, str | int):
+                said += f" {key}={value!r}"
         lines.append(
             f"{'  ' * depth}{element.GetCachedPropertyValue(role)}"
             f" {element.GetCachedPropertyValue(name)!r}{said}"

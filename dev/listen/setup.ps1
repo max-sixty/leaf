@@ -31,8 +31,9 @@ foreach ($policy in 'BrowserSignin', 'DefaultBrowserSettingEnabled', 'MetricsRep
     'PasswordManagerEnabled', 'PrivacySandboxPromptEnabled', 'PromotionalTabsEnabled') {
     Set-ItemProperty $chrome $policy 0 -Type DWord
 }
-# Without a choice of what it opens with, Chrome shows a bar that offers to restore tabs.
-Set-ItemProperty $chrome RestoreOnStartup 5 -Type DWord
+# Chrome lays a bar over the first pages that offers to restore tabs. It counts how often.
+'{"browser": {"session_restore_infobar_times_shown": 1000}}' |
+    Set-Content 'C:\Program Files\Google\Chrome\Application\initial_preferences'
 $firefox = 'C:\Program Files\Mozilla Firefox\distribution'
 New-Item -ItemType Directory -Force $firefox | Out-Null
 @{
@@ -50,7 +51,7 @@ New-Item -ItemType Directory -Force $firefox | Out-Null
     }
 } | ConvertTo-Json -Depth 4 | Set-Content $firefox\policies.json
 
-try { Set-DisplayResolution 1920 1080 -Force } catch { "resolution: $_" }
+Set-DisplayResolution 1920 1080 -Force
 
 # `phone.ts` comes in as `runner`, whom only a key lets in: nobody learns this password.
 $password = ConvertTo-SecureString "$(New-Guid)Aa1" -AsPlainText -Force

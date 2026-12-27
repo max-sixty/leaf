@@ -13,7 +13,7 @@ import { messageWithId } from "../records/thread/selectors.js";
 import { walkPosition } from "../records/walk-position.js";
 import { readWork } from "../records/work/place.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
-import { noticeReadingAtom } from "../transport/notifications.js";
+import { noticeReadingAtom, peekPress } from "../transport/notifications.js";
 import { fitView } from "./box-motion.js";
 import { fieldWalk, pressReading, type createField } from "./field.js";
 import { drawnPanelIcon } from "./icon.js";
@@ -87,6 +87,7 @@ const actsOf = (
     PressedBack: () => goBack(),
     PressedClose: closePanel,
     PressedShowOnPage: thread.showOpenOnPage,
+    EnteredReply: thread.enterReply,
     PressedStepThread: ({ delta }) => thread.stepThread(delta, get),
     PressedNextUnread: ({ thread: key }) => thread.nextUnread(key),
     PressedNews: ({ thread: id }) => thread.showNews(id),
@@ -206,8 +207,8 @@ const actsOf = (
     PageSent: ({ raw, lands }) => field.sendPage(raw, lands),
     PressedSave: field.savePage,
     PressedFieldEnd: field.pressEnd,
-    // A press on the folded icon's peek opens what its notice names.
-    PressedNotice: () => get(noticeReadingAtom).opens?.(),
+    // A press on the folded icon's peek opens what its notice names (`peekPress`).
+    PressedNotice: () => peekPress(get(noticeReadingAtom))?.(),
     // Open latest on `.lf-fp-peek`, which leaves the view standing in the panel and the
     // words in its field as they are.
     PressedReady: showLatest,

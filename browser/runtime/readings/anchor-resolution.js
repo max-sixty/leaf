@@ -65,7 +65,6 @@ import {
   textNodesUnder,
   quoteFrom,
   DATUM,
-  dataOwner,
   elementById,
   excerpt,
   findQuote,
@@ -532,7 +531,7 @@ const anchorForDatum = (
   datum         ,
   fields                                    = {},
 )                => {
-  const owner = dataOwner(datum);
+  const owner = drawingWidget(datum);
   const section = owner?.id;
   const key = datum.getAttribute("data-lf-datum");
   if (!section || key === null || !datum.hasAttribute("data-lf-projection"))
@@ -563,7 +562,7 @@ const anchorForDatum = (
 // Whether a widget drew two datums from one source, as both ends of a passage across
 // its data are: the passage's own words say whether what stands between them still holds.
 const drawnTogether = (a         , b         ) =>
-  dataOwner(a) === dataOwner(b) &&
+  drawingWidget(a) === drawingWidget(b) &&
   a.getAttribute("data-lf-source") === b.getAttribute("data-lf-source");
 
 export function datumAimTarget(datum             )                   {

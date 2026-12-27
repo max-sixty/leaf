@@ -138,8 +138,6 @@ interface DocumentEventMap {
     description: string;
     travels: boolean;
   }>;
-  /** The margin has laid out its rows. */
-  "lf-margin-layout": CustomEvent<null>;
   /** A text field is about to take an edit of its own, from the field, bubbling and
    * composed (`annotations/composing/text-field.js`, `#beforeEdit`). */
   "lf-before-edit": Event;

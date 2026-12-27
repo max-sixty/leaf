@@ -197,6 +197,8 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 
 
 
+
+
 // The name a row's key scope carries, which a reading of where the user is reads
 // (dom/keyboard/key-location.ts); an entry's key may hold a space, which a scope's list
 // can't.
@@ -390,8 +392,11 @@ export function createMarginRail            (host                      ) {
   // layout as what it registers changes, and lets it go as the row goes.
   const RowMount = Mount.make(
     "MarginRow.row",
-    { args: { key: Schema.String }, beforeCommit: true },
-    (element             , { key }) => {
+    {
+      args: { key: Schema.String, reading: Schema.Any, controls: Schema.String },
+      beforeCommit: true,
+    },
+    (element             , { key, controls }, changes) => {
       const part = (selector        ) => element.querySelector             (selector) ;
       const followed = host.follow({
         key,
@@ -405,7 +410,16 @@ export function createMarginRail            (host                      ) {
         followed.registered,
         { immediate: true },
       );
-      return Effect.never.pipe(
+      let held = controls;
+      return changes.pipe(
+        Stream.drop(1),
+        Stream.runForEach((drawn) =>
+          Effect.sync(() => {
+            followed.redrawn(drawn.controls !== held);
+            held = drawn.controls;
+          }),
+        ),
+        Effect.as(Component.noop),
         Effect.ensuring(
           Effect.sync(() => {
             stop();
@@ -899,7 +913,13 @@ export function createMarginRail            (host                      ) {
           "data-lf-state": cluster.state,
         })
         .on("focusout", ({ within }) => (within ? undefined : RowMessage.Left()))
-        .onMount(RowMount({ key }))
+        .onMount(
+          RowMount({
+            key,
+            reading,
+            controls: [...faces.direct, ...faces.options].join(" "),
+          }),
+        )
         .children(direct, marker, cluster.folded ? [options, more] : [more, options]);
     },
   });

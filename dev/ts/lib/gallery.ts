@@ -2,13 +2,14 @@
  * Shared Leaf gallery primitives (`media`, `shot`, `galleryPage`, `compared`) and the
  * unified gallery runner driving `leaf-dev marks` and `leaf-dev margin-entries`.
  */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Console, Effect, Option } from "effect";
 import { Command } from "effect/cli";
 import type * as Playwright from "playwright-core";
+import { mediaName } from "../../../server/serving/media.ts";
 import { escapeHtml } from "../../../server/source/html.ts";
+import { MEDIA_DIR } from "../../../server/source/urls.ts";
 import {
   armEntries,
   type ArmName,
@@ -33,11 +34,11 @@ export const SCALE = 2;
 
 /** Write PNG bytes under their SHA-256 content name in `directory` and return `/media/...`. */
 export const media = (directory: string, data: Uint8Array): string => {
-  const name = `${crypto.createHash("sha256").update(data).digest("hex").slice(0, 16)}.png`;
+  const name = mediaName(data, ".png");
   const target = path.join(directory, name);
   fs.mkdirSync(directory, { recursive: true });
   if (!fs.existsSync(target)) fs.writeFileSync(target, data);
-  return `/media/${name}`;
+  return `/${MEDIA_DIR}/${name}`;
 };
 
 /** One case's captures: an `lf-shot` pair when `before` is given, else a linked image. */

@@ -16,7 +16,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
-import { openPage, rendered, roundTrip, told } from "../../harness/waits.ts";
+import { openPage, rendered, roundTrip, select, told } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { expectPreviewWords, pressCommentNote, widgetFixture } from "./helpers.ts";
 
@@ -842,3 +842,70 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
   await expect(preview).toBeVisible();
   await expect(preview).toContainText("Draft about screenshot contrast");
 });
+
+test(
+  "a widget's Comment button takes the words selected inside its own block",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Hall",
+        `<h1 id="t">Hall</h1><p id="out">The caterer wants a number by Friday.</p>
+<lf-group id="hall"><h2 id="hh">Book the Corn Hall?</h2><p id="in">It holds eighty people at tables.</p><p id="last">The piano is out of tune.</p></lf-group>
+<p id="next">The band plays at nine.</p>`,
+      ),
+    );
+    await openPage(page, served.url);
+    const press = page.locator("#hall > .lf-group-controls > .lf-group-comment");
+    const box = page.locator(".lf-anchored-comment-box");
+    const quote = page.locator("#lf-anchored-comment-box-quote");
+    const field = page.locator(".lf-response-control");
+    // Drags from the first letter of one passage to the last of another.
+    const drag = async (from: string, to: string) => {
+      const ends = await page.evaluate(
+        ([a, b]) => {
+          const range = document.createRange();
+          range.selectNodeContents(document.querySelector(a!)!);
+          const start = range.getClientRects()[0]!;
+          range.selectNodeContents(document.querySelector(b!)!);
+          const end = [...range.getClientRects()].at(-1)!;
+          return [
+            [start.left + 1, start.top + start.height / 2],
+            [end.right - 1, end.top + end.height / 2],
+          ] as const;
+        },
+        [from, to],
+      );
+      await select(page, [...ends[0]], [...ends[1]]);
+      expect(await page.evaluate(() => String(getSelection()))).not.toBe("");
+    };
+    const putAway = async () => {
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => getSelection()!.removeAllRanges());
+      await expect(field).toHaveCount(0);
+    };
+
+    await drag("#in", "#in");
+    await press.click();
+    await expect(field).toBeFocused();
+    await expect(quote).toHaveText("“It holds eighty people at tables.”");
+    await expect(box).toHaveAttribute("aria-label", /^Respond to “It holds eighty/);
+    await putAway();
+
+    for (const [from, to] of [
+      ["#out", "#out"],
+      ["#last", "#next"],
+    ] as const) {
+      await drag(from, to);
+      await press.click();
+      await expect(field).toBeFocused();
+      await expect(box).toHaveAttribute("aria-label", /Book the Corn Hall/);
+      await putAway();
+    }
+
+    await press.click();
+    await expect(field).toBeFocused();
+    await expect(box).toHaveAttribute("aria-label", /Book the Corn Hall/);
+  },
+);

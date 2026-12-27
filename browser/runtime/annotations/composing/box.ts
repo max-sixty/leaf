@@ -44,6 +44,7 @@ import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
+import { pageRange } from "../../dom/native-selection.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import {
@@ -53,7 +54,7 @@ import {
 } from "../../dom/user-intent.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { closestAcross, upFrom } from "../../lib/shadow-tree.js";
+import { closestAcross, under, upFrom } from "../../lib/shadow-tree.js";
 import { counted } from "../../lib/words.js";
 import {
   addressedFocus,
@@ -696,9 +697,15 @@ const make = Effect.gen(function* () {
    *  the user in its field. Any visible part of the subject is enough, since the box owns
    *  its attachment; one wholly out of view, as from a stale location, is travelled to
    *  first. */
-  const commentOn = ({ anchor, element = null, point = null }: Target) => {
+  const commentOn = (
+    { anchor, element = null, point = null }: Target,
+    takesWordsInside = false,
+  ) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
     const selection = getSelection();
+    const words = takesWordsInside && selectedWords(get);
+    if (words && under(pageRange(selection!).commonAncestorContainer, element))
+      return open(words);
     if (selection?.rangeCount) selection.removeAllRanges();
     open(anchor, { point });
   };

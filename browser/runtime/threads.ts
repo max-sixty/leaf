@@ -327,10 +327,10 @@ const ThreadMarkControl = Html.component({
 /** A widget's Thread button in its view, in a margin entry's face:
  *  `ThreadMark(h, { key, props: { class? } })`, `class` placing it.
  *  Renders nothing when the widget seat is not commentable (unnamed, offline, or in a
- *  thread message). At rest it is a Comment press that opens Leaf's comment box; when
- *  standing threads or a put-away draft belong to the widget it takes ownership of their
- *  indicator and opens Leaf's thread card from this button, suppressing any duplicate
- *  margin pin. */
+ *  thread message). At rest it opens Leaf's comment box, on the words selected inside the
+ *  widget or else on the widget; when standing threads or a put-away draft belong to the
+ *  widget it takes ownership of their indicator and opens Leaf's thread card from this
+ *  button, suppressing any duplicate margin pin. */
 const ThreadMarkNoDeps = Html.component({
   name: "leaf/ThreadMark",
   props: Schema.Struct({

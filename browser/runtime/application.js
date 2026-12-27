@@ -542,7 +542,9 @@ export function applicationLayer({
         Layer.succeed(ThreadActions, {
           readThreads: readThreadsWithComposing,
           composeThread: (caller, datum) =>
-            composeThreadAt(caller, datum, comment.commentOn),
+            composeThreadAt(caller, datum, (target) =>
+              comment.commentOn(target, datum === undefined),
+            ),
           pressMark: margin.pressMark,
           registerThreadPresentation: (owner, open) =>
             attachPrimary({ owner, open, reader: readerAt(owner) }),

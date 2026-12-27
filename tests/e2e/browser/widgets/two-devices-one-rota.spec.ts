@@ -137,3 +137,42 @@ for (const [here, there, rota] of [
     takeBrowserErrors(phone);
     await reads([page, phone], rota);
   });
+
+// The phone's own acts, kept from before its page closed.
+for (const [here, there, rota] of [
+  // A later act on other members: the kept one is sent, and both stand.
+  [["mon with tue"], "wed with thu", "mon Ben, tue Ada, wed Dee, thu Cy"],
+  [["mon with tue"], "tue with wed", "mon Ada, tue Cy, wed Ben, thu Dee"],
+  // The first gives way, and takes the one made on top of it.
+  [
+    ["mon with tue", "tue with wed"],
+    "mon with thu",
+    "mon Dee, tue Ben, wed Cy, thu Ada",
+  ],
+  // Neither covers the other, so both are kept, and sent in turn.
+  [["mon with tue", "tue with wed"], null, "mon Ben, tue Cy, wed Ada, thu Dee"],
+] as const)
+  test(`the phone swaps ${here.join(", then ")} without a signal, and opens again after ${there ?? "no other swap"}`, async ({
+    browser,
+    page,
+    serve,
+  }) => {
+    const { served, phone } = await open({ browser, page, serve } as Fixtures);
+    await phone.route("**/api/event", refuse);
+    for (const shifts of here) await swap(phone, shifts);
+    await phone.waitForTimeout(500);
+    takeBrowserErrors(phone);
+    await phone.goto("about:blank");
+    if (there) {
+      await swap(page, there);
+      await expect
+        .poll(async () =>
+          (await served.readEvents()).some(({ kind }) => kind === "action"),
+        )
+        .toBe(true);
+    }
+    await phone.unroute("**/api/event", refuse);
+    await openPage(phone, served.baseUrl);
+    await phone.waitForTimeout(2000);
+    await reads([page, phone], rota);
+  });

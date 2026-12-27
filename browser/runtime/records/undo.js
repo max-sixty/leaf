@@ -230,7 +230,7 @@ import {
   widgetDraft,
 } from "./drafts.js";
 import { readEditorsForContext, shownIn } from "./draft-editors.js";
-import { declaredWords, unitOf } from "../state/registry-contract.js";
+import { declaredWords, unitOf, unitsOf } from "../state/registry-contract.js";
 import { widgetStateWith } from "../state/widget-reading.js";
 import { agentName } from "../state/semantic-state.js";
 import { hasSource } from "../state/work/source.js";
@@ -819,15 +819,16 @@ export const UndoKeys = Html.component({
 // The page next opened here names each one the log doesn't hold. An act being taken back
 // isn't kept, but its undo is, and the page next opened, which reads the log, names it
 // where the log holds the act (`undoes`) and no undo of it. Words come back as a draft
-// instead (records/drafts.js, `tellUnsent`). A later act in the same `place`, the part of
-// a widget whose state the act set, stands instead of it. One whose verb is `unsent` wakes
-// nobody, so that page sends it if its place and widget are as they were (`over`).
+// instead (records/drafts.js, `tellUnsent`). A later act that sets every one of its
+// `places`, the parts of a widget whose state the act set, stands instead of it. One whose
+// verb is `unsent` wakes nobody, so that page sends it if its places and widget are as they
+// were (`over`), and no act it was made on top of went unsent.
 const Unsent = Schema.Struct({
   attempt: Schema.String,
   // The attempt of the act an undo takes back.
   undoes: Schema.NullOr(Schema.String),
   widget: Schema.optional(Schema.String),
-  place: Schema.String,
+  places: Schema.Array(Schema.String),
   // The act itself, whose place the error's press goes to.
   act: Schema.Record(Schema.String, Schema.Unknown),
   words: Schema.String,
@@ -838,10 +839,20 @@ const Unsent = Schema.Struct({
 
 const holds = (value         ) => (words        ) =>
   JSON.stringify([value]).includes(JSON.stringify(words));
+const membersOf = (act           ) =>
+  unitsOf((act.meaning?.state                                 ) ?? {}, {
+    widget: act.widget ?? "",
+    detail: typeof act.detail === "object" ? act.detail : {},
+  });
 const lastIn = (get          , act           ) =>
   get(runtimeAtoms.state)?.events.findLast(
-    (event) => event.widget === act.widget && unitIn(event) === unitIn(act),
+    (event) =>
+      event.widget === act.widget &&
+      membersOf(event).some((unit) => membersOf(act).includes(unit)),
   );
+/** Whether `later` stands instead of `one`, which it does where it sets all that one did. */
+const covers = (later         , one         ) =>
+  one.places.every((place) => later.places.includes(place));
 const overIn = (get          , act           ) => {
   const over = [sourceNodeById(get, act.widget ?? ""), lastIn(get, act)?.id];
   return valueDigest(JSON.stringify(over, (key, it) => (key === "key" ? 0 : it)));
@@ -877,7 +888,9 @@ export const notSent = (get          , one            )                 => {
     attempt: one.event.attempt,
     undoes,
     widget: act.widget,
-    place: one.coordinate ?? what,
+    places: one.parts.length
+      ? one.parts.map((part) => part.coordinate)
+      : [one.coordinate ?? what],
     act,
     words: what,
     ...("unsent" in (one.projection?.spec ?? {}) && { typed: typedIn(act) }),
@@ -924,10 +937,19 @@ const unsentLayer = (show                                             , post    
               : notSent((atom) => registry.get(atom), one);
           return act ? [act] : [];
         });
-        const last = new Map(acts.map((act) => [act.undoes ?? act.place, act]));
-        const standing = new Set([...last.values()].map(({ attempt }) => attempt));
+        const last = acts.filter(
+          (act, at) =>
+            !acts
+              .slice(at + 1)
+              .some((later) =>
+                act.undoes || later.undoes
+                  ? act.undoes === later.undoes
+                  : covers(later, act),
+              ),
+        );
+        const standing = new Set(last.map(({ attempt }) => attempt));
         for (const attempt of kept) if (!standing.has(attempt)) forget(attempt);
-        for (const one of last.values()) {
+        for (const one of last) {
           if ([...kept, ...left.map((each) => each.attempt)].includes(one.attempt))
             continue;
           const over =
@@ -957,8 +979,9 @@ const unsentLayer = (show                                             , post    
           : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
         void afterPresentation(() => {
           const read           = (atom) => registry.get(atom);
+          const unsent = new Set        ();
           const settle = async (one         , at        ) => {
-            const { attempt, undoes, widget, place, words } = one;
+            const { attempt, undoes, widget, places, words } = one;
             const held = undoes && own.events.find((event) => event.attempt === undoes);
             const act = (held || one.act)             ;
             const settled = (events                       ) =>
@@ -975,15 +998,23 @@ const unsentLayer = (show                                             , post    
               notSent(read, other),
             );
             const later = [...left.slice(at + 1), ...here].some(
-              (other) => other && !other.undoes && other.place === place,
+              (other) => other && !other.undoes && covers(other, one),
             );
+            const rests = places.some((place) => unsent.has(place));
             // One that would open an answered question again is the agent's to hear of.
             const wakes = answer && !one.act["answered"];
-            if (one.typed && one.over === overIn(read, act) && !later && !wakes) {
+            if (
+              one.typed &&
+              one.over === overIn(read, act) &&
+              !later &&
+              !rests &&
+              !wakes
+            ) {
               const { id: _id, ts: _ts, meaning: _meaning, ...event } = one.act;
               if (await post(event                  )) return;
               run(Effect.ignore(browser.set(attempt, one)));
             }
+            for (const place of undoes ? [] : places) unsent.add(place);
             const typed = (one.typed ?? []).filter((said) => !holds(last)(said));
             const { id, clear } = errors.raiseError(
               `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
@@ -1011,7 +1042,7 @@ const unsentLayer = (show                                             , post    
             const over = (get          ) =>
               settled(get(runtimeAtoms.state)?.events ?? []) ||
               get(runtimeAtoms.unresolved).some((one) =>
-                [place, ...typed].every(holds(notSent(get, one))),
+                [...places, ...typed].every(holds(notSent(get, one))),
               ) ||
               null;
             void until(over).then(clear);

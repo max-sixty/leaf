@@ -177,10 +177,24 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               // Words from a draft return to their box, which shows what was refused.
               const one = applicationState.entry(event.attempt);
               const act = one && !fromDraft(event.attempt) && notSent(read, one);
+              // What the user typed goes with its act, so the error says it.
+              const gone = [
+                event.attempt,
+                ...applicationState.dependents(event.attempt),
+              ];
+              const typed = new Set(
+                gone.flatMap((attempt) => {
+                  const lost = applicationState.entry(attempt);
+                  return (lost && notSent(read, lost)?.typed) ?? [];
+                }),
+              );
+              const words = typed.size
+                ? `“${[...typed].join("”, “")}”`
+                : act && act.words;
               return {
                 accepted: null,
                 state: answered.state,
-                refusal: `${event.kind === "undo" ? "Not undone" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`}${act ? `: ${act.words}` : ""} — ${outcome.refused}`,
+                refusal: `${event.kind === "undo" ? "Not undone" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`}${words ? `: ${words}` : ""} — ${outcome.refused}`,
               };
             }
             retrying(waits);

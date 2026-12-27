@@ -19,10 +19,10 @@
    `preview` place, unless the user is typing in a field, which Escape leaves first
    (dom/keyboard/key-reading.ts). So is a press beside it, one Leaf takes for its own
    included, as Alt and a click that comments, which the kit never hears. Either closes
-   the card through its own state, as a close the kit asks for does. A press on a link also suppresses
-   hover-triggered opens until the pointer leaves the link, so clicking a link in a
-   sticky bar never pops its card over the place the reader jumped to while keyboard
-   focus opens stay intact. */
+   the card through its own state, as a close the kit asks for does. A press on a link
+   also suppresses hover-triggered opens until the pointer leaves the link, so clicking a
+   link in a sticky bar never pops its card over the place the reader jumped to while
+   keyboard focus opens stay intact. */
 import {
   Command,
   Component,

@@ -67,11 +67,11 @@ export const lazyWidgetFor = (tag        )             => {
   return lazy;
 };
 
-/** Begin downloading declared widget modules for `scope` without awaiting them. */
-export function warmWidgetModules(scope       ) {
-  for (const tag of widgetImports(scope, registry.$modules))
-    void lazyWidgetFor(tag).preload();
-}
+/** Download the widget modules `scope` declares, settling once each has loaded or failed. */
+export const warmWidgetModules = (scope       ) =>
+  Promise.all(
+    widgetImports(scope, registry.$modules).map((tag) => lazyWidgetFor(tag).preload()),
+  );
 
 
 

@@ -7,7 +7,6 @@ from interact_support import (
     COMPOSITE_TIMEOUT,
     wait_for,
 )
-from journeys.test_render_export import requested_documents
 from leaf_support import parse_events
 from playwright.sync_api import expect
 from render_harness import (
@@ -25,6 +24,24 @@ from ..journeys.test_render_export import (  # noqa: F401
     served_preview_fixture,
     watched_preview_fixture,
 )
+
+
+def requested_documents(page):
+    """Record each document the page's main frame requests, in order.
+
+    A reload is a document request. `framenavigated` would also count the address the
+    bootstrap rewrites in place with `history.replaceState`, which loads nothing.
+    """
+    documents = []
+    page.on(
+        "request",
+        lambda request: (
+            documents.append(request.url)
+            if request.is_navigation_request() and request.frame == page.main_frame
+            else None
+        ),
+    )
+    return documents
 
 
 def test_preview_watches_source_without_losing_user_state(browser, watched_preview):

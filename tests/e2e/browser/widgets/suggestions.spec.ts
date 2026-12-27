@@ -6,6 +6,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { NESTED_PROPOSAL_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
+  compose,
   evaluateProbe,
   holdMatching,
   holdRoutes,
@@ -13,16 +14,19 @@ import {
   openPage,
   panelMenu,
   refuse,
+  rendered,
   resized,
   rootOverflow,
   roundTrip,
   sending,
+  tabOnto,
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { expectNear, rowFor } from "../margin/helpers.ts";
 import { unfoldedButton } from "../projection/helpers.ts";
+import { appendComment, openMarginCard } from "../threads/support.ts";
 import { boxOf, expectAcceptAll, HOLD_MOTION } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -79,6 +83,65 @@ async function readDecisions(served: ServedPage) {
       return [e["widget"], detail?.["outcome"] ?? e["verb"]];
     });
 }
+
+const wrapped = (id: string, was: string, now: string) =>
+  `<lf-suggestion id="${id}"><lf-old>${was}</lf-old><lf-new>${now}</lf-new></lf-suggestion>`;
+
+test(
+  "a digit still answers a question as a version wraps it in the page's first suggestion",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const ask = (id: string, last: string) =>
+      `<lf-group id="${id}-ask" label="When do we leave?"><h2>When do we leave?</h2><lf-options id="${id}">` +
+      `<lf-option id="${id}-fri">Friday</lf-option><lf-option id="${id}-sat">${last}</lf-option></lf-options></lf-group>`;
+    const served = await serve(leafPage("Leaving", ask("when", "Saturday")));
+    await openPage(page, served.baseUrl);
+    await tabOnto(page.locator("#when-fri .lf-pick"));
+
+    const proposed = wrapped("later", ask("when", "Saturday"), ask("then", "Sunday"));
+    await holdRoutes(page, "**/lf-suggestion.js", async (asked) => {
+      await served.publish(2, leafPage("Leaving", proposed), "Proposed Sunday");
+      await asked;
+    });
+    await expect(page.locator("#later #when-ask")).toBeVisible();
+    await told(page);
+
+    await sending(page, "the answer", () => page.keyboard.press("2"));
+    const actions = (await served.readEvents()).filter((e) => e.kind === "action");
+    expect(actions.map((e) => [e["widget"], e["detail"]])).toEqual([
+      ["when", { value: ["when-sat"] }],
+    ]);
+  },
+);
+
+test(
+  "a reply stays in its card as a version wraps its paragraph in the page's first suggestion",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const plan = '<p id="plan">We leave on Friday, with the tents.</p>';
+    const served = await serve(leafPage("Plan", plan));
+    const thread = appendComment(served, "How long is it?", {
+      anchor: { element: "plan" },
+    });
+    await openPage(page, served.baseUrl);
+    const card = await openMarginCard(page, thread, "plan");
+    const reply = card.locator(".lf-thread-reply leaf-text");
+    await reply.click();
+    await page.keyboard.type("Two");
+
+    const proposed = wrapped("later", plan, "<p>We leave on Sunday.</p>");
+    await holdRoutes(page, "**/lf-suggestion.js", async (asked) => {
+      await served.publish(2, leafPage("Plan", proposed), "Proposed Sunday");
+      await asked;
+    });
+    await expect(page.locator("#later #plan")).toBeVisible();
+    await told(page);
+
+    await page.keyboard.type(" days");
+    await expect(reply).toBeFocused();
+    await expect(reply).toHaveJSProperty("value", "Two days");
+  },
+);
 
 test("suggestions sharing a block keep source and keyboard order", async ({
   page,
@@ -742,6 +805,33 @@ test("a decision from another tab hands a user in the retired slot to Undo", asy
   });
   await expect(marginBtn(page, "sug", "undo")).toBeFocused();
   await expect(control).toBeHidden();
+});
+
+test("a comment box stays beside a suggestion another device rejects", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(SHORT_SUGGESTION);
+  await openPage(page, served.url);
+  await compose(page, "#now");
+  await page.keyboard.type("Three is");
+  const box = page.locator(".lf-anchored-comment-box");
+  const before = await boxOf(box);
+  const other = await openPage(await browser.newPage(), served.url);
+  await sending(other, "the other device's rejection", async () => {
+    await (await unfoldedButton(marginBtn(other, "sug", "reject"))).click();
+  });
+  await expect(page.locator("#now")).toBeHidden();
+  await rendered(page);
+  const after = await boxOf(box);
+  expectNear(after.x, before.x, 1);
+  expectNear(after.y, before.y, before.height);
+  await page.keyboard.type(" plenty");
+  await expect(page.locator(".lf-response-control")).toHaveJSProperty(
+    "value",
+    "Three is plenty",
+  );
 });
 
 test("a widget naming its own words does not read the runtime's", async ({

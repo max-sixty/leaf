@@ -1952,13 +1952,13 @@ exec "${process.execPath}" -e '
       state,
       "leaf",
       "sessions",
-      `${sessionKey(sessionId)}.state@1.json`,
+      `${sessionKey(sessionId)}.state@2.json`,
     );
     fs.mkdirSync(path.dirname(stateFile), { recursive: true });
     fs.writeFileSync(
       stateFile,
       JSON.stringify({
-        format: "leaf-session-state/1",
+        format: "leaf-session-state/2",
         antigravityEndpoint: {
           address: "127.0.0.1:1",
           token: "",

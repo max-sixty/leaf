@@ -9,9 +9,9 @@
 
    A kept value is JSON. One that is a record, a plain object, is kept an entry to a
    key, so a change to one entry writes that entry alone and moves no other entry's
-   bytes: a file editor that keeps a draft for each file writes only the draft the
-   user is typing in. The member's own key says which entries the record holds. Any
-   other value is kept whole under the member's key. */
+   bytes: a diff that keeps a fold for each file writes only the one the user pressed.
+   The member's own key says which entries the record holds. Any other value is kept
+   whole under the member's key. */
 import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";

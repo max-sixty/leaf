@@ -191,6 +191,7 @@ const preservePersistentState = (state: SessionState): SessionState => ({
   hookRoot: state.hookRoot,
   queuedLines: state.queuedLines,
   antigravityEndpoint: state.antigravityEndpoint,
+  movedPages: state.movedPages,
 });
 
 const hasStateFields = (state: SessionState): boolean =>
@@ -499,8 +500,10 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       ): Effect.Effect<boolean, PlatformError.PlatformError> =>
         withFsPath(
           Effect.gen(function* () {
-            for (const { claim } of yield* readClaims(home, sessionId)) {
-              if (yield* pageStands(claim.page)) return true;
+            const moved = (yield* readState(sessionId))?.movedPages ?? [];
+            const named = yield* readClaims(home, sessionId);
+            for (const page of [...moved, ...named.map(({ claim }) => claim.page)]) {
+              if (yield* pageStands(page)) return true;
             }
             return false;
           }),

@@ -8,7 +8,8 @@
 
    Each draft's owner registers a `DraftHost` for its prefix (`registerDraftHost`) or
    supplies `resume` through `watchDraft`; any other draft is held by a live editor
-   registered for its context, each for its owner's lifetime. */
+   registered for its context, each for its owner's lifetime, else by the widget it is
+   for (`draftWidget`). */
 
 import { runtime } from "../state/context.js";
 import { randomId } from "../base/ids.js";

@@ -48,6 +48,7 @@ import {
   expectPanelSays,
   heardDraft,
   heardDraftSettled,
+  lostError as lost,
   pageComment,
   press,
   restarting,
@@ -73,10 +74,6 @@ interface OutageSession {
 }
 
 const keyboard = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
-const lost = (page: Page) =>
-  page.locator(
-    '.lf-fp-peek[data-lf-shown][data-lf-kind="error"], .lf-fp-field:has(leaf-text[data-lf-says="error"])',
-  );
 const FIRST = "About the first passage.";
 const SECOND = "Then a second thought.";
 const NOT_SENT = "Not sent. Kept as a draft";

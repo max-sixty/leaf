@@ -23,7 +23,9 @@
    panel's field says it as an error about nothing, with the words and press it adds
    there (`away`, `errorFace`); the Errors list keeps its own words. The floating panel's field
    also says an error about nothing, in its status's place while it is empty, until the
-   user's first edit there (panel/field.js, `bind`). An error no field stands for, or one the user has
+   user's first edit there (panel/field.js, `bind`); a staying error (`stays`) survives
+   edits and moves to `.lf-fp-peek` while the page field cannot show it (`panel/panel.ts`,
+   `peekProps`). An error no field stands for, or one the user has
    passed, waits in the Errors list in the Leaf menu, with a dot on the icon, the
    Menu tab and the menu's Errors until the user opens the list (`seeErrors`), so the
    dots lead from the icon to the row. The user chose this over
@@ -89,7 +91,6 @@ import { Notifications } from "./notifications.js";
 
 
 
-
 // The list keeps the latest errors only; older ones have long stopped mattering.
 const KEPT = 100;
 const errors = createStateAtom                        (Object.freeze([]));
@@ -105,8 +106,7 @@ export const errorsAtom = errors.atom;
 const about = (error             , draft                           ) =>
   draft != null && (error.subject === draft || error.draft === draft);
 
-/** The newest error that stays until the user addresses it: shown in the empty page
- *  field while uncovered, and in `.lf-fp-peek` while the field is covered or folded. */
+/** The newest error that stays until addressed (`panel/panel.ts`, `peekProps`). */
 export const stayingError = (get          ) =>
   get(errors.atom).find(({ passed, stays }) => stays && !passed) ?? null;
 

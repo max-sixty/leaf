@@ -464,6 +464,30 @@ const peekPress = (h: H, action: string, pressed: FloatingPanelMessage) =>
       .onMount(StandsWhereTheUserIs({}))
       .children(actionName(action)),
   );
+const peekContent = (h: H, peek: FloatingPanelProps["peek"]) => {
+  if (peek === null) return [];
+  if (peek.kind === "notice")
+    return peek.opens
+      ? h.button
+          .attrs(pressAttributes("inline", "lf-fp-peek-press"))
+          .attr("data-lf-bare", "")
+          .on("click", FloatingPanelMessage.PressedNotice())
+          .children(statusNodes(h, peek.words))
+      : statusNodes(h, peek.words);
+  const pressed =
+    peek.kind === "ready"
+      ? FloatingPanelMessage.PressedReady()
+      : FloatingPanelMessage.PressedError({ id: peek.id });
+  const action = peek.kind === "ready" ? "open-latest" : peek.action;
+  return [
+    h.span
+      .key("words")
+      .attr("data-lf-voice", "leaf")
+      .on("click", pressed)
+      .children(peek.words),
+    action ? peekPress(h, action, pressed) : null,
+  ];
+};
 const SayResolved = Command.make(
   "FloatingPanel.sayResolved",
   { args: { thread: Schema.String } },
@@ -2239,50 +2263,7 @@ export const FloatingPanelView = (
             .class("lf-fp-peek")
             .attr("data-lf-shown", peek !== null ? "" : undefined)
             .attr("data-lf-kind", peek?.kind ?? undefined)
-            .children(
-              peek === null
-                ? []
-                : peek.kind === "notice"
-                  ? peek.opens
-                    ? h.button
-                        .attrs(pressAttributes("inline", "lf-fp-peek-press"))
-                        .attr("data-lf-bare", "")
-                        .on("click", FloatingPanelMessage.PressedNotice())
-                        .children(statusNodes(h, peek.words))
-                    : statusNodes(h, peek.words)
-                  : peek.kind === "ready"
-                    ? [
-                        h.span
-                          .key("words")
-                          .attr("data-lf-voice", "leaf")
-                          .on("mousedown", () => undefined, keepsFocus)
-                          .on("click", FloatingPanelMessage.PressedReady())
-                          .children(peek.words),
-                        peekPress(
-                          h,
-                          "open-latest",
-                          FloatingPanelMessage.PressedReady(),
-                        ),
-                      ]
-                    : [
-                        h.span
-                          .key("words")
-                          .attr("data-lf-voice", "leaf")
-                          .on("mousedown", () => undefined, keepsFocus)
-                          .on(
-                            "click",
-                            FloatingPanelMessage.PressedError({ id: peek.id }),
-                          )
-                          .children(peek.words),
-                        peek.action
-                          ? peekPress(
-                              h,
-                              peek.action,
-                              FloatingPanelMessage.PressedError({ id: peek.id }),
-                            )
-                          : null,
-                      ],
-            ),
+            .children(peekContent(h, peek)),
           actionPress(
             h,
             "mark",

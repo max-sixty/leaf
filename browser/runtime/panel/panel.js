@@ -194,12 +194,8 @@
  * mode after its placeholder is gone. Search never borrows an editor or its send,
  * attachments or dictation. Every mode keeps its field on the bottom row, with
  * mode-specific controls beside it. Content opens in a view; response choices
- * use a picker. Features contribute to those surfaces rather than adding strips;
- * while the page's field is covered (or folded), a waiting revision (after `NOTICE_MS`)
- * or a staying offline-lost error reuses the existing `.lf-fp-peek` pill above the panel
- * (`peekProps`). The maintainer does not love this floating toast/peek as a separate
- * primitive and wants to revisit whether a better pattern exists or whether Leaf needs
- * the primitive at all.
+ * use a picker. Features contribute to those surfaces rather than adding strips; what
+ * cannot stand in the page's field uses `.lf-fp-peek` (`peekProps`).
  *
  * A list's tabs stand at its foot, a press on a thread's head line that grows its view
  * holds the view's height as it acts, the Leaf menu holds what it showed while it stands, and a
@@ -689,10 +685,11 @@ function panelCore({
       closeUnoffered: Boolean(search) && !panelShows("menu", get),
     };
   }
-  // The panel's one floating pill (`.lf-fp-peek`): passing notices while folded, and —
-  // while folded or while the page's field is covered — a staying offline-lost error or
-  // a waiting revision (delayed `NOTICE_MS` while the field is covered so quick comments
-  // stay quiet).
+  // The panel's one floating pill (`.lf-fp-peek`): while folded, passing notices come
+  // first (with `peekPress` for news); otherwise, while folded or while the page's
+  // field is covered, a staying offline-lost error (`coveredError`) or a waiting
+  // revision (`pageWaits` folded; `coveredReady` after `NOTICE_MS` while covered so
+  // quick comments stay quiet).
   // Maintainer note: max-sixty does not love this floating toast/peek as a separate
   // primitive; revisit whether a better pattern fits Leaf's chrome or whether we need
   // the primitive at all.

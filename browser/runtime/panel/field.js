@@ -317,7 +317,7 @@ export function createField({
   // error about the editor covers it instead, as at any box
   // (records/comment-field.js). A folded panel, or a view with no editor in the
   // field, can say none. While the page's field is covered, a staying error moves to
-  // `.lf-fp-peek` (`coveredError`) so its recovery press stays clickable. The editor is
+  // `coveredError` (panel.ts, `peekProps`). The editor is
   // the one this paint stands in the field, whether or not it stands there yet: the
   // paint that closes a thread's view reads before it moves the page's editor in, and
   // read from the DOM, the error would go unsaid for that paint, and the icon's dot
@@ -392,11 +392,10 @@ export function createField({
   // page, waits until the user has taken it.
   const pageWaits = (get          ) =>
     get(reloadOwedAtom) ? LEAF_UPDATED : get(versionsAtom).latest.ready;
-  // While the page's field is covered, a waiting revision waits `NOTICE_MS` (4 s) before
-  // peeking over the panel so a quick comment about to be sent never flashes chrome;
+  // Delays a waiting revision's covered peek by `NOTICE_MS` (panel.ts, `peekProps`);
   // once shown it stays across further revisions until the hold ends.
   const readyCoveredAtom = Atom.make(
-    (get) => !panelRow(get).folded && fieldCovered(get) && pageWaits(get) !== null,
+    (get) => fieldCovered(get) && pageWaits(get) !== null,
   );
   const readyShownAtom = Atom.make((get)          => {
     if (!get(readyCoveredAtom)) return false;
@@ -405,9 +404,8 @@ export function createField({
     return false;
   });
   const coveredReady = (get          ) => (get(readyShownAtom) ? pageWaits(get) : null);
-  // A staying offline-lost error whenever the empty field isn't already showing it
-  // (folded, covered by typing/draft/view, or holding another error/notice/selection),
-  // for `.lf-fp-peek` to say with its recovery press.
+  // A staying error whenever the empty field isn't already showing it (panel.ts,
+  // `peekProps`).
   function coveredError(get          ) {
     const error = stayingError(get);
     if (!error || get(said)?.id === error.id) return null;

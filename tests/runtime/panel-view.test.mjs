@@ -1635,7 +1635,7 @@ test("each press of Threads' notice settles the list through the panel's host an
   }
 });
 
-test("peek renders waiting revisions and staying errors with clickable presses and no above-row strip", async () => {
+test("peek renders waiting revisions and staying errors with clickable presses", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const pressed = [];
@@ -1657,7 +1657,6 @@ test("peek renders waiting revisions and staying errors with clickable presses a
   const root = mountChrome(view, host, Atom.make({}));
   try {
     await settled();
-    assert.equal(host.querySelector(".lf-fp-ready"), null);
     const peek = host.querySelector(".lf-fp-peek");
     assert.equal(peek?.hasAttribute("data-lf-shown"), true);
     assert.equal(peek?.getAttribute("data-lf-kind"), "ready");

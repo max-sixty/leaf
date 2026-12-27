@@ -69,6 +69,9 @@
     /* The room a shelf of attached images takes beside the box: the height a picture may
        take and its gap on either side. */
     --lf-fp-media-band: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
+    /* Room kept above (or below when flipped) the card for `.lf-fp-peek`, so tall
+       expanded or seated panels never clip the pill or overlap `.lf-fp-head`. */
+    --lf-fp-peek-room: calc(var(--lf-line) + 12px);
   }
   /* The panel's motion: container transitions for fold/unfold, More room, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
@@ -165,7 +168,11 @@
      It isolates the z-indexes of what it holds so glyphs raised over their press's disc
      never stack over the Leaf menu. */
   .lf-fp-card {
-    --lf-fp-card-max-height: calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap));
+    --lf-fp-card-headroom: max(
+      var(--lf-floating-row),
+      calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap) - var(--lf-fp-peek-room))
+    );
+    --lf-fp-card-max-height: var(--lf-fp-card-headroom);
     box-sizing: border-box;
     isolation: isolate;
     anchor-name: --lf-fp-panel;
@@ -192,7 +199,7 @@
      still uses the full viewport headroom. */
   .lf-floating-panel[data-lf-open]:not([data-lf-expanded]) .lf-fp-card {
     --lf-fp-card-max-height: min(
-      calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap)),
+      var(--lf-fp-card-headroom),
       max(
         calc(
           var(--lf-fp-view-height) + var(--lf-floating-row) + var(--lf-fp-head-height)
@@ -2317,23 +2324,12 @@
     color: var(--lf-danger-ink);
   }
 
-  /* The folded icon's passing notices, since there is no field to show them; its status
-     is in its tooltip. */
-  /* Floating peek pill above the panel card (`--lf-fp-panel`): passing notices while
-     folded, and — while folded or while the page's field is covered — a waiting revision
-     (after `NOTICE_MS`) or a staying offline-lost error. Clamped inside the viewport when
-     an expanded view reaches the top edge, and flipped below when the panel hangs from the
-     top edge (`data-lf-flipped`).
-     Maintainer note: max-sixty does not love this floating toast/peek as a separate
-     primitive; revisit whether a better pattern fits Leaf's chrome or whether we need
-     the primitive at all. */
+  /* Floating peek pill above `--lf-fp-panel` (`panel/panel.ts`, `peekProps`), flipped
+     below under `data-lf-flipped`. */
   .lf-fp-peek {
     position: fixed;
     position-anchor: --lf-fp-panel;
-    bottom: min(
-      calc(anchor(top) + 8px),
-      calc(100dvh - var(--lf-fp-top) - var(--lf-line) - 16px)
-    );
+    bottom: calc(anchor(top) + 8px);
     right: anchor(right);
     left: 16px;
     justify-self: safe right;
@@ -2357,10 +2353,7 @@
   }
   .lf-floating-panel[data-lf-flipped] .lf-fp-peek {
     bottom: auto;
-    top: min(
-      calc(anchor(bottom) + 8px),
-      calc(100dvh - var(--lf-safe-bottom) - var(--lf-line) - 16px)
-    );
+    top: calc(anchor(bottom) + 8px);
   }
   /* It fades in where it stands: a peek that rose into place would move its words
      under nobody's input. */
@@ -2372,6 +2365,7 @@
     }
   }
   .lf-fp-peek:is([data-lf-kind="ready"], [data-lf-kind="error"]) {
+    display: flex;
     align-items: center;
     gap: 0.45em;
     padding-inline-end: 6px;
@@ -2382,9 +2376,6 @@
     > .lf-compose-press {
       flex: none;
     }
-  }
-  .lf-fp-peek[data-lf-shown]:is([data-lf-kind="ready"], [data-lf-kind="error"]) {
-    display: flex;
   }
   .lf-fp-peek[data-lf-kind="error"] {
     color: var(--lf-danger-ink);
@@ -2515,6 +2506,7 @@
     align-self: end;
     margin: var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-right))
       var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left));
+    --lf-fp-shelf-room: var(--lf-fp-peek-room);
     width: var(--lf-fp-width);
     max-height: calc(
       max(
@@ -2525,11 +2517,15 @@
             ) /
             2
         ) -
-        2 * var(--lf-floating-gap) - var(--lf-fp-shelf-room, 0px)
+        2 * var(--lf-floating-gap) - var(--lf-fp-shelf-room)
     );
     /* The pictures hanging outside the box keep their room inside the window too. */
     &:not([data-lf-open]):has(.lf-fp-row .lf-compose-media:not([hidden])) {
-      --lf-fp-shelf-room: var(--lf-fp-media-band);
+      --lf-fp-shelf-room: max(var(--lf-fp-peek-room), var(--lf-fp-media-band));
+    }
+    .lf-fp-peek {
+      left: 0;
+      max-width: 100%;
     }
     /* A page can scroll its seat, and the browser carries the panel with it but not a
        fixed box anchored inside the panel, as the images' shelf is. Containing its
@@ -2604,7 +2600,10 @@
       inset: auto auto calc(var(--lf-fp-gap) + var(--lf-safe-bottom)) var(--lf-fp-left);
       justify-self: auto;
       margin: 0;
-      max-height: calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap));
+      max-height: max(
+        var(--lf-floating-row),
+        calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap) - var(--lf-fp-peek-room))
+      );
     }
   }
   /* On a phone held sideways the keyboard leaves about 120px, which a message being

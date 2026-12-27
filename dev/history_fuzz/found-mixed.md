@@ -1,5 +1,15 @@
 # Found on `main` by the mixed histories
 
+## A form's setting they took back with no signal is sent once the signal returns
+
+- **Doing**: ticking a box of a form with no signal, and pressing Ctrl+Z. The page says
+  "Undone" and shows the box unticked. The form is changed on their other device meanwhile.
+- **Wrong**: as the signal returns, the tick they took back is sent. It stands on both
+  devices, and the agent is given a setting the person had withdrawn.
+- **Steps**: `python dev/history_fuzz/mixed_undone_setting.py TREE other chromium`, the same in
+  Firefox and WebKit, on cbcf76c339 and d1b485b1. On 09729e9a84 the undo stands. With `alone`,
+  and with `pick` for a question, it stands too. Seed 700124 met it.
+
 ## A reply box closes as its thread is resolved on the person's other device
 
 - **Doing**: opening a reply box, still empty, as the same person resolves the thread on

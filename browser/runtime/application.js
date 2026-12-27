@@ -611,8 +611,7 @@ export function applicationLayer({
         ),
       );
       const heard = Layer.mergeAll(
-        // What the owners hear on every page, the keys they offer among it, in the order
-        // the reference lists them.
+        // What the owners hear on every page.
         sampleStepsLayer,
         undo.layer,
         read.layer,

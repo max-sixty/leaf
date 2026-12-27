@@ -2379,7 +2379,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const other = yield* stampedPage(env, pathService.join(dir, "other"));
         yield* Effect.acquireRelease(
           leafJson(env, "server", "start", other, "--alongside"),
-          () => runMainCli(["server", "stop", other], { env }).pipe(Effect.orDie),
+          () =>
+            runMainCli(["server", "stop", other], { env }).pipe(
+              Effect.scoped,
+              Effect.orDie,
+            ),
         );
         const both = yield* Effect.forkChild(leafJson(env, "wait"));
         yield* handedOver(other, both);

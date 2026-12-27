@@ -444,8 +444,11 @@ export function createMarginRoving({
       },
     ];
   }).pipe(Atom.withEquality(Equal.equals));
-  const keyOf = (command        ) =>
-    WALK.find(([, step]) => command === `margin.${step}`)?.[0] ?? "ArrowLeft";
+  // A press from a menu names no key, so it runs its row's first.
+  const firstKey = (command        ) =>
+    readAtom(scopes)
+      .flatMap(({ rows }) => rows)
+      .find((row) => row.command === command)?.keys[0] ?? "";
   const PressMargin = Command.make(
     "Margin.press",
     {
@@ -467,7 +470,7 @@ export function createMarginRoving({
     "MarginKeys",
     scopes,
     ({ scope, of, command, binding }) =>
-      PressMargin.make({ scope, of, key: binding ?? keyOf(command) }),
+      PressMargin.make({ scope, of, key: binding ?? firstKey(command) }),
   );
 
   // Where the user is, followed for as long as the document's root stands.

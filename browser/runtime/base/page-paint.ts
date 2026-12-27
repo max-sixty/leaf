@@ -76,7 +76,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // The language a code block's `<code>` is coloured as (readings/syntax.js).
   syntax: "data-lf-syntax",
   // An element holding words a passage highlight paints, which the highlights' rules
-  // name (annotations/comment-marks.js, `holds`; marks.css).
+  // name (annotations/comment-marks.js, `paintHolders`; marks.css).
   markedWords: "data-lf-marked-words",
   // An element holding words a page search highlight paints, which the search highlight
   // rules name (lib/keeps.js, `keepsOnEach`; marks.css).
@@ -99,7 +99,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // attribute rather than a class so authored `class` revisions never collide with it
   // and `readings/passages.js` hears none of it.
   insBlock: "data-lf-ins-block",
-  // The element marks (annotations/visual-mark-paint.js, element-marks.css): the states
+  // The element marks (annotations/comment-marks.js, element-marks.css): the states
   // a box draws for the targets whose surfaces stand on it, and the mark each such
   // target wears.
   elementMark: "data-lf-mark",

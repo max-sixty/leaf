@@ -1,20 +1,16 @@
-/* What the comment marks read of the user's focus (annotations/comment-marks.js,
-   `moves`): a page control's own ring is drawn when it is not delegated to an
-   enclosing `data-lf-focus-face`, and `ringBox` resolves that from the DOM without
-   reading computed styles. */
+/* Which focus the comment marks draw: a page control's own, never one in the chrome nor
+   one a control delegates to the `data-lf-focus-face` around it, whose face `ringBox`
+   finds from the DOM without reading computed styles. The element drawn wears
+   `data-lf-projected-mark`; which box draws the mark needs layout. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import { Effect, Stream } from "/vendor/effect-ui.js";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
-import {
-  CommentMarkSurface,
-  commentMarksLayer,
-} from "/runtime/annotations/comment-marks.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { commentMarksLayer } from "/runtime/annotations/comment-marks.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { ringBox } from "/runtime/dom/focus-box.js";
 
-test("the marks emit ring only for non-delegated page focus and resolve faces without computed styles", async (t) => {
+test("the marks draw focus on a page control, and leave a delegated face its own", async (t) => {
   document.body.innerHTML = `
     <div class="lf-chrome"><input id="box" /></div>
     <main><article>
@@ -28,39 +24,38 @@ test("the marks emit ring only for non-delegated page focus and resolve faces wi
     styleReads += 1;
     return read(element, pseudo);
   };
+  let open = true;
+  const shut = () => {
+    if (open) close();
+    open = false;
+  };
   t.after(() => {
     window.getComputedStyle = read;
-    close();
+    shut();
     document.body.innerHTML = "";
   });
-  const marks = getService(CommentMarkSurface);
-  const located = () =>
-    Effect.runPromise(Stream.runHead(marks.moves)).then((head) =>
-      head._tag === "Some" ? head.value.located : undefined,
+  const focusOn = async (id) => {
+    focusDestination(document.getElementById(id), "move");
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await new Promise((resolve) => setTimeout(resolve));
+    return [...document.querySelectorAll("[data-lf-projected-mark]")].map(
+      (marked) => marked.id,
     );
+  };
+  const face = (id) => {
+    styleReads = 0;
+    const box = ringBox(document.getElementById(id));
+    assert.equal(styleReads, 0);
+    return box?.id;
+  };
 
-  // Chrome focus holds no page focus ring.
-  focusDestination(document.getElementById("box"), "move");
-  const chromeLoc = await located();
-  assert.equal(chromeLoc?.ring, null);
+  assert.deepEqual(await focusOn("control"), ["control"]);
+  assert.equal(face("control"), "control");
+  assert.deepEqual(await focusOn("box"), []);
+  assert.deepEqual(await focusOn("delegated"), []);
+  assert.equal(face("delegated"), "face");
 
-  // Delegated focus resolves to its enclosing face with zero getComputedStyle reads,
-  // so comment marks leave the ring to the face.
-  const delegated = document.getElementById("delegated");
-  const face = document.getElementById("face");
-  focusDestination(delegated, "move");
-  styleReads = 0;
-  assert.equal(ringBox(delegated), face);
-  assert.equal(styleReads, 0);
-  const delegatedLoc = await located();
-  assert.equal(delegatedLoc?.ring, null);
-
-  // A standalone page control wears its own focus ring.
-  const control = document.getElementById("control");
-  focusDestination(control, "move");
-  styleReads = 0;
-  assert.equal(ringBox(control), control);
-  assert.equal(styleReads, 0);
-  const pageLoc = await located();
-  assert.equal(pageLoc?.ring, control);
+  assert.deepEqual(await focusOn("control"), ["control"]);
+  shut();
+  assert.equal(document.querySelector("[data-lf-projected-mark]"), null);
 });

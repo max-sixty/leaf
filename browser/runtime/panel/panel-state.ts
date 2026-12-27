@@ -89,10 +89,10 @@ export interface PanelUiState {
   readonly left: ThreadDrawn | null;
   readonly openItem: string | null;
   // How the row stands on this page for now, over the rest the user keeps (`keptRest`),
-  // which it leaves as it is. "row" while they write on the page, or stand on its draft
-  // as a `t` walk stop: Escape, a press away, a view opening or a step off the draft ends
-  // it (`doneWriting`). "mark" once the row gave way to where the user went (keys.ts,
-  // `giveWay`), until they unfold it or write.
+  // which it leaves as it is. "row" from when they write on the page, or stand on its
+  // draft as a `t` walk stop, until they are done (`doneWriting`) or a view opens. "mark"
+  // once the row gave way to where the user went (keys.ts, `giveWay`), until they unfold
+  // it or it stands for writing.
   readonly restHere: ChromeRest | null;
   // How the user entered the list standing now, published with the act that shows it
   // (`PanelEntry`), else null: the view lands them in it as it draws it.
@@ -236,8 +236,7 @@ export const actsOn = <Result>(act: (turn: Turn) => Result) => ({
   /** Takes every view away for the row, where the user writes on the page. */
   standRow: () => act((state) => withTrail(state, { ...AWAY, restHere: "row" })),
   /** The user is done writing on the page. */
-  doneWriting: () =>
-    act((state) => (state.restHere === "row" ? { ...state, restHere: null } : state)),
+  doneWriting: () => act((state) => withTrail(state, { trail: state.trail })),
   /** Takes every view away as the panel rests at `rest`, which `restHere` says where the
    *  user doesn't keep it so. */
   restRoutes: (rest: ChromeRest, restHere: ChromeRest | null) =>
@@ -513,9 +512,9 @@ const foldedOver = createStateAtom<Atom.Type<typeof offeredWords>>(null);
  *  unfold while the panel floats, else on this page alone (`here`). */
 export const restPanel = (rest: ChromeRest, here: boolean) => {
   foldedOver.set(rest === "mark" ? readAtom(offeredWords) : null);
-  const keeps = !here && !readAtom(panelAnchoredAtom);
-  if (keeps) documentRuntime.registry.set(chromeRest, rest);
-  restRoutes(rest, keeps || rest === keptRest() ? null : rest);
+  if (!here && !readAtom(panelAnchoredAtom))
+    documentRuntime.registry.set(chromeRest, rest);
+  restRoutes(rest, rest === keptRest() ? null : rest);
 };
 
 // The panel's view of a thread is the thread the reading of where the open thread is

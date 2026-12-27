@@ -236,8 +236,7 @@ export const actsOn =         (act                        ) => ({
   /** Takes every view away for the row, where the user writes on the page. */
   standRow: () => act((state) => withTrail(state, { ...AWAY, restHere: "row" })),
   /** The user is done writing on the page. */
-  doneWriting: () =>
-    act((state) => (state.restHere === "row" ? { ...state, restHere: null } : state)),
+  doneWriting: () => act((state) => withTrail(state, { trail: state.trail })),
   /** Takes every view away as the panel rests at `rest`, which `restHere` says where the
    *  user doesn't keep it so. */
   restRoutes: (rest            , restHere                   ) =>
@@ -513,9 +512,9 @@ const foldedOver = createStateAtom                                (null);
  *  unfold while the panel floats, else on this page alone (`here`). */
 export const restPanel = (rest            , here         ) => {
   foldedOver.set(rest === "mark" ? readAtom(offeredWords) : null);
-  const keeps = !here && !readAtom(panelAnchoredAtom);
-  if (keeps) documentRuntime.registry.set(chromeRest, rest);
-  restRoutes(rest, keeps || rest === keptRest() ? null : rest);
+  if (!here && !readAtom(panelAnchoredAtom))
+    documentRuntime.registry.set(chromeRest, rest);
+  restRoutes(rest, rest === keptRest() ? null : rest);
 };
 
 // The panel's view of a thread is the thread the reading of where the open thread is

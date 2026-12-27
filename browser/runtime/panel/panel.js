@@ -30,9 +30,9 @@
  *   Reading-column pages (`layout-column`, without `layout-workspace`) start as the row
  *   while workspaces and custom-layout pages start folded to the icon; `.` folds and
  *   unfolds, and either stays as it was left across pages (`keptRest`). A press on the
- *   folded icon opens Threads over the fold, which putting it away returns to. Words a finger selects
- *   unfold it while they stand, unless the user folds it over them (panel-state.js,
- *   `unfoldsToOffer`).
+ *   folded icon opens Threads over the fold, which putting it away returns to. Words a
+ *   finger selects unfold it while they stand, unless the user folds it over them
+ *   (panel-state.js, `unfoldsToOffer`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
  *   read. The next exposure, including a return from a hidden tab, reads the current

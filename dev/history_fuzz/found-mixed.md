@@ -1,5 +1,17 @@
 # Found on `main` by the mixed histories
 
+## A reply box closes as its thread is resolved on the person's other device
+
+- **Doing**: opening a reply box, still empty, as the same person resolves the thread on
+  another device. The box goes, and they start typing.
+- **Lost**: the letters, which run as Leaf's keys. Of "It says two short", "It sa" is gone and
+  "ys two short" stands in a new comment box on the page's heading. In seed 700127 all of the
+  words went into another field of Leaf's and were gone at Escape.
+- **Steps**: `python dev/history_fuzz/mixed_resolved_box.py TREE device 1200 chromium`. The
+  same in Firefox and WebKit on cbcf76c339, and in Chromium on d1b485b1, 09729e9a84 and
+  8fdb491b5. With `agent` in place of `device` the box stays: #12041 mended that, and names a
+  resolve in another window as what it leaves.
+
 ## A file's words are kept nowhere while the editor saves again after a failure
 
 - **Doing**: typing in a file editor with no signal. The save fails, and Leaf keeps the words.

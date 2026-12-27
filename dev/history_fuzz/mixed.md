@@ -108,8 +108,8 @@ says which seeds of two runs ended differently, and how far they did the same.
 The Decision Inbox, code and timelines, a long press, an on-screen keyboard, a turned phone,
 Back, two tabs of one browser, paste and drop, and a playground's presets.
 
-`mixed_dropped_option.py`, `mixed_undone_comment.py`, `mixed_editor_removed.py` and
-`mixed_retried_file.py` play by hand the faults this player found on `main` (found-mixed.md).
+`mixed_dropped_option.py`, `mixed_undone_comment.py`, `mixed_editor_removed.py`,
+`mixed_retried_file.py` and `mixed_resolved_box.py` play by hand the faults this player found on `main` (found-mixed.md).
 
 ## The files, and how to add to them
 

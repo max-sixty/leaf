@@ -428,26 +428,31 @@ function merged(
 // The commonest colour on the ring of pixels just outside `block`'s box: the ground the
 // block stands on.
 function around({ x, y, width, height }           , image        ) {
-  const counts = new Map                ();
-  let best                    ;
-  let population = 0;
-  const count = (column        , row        ) => {
+  const ring           = [];
+  const add = (column        , row        ) => {
     const p = at(image, column, row);
-    if (p === undefined) return;
-    const n = (counts.get(p) ?? 0) + 1;
-    counts.set(p, n);
-    if (n > population) {
-      best = p;
-      population = n;
-    }
+    if (p !== undefined) ring.push(p);
   };
   for (let column = x - 1; column <= x + width; column += 1) {
-    count(column, y - 1);
-    count(column, y + height);
+    add(column, y - 1);
+    add(column, y + height);
   }
   for (let row = y; row < y + height; row += 1) {
-    count(x - 1, row);
-    count(x + width, row);
+    add(x - 1, row);
+    add(x + width, row);
+  }
+  return commonest(ring);
+}
+
+// The value that comes most often, the first to reach that count winning.
+function commonest(values                  ) {
+  const counts = new Map                ();
+  let best                    ;
+  let most = 0;
+  for (const value of values) {
+    const count = (counts.get(value) ?? 0) + 1;
+    counts.set(value, count);
+    if (count > most) [best, most] = [value, count];
   }
   return best;
 }
@@ -563,6 +568,7 @@ const readingContext = (width        , height        ) =>
 // The side of a thumbnail `paperOf` counts, enough that a screenshot's background
 // outnumbers everything drawn on it.
 const PAPER_SAMPLE = 48;
+const OPAQUE = 0xff000000;
 
 /** The colour most of an image lies on, with the scheme whose inks read on it: a
  * screenshot's page background, for the Pixels view to fade the image toward. Null where
@@ -574,24 +580,11 @@ export function paperOf(
   const context = readingContext(PAPER_SAMPLE, PAPER_SAMPLE);
   context.drawImage(image, 0, 0, PAPER_SAMPLE, PAPER_SAMPLE);
   const { data } = context.getImageData(0, 0, PAPER_SAMPLE, PAPER_SAMPLE);
-  const counts = new Map                ();
-  let paper = -1;
-  let most = 0;
-  for (let at = 0; at < data.length; at += 4) {
-    const r = data[at]          ;
-    const g = data[at + 1]          ;
-    const b = data[at + 2]          ;
-    // A nearly transparent pixel's channels say nothing, so all of them share one count.
-    const key = (data[at + 3]          ) < 128 ? -1 : (r << 16) | (g << 8) | b;
-    const count = (counts.get(key) ?? 0) + 1;
-    counts.set(key, count);
-    if (count > most) {
-      most = count;
-      paper = key;
-    }
-  }
-  if (paper < 0) return null;
-  const [r, g, b] = [paper >> 16, (paper >> 8) & 255, paper & 255];
+  // A nearly transparent pixel's channels say nothing, so all of them share one count.
+  const { words } = raster({ width: PAPER_SAMPLE, height: PAPER_SAMPLE, data });
+  const paper = commonest(words.map((word) => (word >>> 24 < 128 ? 0 : word | OPAQUE)));
+  if (!paper) return null;
+  const [r = 0, g = 0, b = 0] = [paper, paper >> 8, paper >> 16].map((c) => c & 255);
   return {
     color: `rgb(${r} ${g} ${b})`,
     scheme: 0.2126 * r + 0.7152 * g + 0.0722 * b < 128 ? "dark" : "light",

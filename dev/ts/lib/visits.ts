@@ -245,7 +245,7 @@ export const admitLogEvents = (
   });
 
 /** Build `source` into `scratch/page`, record run context, admit optional `logPath`, and serve it from `armDir`. */
-const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
+export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
   armDir: string,
   source: string,
   scratch: string,
@@ -318,7 +318,7 @@ const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
 
 // --- Startup, layout shifts, and main-thread long animation frames ---
 
-interface RawLongFrame {
+export interface LongFrame {
   readonly start: number;
   readonly end: number;
   readonly render: number;
@@ -331,35 +331,42 @@ interface RawLongFrame {
   }>;
 }
 
-const summarizeMainThread = (
-  frames: ReadonlyArray<RawLongFrame>,
-): Record<string, unknown> => {
-  const owners = new Map<string, [number, number]>();
+/** Attribute long-frame work inside `[start, end]`, apportioning forced layout with its script. */
+export const mainThread = (
+  frames: ReadonlyArray<LongFrame>,
+  start: number,
+  end: number,
+): { readonly owners: Record<string, [number, number]>; readonly render: number } => {
+  const inside = (begin: number, ms: number): number =>
+    Math.max(0, Math.min(end, begin + ms) - Math.max(start, begin));
+  const owners: Record<string, [number, number]> = {};
   let render = 0;
-  let longest = 0;
-  let blocking = 0;
   for (const frame of frames) {
-    render += Math.max(0, frame.render);
-    longest = Math.max(longest, frame.end - frame.start);
-    blocking += frame.blocking;
+    render += inside(frame.end - frame.render, frame.render);
     for (const script of frame.scripts) {
-      if (script.ms <= 0) continue;
-      let spent = owners.get(script.owner);
-      if (!spent) {
-        spent = [0, 0];
-        owners.set(script.owner, spent);
-      }
-      spent[0] += script.ms;
-      spent[1] += script.forced;
+      const ms = inside(script.start, script.ms);
+      if (ms === 0) continue;
+      const spent = (owners[script.owner] ??= [0, 0]);
+      spent[0] += ms;
+      spent[1] += (script.forced * ms) / script.ms;
     }
   }
+  return { owners, render };
+};
+
+const summarizeMainThread = (
+  frames: ReadonlyArray<LongFrame>,
+): Record<string, unknown> => {
+  const attributed = mainThread(frames, -Infinity, Infinity);
+  const longest = frames.reduce((max, f) => Math.max(max, f.end - f.start), 0);
+  const blocking = frames.reduce((sum, f) => sum + f.blocking, 0);
   const round1 = (n: number) => Math.round(n * 10) / 10;
   return {
     long_frames: frames.length,
     longest_frame_ms: round1(longest),
     blocking_ms: round1(blocking),
-    render_ms: round1(render),
-    scripts: [...owners.entries()]
+    render_ms: round1(attributed.render),
+    scripts: Object.entries(attributed.owners)
       .sort((a, b) => b[1][0] - a[1][0])
       .map(([owner, [ms, forced]]) => ({
         owner,
@@ -380,7 +387,7 @@ const readMainThread = (page: Playwright.Page) =>
           readonly __leafMainThread: {
             reading(): {
               readonly supported: boolean;
-              readonly frames?: ReadonlyArray<RawLongFrame>;
+              readonly frames?: ReadonlyArray<LongFrame>;
             };
             reset(): void;
           };

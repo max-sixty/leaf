@@ -30,28 +30,26 @@ import {
 
 test.use({ watchShifts: false });
 
-// A shot loads its images off the document, where no load event reaches the page. This
-// records, by URL, each image a script gave a `src`, once it has loaded.
+// A shot loads its own copies of its images off the document, where no load event reaches
+// the page. This counts the copies that have loaded.
 const IMAGE_LOADS = `(() => {
-  window.lfImagesLoaded = [];
+  window.lfCopiesLoaded = 0;
   const source = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
   Object.defineProperty(HTMLImageElement.prototype, 'src', {
     ...source,
     set(value) {
-      this.addEventListener(
-        'load', () => window.lfImagesLoaded.push(this.src), {once: true});
+      if (String(value).startsWith('blob:'))
+        this.addEventListener('load', () => window.lfCopiesLoaded++, {once: true});
       source.set.call(this, value);
     },
   });
 })()`;
 
-const imageLoaded = (page: Page, src: string) =>
+const copiesLoaded = (page: Page, count: number) =>
   page.waitForFunction(
-    (src) =>
-      (window as Window & { lfImagesLoaded?: string[] }).lfImagesLoaded?.some((url) =>
-        url.endsWith(src),
-      ),
-    src,
+    (count) =>
+      (window as Window & { lfCopiesLoaded?: number }).lfCopiesLoaded === count,
+    count,
   );
 
 // Presses Pixels the moment the page shows, ahead of any work the page starts only once
@@ -117,7 +115,7 @@ test("a shot keeps its reserved frame while images load", async ({
 
     // One capture of the pair loads while the other is held: the pair shows neither.
     await routes.get(peer.src)!.continue();
-    await imageLoaded(page, peer.src);
+    await copiesLoaded(page, 1);
     await rendered(page, ["updatesSettled"]);
     const places = () =>
       shots.evaluateAll((all) =>
@@ -281,7 +279,7 @@ test("a shot shows its images until a new pair loads and ignores a superseded on
   try {
     save(served, shotPage("Replace a pair", shotOf("replaced", stale)));
     const late = await images.next();
-    await imageLoaded(page, stale[0].src);
+    await copiesLoaded(page, 3);
     await rendered(page, ["updatesSettled"]);
     expect(await shown()).toEqual(first);
     // Replaced again before the held image loads.
@@ -290,7 +288,7 @@ test("a shot shows its images until a new pair loads and ignores a superseded on
     await rendered(page, ["updatesSettled"]);
     const box = await boxOf(shot);
     await late.continue();
-    await imageLoaded(page, stale[1].src);
+    await copiesLoaded(page, 4);
     await rendered(page);
     expect(await shown()).toEqual(first);
     expect(await boxOf(shot)).toEqual(box);
@@ -395,4 +393,23 @@ test("a shot opens outlined where its author asks until the reader turns it off"
   } finally {
     release.resolve();
   }
+});
+
+// Safari 27 gives every image at a URL the size the page last drew one of them.
+test("a shot measures and compares its images where the browser misreports a drawn one's size", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serveShots(serve, shotPage("Misreported", shotOf("pair")));
+  const page = await browser.newPage();
+  await page.addInitScript(`for (const side of ['naturalWidth', 'naturalHeight']) {
+    const real = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, side).get;
+    Object.defineProperty(HTMLImageElement.prototype, side, {
+      get() {
+        return real.call(this) / (this.src.endsWith(${JSON.stringify(AFTER.src)}) ? 2 : 1);
+      },
+    });
+  }`);
+  await openPage(page, served.baseUrl);
+  await expect(view(page.locator("#pair"), "Pixels")).toBeVisible();
 });

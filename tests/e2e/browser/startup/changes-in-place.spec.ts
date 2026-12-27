@@ -607,6 +607,25 @@ test("returning after working elsewhere counts unseen changes once, even during 
     expect(await markedIds(page)).toEqual(["d"]);
   });
 
+  await test.step("on the folded icon, a press on the words marks the changes", async () => {
+    const served = await serve(PAGE);
+    await openPage(page, served.baseUrl);
+    await page.evaluate(() => {
+      document.cookie = `lf-chrome-rest=${encodeURIComponent('"mark"')}; Path=/`;
+    });
+    await page.reload();
+    await waitUntilReady(page);
+    await attention(page, false);
+    await waitForSeen(served, [1]);
+    await served.publish(2, revised(PAGE, BETA), "rewrote Beta");
+    await waitForRevision(page, 2);
+    await attention(page, true);
+    await page.getByRole("button", { name: "1 change since v1" }).click();
+    await expect(insBlocks(page)).toHaveCount(1);
+    expect(await markedIds(page)).toEqual(["b"]);
+    await page.context().clearCookies({ name: "lf-chrome-rest" });
+  });
+
   await test.step("return announces changes while pending-task work still draws", async () => {
     const served = await serve(PAGE);
     await openPage(page, served.baseUrl);

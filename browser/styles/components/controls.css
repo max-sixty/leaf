@@ -1253,7 +1253,7 @@ input[data-lf-voice="leaf"]::placeholder {
    (`--lf-line`), so the words an answer leaves in its place move nothing beside it, and
    at least as wide as the floor, so the reach of an answer as short as "A" lies over no
    answer beside it. Its words wrap rather than running past their surface's edge. */
-.lf-answer {
+:where(.lf-answer) {
   box-sizing: border-box;
   min-width: var(--lf-aim-floor);
   padding: max(0px, (var(--lf-line) - 1lh) / 2 - 1px) 11px;

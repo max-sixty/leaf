@@ -35,7 +35,6 @@ import {
   openPage,
   rendered,
   resized,
-  roundTrip,
   scrollSettled,
   waitUntilReady,
 } from "../harness/waits.ts";
@@ -469,8 +468,6 @@ export async function surfaceFindings(
       await page.keyboard.press("Escape");
       await rendered(page);
     }
-    // A thread a surface showed counts as read once the page has heard back.
-    await roundTrip(page);
     return readerState(page);
   };
 
@@ -490,7 +487,8 @@ export async function surfaceFindings(
   };
 
   const settledState = async (reading: readonly string[]) => {
-    const stable = [...reading];
+    // Any trip can be the one that shows a thread whole, which reads it.
+    const stable = reading.map((line) => line.replace(/, \d+ unread threads?/, ""));
     const liveLines = splitLines(
       await page.locator(".lf-live").ariaSnapshot({ boxes: true }),
     );

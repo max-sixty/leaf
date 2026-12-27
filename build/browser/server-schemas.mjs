@@ -1,9 +1,9 @@
 /**
  * Print or export the server-owned JSON Schemas that `contract-types.mjs`,
  * `protocol.mjs`, and `dev/ts/lib/docs.ts` read: the kernel's `leaf:` references,
- * the served state (`server/serving/served-state.ts`), a verb, a widget
- * declaration, the layer record, and every record `defineRecord` declares in a
- * module of `server/`. Runs under Bun.
+ * the served state (`server/serving/served-state.ts`), a widget declaration, the
+ * layer record, and every record `defineRecord` declares in a module of `server/`.
+ * Runs under Bun.
  */
 import { glob, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,6 @@ import { LAYER_RECORD_SCHEMA } from "../../server/source/layer.ts";
 import {
   ElementDeclarationSchema,
   KERNEL_PROTOCOL,
-  VerbSpecSchema,
 } from "../../server/source/registry.ts";
 import { LEAF_RESOURCES } from "../../server/source/schema.ts";
 import { declaredRecords } from "../../server/storage/records.ts";
@@ -42,7 +41,6 @@ export const readServerSchemas = async () => {
   return {
     references: LEAF_RESOURCES,
     served: servedStateJsonSchema(),
-    verb: toJsonSchema(VerbSpecSchema),
     widget: toJsonSchema(ElementDeclarationSchema),
     records: Object.fromEntries(
       records.map(({ kind, since, schema }) => [

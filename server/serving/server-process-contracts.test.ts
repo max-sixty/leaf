@@ -52,6 +52,13 @@ import { readData } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import {
+  type JsonSchemaObject,
+  checkSchema,
+  dereferenceSchema,
+  unresolvedSchemaReference,
+  withLeafResources,
+} from "../source/schema";
+import {
   EVENTS_FILE,
   OBSERVATIONS_FILE,
   PACKAGES_DIR,
@@ -76,6 +83,7 @@ import {
   ServedState,
   ServedTail,
   ServedViewResponse,
+  servedStateJsonSchema,
 } from "./served-state";
 import { PageServices, pageRoot as computePageRoot } from "./service-record";
 import { decodeStrict, openSseReader, readNewsSnapshot } from "./serving-test-helpers";
@@ -1674,6 +1682,20 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         expect(stFull).toBe(200);
         decodeStrict(ServedState, served);
         expect(served["handover"]).toEqual({});
+
+        // The exported JSON Schema reads the same answers, with every reference resolved.
+        const exported = withLeafResources(servedStateJsonSchema());
+        checkSchema(exported);
+        expect(unresolvedSchemaReference(exported)).toBeNull();
+        const { root, validateSubschema } = dereferenceSchema(exported);
+        const { EventResponse } = (root as JsonSchemaObject)["$defs"] as Record<
+          string,
+          JsonSchemaObject
+        >;
+        expect(validateSubschema(root, unrevised)).toBeNull();
+        expect(validateSubschema(root, served)).toBeNull();
+        expect(validateSubschema(root, { ...served, bogus: 1 })).not.toBeNull();
+        expect(validateSubschema(EventResponse!, evAns)).toBeNull();
 
         const seq = (served["browser"] as { basis: { through_seq: number } }).basis
           .through_seq;

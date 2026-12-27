@@ -815,6 +815,24 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
     await expect(rows.nth(1)).toBeFocused();
     await expect(view.locator("[tabindex='0']")).toHaveCount(1);
     await expect(rows.nth(1)).toHaveAttribute("tabindex", "0");
+
+    // The list opened again keeps the stop; turning to another tab, or a search of the
+    // list, starts it over at the row the list opens at.
+    await press(page, "Escape");
+    await leafBtn(page).click();
+    await expect(view).toBeFocused();
+    await press(page, "Tab");
+    await expect(rows.nth(1)).toBeFocused();
+    await page.getByRole("button", { name: "Questions 2", exact: true }).click();
+    await expect(cards.first()).toHaveAttribute("tabindex", "0");
+    await expect(questions.locator("[tabindex='0']")).toHaveCount(1);
+    await page.getByRole("button", { name: "Threads 2", exact: true }).click();
+    await expect(rows.first()).toHaveAttribute("tabindex", "0");
+    await rows.nth(1).focus();
+    await press(page, "/", "Escape");
+    await expect(view).toBeFocused();
+    await expect(view.locator("[tabindex='0']")).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute("tabindex", "0");
   });
 
   await test.step("wheeling focused row out of Threads keeps ArrowDown advancing from it", async () => {

@@ -465,6 +465,69 @@ test("two shots each open their own options", async ({ browser, serve }) => {
   }
 });
 
+test("a shot's divider stands between its labels' captures and lands where it is put", async ({
+  browser,
+  serve,
+}) => {
+  const { page } = await openShots(browser, serve, railPage());
+  const shot = page.locator("lf-shot");
+  const comparison = shot.locator(".lf-shotcomparison");
+  const handle = comparison.getByRole("slider");
+  const face = comparison.locator(".lf-shot-divider-handle");
+  await comparison.scrollIntoViewIfNeeded();
+  // The half on a label's side shows that label's capture.
+  expect(
+    await comparison.evaluate((node) => {
+      const { left, top, width, height } = node.getBoundingClientRect();
+      return [0.25, 0.75].map(
+        (across) =>
+          document
+            .elementFromPoint(left + width * across, top + height / 2)!
+            .closest<HTMLElement>(".lf-shotframe")!.dataset["lfState"],
+      );
+    }),
+  ).toEqual(["before", "after"]);
+  const [before, after] = await boxesOf(shot.locator(".lf-shot-toolbar .lf-shotcap"));
+  expect(before!.x).toBeLessThan(after!.x);
+
+  const expectAt = async (position: number) => {
+    await expect(comparison).toHaveAttribute("data-lf-position", String(position));
+    await expect(handle).toHaveAttribute(
+      "aria-valuetext",
+      `Before ${position}%, After ${100 - position}%`,
+    );
+  };
+  await expectAt(50);
+  // Pressing the handle takes hold of it where it stands.
+  await face.click();
+  await expect(handle).toBeFocused();
+  await expectAt(50);
+  await page.keyboard.press("ArrowRight");
+  await expectAt(51);
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expectAt(41);
+  // A modified press on the image is not the reader's flip.
+  await comparison.click({ position: { x: 20, y: 40 }, modifiers: ["Shift"] });
+  await expectAt(41);
+
+  await handle.fill("50");
+  const { width } = await boxOf(comparison);
+  const grip = await boxOf(face);
+  const [x, y] = [grip.x + grip.width / 2, grip.y + grip.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 4, y, { steps: 4 });
+  await page.mouse.up();
+  const dragged = Number(await comparison.getAttribute("data-lf-position"));
+  expectNear(dragged, 75, 1);
+  await expectAt(dragged);
+
+  // Paper shows both captures whole, in their labels' order.
+  await page.emulateMedia({ media: "print" });
+  const [first, second] = await boxesOf(shot.locator(".lf-shotframe"));
+  expect(first!.y + first!.height).toBeLessThanOrEqual(second!.y);
+});
+
 test("a key after a press on a shot's divider rings it", async ({ browser, serve }) => {
   const { page } = await openShots(browser, serve, railPage());
   const comparison = page.locator("lf-shot .lf-shotcomparison");

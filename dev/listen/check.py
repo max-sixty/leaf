@@ -10,6 +10,7 @@ the log holds the words, and `=== NAME BUILD ROUND` starts each check.
 import base64
 import json
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -49,12 +50,22 @@ class Person:
         self.focus_mode = False
         made = json.loads(linux("python3", HERE, "new", build, name))
         self.page = made["page"]
+        # Windows reaches a new port in Linux a moment after the page is up.
+        address = made["url"].split("/")[2].split(":")
+        while True:
+            try:
+                socket.create_connection((address[0], int(address[1])), 2).close()
+                break
+            except OSError:
+                time.sleep(0.2)
         desk("open", made["url"])
         self.press("Ctrl", note="stops the page being read out")
         self.press("Ctrl+Home")
 
     def hear(self, how: str, *what: str, note: str = "") -> str:
+        began = time.monotonic()
         said = str(desk("hear", how, *what))
+        took = time.monotonic() - began
         lines = [
             clean(line[9:].strip())
             for line in said.splitlines()
@@ -64,7 +75,10 @@ class Person:
             if line in ("Focus mode", "Browse mode"):
                 self.focus_mode = line == "Focus mode"
         shown = f"{how} {' '.join(what)}" + (f"  [{note}]" if note else "")
-        print(f"{shown}\n" + "".join(f"      {line}\n" for line in lines), end="")
+        print(
+            f"{shown}  ({took:.0f} s)\n" + "".join(f"      {line}\n" for line in lines),
+            end="",
+        )
         sys.stdout.flush()
         return "\n".join(lines)
 
@@ -132,6 +146,7 @@ def check(work: Check) -> Check:
 def comment(p: Person) -> None:
     p.select("The hall is booked", HALL)
     p.passed("c")
+    p.wait(0)
     p.type("How many chairs?")
 
 
@@ -157,6 +172,11 @@ def a_sent(p: Person) -> None:
     p.press("Up")
     p.press("Down", note="C: the line, resolved")
     p.press("NVDA+Up")
+    p.press("F5")
+    p.press("Ctrl")
+    p.press("Ctrl+Home")
+    p.to("The hall is booked")
+    p.press("NVDA+Up", note="C: resolved and reloaded")
 
 
 @check
@@ -171,6 +191,8 @@ def a_unsent(p: Person) -> None:
 def a_button(p: Person) -> None:
     comment(p)
     p.press("Tab")
+    p.press("Ctrl")
+    p.press("Shift+Tab")
     p.press("Enter")
     p.press("Escape")
     p.after_close()
@@ -227,7 +249,10 @@ def d(p: Person) -> None:
 @check
 def f_page(p: Person) -> None:
     p.press("NVDA+F2", "g", "NVDA+F2", "Shift+c")
-    p.look()
+    p.type("Who has the key?")
+    p.press("Enter")
+    p.press("Escape")
+    p.after_close()
 
 
 def hear_message(p: Person, words: str) -> None:
@@ -276,13 +301,18 @@ def h(p: Person) -> None:
     for _ in range(3):
         p.press("Ctrl+Alt+Right")
     p.press("Ctrl+Home")
+    p.press("t")
+    p.press("NVDA+Space", note="focus mode")
+    p.press("Tab")
+    p.press("Tab")
+    p.press("NVDA+Space", note="browse mode")
+    p.press("Ctrl+Home")
     p.passed("o")
     p.wait()
     p.browse()
     for _ in range(3):
         p.press("NVDA+Up")
         p.press("Down")
-    p.look()
 
 
 @check
@@ -318,9 +348,26 @@ def b_focus(p: Person) -> None:
 
 
 @check
+def b_near(p: Person) -> None:
+    """B, where the group holds words and no control between them and the button."""
+    p.select("The piano is out", "The piano is out")
+    p.press("NVDA+Space")
+    p.press("Tab")
+    p.press("Enter")
+    p.wait()
+
+
+@check
+def b_near_browse(p: Person) -> None:
+    p.select("The piano is out", "The piano is out")
+    p.press("Tab")
+    p.press("Enter")
+    p.wait()
+
+
+@check
 def box_untouched(p: Person) -> None:
     p.select("The hall is booked", HALL)
-    p.look()
     for _ in range(9):
         p.press("Down")
     for _ in range(3):
@@ -346,6 +393,41 @@ def box_read(p: Person) -> None:
     p.press("h")
     p.press("NVDA+Ctrl+Space", note="out of what holds this")
     p.press("Down")
+
+
+@check
+def box_say_all(p: Person) -> None:
+    """The box open and untouched while NVDA reads the page out."""
+    p.select("The hall is booked", HALL)
+    p.press("NVDA+Down")
+    for _ in range(4):
+        p.wait(8)
+
+
+@check
+def box_return(p: Person) -> None:
+    """Out of a box with words in it to read the page, and back to write on."""
+    comment(p)
+    p.press("NVDA+Space")
+    p.press("NVDA+Ctrl+Space")
+    p.press("Down")
+    p.press("Up")
+    p.passed("c")
+    p.type(" And tables?")
+    p.press("NVDA+Up")
+    p.press("Enter")
+
+
+@check
+def search_read(p: Person) -> None:
+    """Reading on from the search, without Enter."""
+    p.passed("/")
+    p.type("caterer")
+    p.press("NVDA+Space")
+    for _ in range(4):
+        p.press("Down")
+    p.press("Ctrl+Home")
+    p.press("h")
 
 
 def main() -> None:

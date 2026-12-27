@@ -28,6 +28,8 @@ PAGE = """<!doctype html>
 <lf-options id="halls"><lf-option id="corn">Corn Hall</lf-option><lf-option id="barn">The barn</lf-option><lf-option id="school">The school</lf-option></lf-options></lf-group>
 <lf-group id="rooms"><h2 id="rooms-h">Which rooms?</h2>
 <lf-table id="rows" answers="Keep, Drop"><table><thead><tr><th>Room</th><th>Piano</th></tr></thead><tbody><tr id="r1"><td>Main</td><td>Has one<small style="display: block">not known whether tuned</small></td></tr><tr id="r2"><td>Side</td><td>None</td></tr></tbody></table></lf-table></lf-group>
+<lf-group id="music"><h2 id="music-h">The piano</h2>
+<p id="piano">The piano is out of tune.</p></lf-group>
 <h2 id="letter-h">The letter</h2>
 <lf-draft id="letter"><pre>Dear all, please come.</pre></lf-draft>
 <p id="end">The doors open at seven.</p>

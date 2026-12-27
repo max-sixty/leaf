@@ -391,3 +391,176 @@
 387. 15:07:32.562 rig: circle two words, then look on the phone old
 388. 15:08:01.093 guide: circle one word and ask Claude which
 389. 15:08:07.723 phone: look at the circle just drawn on the desktop
+390. 15:09:22.837 guide: watch the circle go and come back as Claude changes the word and puts it back
+391. 15:09:36.396 dec: half a comment, then quit Claude
+392. 15:09:44.933 dec: finish and send with Claude gone
+393. 15:09:46.413 dec: pick a date with Claude gone
+394. 15:10:22.288 rig Chromium: circle, undo in Draw, pick again, Escape twice, narrow new
+395. 15:10:34.307 rig: comment by c, interrupted twice (0,0) new
+396. 15:10:36.508 rig: comment by s, interrupted twice (7,7) new
+397. 15:10:38.500 rig: comment by c, interrupted twice (6,6) new
+398. 15:10:41.899 rig: comment by s, interrupted twice (4,4) new
+399. 15:10:44.063 rig: comment by s, interrupted twice (6,0) new
+400. 15:10:46.771 rig: comment by c, interrupted twice (3,2) new
+401. 15:10:48.623 rig: comment by s, interrupted twice (0,0) new
+402. 15:10:51.274 rig: comment by alt, interrupted twice (0,0) new
+403. 15:10:53.816 rig: comment by c, interrupted twice (1,1) new
+404. 15:10:56.496 rig: comment by s, interrupted twice (3,7) new
+405. 15:10:58.011 rig: comment by alt, interrupted twice (6,6) new
+406. 15:10:59.581 rig: comment by s, interrupted twice (6,6) new
+407. 15:11:01.182 rig: comment by s, interrupted twice (0,0) new
+408. 15:11:03.326 rig: comment by alt, interrupted twice (7,7) new
+409. 15:11:06.142 rig: comment by c, interrupted twice (3,7) new
+410. 15:11:08.665 rig: comment by c, interrupted twice (5,7) new
+411. 15:11:11.231 rig: comment by c, interrupted twice (4,7) new
+412. 15:11:13.543 rig: comment by c, interrupted twice (2,2) new
+413. 15:11:16.100 rig: comment by c, interrupted twice (7,1) new
+414. 15:11:18.444 rig: comment by alt, interrupted twice (5,1) new
+415. 15:11:21.076 rig: comment by alt, interrupted twice (4,4) new
+416. 15:11:23.347 rig: comment by c, interrupted twice (3,1) new
+417. 15:11:25.913 rig: comment by c, interrupted twice (4,7) new
+418. 15:11:28.421 rig: comment by s, interrupted twice (5,4) new
+419. 15:11:30.589 rig: comment by alt, interrupted twice (7,4) new
+420. 15:11:33.092 rig: comment by c, interrupted twice (4,4) new
+421. 15:11:35.094 rig: comment by s, interrupted twice (3,2) new
+422. 15:11:37.073 rig: comment by alt, interrupted twice (2,2) new
+423. 15:11:38.652 rig: comment by s, interrupted twice (1,0) new
+424. 15:11:40.584 rig: comment by alt, interrupted twice (0,3) new
+425. 15:11:42.963 rig: comment by alt, interrupted twice (3,7) new
+426. 15:11:45.125 rig: comment by alt, interrupted twice (1,1) new
+427. 15:11:47.364 rig: comment by s, interrupted twice (4,4) new
+428. 15:11:49.757 rig: comment by s, interrupted twice (3,6) new
+429. 15:12:14.264 rig: draw 3,-2,k1 on cairn new
+430. 15:12:17.507 rig: draw 2,-1,k3 on lane new
+431. 15:12:23.589 rig: draw 2,-1,k3 on k-ink new
+432. 15:12:29.739 rig: draw 2,-0,k0 on k-ink new
+433. 15:12:32.520 rig: draw 1,-0,k0 on lane new
+434. 15:12:38.309 rig: draw 2,-0,k0 on k-ink new
+435. 15:12:43.894 rig: draw 2,-0,k2 on k-ink new
+436. 15:12:58.564 rig: draw 3,-2,k1 on cairn new
+437. 15:13:01.829 rig: draw 2,-1,k3 on lane new
+438. 15:13:07.944 rig: draw 2,-1,k3 on k-ink new
+439. 15:13:13.940 rig: draw 2,-0,k0 on k-ink new
+440. 15:13:16.688 rig: draw 1,-0,k0 on lane new
+441. 15:13:22.489 rig: draw 2,-0,k0 on k-ink new
+442. 15:13:28.009 rig: draw 2,-0,k2 on k-ink new
+443. 15:13:31.129 rig: draw 2,-0,k4 on photo new
+444. 15:13:34.218 rig: draw 3,-0,k4 on photo new
+445. 15:13:37.126 rig: draw 2,-1,k4 on cairn new
+446. 15:13:40.086 rig: draw 2,-1,k2 on cairn new
+447. 15:13:42.604 rig: draw 1,-0,k2 on photo new
+448. 15:13:46.228 rig: draw 3,-1,k1 on cairn new
+449. 15:13:48.796 rig: draw 1,-0,k0 on lane new
+450. 15:13:51.464 rig: draw 2,-0,k4 on r-mill new
+451. 15:13:54.728 rig: draw 2,-1,k1 on photo new
+452. 15:13:58.035 rig: draw 3,-0,k2 on r-mill new
+453. 15:14:00.279 rig: draw 1,-0,k4 on photo new
+454. 15:14:03.614 rig: draw 2,-0,k1 on photo new
+455. 15:14:05.950 rig: draw 1,-0,k4 on lane new
+456. 15:14:09.384 rig: draw 2,-1,k0 on photo new
+457. 15:14:38.144 rig phone: comment interrupted twice (4,5) new
+458. 15:14:43.076 rig phone: comment interrupted twice (3,4) new
+459. 15:14:54.427 rig phone: comment interrupted twice (1,2) new
+460. 15:14:59.590 rig phone: comment interrupted twice (1,5) new
+461. 15:15:04.096 rig phone: comment interrupted twice (0,2) new
+462. 15:15:08.745 rig phone: comment interrupted twice (0,0) new
+463. 15:15:14.083 rig phone: comment interrupted twice (5,2) new
+464. 15:15:18.572 rig phone: comment interrupted twice (0,2) new
+465. 15:15:23.230 rig phone: comment interrupted twice (1,1) new
+466. 15:15:28.052 rig phone: comment interrupted twice (4,0) new
+467. 15:15:32.741 rig phone: comment interrupted twice (3,4) new
+468. 15:15:37.280 rig phone: comment interrupted twice (0,0) new
+469. 15:15:49.450 rig phone: comment interrupted twice (4,4) new
+470. 15:17:03.167 rig: comment by alt, interrupted twice (6,6) new
+471. 15:17:06.431 rig: comment by c, interrupted twice (4,4) new
+472. 15:17:09.025 rig: comment by s, interrupted twice (2,2) new
+473. 15:17:11.402 rig: comment by alt, interrupted twice (2,2) new
+474. 15:17:14.276 rig: comment by alt, interrupted twice (0,0) new
+475. 15:17:17.381 rig: comment by alt, interrupted twice (6,5) new
+476. 15:17:20.315 rig: comment by alt, interrupted twice (0,7) new
+477. 15:17:22.732 rig: comment by s, interrupted twice (6,6) new
+478. 15:17:25.556 rig: comment by alt, interrupted twice (4,4) new
+479. 15:17:28.062 rig: comment by c, interrupted twice (6,1) new
+480. 15:17:30.545 rig: comment by c, interrupted twice (6,6) new
+481. 15:17:33.133 rig: comment by alt, interrupted twice (4,4) new
+482. 15:17:36.098 rig: comment by s, interrupted twice (3,0) new
+483. 15:17:39.555 rig: comment by c, interrupted twice (3,0) new
+484. 15:17:42.528 rig: comment by s, interrupted twice (3,2) new
+485. 15:17:45.391 rig: comment by alt, interrupted twice (5,1) new
+486. 15:17:48.702 rig: comment by s, interrupted twice (5,1) new
+487. 15:17:51.202 rig: comment by s, interrupted twice (2,2) new
+488. 15:17:54.842 rig: comment by c, interrupted twice (5,1) new
+489. 15:17:58.286 rig: comment by c, interrupted twice (0,0) new
+490. 15:18:01.328 rig: comment by alt, interrupted twice (3,7) new
+491. 15:18:03.659 rig: comment by c, interrupted twice (6,6) new
+492. 15:18:06.059 rig: comment by alt, interrupted twice (7,7) new
+493. 15:18:08.801 rig: comment by alt, interrupted twice (5,1) new
+494. 15:18:11.814 rig: comment by alt, interrupted twice (6,5) new
+495. 15:18:14.730 rig: comment by s, interrupted twice (0,0) new
+496. 15:18:17.505 rig: comment by s, interrupted twice (7,7) new
+497. 15:18:20.327 rig: comment by c, interrupted twice (3,6) new
+498. 15:18:38.124 rig phone: comment interrupted twice (1,5) new
+499. 15:18:43.361 rig phone: comment interrupted twice (5,3) new
+500. 15:18:48.212 rig phone: comment interrupted twice (4,2) new
+501. 15:18:53.241 rig phone: comment interrupted twice (4,3) new
+502. 15:19:04.647 rig phone: comment interrupted twice (2,3) new
+503. 15:19:10.322 rig phone: comment interrupted twice (5,5) new
+504. 15:19:15.469 rig phone: comment interrupted twice (5,5) new
+505. 15:19:20.419 rig phone: comment interrupted twice (2,2) new
+506. 15:19:25.423 rig phone: comment interrupted twice (3,5) new
+507. 15:19:30.273 rig phone: comment interrupted twice (0,5) new
+508. 15:19:35.195 rig phone: comment interrupted twice (1,1) new
+509. 15:19:40.388 rig phone: comment interrupted twice (4,4) new
+510. 15:19:51.957 rig phone: comment interrupted twice (4,2) new
+511. 15:20:00.518 rig: draw 2,-1,k0 on cairn new
+512. 15:20:03.519 rig: draw 1,-0,k0 on r-mill new
+513. 15:20:06.995 rig: draw 2,-1,k3 on r-mill new
+514. 15:20:10.175 rig: draw 2,-0,k4 on r-mill new
+515. 15:20:14.224 rig: draw 3,-2,k1 on photo new
+516. 15:20:19.965 rig: draw 2,-0,k2 on k-ink new
+517. 15:20:24.429 rig: draw 3,-0,k4 on cairn new
+518. 15:20:27.334 rig: draw 1,-0,k2 on lane new
+519. 15:20:30.917 rig: draw 2,-0,k4 on photo new
+520. 15:20:34.996 rig: draw 3,-1,k4 on cairn new
+521. 15:20:38.143 rig: draw 1,-0,k1 on lane new
+522. 15:20:42.806 rig: draw 3,-0,k3 on photo new
+523. 15:20:46.610 rig: draw 3,-1,k4 on photo new
+524. 15:20:49.304 rig: draw 1,-0,k4 on r-mill new
+525. 15:20:52.394 rig: draw 1,-0,k2 on cairn new
+526. 15:20:58.024 rig: draw 1,-0,k2 on k-ink new
+527. 15:21:01.487 rig: draw 1,-0,k1 on cairn new
+528. 15:21:07.182 rig: draw 1,-0,k0 on k-ink new
+529. 15:21:11.165 rig: draw 2,-0,k2 on photo new
+530. 15:21:15.323 rig: draw 2,-0,k1 on lane new
+531. 15:21:22.759 rig: circle a table heading chromium
+532. 15:21:30.099 rig: circle a table heading webkit
+533. 15:23:10.763 rig: half a comment, search, Escape, gi, type at once, x37 new firefox
+534. 15:23:31.852 rig: comment by alt, interrupted twice (6,6) new
+535. 15:23:34.924 rig: comment by c, interrupted twice (4,4) new
+536. 15:23:37.600 rig: comment by s, interrupted twice (2,2) new
+537. 15:23:40.053 rig: comment by alt, interrupted twice (2,2) new
+538. 15:23:42.979 rig: comment by alt, interrupted twice (0,0) new
+539. 15:23:46.065 rig: comment by alt, interrupted twice (6,5) new
+540. 15:23:49.077 rig: comment by alt, interrupted twice (0,7) new
+541. 15:23:51.449 rig: comment by s, interrupted twice (6,6) new
+542. 15:23:54.446 rig: comment by alt, interrupted twice (4,4) new
+543. 15:23:57.311 rig: comment by c, interrupted twice (6,1) new
+544. 15:23:59.891 rig: comment by c, interrupted twice (6,6) new
+545. 15:24:02.595 rig: comment by alt, interrupted twice (4,4) new
+546. 15:24:05.578 rig: comment by s, interrupted twice (3,0) new
+547. 15:24:09.188 rig: comment by c, interrupted twice (3,0) new
+548. 15:24:12.204 rig: comment by s, interrupted twice (3,2) new
+549. 15:24:15.079 rig: comment by alt, interrupted twice (5,1) new
+550. 15:24:18.144 rig: comment by s, interrupted twice (5,1) new
+551. 15:24:20.517 rig: comment by s, interrupted twice (2,2) new
+552. 15:24:23.982 rig: comment by c, interrupted twice (5,1) new
+553. 15:24:27.542 rig: comment by c, interrupted twice (0,0) new
+554. 15:24:30.741 rig: comment by alt, interrupted twice (3,7) new
+555. 15:24:33.273 rig: comment by c, interrupted twice (6,6) new
+556. 15:24:35.897 rig: comment by alt, interrupted twice (7,7) new
+557. 15:24:39.139 rig: comment by alt, interrupted twice (5,1) new
+558. 15:24:42.142 rig: comment by alt, interrupted twice (6,5) new
+559. 15:24:45.283 rig: comment by s, interrupted twice (0,0) new
+560. 15:24:48.329 rig: comment by s, interrupted twice (7,7) new
+561. 15:25:41.786 rig: comment, half a second one, search, Escape, gi, type, x8 new firefox
+562. 15:26:22.472 rig: comment, half a second one, search, Escape, gi, type, x8 old firefox

@@ -389,3 +389,5 @@
 385. 15:06:50.138 rig: circle a word that wraps old firefox
 386. 15:07:15.976 rig: circle two words, then look on the phone new
 387. 15:07:32.562 rig: circle two words, then look on the phone old
+388. 15:08:01.093 guide: circle one word and ask Claude which
+389. 15:08:07.723 phone: look at the circle just drawn on the desktop

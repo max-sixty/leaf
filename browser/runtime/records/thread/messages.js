@@ -108,7 +108,8 @@ import {
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
 import { tagWord } from "../../lib/element-word.js";
-import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
+import { datumLabel } from "../../readings/anchor-resolution.js";
+import { visualPartLabel } from "../../state/visual-parts.js";
 import { warmWidgetModules } from "../widget-loader.js";
 import { draftAtom } from "../drafts.js";
 import { putAwayDraftsAtom } from "../draft-editors.js";

@@ -2857,7 +2857,7 @@ test("undoing a save offers Resume writing for the words it keeps", async ({
   await expectVal(editor, "Open Wednesday.");
 });
 
-test("undoing a save in its reopened editor offers Resume writing once it closes", async ({
+test("undoing a save in its reopened editor leaves its words to Resume writing", async ({
   page,
   serve,
 }) => {
@@ -2872,13 +2872,12 @@ test("undoing a save in its reopened editor offers Resume writing once it closes
   await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
   await expect(editor).toBeFocused();
   await expectVal(editor, "Open Tuesday.");
-  const word = fieldPress(page).locator(".lf-compose-press-word", {
-    hasText: "Resume writing",
-  });
-  await expect(word).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
-  await expect(word).toHaveCount(1);
+  await page.keyboard.press("g");
+  await page.keyboard.press("i");
+  await expect(editor).toBeFocused();
+  await expectVal(editor, "Open Tuesday.");
 });
 
 test("a discard taken back is saved by leaving", async ({ page, serve }) => {

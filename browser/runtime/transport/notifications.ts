@@ -25,7 +25,10 @@
    the caret in a box. The one exception is a shortcut-miss notice, which echoes the
    attempted shortcut as inline keycaps (`KeyPart`) after a keyboard press itself.
    `opens` is for news that names one place, as a draft's first words do
-   (panel/left-drafts.ts), and acts on the field and the folded icon's peek alike.
+   (panel/left-drafts.ts), and acts on the field and the folded icon's peek alike. The
+   peek has no room for a press of its own, so there a press on the words of any news
+   makes the press it offers (`peekPress`), as Show changes. On the field that would take
+   the click of a user about to write.
    A notice of a gesture stands no longer than its gesture does, so its press never
    acts for anything else. Any notice stands no longer than what its words say holds
    (`stands`), shown or waiting: news that a comparison would show changes goes once a
@@ -152,6 +155,10 @@ type NoticeReading = Readonly<{
   news: boolean;
   held: boolean;
 }>;
+
+/** What a press on a notice's words does on the folded icon's peek. */
+export const peekPress = ({ opens, news, press }: NoticeReading) =>
+  opens ?? (news ? (press?.run ?? null) : null);
 
 const IDLE_NOTICE: NoticeReading = Object.freeze({
   message: "",

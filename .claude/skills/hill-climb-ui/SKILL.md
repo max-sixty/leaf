@@ -22,8 +22,8 @@ Size each wave to the token budget, machine load, and goal:
   one fix PR at a time, cross-checking only close verdicts.
 - **Wide** (when tokens are plentiful for broad discovery): 6–8 diverse active tasks
   (`-j 4–6` authors; follow `evals/README.md`, "Isolation and models", for live-judge
-  concurrency to bound browser load), fanning out 2–4 disjoint fix PRs in isolated
-  worktrees.
+  concurrency to bound browser load), with a fix PR in its own worktree for each
+  disjoint gap.
 
 With no run limit, finish one cycle and put the live triage report in front of the user
 so their taste steers the next cycle before spending more tokens. On longer runs, check

@@ -1479,7 +1479,7 @@ const heardLandings = async (page: Page) =>
 async function openHearing(
   page: Page,
   serve: ServeFixture,
-  events: readonly Record<string, unknown>[] = [],
+  events: readonly ReturnType<typeof commentOn>[] = [],
 ) {
   await openPage(page, (await serve(NOTED_PAGE, { events })).url);
   await resized(page, 1440, 900);
@@ -1623,7 +1623,10 @@ test(
       await expect(card).toHaveCSS("opacity", "1");
       await card.evaluate((node) =>
         node.addEventListener("transitionrun", (event) => {
-          if (event.propertyName === "opacity" && (node as HTMLElement).inert)
+          if (
+            (event as TransitionEvent).propertyName === "opacity" &&
+            (node as HTMLElement).inert
+          )
             for (const fade of node.getAnimations()) fade.pause();
         }),
       );

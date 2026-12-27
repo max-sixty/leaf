@@ -25,18 +25,13 @@ import {
 } from "/runtime/effect-widget.js";
 import { elementById, readAtom } from "/runtime/widget-api.js";
 
-const Props = Schema.Struct({
-  ...widgetProps,
-  label: Schema.optional(Schema.String),
-  overview: Schema.optional(Schema.NullOr(Schema.String)),
-});
+const Props = Schema.Struct(widgetProps);
 
 /** @param {typeof Props.Type} props */
-const planLabel = (props) => props.label ?? props.attrs?.label ?? "Plan";
+const planLabel = (props) => props.attrs?.label ?? "Plan";
 
 /** @param {typeof Props.Type} props */
-const planOverview = (props) =>
-  props.overview !== undefined ? props.overview : (props.attrs?.overview ?? null);
+const planOverview = (props) => props.attrs?.overview ?? null;
 
 /** The Show latest button in the region `overview` names, or null.
  * @param {Element} host @param {string | null} overview */

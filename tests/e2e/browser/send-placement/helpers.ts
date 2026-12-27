@@ -2,6 +2,7 @@
  *  its comment becomes stand. */
 import type { Browser, BrowserContextOptions, Locator, Page } from "playwright/test";
 import type * as SendPlacement from "../../../in_page/render_send_placement.ts";
+import { selectionField } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
@@ -58,7 +59,7 @@ ${"<p>A paragraph that gives the page its length.</p>\n".repeat(6)}`,
 /** Open `served` in a window of its own size with motion reduced, keeping the editors'
  *  closed roots for `linesOf`. */
 export async function openSized(
-  browser: Browser,
+  browser: Pick<Browser, "newContext">,
   served: ServedPage,
   width: number,
   height: number,
@@ -71,6 +72,15 @@ export async function openSized(
   });
   await context.addInitScript(MARGIN_EDITOR_ROOTS);
   return openPage(await context.newPage(), served.url);
+}
+
+/** Scroll `block`'s top to the fraction `at` of the window's height. */
+export async function standAt(block: Locator, at: number): Promise<void> {
+  await block.evaluate(
+    (el, at) => scrollBy(0, el.getBoundingClientRect().top - innerHeight * at),
+    at,
+  );
+  await rendered(block.page());
 }
 
 /** Drag across `words`' line inside `block`, which offers the comment box. */
@@ -86,6 +96,16 @@ export async function commentOnWords(block: Locator, words: string): Promise<voi
   await block.page().locator(FIELD).click();
 }
 
+/** Comment on the finger's selection of `words` in `block`, from the panel's field. */
+export async function tapOnWords(block: Locator, words: string): Promise<void> {
+  await block.evaluate((el, words) => {
+    const text = el.firstChild as Text;
+    const start = text.data.indexOf(words);
+    getSelection()!.setBaseAndExtent(text, start, text, start + words.length);
+  }, words);
+  await selectionField(block.page()).tap();
+}
+
 /** ⌥-click `target`, which opens the comment box on it whole. */
 export const pointAt = (target: Locator): Promise<void> =>
   target.click({ modifiers: ["Alt"], position: { x: 40, y: 8 } });
@@ -98,6 +118,12 @@ export async function typeInBox(page: Page, words: string): Promise<Edges> {
   await rendered(page);
   return boxEdges(page);
 }
+
+/** Send with Enter, or under a finger, whose Return starts a new line, with Comment. */
+export const pressSend = (page: Page, touch: boolean): Promise<void> =>
+  touch
+    ? page.locator(BOX).getByRole("button", { name: "Comment", exact: true }).tap()
+    : page.keyboard.press("Enter");
 
 /** Read where the card stands once it is wholly shown. */
 export async function shownCard(page: Page): Promise<Edges> {

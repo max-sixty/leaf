@@ -182,10 +182,8 @@ export function seatOf(get: AtomRead, item: WorkListItem): Seat {
 
 // Items of any list in the walk's order: by where each is arrived at on the page, and
 // those with no place there after, in the list's own order.
-const inWalkOrder = <T extends WorkListItem>(
-  get: AtomRead,
-  items: readonly T[],
-) => byRenderedOrder(items, (item) => seatOf(get, item).place);
+const inWalkOrder = <T extends WorkListItem>(get: AtomRead, items: readonly T[]) =>
+  byRenderedOrder(items, (item) => seatOf(get, item).place);
 
 // How Questions groups now: the user's choice, else By <agent> where an open goal gives
 // the user a step, which stays so as the user answers it, else By place.
@@ -224,9 +222,8 @@ export function heldQuestions(get: AtomRead): WorkListItem[] {
 }
 // `items` in Questions' groups (`grouping`), each a `title` over its items, and `leads`,
 // the items that lead their walk stops: the list's one order, which the walk follows
-// too. The groups and their order are read from what waits on the user and what has
-// ended (`heldQuestions`), not from which items remain, so the
-// list, which keeps an answered item in its seat, and the walk, which steps over it,
+// too. The groups and their order are read from what waits on the user, what has ended
+// (`heldQuestions`) and what `items` adds, not from which items remain, so the list, which keeps an answered item in its seat, and the walk, which steps over it,
 // stand in one order: a plan's goals in the plan's order, else each group where the
 // first item it holds comes in page order. A group's items stand by their steps' order
 // in a goal, else in page order. Items arrived at in one place, such as a question in a

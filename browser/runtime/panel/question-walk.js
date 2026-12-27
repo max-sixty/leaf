@@ -31,6 +31,7 @@ import {
 } from "../records/current-target.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { questionEnding } from "../records/questions/answer.js";
+import { answeredInWords } from "../records/questions/model.js";
 import { QUESTION_CARD } from "../records/questions/view-elements.js";
 
 
@@ -81,7 +82,19 @@ export const NEXT_QUESTION = Object.freeze({
 const seatsAtom = Atom.make((get)                        => {
   const inventory = get(workAtom);
   const threads = get(threadStateAtom);
-  const groups = questionGroupsWith(get, heldQuestions(get), groupingWith(get));
+  const items = heldQuestions(get);
+  // An open question's row carries those asked in words about it (`also`), and its seat
+  // still does after, so answering it takes it out of no goal.
+  const asked = Map.groupBy(
+    items.filter(({ record }) => answeredInWords(record)),
+    (item) => questionAt(get, seatOf(get, item).place)?.id,
+  );
+  const carrying = new Map(
+    items
+      .filter(({ record }) => record.next_actor !== "user")
+      .map(({ id }) => [id, (asked.get(id) ?? []).map((item) => item.id)]),
+  );
+  const groups = questionGroupsWith(get, items, groupingWith(get), carrying);
   const seats = new Map                              ();
   for (const item of groups.flatMap(({ items }) => items)) {
     const { stop, place } = seatOf(get, item);

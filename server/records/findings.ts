@@ -918,6 +918,13 @@ const CHECK_TEMPLATES = {
         ? `mark it \`restated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`leaf page state ${v.page}\`, then add it back`
         : "mark it `restated`"),
   ),
+  "stopped-actions": defineTemplate(
+    (
+      _at,
+      v: { readonly element: string; readonly verb: string; readonly count: number },
+    ) =>
+      `${v.count} of the user's \`${v.verb}\` actions in #${v.element} no longer count, because its widget no longer declares that verb as they were recorded; put the verb and its fields back, or if they're to go, mark #${v.element} \`restated\``,
+  ),
   "another-leaf-serving": defineTemplate(
     (
       _at,

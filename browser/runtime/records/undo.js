@@ -113,13 +113,12 @@
    own, the log can't say which field holds words, so the tab gives back the draft it
    sent the action from. From another tab they stay in the log alone. Rejected: a
    declaration of `words` on such a verb, which loses them wherever an author doesn't
-   know to make it. Resume writing goes to them, and the undo's notice offers it, since
-   no box may show them. That notice has no other press for it to displace. Words a
-   widget set from a press, as a template's, come back too: nothing kept says whether an
-   action's words were typed, and a draft the user can discard costs less than typed
-   words dropped. Rejected:
-   giving words back only where a box watches the verb's draft at the undo, which
-   dropped them after a revision or in a message not shown. A comment whose thread goes
+   know to make it. Resume writing goes to them, and the undo's notice offers it where no
+   box shows them. Words a widget set from a press, as a template's, come back too:
+   nothing kept says whether an action's words were typed, and a draft the user can
+   discard costs less than typed words dropped. Rejected: giving words back only where a
+   box watches the verb's draft at the undo, which dropped them after a revision or in a
+   message not shown. A comment whose thread goes
    with it brings the words of that thread's reply box along, after its own, so nothing
    the user wrote is left in a box that no longer stands. If the log refuses the undo
    and the gesture stands, the words leave the box again unless the user has touched
@@ -231,7 +230,7 @@ import {
   threadDraft,
   widgetDraft,
 } from "./drafts.js";
-import { readEditorsForContext } from "./draft-editors.js";
+import { readEditorsForContext, shownIn } from "./draft-editors.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { widgetStateWith } from "../state/widget-reading.js";
 import { agentName } from "../state/semantic-state.js";
@@ -1079,7 +1078,8 @@ export function createUndo({
     // Words given back are no longer their send's, which a refusal would give back again.
     if (event.attempt && given[0]) takeSending(event.attempt);
     const gave = given[0] && given[0].attempt !== held[0]?.attempt;
-    const resumes = gave && resumeWritingPlace()?.context === ctx;
+    const resumes =
+      gave && ctx && !shownIn(ctx) && resumeWritingPlace()?.context === ctx;
     const notice = (words        ) =>
       notify(inlineWords(words), {
         holds: true,

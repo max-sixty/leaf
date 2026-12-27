@@ -205,8 +205,11 @@ test("a change card reads across elements and past astral text", async ({
     const change = page.locator(
       '[data-lf-margin-for="note"] [data-lf-kinds~="change"]',
     );
+    const before = await page.locator("#between").boundingBox();
     await change.click();
     await expect(change).toHaveAttribute("aria-expanded", "true");
+    // The card stands over the page, which holds still beneath it.
+    expect(await page.locator("#between").boundingBox()).toEqual(before);
     await expect(card.locator("del")).toHaveCount(2);
     expect(await card.locator("del").allInnerTexts()).toEqual(["old", "stood"]);
     expect(await card.locator("ins").allInnerTexts()).toEqual(["new", "stands"]);
@@ -218,6 +221,11 @@ test("a change card reads across elements and past astral text", async ({
     );
     await wording.click();
     await expect(wording).toHaveAttribute("aria-expanded", "true");
+    // One card at a time.
+    await expect(
+      page.locator('[data-lf-margin-for="note"] [data-lf-kinds~="change"]'),
+    ).toHaveAttribute("aria-expanded", "false");
+    await expect(card).toHaveCount(1);
     await expect(card.locator("del")).toHaveCount(3);
     expect((await card.locator("del").allInnerTexts()).map((t) => t.trim())).toEqual([
       "old",

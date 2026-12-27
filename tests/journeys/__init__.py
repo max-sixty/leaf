@@ -1,7 +1,6 @@
 """Whole journeys through a served page, with the helpers several of them share."""
 
 from browser.threads import open_panel_thread
-from leaf_support import read_events
 from playwright.sync_api import expect
 from render_harness import (
     PANEL,
@@ -39,29 +38,3 @@ def detached_threads(page, thread_ids):
         page.locator(".lf-fp-close").click()
         panel_settled(page, open=False)
     return detached
-
-
-def first_thread_head(page, page_dir):
-    """The head of the first thread's view in the panel, opened for it: the words the
-    thread quotes and where they stand."""
-    first = next(
-        event["id"] for event in read_events(page_dir) if event["kind"] == "comment"
-    )
-    return open_panel_thread(page, first).locator(".lf-thread-quote-head")
-
-
-def _field_values(playground):
-    return playground.evaluate("""root => {
-      const values = {};
-      const controls = [...root.querySelectorAll('input[name], select[name], textarea[name]')]
-        .filter(el => el.form && root.contains(el.form));
-      for (const el of controls) {
-        const name = el.name;
-        if (el.type === 'checkbox') values[name] = el.checked;
-        else if (el.type === 'radio') { if (el.checked) values[name] = el.value; }
-        else if (el.type === 'range' || el.type === 'number')
-          values[name] = el.value === '' ? null : Number(el.value);
-        else values[name] = el.value;
-      }
-      return values;
-    }""")

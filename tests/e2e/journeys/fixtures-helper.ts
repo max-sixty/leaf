@@ -1,22 +1,10 @@
-/** Run `dev/ts/lib/page-fixtures.ts` (`readFixture`, `preparePage`, `namedSource`,
- *  `authoredSources`, `walkFiles`) directly under Bun so journey tests exercise the
- *  real builder and surface its exact refusal findings. */
+/** Run `dev/ts/lib/page-fixtures.ts` (`readFixture`, `preparePage`, `namedSource`)
+ *  under Bun for `render-startup.spec.ts` until `serve.authored` retires this bridge. */
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { HANDOVER_DEADLINE_MS, LEAF, REPO_ROOT } from "../harness/session.ts";
 
 const DEV_TSCONFIG = path.join(REPO_ROOT, "dev", "tsconfig.json");
-
-const DISCOVER_SCRIPT = `
-import path from "node:path";
-import { authoredSources, SOURCE_DIRS, walkFiles } from "./dev/ts/lib/page-fixtures.ts";
-
-const root = process.argv[1]!;
-process.stdout.write(JSON.stringify({
-  authored: authoredSources(root, SOURCE_DIRS),
-  notes: walkFiles(path.join(root, "notes")).filter((file) => file.endsWith(".html")),
-}));
-`;
 
 const PREPARE_SCRIPT = `
 import path from "node:path";
@@ -72,26 +60,6 @@ await Effect.runPromise(
   }).pipe(Effect.provide(appLayer)),
 );
 `;
-
-export function discoverProductFixtures(): {
-  readonly authored: readonly string[];
-  readonly notes: readonly string[];
-} {
-  const stdout = execFileSync(
-    "bun",
-    [
-      "--no-install",
-      "--no-env-file",
-      "--config=/dev/null",
-      `--tsconfig-override=${DEV_TSCONFIG}`,
-      "-e",
-      DISCOVER_SCRIPT,
-      REPO_ROOT,
-    ],
-    { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-  );
-  return JSON.parse(stdout) as { authored: string[]; notes: string[] };
-}
 
 export interface PrepareFixtureOptions {
   readonly cwd: string;

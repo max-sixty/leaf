@@ -7,7 +7,7 @@ import test from "node:test";
 import "./boot.mjs";
 import "./first-answer.mjs";
 
-const { putAwayReactions, reactionsLayer } =
+const { putAwayReactions, ReactionKeys, reactionsLayer } =
   await import("/runtime/annotations/reactions.js");
 const { CommentBox } = await import("/runtime/annotations/composing/box.js");
 const { Margin } = await import("/runtime/annotations/overlay.js");
@@ -27,28 +27,20 @@ const { hostKeyboard, settled } = await import("./keyboard-host.mjs");
 const { getService } = await import("/runtime/base/document-context.js");
 const { Errors } = await import("/runtime/transport/errors.js");
 const { Notifications } = await import("/runtime/transport/notifications.js");
-const { Effect, Exit, Layer, Scope } = await import("/vendor/effect-ui.js");
+const { Layer } = await import("/vendor/effect-ui.js");
 const services = [CommentBox, Errors, Notifications].map((service) =>
   Layer.succeed(service, getService(service)),
 );
 
 test("a raise the margin can't show leaves no reactions, and one it shows stands until put away", async (t) => {
-  const scope = Scope.makeUnsafe();
   let shown = false;
   const margin = Layer.succeed(Margin, {
     closeCard: () => {},
     reactionsShown: () => shown,
     marginEntryContextContains: () => false,
   });
-  Effect.runSync(
-    Layer.buildWithScope(
-      reactionsLayer.pipe(Layer.provide([margin, ...services, documentRuntime.layer])),
-      scope,
-    ),
-  );
   registry.$reactions = { emoji: ["👍"] };
   t.after(() => {
-    Effect.runSync(Scope.close(scope, Exit.void));
     endReactions();
     pageScriptsRan.set(false);
     delete registry.$reactions;
@@ -60,7 +52,11 @@ test("a raise the margin can't show leaves no reactions, and one it shows stands
   target.tabIndex = 0;
   document.body.append(target);
   target.focus();
-  await hostKeyboard(t);
+  await hostKeyboard(
+    t,
+    ReactionKeys,
+    reactionsLayer.pipe(Layer.provide([margin, ...services, documentRuntime.layer])),
+  );
   const raise = async () => {
     handKey(new window.KeyboardEvent("keydown", { key: "e", cancelable: true }));
     await settled();

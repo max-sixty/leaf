@@ -1499,9 +1499,6 @@ const Seating = Html.component({
   },
 });
 
-const labels = {
-  guest: (id, reading) => reading?.byId.get(id)?.name,
-};
 export default defineWidget("lf-seating", Seating, {
   kept: ["view", "sayings", "letters"],
 });

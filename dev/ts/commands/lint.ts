@@ -48,11 +48,6 @@ const DEADLINE_FIRST_METHODS = new Set([
   "setDefaultNavigationTimeout",
 ]);
 
-// Temporary exception for the single in-flight line fixed in PR #12135 (remove once #12135 merges).
-const IN_FLIGHT_TIMEOUT_FILE = "tests/e2e/browser/chrome-contracts.spec.ts";
-const IN_FLIGHT_TIMEOUT_CALL =
-  'expect(page.locator(".lf-writing-beacon")).toBeHidden({ timeout: 1000 })';
-
 /**
  * No assertion or returned value follows a sleep, past assignments, in the same block,
  * as `test_no_assertion_rests_on_a_sleep` holds the Python tests (`tests/AGENTS.md`,
@@ -128,9 +123,6 @@ export const lintLiteralTimeouts = (
 
   new Visitor({
     CallExpression(node) {
-      if (rel === IN_FLIGHT_TIMEOUT_FILE && words(node) === IN_FLIGHT_TIMEOUT_CALL) {
-        return;
-      }
       const callee =
         node.callee.type === "ChainExpression" ? node.callee.expression : node.callee;
       const firstArg = node.arguments[0];

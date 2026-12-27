@@ -45,7 +45,7 @@ import {
 import { coarsePointer } from "../../base/pointer.js";
 import { shownScheme } from "../../base/color-scheme.js";
 import { PageModes, pageModeStands,               } from "../../dom/page-modes.js";
-import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 
 import {
@@ -72,13 +72,9 @@ import {
   Context,
   Effect,
   Equal,
-  Html,
   Layer,
   Schema,
-  UiAtom,
-  UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents } from "../../lib/effect-helpers.js";
 
 const MIN_DISTANCE = 2;
 const MIN_GESTURE = 4;
@@ -369,28 +365,10 @@ const drawScopes = Atom.make((get)                      => {
 class PressDraw extends Command.Service           ()("leaf/PressDraw", {
   args: { command: Schema.String },
 }) {}
-const DrawKeysMessage = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
 /** Draw mode's keys, reported while the chrome draws them (document-root.js). */
-export const DrawKeys = Html.component({
-  name: "DrawKeys",
-  model: Schema.Null,
-  message: DrawKeysMessage,
-  reads: { scopes: UiAtom.share(drawScopes, { name: "DrawScopes" }) },
-}).make({
-  init: () => null,
-  update: { Pressed: ($, { command }) => $.run(PressDraw.make({ command })) },
-  view: (h) =>
-    contents(
-      h,
-      h.reads.scopes.map((scope) =>
-        KeyScopeRows(h, {
-          key: scope.scope,
-          props: { scope },
-          onEmit: { Pressed: ({ command }) => DrawKeysMessage.Pressed({ command }) },
-        }),
-      ),
-    ),
-});
+export const DrawKeys = reportedKeys("DrawKeys", drawScopes, ({ command }) =>
+  PressDraw.make({ command }),
+);
 
 
 

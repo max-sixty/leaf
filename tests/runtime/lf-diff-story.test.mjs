@@ -972,7 +972,8 @@ test("toExpandedMap and expansionForLine map hidden lines across leading, middle
 
 // The parse of a source's text is the diff's to keep, but where the text came from is the
 // reading's: rebound to another source that holds the same text, the diff's rows name
-// the source they now show, so a comment on them names a source the page binds.
+// the source they now show, so a comment on them names a source the page binds. A source
+// that holds nothing leaves none of the last one's rows. The element stays through both.
 test("a diff rebound to the same text from another source names the new source", async () => {
   adoptRegistry({
     "lf-diff": {
@@ -1014,9 +1015,18 @@ test("a diff rebound to the same text from another source names the new source",
   try {
     await drawSettled();
     assert.deepEqual(named(), ["patch-old"]);
-    tree.revise(reviseSource(before, parse("patch-new"), { held: "", arriving: "" }));
-    await drawSettled();
-    assert.deepEqual(named(), ["patch-new"]);
+    const diff = host.querySelector("lf-diff");
+    let held = before;
+    for (const [source, names] of /** @type {const} */ ([
+      ["patch-new", ["patch-new"]],
+      ["patch-none", []],
+    ])) {
+      held = reviseSource(held, parse(source), { held: "", arriving: "" });
+      tree.revise(held);
+      await drawSettled();
+      assert.deepEqual(named(), names);
+      assert.equal(host.querySelector("lf-diff"), diff);
+    }
   } finally {
     tree.close();
     host.remove();

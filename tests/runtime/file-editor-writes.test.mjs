@@ -59,8 +59,7 @@ const draft = (view) => {
 test("Undo after a write merged into a kept file never corrupts a line the reader saved", () => {
   const { editor, view } = editorOf("one\n\nthree\n");
   draft(view);
-  const text = mergeFileText(saved, view.state.doc.toString(), "agent\n\nthree\n");
-  assert.ok(text);
+  const { text } = mergeFileText(saved, view.state.doc.toString(), "agent\n\nthree\n");
   const kept = followKept(editor.suspend(), text);
   assert.deepEqual(undone(kept.state), ["agent\n\nthree!\n"]);
 });
@@ -68,10 +67,58 @@ test("Undo after a write merged into a kept file never corrupts a line the reade
 test("Undo after a write merged into the open file never corrupts a line the reader saved", () => {
   const { editor, view } = editorOf("one\n\nthree\n");
   draft(view);
-  const text = mergeFileText(saved, view.state.doc.toString(), "agent\n\nthree\n");
-  assert.ok(text);
+  const { text } = mergeFileText(saved, view.state.doc.toString(), "agent\n\nthree\n");
   editor.follow(text);
   assert.deepEqual(undone(view.state), ["agent\n\nthree!\n"]);
+});
+
+test("Undo after the reader takes the file's version gives their words back", () => {
+  const { editor, view } = editorOf("one\n\nthree\n");
+  draft(view);
+  editor.choose("agent\n\nthree\n");
+  assert.deepEqual(undone(view.state), ["agent\n\nthree\n", "user\n\nthree!\n"]);
+});
+
+test("A merge takes in every line the reader left alone, and a line whole or not at all", () => {
+  const list = (...lines) => `${lines.join("\n")}\n`;
+  for (const [base, ours, theirs, text, clash] of [
+    // Lines beside the one both changed are the other's to change.
+    [
+      list("- [ ] gate", "- [ ] signs", "- [ ] pavement", "- [ ] pump"),
+      list("- [ ] gate", "- [ ] signs", "- [ ] pavement, kerb", "- [ ] pump"),
+      list("- [ ] gate", "- [x] signs", "- [ ] path", "- [x] pump", "- [ ] lights"),
+      list(
+        "- [ ] gate",
+        "- [x] signs",
+        "- [ ] pavement, kerb",
+        "- [x] pump",
+        "- [ ] lights",
+      ),
+      true,
+    ],
+    [
+      list("one", "two"),
+      list("one!", "two"),
+      list("one", "TWO"),
+      list("one!", "TWO"),
+      false,
+    ],
+    // One of their changes joins the reader's line to the next, and another is further
+    // along that next line, which stays as it was rather than taking half of theirs.
+    [
+      list("aaa", "bbb ccc ddd", "eee"),
+      list("aaa!", "bbb ccc ddd", "eee"),
+      list("aaa bbb", "ccc DDD", "EEE"),
+      list("aaa!", "bbb ccc ddd", "EEE"),
+      true,
+    ],
+  ]) {
+    const merged = mergeFileText(base, ours, theirs);
+    assert.deepEqual([merged.text, merged.clash], [text, clash]);
+    // Over the base it gives back, the draft holds the reader's changes alone.
+    assert.equal(mergeFileText(merged.base, merged.text, theirs).text, text);
+    if (!clash) assert.equal(merged.base, theirs);
+  }
 });
 
 /** Each line `state` marks as written elsewhere, as its mark and line number. */

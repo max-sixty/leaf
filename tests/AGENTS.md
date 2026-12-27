@@ -32,7 +32,7 @@ claimed as passing.
 
 Run `wt setup` before testing. Run one Python test by node id or `-k` with `-n0`,
 runtime tests with `pnpm run test:runtime [file]`, and TypeScript Playwright tests with
-`pnpm run test:e2e --project=browser|journeys|browser-firefox|firefox-main|webkit-main [file]`.
+`pnpm run test:e2e --project=smoke|browser|journeys|smoke-firefox|browser-firefox|firefox-main|webkit-main [file]`.
 
 A test's directory is its tier, the boundary it crosses (`TIERS` in `conftest.py`), with
 a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.ts`):
@@ -40,7 +40,8 @@ a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.t
 - `model/` and `process/`: one tier, under 3 s, every run, split by subject. `process/`
   tests what a server or subprocess itself does; `model/` holds the rest, and its tests
   may still start a subprocess or a server.
-- `smoke/`: the browser journeys both landing gates keep, every run.
+- `tests/e2e/smoke/`: the Playwright browser journeys both landing gates keep, every
+  run (`--project=smoke`, and `--project=smoke-firefox` nightly).
 - `browser/`: a browser, its pages and gestures; under 8 s, every four hours on `main`.
 - `journeys/`: tests over budget, or needing the external network and marked
   `network`; daily and on dispatch.
@@ -50,9 +51,9 @@ a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.t
 
 Put a new test in the directory of the boundary it crosses, choosing between `model/`
 and `process/` by its subject. Put new browser and journey tests in
-`tests/e2e/browser/` or `tests/e2e/journeys/` rather than Python `tests/browser/` or
-`tests/journeys/` (which hold only existing unmigrated tests until `#10097` retires
-them), tagging a Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }`
+`tests/e2e/smoke/`, `tests/e2e/browser/`, or `tests/e2e/journeys/` rather than Python
+`tests/browser/` or `tests/journeys/` (which hold only existing unmigrated tests until
+`#10097` retires them), tagging a Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }`
 or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it every four hours
 on `main` and on a pull request that changes its file. Move a test earlier by making it
 cheaper.

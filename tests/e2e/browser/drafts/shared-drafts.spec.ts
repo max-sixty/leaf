@@ -402,6 +402,40 @@ for (const [act, ended] of [
     ]);
   });
 
+test("a comment sent from another device leaves its box to the user typing in it", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  const box = page.locator(BOX);
+  await chooseCommentTarget(page, "#p3");
+  await page.keyboard.type("Say who pays.");
+
+  const phone = await openPage(
+    await (await browser.newContext()).newPage(),
+    served.url,
+  );
+  await chooseCommentTarget(phone, "#p3");
+  await expect(phone.locator(BOX)).toHaveJSProperty("value", "Say who pays.");
+  await phone.keyboard.press("Enter");
+  await roundTrip(phone);
+  await expect(box).toHaveJSProperty("value", "");
+
+  await page.keyboard.type("And say when.");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveJSProperty("value", "And say when.");
+  await page.keyboard.press("Enter");
+  await roundTrip(page);
+  await expect(box).toHaveCount(0);
+  const comments = (await served.readEvents()).filter(({ kind }) => kind === "comment");
+  expect(comments.map((event) => event["text"])).toEqual([
+    "Say who pays.",
+    "And say when.",
+  ]);
+});
+
 test("words typed right through another device's save stand once", async ({
   browser,
   page,
@@ -1527,6 +1561,9 @@ test("an anchored comment box on one passage is one box in every tab", async ({
 
   const sent = "The point is buried, and the paragraph after it repeats it.";
   await writeField(first.locator(".lf-anchored-comment-box-draft leaf-text"), sent);
+  await second.evaluate(() => {
+    document.hasFocus = () => false;
+  });
   await first.keyboard.press("ControlOrMeta+Enter");
   await roundTrip(first);
   await expect(second.locator(".lf-anchored-comment-box-draft")).toBeHidden();

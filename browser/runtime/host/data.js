@@ -73,6 +73,9 @@ export function joinDataDelivery(
   return () => void members.set(HashSet.remove(members.peek(), stands));
 }
 
+/** Hands the accepted data to its readings, so a version draws its widgets from it. */
+export const handData = () => deliveredData.set(runtime.data);
+
 /** Delivers the accepted data to its readings, and marks its version once every member
  *  stands drawn at what it then reads, unless the page has accepted newer data by then. */
 export const deliverData = Effect.gen(function* () {

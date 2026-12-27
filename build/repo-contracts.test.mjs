@@ -1,8 +1,9 @@
-/** Plugin manifest safety, browser owner-index exports, and Markdown section citations. */
+/** Plugin manifest safety, browser owner-index exports, README asset pin, and Markdown section citations. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
-import { join, posix } from "node:path";
+import { homedir } from "node:os";
+import { delimiter, join, posix } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseSync } from "oxc-parser";
@@ -146,6 +147,58 @@ test("each owner in the question index is exported by its module", () => {
     missing,
     [],
     `the question index names owners its modules don't export: ${JSON.stringify(missing)}`,
+  );
+});
+
+function pinnedAssetsDir(revision) {
+  const cacheRoot = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
+  const cached = join(cacheRoot, "leaf-dev", "leaf-assets", revision);
+  if (statSync(cached, { throwIfNoEntry: false })?.isDirectory()) return cached;
+  return execFileSync(
+    "bun",
+    [
+      "--no-install",
+      "--no-env-file",
+      "--config=/dev/null",
+      `--tsconfig-override=${join(ROOT, "dev/tsconfig.json")}`,
+      "-e",
+      'import { BunServices } from "@effect/platform-bun"; import { Effect, Layer } from "effect"; import { FileLock } from "./server/platform/file-lock.ts"; import { pinnedAssets } from "./dev/ts/lib/leaf-assets.ts"; process.stdout.write(await Effect.runPromise(pinnedAssets().pipe(Effect.provide(Layer.merge(BunServices.layer, FileLock.layer)))));',
+    ],
+    {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${join(homedir(), ".bun", "bin")}${delimiter}${process.env.PATH ?? ""}`,
+      },
+    },
+  ).trim();
+}
+
+test("the README draws its images from the pinned assets", () => {
+  const { repository, revision } = JSON.parse(
+    readFileSync(join(ROOT, ".config/leaf-assets.json"), "utf8"),
+  );
+  const prefix = `https://raw.githubusercontent.com/${repository}/`;
+  const [, ...refs] = readFileSync(join(ROOT, "README.md"), "utf8").split(prefix);
+  assert.ok(refs.length > 0, "the README draws no image from the asset repository");
+  const paths = [];
+  for (const ref of refs) {
+    assert.ok(
+      ref.startsWith(`${revision}/`),
+      `README asset URL not pinned to ${revision}: ${ref.slice(0, 60)}`,
+    );
+    paths.push(ref.slice(revision.length + 1).split(/["\s)]/, 1)[0]);
+  }
+  const assets = pinnedAssetsDir(revision);
+  const missing = paths.filter(
+    (assetPath) =>
+      !statSync(join(assets, assetPath), { throwIfNoEntry: false })?.isFile(),
+  );
+  assert.deepEqual(
+    missing,
+    [],
+    `README references asset paths missing from ${revision}: ${JSON.stringify(missing)}`,
   );
 });
 

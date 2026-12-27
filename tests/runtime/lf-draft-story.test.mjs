@@ -481,6 +481,158 @@ test("a save puts the agent's sentence in its own paragraph as the user adds and
   }
 });
 
+test("no sentence in the user's box goes or stands twice as the agent recuts the paragraph", () => {
+  const [he, sinners, must] = ["He hung there.", "The sinners came up.", "It must go."];
+  const mine = "Something had to be done.";
+  const joined = "The sinners came up and it must go.";
+  for (const [name, was, own, now, merged] of [
+    [
+      "two joined, the user's own rewrite in one",
+      [he, sinners, must],
+      [he, sinners, mine],
+      [he, joined],
+      [he, sinners, mine],
+    ],
+    [
+      "two joined, the user's own rewrite in another",
+      [he, sinners, must],
+      ["He hung on.", sinners, must],
+      [he, joined],
+      ["He hung on.", sinners, must],
+    ],
+    [
+      "one split",
+      [he, joined],
+      [he, mine],
+      [he, "The sinners came up.", "And it must go."],
+      [he, mine],
+    ],
+    [
+      "two swapped, one the user reworded",
+      [he, sinners, must],
+      ["He hung on.", sinners, must],
+      [sinners, he, must],
+      ["He hung on.", sinners, must],
+    ],
+    [
+      "one moved that the user took out",
+      [he, sinners, must],
+      [sinners, must],
+      [sinners, he, must],
+      [sinners, must],
+    ],
+    [
+      "one moved past another the user reworded",
+      [he, sinners, must, "Night fell."],
+      [he, sinners, "It must go now.", "Night fell."],
+      [sinners, must, "Night fell.", he],
+      [sinners, "It must go now.", "Night fell.", he],
+    ],
+    [
+      "every sentence in the present tense",
+      ["He sang.", "She ate.", "They all walked home by the river."],
+      [
+        "He sang.",
+        "She ate.",
+        "They all walked home by the river.",
+        mine,
+        "Night fell.",
+      ],
+      ["He sings.", "She eats.", "They all walk home by the river."],
+      [
+        "He sings.",
+        "She eats.",
+        "They all walk home by the river.",
+        mine,
+        "Night fell.",
+      ],
+    ],
+    [
+      "a word out of one, and the user's in another",
+      [he, "The sinners came right up."],
+      ["He hung on.", "The sinners came right up."],
+      [he, sinners],
+      ["He hung on.", sinners],
+    ],
+    [
+      "one added to, beside the user's",
+      [he, sinners],
+      [he, "The sinners climbed up."],
+      ["He hung there with his mouth open.", sinners],
+      ["He hung there with his mouth open.", "The sinners climbed up."],
+    ],
+    [
+      "one taken out",
+      [he, sinners, must],
+      [he, sinners, must, mine],
+      [he, must],
+      [he, sinners, must, mine],
+    ],
+    [
+      "two joined, the user's rewrite sharing few words with either",
+      [he, sinners, "Gently he let the thread down to the floor of Hell."],
+      [he, sinners, "Into the dark it went."],
+      [
+        he,
+        "The sinners came up, and he let the thread down, gently, to the floor of Hell.",
+      ],
+      [he, sinners, "Into the dark it went."],
+    ],
+    // The user's removal stands, so the joined sentence doesn't bring it back.
+    [
+      "two joined, one the user took out",
+      [he, sinners, must],
+      [he, must],
+      [he, joined],
+      [he, must],
+    ],
+    [
+      "one added beside another both kept",
+      [he, sinners, must],
+      ["He hung on.", sinners, must],
+      [he, sinners, must, mine],
+      ["He hung on.", sinners, must, mine],
+    ],
+  ])
+    assert.equal(
+      mergeEdits(was.join(" "), own.join(" "), now.join(" ")),
+      merged.join(" "),
+      name,
+    );
+});
+
+// What each paragraph held, what the agent made of it, and what the user's box held, which
+// is what a save gives. The words the reports leave out are filled in.
+test("a translator's paragraphs save as their box holds them while the agent joins or splits", () => {
+  for (const [name, was, now, own] of [
+    [
+      "the last two joined, and one was dropped",
+      "He hung there with his mouth open. The sinners came crawling up in their thousands and climbed busily up the shining thread. If he did not do something now the thread would break in two and fall.",
+      "He hung there with his mouth open. The sinners came on in their thousands, and if he did not do something now the thread would break in two and fall.",
+      "He hung there with his mouth open. The sinners came crawling up in their thousands and climbed busily up the shining thread. Something had to be done, and done now, or the thread would go.",
+    ],
+    [
+      "the last three joined, and both versions stood",
+      "He must drop head first back into Hell. That would be dreadful. But all the while the sinners, in their hundreds, in their thousands, came crawling up from the bottom of the black Pool of Blood and climbed busily, in single file, up the thin, shining thread. If he did not do something now the thread would surely break in two and fall.",
+      "He must drop head first back into Hell. And still they came, in their hundreds, in their thousands, up out of the black Pool of Blood and along the thin, shining thread, and unless he did something now it would surely break in two, and fall.",
+      "He must drop head first back into Hell. That would be dreadful. But all the while the sinners, in their hundreds, in their thousands, came crawling up from the bottom of the black Pool of Blood and climbed busily, in single file, up the thin, shining thread. Something had to be done, and done now, or the thread would go.",
+    ],
+    [
+      "the end joined, and both versions stood",
+      "A spider was hanging a lovely silver thread. The Buddha took it up, gently, in his hand. Then he let it down into Hell.",
+      "A spider was hanging a lovely silver thread; and the Buddha took it up, gently, and between the pearl-white lotuses he let it down, straight down, to the floor of Hell so far below.",
+      "A spider was hanging a lovely silver thread. The Buddha took it up, gently, in his hand. Gently he took up the thread, and let it down between the lotuses, straight down, into Hell.",
+    ],
+    [
+      "one split, and both versions stood",
+      "He read aloud, stopping at every comma, and looked at the garden while the kettle boiled.",
+      "He read aloud, stopping at every comma. Then he looked at the garden. The kettle boiled.",
+      "He read aloud, stopping at each comma, and gazed at the garden while the kettle sang.",
+    ],
+  ])
+    assert.equal(mergeEdits(was, own, now), own, name);
+});
+
 test("a save merges a paragraph written without spaces", () => {
   const [was, own, now] = [
     "学費は184ポンドです。小切手も使えます。",
@@ -511,6 +663,20 @@ test("a save puts the user's words where the agent moved their paragraph", () =>
       ["A1", "B", "C", "D1"],
       ["B", "C", "D2", "A"],
       ["A1", "B", "C", "D1"],
+    ],
+    [
+      "a sentence moved to another paragraph, beside the user's change",
+      ["A one. A two. A three.", "B one."],
+      ["A one. A two. Mine here.", "B one."],
+      ["A one. A three.", "B one. A two."],
+      ["A one. Mine here.", "B one. A two."],
+    ],
+    [
+      "a sentence moved to a paragraph the user took out",
+      ["A one. A two. A three.", "B one.", "C"],
+      ["A one. A two. Mine here.", "C"],
+      ["A one. A three.", "B one. A two.", "C"],
+      ["A one. A two. Mine here.", "C"],
     ],
     [
       "one deleted and another changed",

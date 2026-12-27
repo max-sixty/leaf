@@ -1823,6 +1823,11 @@ test("a close request takes one step at a time", async ({ page, serve }) => {
   });
 });
 
+const DRAFT_PAGE = leafPage(
+  "Back in a draft",
+  '<h1>Back in a draft</h1><lf-draft id="d"><pre>Saved words.</pre></lf-draft>',
+);
+
 for (const owner of ["draft", "rewrite"] as const) {
   test(`a back gesture never throws away unsent words (${owner})`, async ({
     page,
@@ -1830,12 +1835,7 @@ for (const owner of ["draft", "rewrite"] as const) {
   }) => {
     await page.addInitScript(BROWSER_BACK);
     if (owner === "draft") {
-      const served = await serve(
-        leafPage(
-          "Back in a draft",
-          '<h1>Back in a draft</h1><lf-draft id="d"><pre>Saved words.</pre></lf-draft>',
-        ),
-      );
+      const served = await serve(DRAFT_PAGE);
       await openPage(page, served.url);
       const editor = page.locator("#d leaf-text");
       const openEditor = () => draftControl(page, "edit", "d").click();
@@ -1902,6 +1902,39 @@ for (const owner of ["draft", "rewrite"] as const) {
     await expect(message.locator(".lf-msg-edit")).toBeFocused();
   });
 }
+
+test("back after typing in a draft shows no ring, and the next leaves the page", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(DRAFT_PAGE);
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await page.addInitScript(BROWSER_BACK);
+  await openPage(page, served.url);
+  const draft = page.locator("#d");
+  const type = async () => {
+    await draftControl(page, "edit", "d").tap();
+    await expect(draft.locator("leaf-text")).toBeFocused();
+    await page.keyboard.type("More. ");
+  };
+
+  await type();
+  await page.keyboard.press("Escape");
+  await expect(draft).toBeFocused();
+  expect(await currentLocationRing(page)).not.toBeNull();
+
+  await type();
+  await backGestureWithBrowserBack(page);
+  await expect(draft).toBeFocused();
+  expect(await currentLocationRing(page)).toBeNull();
+  expect(await keyScopesInPage.call("browserBacks", page)).toBe(0);
+  await backGestureWithBrowserBack(page);
+  await keyScopesInPage.waitFor("browserBacks", page, { polling: PROBE_POLL_MS });
+});
 
 test("a questions pick stays a place to stand after the answer", async ({
   page,

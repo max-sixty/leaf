@@ -214,8 +214,9 @@ answer the agent already gave it still settles the inputs before it.
 The undo shortcut withdraws the user's newest event, leaving aside undos, events already
 withdrawn, `read` and `seen`, or does nothing. Where that event no longer sets anything
 on the page, such as a pick of an option that a later revision restated, the shortcut
-does nothing rather than reach past it to an older one. The server serves the list it
-walks (`../serving/served-page.ts`), and the browser applies no rule of its own.
+does nothing rather than reach past it to an older one, and a notice says why. The
+server serves the list it walks (`../serving/served-page.ts`), and the browser applies
+no rule of its own.
 
 ## Authorship and attention
 
@@ -350,10 +351,13 @@ the user's decisions:
    widget leaves the pick whole, along with whatever they have changed on it since they
    last sent it (`unsent`), which the revision's author was never told of. Any other
    decision resting on it stops applying. No decision the user had already replaced
-   comes back. An action from a tab still showing the old revision is read the same way
-   when it arrives. One that would stop applying at once is refused
-   (`staleDecisionError`), so the tab gives the user back what they did, and so is an
-   edit of a widget's words that the live revision no longer holds.
+   comes back. A pick also leaves out each member the page's markup no longer holds in
+   the widget, `restated` or not. That asks nothing again, a pick left with no members
+   still stands, and a member a later revision brings back is picked again unless the
+   user has picked since. An action from a tab still showing the old revision is read
+   the same way when it arrives. One that `restated` would stop applying at once is
+   refused (`staleDecisionError`), so the tab gives the user back what they did, and so
+   is an edit of a widget's words that the live revision no longer holds.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives

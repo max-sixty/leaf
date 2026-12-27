@@ -661,6 +661,8 @@ for (const { width, touch, count } of [
     );
     await expect(rootMsg.locator(":scope > .lf-msg-head")).toBeHidden();
     await expect(rootMsg.locator(":scope > .lf-msg-body")).toBeHidden();
+    // A key, so that this tap isn't the second of a double one with the marker's.
+    await page.keyboard.press("Shift");
     await activate(cp.locator(".lf-summary-expand"));
     await expect(rootMsg.locator(":scope > .lf-msg-head")).toBeVisible();
     await expect(rootMsg.locator(":scope > .lf-msg-body")).toBeVisible();

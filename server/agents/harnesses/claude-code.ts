@@ -423,7 +423,9 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return false;
       });
 
-    const movedFrom = (harness: HarnessInstance): Effect.Effect<string | null> =>
+    const movedFrom = (
+      harness: HarnessInstance,
+    ): Effect.Effect<string | null, RefusedError> =>
       owner(harness).pipe(
         Effect.flatMap((resolved) => {
           if (resolved.kind !== "job") return Effect.succeed(null);
@@ -437,7 +439,6 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
             ),
           );
         }),
-        Effect.orElseSucceed(() => null),
       );
 
     const readInboundSetting = (

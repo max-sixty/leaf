@@ -9,13 +9,18 @@
  *  (`browser/browser-support.md`, "Style rules Safari 26 loses"), and Playwright 1.60's
  *  doesn't. Delete this file and `dev/ts/drawn-parts.ts` once the floors for Safari and
  *  iOS in that file pass 26.5. */
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { leafBun } from "../harness/leaf-host.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { REPO_ROOT } from "../harness/session.ts";
+import { LEAF, REPO_ROOT } from "../harness/session.ts";
+
+const leafBun = (env: NodeJS.ProcessEnv): string =>
+  execFileSync(LEAF, ["--root"], {
+    env: { ...env, BUN_OPTIONS: "--print process.execPath" },
+    encoding: "utf8",
+  }).trim();
 
 const OLD = "playwright@1.59.0";
 /** How far apart, in CSS pixels, two boxes may be before someone would see it. */

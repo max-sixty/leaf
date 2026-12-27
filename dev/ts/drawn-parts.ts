@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import { Cause, Effect, Exit } from "effect";
+import { Cause, Effect, Exit, Layer } from "effect";
 import type * as Playwright from "playwright-core";
 import {
   launchEngine,
@@ -146,7 +146,6 @@ const drawn = Effect.gen(function* () {
 BunRuntime.runMain(
   drawn.pipe(
     Effect.scoped,
-    Effect.provide(VisitsLayer),
-    Effect.provide(BunServices.layer),
+    Effect.provide(VisitsLayer.pipe(Layer.provideMerge(BunServices.layer))),
   ),
 );

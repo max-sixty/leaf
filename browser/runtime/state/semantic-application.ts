@@ -1303,8 +1303,17 @@ export function createSemanticApplication({
         launching,
         widget: concerned,
       };
-      if (added.event.kind === "action" && before.authoritative)
-        added.event.through_seq = before.authoritative.browser.basis.through_seq;
+      if (added.event.kind === "action" && before.authoritative) {
+        // What the widget showed: an unanswered action it draws from hides what the log
+        // has at its coordinate since, and one an earlier page made comes with its own.
+        const drawn = before.effective.projection.desired.get(added.coordinate ?? "");
+        const over = before.unresolved.find(({ localId: id }) => id === drawn?.e.id);
+        added.event.through_seq = Math.min(
+          before.authoritative.browser.basis.through_seq,
+          added.event.through_seq ?? Infinity,
+          (over?.event as typeof added.event | undefined)?.through_seq ?? Infinity,
+        );
+      }
       const unresolved = [...before.unresolved, added];
       const word = concerned
         ? answered?.(concerned, kind, () => {

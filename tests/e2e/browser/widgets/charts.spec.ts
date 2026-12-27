@@ -1652,6 +1652,13 @@ test(
     await page.clock.pauseAt(Date.now() + 1_000);
     await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));
     await page.clock.runFor(50);
+    await page.keyboard.press("ArrowRight");
+    await page.clock.runFor(1_000);
+    await expect(details.last()).toHaveText("week w3");
+    await page.keyboard.press("ArrowLeft");
+    await page.clock.runFor(50);
+    await page.mouse.move(...(await column(page, "hours", "w1", 0.8)));
+    await page.clock.runFor(50);
     const box = (await figures.boundingBox())!;
     await page.mouse.move(box.x + 12, box.y + box.height - 8, { steps: 12 });
     await page.clock.runFor(1_000);

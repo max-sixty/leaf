@@ -328,8 +328,13 @@ const ChartSurface = Mount.makeStream(
             return;
           }
           over = true;
+          const from = at;
           if (by === "kept")
-            rest(Effect.sleep(REST_MS).pipe(Effect.andThen(Effect.sync(read))));
+            rest(
+              Effect.sleep(REST_MS).pipe(
+                Effect.andThen(Effect.sync(() => at === from && read())),
+              ),
+            );
           else read();
         };
         node.addEventListener("pointermove", aim, { signal, passive: true });

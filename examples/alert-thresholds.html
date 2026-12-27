@@ -105,6 +105,8 @@
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         gap: var(--lf-sp-2);
+        /* What focus or a link lands on clears what is pinned over it. */
+        --lf-top: calc(var(--alert-top) + var(--alert-pinned, 0px));
       }
 
       .alert-evidence,
@@ -158,17 +160,6 @@
           .alert-bar {
             position: static;
           }
-
-          /* Room for the band over what focus or a link lands on, wrapped and not. */
-          .alert-pair {
-            --lf-top: calc(var(--alert-top) + 17.25rem);
-          }
-        }
-
-        @container alert-board (width >= 52rem) {
-          .alert-pair {
-            --lf-top: calc(var(--alert-top) + 10rem);
-          }
         }
 
         @container alert-board (width < 40rem) {
@@ -179,10 +170,6 @@
             top: var(--lf-top);
             --lf-head-inset: 0px;
             z-index: 2;
-          }
-
-          .alert-pair {
-            --lf-top: calc(var(--alert-top) + 11.75rem);
           }
         }
       }
@@ -344,9 +331,22 @@
       // by the user, Reset or another tab.
       const settings = new MutationObserver(draw);
 
+      // How tall what is pinned stands. A short window lets the totals go at the same size,
+      // which only the window tells.
+      const BARS = ".alert-sticky, .alert-bar, .alert-totals";
+      const measure = () => {
+        const bars = [...document.querySelectorAll(BARS)];
+        const bar = bars.find((each) => getComputedStyle(each).position === "sticky");
+        const height = `${bar?.offsetHeight ?? 0}px`;
+        document.body.style.setProperty("--alert-pinned", height);
+      };
+      const heights = new ResizeObserver(measure);
+      window.addEventListener("resize", measure);
+
       // Leaf sends this once it has drawn the page, and again after each revision.
       document.addEventListener("lf-page-interface", () => {
         settings.observe(playground(), { attributes: true });
+        for (const bar of document.querySelectorAll(BARS)) heights.observe(bar);
         draw();
       });
     </script>

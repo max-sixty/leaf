@@ -139,10 +139,18 @@ function watchOrder(frame) {
   });
 }
 
+// How tall the drawers stand where they are pinned.
+const heights = new ResizeObserver(([{ target }]) => {
+  const pinned = getComputedStyle(target).position === "sticky";
+  const height = `${pinned ? target.offsetHeight : 0}px`;
+  document.body.style.setProperty("--feel-pinned", height);
+});
+
 const observer = new MutationObserver(draw);
 function start() {
   if (!host()) return;
   observer.observe(host(), { attributes: true });
+  heights.observe(document.getElementById("feel-stage"));
   for (const id of ["frame-existing", "frame-proposed"])
     document.getElementById(id).onload = draw;
   draw();

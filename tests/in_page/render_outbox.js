@@ -1,4 +1,4 @@
-/* Compiled from render_outbox.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_outbox.py runs inside the page: gestures a widget
+/* Compiled from render_outbox.ts by build/typescript.mjs; edit that file. */ /* What the specs in tests/e2e/browser/outbox/ run inside the page: gestures a widget
    issues through Leaf (check-api.ts, `dispatchWidget`), and what the page reads as it
    applies their answers. */
 import {

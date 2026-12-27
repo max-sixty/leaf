@@ -43,8 +43,6 @@ from pytest_regtest.snapshot_handler import (
     SnapshotHandlerRegistry,
 )
 
-from leaf_dev.page_fixtures import admit_events
-
 ROOT = Path(__file__).parent.parent
 # The checkout and the payload a harness installs are one tree; PLUGIN_ROOT still
 # names the role a path plays — "what a harness runs" — for the tests built on that.
@@ -78,19 +76,6 @@ def over_current_words(events: list[dict], command: dict) -> dict:
         and event["id"] not in undone
     ]
     return {**command, "base": [command["message"], *versions][-1]}
-
-
-def append_command(page_dir: Path, command: dict) -> dict:
-    """Admit `command` through the server's own door, as a gesture on the page is, and
-    return it as the log holds it."""
-    admit_events(
-        ROOT,
-        page_dir,
-        [over_current_words(read_events(page_dir), command)],
-        log=page_dir / EVENTS_FILE,
-        env=None,
-    )
-    return read_events(page_dir)[-1]
 
 
 def append_event(page_dir: Path, event: dict) -> dict:

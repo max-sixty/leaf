@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type * as Checks from "/runtime/check-api.js";
 import {
+  type APIResponse,
   type BrowserContext,
   expect,
   type Frame,
@@ -414,6 +415,22 @@ export async function holdFetches(
   }
 }
 
+/** Fetch a held state read, or a held event with the state its answer carries, as a
+ *  whole reading, where the page's own request asks for a patch against the reading it
+ *  holds (`leaf-held-basis`). `postData` replaces the request's body. */
+export async function fetchWholeState<T>(
+  route: Route,
+  postData?: string,
+): Promise<{ response: APIResponse; body: T }> {
+  const headers = { ...route.request().headers() };
+  delete headers["leaf-held-basis"];
+  const response = await route.fetch({
+    headers,
+    ...(postData === undefined ? {} : { postData }),
+  });
+  return { response, body: (await response.json()) as T };
+}
+
 /** Intercept matching requests on `page` in arrival order so the caller can inspect,
  *  fulfill, or release each route individually. */
 export async function holdMatching(
@@ -753,7 +770,7 @@ export async function panelTab(
     .filter({ hasText: name });
 }
 
-/** Open the Leaf menu by pointer and return its view once settled. */
+/** Open the Leaf menu by pointer (or touch tap) and return its view once settled. */
 export async function panelMenu(page: Page, options?: PressOptions): Promise<Locator> {
   const menu = page.locator(panelView("menu"));
   if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== "menu") {
@@ -767,6 +784,14 @@ export async function panelMenu(page: Page, options?: PressOptions): Promise<Loc
   await menu.waitFor();
   await panelSettled(page, true, "menu");
   return menu;
+}
+
+/** Read the floating panel's persisted `lf-chrome-rest` cookie preference. */
+export function preferredRest(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const c = document.cookie.split("; ").find((s) => s.startsWith("lf-chrome-rest="));
+    return c ? (JSON.parse(decodeURIComponent(c.slice(15))) as string) : null;
+  });
 }
 
 /** Open the Leaf menu (and optional submenu `at`) and return its visible control row `key`. */

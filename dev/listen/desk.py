@@ -316,6 +316,10 @@ def tree(window: int) -> str:
 
 def main() -> None:
     home, nvda = Path(sys.argv[1]), sys.argv[2]
+    # Started without a window of its own, and so without a console to write to.
+    sys.stdout = sys.stderr = (home / "desk.log").open(
+        "w", encoding="utf-8", buffering=1
+    )
     # Windows otherwise only flashes the taskbar for a window that a background process opens.
     user32.SystemParametersInfoW(0x2001, 0, None, 2)
     desk = Desk(home)
@@ -326,7 +330,7 @@ def main() -> None:
         if (home / "nvda.log").exists():
             desk.speech.read()
     with Listener(ADDRESS) as listener:
-        print("ready", flush=True)
+        print("ready")
         while True:
             with listener.accept() as caller:
                 try:
@@ -339,7 +343,7 @@ def main() -> None:
                 try:
                     caller.send(answer)
                 except OSError as error:
-                    print(f"nobody was left to answer: {error}", flush=True)
+                    print(f"nobody was left to answer: {error}")
 
 
 main()

@@ -15,7 +15,7 @@ elif command == "look" or not arguments:
 try:
     desk = Client(("127.0.0.1", 7001))
 except ConnectionRefusedError:
-    sys.exit("the desk isn't running: C:\\listen\\desk.err says why")
+    sys.exit("the desk isn't running: C:\\listen\\desk.log says why")
 with desk:
     desk.send((command, *arguments))
     answer = desk.recv()

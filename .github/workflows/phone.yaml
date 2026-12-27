@@ -35,28 +35,25 @@ jobs:
 
       # NVDA and the keyboard need this step's desktop, which an SSH session doesn't have.
       - name: Start NVDA
+        timeout-minutes: 2
         shell: pwsh
         run: |
           $nvda = (Resolve-Path C:\listen\readers\nvda\all\*\extracted\nvda.exe).Path
-          $desk = Start-Process python 'C:\listen\desk.py', 'C:\listen', $nvda -PassThru -WindowStyle Hidden `
-            -RedirectStandardOutput C:\listen\desk.log -RedirectStandardError C:\listen\desk.err
-          while (-not (Select-String -Quiet ready C:\listen\desk.log)) {
-            if ($desk.HasExited) { Get-Content C:\listen\desk.err; exit 1 }
-            Start-Sleep 1
-          }
+          $action = New-ScheduledTaskAction (Get-Command pythonw).Source "C:\listen\desk.py C:\listen $nvda"
+          $me = New-ScheduledTaskPrincipal $env:USERNAME -LogonType Interactive -RunLevel Highest
+          $settings = New-ScheduledTaskSettingsSet -Priority 4
+          Register-ScheduledTask desk -Action $action -Principal $me -Settings $settings | Out-Null
+          Start-ScheduledTask desk
+          do { Start-Sleep 1 } until (Select-String ready C:\listen\desk.log)
           Start-Process python '-c','"import time; time.sleep(901)"'
           Start-Process python '-c','"import time; time.sleep(902)"' -WindowStyle Hidden
           python -c "import subprocess,sys; subprocess.Popen([sys.executable,'-c','import time; time.sleep(903)'],creationflags=8|0x200,stdout=open(r'C:\listen\o','w'),stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL)"
-          schtasks /create /tn probe /it /ru $env:USERNAME /rl highest /sc once /st 00:00 /tr "python -c \"import time;time.sleep(904)\""
-          schtasks /run /tn probe
           Start-Sleep 2
           Get-CimInstance Win32_Process | Where-Object Name -match 'python|nvda' | Format-Table ProcessId, SessionId, CommandLine | Out-String -Width 200
       - name: Who lives
         shell: pwsh
         run: |
           Get-CimInstance Win32_Process | Where-Object Name -match 'python|nvda' | Format-Table ProcessId, SessionId, CommandLine | Out-String -Width 200
-          Get-Content C:\listen\desk.log, C:\listen\desk.err
-          exit 0
 
       - name: Let in the key's holder
         env:
@@ -106,7 +103,7 @@ jobs:
           PYTHONUTF8=1 python 'C:\listen\selftest.py' ssh
       - if: inputs.selftest && always()
         run: |
-          cat /c/listen/desk.log /c/listen/desk.err || true
+          cat /c/listen/desk.log || true
           tail -c 60000 /c/listen/nvda.log
       - if: inputs.selftest && always()
         uses: actions/upload-artifact@v7

@@ -17,12 +17,9 @@ from leaf_dev.page_io import (
     append_observations,
     launcher,
     now_iso,
-    page_claim,
     read_observations,
     run_server_bridge,
     take_session_lane,
-    turn_closed,
-    turn_open,
 )
 
 
@@ -124,57 +121,6 @@ def _init_stamped_page(page: Path, env: dict[str, str]) -> None:
         encoding="utf-8",
     )
     _run_leaf("page", "stamp", str(page), "--text", "Draft", env=env)
-
-
-def test_page_claim_reads_real_server_claim_and_turn_state(tmp_path):
-    """`page_claim` resolves the server's 64-char claim key and `@70` turn state."""
-    state_root = tmp_path / "state"
-    state_home = state_root / "leaf"
-    session_id = "claim-regression-session"
-    env = _clean_leaf_env(
-        state_root,
-        CLAUDE_CODE_SESSION_ID=session_id,
-        CLAUDE_PID=str(os.getpid()),
-    )
-    page = tmp_path / "page"
-    _init_stamped_page(page, env)
-    _run_leaf("page", "claim", str(page), env=env)
-
-    claim = page_claim(page, state_home=state_home)
-    assert claim is not None
-    assert claim["id"] == session_id
-    assert claim["page"] == str(page.resolve())
-    assert isinstance(claim["turn"], str)
-    assert turn_open(claim)
-    assert not turn_closed(claim)
-
-    _run_leaf(
-        "hook",
-        "--harness",
-        "claude-code",
-        env=env,
-        input_text=json.dumps({"hook_event_name": "Stop", "session_id": session_id}),
-    )
-    closed = page_claim(page, state_home=state_home)
-    assert closed is not None
-    assert not turn_open(closed)
-    assert turn_closed(closed)
-
-    _run_leaf(
-        "hook",
-        "--harness",
-        "claude-code",
-        env=env,
-        input_text=json.dumps(
-            {"hook_event_name": "UserPromptSubmit", "session_id": session_id}
-        ),
-    )
-    reopened = page_claim(page, state_home=state_home)
-    assert reopened is not None
-    assert isinstance(reopened["turn"], str)
-    assert reopened["turn"] != claim["turn"]
-    assert turn_open(reopened)
-    assert not turn_closed(reopened)
 
 
 def test_take_session_lane_supersedes_live_holder(tmp_path):

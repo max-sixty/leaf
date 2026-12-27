@@ -972,3 +972,390 @@ test("a question that a new version settles lets go of the option picked", async
   await rendered(page);
   await expect(option).not.toBeFocused();
 });
+
+const WIDE_DIFF_PAGE = leafPage(
+  "wide diff",
+  `<h1 id="t">A diff wider than the column</h1>
+<lf-diff id="wide-diff"><pre>
+diff --git a/client/offline/merge.ts b/client/offline/merge.ts
+--- a/client/offline/merge.ts
++++ a/client/offline/merge.ts
+@@ -18 +18 @@ export function merge(base: Doc, mine: Edit[], theirs: Edit[]): Doc {
+-  return apply(base, [...theirs, ...mine]);
++  const clash = theirs.find((t) =&gt; t.field === edit.field &amp;&amp; t.at &gt; edit.at);
+</pre></lf-diff>`,
+);
+
+const FITTING_DIFF_PAGE = leafPage(
+  "diff",
+  `<h1 id="t">Diff</h1>
+<lf-diff id="patch"><pre>
+diff --git a/gateway/limits.py b/gateway/limits.py
+--- a/gateway/limits.py
++++ a/gateway/limits.py
+@@ -38,2 +38,3 @@ class Limiter:
+     def bucket_key(self, request):
+-        return request.remote_addr
+\\ No newline at end of file
++        if request.token:
++            return f"tok:{request.token.id}"
+diff --git a/gateway/config.yaml b/gateway/config.yaml
+--- a/gateway/config.yaml
++++ a/gateway/config.yaml
+@@ -4,2 +4,2 @@ ratelimit:
+-  burst: 20
++  burst: 40
+   window: 60
+</pre></lf-diff>`,
+);
+
+test("a scroll box a diff draws takes the keyboard", async ({ page, serve }) => {
+  const tabStopsOnDiffCode = async (diffId: string): Promise<boolean> => {
+    await focusInPage.call("releaseFocus", page);
+    let landed = false;
+    let stepped = false;
+    for (let i = 0; i < 200; i += 1) {
+      await page.keyboard.press("Tab");
+      const stop = await page.evaluate((id: string) => {
+        const at = document.activeElement;
+        if (!at || at === document.body) return null;
+        return at.matches(`#${id} code[data-code]`);
+      }, diffId);
+      if (stop === null && stepped) return landed;
+      stepped = stepped || stop !== null;
+      landed = landed || Boolean(stop);
+    }
+    throw new Error("Tab never left the page's last stop");
+  };
+
+  const wideServed = await serve(WIDE_DIFF_PAGE);
+  await openPage(page, wideServed.url);
+  await resized(page, 420, 900);
+  const scrolls = await page
+    .locator("#wide-diff code[data-code]")
+    .evaluate((viewport) => Math.round(viewport.scrollWidth - viewport.clientWidth));
+  expect(scrolls, "this diff fits, so it proves nothing").toBeGreaterThan(0);
+  expect(
+    await tabStopsOnDiffCode("wide-diff"),
+    "a diff that scrolls is unreachable from the keyboard",
+  ).toBe(true);
+
+  const fittingServed = await serve(FITTING_DIFF_PAGE);
+  await openPage(page, fittingServed.url);
+  await resized(page, 1200, 900);
+  const fitted = await page
+    .locator("#patch")
+    .evaluate((d) =>
+      [...d.querySelectorAll("code[data-code]")].map((viewport) =>
+        Math.round(viewport.scrollWidth - viewport.clientWidth),
+      ),
+    );
+  expect(fitted.length).toBeGreaterThan(0);
+  expect(fitted.every((item) => item === 0)).toBe(true);
+  expect(
+    await tabStopsOnDiffCode("patch"),
+    "a diff that fits added a keyboard stop with nowhere to scroll",
+  ).toBe(false);
+});
+
+const EDGE_CONTROLS = {
+  radio: '<p><label><input id="at" type="radio" name="r" checked> Pick</label></p>',
+  playground:
+    '<lf-group id="pg-ask" label="Which tone?">' +
+    '<lf-playground id="pg" controls="top"><form><fieldset id="tone"><legend>Tone</legend>' +
+    '<label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>' +
+    '<label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>' +
+    "</fieldset><button>Use these settings</button></form>" +
+    "<p>Preview</p><output name='summary'>Use <output for=\"tone\"></output></output>" +
+    "</lf-playground></lf-group>",
+  options:
+    '<lf-group id="op-ask" label="Which one?">' +
+    '<lf-options id="op"><lf-option id="op-a">Alpha</lf-option>' +
+    '<lf-option id="op-b">Beta, the second choice</lf-option></lf-options>' +
+    "</lf-group>",
+  filter:
+    '<lf-diff id="patch"><pre>' +
+    ["one.py", "two.py"]
+      .map(
+        (name) =>
+          `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1,1 +1,1 @@\n-old\n+new\n`,
+      )
+      .join("") +
+    "</pre></lf-diff>",
+} as const;
+
+const EDGE_TARGETS = {
+  radio: "#at",
+  playground: "#pg input:checked",
+  options: "#op-b .lf-pick",
+  filter: "#patch .lf-diff-search input",
+  table: "#wide td:nth-child(11) a",
+} as const;
+
+function edgesPage(controls: readonly (keyof typeof EDGE_CONTROLS)[]): string {
+  const entries = (prefix: string, count: number) =>
+    Array.from(
+      { length: count },
+      (_, i) => `<p><a href="#${prefix}-${i}">Entry ${prefix} ${i}</a></p>`,
+    ).join("");
+  const logBody = [
+    entries("top", 25),
+    ...controls.flatMap((c, idx) => [EDGE_CONTROLS[c], entries(`gap-${idx}`, 25)]),
+  ].join("");
+  return leafPage(
+    "controls at scrollers' edges",
+    `<h1 id="t">Edges</h1>\n<div id="log" data-bound="start">${logBody}</div>\n` +
+      '<table id="wide"><tbody><tr>' +
+      Array.from(
+        { length: 30 },
+        (_, i) => `<td><a href="#cell-${i}">Cell&nbsp;link&nbsp;${i}</a></td>`,
+      ).join("") +
+      "</tr></tbody></table>",
+  );
+}
+
+test(
+  "a key onto a control at a scroller's edge shows its ring",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const checkEdge = async (
+      control: keyof typeof EDGE_TARGETS,
+      past: number,
+      key: "Tab" | "End",
+    ) => {
+      const side = control === "table" ? "right" : "bottom";
+      const target = page.locator(EDGE_TARGETS[control]);
+      await target.focus();
+      await rendered(page);
+      const ringed = await target.evaluateHandle((el) => {
+        const w = getComputedStyle(el).getPropertyValue("--lf-focus-ring-w").trim();
+        for (
+          let n: Element | null = el;
+          n;
+          n =
+            n.parentElement ??
+            (n.getRootNode() instanceof ShadowRoot
+              ? (n.getRootNode() as ShadowRoot).host
+              : null)
+        ) {
+          const cs = getComputedStyle(n);
+          if (cs.outlineStyle === "solid" && cs.outlineWidth === w) return n;
+        }
+        throw new Error("no ancestor wearing the focus ring");
+      });
+      try {
+        if (key === "Tab") {
+          await page.keyboard.press("Shift+Tab");
+        } else {
+          await page.locator("#op-a .lf-pick").focus();
+        }
+        await page.evaluate(
+          ([el, s, p]: readonly [Element, "bottom" | "right", number]) => {
+            const box = document.querySelector(s === "bottom" ? "#log" : "#wide")!;
+            const port = box.getBoundingClientRect();
+            const at = el.getBoundingClientRect();
+            if (s === "bottom") {
+              box.scrollTop +=
+                at.bottom - (port.top + box.clientTop + box.clientHeight) - p;
+            } else {
+              box.scrollLeft +=
+                at.right - (port.left + box.clientLeft + box.clientWidth) - p;
+            }
+          },
+          [ringed, side, past] as const,
+        );
+        await scrollSettled(
+          page,
+          side === "bottom" ? "#log" : "#wide",
+          side === "bottom" ? "y" : "x",
+        );
+        await page.keyboard.press(key);
+        await expect(target).toBeFocused();
+        await rendered(page);
+        const read = await page.evaluate(
+          ([el, s]: readonly [Element, "bottom" | "right"]) => {
+            const box = document.querySelector(s === "bottom" ? "#log" : "#wide")!;
+            const port = box.getBoundingClientRect();
+            const at = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            return {
+              room:
+                s === "bottom"
+                  ? port.top + box.clientTop + box.clientHeight - at.bottom
+                  : port.left + box.clientLeft + box.clientWidth - at.right,
+              ring:
+                Number.parseFloat(style.outlineWidth) +
+                Number.parseFloat(style.outlineOffset),
+              fade: getComputedStyle(box).maskImage,
+            };
+          },
+          [ringed, side] as const,
+        );
+        expect(
+          read.room,
+          `${control} (${past}, ${key}): ${JSON.stringify(read)}`,
+        ).toBeGreaterThanOrEqual(read.ring);
+        expect(read.fade, `${control} (${past}, ${key})`).toBe("none");
+      } finally {
+        await ringed.dispose();
+      }
+    };
+
+    const served = await serve(edgesPage(["radio", "options", "filter", "playground"]));
+    await openPage(page, served.url);
+    await resized(page, 1280, 720);
+
+    for (const [label, control, past, key] of [
+      ["radio past foot", "radio", 6, "Tab"],
+      ["radio 2px inside foot", "radio", -2, "Tab"],
+      ["options Tab past foot", "options", 6, "Tab"],
+      ["options End past foot", "options", 6, "End"],
+      ["shadow diff filter past foot", "filter", 3, "Tab"],
+      ["wide table link past right edge", "table", 6, "Tab"],
+      ["playground face past foot", "playground", 6, "Tab"],
+    ] as const) {
+      await test.step(label, () => checkEdge(control, past, key));
+    }
+  },
+);
+
+const GROUPED_SIDE_LIST = leafPage(
+  "a grouped queue",
+  '<header><h1>Queue</h1></header><lf-tabs id="queue" list="side">' +
+    Array.from(
+      { length: 30 },
+      (_, n) =>
+        `<lf-tab id="t-${n}" label="Ticket ${n}" group="Group ${Math.floor(n / 10)}"><p>Ticket ${n}.</p></lf-tab>`,
+    ).join("") +
+    "</lf-tabs>",
+  { layout: "workspace" },
+);
+
+test(
+  "a walk in a box no reading region moves shows the ring",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const placeAndVerify = async (
+      start: ReturnType<typeof page.locator>,
+      target: ReturnType<typeof page.locator>,
+      port: string,
+      edge: "head" | "foot",
+      key: "ArrowUp" | "ArrowDown",
+    ) => {
+      await start.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+      await rendered(page);
+      await scrollSettled(page, port);
+      await target.evaluate(
+        (el, [p, e, past]: readonly [string, "head" | "foot", number]) => {
+          const box = el.closest(p)!;
+          const top = box.getBoundingClientRect().top + box.clientTop;
+          const at = el.getBoundingClientRect();
+          box.scrollTop +=
+            e === "foot"
+              ? at.bottom - (top + box.clientHeight) - past
+              : at.top - top + past;
+        },
+        [port, edge, 6] as const,
+      );
+      await scrollSettled(page, port);
+      await page.keyboard.press(key);
+      await expect(target).toBeFocused();
+      await rendered(page);
+      const read = await target.evaluate(
+        (el, [p, e]: readonly [string, "head" | "foot"]) => {
+          const box = el.closest(p)!;
+          const top = box.getBoundingClientRect().top + box.clientTop;
+          const at = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return {
+            room: e === "foot" ? top + box.clientHeight - at.bottom : at.top - top,
+            ring:
+              Number.parseFloat(style.outlineWidth) +
+              Number.parseFloat(style.outlineOffset),
+          };
+        },
+        [port, edge] as const,
+      );
+      expect(read.room, JSON.stringify(read)).toBeGreaterThanOrEqual(read.ring);
+    };
+
+    await test.step("command reference results", async () => {
+      const served = await serve(LONG_PAGE);
+      await openPage(page, served.url);
+      await resized(page, 1280, 560);
+      await page.keyboard.press("?");
+      const items = page.locator(".lf-command-reference-command:visible");
+      await placeAndVerify(
+        items.nth(9),
+        items.nth(8),
+        ".lf-command-reference-results",
+        "head",
+        "ArrowUp",
+      );
+    });
+
+    const sideServed = await serve(GROUPED_SIDE_LIST);
+    await openPage(page, sideServed.url);
+    await resized(page, 1280, 560);
+    const tabs = page.getByRole("tab");
+
+    await test.step("side list brings group label in with tab", async () => {
+      const target = tabs.nth(15);
+      await placeAndVerify(tabs.nth(14), target, "[role=tablist]", "foot", "ArrowDown");
+      expect(
+        await target.evaluate(
+          (el) =>
+            el
+              .parentElement!.querySelector(":scope > .lf-tab-group")!
+              .getBoundingClientRect().top >=
+            el.closest("[role=tablist]")!.getBoundingClientRect().top,
+        ),
+      ).toBe(true);
+    });
+
+    await test.step("side list long group keeps tab ring when run exceeds list", async () => {
+      const target = tabs.nth(19);
+      const shortfall = await target.evaluate((el) => {
+        const strip = el.closest("[role=tablist]")!;
+        const run = document.createRange();
+        run.setStartBefore(el.parentElement!.querySelector(":scope > .lf-tab-group")!);
+        run.setEndAfter(el);
+        const style = getComputedStyle(strip);
+        const band =
+          strip.clientHeight -
+          (Number.parseFloat(style.scrollPaddingTop) || 0) -
+          (Number.parseFloat(style.scrollPaddingBottom) || 0);
+        return band - run.getBoundingClientRect().height - 7;
+      });
+      await resized(page, 1280, 560 - Math.round(shortfall));
+      await placeAndVerify(tabs.nth(18), target, "[role=tablist]", "foot", "ArrowDown");
+    });
+  },
+);
+
+test(
+  "a press away from the command reference lands on its opener once",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage("Opener", '<p>Words.</p><button id="door">Door</button>'),
+    );
+    await openPage(page, served.url);
+    const door = page.locator("#door");
+    await door.focus();
+    await page.keyboard.press("?");
+    const reference = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(reference).toBeVisible();
+    await rendered(page);
+
+    await controlsFocus.call("listenToLocation", page);
+    await page.mouse.click(2, 2);
+    await expect(reference).toBeHidden();
+    await expect(door).toBeFocused();
+    await rendered(page);
+    expect(await controlsFocus.call("locationsHeard", page)).toEqual([
+      ["reference", "press"],
+      ["door", "return"],
+    ]);
+  },
+);

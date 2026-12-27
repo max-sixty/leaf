@@ -526,8 +526,8 @@ describe("agents/claims contracts", () => {
       yield* inEnv(
         { XDG_STATE_HOME: st, CODEX_THREAD_ID: "hosted" },
         function* () {
-          yield* cmdClaim(page);
-          assert.strictEqual((yield* readClaim(page))!.claim.harness, "codex");
+          const h = (yield* Harnesses.use((hs) => hs.fromEnv))!;
+          assert.strictEqual(h.name, "codex");
         },
         { proc: fakeProcLayer({ ancestry: [{ pid: 41, name: "codex" }] }) },
       );

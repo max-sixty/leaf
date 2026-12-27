@@ -79,7 +79,8 @@ for (const [name, press] of Object.entries(PRESSES))
       name === "option" ? PRESSES["form's send"]!(page, false) : pick(page, "felt"),
     );
     // A draft says it at the words it kept instead, until they are gone.
-    if (name !== "draft's save") await says.toHaveAttribute("placeholder", refused(name));
+    if (name !== "draft's save")
+      await says.toHaveAttribute("placeholder", refused(name));
     await sending(page, "the same press", () => press(page, true));
     await says.not.toHaveAttribute("placeholder", /not saved/i);
     await consumeBrowserErrors(page, httpErrorConsole(400));

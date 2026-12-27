@@ -9,6 +9,7 @@
    they did, so it is sent on its own, once, and a failure costs only a fact the page
    will observe again; it neither waits behind a gesture nor holds one up. */
 import {
+  AtomRegistry,
   Context,
   Effect,
   FiberHandle,
@@ -28,7 +29,7 @@ import {
 
 } from "../transport/server-client.js";
 import { afterScript } from "../base/rendering.js";
-import { readAtom } from "../base/state-atom.js";
+
 import { Errors,                    } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
@@ -126,7 +127,9 @@ function createDelivery({
   serverClient,
   errors,
   runDrain,
+  read,
 }
+
 
 
 
@@ -166,9 +169,9 @@ function createDelivery({
       if (outcome && "logged" in outcome)
         return { accepted: outcome.logged, state: answered.state };
       if (outcome) {
-        // Words of the user's come back to their box, which says what was refused.
+        // Words from a draft return to their box, which shows what was refused.
         const one = applicationState.entry(event.attempt);
-        const act = one && !fromDraft(event.attempt) && notSent(readAtom, one);
+        const act = one && !fromDraft(event.attempt) && notSent(read, one);
         return {
           accepted: null,
           state: answered.state,
@@ -329,6 +332,7 @@ export class Delivery extends Context.Service                           ()(
         const serverClient = yield* ServerClient;
         const errors = yield* Errors;
         const notifications = yield* Notifications;
+        const registry = yield* AtomRegistry.AtomRegistry;
         const unreachable = () => readApplication().reach.reach === "unreachable";
         const runDrain = yield* FiberHandle.makeRuntime                    ();
         const { drain, drainEffect } = createDelivery({
@@ -337,6 +341,7 @@ export class Delivery extends Context.Service                           ()(
           serverClient,
           errors,
           runDrain,
+          read: (atom) => registry.get(atom),
         });
         return {
           drain: (sent) => {

@@ -675,7 +675,10 @@ test("an action says what its tab had read, and a refusal names each act before 
   assert.equal(await second.answer, null);
   await setImmediate();
   const said = readAtom(errorsAtom).map(({ message }) => message);
-  assert.deepEqual(said, Array(2).fill("Not saved: Set the roof in a widget — it changed"));
+  assert.deepEqual(
+    said,
+    Array(2).fill("Not saved: Set the roof in a widget — it changed"),
+  );
 });
 
 test("an attempt starts with its browser's id, which every tab shares after a clearing", (t) => {

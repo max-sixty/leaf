@@ -1114,7 +1114,10 @@ test("a refused decision returns to pending", async ({ page, serve }) => {
   await expect(marginBtn(page, "sug-refill", "accept")).toBeVisible();
   await expect(page.locator("#sug-refill")).not.toHaveAttribute("aria-busy", "true");
   await expectAcceptAll(page, 3);
-  await expect(panelField(page)).toHaveAttribute("placeholder", /Not saved: Accepted .+ —/);
+  await expect(panelField(page)).toHaveAttribute(
+    "placeholder",
+    /Not saved: Accepted .+ —/,
+  );
   expect(await readDecisions(served)).toEqual([]);
 
   await marginBtn(page, "sug-refill", "accept").click();

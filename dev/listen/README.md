@@ -27,6 +27,8 @@ Host phone
 END
 ```
 
+The first SSH command takes some 20 seconds, while Windows makes the user's folder.
+
 Bring over the port of a page served on your own machine, and leave that connection open,
 since it also keeps the run alive. Then open the page:
 

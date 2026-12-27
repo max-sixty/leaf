@@ -15,6 +15,3 @@ evals/results/
 /tsconfig.json
 # Generated on demand by developer tools and the combined-page tests.
 /examples/corpus.*
-
-# Hypothesis example database (journeys/test_floating_box_motion.py).
-.hypothesis/

@@ -5,9 +5,7 @@ from leaf_support import read_events
 from playwright.sync_api import expect
 from render_harness import (
     PANEL,
-    close_panel_menu,
     open_threads,
-    panel_menu,
     panel_settled,
     panel_view,
     show_resolved,
@@ -50,15 +48,6 @@ def first_thread_head(page, page_dir):
         event["id"] for event in read_events(page_dir) if event["kind"] == "comment"
     )
     return open_panel_thread(page, first).locator(".lf-thread-quote-head")
-
-
-def expect_showing(page, version):
-    """The Leaf menu names the version the page shows on its Versions row; read it
-    and put the menu away."""
-    expect(
-        panel_menu(page).locator('.lf-fp-item[data-lf-row="versions"]')
-    ).to_contain_text(f"v{version}")
-    close_panel_menu(page)
 
 
 def _field_values(playground):

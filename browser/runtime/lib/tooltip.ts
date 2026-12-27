@@ -336,10 +336,7 @@ export const tooltipFace = <Msg, R = never>(
     ? h.span
         .class("lf-preview-name")
         .attr("part", "lf-preview-name")
-        .children(
-          h.span.class("lf-preview-word").children(name),
-          keyChips(h, keys),
-        )
+        .children(h.span.class("lf-preview-word").children(name), keyChips(h, keys))
     : null,
   ...detail.map((line) =>
     line ? h.span.class("lf-preview-detail").children(line) : null,

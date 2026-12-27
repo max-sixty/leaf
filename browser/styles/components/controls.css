@@ -2568,6 +2568,16 @@ input[data-lf-voice="leaf"]::placeholder {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* A screen reader reads a row's parts as one run of text, which only a space that CSS
+   doesn't collapse keeps apart ("Versions v1"). It is out of flow, so it moves nothing,
+   and takes no press, since Firefox starts no selection from generated content. */
+.lf-row-main:not(:first-child)::before,
+.lf-row-end:not(:first-child)::before,
+.lf-fp-label + .lf-fp-value::before {
+  content: "\a0";
+  position: absolute;
+  pointer-events: none;
+}
 /* A thread's status can be a sentence, as what a task on hold waits on is, so a thread's
    row in Threads and Page Map gives its end at most half the list, and cuts it there. */
 .lf-fp-list > .lf-rows,

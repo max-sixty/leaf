@@ -59,7 +59,7 @@ import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.j
 import { openThreadLayer } from "./host/leaf-services.js";
 import { datumOf } from "./records/thread/outlets.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
-import { endGoneReplies } from "./records/thread/replies.js";
+import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
   attachPrimary,
   createThreadDestinations,
@@ -680,7 +680,7 @@ export function applicationLayer({
             }),
           ),
         ),
-        endGoneReplies,
+        keepRepliedThreads,
         // The revision a visible tab showed, sent as the user leaves; the event door
         // keeps a send alive past its document (transport/server-client.js, `postEvent`).
         // Nothing draws it ahead of the answer.

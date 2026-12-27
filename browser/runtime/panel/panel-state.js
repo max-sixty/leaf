@@ -21,7 +21,7 @@
      (`createStateAtom`) inside `documentRuntimeFor(doc).registry` (so resetting the
      registry resets it cleanly), exposing the composed state as `atom` and
      `peek()`, the acts, and a thread's arrival as `arrive()`. */
-import { panelNodes, viewStanding } from "./panel-nodes.js";
+import { drawnPanelIcon, panelNodes, viewStanding } from "./panel-nodes.js";
 import { workListsAtom } from "../state/work-list-api.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
@@ -50,7 +50,7 @@ import { dismissReply } from "../records/thread/replies.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { versionsAtom } from "../features/version-picker.js";
 import {                  chromeRest } from "../state/storage.js";
-import { drawnPanelIcon, panelAnchoredAtom } from "./icon.js";
+import { panelAnchoredAtom } from "./icon.js";
 import {
   panelRouteKey,
   panelRouteOver,

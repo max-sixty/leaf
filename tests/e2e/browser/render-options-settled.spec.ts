@@ -1,6 +1,7 @@
 /** Settled-options disclosure and presentation tests. */
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Locator } from "playwright/test";
 import { openPanelThread, undo, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -10,13 +11,15 @@ import {
   SETTLED_QUESTION_PAGE,
 } from "../harness/pages.ts";
 import { tokenColour } from "../harness/rings.ts";
-import { runLeaf } from "../harness/serve.ts";
+import { leafPage, runLeaf } from "../harness/serve.ts";
 import {
   compareWith,
   openPage,
   select,
   sending,
+  told,
   waitForRevision,
+  waitUntilReady,
 } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
@@ -331,4 +334,59 @@ test("a settled question keeps its heading above the answer", async ({
       `#${group}'s question is drawn at ${Math.round(question)} and its answer at ${Math.round(summary)}`,
     ).toBeLessThan(summary);
   }
+});
+
+test("a settled pick reads from the log, at its version's address and in an export, until undone", async ({
+  browser,
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const source = leafPage(
+    "Rollout choice",
+    '<lf-group id="rollout-q" label="How should it roll out?"><h2>How should it roll out?</h2>' +
+      '<lf-options id="rollout"><lf-option id="flag" label="Flag first"><strong>Flag first</strong></lf-option>' +
+      '<lf-option id="backfill" label="Backfill first"><strong>Backfill first</strong></lf-option></lf-options></lf-group>',
+  );
+  const served = await serve(source);
+  await openPage(page, served.baseUrl);
+  await sending(page, "the pick", () => page.locator("#backfill").click());
+  const pick = (await served.readEvents()).find((event) => event.kind === "action")!;
+
+  // The agent settles the question without writing `selected` into the markup.
+  await served.publish(
+    2,
+    source.replace('id="rollout">', 'id="rollout" settled>'),
+    "Applied the backfill",
+  );
+  await waitForRevision(page, 2);
+  await runLeaf(
+    ["task", "status", served.pageDir, String(pick.id), "done"],
+    isolatedSession.env,
+  );
+  await told(page);
+  const said = "Settled: Backfill first";
+  const row = page.locator("#rollout .lf-settled");
+  await expect(row).toHaveText(said);
+
+  const exported = path.join(isolatedSession.dir, "rollout.html");
+  await runLeaf(
+    ["page", "export", served.pageDir, "--runtime", "--out", exported],
+    isolatedSession.env,
+  );
+  for (const url of [served.versionUrl(2), pathToFileURL(exported).href]) {
+    const copy = await browser.newPage();
+    await copy.goto(url);
+    await waitUntilReady(copy);
+    await expect(copy.locator("#rollout .lf-settled")).toHaveText(said);
+    await copy.context().close();
+  }
+
+  await undo(page);
+  expect((await served.readEvents()).at(-1)).toMatchObject({
+    kind: "undo",
+    undoes: pick.id,
+  });
+  await expect(row).toHaveText("Settled");
+  await expect(page.locator("#rollout lf-option[selected]")).toHaveCount(0);
 });

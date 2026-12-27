@@ -7,6 +7,7 @@ import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   oneFrame,
   panelMenu,
+  panelSettled,
   panelTab,
   preferredRest,
   putPreviewAway,
@@ -27,6 +28,7 @@ import {
   EDITOR_ROOTS,
   type EditorRootsWindow,
   expectRest,
+  expectValue,
   expectSays,
   field,
   finishPanelTransitions,
@@ -38,6 +40,7 @@ import {
   holdPanelHeight,
   leafBtn,
   openWithScript,
+  PAGE_ANNOTATED,
   panel,
   pausePanelTransitions,
   press,
@@ -460,6 +463,100 @@ test("folding persists across reload and writes the Leaf error dot once from Men
     await expectRest(fresh, "mark");
     await expect(dot).toBeVisible();
   });
+});
+
+test("a comment on the page leaves a folded panel folded once it is done", async ({
+  page,
+  serve,
+}) => {
+  await floating(page, (await serve(LONG_PAGE)).url);
+  await fromBody(page, ".");
+  await expectRest(page, "mark");
+  const rest = await preferredRest(page);
+
+  await fromBody(page, "c");
+  await expect(field(page)).toBeFocused();
+  await expectRest(page, "row");
+  await panelSettled(page, false);
+  await page.keyboard.type("Half a thought");
+  await press(page, "Escape");
+  await expectRest(page, "mark");
+  await panelSettled(page, false);
+
+  await fromBody(page, "c");
+  await expectValue(page, "Half a thought");
+  await panelSettled(page, false);
+  await page.keyboard.type(", now whole");
+  await press(page, "ControlOrMeta+Enter");
+  await expect(viewOf(page, "thread")).toBeVisible();
+  await page.locator(".lf-fp-close").click();
+  await expect(viewOf(page, "thread")).toHaveCount(0);
+  await expectRest(page, "mark");
+  expect(await preferredRest(page)).toBe(rest);
+});
+
+test("the row folds off a covered Tab stop on that page alone, until the user writes", async ({
+  page,
+  serve,
+}) => {
+  const html = leafPage(
+    "covered",
+    '<h1 id="title">Rota</h1><p>One person goes on Wednesday.</p><button id="covered" style="position:fixed;bottom:22px;left:calc(50% - 30px);width:60px;height:24px">Go</button>',
+  );
+  await floating(page, (await serve(html)).url);
+  await expectRest(page, "row");
+  const covered = page.locator("#covered");
+  await fromBody(page, "Tab");
+  await expect(covered).toBeFocused();
+  await expectRest(page, "mark");
+  await panelSettled(page, false);
+
+  // The fold outlasts a view opened over it, and is no other page's.
+  await press(page, "o");
+  await expect(viewOf(page, "threads")).toBeVisible();
+  await press(page, "o");
+  await expect(viewOf(page, "threads")).toHaveCount(0);
+  await expectRest(page, "mark");
+  const second = await floating(
+    await page.context().newPage(),
+    (await serve(LONG_PAGE)).url,
+  );
+  await expectRest(second, "row");
+  await second.close();
+
+  await fromBody(page, "g", "Shift+C");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("Who goes?");
+  await press(page, "ControlOrMeta+Enter");
+  await expect(viewOf(page, "thread")).toBeVisible();
+  await page.locator(".lf-fp-close").click();
+  await expect(viewOf(page, "thread")).toHaveCount(0);
+  await expectRest(page, "row");
+});
+
+test("a comment box in the row holds a folded panel up until the box goes", async ({
+  page,
+  serve,
+}) => {
+  const map =
+    '<figure><svg id="map" role="img" aria-label="Map" width="300" height="120"><rect width="300" height="120" fill="#cde"/></svg></figure>';
+  const html = PAGE_ANNOTATED.replace("<p id='p0'>", `${map}<p id='p0'>`);
+  expect(html).not.toBe(PAGE_ANNOTATED);
+  await floating(page, (await serve(html)).url);
+  await fromBody(page, ".");
+  await expectRest(page, "mark");
+
+  await fromBody(page, "s");
+  await page.locator("#map").click();
+  const box = page.locator(".lf-fp-response leaf-text");
+  await expect(box).toBeFocused();
+  await page.keyboard.type("Why this?");
+  await page.locator("#map").click({ position: { x: 20, y: 20 } });
+  await expectRest(page, "row");
+  await expect(box).toBeVisible();
+  await box.focus();
+  await press(page, "Escape");
+  await expectRest(page, "mark");
 });
 
 test("corner minimize button shows only near bottom-left and runs panel.floating.fold", async ({

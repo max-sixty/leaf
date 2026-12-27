@@ -16,6 +16,7 @@ import {
 } from "../../../../dev/ts/commands/_placement/pin-cases.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginPins from "../../../in_page/margin_pins.ts";
+import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import { textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -23,7 +24,6 @@ import { FOLDING_PAGE, PANEL_PAGE, regionsSideBySide } from "../../harness/pages
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import {
-  evaluateProbe,
   marginsLaidOut,
   openPage,
   panelControl,
@@ -50,6 +50,7 @@ import {
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const marginPins = inPage<typeof MarginPins>("tests/in_page/margin_pins.js");
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 const pinReadingInPage = inPage<typeof PinReading>(
   "dev/leaf_dev/in_page/pin_reading.js",
 );
@@ -59,7 +60,7 @@ const PANEL = ".lf-floating-panel";
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
 const paintedWords = (page: Page, selector: string) =>
-  evaluateProbe<Edges[]>(page, "paintedWords", selector);
+  renderedWords.call("paintedWords", page, selector);
 const readAllEdges = (loc: Locator) =>
   loc.evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().toJSON() as Edges));
 const visibleEntries = (page: Page, target: string) =>

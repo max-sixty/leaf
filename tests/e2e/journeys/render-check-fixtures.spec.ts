@@ -2,16 +2,12 @@
  *  passes the render check and returns unchanged from every whole-page journey. */
 import fs from "node:fs";
 import path from "node:path";
-import {
-  asFinding,
-  type ProbeFinding,
-  renderRevision,
-  startNearWorkProbe,
-  worded,
-} from "../browser/check/helpers.ts";
+import type * as Framing from "../../in_page/framing.ts";
+import type * as RenderedWords from "../../in_page/rendered_words.ts";
+import { renderRevision, startNearWorkProbe } from "../browser/check/helpers.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import { inPage } from "../harness/in-page.ts";
 import { REPO_ROOT } from "../harness/session.ts";
-import { evaluateProbe } from "../harness/waits.ts";
 import {
   atRest,
   axeFindings,
@@ -30,6 +26,9 @@ import {
 
 test.use({ watchShifts: false });
 test.describe.configure({ timeout: 0 });
+
+const framing = inPage<typeof Framing>("tests/in_page/framing.js");
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 
 const CORPUS_PATH = path.join(REPO_ROOT, "examples", "corpus.html");
 const AUTHORED_SOURCES = [
@@ -70,35 +69,30 @@ for (const source of AUTHORED_SOURCES) {
     });
 
     const page = await stillPage(browser, served.url, RESIZE_PATH[0]);
-    const framing: string[] = [];
-    for (const probe of ["trappedMargins", "splitEdges"] as const) {
-      const found = await evaluateProbe<Array<Record<string, unknown>>>(page, probe);
-      for (const item of found) {
-        if (!item["chrome"]) framing.push(JSON.stringify(item));
-      }
-    }
-    const apparatusRaw = await evaluateProbe<ProbeFinding[]>(
-      page,
-      "apparatusAmongAuthored",
+    const boxes = [
+      ...(await framing.call("trappedMargins", page)),
+      ...(await framing.call("splitEdges", page)),
+    ];
+    const apparatus = await framing.call("apparatusAmongAuthored", page);
+    const unreachable = (await renderedWords.call("wordsInFormControls", page)).filter(
+      (said) => {
+        const match = /^<([\w-]+)/.exec(said.at);
+        return match?.[1] !== undefined && BUNDLED_WIDGET_TAGS.has(match[1]);
+      },
     );
-    const wordsRaw = (
-      await evaluateProbe<ProbeFinding[]>(page, "wordsInFormControls")
-    ).filter((said) => {
-      const match = /^<([\w-]+)/.exec(said.at);
-      return match?.[1] !== undefined && BUNDLED_WIDGET_TAGS.has(match[1]);
-    });
 
     const findings: Record<string, string[]> = {
       "render check": gate.findings
         .filter((f) => f.refuses || f.unread)
         .map((f) => f.text),
       "at rest": await atRest(page),
-      framing,
-      "apparatus among authored": (await worded(apparatusRaw.map(asFinding))).map(
-        (f) => f.text,
+      framing: boxes.filter((box) => !box.chrome).map((box) => JSON.stringify(box)),
+      "apparatus among authored": apparatus.map(
+        (stray) =>
+          `${stray.at}, which Leaf adds, stands among the page's own elements in ${stray.parent}`,
       ),
-      "words in form controls": (await worded(wordsRaw.map(asFinding))).map(
-        (f) => f.text,
+      "words in form controls": unreachable.map(
+        (said) => `${said.at} says ${JSON.stringify(said.words)} inside a form control`,
       ),
     };
 

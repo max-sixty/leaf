@@ -334,7 +334,6 @@ const ANSWER_TIMEOUT_MS = 120_000;
 
 
 
-
 // The reload a forced delivery owes, or null where the page owes none: `waiting` for the
 // user to be done (`midUse`), and while it is too soon after the last reload, until
 // Open latest makes it `taken` (`takeReload`, which says whether there was one to take),
@@ -724,9 +723,6 @@ function createServerClient({
       );
     });
 
-  const postEventFn = (event                )                       =>
-    runPromise(postEventEffectFn(event));
-
   const uploadMediaFn = async (file      ) => {
     if (config.offlineInteractive)
       throw new Error("no agent or server is available in an interactive export");
@@ -803,7 +799,6 @@ function createServerClient({
       writeLaunchesAgent: () => agentStopped,
       whileAnswering: whileAnsweringFn,
       abandonRequests: answersFail.release,
-      postEvent: postEventFn,
       postEventEffect: postEventEffectFn,
       uploadMedia: uploadMediaFn,
       reportPageError: reportPageErrorFn,

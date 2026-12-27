@@ -672,8 +672,8 @@ function heldFor(key: string, data: SourceProps) {
   return { coordinate, entry };
 }
 
-// What Leaf calls a datum (`datumLabel`, an option of `defineWidget`): a line by its
-// number, as its row's label does, whether or not the row is drawn, and one the data no
+// What Leaf calls a datum the diff hasn't drawn (`datumLabel`, an option of
+// `defineWidget`): a line by its number, as its row's label does, and one the data no
 // longer holds by its words.
 const datumLabel = (key: string, data: SourceProps) => {
   const coordinate = readDiffCoordinate(key);
@@ -1910,7 +1910,7 @@ const answering = ({ type, target }: Event) => {
 // What the files' box hears for as long as it stands: find-in-page reveals, presses on a
 // file's row or in its conversation, taps on a Comment that slid from under the finger and
 // lazy path tooltips.
-// What a datum is called and what stands for one not drawn are the module's
+// What a datum not drawn is called and what stands for it are the module's
 // (`datumLabel`, `standIn`).
 //
 // It also hands the user on where a new patch takes away the node they stood on in a

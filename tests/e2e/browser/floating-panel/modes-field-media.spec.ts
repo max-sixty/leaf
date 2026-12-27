@@ -670,7 +670,7 @@ test("the panel follows the reading column axis and falls back to viewport centr
   );
   await floating(page, (await serve(source)).url);
   await resized(page, 1440, 900);
-  await press(page, "c", "Escape");
+  await press(page, ".");
   await panelSettled(page, false);
 
   const read = () =>

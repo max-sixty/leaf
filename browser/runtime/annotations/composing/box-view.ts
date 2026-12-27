@@ -564,7 +564,13 @@ export const AnchoredCommentBox = Html.component({
       .class("lf-ui lf-anchored-comment-box lf-target-paint")
       // Leaf's own where it stands in a widget (readings/passages.js, `leafSurface`).
       .attr("data-lf-runtime", "")
-      .attr("role", "group")
+      // A surface of Leaf's that floats over the page and that the user types in is a
+      // dialog, as the thread's card is and the panel's page search is. NVDA keeps one
+      // mode, for reading or for typing, for the page and one for each dialog, and
+      // resets a mode only as focus lands inside its own part. Typing in a box that were
+      // part of the page would leave the page in the mode for typing once focus went on
+      // to the card or the page's root, its reading keys dead.
+      .attr("role", floating && open ? "dialog" : "group")
       .attr("aria-label", open?.label ? `Respond to ${open.label}` : "Respond")
       // The box's place, whose keys work wherever the user is in it
       // (comment-destination.js, `boxKeys`).

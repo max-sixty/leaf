@@ -528,7 +528,9 @@ function ended(
 ) {
   const { model, props } = $;
   const open = model.open.binding === file.binding;
-  const slow = next.slow && dirty(next) && !next.failure && !next.latest;
+  // Words whose last save failed are late until one lands.
+  const late = next.slow || Boolean(file.failure);
+  const slow = late && dirty(next) && !next.failure && !next.latest;
   const settled = {
     ...next,
     slow,
@@ -536,7 +538,7 @@ function ended(
     request: null,
     comparing: Boolean(next.latest && next.comparing),
   };
-  const commands                                      = [
+  const commands                = [
     Command.interrupt(WaitForFile, { binding: file.binding }),
   ];
   if (open && next.slow && !slow && !settled.failure && !settled.latest)
@@ -592,7 +594,8 @@ function ended(
     : settled.failure
       ? { model: updated, commands: [] }
       : begin(updated, settled, props, "save");
-  return step($, follow, ...commands);
+  // The old request's wait ends before the next one's begins.
+  return step($, { ...follow, commands: [...commands, ...follow.commands] });
 }
 
 // Settles the open file's conflict: `text` stands over the version on disk.

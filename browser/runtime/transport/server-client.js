@@ -794,7 +794,6 @@ export class ServerClient extends Context.Service                               
           if (reportedErrors.has(site) || reportedErrors.size >= 20) return;
           reportedErrors.add(site);
           // Outside the document's scope, which a startup fault closes as it is reported.
-          // @effect-diagnostics-next-line runEffectInsideEffect:off
           Effect.runPromise(
             postEventEffect({
               kind: "error",

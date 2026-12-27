@@ -200,6 +200,14 @@ interface WriteRecord {
   readonly step?: number | null;
 }
 
+/** Where a finding stands: nothing for the page's own document, else the frame's path.
+ *  Firefox reports "" for a frame that has not yet committed a navigation. */
+function frameLabel(page: Page, frame: Frame): string {
+  if (frame === page.mainFrame()) return "";
+  const url = frame.url();
+  return ` in ${URL.canParse(url) ? new URL(url).pathname : "a frame with no address"}`;
+}
+
 /** What the page does while nobody touches it, in its own document and each frame it
  *  holds: writes, requested frames, focus moves, and endless animations. */
 export async function atRest(page: Page): Promise<string[]> {
@@ -212,8 +220,7 @@ export async function atRest(page: Page): Promise<string[]> {
   const findings: string[] = [];
   for (const frame of frames) {
     const reading = await restInPage.call("read", frame);
-    const where =
-      frame === page.mainFrame() ? "" : ` in ${new URL(frame.url()).pathname}`;
+    const where = frameLabel(page, frame);
     const writes = Array.isArray(reading.writes)
       ? (reading.writes as WriteRecord[])
       : [];
@@ -515,10 +522,17 @@ export async function surfaceFindings(
   for (const surface of SURFACES) {
     if (surface.door && !(await surface.door(page))) continue;
     await press(surface.keys);
-    const afterOpen = await readerState(page);
+    // On some pages the words Leaf speaks, a moment after a surface opens, are all this
+    // reading sees of it.
+    const closed = JSON.stringify(left);
     const opened =
-      JSON.stringify(afterOpen) !== JSON.stringify(left) &&
-      (surface.shown ? await surface.shown(page) : true);
+      (await expect
+        .poll(async () => JSON.stringify(await readerState(page)) !== closed)
+        .toBe(true)
+        .then(
+          () => true,
+          () => false,
+        )) && (surface.shown ? await surface.shown(page) : true);
     let home = await renderCheckInPage.call("focusedThread", page);
     left = await unwind();
     let first = await settledState(left);
@@ -774,8 +788,7 @@ async function forEachLeafFrame(
     ) {
       continue;
     }
-    const where =
-      frame === page.mainFrame() ? "" : ` in ${new URL(frame.url()).pathname}`;
+    const where = frameLabel(page, frame);
     findings.push(...(await read(frame, tags, where)));
   }
   return findings;

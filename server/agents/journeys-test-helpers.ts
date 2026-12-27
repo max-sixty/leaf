@@ -23,7 +23,6 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { collectStreamText, runProcess } from "../commands/cli-test-helpers";
 import { LiveLayer } from "../live-layer";
 import { cmdStop } from "../pages/hosting";
-import { ResultWriter } from "../platform/command-result";
 import { SCRUBBED_ENV, runScrubbed } from "../platform/launcher-test-helpers";
 import { type EventRecord, readEvents } from "../records/events";
 import { appendEvent } from "../records/test-helpers";
@@ -260,12 +259,11 @@ export const startHook = (sessionId = "s1", source = "resume") =>
 
 export const waitEmitted = (pageDir?: string) =>
   cmdWait(pageDir).pipe(
-    Effect.provideService(ResultWriter, () => Effect.void),
     Effect.map((res) => ({
       ...res,
       batch:
         res.delivery !== undefined
-          ? (res.delivery["batches"] as ReadonlyArray<DeliveryBatchView>)[0]
+          ? (res.delivery.batches as unknown as ReadonlyArray<DeliveryBatchView>)[0]
           : undefined,
     })),
   );
@@ -430,6 +428,6 @@ import { findingToJson } from "./server/platform/refusals.ts";`,
     matchExpr: `lp === ${JSON.stringify(`${opts.targetPage}/events.jsonl`)}`,
     onHit: `yield* Effect.promise(async () => { await Bun.write(${JSON.stringify(opts.marker)}, "1"); for await (const _ of console) break; });`,
     body: `const out = yield* cmdWait(${JSON.stringify(opts.explicitPage ?? null)} ?? undefined);
-if (out.exitCode !== 0 && out.findings.length > 0) console.log(JSON.stringify({ findings: out.findings.map((f) => findingToJson(f, { text: true })) }));
+console.log(JSON.stringify(out.delivery ?? { findings: out.findings.map((f) => findingToJson(f, { text: true })) }));
 process.exit(out.exitCode);`,
   });

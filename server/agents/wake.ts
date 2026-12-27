@@ -316,13 +316,12 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
         >(),
       );
-      const withFsPath = withFsPathLock;
 
       const wakeRetryAt: WakeService["wakeRetryAt"] = Effect.fn("Wake.wakeRetryAt")(
         function* (resolved) {
           if (resolved === null || resolved === undefined) return null;
           if (!(yield* claims.isActive(resolved))) return null;
-          const canonical = yield* withFsPath(canonicalPath(resolved.claim.page));
+          const canonical = yield* withFsPathLock(canonicalPath(resolved.claim.page));
           const pageKey = pageKeyOfCanonical(canonical);
           const state = yield* sessions.readState(resolved.claim.id);
           return wakeRetryAtFromState(state, pageKey, turnEnding(resolved.session));
@@ -333,7 +332,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         function* (txn, providedReading) {
           const holder = yield* claims.holder(txn.pageDir);
           if (holder === null || !isTurnClosed(holder.session)) return null;
-          const refusal = yield* withFsPath(writeRefusal(txn.pageDir)).pipe(
+          const refusal = yield* withFsPathLock(writeRefusal(txn.pageDir)).pipe(
             Effect.catchTag("RefusedError", () => Effect.succeed(null)),
           );
           if (refusal !== null) return null;
@@ -447,7 +446,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         detail: string,
       ): Effect.Effect<void> =>
         Effect.gen(function* () {
-          yield* withFsPath(
+          yield* withFsPathLock(
             noteObservation(
               pageDir,
               {
@@ -656,7 +655,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
             yield* wakePendingPage(resolved.claim.page).pipe(
               Effect.catchIf(isAbsentError, () => Effect.void),
               Effect.catch((err) =>
-                withFsPath(
+                withFsPathLock(
                   noteObservation(
                     resolved.claim.page,
                     { type: "wake_failed", detail: errorMessage(err) },

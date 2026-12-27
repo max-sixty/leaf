@@ -18,7 +18,6 @@ import {
 
 
 } from "./work/source.js";
-import { VERB_WRITERS } from "./kernel-facts.js";
 import { isUnheld } from "./unheld.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
@@ -49,8 +48,6 @@ import {
   turnMessage,
 } from "./pending/model.js";
 import { PENDING } from "./thread/identity.js";
-
-
 
 
 
@@ -245,8 +242,6 @@ function advance(
 
 
 
-
-
 // An admitted entry as the folds read it.
 const admittedEntry = (
   wire                                                       ,
@@ -267,42 +262,13 @@ function normalizedProjection(
   projections                                                             ,
 ) {
   const entries = [];
-  const actionIds = [];
   const desiredIds = [];
   for (const projection of projections) {
     if (!projection) continue;
     for (const wire of projection.entries) entries.push(admittedEntry(wire));
-    actionIds.push(...projection.actions);
     desiredIds.push(...projection.desired);
   }
-  return { entries, actionIds, desiredIds };
-}
-
-// Each widget event and undo in the log, with the coordinate the view's projections
-// classify it at, an undo at its target's, or null where they classify none: what the
-// page's applied stamp counts (`records/projection/presentation.js`), and what `foldProjection`
-// keeps classified as terminal where the view draws nothing for it.
-function logCoverage(
-  pageProjection                                                ,
-  threadProjection                                              ,
-  events                  ,
-)             {
-  if (!pageProjection || !threadProjection) return [];
-  const coordinates                                 = new Map();
-  for (const projection of [pageProjection, threadProjection])
-    for (const entry of projection.entries)
-      coordinates.set(entry.event.id, entry.coordinate);
-  return events.flatMap((event) => {
-    const target =
-      event.kind === "undo"
-        ? event.undoes
-        : Object.hasOwn(VERB_WRITERS, event.kind)
-          ? event.id
-          : null;
-    return target === null
-      ? []
-      : [{ event, coordinate: coordinates.get(target) ?? null }];
-  });
+  return { entries, desiredIds };
 }
 
 const NO_WITHDRAWALS                    = [];
@@ -442,55 +408,6 @@ const servingIndex = (workflows                     ) => {
 const shownView = (served                        )                  =>
   served ? (({ basis: _basis, ...rest }) => rest)(served) : null;
 
-/** Attribute-set owners depend on the members their total render paints, as well
- * as on the selected ids. Capture supplies authored parentage; the complete
- * position fold supplies current parentage for declared descendants. */
-function currentWidgetRelations(
-  descriptors                                 ,
-  widgets                                   ,
-) {
-  const parents = new Map(
-    [...descriptors].map(([id, descriptor]) => [id, descriptor.parent?.id]),
-  );
-  const owners                           = new Map();
-  const memberships                                        = new Map();
-  // An owner's members under one attribute, which the first pass gave every owner.
-  const members = (owner        , attr        ) =>
-    (memberships.get(owner)                            )[attr]            ;
-  for (const [id, widget] of widgets) {
-    for (const [verb, spec] of widget.specs) {
-      const record = spec.record;
-      if (record?.kind === "attribute") {
-        const named = owners.get(record.attr) ?? new Set        ();
-        named.add(id);
-        owners.set(record.attr, named);
-        const slots = memberships.get(id) ?? {};
-        slots[record.attr] = [];
-        memberships.set(id, slots);
-      } else if (record?.kind === "position") {
-        const state = widget.state[verb];
-        if (state && "ranks" in state)
-          for (const [container, units] of Object.entries(state.value))
-            for (const unit of units) parents.set(unit, container);
-      }
-    }
-  }
-  for (const [attr, named] of owners) {
-    for (const id of descriptors.keys()) {
-      const seen = new Set([id]);
-      for (let parent = parents.get(id); parent; parent = parents.get(parent)) {
-        if (seen.has(parent)) break;
-        seen.add(parent);
-        if (!named.has(parent)) continue;
-        members(parent, attr).push(id);
-        break;
-      }
-    }
-    for (const owner of named) members(owner, attr).sort();
-  }
-  return { parents, memberships };
-}
-
 /* What is on the user (Questions), what is on the agent (Tasks), and what is done:
  * the view's served rows (server/records/activity.ts, `workLists`) and a row for each
  * record this tab's sends publish (`localUpdates`), each on the list its record says
@@ -626,41 +543,35 @@ const isOwnTask = (item                     ) => item.record.source.kind === "ta
 
 
 
-
-
-
-
-
 // Every widget's share of the root's action entries, grouped once per
 // publication rather than filtered from the whole projection by each widget. Entries
 // group by widget id alone: the selected server view already bounds page history to the
 // captured revision and thread history to its thread markup, and widget ids are unique
 // across both, so filtering again by the event's authored revision would discard carried
 // decisions from an earlier revision.
-function widgetIndex(root              )              {
+function widgetIndex(root              )                                     {
   const projection = root.effective.projection;
   const byWidget                           = new Map();
   const group = (widget        ) => {
     let entries = byWidget.get(widget);
-    if (!entries) byWidget.set(widget, (entries = { desired: [], undo: [] }));
+    if (!entries) byWidget.set(widget, (entries = { actions: [], undo: [] }));
     return entries;
   };
-  for (const entry of projection.actions.values())
-    group(entry.e.widget).desired.push(entry);
+  for (const entry of projection.desired.values())
+    if (entry.e.kind === "action") group(entry.e.widget).actions.push(entry);
   for (const { event } of root.effective.view?.undo ?? [])
     if (event.kind === "action" && !projection.pendingWithdrawals.has(event.id))
       group(event.widget).undo.push(event);
-  return { byWidget };
+  return byWidget;
 }
 
-const NO_ENTRIES                = { desired: [], undo: [] };
+const NO_ENTRIES                = { actions: [], undo: [] };
 
 // The parts of the root any widget's reading draws from.
 const widgetParts = (root              ) => ({
   descriptors: root.document.descriptors,
   states: root.document.registry.$states,
   widgets: root.effective.widgets,
-  memberships: root.effective.memberships,
   hostAvailable: root.effective.hostAvailable,
   ready: root.effective.phase === "ready",
   index: widgetIndex(root),
@@ -679,10 +590,8 @@ function widgetReading(
   const current = currentDescriptor ? parts.widgets.get(id) : undefined;
   const actionSpecs = descriptor.declaration.verbs ?? {};
   const states = parts.states[tag] ?? {};
-  const entries = parts.index.byWidget.get(id) ?? NO_ENTRIES;
-  const desired = entries.desired;
-  const durableUndo = entries.undo;
-  const localUndo = desired
+  const { actions: standing, undo: durableUndo } = parts.index.get(id) ?? NO_ENTRIES;
+  const localUndo = standing
     .map(({ e }) => e)
     .filter((event) => String(event.id).startsWith(PENDING));
   // The user acts only on the verbs they write; an agent's verb reaches this widget as
@@ -698,7 +607,7 @@ function widgetReading(
             parts.hostAvailable &&
             parts.ready &&
             !descriptor.quoted,
-          inForce: desired
+          inForce: standing
             .filter(({ e }) => e.verb === verb)
             .map(({ e, unit, value }) => ({ event: e, unit, value })),
           undo: parts.hostAvailable
@@ -709,7 +618,6 @@ function widgetReading(
   );
   return {
     state: current?.state ?? {},
-    memberships: currentDescriptor ? (parts.memberships.get(id) ?? {}) : {},
     actions,
   };
 }
@@ -820,7 +728,6 @@ export function createSemanticApplication({
     const pageProjection = view?.document.projection;
     const threadProjection = view?.thread.projection;
     const admitted = normalizedProjection([pageProjection, threadProjection]);
-    const coverage = logCoverage(pageProjection, threadProjection, events);
     // A revision may reuse a widget/verb with a different operation. Keep its pending
     // delivery, but stop drawing it against that new declaration. This tab wrote a
     // pending action's definition itself, so it draws while the shown declaration
@@ -832,7 +739,6 @@ export function createSemanticApplication({
     };
     const projection = foldProjection({
       ...admitted,
-      coverage,
       pendingEntries: local.flatMap(({ projection }) =>
         projection && drawsAction(projection.e) ? [projection] : [],
       ),
@@ -860,7 +766,6 @@ export function createSemanticApplication({
       events,
     );
     const widgets = foldWidgetStates(document.authored, projection);
-    const { memberships } = currentWidgetRelations(document.descriptors, widgets);
     const servedQuestions = ready
       ? normalizedQuestions(
           view?.questions,
@@ -1048,8 +953,6 @@ export function createSemanticApplication({
       // reports, publication time, or undo list moves the reading and reaches its readers.
       view,
       undone,
-      coverage,
-      memberships,
       // The attempts still waiting for their POST's answer, in ledger order.
       sending: unresolved
         .filter((entry) => SENDING.has(entry.state))
@@ -1400,8 +1303,17 @@ export function createSemanticApplication({
         launching,
         widget: concerned,
       };
-      if (added.event.kind === "action" && before.authoritative)
-        added.event.through_seq = before.authoritative.browser.basis.through_seq;
+      if (added.event.kind === "action" && before.authoritative) {
+        // What the widget showed: an unanswered action it draws from hides what the log
+        // has at its coordinate since, and one an earlier page made comes with its own.
+        const drawn = before.effective.projection.desired.get(added.coordinate ?? "");
+        const over = before.unresolved.find(({ localId: id }) => id === drawn?.e.id);
+        added.event.through_seq = Math.min(
+          before.authoritative.browser.basis.through_seq,
+          added.event.through_seq ?? Infinity,
+          (over?.event                                  )?.through_seq ?? Infinity,
+        );
+      }
       const unresolved = [...before.unresolved, added];
       const word = concerned
         ? answered?.(concerned, kind, () => {

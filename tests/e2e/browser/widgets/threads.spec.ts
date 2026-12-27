@@ -10,9 +10,8 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
+import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
-  changeBar,
-  changeBars,
   compareWith,
   openPage,
   panelSettled,

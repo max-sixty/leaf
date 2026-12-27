@@ -25,8 +25,8 @@ import {
   type ServeFixture,
 } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
+import { changeBar } from "../../harness/change-bars.ts";
 import {
-  changeBar,
   compareWith,
   fetchWholeState,
   openPage,

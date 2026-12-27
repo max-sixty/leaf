@@ -18,6 +18,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS } from "../../harness/session.ts";
+import { changeBars } from "../../harness/change-bars.ts";
 import {
   holdMatching,
   openPage,
@@ -29,7 +30,6 @@ import {
   told,
   waitForRevision,
   waitUntilReady,
-  changeBars,
   compareWith,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";

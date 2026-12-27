@@ -5,8 +5,8 @@ import { textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { QUESTION_PAGE, SETTLED_QUESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
+import { changeBar } from "../../harness/change-bars.ts";
 import {
-  changeBar,
   compareWith,
   holdMatching,
   openPage,

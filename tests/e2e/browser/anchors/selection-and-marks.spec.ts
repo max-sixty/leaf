@@ -20,10 +20,9 @@ import {
   runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
+import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   addressCode,
-  changeBar,
-  changeBars,
   compareWith,
   dwelt,
   openPage,

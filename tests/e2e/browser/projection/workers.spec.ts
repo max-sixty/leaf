@@ -16,9 +16,8 @@ import { inPage } from "../../harness/in-page.ts";
 import { REPORT_PAGE } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
+import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
-  changeBar,
-  changeBars,
   compareWith,
   draftControl,
   goToVersions,

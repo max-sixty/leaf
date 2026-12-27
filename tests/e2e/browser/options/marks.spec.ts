@@ -19,9 +19,8 @@ import {
   tokenColour,
 } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
+import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
-  changeBar,
-  changeBars,
   compareWith,
   openPage,
   rendered,

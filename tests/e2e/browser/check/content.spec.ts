@@ -8,8 +8,8 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
+import { changeBars } from "../../harness/change-bars.ts";
 import {
-  changeBars,
   compareWith,
   openPage,
   paneScrollBehavior,

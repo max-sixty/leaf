@@ -23,11 +23,9 @@ import {
 } from "../../harness/pages.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
+import { barredIds, changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   closePanelMenu,
-  barredIds,
-  changeBar,
-  changeBars,
   compareWith,
   holdRoutes,
   openPage,

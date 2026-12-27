@@ -26,10 +26,10 @@ import { inPage } from "../../harness/in-page.ts";
 import { DRAFT_TEXT, JOURNEY_V1, JOURNEY_V2 } from "../../harness/pages.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
+import { changeBar } from "../../harness/change-bars.ts";
 import {
   allowClipboard,
   availableCommands,
-  changeBar,
   compareWith,
   copiedText,
   draftControl,

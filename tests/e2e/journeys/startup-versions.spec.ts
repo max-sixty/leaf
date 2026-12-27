@@ -1,7 +1,8 @@
 /** Version diffing ignores DOM words written by module or classic page scripts. */
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
-import { barredIds, compareWith, openPage, waitForRevision } from "../harness/waits.ts";
+import { barredIds } from "../harness/change-bars.ts";
+import { compareWith, openPage, waitForRevision } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
 

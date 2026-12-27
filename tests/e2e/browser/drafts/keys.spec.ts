@@ -6,11 +6,10 @@ import type * as Landing from "../../../in_page/landing.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
+import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   availableCommands,
   closePanelMenu,
-  changeBar,
-  changeBars,
   compareWith,
   compose,
   draftControl,

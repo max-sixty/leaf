@@ -25,9 +25,9 @@ import { serveExample } from "../harness/examples.ts";
 import { inPage } from "../harness/in-page.ts";
 import { runLeaf } from "../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
+import { changeBars } from "../harness/change-bars.ts";
 import {
   closePanelMenu,
-  changeBars,
   compareWith,
   contentFrameOf,
   evaluateProbe,

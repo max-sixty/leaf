@@ -10,10 +10,8 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, patchManifest } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
+import { barredIds, changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
-  barredIds,
-  changeBar,
-  changeBars,
   compareWith,
   expectPanelSays,
   goToVersions,

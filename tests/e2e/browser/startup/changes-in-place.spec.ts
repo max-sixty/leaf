@@ -17,10 +17,8 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { barredIds, changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
-  barredIds,
-  changeBar,
-  changeBars,
   compareWith,
   compose,
   expectPanelSays,

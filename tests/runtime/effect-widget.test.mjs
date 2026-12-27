@@ -2784,6 +2784,7 @@ test("an answer keeps its digit as others come and go, and digits start again on
   const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`, { keys: true });
   try {
     await whenApplicationPresented();
+    await settled();
     const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
     el.tabIndex = -1;
     el.focus();

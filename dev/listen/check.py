@@ -3,7 +3,8 @@ said. `leafpage.py` keeps the pages, in WSL on this machine.
 
     check.py MAIN MINE ROUNDS [NAME…]
 
-MAIN and MINE are commits. Each check starts on a page of its own. Nothing here judges:
+MAIN and MINE are commits, and a name `+TRIAL` adds a build of MINE with that trial
+(`leafpage.py`). Each check starts on a page of its own. Nothing here judges:
 the log holds the words, and `=== NAME BUILD ROUND` starts each check.
 """
 
@@ -423,13 +424,132 @@ def search_read(p: Person) -> None:
     p.press("h")
 
 
+def rows(p: Person) -> None:
+    """Two new threads, one with a question in it, and a resolved one."""
+    for title, quote, words, *more in (
+        ("The band", "The band plays at nine.", "They asked for ten."),
+        ("The doors", "The doors open at seven.", "At six?", "--question"),
+        ("The caterer", "The caterer wants a number", "They rang back."),
+    ):
+        made = p.leaf(
+            *("thread", "create", p.page, "--quote", quote),
+            *("--title", title, "--text", words, *more),
+        )
+    p.leaf("thread", "resolve", p.page, made["id"])
+    p.wait()
+
+
+def seek(p: Person, pattern: str, key: str, most: int = 70) -> None:
+    for _ in range(most):
+        if re.search(pattern, p.press(key)):
+            return
+    p.look()
+    raise LookupError(f"never reached {pattern!r}")
+
+
+def through(p: Person, head: str) -> None:
+    """Down from the list's heading to what follows the list, in browse mode."""
+    p.browse()
+    seek(p, rf"heading.*  {head}\b", "Up")
+    print("--- down through the list")
+    for stops in range(1, 80):
+        if "Show  grouping" in p.press("Down"):
+            print(f"--- {stops - 1} stops")
+            return
+    raise LookupError("the list never ended")
+
+
+@check
+def rows_threads(p: Person) -> None:
+    rows(p)
+    p.passed("o")
+    p.wait()
+    p.browse()
+    p.to("Resolved")
+    p.press("Enter", note="unfolds Resolved")
+    p.wait()
+    through(p, "Threads")
+    seek(p, r"heading.*  Threads\b", "Up")
+    print("--- tab")
+    for _ in range(6):
+        if "Menu" in p.press("Tab"):
+            break
+    p.browse()
+    seek(p, r"New.*The doors", "Up")
+    p.press("NVDA+Space", note="focus mode")
+    p.press("NVDA+Tab", note="the row in focus")
+    for _ in range(4):
+        p.press("Down")
+
+
+@check
+def rows_questions(p: Person) -> None:
+    rows(p)
+    p.press("x")
+    p.press("Space", note="answers the first question")
+    p.wait()
+    p.browse()
+    p.passed("g", "Shift+q")
+    p.wait()
+    p.browse()
+    p.to("Done", most=60)
+    p.press("Enter", note="unfolds Done")
+    p.wait()
+    through(p, "Questions")
+    seek(p, "Answered", "Up")
+    p.press("Shift+Tab")
+    p.press("Tab")
+
+
+@check
+def rows_menu(p: Person) -> None:
+    rows(p)
+    p.passed("o")
+    p.wait()
+    p.browse()
+    p.to("Menu", "b")
+    p.press("Enter")
+    p.wait()
+    through(p, "Menu")
+    print("--- tab")
+    for _ in range(8):
+        if "Search menu" in p.press("Tab"):
+            break
+    for _ in range(9):
+        p.press("Down")
+
+
+@check
+def twice(p: Person) -> None:
+    """Two comments and then a reply, whose announcements are the same words."""
+    comment(p)
+    p.press("Enter")
+    p.press("Escape")
+    p.browse()
+    p.select("The caterer wants", FOOD)
+    p.passed("c")
+    p.wait(0)
+    p.type("Say eighty.")
+    p.press("Enter")
+    for _ in range(9):
+        if "Reply" in p.press("Tab"):
+            break
+    p.type("Or ninety.")
+    p.press("Enter")
+
+
 def main() -> None:
-    mainline, mine, rounds, *names = sys.argv[1:]
+    mainline, mine, rounds, *asked = sys.argv[1:]
+    names = [name for name in asked if name[0] != "+"]
+    trials = [name[1:] for name in asked if name[0] == "+"]
+    trying = [f"{trial}={mine}+{trial}" for trial in trials]
     with subprocess.Popen([*WSL, "sleep", "infinity"]) as awake:
-        print(linux("python3", HERE, "setup", f"main={mainline}", f"mine={mine}"))
+        print(
+            linux("python3", HERE, "setup", f"main={mainline}", f"mine={mine}", *trying)
+        )
         for turn in range(1, int(rounds) + 1):
             for name in names or CHECKS:
-                for build in ("main", "mine"):
+                for build in ("main", "mine", *trials):
                     print(f"\n=== {name} {build} {turn}", flush=True)
                     began = time.monotonic()
                     try:

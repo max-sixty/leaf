@@ -80,4 +80,4 @@ prints everything it heard to the run's log.
 `gh workflow run phone.yaml --ref BRANCH -f check="MAIN MINE ROUNDS"` lets nobody in. Leaf
 runs in WSL 2 on the same machine, from the two commits named, and `check.py` presses the
 same keys on a page of each. The log holds what NVDA said. Names of checks after `ROUNDS`
-run those alone.
+run those alone, and `+NAME` adds a build of `MINE` with one of `TRIALS` (`leafpage.py`).

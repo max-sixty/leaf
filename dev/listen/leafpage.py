@@ -1,6 +1,7 @@
 """Keep pages of two Leafs on the Linux side of the Windows machine (`check.py`).
 
-leafpage.py setup BUILD=COMMIT…     fetch each commit of Leaf, and Bun
+leafpage.py setup BUILD=COMMIT…     fetch each commit of Leaf, and Bun. `BUILD=COMMIT+TRIAL`
+                                    also swaps in one of `TRIALS`
 leafpage.py new BUILD NAME          make a page, serve it, and print where it is
 leafpage.py leaf ARGUMENTS          run a build's `leaf`; ARGUMENTS is base64 of a JSON
                                     list, since Windows would mangle a line break
@@ -9,12 +10,25 @@ leafpage.py leaf ARGUMENTS          run a build's `leaf`; ARGUMENTS is base64 of
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 HOME = Path(os.environ.get("LISTEN_HOME", "/root/listen"))
 BUN = "https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-1.5.0.tgz"
+# Forms the space between a row's parts could take, each in place of the build's own.
+TRIED = re.compile(r"[^}]*\.lf-fp-label \+ \.lf-fp-value::before \{[^}]*\}")
+PARTS = """
+.lf-row-main:not(:first-child)::before,
+.lf-row-end:not(:first-child)::before,
+.lf-fp-label + .lf-fp-value::before { content: "\\a0"; %s }
+"""
+TRIALS = {
+    "zero": "font-size: 0; line-height: 0;",
+    "contents": "display: contents; font-size: 0; line-height: 0;",
+    "nosize": "position: absolute; width: 0; height: 0; font-size: 0; overflow: hidden;",
+}
 PAGE = """<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Village supper</title></head>
@@ -73,13 +87,23 @@ def setup(*builds: str) -> None:
     subprocess.run(["bash", "-o", "pipefail", "-c", fetch], check=True)
     for each in builds:
         build, commit = each.split("=")
+        commit, _, trial = commit.partition("+")
         (HOME / build).mkdir(exist_ok=True)
         fetch = f"curl -fsSL https://codeload.github.com/max-sixty/leaf/tar.gz/{commit}"
         unpack = f"tar xz --strip-components 1 -C {HOME / build}"
         subprocess.run(
             ["bash", "-o", "pipefail", "-c", f"{fetch} | {unpack}"], check=True
         )
-        print(build, commit)
+        if trial:
+            sheet = HOME / build / "browser/styles/components/controls.css"
+            css, swapped = TRIED.subn(
+                lambda _, form=TRIALS[trial]: PARTS % form,
+                sheet.read_text(encoding="utf-8"),
+            )
+            if swapped != 1:
+                raise SystemExit(f"{build} has no such rule")
+            sheet.write_text(css, encoding="utf-8")
+        print(build, commit, trial)
 
 
 def new(build: str, name: str) -> None:

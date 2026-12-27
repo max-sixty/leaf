@@ -115,7 +115,9 @@ import {
   commentSeatAtom,
 } from "./annotations/composing/box.js";
 import { BoxAct } from "./annotations/composing/box-view.js";
-import { restoreSelectionLayer } from "./annotations/composing/capture.js";
+import { restoreSelectionLayer, selectedWords } from "./annotations/composing/capture.js";
+import { pageRange } from "./dom/native-selection.js";
+import { under } from "./lib/shadow-tree.js";
 import {
   commentBox,
   commentLayer,
@@ -542,7 +544,13 @@ export function applicationLayer({
         Layer.succeed(ThreadActions, {
           readThreads: readThreadsWithComposing,
           composeThread: (caller, datum) =>
-            composeThreadAt(caller, datum, comment.commentOn),
+            composeThreadAt(caller, datum, (target) => {
+              // Words selected wholly inside the widget are what the comment is about.
+              const words = datum === undefined ? selectedWords(readAtom) : null;
+              const at = words && pageRange(getSelection()!).commonAncestorContainer;
+              if (at && under(at, target.element)) comment.open(words);
+              else comment.commentOn(target);
+            }),
           pressMark: margin.pressMark,
           registerThreadPresentation: (owner, open) =>
             attachPrimary({ owner, open, reader: readerAt(owner) }),

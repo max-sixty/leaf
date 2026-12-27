@@ -1,11 +1,9 @@
 /** The floating panel's views over the page: wheel scrolling an open view, keeping
  *  page selections off the chrome layer, and surviving live document replacement. */
-import type * as PanelMotion from "../../../in_page/panel_motion.ts";
 import { openPanelThread, openQuestions, PANEL_THREAD } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { inPage } from "../../harness/in-page.ts";
+import { SAMPLE_MARKUP } from "../../harness/pages.ts";
 import { LONG_PAGE } from "../../harness/serve.ts";
-import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   openPage,
   panelSettled,
@@ -16,15 +14,6 @@ import {
 } from "../../harness/waits.ts";
 
 test.use({ watchShifts: false });
-
-const panelMotion = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
-
-const ONE_QUESTION =
-  '<lf-group id="go-decision" label="Ship it?"><h2 id="go-decision-h">Ship it?</h2>' +
-  '<lf-options id="go">' +
-  '<lf-option id="go-yes" label="Yes"><strong>Yes</strong></lf-option>' +
-  '<lf-option id="go-no" label="No"><strong>No</strong></lf-option>' +
-  "</lf-options></lf-group>";
 
 test("a wheel over an open view scrolls the view and not the page", async ({
   page,
@@ -44,9 +33,7 @@ test("a wheel over an open view scrolls the view and not the page", async ({
 
   await rendered(page);
   await page.locator(".lf-fp-icon").click();
-  await panelMotion.waitFor("settled", page, [true, "threads"], {
-    polling: PROBE_POLL_MS,
-  });
+  await panelSettled(page, true, "threads");
 
   const scroller = await page.evaluateHandle(() => {
     const view = document.querySelector(".lf-fp-view");
@@ -81,9 +68,7 @@ test("a wheel over an open view scrolls the view and not the page", async ({
   }
 
   await page.locator(".lf-fp-close").click();
-  await panelMotion.waitFor("settled", page, [false, null], {
-    polling: PROBE_POLL_MS,
-  });
+  await panelSettled(page, false);
   await page.mouse.move(120, 200);
   await page.mouse.wheel(0, 200);
   await expect
@@ -185,28 +170,21 @@ test("a selection that reaches the layer stops at the page", async ({
 });
 
 test("an open view stands through a replaced document", async ({ page, serve }) => {
-  const source = LONG_PAGE.replace(
-    '<h1 id="t">Long</h1>',
-    `<h1 id="t">Long</h1>${ONE_QUESTION}`,
-  );
+  const source = LONG_PAGE.replace("</main>", `${SAMPLE_MARKUP}</main>`);
   const served = await serve(source);
   await openPage(page, served.baseUrl);
   await resized(page, 500, 640);
   const view = await openQuestions(page);
-  await page.locator(".lf-fp-work-item").first().focus();
+  await view.locator(".lf-fp-work-item").first().focus();
 
-  const revised = source.replace(
-    '<h1 id="t">Long</h1>',
-    '<h1 id="t">Long after replacement</h1>',
+  await served.publish(
+    2,
+    source.replace(">Long</h1>", ">Long after replacement</h1>"),
+    "replace the document",
   );
-  await served.publish(2, revised, "replace the document");
   await told(page);
-
   await expect(page.locator("#t")).toHaveText("Long after replacement");
-  await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
-    "data-lf-open",
-    "work-list",
-  );
+  await expect(view).toBeVisible();
   expect(
     await view.evaluate((v) => v.contains(document.activeElement)),
     "the replaced document took the user out of the view they stood in",

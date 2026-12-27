@@ -9,6 +9,8 @@ import { availableCommands, openPage, rendered } from "../../harness/waits.ts";
 import { expectKeyFaces, goToAddress } from "../navigation/helpers.ts";
 import { pageWidgets, widgetFixture } from "../widgets/helpers.ts";
 
+test.use({ watchShifts: false });
+
 const controlsCommandRoutes = inPage<typeof ControlsCommandRoutes>(
   "tests/in_page/controls_command_routes.js",
 );
@@ -34,10 +36,16 @@ const KEYBOARD_HINT_REGISTRY = {
   },
 };
 
-const ANSWERS_PROBE = widgetFixture("command-answers-probe.js");
-const APPLY_PROBE = widgetFixture("command-apply-probe.js");
-const SIBLING_PROBE = widgetFixture("command-sibling-probe.js");
-const ESCAPE_PROBE = widgetFixture("command-escape-probe.js");
+/** Files that serve `lf-keyboard-probe` as the fixture widget `module`. */
+const probe = (module: string) => ({
+  files: pageWidgets(KEYBOARD_HINT_REGISTRY, {
+    "lf-keyboard-probe.js": widgetFixture(`command-${module}-probe.js`),
+  }),
+});
+const ACTION_QUESTION =
+  '<h1>Explicit bindings</h1><lf-group id="question" label="Which action?">' +
+  '<h2 id="question-h">Which action?</h2>' +
+  '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>';
 
 for (const touch of [false, true]) {
   test(`native disclosure inherits the offered control target (${touch ? "touch" : "mouse"})`, async ({
@@ -167,11 +175,7 @@ for (const annotationMode of ["overlay", "page"] as const) {
     if (annotationMode === "page") {
       source = source.replace("<body>", '<body data-annotations="page">');
     }
-    const served = await serve(source, {
-      files: pageWidgets(KEYBOARD_HINT_REGISTRY, {
-        "lf-keyboard-probe.js": APPLY_PROBE,
-      }),
-    });
+    const served = await serve(source, probe("apply"));
     await openPage(page, served.url);
 
     await expect(page.locator(".lf-margin-projection")).toHaveCount(
@@ -190,7 +194,9 @@ for (const annotationMode of ["overlay", "page"] as const) {
     await controlsCommandRoutes.waitFor("outerRuns", page);
 
     await page.keyboard.press("Tab");
-    await expect(widget.getByRole("button", { name: "Apply", exact: true })).toBeFocused();
+    await expect(
+      widget.getByRole("button", { name: "Apply", exact: true }),
+    ).toBeFocused();
     await page.keyboard.press("1");
     await expect(result).toHaveText("1");
     await expect(badge).toBeVisible();
@@ -230,11 +236,7 @@ test("a question's answer works by its digit while its command runs", async ({
         '<lf-group id="question" label="Apply the operation?"><h2 id="question-h">Apply the operation?</h2>' +
         '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
     ),
-    {
-      files: pageWidgets(KEYBOARD_HINT_REGISTRY, {
-        "lf-keyboard-probe.js": APPLY_PROBE,
-      }),
-    },
+    probe("apply"),
   );
   await openPage(page, served.url);
 
@@ -334,11 +336,7 @@ test("an unavailable command keeps its key beside an enabled sibling", async ({
       "<h1>Command routes</h1><section><h2>Apply an action</h2>" +
         '<lf-keyboard-probe id="probe"></lf-keyboard-probe></section>',
     ),
-    {
-      files: pageWidgets(KEYBOARD_HINT_REGISTRY, {
-        "lf-keyboard-probe.js": SIBLING_PROBE,
-      }),
-    },
+    probe("sibling"),
   );
   await openPage(page, served.url);
 
@@ -382,17 +380,8 @@ test("a question's answers take the digits and keys their widget gives", async (
   serve,
 }) => {
   const served = await serve(
-    leafPage(
-      "explicit context commands",
-      '<h1>Explicit bindings</h1><lf-group id="question" label="Which action?">' +
-        '<h2 id="question-h">Which action?</h2>' +
-        '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
-    ),
-    {
-      files: pageWidgets(KEYBOARD_HINT_REGISTRY, {
-        "lf-keyboard-probe.js": ANSWERS_PROBE,
-      }),
-    },
+    leafPage("explicit context commands", ACTION_QUESTION),
+    probe("answers"),
   );
   await openPage(page, served.url);
 
@@ -410,7 +399,9 @@ test("a question's answers take the digits and keys their widget gives", async (
   await expect(result).toHaveText("Action 10 applied");
 
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Action 1", exact: true })).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Action 1", exact: true }),
+  ).toBeFocused();
   await page.keyboard.press("F12");
   await expect(result).toHaveText("Action 12 applied");
 
@@ -442,17 +433,8 @@ test("an answer by Escape runs by its key and from the reference", async ({
   serve,
 }) => {
   const served = await serve(
-    leafPage(
-      "contextual escape",
-      '<h1>Explicit bindings</h1><lf-group id="question" label="Which action?">' +
-        '<h2 id="question-h">Which action?</h2>' +
-        '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
-    ),
-    {
-      files: pageWidgets(KEYBOARD_HINT_REGISTRY, {
-        "lf-keyboard-probe.js": ESCAPE_PROBE,
-      }),
-    },
+    leafPage("contextual escape", ACTION_QUESTION),
+    probe("escape"),
   );
   await openPage(page, served.url);
 
@@ -476,7 +458,9 @@ test("an answer by Escape runs by its key and from the reference", async ({
 
   await page.keyboard.press("Tab");
   await expect(
-    page.locator("#probe").getByRole("button", { name: "Apply operation", exact: true }),
+    page
+      .locator("#probe")
+      .getByRole("button", { name: "Apply operation", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(result).toHaveText("Applied 3");

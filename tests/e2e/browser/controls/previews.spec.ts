@@ -14,12 +14,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { mediaPath, PANEL_PAGE, solidSvg } from "../../harness/pages.ts";
-import {
-  leafPage,
-  runLeaf,
-  type ServedPage,
-  type ServeFixture,
-} from "../../harness/serve.ts";
+import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import {
   backGesture,
   dwelt,
@@ -30,9 +25,11 @@ import {
   rendered,
   tabOnto,
   told,
+  wordPoint,
 } from "../../harness/waits.ts";
-
+import { drainBrowserErrors } from "../../harness/watches.ts";
 import { CHIPS } from "../navigation/helpers.ts";
+import { appendComment } from "../threads/support.ts";
 
 const controlsPreviews = inPage<typeof ControlsPreviews>(
   "tests/in_page/controls_previews.js",
@@ -435,7 +432,9 @@ test(
     const line = await markLine(page, MARKED);
     await rendered(page);
     await page.mouse.move(line.left - 20, line.top - 20);
-    await page.mouse.move(line.left + 10, line.top + line.height / 2, { steps: 3 });
+    await page.mouse.move(line.left + 10, line.top + line.height / 2, {
+      steps: 3,
+    });
     await dwelt(page);
 
     await served.postEvent({
@@ -450,7 +449,9 @@ test(
     await dwelt(page);
     await expect(preview).toHaveCount(0);
 
-    await page.mouse.move(line.left + 30, line.top + line.height / 2, { steps: 3 });
+    await page.mouse.move(line.left + 30, line.top + line.height / 2, {
+      steps: 3,
+    });
     await dwelt(page);
     await expect(preview.locator(".lf-preview-word")).toHaveText("Why ship with that?");
   },
@@ -482,7 +483,9 @@ test("overlapping passages list their threads in reading order and click opens t
   const line = await markLine(page, "marked");
   await rendered(page);
   await page.mouse.move(line.left - 20, line.top - 20);
-  await page.mouse.move(line.left + 6, line.top + line.height / 2, { steps: 3 });
+  await page.mouse.move(line.left + 6, line.top + line.height / 2, {
+    steps: 3,
+  });
   await expect(page.locator(NAME)).toHaveText("2 threads");
   const lines = page.locator(`${PREVIEW} .lf-preview-detail`);
   await expect(lines).toHaveCount(2);
@@ -986,50 +989,6 @@ const WIDGET_WORDS =
   '<section id="destination"><h2>Destination details</h2>' +
   "<p>The list once it is trimmed.</p></section>";
 
-function appendPanelComment(
-  served: ServedPage,
-  text: string,
-  anchor?: Readonly<Record<string, unknown>>,
-  options?: { readonly author?: "user" | "agent"; readonly question?: boolean },
-): string {
-  const author = options?.author ?? "user";
-  return served.appendEvent({
-    kind: "comment",
-    author,
-    ...(author === "agent" ? { agent: "Claude" } : {}),
-    revision: 1,
-    text,
-    ...(anchor ? { anchor } : {}),
-    ...(options?.question ? { question: true } : {}),
-  }).id;
-}
-
-async function wordsPoint(
-  page: Page,
-  selector: string,
-  words: string,
-): Promise<{ readonly x: number; readonly y: number }> {
-  return page.evaluate(
-    ([sel, sought]: readonly [string, string]) => {
-      const root = document.querySelector(sel);
-      if (!root) throw new Error(`missing ${sel}`);
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const text = node as Text;
-        const at = text.data.indexOf(sought);
-        if (at < 0) continue;
-        const range = document.createRange();
-        range.setStart(text, at);
-        range.setEnd(text, at + sought.length);
-        const box = range.getClientRects()[0]!;
-        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-      }
-      throw new Error(`missing ${JSON.stringify(sought)} in ${sel}`);
-    },
-    [selector, words] as const,
-  );
-}
-
 async function readsHoverWord(
   page: Page,
   selector: string,
@@ -1040,7 +999,7 @@ async function readsHoverWord(
   await page.mouse.move(2, 2);
   await dwelt(page);
   await expect(tip).toHaveCount(0);
-  const at = await wordsPoint(page, selector, words);
+  const at = await wordPoint(page.locator(selector), words);
   await page.mouse.move(at.x, at.y, { steps: 3 });
   await dwelt(page);
   return (await tip.isVisible())
@@ -1048,7 +1007,11 @@ async function readsHoverWord(
     : null;
 }
 
-test("a link into the page previews where it points", async ({ page, serve }) => {
+test("a link into the page previews where it points", async ({
+  browserName,
+  page,
+  serve,
+}) => {
   const served = await serve(LINKS_PAGE);
   // A question is answered by the user's pick in the log, never by the markup's own.
   await served.postEvent({
@@ -1060,20 +1023,19 @@ test("a link into the page previews where it points", async ({ page, serve }) =>
     detail: { value: ["decision-ship"] },
     answered: true,
   });
-  appendPanelComment(
-    served,
-    "Should this wait for the vendor's release?",
-    { element: "stall" },
-    { author: "agent", question: true },
-  );
-  appendPanelComment(served, "Does backgrounding always clear it?", {
-    element: "stall-detail",
+  appendComment(served, "Should this wait for the vendor's release?", {
+    author: "agent",
+    question: true,
+    anchor: { element: "stall" },
   });
-  appendPanelComment(served, "Does it cover queued edits?", {
-    element: "support-playbook",
+  appendComment(served, "Does backgrounding always clear it?", {
+    anchor: { element: "stall-detail" },
   });
-  appendPanelComment(served, "Is this the right title?", {
-    element: "second-sibling",
+  appendComment(served, "Does it cover queued edits?", {
+    anchor: { element: "support-playbook" },
+  });
+  appendComment(served, "Is this the right title?", {
+    anchor: { element: "second-sibling" },
   });
 
   await page.clock.install();
@@ -1151,6 +1113,12 @@ test("a link into the page previews where it points", async ({ page, serve }) =>
   await page.keyboard.press("Enter");
   await expect(preview).toBeHidden();
   await page.waitForFunction(() => location.hash === "#stall");
+  if (browserName === "firefox") {
+    // Effect UI places a popup from its scroll listener (#10213), and this scroll may
+    // begin before the preview is gone.
+    await rendered(page);
+    drainBrowserErrors(page, "scroll-linked positioning effect");
+  }
 });
 
 test(
@@ -1240,7 +1208,7 @@ test("a thread's words where something else takes the pointer preview that", asy
     { element: "glossed", quote: "a gate" },
     { element: "prose", quote: "marked words" },
   ]) {
-    appendPanelComment(served, `On ${anchor.element}`, anchor);
+    appendComment(served, `On ${anchor.element}`, { anchor });
   }
   await page.clock.install();
   await openPage(page, served.url);
@@ -1279,7 +1247,7 @@ test("a thread's words in a widget preview it unless the widget draws them", asy
     { element: "old", quote: "every feeder" },
     { element: "pg-words", quote: "candidate banner" },
   ]) {
-    appendPanelComment(served, `On ${anchor.element}`, anchor);
+    appendComment(served, `On ${anchor.element}`, { anchor });
   }
   await page.clock.install();
   await openPage(page, served.url);
@@ -1302,7 +1270,7 @@ test("a thread's words in a widget preview it unless the widget draws them", asy
 
 test("a message's parts follow its accepted edit", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const thread = appendPanelComment(
+  const thread = appendComment(
     served,
     "## Original heading\n\nWords after the heading.",
   );
@@ -1334,7 +1302,7 @@ test("a control previews its word and every key that presses it", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const thread = appendPanelComment(served, "Could the mobile cohort wait a week?");
+  const thread = appendComment(served, "Could the mobile cohort wait a week?");
   await page.clock.install();
   await openPage(page, served.url);
   const view = await openPanelThread(page, thread);
@@ -1442,21 +1410,22 @@ test("a passage entered by bold words lets the link and gloss in it preview", as
         "<p>The second stage starts once the cohort remains healthy.</p></section>",
     ),
   );
-  appendPanelComment(served, "Should we expand this rollout?", {
-    element: "marked",
-    quote: "The rollout starts with a small cohort and uses a gate",
-  });
-  appendPanelComment(served, "Check the first group only.", {
-    element: "partial",
-    quote: "This section keeps the first",
-  });
+  for (const [text, element, quote] of [
+    [
+      "Should we expand this rollout?",
+      "marked",
+      "The rollout starts with a small cohort and uses a gate",
+    ],
+    ["Check the first group only.", "partial", "This section keeps the first"],
+  ] as const)
+    appendComment(served, text, { anchor: { element, quote } });
   await page.clock.install();
   await openPage(page, served.url);
   const word = page.locator(PREVIEW).locator(".lf-preview-word");
   await rendered(page);
 
   const onto = async (selector: string, words: string) => {
-    const at = await wordsPoint(page, selector, words);
+    const at = await wordPoint(page.locator(selector), words);
     await page.mouse.move(at.x, at.y, { steps: 3 });
     await dwelt(page);
   };
@@ -1524,155 +1493,83 @@ for (const theme of ["reading", "ui"] as const) {
       packages: ["default", theme],
       reading: theme === "reading",
     });
-    const threadId = appendPanelComment(
-      served,
-      "Why does `page check --render` differ?",
-      { element: "fig-render" },
-    );
-    const passageThreadId = appendPanelComment(served, "Quoted inline code", {
-      element: "fig-render",
-      quote: "what page check --render shows",
+    const threadId = appendComment(served, "Why does `page check --render` differ?", {
+      anchor: { element: "fig-render" },
+    });
+    const passageThreadId = appendComment(served, "Quoted inline code", {
+      anchor: {
+        element: "fig-render",
+        quote: "what page check --render shows",
+      },
     });
     await page.clock.install();
     await openPage(page, served.url);
 
-    const styleOf = (selector: string) =>
-      page.evaluate((sel: string) => {
-        const el = document.querySelector(sel);
-        if (!el) return null;
-        const cs = getComputedStyle(el);
-        return {
-          text: el.textContent,
-          fontFamily: cs.fontFamily,
-          backgroundColor: cs.backgroundColor,
-          paddingTop: cs.paddingTop,
-          paddingLeft: cs.paddingLeft,
-          borderTopLeftRadius: cs.borderTopLeftRadius,
-        };
-      }, selector);
+    const faceOf = (code: Locator) =>
+      code.first().evaluate((el) => {
+        const style = getComputedStyle(el);
+        return [
+          el.textContent,
+          style.fontFamily,
+          style.backgroundColor,
+          style.padding,
+          style.borderRadius,
+        ];
+      });
+    const authored = await faceOf(page.locator("#fig-render figcaption code"));
+    expect(authored[0]).toBe("page check --render");
+    expect(authored[1]!.toLowerCase()).toContain("mono");
+    expect(authored[2] === "rgba(0, 0, 0, 0)").toBe(theme === "ui");
+    /** The echo `within` draws wears the authored code's face. */
+    const echoes = (within: Locator) =>
+      expect.poll(() => faceOf(within.locator(".lf-phrasing code"))).toEqual(authored);
 
-    const authored = await styleOf("#fig-render figcaption code");
-    expect(authored).not.toBeNull();
-    expect(authored!.text).toBe("page check --render");
-    expect(authored!.fontFamily.toLowerCase()).toContain("mono");
-    if (theme === "reading") {
-      expect(authored!.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
-    } else {
-      expect(authored!.backgroundColor).toBe("rgba(0, 0, 0, 0)");
-    }
+    // Contents outline and a settled question's answer.
+    await echoes(page.locator('#toc a[href="#sec-render"]'));
+    await echoes(page.locator("#opt-render .lf-settled"));
 
-    // 1. Contents outline (`lf-toc`) and settled options row (`lf-options`)
-    await expect(
-      page.locator('#toc a[href="#sec-render"] .lf-phrasing code'),
-    ).toHaveText("page check --render");
-    expect(await styleOf('#toc a[href="#sec-render"] .lf-phrasing code')).toEqual(
-      authored,
-    );
-
-    await expect(page.locator("#opt-render .lf-settled .lf-phrasing code")).toHaveText(
-      "page check --render",
-    );
-    expect(await styleOf("#opt-render .lf-settled .lf-phrasing code")).toEqual(
-      authored,
-    );
-
-    // 2. Image lightbox top bar + details popover (`MediaViewer`)
+    // The image viewer's caption and its details.
     await page.locator("#img-render").click();
     const viewer = page.getByRole("dialog", { name: "Image viewer" });
-    await expect(viewer).toBeVisible();
-    await expect(
-      viewer.locator(".lf-media-viewer-caption .lf-phrasing code"),
-    ).toHaveText("page check --render");
-    expect(await styleOf(".lf-media-viewer-caption .lf-phrasing code")).toEqual(
-      authored,
-    );
+    await echoes(viewer.locator(".lf-media-viewer-caption"));
     await viewer.getByRole("button", { name: "Image details" }).click();
-    await expect(
-      viewer.locator(".lf-media-viewer-details-caption .lf-phrasing code"),
-    ).toHaveText("page check --render");
-    expect(await styleOf(".lf-media-viewer-details-caption .lf-phrasing code")).toEqual(
-      authored,
-    );
+    await echoes(viewer.locator(".lf-media-viewer-details-caption"));
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(viewer).toBeHidden();
 
-    // 3. Link hover preview (`place-preview`)
+    // A link's preview, and a gloss's.
     await page.locator("#to-fig").hover();
     await dwelt(page);
-    await expect(page.locator(`${PREVIEW} .lf-phrasing code`).first()).toHaveText(
-      "page check --render",
-    );
-    expect(await styleOf(`${PREVIEW} .lf-phrasing code`)).toEqual(authored);
+    await echoes(page.locator(PREVIEW));
     await putPreviewAway(page);
-
-    // 4. Gloss hover tooltip (`lf-gloss`)
     await page.locator("#gloss-render").hover();
     await dwelt(page);
-    await expect(
-      page.locator(`${PREVIEW} .lf-preview-detail .lf-phrasing code`),
-    ).toHaveText("page check --render");
-    expect(await styleOf(`${PREVIEW} .lf-preview-detail .lf-phrasing code`)).toEqual(
-      authored,
-    );
+    await echoes(page.locator(`${PREVIEW} .lf-preview-detail`));
     await putPreviewAway(page);
 
-    // 5. Floating panel Threads list + thread quote header & quoted passage
-    const row = await threadRow(page, threadId);
-    await expect(row.locator(".lf-phrasing code")).toHaveText("page check --render");
-    expect(
-      await styleOf(`.lf-fp-thread[data-lf-key="${threadId}"] .lf-phrasing code`),
-    ).toEqual(authored);
-    await openPanelThread(page, threadId);
-    await expect(
-      page.locator(`${PANEL_THREAD} .lf-quote-label .lf-phrasing code`),
-    ).toHaveText("page check --render");
-    expect(await styleOf(`${PANEL_THREAD} .lf-quote-label .lf-phrasing code`)).toEqual(
-      authored,
-    );
-    await openPanelThread(page, passageThreadId);
-    await expect(
-      page.locator(`${PANEL_THREAD} .lf-thread-quote .lf-phrasing code`),
-    ).toHaveText("page check --render");
-    expect(await styleOf(`${PANEL_THREAD} .lf-thread-quote .lf-phrasing code`)).toEqual(
-      authored,
+    // A thread's row, its heading, and the passage it quotes.
+    await echoes(await threadRow(page, threadId));
+    await echoes((await openPanelThread(page, threadId)).locator(".lf-quote-label"));
+    await echoes(
+      (await openPanelThread(page, passageThreadId)).locator(".lf-thread-quote"),
     );
 
-    // 6. Questions open question title, offered choice button, and answered ending
+    // A question's prompt, an answer it offers, and the answer given.
     await page.locator(".lf-fp-exit").click();
-    await openQuestions(page);
-    const card = page.locator('.lf-fp-work-item[data-lf-key="widget:opt-open"]');
-    await expect(card.locator(".lf-fp-prompt .lf-phrasing code")).toHaveText(
-      "page check --render",
-    );
-    expect(
-      await styleOf(
-        '.lf-fp-work-item[data-lf-key="widget:opt-open"] .lf-fp-prompt .lf-phrasing code',
-      ),
-    ).toEqual(authored);
-    const choiceBtn = card.locator(".lf-fp-answer .lf-phrasing code");
-    await expect(choiceBtn).toHaveText("page check --render");
-    expect(
-      await styleOf(
-        '.lf-fp-work-item[data-lf-key="widget:opt-open"] .lf-fp-answer .lf-phrasing code',
-      ),
-    ).toEqual(authored);
-    await choiceBtn.click();
-    await expect(card.locator(".lf-fp-said .lf-phrasing code")).toHaveText(
-      "page check --render",
-    );
+    const card = (await openQuestions(page)).locator('[data-lf-key="widget:opt-open"]');
+    await echoes(card.locator(".lf-fp-prompt"));
+    const answer = card.locator(".lf-fp-answer");
+    await echoes(answer);
+    await answer.locator(".lf-phrasing code").click();
+    await echoes(card.locator(".lf-fp-said"));
     await page.locator(".lf-fp-exit").click();
 
-    // 7. Activity feed (`lf-activity` using upgraded `nameOf`/`anchorLabel`)
+    // The activity feed.
     await page.locator("#act .lf-activity-news").click();
-    await expect(
-      page.locator("#act .lf-activity-target .lf-phrasing code").first(),
-    ).toHaveText("page check --render");
-    expect(await styleOf("#act .lf-activity-target .lf-phrasing code")).toEqual(
-      authored,
-    );
+    await echoes(page.locator("#act .lf-activity-target"));
 
-    // 8. Authored prose `<sup>` keeps normal line-height (`sub, sup { line-height: 0 }` stays scoped to `.lf-phrasing`).
+    // Authored prose `<sup>` keeps normal line-height (`sub, sup { line-height: 0 }` stays scoped to `.lf-phrasing`).
     expect(
       await page.evaluate(
         () => getComputedStyle(document.querySelector("#prose-sup")!).lineHeight,

@@ -647,7 +647,11 @@ test("hovering inside a commented element draws no contour under the pointer", a
     const target = page.locator(`#${ident}`);
     await expect(page.locator(`[data-lf-margin-for="${ident}"]`)).toHaveCount(1);
     await target.evaluate((node) =>
-      node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }),
+      node.scrollIntoView({
+        block: "center",
+        inline: "nearest",
+        behavior: "instant",
+      }),
     );
     const box = await target.boundingBox();
     expect(box).not.toBeNull();
@@ -1021,15 +1025,9 @@ test("controls show keyboard focus without ringing pointer activation", async ({
         {
           "lf-shadow-focus": {
             description: "Shadow focus ring fixture.",
-            attributes: {
-              type: "object",
-              properties: {},
-              required: ["id"],
-              additionalProperties: false,
-            },
+            attributes: { required: ["id"] },
             content: "markup",
             shadow: true,
-            example: '<lf-shadow-focus id="shadow-focus"></lf-shadow-focus>',
           },
         },
         { "lf-shadow-focus.js": widgetFixture("shadow-ring-select.js") },
@@ -1038,16 +1036,8 @@ test("controls show keyboard focus without ringing pointer activation", async ({
   );
   await openPage(page, served.url);
 
-  const paintOf = (loc: Locator) =>
-    loc.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return {
-        style: s.outlineStyle,
-        width: s.outlineWidth,
-        color: s.outlineColor,
-        offset: s.outlineOffset,
-      };
-    });
+  const outlineOf = (loc: Locator) =>
+    loc.evaluate((el) => getComputedStyle(el).outlineStyle);
 
   const button = page.locator("#focus-button");
   const tab = page.getByRole("tab", { name: "First", exact: true });
@@ -1065,8 +1055,7 @@ test("controls show keyboard focus without ringing pointer activation", async ({
     await control.click();
     await expect(control).toBeFocused();
     await rendered(page);
-    const pointer = await paintOf(carrier);
-    expect(pointer.style, JSON.stringify(pointer)).toBe("none");
+    expect(await outlineOf(carrier)).toBe("none");
     await expect(page.locator('[data-lf-mark~="focus"]')).toHaveCount(0);
     let drawn = await ringsDrawn(page);
     expect(
@@ -1084,7 +1073,7 @@ test("controls show keyboard focus without ringing pointer activation", async ({
     if (control === button) {
       await expect(button).toHaveAttribute("data-lf-mark", /\bfocus\b/);
     }
-    expect((await paintOf(carrier)).style).toBe("solid");
+    expect(await outlineOf(carrier)).toBe("solid");
     drawn = await ringsDrawn(page);
     expect(
       drawn.filter((ring) => ring.sample),
@@ -1113,7 +1102,7 @@ test("controls show keyboard focus without ringing pointer activation", async ({
   await page.locator("#shadow-ring-cover").evaluate((el) => el.remove());
 
   expect(
-    (await paintOf(page.locator("#focus-shadow"))).style,
+    await outlineOf(page.locator("#focus-shadow")),
     "retargeting focus to the widget host drew a second ring around its button",
   ).toBe("none");
 
@@ -1130,8 +1119,14 @@ test("controls show keyboard focus without ringing pointer activation", async ({
   const selectEl = page.locator("#focus-shadow ring-select");
   const combobox = selectEl.getByRole("combobox");
   const listbox = selectEl.locator('[part~="listbox"]');
-  const first = selectEl.getByRole("option", { name: "First route", exact: true });
-  const second = selectEl.getByRole("option", { name: "Second route", exact: true });
+  const first = selectEl.getByRole("option", {
+    name: "First route",
+    exact: true,
+  });
+  const second = selectEl.getByRole("option", {
+    name: "Second route",
+    exact: true,
+  });
 
   const oneSelectRing = async (control: Locator, where: string) => {
     await expect(control).toBeFocused();
@@ -1168,9 +1163,7 @@ test("controls show keyboard focus without ringing pointer activation", async ({
   await rendered(page);
   expect(await ringsDrawn(page)).toEqual([]);
   expect(
-    await selectEl
-      .locator('[part~="combobox"]')
-      .evaluate((el) => getComputedStyle(el).outlineStyle),
+    await outlineOf(selectEl.locator('[part~="combobox"]')),
     "the field kept its ring after focus left",
   ).toBe("none");
 });

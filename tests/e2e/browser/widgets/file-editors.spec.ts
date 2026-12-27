@@ -1,9 +1,10 @@
 /** What an `lf-file-editor` does with a reader's words when a save doesn't land. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Route } from "playwright/test";
+import type { Browser, Page, Route } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import type { IsolatedSession } from "../../harness/session.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { openPage, waitForRevision } from "../../harness/waits.ts";
 
@@ -208,4 +209,100 @@ test("Save draft keeps the reader's words on the line both changed, and the file
     code: "words-left-screen",
     words: "GateSignsPavement, kerbPumpLights",
   } as const);
+});
+
+// A file's page after two tabs with no signal were closed: the first typed on "Two", and
+// the other on `line`, going straight after its last key.
+async function twoTabsClosed(
+  browser: Browser,
+  session: IsolatedSession,
+  serve: ServeFixture,
+  line: string,
+) {
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(session.dir, "a.md");
+  fs.writeFileSync(file, "One\nTwo\n", "utf8");
+  await runLeaf(["file", "bind", served.pageDir, "a", file], session.env);
+  const context = await browser.newContext();
+  const silent = () => {};
+  const open = async () => openPage(await context.newPage(), served.baseUrl);
+  const lines = (page: Page, text: string) =>
+    page.locator("#notes .cm-line", { hasText: text });
+  const status = (page: Page) => page.locator("#notes .lf-file-editor-status");
+  const tabs = [await open(), await open()] as const;
+  await context.route("**/api/**", silent);
+  await lines(tabs[0], "Two").click();
+  await tabs[0].keyboard.press("End");
+  await tabs[0].keyboard.type(" and a half");
+  await expect(status(tabs[0])).toContainText("Saving changes");
+  await tabs[0].close();
+  await lines(tabs[1], line).click();
+  await tabs[1].keyboard.press("End");
+  await tabs[1].keyboard.type(" and a bit");
+  await tabs[1].close();
+  await context.unroute("**/api/**", silent);
+  return { context, file, open, lines, status };
+}
+
+test("words typed with no signal are there when the page is opened again", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const { context, file, open, lines, status } = await twoTabsClosed(
+    browser,
+    isolatedSession,
+    serve,
+    "One",
+  );
+  // Leaf's server takes in one tab's words at a time, so the next opening may have the
+  // first's alone, and the one after has both.
+  const again = await open();
+  await expect(lines(again, "Two and a half")).toBeVisible();
+  await expect(status(again)).toContainText("Auto-saves");
+  const last = await open();
+  await expect
+    .poll(() => fs.readFileSync(file, "utf8"))
+    .toBe("One and a bit\nTwo and a half\n");
+  await expect(status(last)).toContainText("Auto-saves");
+
+  // Once they're in the file, a later opening has the file alone.
+  fs.writeFileSync(file, "One\n", "utf8");
+  await expect(lines(last, "Two")).toHaveCount(0);
+  const later = await open();
+  await expect(status(later)).toContainText("Auto-saves");
+  await expect(lines(later, "Two")).toHaveCount(0);
+  await context.close();
+});
+
+test("words that two closed tabs typed on one line are both there to choose from", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const { context, open, status } = await twoTabsClosed(
+    browser,
+    isolatedSession,
+    serve,
+    "Two",
+  );
+  // One tab's words go to the file, and an opening after that asks about the other's.
+  let page = await open();
+  await expect(async () => {
+    await page.close();
+    page = await open();
+    await expect(status(page)).toContainText("Changed on disk", { timeout: 2000 });
+  }).toPass();
+  await status(page).getByRole("button", { name: "Changed on disk" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Compare" }).click();
+  const compared = page.locator("#notes .lf-file-editor-comparison");
+  await expect(compared).toContainText("half");
+  await expect(compared).toContainText("bit");
+  await context.close();
 });

@@ -781,11 +781,12 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         return true;
       };
 
-      // Brings what the browser keeps for `ctx` up to date, where it keeps anything or
-      // the user has written on from a message, which their next save replaces on the
-      // server.
+      // Brings what the browser keeps for `ctx` up to date, where it keeps anything, the
+      // user has written on from a message, which their next save replaces on the server,
+      // or a widget saves words as the page is hidden, since no answer may reach it.
       const keepUnsentInLayer = (ctx: string) => {
         if (
+          document.visibilityState === "hidden" ||
           wroteOnFrom(ctx).length > 0 ||
           [...kept.values()].some((entry) => entry.ctx === ctx)
         )

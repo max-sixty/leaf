@@ -40,8 +40,8 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope ?? "";
 // themselves, what the user typed or drew into a composition the log settles (a
 // comment, a reply, an `lf-draft`) and hasn't sent, are every tab's and every device's,
 // so the page's server keeps them (records/drafts.js), and the agent reads none of
-// them, because sending is when the user says them. An edit to a bound file is not one:
-// the file on disk is what tabs share, so its buffer stays in its tab. This browser
+// them, because sending is when the user says them. An edit to a bound file is one only
+// while no save has put it in the file, which is what tabs share. This browser
 // keeps unsent words too while the server has yet to answer for them, for the page's
 // next opening here (`unsentStore`). A `preference` is this user's lasting choice
 // across pages, which is the chrome they arrange and expect to find arranged. The

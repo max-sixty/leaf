@@ -121,6 +121,137 @@ test("two package widgets filter one thread collection, each until it leaves", a
   ).toBeVisible();
 });
 
+interface ThreadReader extends HTMLElement {
+  readonly sameReading: boolean;
+  readonly topic: unknown;
+  readonly collection: {
+    readonly threads: readonly {
+      readonly id: string;
+      readonly key: string;
+      readonly root: { readonly key: string; readonly pending: unknown };
+      readonly msgs: readonly {
+        readonly text: string;
+        readonly body: {
+          readonly text: string;
+          readonly kind?: string;
+          readonly document?: unknown;
+          readonly units: readonly {
+            readonly id: string;
+            readonly state: { readonly choose: { readonly value: unknown } };
+          }[];
+        };
+      }[];
+    }[];
+  };
+}
+
+test("a package reads frozen threads, with their widgets' state and a key that outlives sending", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Shared Threads",
+      '<h1>Shared Threads</h1><lf-thread-reader id="reader"></lf-thread-reader>',
+    ),
+    {
+      files: pageWidgets(
+        { "lf-thread-reader": emptyWidget() },
+        { "lf-thread-reader.js": widgetFixture("package-thread-reader") },
+      ),
+      events: [
+        {
+          id: "question",
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "**Decision**",
+        },
+        {
+          id: "answer",
+          kind: "reply",
+          author: "agent",
+          revision: 1,
+          parent: "question",
+          text: 'Choose a direction.\n\n<lf-options id="direction"><lf-option id="north">North</lf-option><lf-option id="south">South</lf-option></lf-options>',
+        },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  const reader = page.locator("#reader");
+  await expect(reader).toContainText("Decision");
+  const read = await reader.evaluate((node) => {
+    const { collection, sameReading, topic } = node as ThreadReader;
+    const frozen = (value: unknown): boolean =>
+      !value ||
+      typeof value !== "object" ||
+      (Object.isFrozen(value) && Object.values(value).every(frozen));
+    return {
+      msgs: structuredClone(collection.threads[0]!.msgs),
+      frozen: frozen(collection),
+      sameReading,
+      topic,
+    };
+  });
+  expect(read).toMatchObject({
+    frozen: true,
+    sameReading: true,
+    topic: [{ tag: "strong", children: ["Decision"] }],
+    msgs: [
+      { text: "**Decision**" },
+      {
+        body: {
+          kind: "authored",
+          document: { thread: "question", message: "answer" },
+        },
+      },
+    ],
+  });
+  expect(read.msgs.map(({ body }) => body.text.trim())).toEqual([
+    "Decision",
+    expect.stringContaining("North"),
+  ]);
+  expect(JSON.stringify(read)).not.toContain('"html"');
+
+  await openPanelThread(page, "question");
+  await sending(page, "the choice", () => page.locator("#north .lf-pick").click());
+  expect(
+    await reader.evaluate(
+      (node) =>
+        (node as ThreadReader).collection.threads[0]!.msgs[1]!.body.units.find(
+          ({ id }) => id === "direction",
+        )!.state.choose.value,
+    ),
+  ).toEqual(["north"]);
+
+  await writeField(await pageComment(page), "Pending **words**");
+  const pending = await holdingNextEvent(
+    page,
+    () => page.locator(FIELD_SEND).click(),
+    async () => {
+      await expect(reader).toContainText("Pending words");
+      return reader.evaluate((node) => {
+        const { id, key, root } = (node as ThreadReader).collection.threads.find(
+          (thread) => thread.root.pending,
+        )!;
+        return { id, key, root: root.key };
+      });
+    },
+  );
+  const admitted = await reader.evaluate((node, key) => {
+    const { id, root } = (node as ThreadReader).collection.threads.find(
+      (thread) => thread.key === key,
+    )!;
+    return { id, root: root.key };
+  }, pending.key);
+  expect(admitted.root).toBe(pending.root);
+  expect(admitted.id).not.toBe(pending.id);
+  await expect(
+    page.locator(`${PANEL_THREAD}[data-lf-thread="${admitted.id}"]`),
+  ).toBeVisible();
+});
+
 interface ThreadActionsWidget extends HTMLElement {
   readonly thread: {
     readonly resolved: unknown;

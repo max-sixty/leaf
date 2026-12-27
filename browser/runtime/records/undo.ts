@@ -875,7 +875,7 @@ const typedIn = (act: UndoEvent) => {
     .flatMap((field) => (typesText(field) && field.value ? [field.value] : []))
     .filter(holds(act.detail));
 };
-const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
+export const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
   const { undoes } = one;
   const undone = one.event.kind === "undo";
   const taken = <T extends { attempt?: string }>(event: T) => event.attempt === undoes;
@@ -902,7 +902,7 @@ const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
     widget: act.widget,
     place: one.coordinate ?? what,
     act,
-    words: `${undone ? "Not undone" : "Not sent"}: ${what}`,
+    words: what,
     ...("unsent" in (one.projection?.spec ?? {}) && { typed: typedIn(act) }),
     at: Date.now(),
   };
@@ -1006,7 +1006,7 @@ const unsentLayer = (show: (act: UndoEvent, by: UserIntent) => unknown, post: Po
             }
             const typed = (one.typed ?? []).filter((said) => !holds(last)(said));
             const { id, clear } = errors.raiseError(
-              `${typed.length ? `Not sent: “${typed.join("”, “")}”` : words}${answer}`,
+              `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
               {
                 line: true,
                 press: {

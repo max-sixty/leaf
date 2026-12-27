@@ -638,11 +638,11 @@ test("a final server refusal settles without retrying and reports the server's r
   await setImmediate();
   assert.equal(
     readAtom(errorsAtom)[0]?.message,
-    "Comment not saved — section is locked",
+    "Comment not saved: Commented “locked” — section is locked",
   );
 });
 
-test("an action says what its tab had read, and a refusal leads with the reason", async (t) => {
+test("an action says what its tab had read, and a refusal names each act before the reason", async (t) => {
   const { ledger, delivery } = setupDelivery(t);
   const posted = [];
   t.mock.method(globalThis, "fetch", async (url, { body } = {}) => {
@@ -659,6 +659,7 @@ test("an action says what its tab had read, and a refusal leads with the reason"
     widget: "roof",
     verb: "choose",
     detail: {},
+    says: "set the roof",
     revision: 1,
   };
   const { through_seq } = applicationState.peek().authoritative.browser.basis;
@@ -674,7 +675,7 @@ test("an action says what its tab had read, and a refusal leads with the reason"
   assert.equal(await second.answer, null);
   await setImmediate();
   const said = readAtom(errorsAtom).map(({ message }) => message);
-  assert.ok(said.includes("Not saved — it changed"), said.join("\n"));
+  assert.deepEqual(said, Array(2).fill("Not saved: Set the roof in a widget — it changed"));
 });
 
 test("an attempt starts with its browser's id, which every tab shares after a clearing", (t) => {

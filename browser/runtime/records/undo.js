@@ -875,7 +875,7 @@ const typedIn = (act           ) => {
     .flatMap((field) => (typesText(field) && field.value ? [field.value] : []))
     .filter(holds(act.detail));
 };
-const notSent = (get          , one            )                 => {
+export const notSent = (get          , one            )                 => {
   const { undoes } = one;
   const undone = one.event.kind === "undo";
   const taken =                                 (event   ) => event.attempt === undoes;
@@ -902,7 +902,7 @@ const notSent = (get          , one            )                 => {
     widget: act.widget,
     place: one.coordinate ?? what,
     act,
-    words: `${undone ? "Not undone" : "Not sent"}: ${what}`,
+    words: what,
     ...("unsent" in (one.projection?.spec ?? {}) && { typed: typedIn(act) }),
     at: Date.now(),
   };
@@ -1006,7 +1006,7 @@ const unsentLayer = (show                                             , post    
             }
             const typed = (one.typed ?? []).filter((said) => !holds(last)(said));
             const { id, clear } = errors.raiseError(
-              `${typed.length ? `Not sent: “${typed.join("”, “")}”` : words}${answer}`,
+              `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
               {
                 line: true,
                 press: {

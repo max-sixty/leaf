@@ -28,9 +28,12 @@ import {
   type ServerClientService,
 } from "../transport/server-client.js";
 import { afterScript } from "../base/rendering.js";
+import { readAtom } from "../base/state-atom.js";
 import { Errors, type ErrorsService } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
+import { fromDraft } from "../records/drafts.js";
+import { notSent } from "../records/undo.js";
 import type { Command, Event } from "../../types/domain.js";
 import type { BrowserCommand } from "../../types/contract.js";
 import type { DeliveryHandle, createPendingLedger } from "../records/pending/state.js";
@@ -162,12 +165,16 @@ function createDelivery({
       const outcome = outcomeOf(answered, event.attempt);
       if (outcome && "logged" in outcome)
         return { accepted: outcome.logged, state: answered.state };
-      if (outcome)
+      if (outcome) {
+        // Words of the user's come back to their box, which says what was refused.
+        const one = applicationState.entry(event.attempt);
+        const act = one && !fromDraft(event.attempt) && notSent(readAtom, one);
         return {
           accepted: null,
           state: answered.state,
-          refusal: `${event.kind === "undo" ? "Not undone" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`} — ${outcome.refused}`,
+          refusal: `${event.kind === "undo" ? "Not undone" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`}${act ? `: ${act.words}` : ""} — ${outcome.refused}`,
         };
+      }
       retrying(waits);
       return yield* new DeliveryRetry({});
     });

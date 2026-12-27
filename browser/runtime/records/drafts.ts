@@ -1045,7 +1045,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 //   message's attempt until the log names the thread);
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
 // - `widget`: the words a widget's verb will record (`widgetDraft`), a value rather than
-//   a message, listed only while the page shown lacks the widget and verb they are for.
+//   a message, listed only while the page shown lacks the widget whose box holds them.
 const PREFIX: Record<DraftPart, string> = {
   page: "page:",
   comment: "comment:",
@@ -1343,22 +1343,22 @@ export type ListedDraft =
 const listing = new Map<string, ListedDraft>();
 const listed = createStateAtom<readonly ListedDraft[]>(Object.freeze([]));
 const widgets = selectPart((root) => root.authoritative && root.document.authored);
-/** The id of the widget the draft `ctx` is written in, while the document shown has it
- *  with the draft's verb, and before the server's first answer. */
-export const draftWidget = (ctx: string, get: AtomRead = readAtom) => {
-  const { part, name } = draftSubject(ctx) ?? {};
-  if (part !== "widget" || !name) return null;
-  const id = widgetIn(name);
-  const authored = get(widgets.atom);
-  return !authored || authored.get(id)?.specs.has(name.split(":", 1)[0]!) ? id : null;
-};
 export const draftsAtom = Atom.make((get) => {
   const drafts = get(listed.atom);
   if (!drafts.some(({ part }) => part === "widget")) return drafts;
+  const standing = get(widgets.atom);
   return drafts.filter(
-    ({ part, context }) => part !== "widget" || !draftWidget(context, get),
+    ({ part, name }) =>
+      part !== "widget" || (standing && !standing.has(widgetIn(name))),
   );
 }).pipe(Atom.withEquality(sameFields));
+/** Whether the document shown has the widget the draft `ctx` is written in, with its verb. */
+export const standsInWidget = (ctx: string) => {
+  const { part, name } = draftSubject(ctx) ?? {};
+  if (part !== "widget" || !name) return false;
+  const widget = readAtom(widgets.atom)?.get(widgetIn(name));
+  return Boolean(widget?.specs.has(name.split(":", 1)[0]!));
+};
 /** The contexts of the drafts holding words the user wrote in widget `id`. */
 export const draftsOfWidget = (get: AtomRead, id: string) =>
   get(listed.atom)
@@ -1522,7 +1522,7 @@ export function latestSavedPageDraft(): string | null {
       activeDraftRecord(place.context)?.text.trim()
     )
       return place.context;
-  const list = readAtom(draftsAtom);
+  const list = [...listing.values()];
   for (let i = list.length - 1; i >= 0; i -= 1) {
     const entry = list[i];
     if (entry && entry.part === "page" && activeDraftRecord(entry.context)?.text.trim())

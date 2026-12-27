@@ -265,7 +265,6 @@ const ACTIONS                                                   = {
   // A thread's way between Leaf's two places for it, its card beside the passage and the
   // floating panel (records/thread/threads-in-panel.js).
   "open-in-panel": { name: "Open in panel", symbol: "expand" },
-  "move-to-comment": { name: "Move to a comment", symbol: "comment" },
   "open-latest": { name: "Open latest", symbol: "next" },
   "resume-writing": { name: "Resume writing", symbol: "edit" },
   "show-annotations": { name: "Show annotations", symbol: "locate" },

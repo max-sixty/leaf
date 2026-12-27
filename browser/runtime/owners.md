@@ -198,7 +198,7 @@ where a package answers with the browser's own call instead.
 | Whether a thread stands on the page (margin entry, walk stop, current location)                            | `records/thread/replies.js` `standsOnPage`                                             |
 | Which threads and put-away drafts a widget's `<ThreadMark />` owns instead of the margin rail              | `records/thread/outlets.js` `markedThreadsAtom`, `markedDraftsAtom`, `markControl`     |
 | The draft a thread holds: its reply box or a rewrite                                                       | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |
-| The draft a widget's verb keeps the user's words in                                                        | `records/drafts.js` `widgetDraft`, `draftWidget`                                       |
+| The draft a widget's verb keeps the user's words in                                                        | `records/drafts.js` `widgetDraft`                                                      |
 | Which of an action's detail fields holds the words the user wrote                                          | `state/registry-contract.js` `declaredWords`                                           |
 | A draft as every view of it reads it: its words, whether this tab is sending them                          | `records/drafts.js` `draftAtom`                                                        |
 | Which message drafts hold words or a drawing, for every view of drafts                                     | `records/drafts.js` `draftsAtom`                                                       |

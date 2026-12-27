@@ -1,5 +1,5 @@
 /* Compiled from folded-answer.ts by build/typescript.mjs; edit that file. */ /* A widget whose field stands only once its button is pressed. With `opens="kept"` it
- * starts open where its draft holds words, and with `opens="never"` it offers no field. */
+ * starts open where its draft holds words. Discard shuts it. */
 import {
   Command,
   Component,
@@ -15,6 +15,7 @@ const Message = UiSchema.TaggedEnum({
   Toggled: {},
   Edited: { value: Schema.String },
   Sent: {},
+  Discarded: {},
 });
 const SaveWords = Command.make(
   "test/SaveAnswer",
@@ -22,6 +23,16 @@ const SaveWords = Command.make(
   ({ id, text }) =>
     Effect.sync(() => {
       draft(id, "answer").save(text);
+      return Component.noop;
+    }),
+);
+
+const DiscardWords = Command.make(
+  "test/DiscardAnswer",
+  { args: { id: Schema.String } },
+  ({ id }) =>
+    Effect.sync(() => {
+      draft(id, "answer").discard();
       return Component.noop;
     }),
 );
@@ -42,16 +53,16 @@ const FoldedAnswer = Html.component({
     Edited: ($, { value }) =>
       $.run(SaveWords.make({ id: $.props.id ?? "", text: value })),
     Sent: ($) => $.model,
+    Discarded: ($) =>
+      $.evolve({ open: false }).run(DiscardWords.make({ id: $.props.id ?? "" })),
   },
   view: (h, { open }) =>
     drawRoot(h, (root) =>
       root.children(
-        h.props.attrs?.["opens"] === "never"
-          ? "Answered"
-          : h.button
-              .attrs({ type: "button", "aria-expanded": open ? "true" : "false" })
-              .on("click", Message.Toggled())
-              .children("Write an answer"),
+        h.button
+          .attrs({ type: "button", "aria-expanded": open ? "true" : "false" })
+          .on("click", Message.Toggled())
+          .children("Write an answer"),
         open
           ? WidgetField(h, {
               key: "answer",
@@ -68,6 +79,12 @@ const FoldedAnswer = Html.component({
                 RequestedSend: () => Message.Sent(),
               },
             })
+          : null,
+        open
+          ? h.button
+              .attrs({ type: "button" })
+              .on("click", Message.Discarded())
+              .children("Discard")
           : null,
       ),
     ),

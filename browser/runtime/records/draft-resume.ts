@@ -8,8 +8,7 @@
 
    Each draft's owner registers a `DraftHost` for its prefix (`registerDraftHost`) or
    supplies `resume` through `watchDraft`; any other draft is held by a live editor
-   registered for its context, each for its owner's lifetime, else by the widget it is
-   for (`draftWidget`). */
+   registered for its context, each for its owner's lifetime. */
 
 import { runtime } from "../state/context.js";
 import { randomId } from "../base/ids.js";
@@ -23,10 +22,8 @@ import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
   PAGE_DRAFT,
-  activeDraft,
   atEnd,
   draftHoldsWork,
-  draftWidget,
   dropWritingPlace,
   hasWritingPlaceAtom,
   isSavedPageDraft,
@@ -38,6 +35,7 @@ import {
   resumeWritingPlace,
   saveDraft,
   savedWritingSelection,
+  standsInWidget,
 } from "./drafts.js";
 import {
   draftDestination,
@@ -45,9 +43,9 @@ import {
   findDraftHost,
   firstEditorForContext,
   hasEditorsForContext,
-  shownIn,
 } from "./draft-editors.js";
 import { readAtom } from "../base/state-atom.js";
+import { pagePresented } from "../base/page-paint.js";
 import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
 import { declarePageCommand } from "../dom/keyboard/outside-keys.js";
 import { Layer } from "/vendor/effect-ui.js";
@@ -165,28 +163,14 @@ export function createWritingResume({
   // shows. A place outlives its words where another tab sent or discarded them, or the
   // browser quit before the server had them; it goes once a press finds none.
   const refuse = (ctx: string) => {
-    const kept = draftHoldsWork(ctx);
-    if (kept && draftWidget(ctx)) {
-      // Only the user can tell a form that is shut from one that has gone.
-      getService(Notifications).notice("Words kept here", {
-        press: runtime.showsActive
-          ? {
-              action: "move-to-comment",
-              command: null,
-              run: () => moveToPage(ctx) && resumeDraft(PAGE_DRAFT),
-              anywhere: true,
-              stands: (get) => Boolean(activeDraft(get, ctx)) && !shownIn(ctx, get),
-            }
-          : null,
-      });
+    if (draftHoldsWork(ctx)) {
+      getService(Errors).raiseError(
+        `Draft kept; can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
+      );
       return;
     }
-    if (!kept) dropWritingPlace(ctx);
-    getService(Errors).raiseError(
-      kept
-        ? `Draft kept; can't be edited ${runtime.showsActive ? "here" : "on this version"}`
-        : "No draft here",
-    );
+    dropWritingPlace(ctx);
+    getService(Errors).raiseError("No draft here");
   };
   const resume = () => {
     const place = resumeWritingPlace();
@@ -245,9 +229,17 @@ export function createWritingResume({
     }
     // A document behind the active one may lack a box the active one holds, so only
     // the active document moves the words to the page.
-    if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
-      getService(Notifications).notice("Draft moved to the page's comment box");
-      return resumeDraft(PAGE_DRAFT);
+    if (runtime.showsActive && !holdsBox(target)) {
+      // A reload doesn't ask for the words, so they stay with a widget that still stands,
+      // as they do until the page has drawn the box they may have there.
+      const stays =
+        (route.travel === false || !pagePresented()) && standsInWidget(target);
+      if (stays || moveToPage(target)) {
+        getService(Notifications).notice(
+          stays ? "Words kept here" : "Draft moved to the page's comment box",
+        );
+        return stays ? undefined : resumeDraft(PAGE_DRAFT);
+      }
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating
     // panel, is no fault of the revision shown.

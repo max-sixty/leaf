@@ -633,8 +633,8 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
 
     // Prefix host handles standsOnDraft, closeDraft, showDraft, and custom reveal.
     frameEl.focus();
-    assert.equal(standsOnDraft("prefix:framed", readAtom), true);
-    assert.equal(standsOnDraft("host:static", readAtom), false);
+    assert.equal(standsOnDraft("prefix:framed"), true);
+    assert.equal(standsOnDraft("host:static"), false);
     closeDraft("prefix:framed");
     assert.equal(closed, true);
 

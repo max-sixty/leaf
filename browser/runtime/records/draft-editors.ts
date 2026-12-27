@@ -33,12 +33,10 @@ import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { setScroll } from "../dom/arrivals.js";
-import { elementById } from "../readings/passages.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import {
   activeDraftRecord,
   draftAtom,
-  draftWidget,
   draftsAtom,
   keepWritingPlace,
   savedWritingSelection,
@@ -251,9 +249,7 @@ export function findDraftHost(ctx: string): DraftHost | null {
     if (input && !mirrored)
       return { destination: () => ({ where: input, input: () => input }) };
   }
-  // A widget that draws no box for the draft now, as one whose form is shut, holds it.
-  const widget = elementById(draftWidget(ctx));
-  return widget && { destination: () => ({ where: widget, input: () => null }) };
+  return null;
 }
 
 const writingEditor = (get: AtomRead = readAtom) => editorForField(focused(get));
@@ -319,7 +315,7 @@ export function draftDestination(ctx: string): EditorDestination | null {
 // (`showDraft`), rather than in its editor: a draft box's frame, or its row in Threads
 // where no box stands on the page. The walk puts it away once it has taken the user on
 // to another stop (`closeDraft`), keeping its words, as `c` into a thread does.
-export function standsOnDraft(ctx: string, get: AtomRead) {
+export function standsOnDraft(ctx: string, get: AtomRead = readAtom) {
   const frame = draftDestination(ctx)?.frame?.();
   return Boolean(frame) && focused(get) === frame;
 }

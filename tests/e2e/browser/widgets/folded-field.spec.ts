@@ -1,6 +1,7 @@
-/** Words half typed in a field a widget draws only once its form is open: they stay the
- *  widget's while it stands on the page, over a reload that shuts the form, and join the
- *  page's comment only once it is gone. */
+/** Words half typed in a field a widget draws only once its form is open: a reload leaves
+ *  them with the widget while it stands, and moves them to the page's comment once it or
+ *  its verb is gone. Resume writing brings them to the page's comment where no form is
+ *  open to take them. */
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
@@ -8,18 +9,16 @@ import { storedDrafts } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
-import { openPage, panelSettled, told, waitUntilReady } from "../../harness/waits.ts";
+import { holdRoutes, openPage, waitUntilReady } from "../../harness/waits.ts";
 import { panelMenuAt } from "../floating-panel/helpers.ts";
 import {
   expectPanelSays,
-  fieldPress,
   press,
+  readCaret,
   storedDraftText,
 } from "../drafts/helpers.ts";
 
 const DRAFT = "widget:answer:ask";
-const DESKTOP = { viewport: { width: 1280, height: 800 } };
-const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const WORDS = "Because the old one leaks";
 const PAGE = (opens: string) =>
   leafPage(
@@ -36,7 +35,7 @@ async function halfTyped(page: Page, serve: ServeFixture, dir: string, opens: st
       "lf-folded": {
         description: "An answer behind a button.",
         attributes: {
-          properties: { opens: { enum: ["shut", "kept", "never"] } },
+          properties: { opens: { enum: ["shut", "kept"] } },
           required: ["id", "opens"],
         },
         content: "empty",
@@ -60,11 +59,18 @@ async function halfTyped(page: Page, serve: ServeFixture, dir: string, opens: st
 const field = (page: Page) => page.locator("#ask leaf-text");
 const comment = (page: Page) => page.locator('.lf-fp-field leaf-text[name="comment"]');
 
-async function standInWidget(page: Page) {
-  expect(Object.keys(await storedDrafts(page))).toEqual([DRAFT]);
-  await expect(comment(page)).toHaveJSProperty("value", "");
-  await page.locator("#ask button").first().click();
-  await expect(field(page)).toHaveJSProperty("value", WORDS);
+async function reloaded(page: Page) {
+  await page.reload();
+  await waitUntilReady(page);
+}
+async function inComment(page: Page) {
+  await expect(comment(page)).toBeFocused();
+  await expect(comment(page)).toHaveJSProperty("value", WORDS);
+  expect(await readCaret(comment(page))).toEqual([WORDS.length, WORDS.length]);
+  await expect(page.locator(".lf-live")).toHaveText(
+    "Draft moved to the page's comment box",
+  );
+  expect(await storedDraftText(page, DRAFT)).toBeNull();
 }
 
 test("a reload that shuts a widget's form leaves its words with the widget", async ({
@@ -73,139 +79,42 @@ test("a reload that shuts a widget's form leaves its words with the widget", asy
   serve,
 }) => {
   await halfTyped(page, serve, isolatedSession.dir, "shut");
-  await page.reload();
-  await waitUntilReady(page);
-  await expect(field(page)).toHaveCount(0);
-  await standInWidget(page);
+  await reloaded(page);
+  await expectPanelSays(page, "Words kept here");
+  expect(Object.keys(await storedDrafts(page))).toEqual([DRAFT]);
+  await expect(comment(page)).toHaveJSProperty("value", "");
+  await page.locator("#ask button").first().click();
+  await expect(field(page)).toHaveJSProperty("value", WORDS);
 });
 
-test("a widget that opens on its kept words has the user back in them after a reload", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  await halfTyped(page, serve, isolatedSession.dir, "kept");
-  await page.reload();
-  await waitUntilReady(page);
-  await expect(field(page)).toBeFocused();
-  await page.keyboard.type(" again");
-  await expect(field(page)).toHaveJSProperty("value", `${WORDS} again`);
-});
-
-test("resume writing goes to the widget whose form is shut", async ({
+test("resume writing brings a shut form's words to the page's comment", async ({
   isolatedSession,
   page,
   serve,
 }) => {
   await halfTyped(page, serve, isolatedSession.dir, "shut");
-  await page.locator("#ask button").first().click();
-  await expect(field(page)).toHaveCount(0);
-  await page.locator("h1").click();
-  await press(page, "g", "i");
+  await reloaded(page);
   await expectPanelSays(page, "Words kept here");
-  await expect(fieldPress(page)).toHaveText("Move to a comment");
-  await standInWidget(page);
-  await expect(fieldPress(page)).toHaveCount(0);
-});
-
-for (const by of ["mouse", "finger"] as const)
-  test(`words of a widget that offers no field move to a comment by ${by}`, async ({
-    browser,
-    isolatedSession,
-    serve,
-  }) => {
-    const page = await browser.newPage(by === "finger" ? PHONE : DESKTOP);
-    // The notice's time never runs out, so a slow machine still finds its press.
-    await page.addInitScript((time) => {
-      const later = setTimeout;
-      window.setTimeout = ((run: TimerHandler, after?: number, ...rest: unknown[]) =>
-        after === time ? 0 : later(run, after, ...rest)) as typeof setTimeout;
-    }, 4000);
-    const served = await halfTyped(page, serve, isolatedSession.dir, "shut");
-    if (by === "finger") {
-      const menu = await panelMenuAt(page, undefined, { touch: true });
-      await menu.locator(".lf-fp-item", { hasText: "Fold to the icon" }).tap();
-      await panelSettled(page, false);
-    }
-    await served.publish(2, PAGE("never"), "answer");
-    await openPage(page, served.baseUrl);
-    await expect(page.locator("#ask")).toHaveText("Answered");
-    const move = fieldPress(page);
-    if (by === "finger") {
-      const go = await panelMenuAt(page, "navigate", { touch: true });
-      await go.locator(".lf-fp-item", { hasText: "Resume writing" }).tap();
-      await expect(page.locator(".lf-fp-peek")).toHaveText("Words kept here");
-      await page.locator(".lf-fp-icon").tap();
-      await move.tap();
-    } else {
-      await press(page, "g", "i");
-      await expectPanelSays(page, "Words kept here");
-      expect(await storedDraftText(page, DRAFT)).toBe(WORDS);
-      await move.click();
-    }
-    await expect(comment(page)).toBeFocused();
-    await expect(comment(page)).toHaveJSProperty("value", WORDS);
-    expect(await storedDraftText(page, DRAFT)).toBeNull();
-    await page.close();
-  });
-
-test("words of a widget a new version drops join the page's comment", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const served = await halfTyped(page, serve, isolatedSession.dir, "shut");
-  await page.locator("#ask button").first().click();
-  await served.publish(
-    2,
-    PAGE("shut").replace(/<lf-folded.*<\/lf-folded>/, ""),
-    "drop",
-  );
-  await told(page);
-  await expect(page.locator("#ask")).toHaveCount(0);
   await press(page, "g", "i");
-  await expect(comment(page)).toHaveJSProperty("value", WORDS);
-  expect(await storedDraftText(page, DRAFT)).toBeNull();
+  await inComment(page);
 });
 
-test("words of a verb the widget no longer has join the page's comment", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const served = await halfTyped(page, serve, isolatedSession.dir, "shut");
-  await page.locator("#ask button").first().click();
-  const registry = path.join(served.pageDir, "page/registry.json");
-  fs.writeFileSync(
-    registry,
-    fs.readFileSync(registry, "utf8").replace('"answer"', '"reply"'),
-  );
-  await served.publish(2, PAGE("shut").replace("Say why.", "Say more."), "rename");
-  await openPage(page, served.baseUrl);
-  await expect(page.locator("#ask")).toHaveCount(1);
-  await press(page, "g", "i");
-  await expect(comment(page)).toHaveJSProperty("value", WORDS);
-  expect(await storedDraftText(page, DRAFT)).toBeNull();
-});
-
-test("the notice of kept words stands whole beside its press on a phone", async ({
+test("the menu's Resume writing brings them there by finger", async ({
   browser,
   isolatedSession,
   serve,
 }) => {
-  const page = await browser.newPage(PHONE);
-  await halfTyped(page, serve, isolatedSession.dir, "shut");
-  await page.reload();
-  await waitUntilReady(page);
-  await expect(fieldPress(page)).toHaveText("Move to a comment");
-  const words = page.locator(".lf-fp-field").getByText("Words kept here");
-  await expect(words).toBeVisible();
-  const end = await words.evaluate((el) => {
-    const said = document.createRange();
-    said.selectNodeContents(el);
-    return said.getBoundingClientRect().right;
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
   });
-  expect(end).toBeLessThanOrEqual((await fieldPress(page).boundingBox())!.x);
+  await halfTyped(page, serve, isolatedSession.dir, "shut");
+  await reloaded(page);
+  await expectPanelSays(page, "Words kept here");
+  const menu = await panelMenuAt(page, "navigate", { touch: true });
+  await menu.locator(".lf-fp-item", { hasText: "Resume writing" }).tap();
+  await inComment(page);
   await page.close();
 });
 
@@ -219,4 +128,77 @@ test("resume writing with the form open goes to its field", async ({
   await press(page, "g", "i");
   await expect(field(page)).toBeFocused();
   expect(await storedDraftText(page, DRAFT)).toBe(WORDS);
+});
+
+test("a widget that opens on its kept words has the user back in them after a reload", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await halfTyped(page, serve, isolatedSession.dir, "kept");
+  await reloaded(page);
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type(" again");
+  await expect(field(page)).toHaveJSProperty("value", `${WORDS} again`);
+});
+
+for (const gone of ["widget", "verb"])
+  test(`a reload moves words whose ${gone} is gone to the page's comment`, async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const served = await halfTyped(page, serve, isolatedSession.dir, "shut");
+    // The tab hears nothing of the new version before it reloads.
+    let held = true;
+    await page.route("**/api/state*", (route) => (held ? undefined : route.continue()));
+    if (gone === "verb") {
+      const registry = path.join(served.pageDir, "page/registry.json");
+      fs.writeFileSync(
+        registry,
+        fs.readFileSync(registry, "utf8").replace('"answer"', '"reply"'),
+      );
+    }
+    await served.publish(
+      2,
+      gone === "verb"
+        ? PAGE("shut").replace("Say why.", "Say more.")
+        : PAGE("shut").replace(/<lf-folded.*<\/lf-folded>/, ""),
+      "drop",
+    );
+    held = false;
+    await reloaded(page);
+    await expect(page.locator("#ask")).toHaveCount(gone === "verb" ? 1 : 0);
+    await inComment(page);
+  });
+
+test("undo of a discard brings the words to the page's comment where the form has shut", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await halfTyped(page, serve, isolatedSession.dir, "shut");
+  await page.locator("#ask button", { hasText: "Discard" }).click();
+  await expect(field(page)).toHaveCount(0);
+  await press(page, "ControlOrMeta+z");
+  await inComment(page);
+});
+
+test("resume writing pressed before the widget has drawn leaves its words there", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await halfTyped(page, serve, isolatedSession.dir, "kept");
+  await holdRoutes(page, "**/widgets/lf-folded.js*", async (held) => {
+    await page.reload({ waitUntil: "commit" });
+    await held;
+    await expect(page.locator("#ask[inert]")).toHaveCount(1);
+    await expect(comment(page)).toBeVisible();
+    await press(page, "g", "i");
+    await expectPanelSays(page, "Words kept here");
+    expect(Object.keys(await storedDrafts(page))).toEqual([DRAFT]);
+  });
+  await waitUntilReady(page);
+  await expect(field(page)).toHaveJSProperty("value", WORDS);
 });

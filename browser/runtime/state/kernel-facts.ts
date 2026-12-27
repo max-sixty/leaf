@@ -2,8 +2,8 @@
 
    The kernel registry beside this module holds the facts no layer changes. The server
    imports it, and so does the
-   browser: a page runs the serving Leaf's runtime (`runtime_selection`), and no layer
-   can replace one of its files. A page's own `/registry.json` is its composed
+   browser: a page runs the serving Leaf's runtime (server/serving/runtime.ts), and no
+   layer can replace one of its files. A page's own `/registry.json` is its composed
    vocabulary (`registry.js`), and the runtime reads these facts here rather than
    there.
 

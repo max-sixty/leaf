@@ -1,4 +1,4 @@
-/* What tests/journeys/widgets/test_pressed_controls.py reads inside the page. */
+/* What tests/e2e/journeys/pressed-controls-helper.ts reads inside the page. */
 import { declarationFor, readApplication } from "/runtime/check-api.js";
 
 /** The tab's unresolved gestures, each by its attempt and kind and whether it records

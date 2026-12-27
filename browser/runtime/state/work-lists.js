@@ -1,9 +1,9 @@
 /* Compiled from work-lists.ts by build/typescript.mjs; edit that file. */ /* What an item in Questions or Tasks offers and what a row calls it. The server selects
- * the work lists (`served_state.work_lists`) and the application publisher places this
- * tab's sends against them. A question is answered only through its source, a widget's
- * own controls or a reply in its thread, so no row offers a control of Leaf's own to end
- * it. Every row names a question or task and carries it (`record`), which says where the
- * item stands. */
+ * the work lists (server/records/activity.ts, `workLists`) and the application
+ * publisher places this tab's sends against them. A question is answered only through
+ * its source, a widget's own controls or a reply in its thread, so no row offers a
+ * control of Leaf's own to end it. Every row names a question or task and carries it
+ * (`record`), which says where the item stands. */
 import { agentSays, saidBy } from "../base/voice.js";
 
 

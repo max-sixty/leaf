@@ -388,102 +388,108 @@ describe("commands/page-export (page init, media and export)", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("`page check` names a drafts store another Leaf version kept", () =>
-    Effect.gen(function* () {
-      const { at, fs, leaf } = yield* workspace;
-      const pageDir = at("p");
-      yield* leaf("page", "init", pageDir);
-      yield* fs.writeFileString(
-        at("p/index.html"),
-        '<!doctype html><html lang="en"><head><title>Notes</title></head>' +
-          '<body><main><h1 id="t">Notes</h1><p>Ship Tuesday.</p></main></body></html>',
-      );
-      yield* DRAFTS_RECORD.write(at(`p/${DRAFTS_FILE}`), {
-        store: "s",
-        version: 0,
-        drafts: {},
-        cancelled: {},
-      });
-      const pathService = yield* Path.Path;
-      yield* fs.writeFileString(
-        shapedPath(at(`p/${FILE_BINDINGS_FILE}`), 999, pathService),
-        JSON.stringify({
-          format: `leaf-${FILE_BINDINGS_RECORD.kind}/999`,
-          bindings: {},
-        }),
-      );
-
-      const advised = () =>
-        leaf("page", "check", pageDir).pipe(
-          Effect.map(({ answer, exitCode }) => {
-            assert.strictEqual(exitCode, 0);
-            return (
-              answer.findings as ReadonlyArray<{
-                readonly code: string;
-                readonly text: string;
-              }>
-            )
-              .filter((f) => f.code === "other-version-drafts")
-              .map((f) => f.text);
+  it.live(
+    "`page check` names a drafts store another Leaf version kept",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        const pageDir = at("p");
+        yield* leaf("page", "init", pageDir);
+        yield* fs.writeFileString(
+          at("p/index.html"),
+          '<!doctype html><html lang="en"><head><title>Notes</title></head>' +
+            '<body><main><h1 id="t">Notes</h1><p>Ship Tuesday.</p></main></body></html>',
+        );
+        yield* DRAFTS_RECORD.write(at(`p/${DRAFTS_FILE}`), {
+          store: "s",
+          version: 0,
+          drafts: {},
+          cancelled: {},
+        });
+        const pathService = yield* Path.Path;
+        yield* fs.writeFileString(
+          shapedPath(at(`p/${FILE_BINDINGS_FILE}`), 999, pathService),
+          JSON.stringify({
+            format: `leaf-${FILE_BINDINGS_RECORD.kind}/999`,
+            bindings: {},
           }),
         );
 
-      assert.deepStrictEqual(yield* advised(), []);
+        const advised = () =>
+          leaf("page", "check", pageDir).pipe(
+            Effect.map(({ answer, exitCode }) => {
+              assert.strictEqual(exitCode, 0);
+              return (
+                answer.findings as ReadonlyArray<{
+                  readonly code: string;
+                  readonly text: string;
+                }>
+              )
+                .filter((f) => f.code === "other-version-drafts")
+                .map((f) => f.text);
+            }),
+          );
 
-      const otherDrafts = shapedPath(at(`p/${DRAFTS_FILE}`), 999, pathService);
-      yield* fs.writeFileString(
-        otherDrafts,
-        JSON.stringify({ format: `leaf-${DRAFTS_RECORD.kind}/999`, store: "s" }),
-      );
-      const notes = yield* advised();
-      assert.strictEqual(notes.length, 1);
-      assert.include(notes[0]!, otherDrafts);
-      assert.include(notes[0]!, "tell the user where they are");
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        assert.deepStrictEqual(yield* advised(), []);
+
+        const otherDrafts = shapedPath(at(`p/${DRAFTS_FILE}`), 999, pathService);
+        yield* fs.writeFileString(
+          otherDrafts,
+          JSON.stringify({ format: `leaf-${DRAFTS_RECORD.kind}/999`, store: "s" }),
+        );
+        const notes = yield* advised();
+        assert.strictEqual(notes.length, 1);
+        assert.include(notes[0]!, otherDrafts);
+        assert.include(notes[0]!, "tell the user where they are");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
-  it.live("`page export --runtime` omits neighboring pages and their access key", () =>
-    Effect.gen(function* () {
-      const { at, env, fs, leaf } = yield* workspace;
-      const exportedPage = at("exported");
-      yield* leaf("page", "init", "--no-packages", exportedPage);
-      yield* fs.writeFileString(
-        at("exported/index.html"),
-        leafPage("Exported record", "<h1>Exported record</h1>"),
-      );
-      const neighbor = at("state/leaf/pages/private-neighbor");
-      yield* leaf("page", "init", neighbor);
-      const title = "Private neighboring page";
-      yield* fs.writeFileString(
-        `${neighbor}/index.html`,
-        leafPage(title, `<h1>${title}</h1>`),
-      );
-      const started = yield* Effect.acquireRelease(
-        leaf("server", "start", neighbor).pipe(Effect.scoped),
-        () =>
-          runMainCli(["server", "stop", neighbor], { env }).pipe(
-            Effect.scoped,
-            Effect.ignore,
-          ),
-      );
-      assert.strictEqual(started.exitCode, 0, JSON.stringify(started.answer));
-      const key = new URL(started.answer.url as string).searchParams.get("t");
-      assert.isString(key);
+  it.live(
+    "`page export --runtime` omits neighboring pages and their access key",
+    () =>
+      Effect.gen(function* () {
+        const { at, env, fs, leaf } = yield* workspace;
+        const exportedPage = at("exported");
+        yield* leaf("page", "init", "--no-packages", exportedPage);
+        yield* fs.writeFileString(
+          at("exported/index.html"),
+          leafPage("Exported record", "<h1>Exported record</h1>"),
+        );
+        const neighbor = at("state/leaf/pages/private-neighbor");
+        yield* leaf("page", "init", neighbor);
+        const title = "Private neighboring page";
+        yield* fs.writeFileString(
+          `${neighbor}/index.html`,
+          leafPage(title, `<h1>${title}</h1>`),
+        );
+        const started = yield* Effect.acquireRelease(
+          leaf("server", "start", neighbor).pipe(Effect.scoped),
+          () =>
+            runMainCli(["server", "stop", neighbor], { env }).pipe(
+              Effect.scoped,
+              Effect.ignore,
+            ),
+        );
+        assert.strictEqual(started.exitCode, 0, JSON.stringify(started.answer));
+        const key = new URL(started.answer.url as string).searchParams.get("t");
+        assert.isString(key);
 
-      const output = at("offline.html");
-      const exported = yield* leaf(
-        "page",
-        "export",
-        exportedPage,
-        "--out",
-        output,
-        "--runtime",
-      );
-      assert.strictEqual(exported.exitCode, 0, JSON.stringify(exported.answer));
-      const html = yield* fs.readFileString(output);
-      assert.notInclude(html, key!);
-      assert.notInclude(html, title);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const output = at("offline.html");
+        const exported = yield* leaf(
+          "page",
+          "export",
+          exportedPage,
+          "--out",
+          output,
+          "--runtime",
+        );
+        assert.strictEqual(exported.exitCode, 0, JSON.stringify(exported.answer));
+        const html = yield* fs.readFileString(output);
+        assert.notInclude(html, key!);
+        assert.notInclude(html, title);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { tags: ["integration"] },
   );
 
   it.live(

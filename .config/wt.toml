@@ -19,13 +19,14 @@
 checks = "wt lint"
 setup = "uv run --frozen leaf-dev setup"
 
-# Broad discovery keeps the local gate quick, adding only the browser and journey tests
-# the branch edits, as a pull request's gate does. CI runs the rest after main moves.
+# Broad discovery keeps the local gate quick, adding only the browser, journey and server
+# integration tests the branch edits, as a pull request's gate does. CI runs the rest
+# after main moves.
 # The Node checks include the bundles, which build from the installed lock, so a
 # rebuild reproduces the tracked bytes and any difference is a lock nobody rebuilt from.
 [[pre-merge]]
 tests = "uv run pytest tests --changed-since main"
-server = "pnpm run test:server"
+server = "pnpm run test:server --tags-filter='!integration' && pnpm run test:server:edited main"
 # One entry, since Playwright runs clear the output directory they share.
 e2e = "pnpm run test:e2e --project=smoke && pnpm run test:e2e --project=browser --project=firefox-main --project=webkit-main --project=journeys --only-changed=main"
 node-checks = "pnpm run check"

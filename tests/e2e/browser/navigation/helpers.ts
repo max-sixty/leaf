@@ -362,20 +362,6 @@ export const CONTROL_LABEL_PAGE = leafPage(
 `,
 );
 
-export const BOARD_PAGE = leafPage(
-  "board",
-  `
-<h1 id="h">Sprint</h1>
-<lf-board id="sprint">
-  <lf-column id="col-todo" label="Todo">
-    <lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong></lf-card>
-    <lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>
-  </lf-column>
-  <lf-column id="col-done" label="Done"></lf-column>
-</lf-board>
-`,
-);
-
 export const SQUEEZED_BOARD_PAGE = leafPage(
   "squeezed board",
   `<h1 id="t">Sprint</h1><lf-board id="crowd">${Array.from(

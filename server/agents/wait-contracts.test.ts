@@ -547,6 +547,7 @@ describe("agents/wait contracts", () => {
         { serverControl: reviveServerControl(seRace) },
       );
     },
+    { tags: ["integration"] },
   );
 
   liveTest(

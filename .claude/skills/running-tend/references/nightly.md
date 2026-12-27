@@ -45,7 +45,7 @@ Starting links (not exhaustive — follow provider model docs as needed):
 ### Model defaults
 
 Keep every configured model default in the repo (for example, eval pins in
-`dev/leaf_dev/arms.py` and harness inference defaults in
+`dev/arms.json` and harness inference defaults in
 `server/agents/inference/`) on a current stable model that fits its role and
 tier — quality, latency, cost, and availability. Look beyond the scan window for
 already-stale defaults, and update the owning defaults rather than historical
@@ -62,8 +62,7 @@ pins, regenerate Tend workflows when `.config/tend.yaml` changes, and follow
 ### Harness opportunities
 
 When an upstream release introduces a concrete capability or breakage that materially
-affects Leaf's harness integration (for example, Claude Code's `asyncWake` for the wake
-loop), verify it against the affected code and open an issue with the upstream link,
+affects Leaf's harness integration, verify it against the affected code and open an issue with the upstream link,
 impact, and proposed next step rather than implementing it during nightly. Keep the bar
 high (routine fixes and speculative ideas stay out; roughly 5% of days qualify), and
 record quiet runs only in the summary.

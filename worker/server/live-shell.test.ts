@@ -373,6 +373,7 @@ describe("worker/server/live-shell revision binding", () => {
 
   it.each([false, true])(
     "executes the published capture in a real browser with live /api/ routes (bundled=%s)",
+    { tags: ["integration"] },
     async (bundled) => {
       await Effect.runPromise(
         Effect.scoped(

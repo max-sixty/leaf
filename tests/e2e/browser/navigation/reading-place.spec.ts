@@ -1408,6 +1408,10 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await waitNavIdle(page);
     await page.goForward();
     await expect(page.locator("#ask")).toBeFocused();
+    // The return puts the entry's selection back once the browser has applied the
+    // traversal (records/history.js), so clearing it any earlier is undone, and the
+    // selection then holds the revision, whose first paragraph it changes.
+    await waitNavIdle(page);
     await page.evaluate(() => getSelection()?.removeAllRanges());
     await served.publish(
       2,

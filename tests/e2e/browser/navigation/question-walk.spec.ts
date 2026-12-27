@@ -13,6 +13,7 @@ import {
   openThreads,
   PANEL_THREAD,
   panelField,
+  reviseSource,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -26,6 +27,7 @@ import {
 import { readMark } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import {
+  compareWith,
   heldFrames,
   openPage,
   paneScrollBehavior,
@@ -2004,6 +2006,97 @@ test("a click on an answer in a thread leaves the user on the thread", async ({
   await expect(thread).toBeFocused();
   await page.keyboard.press("q");
   await expect(page.locator("#below-ask")).toBeFocused();
+});
+
+const askedAt = (id: string, anchor: Readonly<Record<string, string>>) => ({
+  kind: "comment",
+  author: "agent" as const,
+  agent: "Claude",
+  revision: 1,
+  id: `about-${id}`,
+  anchor,
+  text: `Is ${id} right?\n\n<lf-options id="${id}-ask"><lf-option id="${id}-yes">Yes</lf-option><lf-option id="${id}-no">No</lf-option></lf-options>`,
+});
+
+test("q goes on from a question answered in a thread, and a comment lands where it led", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Asks in threads",
+      '<h1>Asks in threads</h1><lf-group id="first-ask" label="Ship it?"><lf-options id="first">' +
+        '<lf-option id="first-yes">Yes</lf-option></lf-options></lf-group>' +
+        '<p id="one">One.</p><lf-group id="around-ask" label="Keep it?"><p id="two">Two.</p>' +
+        '<lf-options id="around"><lf-option id="around-yes">Yes</lf-option></lf-options></lf-group><p id="three">Three.</p><p id="four">Four.</p>',
+    ),
+    {
+      events: [
+        askedAt("one", { element: "one" }),
+        askedAt("two", { element: "two" }),
+        // Its words have changed since.
+        askedAt("three", { element: "three", quote: "Words no longer here." }),
+        askedAt("four", { element: "four" }),
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  const press = async (key: string, reaches: string) => {
+    await page.keyboard.press(key);
+    await expect(page.locator(reaches)).toBeFocused();
+  };
+  const answer = async (id: string) => {
+    await page.keyboard.press("1");
+    await expect(page.locator(`#${id}-yes`)).toHaveAttribute("selected", "");
+    await roundTrip(page);
+  };
+  await press("q", "#first-ask");
+  await press("q", "#one-ask");
+  await press("q", "#around-ask");
+  await press("q", "#two-ask");
+  await answer("two");
+  // The question that holds the thread's passage still waits.
+  await press("Shift+q", "#around-ask");
+  await press("q", "#three-ask");
+  await answer("three");
+  await press("q", "#four-ask");
+
+  await page.keyboard.press("c");
+  await page.keyboard.type("Not yet");
+  await sending(page, "a comment on the fourth", () => page.keyboard.press("Enter"));
+  expect((await served.readEvents()).at(-1)).toMatchObject({
+    kind: "reply",
+    parent: "about-four",
+    text: "Not yet",
+  });
+});
+
+test("h from a question in a thread goes on from the thread's passage", async ({
+  page,
+  serve,
+}) => {
+  const body = (word: string) =>
+    leafPage(
+      "Changes round a thread",
+      `<h1>Changes round a thread</h1><p id="above">Above ${word}.</p>` +
+        `<p id="between">Between.</p><p id="below">Below ${word}.</p>`,
+    );
+  const served = await serve(body("before"), {
+    events: [askedAt("between", { element: "between" })],
+  });
+  await reviseSource(served, body("after"));
+  await openPage(page, served.baseUrl);
+  await compareWith(page, 1);
+  await expect(page.locator('.lf-change-bar[data-lf-for="below"]')).toBeVisible();
+  for (const [key, change] of [
+    ["h", "#below"],
+    ["Shift+h", "#above"],
+  ] as const) {
+    await page.keyboard.press("q");
+    await expect(page.locator("#between-ask")).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(page.locator(change)).toBeFocused();
+  }
 });
 
 test("a question landed in a pane keeps its ring inside the pane", async ({

@@ -68,7 +68,9 @@ import { Notifications, type FieldPress } from "../transport/notifications.js";
 import { placeOf, questionIn } from "./current-target.js";
 import { QUESTION_CARD } from "./questions/view-elements.js";
 import { LISTED_NAME } from "./thread/messages.js";
+import { resolveThreadPlace } from "./thread/placement.js";
 import { drawnThreadId, THREAD } from "./thread/selectors.js";
+import { threadNamed, threadStateAtom } from "./thread/state.js";
 import { CLICKABLE_PIPS_AT_MOST, type StopMark } from "./walk-pips.js";
 import {
   beginWalk,
@@ -226,6 +228,15 @@ export function walkOrigin(): WalkOrigin {
   if (at) return at;
   const block = pageReadingBlock();
   return { node: block, place: block, kind: "view" };
+}
+
+// The place a step from `at` is measured from. In a thread's question that is the passage
+// the thread is on, if any, since `placeOf` answers with the question itself, which Leaf's
+// chrome draws after the whole page. `at` keeps its own place, or a question holding the
+// passage would count as the stop the user is on, and the step would pass it.
+function measuredPlace(get: AtomRead, { place, thread }: WalkOrigin) {
+  if (!thread || !inChrome(place)) return place;
+  return resolveThreadPlace(get, threadNamed(thread, get(threadStateAtom))) ?? place;
 }
 
 /** Whether a walk's arrival is on its way. */
@@ -490,7 +501,13 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
           };
           const next =
             neighbour(walk.on(read, at)) ??
-            stepFrom(stops, at, dir, (stop) => stop.place, near());
+            stepFrom(
+              stops,
+              { ...at, place: measuredPlace(read, at) },
+              dir,
+              (stop) => stop.place,
+              near(),
+            );
           return next ? go(walk, next) : Promise.resolve(false);
         },
         join(walk, key) {

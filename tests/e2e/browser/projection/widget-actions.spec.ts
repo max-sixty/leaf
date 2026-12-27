@@ -1,5 +1,6 @@
 /** Widget actions and decisions: verbs local to their owning widget, replay and undo,
  *  shadow animations and bare-text refusal, and suggestion settlements retiring slots. */
+import http from "node:http";
 import type { Locator, Page } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
 import type * as ProjectionWidgetActions from "../../../in_page/projection_widget_actions.ts";
@@ -20,12 +21,15 @@ import {
   resized,
   roundTrip,
   sending,
+  told,
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { renderRevision } from "../check/helpers.ts";
 import {
   evaluateProbe,
   painted,
+  REPLY_HOST_PAGE,
   suggestionControl,
   unfoldedButton,
   widgetFixture,
@@ -53,6 +57,9 @@ const DRIFT_PAGE = leafPage(
 <p id="drift-count">The count runs again on Sunday.</p>
 <p id="drift-sunday">Sunday is when the tally goes in.</p>
 `,
+  {
+    head: "<style>lf-drift { display: block; margin: var(--lf-sp-3) 0; padding: var(--lf-sp-3); border: 1px solid var(--lf-rule); border-radius: var(--lf-r); background: var(--lf-card); }</style>",
+  },
 );
 
 const TWO_HOLDER_PAGE = leafPage(
@@ -107,7 +114,7 @@ const READ_IDS = [
 ] as const;
 
 /** Serve the drifting note, drawn in its shadow root, staged as `stage` says. */
-function serveDrift(serve: ServeFixture, stage: "deep" | "deep bare") {
+function serveDrift(serve: ServeFixture, stage: "" | "deep" | "deep bare") {
   const flag = { type: "boolean" };
   return serve(DRIFT_PAGE.replace("<lf-drift id=", `<lf-drift ${stage} id=`), {
     files: {
@@ -124,7 +131,7 @@ function serveDrift(serve: ServeFixture, stage: "deep" | "deep bare") {
             required: ["id", "offset"],
           },
           content: "markup",
-          shadow: true,
+          ...(stage ? { shadow: true } : { verbatim: true }),
           verbs: {
             settle: { unit: "widget", record: { kind: "value", attr: "offset" } },
           },
@@ -689,38 +696,8 @@ test("a throwing settlement still reaches the layer's terminal state", async ({
   page,
   serve,
 }) => {
-  const slot = (outcome: string) => ({
-    description: "One side of a trial.",
-    attributes: { properties: {} },
-    content: "markup",
-    owners: ["lf-trial"],
-    "retired-when": outcome,
-  });
   const served = await serve(TWO_HOLDER_PAGE, {
-    files: {
-      "page/registry.json": JSON.stringify({
-        "lf-trial": {
-          description: "A trial the user settles.",
-          attributes: { properties: {}, required: ["id"] },
-          content: "members",
-          verbatim: true,
-          verbs: {
-            decide: {
-              decides: true,
-              detail: {
-                properties: { outcome: { enum: ["adopt", "shelve"] } },
-                required: ["outcome"],
-              },
-              unit: "widget",
-              withdraws: "shelve",
-            },
-          },
-        },
-        "lf-current": slot("adopt"),
-        "lf-proposed": slot("shelve"),
-      }),
-      "page/widgets/lf-trial.js": widgetFixture("replay-breaking-trial"),
-    },
+    files: trialFamilyFiles("replay-breaking-trial"),
   });
   await postUserEvent(served.baseUrl, {
     kind: "action",
@@ -821,4 +798,565 @@ test("settlement incremental reading matches a fresh reading across decisions, e
       expect(reading.says).not.toContain("old words");
     }
   }
+});
+
+/** The trial family, whose <lf-proposed> two holders own; `module` draws <lf-trial>. */
+function trialFamilyFiles(module = "authored-wrapper"): Record<string, string> {
+  const holder = (outcomes: readonly string[], more?: object) => ({
+    description: "A holder the user settles.",
+    attributes: { properties: {}, required: ["id"] },
+    content: "members",
+    verbatim: true,
+    verbs: {
+      decide: {
+        decides: true,
+        detail: {
+          properties: { outcome: { enum: outcomes }, decision: { type: "string" } },
+          required: ["outcome"],
+        },
+        unit: "widget",
+        ...more,
+      },
+    },
+  });
+  const slot = (owners: readonly string[], outcome: string) => ({
+    description: "One side of a trial.",
+    attributes: { properties: {} },
+    content: "markup",
+    owners,
+    "retired-when": outcome,
+  });
+  return {
+    "page/registry.json": JSON.stringify({
+      "lf-trial": holder(["adopt", "shelve", "pause"], { withdraws: "shelve" }),
+      "lf-pilot": holder(["run", "shelve"]),
+      "lf-current": slot(["lf-trial"], "adopt"),
+      "lf-proposed": slot(["lf-trial", "lf-pilot"], "shelve"),
+    }),
+    "page/widgets/lf-trial.js": widgetFixture(module),
+    "page/widgets/lf-pilot.js": widgetFixture("authored-wrapper"),
+  };
+}
+
+test("a settled third-party holder wears the layer's mark and retires multi-owner slots only when decided", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(TWO_HOLDER_PAGE, {
+    files: trialFamilyFiles(),
+  });
+  await served.postEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    anchor: { element: "th-now", quote: "warmed on every deploy" },
+    text: "Keep watching the current side.",
+  });
+  const proposedComment = await served.postEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    anchor: { element: "th-next", quote: "warmed on the first request" },
+    text: "Keep watching the proposed side.",
+  });
+
+  await test.step("multi-owner slot stays visible and quoted while undecided", async () => {
+    await openPage(page, served.url);
+    await expect(page.locator("#th-cache lf-proposed")).toBeVisible();
+    await expect(await threadHead(page, () => served.readEvents())).not.toHaveAttribute(
+      "data-lf-detached",
+      "",
+    );
+    expect(await painted(page, "lf-mark")).toContain("warmed on every deploy");
+  });
+
+  await test.step("settling retires the slot and detaches its quote without persisting a move", async () => {
+    await served.postEvent({
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget: "th-cache",
+      verb: "decide",
+      detail: { outcome: "shelve" },
+    });
+    await openPage(page, served.url);
+    await expect(page.locator("#th-cache")).toHaveAttribute("data-lf-state", "shelve");
+    await expect(page.locator("#th-cache lf-proposed")).toBeHidden();
+    const proposedHead = (await openPanelThread(page, proposedComment.id)).locator(
+      ".lf-thread-quote-head",
+    );
+    await expect(proposedHead).toHaveAttribute("data-lf-detached", "");
+    expect(await painted(page, "lf-mark")).not.toContain("warmed on the first request");
+    const moved = (await served.readEvents()).filter(
+      (e) =>
+        typeof e["moved"] === "object" &&
+        e["moved"] !== null &&
+        Object.keys(e["moved"]).length > 0,
+    );
+    expect(moved).toEqual([]);
+  });
+
+  await test.step("displacing with a non-settling outcome clears the mark and restores the quote", async () => {
+    await served.postEvent({
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget: "th-cache",
+      verb: "decide",
+      detail: { outcome: "pause" },
+    });
+    await openPage(page, served.url);
+    expect(await page.locator("#th-cache").getAttribute("data-lf-state")).toBeNull();
+    await expect(page.locator("#th-cache lf-proposed")).toBeVisible();
+    const proposedHead = (await openPanelThread(page, proposedComment.id)).locator(
+      ".lf-thread-quote-head",
+    );
+    await expect(proposedHead).not.toHaveAttribute("data-lf-detached", "");
+    expect(await painted(page, "lf-mark")).toContain("warmed on the first request");
+  });
+});
+
+test("a settled holder in a reply joins the panel wearing its mark", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(REPLY_HOST_PAGE, {
+    files: trialFamilyFiles(),
+    events: [
+      {
+        kind: "comment",
+        id: "c-trial",
+        author: "agent",
+        revision: 1,
+        text:
+          "Should the cache warm lazily?\n\n" +
+          '<lf-trial id="rq-cache">\n' +
+          '<lf-current><p id="rq-now">Warm on deploy.</p></lf-current>' +
+          '<lf-proposed><p id="rq-next">Warm on first request.</p></lf-proposed>' +
+          "</lf-trial>",
+      },
+    ],
+  });
+  await served.postEvent({
+    kind: "action",
+    author: "user",
+    revision: 1,
+    widget: "rq-cache",
+    verb: "decide",
+    detail: { outcome: "shelve" },
+  });
+
+  await openPage(page, served.url);
+  await openPanelThread(page, "c-trial");
+  await expect(page.locator("#rq-now")).toBeVisible();
+  await expect(page.locator("#rq-cache")).toHaveAttribute("data-lf-state", "shelve");
+  await expect(page.locator("#rq-next")).toBeHidden();
+});
+
+test("withdrawing a custom settlement clears the layer's mark", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(TWO_HOLDER_PAGE, {
+    files: trialFamilyFiles("decision-trial"),
+  });
+  const decision = await served.postEvent({
+    kind: "action",
+    author: "user",
+    revision: 1,
+    widget: "th-cache",
+    verb: "decide",
+    detail: { outcome: "shelve", decision: "shelved" },
+  });
+
+  await openPage(page, served.url);
+  await expect(page.locator("#th-cache [data-decision]")).toHaveAttribute(
+    "data-decision",
+    "shelved",
+  );
+  await expect(page.locator("#th-cache")).toHaveAttribute("data-lf-state", "shelve");
+  await expect(page.locator("#th-cache lf-proposed")).toHaveAttribute(
+    "data-lf-retired",
+    "",
+  );
+  await expect(page.locator("#th-cache lf-proposed")).toBeHidden();
+
+  served.appendEvent({ kind: "undo", author: "user", undoes: decision.id });
+  await told(page);
+  await expect(page.locator("#th-cache [data-decision]")).toHaveAttribute(
+    "data-decision",
+    "open",
+  );
+  await expect(page.locator("#th-cache")).not.toHaveAttribute("data-lf-state", /.+/);
+  await expect(page.locator("#th-cache lf-proposed")).not.toHaveAttribute(
+    "data-lf-retired",
+    "",
+  );
+  await expect(page.locator("#th-cache lf-proposed")).toBeVisible();
+});
+
+const IN_FORCE_PAGE = leafPage(
+  "state in force",
+  `
+<h1 id="ab-t">The v1 cutover</h1>
+<lf-group id="ab-pick-decision" label="How should the schema migrate?"><h2 id="ab-pick-decision-h">How should the schema migrate?</h2>
+<lf-options id="ab-pick">
+  <lf-option id="ab-shim" label="Shim the old schema"><strong>Shim the old schema</strong> Fastest to ship.</lf-option>
+  <lf-option id="ab-stage" label="Migrate in stages"><strong>Migrate in stages</strong> Table by table.</lf-option>
+</lf-options></lf-group>
+<lf-board id="ab-work">
+  <lf-column id="ab-doing" label="Doing"><lf-card id="ab-importer" label="Wire the importer"><strong>Wire the importer</strong></lf-card></lf-column>
+  <lf-column id="ab-done" label="Done"><lf-card id="ab-notes" label="Draft the notes"><strong>Draft the notes</strong></lf-card></lf-column>
+</lf-board>
+<lf-test-tasks id="ab-plan">
+  <lf-test-task id="ab-baffles" status="active" owner="wren"><strong>Fit the baffles</strong></lf-test-task>
+</lf-test-tasks>
+<lf-test-roster id="ab-crew">
+  <lf-test-worker id="ab-wren" state="working"><strong>wren</strong> The importer.</lf-test-worker>
+</lf-test-roster>
+<lf-draft id="ab-email"><pre>The words as this version authored them.</pre></lf-draft>
+<lf-suggestion id="ab-sug-410">
+  <lf-old><p id="ab-404">The retired response is a plain 404.</p></lf-old>
+  <lf-new><p>The retired response is a 410 Gone.</p></lf-new>
+</lf-suggestion>
+<lf-suggestion id="ab-sug-logs">
+  <lf-old><p id="ab-roll">Access logs roll off after 30 days.</p></lf-old>
+  <lf-new><p>Access logs are kept for 90 days.</p></lf-new>
+</lf-suggestion>
+<lf-group id="ab-triage-decision" label="Which edge cases survive?"><h2 id="ab-triage-decision-h">Which edge cases survive?</h2>
+<lf-options id="ab-triage" multiple>
+  <lf-option id="ab-expiry" label="Buffer expiry writes"><strong>Buffer expiry writes</strong></lf-option>
+  <lf-option id="ab-capacity" label="Partition capacity"><strong>Partition capacity</strong></lf-option>
+</lf-options></lf-group>
+<lf-group id="ab-card-decision" label="How should the cutover note look?"><h2 id="ab-card-decision-h">How should the cutover note look?</h2>
+<lf-playground id="ab-card" controls="top">
+  <form>
+    <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
+    <fieldset id="tone"><legend>Tone</legend>
+      <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
+      <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
+    </fieldset>
+  <button>Use these settings</button></form>
+  <div id="ab-card-preview">
+    <article id="ab-card-note"><strong>The cutover lands on Friday</strong><p>Read the migration notes before the freeze.</p></article>
+  </div>
+  <output name="summary" id="ab-card-instruction">Use a
+    <output for="radius"></output>px corner radius and a
+    <output for="tone"></output> tone.
+  </output>
+</lf-playground></lf-group>
+<lf-group id="ab-callers-decision"><h2>Which callers can be deleted?</h2>
+<lf-table id="ab-callers" answers="Delete, Keep"><table>
+  <thead><tr><th>Caller</th><th>Last used</th></tr></thead>
+  <tbody><tr id="ab-feeder" data-answer="Delete"><td>feeder-sync</td><td>May</td></tr></tbody>
+</table></lf-table></lf-group>
+<lf-fleet id="ab-fleet"></lf-fleet>
+<lf-inbox id="ab-inbox"></lf-inbox>
+<lf-tally id="tally-fitted" count="2">
+  <pre>Baffles fitted. Counted on the last walk round.</pre>
+</lf-tally>
+<lf-tally id="tally-seen" count="0">
+  <pre>Nothing at the feeders this week.</pre>
+</lf-tally>
+`,
+);
+
+const ACTIONS_IN_FORCE: readonly [
+  string,
+  string,
+  Record<string, unknown>,
+  Record<string, unknown>,
+][] = [
+  [
+    "ab-pick",
+    "choose",
+    { value: ["ab-stage"], words: ["Rewrite the callers first"] },
+    { answered: true },
+  ],
+  ["ab-pick", "answer", {}, { answered: true }],
+  ["ab-work", "move", { unit: "ab-importer", value: "ab-done", rank: "0i" }, {}],
+  ["ab-work", "move", { unit: "ab-notes", value: "ab-done", rank: "09" }, {}],
+  [
+    "ab-email",
+    "edit",
+    { value: "The words as the user rewrote them." },
+    { answered: true },
+  ],
+  ["ab-sug-410", "decide", { outcome: "accept" }, { answered: true }],
+  ["ab-sug-logs", "decide", { outcome: "reject" }, { answered: true }],
+  ["ab-triage", "choose", { value: ["ab-capacity"] }, { answered: false }],
+  ["ab-triage", "answer", {}, { answered: true }],
+  ["ab-card", "tune", { values: { radius: 20, tone: "bold" } }, { answered: false }],
+  [
+    "ab-card",
+    "choose",
+    {
+      values: { radius: 20, tone: "bold" },
+      changed: ["radius", "tone"],
+      says: { summary: "Use a 20px corner radius and a bold tone." },
+    },
+    { answered: true },
+  ],
+  ["ab-callers", "answer", { row: "ab-feeder", answer: "Keep" }, { answered: false }],
+  [
+    "ab-callers",
+    "done",
+    { answered: { "ab-feeder": "Keep" }, changed: ["ab-feeder"], left: {} },
+    { answered: true },
+  ],
+  ["ab-fleet", "park", { parked: { elsewhere: "parked at its last revision" } }, {}],
+  ["ab-inbox", "snooze", { snoozed: { elsewhere: "Which baffle first?" } }, {}],
+  [
+    "ab-fleet",
+    "launch",
+    {
+      request: "ab-launch",
+      asked: "2026-06-01T09:00:00Z",
+      prompt: "Fit the baffles",
+      repo: "~/aviary",
+    },
+    {},
+  ],
+  [
+    "ab-fleet",
+    "end",
+    {
+      request: "ab-end",
+      asked: "2026-06-01T09:05:00Z",
+      page_key: "aviary-baffles",
+      title: "Fit the baffles",
+    },
+    {},
+  ],
+  [
+    "ab-fleet",
+    "close",
+    {
+      request: "ab-close",
+      asked: "2026-06-01T09:07:00Z",
+      page_key: "aviary-poles",
+      title: "Mount the poles",
+    },
+    {},
+  ],
+  [
+    "ab-fleet",
+    "ask",
+    {
+      request: "ab-ask",
+      asked: "2026-06-01T09:10:00Z",
+      harness: "codex",
+      session: "ab-session",
+      name: "Fit the baffles",
+    },
+    {},
+  ],
+  ["tally-fitted", "step", { value: "3" }, {}],
+  ["tally-fitted", "caption", { value: "Two greys at the north feeder." }, {}],
+];
+
+test("the render check applies every action in force a second time", async ({
+  isolatedSession,
+  page,
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serve(IN_FORCE_PAGE, {
+    files: {
+      "page/registry.json": JSON.stringify({
+        "lf-tally": {
+          description: "A tally whose renderer mutates relative to current DOM.",
+          attributes: {
+            properties: {
+              count: { type: "string", pattern: "^[0-9]+$" },
+              restated: { type: "boolean" },
+            },
+            required: ["id", "count"],
+          },
+          content: "data",
+          verbatim: true,
+          verbs: {
+            step: { unit: "widget", record: { kind: "value", attr: "count" } },
+            caption: { unit: "widget", record: { kind: "body" } },
+          },
+        },
+      }),
+      "page/widgets/lf-tally.js": widgetFixture("relative"),
+    },
+  });
+
+  for (const [widget, verb, detail, word] of ACTIONS_IN_FORCE) {
+    await served.postEvent({
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget,
+      verb,
+      detail,
+      ...word,
+    });
+  }
+  for (const [widget, verb, fields] of [
+    ["ab-baffles", "status", ["value=done"]],
+    ["ab-wren", "state", ["value=blocked", "text=waiting on the fixture"]],
+  ] as const) {
+    await runLeaf(
+      ["page", "report", served.pageDir, widget, verb, ...fields],
+      isolatedSession.env,
+    );
+  }
+
+  await openPage(page, served.url);
+  const inForceIds = [
+    ...new Set([
+      ...ACTIONS_IN_FORCE.map(([widget]) => widget),
+      "ab-baffles",
+      "ab-wren",
+    ]),
+  ].sort();
+  const inForce: {
+    readonly widget: string;
+    readonly tag: string;
+    readonly key: string;
+    readonly verb: string;
+  }[] = [];
+  for (const widget of inForceIds) {
+    const locator = page.locator(`#${widget}`);
+    const tag = await locator.evaluate((el) => el.localName);
+    const verbs = await widgetVerbsInPage.call("verbs", locator);
+    for (const [key, held] of Object.entries(verbs)) {
+      const actions =
+        held.units !== null && held.units !== undefined
+          ? Object.values(held.units)
+          : [held.action];
+      for (const action of actions) {
+        if (action) inForce.push({ widget, tag, key, verb: action });
+      }
+    }
+  }
+  const regResponse = await page.request.get(
+    `${new URL(page.url()).origin}/registry.json`,
+  );
+  const registry = (await regResponse.json()) as Record<
+    string,
+    { readonly verbs?: Record<string, unknown> }
+  >;
+  await regResponse.dispose();
+  await page.close();
+
+  const declared = new Set<string>();
+  for (const [tag, entry] of Object.entries(registry)) {
+    if (!tag.startsWith("lf-")) continue;
+    for (const verb of Object.keys(entry.verbs ?? {})) {
+      declared.add(`${tag}:${verb}`);
+    }
+  }
+  expect(
+    new Set(inForce.map((row) => `${row.tag}:${row.verb}`)),
+    "each declared verb needs an event in ACTIONS_IN_FORCE",
+  ).toEqual(declared);
+
+  const { findings } = await renderRevision(watchedBrowser.unwatched, served.url);
+  expect(
+    findings
+      .filter((f) => f.severity === "error")
+      .map((f) => [f.code, f.at, f.values["changed"]]),
+  ).toEqual([
+    ["relative-render", "<lf-tally id=tally-fitted>", ["tally-fitted", "body text"]],
+    ["relative-render", "<lf-tally id=tally-seen>", ["body text"]],
+  ]);
+});
+
+/** Run `body` on `url` through a proxy that passes each of the server's answers on once
+ *  `held` lets it. The gate reads around the page's routes, so only a proxy holds it. */
+async function holdingAnswers<T>(
+  url: string,
+  held: (pathname: string) => Promise<unknown> | undefined,
+  body: (url: string) => Promise<T>,
+): Promise<T> {
+  const target = new URL(url);
+  const proxy = http.createServer((request, response) => {
+    const { hostname: host, port } = target;
+    const { url: path, method, headers } = request;
+    const passed = http.request(
+      { host, port, path, method, headers },
+      async (answer) => {
+        await held(new URL(path!, target).pathname);
+        response.writeHead(answer.statusCode!, answer.headers);
+        answer.pipe(response);
+      },
+    );
+    passed.on("error", () => response.destroy());
+    response.on("close", () => passed.destroy());
+    request.pipe(passed);
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  try {
+    const proxied = new URL(url);
+    proxied.port = String((proxy.address() as { port: number }).port);
+    return await body(proxied.href);
+  } finally {
+    proxy.closeAllConnections();
+    await new Promise((resolve) => proxy.close(resolve));
+  }
+}
+
+/** The deadline of a read expected never to be answered: long enough for the page to
+ *  load first on a busy machine, and well short of the suite's. */
+const EXPECTED_STALL_MS = 5_000;
+
+test("the render check reports a server that stops answering", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serve(REPLY_HOST_PAGE);
+  let asked = false;
+  // The page reads its registry under its revision; this is the gate's own read.
+  const { findings } = await holdingAnswers(
+    served.url,
+    (pathname) => {
+      if (pathname !== "/registry.json") return undefined;
+      asked = true;
+      return new Promise(() => {});
+    },
+    (url) =>
+      renderRevision(watchedBrowser.unwatched, url, {
+        servedTimeoutMs: EXPECTED_STALL_MS,
+      }),
+  );
+  expect(asked, "nothing asked for /registry.json, so nothing stalled").toBe(true);
+  expect(findings.map((f) => f.code)).toEqual(["browser-error"]);
+});
+
+test("the render check reads a page that has finished arriving", async ({
+  page,
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serveDrift(serve, "");
+  // Unsettled, the note stands over the paragraph below it.
+  await openPage(page, served.url);
+  const covered = await evaluateProbe<{ at: string }[]>(page, "coveredWords");
+  expect(covered.map((f) => f.at)).toEqual(["<strong> in <lf-drift id=drift-note>"]);
+
+  // The action lands after the server has drawn the document, so only a later read
+  // brings it to the page.
+  let settled: ReturnType<typeof served.postEvent> | undefined;
+  const { findings } = await holdingAnswers(
+    served.url,
+    (pathname) =>
+      pathname.endsWith("/versions/v1.html")
+        ? (settled ??= served.postEvent({
+            kind: "action",
+            author: "user",
+            revision: 1,
+            widget: "drift-note",
+            verb: "settle",
+            detail: { value: "0" },
+          }))
+        : undefined,
+    (url) => renderRevision(watchedBrowser.unwatched, url),
+  );
+  expect(settled).toBeDefined();
+  expect(findings).toEqual([]);
 });

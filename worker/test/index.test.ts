@@ -1,7 +1,5 @@
 import type { ServedState } from "../../browser/types/contract.js";
-import { readFileSync } from "node:fs";
 import { ReadableStream } from "node:stream/web";
-import { URL as FileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unpackTar } from "modern-tar";
 import { sqliteStorage } from "./sqlite";
@@ -29,14 +27,10 @@ vi.mock("cloudflare:workers", () => ({
   },
 }));
 
+import { SAMPLE_POLICY } from "../../server/serving/http-policy";
 import worker, { SessionOutbound, VisitorSession, type Env } from "../src/index";
 import { HOSTED_MODEL } from "../src/model-proxy";
-import {
-  COPY_KEPT,
-  copyCookies,
-  SAMPLE_POLICY,
-  sessionReference,
-} from "../src/routing";
+import { COPY_KEPT, copyCookies, sessionReference } from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
 
 function executionContext(waitUntil = vi.fn()): ExecutionContext {
@@ -1779,6 +1773,34 @@ describe("product-site delivery", () => {
     else expect(await document.text()).toBe(html);
   });
 
+  it("lifts Leaf's panel above the buttons X's own browser floats over a page", async () => {
+    const answer = { status: 200, headers: {}, body: PUBLISHED_READING };
+    const env = environment({
+      ASSETS: { fetch: async () => servedDocument(answer) } as unknown as Fetcher,
+    });
+    getByName.mockReturnValue({ fetch: async () => servedDocument(answer) } as never);
+    const document = async (browser: string, cookie = "") => {
+      const headers = {
+        "User-Agent": `Mozilla/5.0 (iPhone) ${browser}`,
+        Cookie: cookie,
+      };
+      const request = new Request("https://leaf.page/examples/triage-board/", {
+        headers,
+      });
+      return (await worker.fetch(request, env, executionContext())).text();
+    };
+    const held = `__Host-leaf-page=${"1d".repeat(16)}; ${activeMarker("/examples/triage-board")}`;
+
+    for (const cookie of ["", held]) {
+      expect(await document("Twitter for iPhone/12.26", cookie)).toContain(
+        ":root:root { --lf-inset-bottom: 48px; }",
+      );
+      expect(await document("Version/27.2 Safari/604.1", cookie)).not.toContain(
+        "--lf-inset-bottom",
+      );
+    }
+  });
+
   it.each([
     "/examples/triage-board/media/private.png",
     "/examples/triage-board/revisions/r3-aabbccdd.html",
@@ -3455,19 +3477,6 @@ describe("website page agent", () => {
   });
 
   it("forwards only the hosted model's requests, at its standard rate", async () => {
-    // The model the container runs, for turns and for titles.
-    const inferenceSource = readFileSync(
-      new FileURL("../../server/agents/inference/types.ts", import.meta.url),
-      "utf8",
-    );
-    expect(inferenceSource).toContain(
-      `\nexport const CODEX_MODEL = "${HOSTED_MODEL}";\n`,
-    );
-    const agentSource = readFileSync(
-      new FileURL("../server/agent.ts", import.meta.url),
-      "utf8",
-    );
-    expect(agentSource).toContain("\nexport const HOSTED_MODEL = CODEX_MODEL;\n");
     const upstream = vi.fn(async (_request: Request) => new Response("ok"));
     vi.stubGlobal("fetch", upstream);
     try {

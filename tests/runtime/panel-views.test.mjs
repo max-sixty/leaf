@@ -358,7 +358,7 @@ test("ThreadsList shows empty, no-match, and offline states", () => {
   });
   scene(ThreadsList, { ...empty, phase: "offline" }, (s) => {
     s.expect(Locator.text(`${THREADS_OFFLINE}.`)).toExist();
-    s.expect(Locator.text("No open threads.")).toHaveCount(0);
+    s.expect(Locator.text("No open threads.", { exact: false })).toHaveCount(0);
   });
 });
 
@@ -502,7 +502,7 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
       s.expectMount(HoldCardSeats({ open: ["ob-3"] }));
       const head = s.get(Locator.attr("class", "lf-fp-work-head"));
       const reply = Locator.get(head, HtmlLocator.role("button", { name: "Reply" }));
-      assert.ok(Locator.get(reply, Locator.attr("data-lf-icon", "reply")));
+      assert.ok(Locator.get(reply, Locator.attr("data-lf-symbol", "reply")));
       assert.ok(Locator.get(head, HtmlLocator.role("button", { name: "Show" })));
       s.expect(Locator.attr("class", "lf-fp-answers")).toHaveCount(0);
       s.click(HtmlLocator.role("button", { name: "Reply" }));
@@ -619,14 +619,14 @@ test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", (
       },
     },
     (s) => {
-      s.expect(Locator.text("Working on 2, the longest for ")).toExist();
+      s.expect(Locator.text("Working on 2, the longest for")).toExist();
       s.expect(Locator.text("15m")).toExist();
       s.expect(Locator.text("Running checks")).toExist();
       s.expect(Locator.text("Plan: 3 of 5.")).toExist();
       s.expect(Locator.text("Port MenuView")).toExist();
       s.expect(Locator.text("Failed")).toExist();
       s.expect(Locator.text("Missing an action")).toExist();
-      s.expect(Locator.text("1h ago")).toExist();
+      s.expect(Locator.text("1h ago", { exact: false })).toExist();
     },
   );
 });

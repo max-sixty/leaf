@@ -6,6 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { cmdPageState, type ThreadPageState } from "../commands/page-state";
 import { type EventRecord, readPageLog } from "../records/events";
+import { appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { Delivery } from "./delivery";
 import { HookTransport } from "./hook-transport";
@@ -13,7 +14,6 @@ import { Thread } from "./thread";
 import {
   type AgentsEnvCtx,
   act,
-  appendEvent,
   cli,
   cliOk,
   initClaimedPage,

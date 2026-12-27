@@ -15,7 +15,8 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
+import { TYPED_PARTS_PAGE } from "../../harness/pages.ts";
+import { leafPage, LONG_PAGE, patchManifest, runLeaf } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   holdRoutes,
@@ -51,17 +52,6 @@ const TRIAGE_HTML = fs.readFileSync(
 const TRIAGE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "triage-board.layer.json"), "utf8"),
 ) as string[];
-
-const TYPED_PARTS_PAGE = leafPage(
-  "typed diagram parts",
-  `<h1 id="t">One runner</h1>
-<lf-diagram id="life"><pre>stateDiagram-v2\n  [*] --&gt; Queued\n  Queued --&gt; Working\n  state Working {\n    Fetch --&gt; Build\n  }\n  Working --&gt; Done</pre></lf-diagram>
-<lf-diagram id="shape"><pre>erDiagram\n  RUNNER {\n    string id PK\n    string name\n  }\n  RUNNER ||--o{ JOB : runs</pre></lf-diagram>
-<lf-diagram id="path"><pre>graph LR\n  A["Bold and plain"] --&gt; B[after]</pre></lf-diagram>
-<lf-diagram id="exchange"><pre>sequenceDiagram\n  participant User\n  participant Server\n  User-&gt;&gt;Server: Request</pre></lf-diagram>
-<lf-diagram id="model"><pre>classDiagram\n  class Job {\n    +run()\n  }\n  class Runner\n  Runner --&gt; Job</pre></lf-diagram>
-<lf-diagram id="trend"><pre>xychart-beta\n  title "Checks"\n  x-axis [One, Two, Three]\n  y-axis "Complete" 0 --&gt; 12\n  line [4, 9, 12]</pre></lf-diagram>`,
-);
 
 const hunk = (s: number, w: string, n: string) =>
   `@@ -${s},5 +${s},5 @@\n def line_${s}():\n-    return ${w}\n+    return ${n}\n     # first tail\n     # second tail\n     # third tail\n`;
@@ -133,7 +123,6 @@ test("startup continues while the registry fetch is held", async ({ page, serve 
   `);
   await page.goto(served.url, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => (window as GateWindow).lfRegistryBlocked === true);
-  await expect(page.locator("body")).not.toHaveAttribute("data-lf-applied", /.+/);
   await expect(page.locator("body")).not.toHaveAttribute("data-lf-presented", "1");
   await expect(page.locator("template#lf-source")).toHaveCount(1);
   await expect(page.locator(".lf-floating-panel")).toHaveCount(0);
@@ -470,14 +459,10 @@ test("a page with a diff loads the renderer when it draws lines", async ({
       '<h1 id="t">Review</h1><lf-diff id="patch" source="review-patch" collapsed></lf-diff>',
     ),
   );
-  const manifest = await runLeaf(
-    ["package", "run", "diff", "patch_manifest.ts"],
-    isolatedSession.env,
-    {
-      input: MULTI_HUNK_PATCH,
-    },
+  await served.setData(
+    "review-patch",
+    await patchManifest(MULTI_HUNK_PATCH, isolatedSession.env),
   );
-  await served.setData("review-patch", JSON.parse(manifest));
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const asked = trackAsked(context);

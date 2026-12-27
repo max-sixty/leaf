@@ -263,9 +263,13 @@ html[data-lf-layout] {
   overflow: auto hidden;
 }
 /* Safari on an iPhone enlarges the text of a box wider than the window, line by line, so
- * the lines of one code block come out in two sizes. Text keeps the size its rule gives. */
-:root {
-  -webkit-text-size-adjust: 100%;
+ * the lines of one code block come out in two sizes. Text keeps the size its rule gives.
+ * Android enlarges text through the same property, to the size the user set for the
+ * phone, so only an iPhone's browsers are told. */
+@supports (-webkit-touch-callout: none) {
+  :root {
+    -webkit-text-size-adjust: 100%;
+  }
 }
 /* The room the root's landings keep above the chrome standing at the window's foot
  * (dom/geometry.js, `footCover`): the gap a landing keeps above the panel's box with the
@@ -619,10 +623,14 @@ html[data-lf-layout] {
     --lf-holds-height: 1;
   }
 }
-/* A phone's vertical rhythm is a fact about the device, so this asks the window. */
+/* A phone's gutter and vertical rhythm are facts about the device, so this asks the
+   window. Safari on an iPhone fills the strip behind its clock with a stuck header's color
+   only where the header spans nine tenths of the window, and shows the page's scrolled
+   words there otherwise. This gutter leaves that much from 320px up. */
 @media screen and (width <= 40rem) {
   :root {
+    --lf-col-pad: 16px;
     --lf-page-pad-start: 28px;
-    --lf-page-pad-end: calc(72px + env(safe-area-inset-bottom, 0px));
+    --lf-page-pad-end: calc(72px + var(--lf-inset-bottom));
   }
 }

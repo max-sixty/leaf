@@ -116,10 +116,8 @@ test("selected words name what a press on the field does, as at rest", () => {
     [said(touched), readField(touched).end],
     ["Comment on “the queue fills”", ""],
   );
-  assert.equal(
-    readField(facts({ selected: "the queue fills", thread: true })).says,
-    "turn",
-  );
+  // An open thread's field says them too, where the panel gives it a finger's words.
+  assert.equal(said({ ...touched, thread: true }), "Comment on “the queue fills”");
 });
 
 test("a thread keeps Reply beside its turn and Go-to word", () => {
@@ -167,8 +165,8 @@ test("to a finger a thread's field says at rest what it says once tapped", () =>
     ["turn", "Reply to reopen…", "", true],
   );
   assert.equal(said(facts({ ...finger, writing: true })), "Reply to reopen…");
-  // In a mode the box takes no reply, so it says nothing.
-  assert.equal(said(facts({ ...finger, still: true })), "");
+  // In a mode too, since the tap ends the mode.
+  assert.equal(said(facts({ ...finger, still: true })), "Reply to reopen…");
   // The page's field says the status to a finger as to a keyboard, and that it takes
   // words. A passing notice keeps the room for its own.
   const status = facts({ keys: false });
@@ -200,8 +198,10 @@ test("while a mode stands the field's end offers its Close, on the page and in a
     [wordsText(page.words), page.end],
     ["Running the browser suite", CLOSE],
   );
-  // Where Escape would close something over the mode first, nothing stands there.
-  assert.equal(readField(facts({ ...still, close: () => null })).end, null);
+  // Where Escape would close something over the mode first, the end says what writing
+  // there does, which ends the mode.
+  assert.equal(readField(facts({ ...still, close: () => null })).end, "Comment…");
+  assert.equal(readField(facts({ ...still, keys: false })).end, "Comment…");
   const thread = readField(facts({ ...still, thread: true }));
   assert.deepEqual(
     [thread.says, wordsText(thread.words), thread.end],

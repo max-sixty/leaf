@@ -152,7 +152,7 @@ test("a plain element draws, records, and takes a comment", async ({ page, serve
     (await served.readEvents())
       .filter((e) => e.kind === "comment")
       .map((e) => e["anchor"]),
-  ).toEqual([{ element: "verdict", part: "choice:hold" }]);
+  ).toMatchObject([{ element: "verdict", part: "choice:hold" }]);
   expect(await ship.getAttribute("aria-pressed"), "aiming at a choice decided it").toBe(
     "true",
   );

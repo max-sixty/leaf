@@ -1,16 +1,13 @@
-"""Read the authored pages, the catalog that selects among them, and their
-companions."""
+"""Read the authored pages and their companions."""
 
 import json
 import re
 import subprocess
-import sys
 from pathlib import Path
 from typing import NamedTuple
 
 from jsonschema import Draft202012Validator
 
-from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT
 from leaf_dev.leaf_assets import assets_checkout, pinned_assets, pinned_copy
 
@@ -43,19 +40,11 @@ _DATA_COMPANION = Draft202012Validator(
 # A command line or a test names a page by its file's stem.
 WORKED_EXAMPLES = Path("examples")
 DEVELOPER_GALLERIES = WORKED_EXAMPLES / "developer"
-PUBLISHED_DIRS = (WORKED_EXAMPLES, DEVELOPER_GALLERIES)
-SOURCE_DIRS = (*PUBLISHED_DIRS, Path("tests/fixtures/pages"))
-# The product documents (`leaf_dev.docs`): a name picks one as it picks an authored
-# page, but the corpus and the sweeps over authored pages leave them out.
-PRODUCT_DOCS = Path("docs")
+SOURCE_DIRS = (WORKED_EXAMPLES, DEVELOPER_GALLERIES, Path("tests/fixtures/pages"))
 
 # `leaf-dev generate corpus` composes every authored page into this ignored path among the
 # worked examples, so it is a source a name picks but never an authored page.
 CORPUS = WORKED_EXAMPLES / "corpus.html"
-
-
-def source_directories(root: Path = ROOT) -> list[Path]:
-    return [root / directory for directory in SOURCE_DIRS]
 
 
 def authored_sources(
@@ -70,65 +59,26 @@ def authored_sources(
     ]
 
 
-def published_sources(root: Path = ROOT) -> list[Path]:
-    """The authored pages the public site publishes."""
-    return authored_sources(root, PUBLISHED_DIRS)
-
-
 def named_source(name: str, *, root: Path = ROOT) -> Path:
-    """The one source a name picks out of the authored pages, the product documents
-    and the corpus; a ValueError says why a name picks none, or several. The corpus
-    is generated on demand."""
+    """The one source a name picks out of the authored pages and the corpus; a
+    ValueError says why a name picks none, or several. The corpus is generated on
+    demand via `dev/leaf-dev generate corpus`."""
     name = name.removesuffix(".html")
-    sources = [root / CORPUS, *authored_sources(root, (*SOURCE_DIRS, PRODUCT_DOCS))]
+    sources = [root / CORPUS, *authored_sources(root, SOURCE_DIRS)]
     found = [path for path in sources if path.stem == name]
     if len(found) > 1:
         raise ValueError(f"{name} names more than one source: {found}")
     if not found:
         names = sorted({path.stem for path in sources})
         raise ValueError(f"no source named {name}; available: {', '.join(names)}")
-    if found[0] == root / CORPUS:
-        from leaf_dev.corpus import generate
-
-        return generate(root)
+    if found[0] == ROOT / CORPUS:
+        subprocess.run(
+            [str(ROOT / "dev" / "leaf-dev"), "generate", "corpus"],
+            cwd=ROOT,
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
     return found[0]
-
-
-def catalog_sources(root: Path = ROOT) -> list[Path]:
-    """The authored catalog owns its selection and order; commented cards are omitted.
-
-    HTML comments deliberately contribute no links. Keeping this reading with the
-    fixture readers lets preview generation follow the curated page without another
-    list of featured names or promoting every regression input to the showcase.
-    """
-
-    document = SourceDocument(
-        (root / PRODUCT_DOCS / "examples.html").read_text(encoding="utf-8")
-    )
-    sources = []
-    for link in document.tree.select("a.example-link"):
-        href = link.attrs["href"]
-        assert isinstance(href, str)
-        stem = href.removeprefix("/examples/").strip("/")
-        sources.append(root / WORKED_EXAMPLES / f"{stem}.html")
-    return sources
-
-
-def document_metadata(source: Path) -> tuple[str, str]:
-    """The authored title and description a page's link card and catalog caption show."""
-    parsed = SourceDocument(source.read_text(encoding="utf-8"))
-    title = parsed.title
-    description = next(
-        (
-            (meta["content"] or "").strip()
-            for meta in parsed.authoring.named_metas
-            if meta["name"] == "description"
-        ),
-        "",
-    )
-    if not title or not description:
-        sys.exit(f"{source}: a published page needs a <title> and a description")
-    return title, description
 
 
 # An authored source's companions, named beside it whether or not it has each
@@ -146,15 +96,13 @@ def page_files(source: Path) -> Path:
     return source.with_suffix(".page")
 
 
-def page_file_trees(source: Path, assets: Path | None = None) -> list[Path]:
+def page_file_trees(source: Path) -> list[Path]:
     """The directories a source's page-owned files come from, in the order a builder
-    copies them: its `.page/` in the pinned assets, or in a build's draft `assets`,
-    which holds what the tree can't, such as a typeface, then the one beside it."""
+    copies them: its `.page/` in the pinned assets, which holds what the tree can't
+    (such as a typeface), then the one beside it."""
     companion = page_files(source)
     checkout = assets_checkout(companion)
-    stored = checkout and (
-        (assets or pinned_assets(checkout)) / companion.relative_to(checkout)
-    )
+    stored = checkout and (pinned_assets(checkout) / companion.relative_to(checkout))
     return [tree for tree in (stored, companion) if tree is not None and tree.is_dir()]
 
 

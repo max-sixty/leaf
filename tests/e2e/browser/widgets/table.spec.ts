@@ -422,7 +422,7 @@ test("a hidden row counts as it stands", async ({ page, serve }) => {
 });
 
 test(
-  "Done opens the foot clear of the Leaf icon",
+  "Done opens the foot clear of the icon",
   { tag: ["@firefox", "@webkit"] },
   async ({ browserName, page, serve }) => {
     const source = branches(...FOUR).replace(

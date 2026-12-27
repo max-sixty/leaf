@@ -33,7 +33,7 @@ import {
 import { Atom } from "/vendor/effect-ui.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { readPageSourceIndex } from "../../state/widget-output.js";
-import { sourceParentsOf, type SourceElement } from "../../state/page-source.js";
+import type { SourceElement } from "../../state/page-source.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { builtIn, composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
@@ -71,12 +71,7 @@ import {
   savedDraftPlace,
   type Thread,
 } from "./anchor-placement.js";
-export type {
-  Placement,
-  ResolvedTarget,
-  Thread,
-  ThreadPlacements,
-} from "./anchor-placement.js";
+export type { Placement, ResolvedTarget, Thread } from "./anchor-placement.js";
 // ---------- where a thread stands in the page's order ----------
 // The `t` walk steps through threads in the page's order, not the log's. A page is a
 // document with a beginning and an end, and the user walks the threads the way they
@@ -184,7 +179,7 @@ export const partLanding = (at: LandingTarget, part: ThreadPart) => {
 export function threadLanding(
   id: string,
   target: FocusDestination | null,
-  block: "center" | "nearest" = "center",
+  block: "center" | "nearest" | "start" = "center",
   part: ThreadPart = null,
 ) {
   const where = threadDestination(id);
@@ -325,12 +320,6 @@ export function lookupRegion<T>(
   return filing.byNode.get(region) ?? empty;
 }
 
-export function hasRegion<T>(filing: RegionFiling<T>, region: ThreadRegion): boolean {
-  if (typeof region === "string") return filing.byId.has(region);
-  if ("tag" in region) return filing.bySource.has(region);
-  return filing.byNode.has(region);
-}
-
 export function nodeInRegion(node: Node | null, region: ThreadRegion): boolean {
   if (!node) return false;
   if (typeof region !== "string" && !("tag" in region)) return under(node, region);
@@ -368,12 +357,11 @@ const filedThreads = Atom.make((get) => {
     places.set(thread.id, place);
     placed.push(thread);
   }
-  const sourceParents = sourceParentsOf(readPageSourceIndex(get));
   const regions = filedForRegions(
     placed,
     (thread) => places.get(thread.id) ?? null,
     undefined,
-    sourceParents,
+    readPageSourceIndex(get).parents,
   );
   return { regions, places };
 }).pipe(Atom.keepAlive);

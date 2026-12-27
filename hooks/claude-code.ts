@@ -35,8 +35,11 @@
  * (https://github.com/anthropics/claude-code/tree/main/mods/sec-default). A hook on one
  * works for everyone else and never runs for those users, so the module registers none.
  * `hooks.json` has command hooks for the ones it would need, the starts after a
- * compaction, at a resume and of a session a conversation was moved to. An organization
- * can also refuse the module whole (`allowManagedModsOnly`).
+ * compaction, at a resume, after `/clear` and of a session a conversation was moved to.
+ * Claude Code tells the session that `/clear` starts nothing of the one it ended
+ * (measured at 2.1.358), so the module names that one in `LEAF_CLEARED`, in a process
+ * that has held a page. An organization can also refuse the module whole
+ * (`allowManagedModsOnly`).
  * Then nothing here runs, and `LEAF_DELIVERS`, which the module sets while it delivers
  * (`announce`), is missing: the watch stands down, and the page's server messages the idle
  * session, naming the command that hands the input over (`wake.input_line`).
@@ -134,9 +137,9 @@
  * is each page it holds but a developer preview. A session shows the user a preview,
  * such as an example for Leaf's catalog, from a page they work on together
  * (`hooks.cmd_pages`). A line holds the word Leaf in the tone the page's floating panel
- * gives the Leaf icon, a link to the page, how much waits on the user with the name of
+ * gives the icon, a link to the page, how much waits on the user with the name of
  * the first of it, the agent's status, and how many threads hold words the user hasn't
- * read. These are the marks the panel makes, the Leaf icon's count and its dot
+ * read. These are the marks the panel makes, the icon's count and its dot
  * for an unread reply; the panel makes no mark of the open threads, since Questions
  * lists each thread message that waits on the user, which the user chose
  * (`panel/panel.js`, "The row"). The user ranked
@@ -231,7 +234,7 @@ let remote: boolean | undefined;
 // draws as a task notification's row, and the words that open the nudge Leaf sends
 // through session messaging (`NUDGE_OPENING` in `server/agents/harnesses/types.ts`). A
 // module can import neither home, so its test draws both rows from them
-// (test_interact_claude_code_module.py).
+// (server/agents/claude-code-module.test.ts).
 const WAKE_SUMMARY = "Leaf wake";
 const NUDGE_OPENING = "leaf wake: ";
 
@@ -271,7 +274,7 @@ type Listing = { pages: Leaf[]; do: Instruction[]; waiting: boolean; title?: str
 
 // The color the word Leaf wears for where the agent's side of a page stands
 // (server/records/activity.ts), in Claude Code's theme: the tone the page's floating
-// panel paints the Leaf icon (`.lf-dot` in chrome.css, `toneOf` in
+// panel paints the icon (`.lf-dot` in chrome.css, `toneOf` in
 // state/activity-words.js), warning when the agent is away or updates wait on an unheld
 // page (`reclaim`), and muted otherwise where no session holds the page.
 function toneOf({ presence, state, intervention }: Leaf["activity"]) {
@@ -382,6 +385,7 @@ async function sessionOf($: EngineInterface) {
     ranFile = `${(await $.env.get("TMPDIR")) || "/tmp"}/leaf-ran-${await $.session.id()}`;
     const set = await $.env.set("LEAF_RAN", ranFile);
     if (set.deny) $.ui.log(`Leaf: LEAF_RAN was not set: ${set.deny}`, { to: "debug" });
+    await leadPath($);
     ranSize = await ranBytes($);
   })().catch((error) => {
     // A read that failed is read again by the next hook.
@@ -409,6 +413,22 @@ function launcher($: EngineInterface) {
   return `${$.plugin.root}/bin/leaf`;
 }
 
+/** Put this copy's `bin/` first on the `PATH` of every process Claude Code starts from
+ * now on, so that a bare `leaf` runs this copy. Claude Code adds a plugin's `bin/`
+ * after the `PATH` it started with. A session started from a shell inside another
+ * Claude Code session, or from a terminal whose server such a shell started, inherits
+ * a `PATH` that names the copy of Leaf that session had loaded. An update leaves that
+ * copy on disk, and its `leaf` would run in place of this one. */
+async function leadPath($: EngineInterface) {
+  const own = `${$.plugin.root}/bin`;
+  const inherited = await $.env.get("PATH");
+  // With no `PATH` set, a shell searches a default list of directories, which a `PATH`
+  // of this one directory would replace.
+  if (!inherited || `${inherited}:`.startsWith(`${own}:`)) return;
+  const set = await $.env.set("PATH", `${own}:${inherited}`);
+  if (set.deny) $.ui.log(`Leaf: PATH was not set: ${set.deny}`, { to: "debug" });
+}
+
 function stopFollower() {
   const current = following;
   following = undefined;
@@ -416,14 +436,14 @@ function stopFollower() {
 }
 
 /** Pause the module's launches, after the one `by` names failed as `why` says, until
- * they `resume`. The failure goes to the transcript, as a dim row the model doesn't read,
- * once until that launch works again or one fails another way. Claude Code writes its
- * debug log only under `claude --debug`, and the user needs the error to tell whether a
- * retry can clear it. */
-function pause($: EngineInterface, by: string, why: string) {
+ * they `resume`. The failure goes to the transcript in the words `said`, as a dim row the
+ * model doesn't read, once until that launch works again or one fails another way. Claude
+ * Code writes its debug log only under `claude --debug`, and the user needs the error to
+ * tell whether a retry can clear it. */
+function pause($: EngineInterface, by: string, why: string, said = `${by} ${why}`) {
   if (reported?.why !== why) {
     reported = { by, why };
-    $.ui.log(`${by} ${why}`);
+    $.ui.log(said);
   }
   if (paused) return;
   paused = true;
@@ -457,6 +477,12 @@ function exited(code: number | null, stderr: string) {
   return text ? `exited with code ${code}: ${text}` : `exited with code ${code}`;
 }
 
+/** The launcher's own words where it found no Bun to run Leaf on, which it exits 127 to
+ * say: the user's next step after an install, so they stand without a diagnostic. */
+function needsBun(code: number | null, stderr: string) {
+  return code === 127 ? stderr.trim() || undefined : undefined;
+}
+
 // How long a hook may run, in ms: the time Leaf counts on (`HOOK_TIMEOUT_SECONDS` in
 // `server/agents/harnesses/types.ts`), and `leaf session-end`'s, within the short bound
 // Claude Code gives the session's end.
@@ -482,7 +508,7 @@ async function hook(
   const attempt = generation;
   const named = `Leaf's ${payload.hook_event_name} hook`;
   const started = await $.clock.now();
-  const failed = async (diagnostic: string) => {
+  const failed = async (diagnostic: string, said?: string) => {
     if (attempt !== generation) return;
     if (signal?.aborted)
       $.ui.log(`${named} was cancelled: ${diagnostic}`, { to: "debug" });
@@ -490,7 +516,7 @@ async function hook(
       $.ui.log(`${named} ran out of its ${timeoutMs} ms: ${diagnostic}`, {
         to: "debug",
       });
-    else pause($, named, diagnostic);
+    else pause($, named, diagnostic, said);
   };
   try {
     const ran = await $.process.run([launcher($), ...args], {
@@ -501,7 +527,10 @@ async function hook(
       timeoutMs,
     });
     if (ran.exitCode !== 0) {
-      await failed(exited(ran.exitCode, ran.stderr));
+      await failed(
+        exited(ran.exitCode, ran.stderr),
+        needsBun(ran.exitCode, ran.stderr),
+      );
       return [];
     }
     if (attempt !== generation) return [];
@@ -722,7 +751,7 @@ function follow($: EngineInterface, session: string) {
           (result.code !== null && [129, 130, 137, 143].includes(result.code))
         )
           $.ui.log(`Leaf: ${FOLLOWER} ${why}`, { to: "debug" });
-        else pause($, FOLLOWER, why);
+        else pause($, FOLLOWER, why, needsBun(result.code, stderr));
       }
     } catch (error) {
       if (following === current) pause($, FOLLOWER, `failed: ${error}`);
@@ -1233,6 +1262,8 @@ export const register: Register = (on, options) => {
   });
 
   on("session.end", async ($, e, next) => {
+    if (holding || (await $.env.get("LEAF_CLEARED")))
+      await $.env.set("LEAF_CLEARED", e.reason === "clear" ? e.sessionId : "");
     named = wanted = undefined;
     generation++;
     begun.clear();

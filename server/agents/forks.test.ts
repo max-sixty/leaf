@@ -15,17 +15,17 @@ import { acceptEvent } from "../serving/event-endpoint";
 import { RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, pluginRoot } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
+import { appendEvent } from "../records/test-helpers";
 import { queuedAgentLines } from "./agent-queue";
+import { makeAgentTestLayer } from "./test-helpers";
 import {
   type AgentsEnvCtx,
   DEFAULT_PAGE_HTML,
   PLAN_GROUP,
   act,
-  appendEvent,
   claimForSession,
   initClaimedPage,
   initTestPage,
-  makeAgentsTestLayer,
   say,
   sessionEnv,
   withAgentsEnv,
@@ -658,7 +658,7 @@ const testRetractAndFollowerManyPages = Effect.fnUntraced(function* ({
   const frames: Array<ReadonlyArray<Record<string, unknown>>> = [];
   let laneUpDuring = false;
   const done = yield* Deferred.make<void>();
-  const newIds: Array<string> = [];
+  const written = yield* Deferred.make<readonly [string, string]>();
   let triggered = false;
   const fiber = yield* Effect.forkChild(
     hooks.cmdPages({ session_id: "s-many" }, "claude-code", {
@@ -675,10 +675,9 @@ const testRetractAndFollowerManyPages = Effect.fnUntraced(function* ({
             );
             yield* Effect.forkChild(
               Effect.gen(function* () {
-                newIds.push(
-                  (yield* say(firstPage, "user", "Forking first?")).id,
-                  (yield* say(lastPage, "user", "Forking last?")).id,
-                );
+                const firstId = (yield* say(firstPage, "user", "Forking first?")).id;
+                const lastId = (yield* say(lastPage, "user", "Forking last?")).id;
+                yield* Deferred.succeed(written, [firstId, lastId] as const);
               }).pipe(Effect.provideContext(ctx), Effect.ignore),
             );
           } else if (parsed.do.length >= 2) {
@@ -687,7 +686,10 @@ const testRetractAndFollowerManyPages = Effect.fnUntraced(function* ({
         }),
     }),
   );
-  yield* Deferred.await(done).pipe(Effect.ensuring(Fiber.interrupt(fiber)));
+  const [, [firstId, lastId]] = yield* Effect.all([
+    Deferred.await(done),
+    Deferred.await(written),
+  ]).pipe(Effect.ensuring(Fiber.interrupt(fiber)));
   assert.isTrue(laneUpDuring);
   assert.isFalse(
     yield* leases.leaseSpeaksHere(home.sessionLeasePath("s-many", "fork-lane")),
@@ -699,8 +701,8 @@ const testRetractAndFollowerManyPages = Effect.fnUntraced(function* ({
   assert.deepStrictEqual(
     new Set(frames.at(-1)!.map((d) => d["id"])),
     new Set([
-      `line:${pageKeyOfCanonical(firstPage)}:${newIds[0]}`,
-      `line:${pageKeyOfCanonical(lastPage)}:${newIds[1]}`,
+      `line:${pageKeyOfCanonical(firstPage)}:${firstId}`,
+      `line:${pageKeyOfCanonical(lastPage)}:${lastId}`,
     ]),
   );
 });
@@ -744,7 +746,7 @@ const testFollowerMovedOn = (moved: "protocol" | "removed") =>
       );
     }
     const sid = `s-moved-${moved}`;
-    const movedLayer = makeAgentsTestLayer(sessionEnv(stateHome, sid), {
+    const movedLayer = makeAgentTestLayer(sessionEnv(stateHome, sid), {
       wrapFs: (base) => ({
         ...base,
         realPath: (p) =>
@@ -782,7 +784,10 @@ const testFollowerMovedOn = (moved: "protocol" | "removed") =>
             }).pipe(Effect.provideContext(movedCtx), Effect.ignore),
         })
         .pipe(Effect.flip);
-      assert.deepStrictEqual([exit._tag, exit.exitCode], ["ExitStatusError", 75]);
+      assert.deepStrictEqual(
+        exit._tag === "ExitStatusError" ? [exit._tag, exit.exitCode] : [exit._tag],
+        ["ExitStatusError", 75],
+      );
       assert.isFalse(
         yield* leases.leaseSpeaksHere(home.sessionLeasePath(sid, "fork-lane")),
       );
@@ -800,7 +805,7 @@ const testLockTimeRace = () =>
       {
         session: "s1",
         layer: {
-          wrapLock: (real) =>
+          wrapFileLock: (real) =>
             FileLock.of({
               ...real,
               withLock: (lockPath, use, opts) =>

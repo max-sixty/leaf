@@ -37,8 +37,8 @@ import {
   unclaimedVisualGesture,
   visualCandidates,
   visualOwner,
-  visualParts,
 } from "../readings/anchor-resolution.js";
+import { visualParts } from "../state/visual-parts.js";
 import {
   elementByIdWith,
   followDrawn,

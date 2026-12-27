@@ -18,7 +18,8 @@
  * which would otherwise be said twice; where the user stands comes back with the status
  * a moment later. The Go-to word follows the standing facts.
  *
- * In a mode the field keeps its draft but takes no words (`still`). Close
+ * In a mode the field keeps its draft but takes no words (`still`) until the user goes
+ * to write in it, by a press, `c` or Enter on a thread, which ends the mode. Close
  * replaces the page's usual action unless the user can act on a notice,
  * a walk in this mode or a selection. A comparison offers Next change from
  * the start when it has more than one change.
@@ -28,7 +29,7 @@
  * that one: a notice's, such as a Resolve's Next thread and t, or Show changes and g V v
  * with news of changes (transport/notifications.js, `press`), or an error's, such as Resume
  * writing and g i after a refused send (transport/errors.js). A notice's press holds the
- * end even while it can't run, as a Resolve's Undo before the log has the Resolve, or
+ * end even while it can't run, as a Resolve's Undo once a newer gesture stands, or
  * its Next thread once it has moved the user on to the last open thread: the end then
  * offers nothing, since another press there would read as the notice's.
  * Otherwise it offers, by the reading's `end`:
@@ -204,7 +205,8 @@ const FIELD_READINGS                          = Object.freeze([
   // Words selected on the page, while they stand, inside a mode too, after the Go-to
   // word while its sequence waits. A press on the field comments on them
   // (annotations/composing/page-selection.ts, `selectedWords`), the one route a finger
-  // has to them; the user chose that over a worded step standing in the marks' place,
+  // has to them, so to a finger an open thread's field says them too until a reply is
+  // begun in it; the user chose that over a worded step standing in the marks' place,
   // which took a mode's steps away while it stood, accepting that a press on the field
   // addresses selected words whenever they stand. Its end says Comment… and c, as at
   // rest, which the user chose over c alone after the quote. Where the page shows no
@@ -212,7 +214,6 @@ const FIELD_READINGS                          = Object.freeze([
   // a draft the mode chip names them.
   {
     says: "selection",
-    field: "page",
     claims: (f) =>
       f.selected === null
         ? null
@@ -244,7 +245,7 @@ const FIELD_READINGS                          = Object.freeze([
     press: (f) => f.notice?.press ?? null,
     end: (f) => (f.notice?.owned ? "none" : "moment"),
   },
-  // An open thread's reply box shows whose turn it is beside the Leaf icon
+  // An open thread's reply box shows whose turn it is beside the icon
   // (field.ts, `replyTurn`). Its end says Reply with the key that
   // enters it, as the page's field says Comment (`end`), so the word goes with its key
   // where `c` writes elsewhere, as when a walk goes on to a stop on the page and the
@@ -254,13 +255,12 @@ const FIELD_READINGS                          = Object.freeze([
   // with the turn left to the thread's messages, and the agent's words in a lane of
   // their own before the seat. Reply takes the one dim face the user chose for every
   // comment box's word. To a finger, which is shown no keys and so no Reply at the end,
-  // the field says Reply as its own words instead (the header). While a mode stands
-  // the box takes no reply, so it says nothing and its end offers the mode's Close
-  // (`still`).
+  // the field says Reply as its own words instead (the header). While a mode stands its
+  // end offers the mode's Close, where Escape would end it (`still`).
   {
     says: "turn",
     field: "thread",
-    claims: (f) => (f.keys || f.still ? [] : f.destination()),
+    claims: (f) => (f.keys ? [] : f.destination()),
     end: "moment",
     offers: true,
   },
@@ -337,7 +337,9 @@ function endOf(
     const walk = stands(f.walkPress());
     if (walk) return walk;
   }
-  if (f.still) return stands(f.close());
+  // A finger has the mode's ✕, so its end says that the field takes words.
+  const close = f.still && f.keys && stands(f.close());
+  if (close) return close;
   if (kind === "key") return "";
   if (f.thread) {
     const reopen = f.threadPress?.();
@@ -346,7 +348,7 @@ function endOf(
   }
   // A notice passes in a moment, and under a finger keeps the whole line.
   const says = wordsText(words) && (f.keys || reading.says === "status");
-  return stands(f.pagePress()) ?? (says ? COMMENT_HINT : "");
+  return (!f.still && stands(f.pagePress())) || (says ? COMMENT_HINT : "");
 }
 
 /** A press that stands at the field's end (the header): one a key of its would make from

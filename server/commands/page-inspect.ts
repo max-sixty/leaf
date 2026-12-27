@@ -12,6 +12,7 @@ import { resultCommand } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { CssCountsSchema, CssFindingSchema } from "../source/css";
 import { inspectPage } from "../source/inspect";
+import { RevisionCache } from "../source/revisions";
 import { resolvePageDir } from "../storage/files";
 
 const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
@@ -104,7 +105,7 @@ export const pageInspectCommand = resultCommand(
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
       return yield* inspectPage(pageDir, Option.getOrUndefined(revision)).pipe(
-        Effect.provide(FileLock.layer),
+        Effect.provide([FileLock.layer, RevisionCache.layer]),
       );
     }),
 ).pipe(Command.withDescription("Count a page's words and list its CSS and scripts."));

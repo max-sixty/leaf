@@ -1,14 +1,13 @@
-/* Compiled from render_application_boundary.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_application_boundary.py and its journeys namesake do
-   inside the page. */
+/* Compiled from render_application_boundary.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/application-boundary/ and
+   tests/journeys/test_render_application_boundary.py do inside the page. */
 import {
   dispatchWidget,
   getService,
-  holdFocus,
   readAtom,
   readingRegionFor,
   readWidget,
   ThreadActions,
-  watchPresentation,
+  whenApplicationPresented,
 } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
 import { readWork, scrollerFor } from "/runtime/widget-api.js";
@@ -114,48 +113,6 @@ export function replyFocused()          {
   return active !== null && active === destination;
 }
 
-/** Open the thread `id` at its message `message`, both by id, as a widget's link to
- *  the message does (`threadActions.open`): whether it arrived anywhere. */
-export async function openMessage(id        , message        )                   {
-  const thread = readThreads(readAtom).threads.find((one) => one.id === id);
-  const key = thread?.msgs.find((one) => one.id === message)?.key;
-  if (!thread || !key) throw new Error(`the page holds no message ${message} in ${id}`);
-  return (
-    (await getService(ThreadActions).threadActions.open(thread.key, {
-      message: key,
-    })) !== null
-  );
-}
-
-/** Whether Leaf holds the focus within `scope` across a change to it (`holdFocus`),
- *  handing back the call that restores it. */
-export function holdsFocusIn(scope         )          {
-  return typeof holdFocus(scope) === "function";
-}
-
-/** Replace the keyed row of `list`'s shadow tree and the editor slotted into it with
- *  copies, as a widget redrawing both does, holding the focus across them by the rows'
- *  `data-row` key (`holdFocus`). Returns whether the hold put the focus back. */
-export function replaceSlottedEditor(list         )                                 {
-  const scope = list.shadowRoot?.querySelector("section");
-  const row = scope?.querySelector("[data-row]");
-  const editor = list.querySelector("input[slot=editor]");
-  if (!scope || !(row instanceof HTMLElement) || !(editor instanceof HTMLInputElement))
-    throw new Error(`${list.id} holds no keyed row with a slotted editor`);
-  const restore = holdFocus(scope, { key: "data-row" });
-  if (!restore) throw new Error(`nothing in ${list.id} holds the focus`);
-  const nextRow = row.cloneNode(true);
-  const nextEditor = editor.cloneNode(true);
-  if (!(nextEditor instanceof HTMLInputElement))
-    throw new Error("an input copies as one");
-  nextRow.dataset.revision = "2";
-  nextEditor.placeholder = "Updated draft";
-  nextEditor.value = editor.value;
-  row.replaceWith(nextRow);
-  editor.replaceWith(nextEditor);
-  return restore();
-}
-
 /** Open the comment box on `widget`, as its own control does (`composeThread`). */
 export function composeOn(widget         )          {
   return getService(ThreadActions).composeThread({
@@ -222,18 +179,21 @@ export function createdKey()         {
 
 let presentedWithout           = [];
 
-/** Watch each pass that presents the page for the message `id`, which the reading holds
+/** Watch the page, at each frame that finds it presented, for the message `id`, which the reading holds
  *  but `reader`, a package's reader, hasn't drawn, with the widget `widget` its words
  *  hold rendered (`presentedBeforeParts`). */
 export function watchPresentedParts(reader         , id        , widget        )       {
-  presentedWithout = [];
-  watchPresentation(() => {
+  const missing           = (presentedWithout = []);
+  const look = async ()                => {
+    await whenApplicationPresented();
     const held = readThreads(readAtom).threads.some((thread) => thread.id === id);
     const drawn = reader.querySelector(
       `[data-lf-event="${id}"] #${widget}[data-lf-rendered]`,
     );
-    if (held && !drawn) presentedWithout.push(id);
-  });
+    if (held && !drawn) missing.push(id);
+    requestAnimationFrame(() => void look());
+  };
+  void look();
 }
 
 /** The messages a pass presented the page without, since `watchPresentedParts`. */

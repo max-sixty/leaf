@@ -46,7 +46,7 @@ import { isUnheld } from "./unheld.js";
 
 
 
-// The Leaf icon's tone for where the agent's side stands (server/records/activity.ts):
+// The icon's tone for where the agent's side stands (server/records/activity.ts):
 // at work (including while held by a dialog in its own window); there with nothing
 // stalled; stalled, between turns, or unheld with an update unanswered; and no tone
 // where no session holds the page otherwise.
@@ -307,20 +307,26 @@ export function pageStatus(
   // itself that it is waiting. Unless the browser says it has no network (`cutOff`), a tab
   // can't tell a session that ended while the tab was hidden from a dropped network, so a
   // local page's words are true of both. No session of the user's can bring back a hosted
-  // copy (`publication`). The Leaf icon turns red and the words stay a report
+  // copy (`publication`). The icon turns red and the words stay a report
   // (floating-panel.css), except where the last reading had already said that no session
   // holds the page.
   if (reach !== "reached") {
-    const local = state && !state.publication;
     const agent = state?.agent ?? "the agent";
-    const [summary, adds] = !local
-      ? ["Lost the connection — reconnecting", ""]
-      : cutOff(get)
-        ? ["You’re offline", "This page catches up once you’re back online."]
-        : [
-            `Page offline — ask ${agent} for it`,
-            `If ${agent} has quit, start it and ask for this page.`,
-          ];
+    // A tab that has read no state draws the page as its author wrote it, as one the
+    // browser restored from its own copy does, without anything the user did there.
+    const [summary, adds] = !state
+      ? [
+          "Not up to date — reconnecting",
+          "What Leaf saved is kept, and shows once the page is back.",
+        ]
+      : state.publication
+        ? ["Lost the connection — reconnecting", ""]
+        : cutOff(get)
+          ? ["You’re offline", "This page catches up once you’re back online."]
+          : [
+              `Page offline — ask ${agent} for it`,
+              `If ${agent} has quit, start it and ask for this page.`,
+            ];
     return {
       kind: "unreachable",
       tone: isUnheld(state) ? "" : "blocked",
@@ -402,11 +408,11 @@ export function pageStatus(
   };
 }
 
-// The page's two work lists (`served_state.work_lists`), as the status's explanation names
-// them: each side's kinds and the title of each open task the agent opened itself. The
-// floating panel counts what waits on the user on its leaf. What a widget registered is
-// counted as what is left to answer, since only Questions' By kind names it by its widget
-// (`questionWord`).
+// The page's two work lists (server/records/activity.ts, `workLists`), as the status's
+// explanation names them: each side's kinds and the title of each open task the agent
+// opened itself. The floating panel counts what waits on the user on its leaf. What a
+// widget registered is counted as what is left to answer, since only Questions' By kind
+// names it by its widget (`questionWord`).
 // A question asked in a message is counted with them, so kinds that share words share
 // one count.
 const TO_ANSWER = Object.freeze(["to answer", "to answer"]         );
@@ -439,7 +445,7 @@ function workListKinds(items                         ) {
     const count = counted(size, nouns[0], nouns[1]);
     if (nouns !== TASK) return [leafSays(count)];
     // A task the agent opened itself outlasts the turns and the thread that opened it
-    // (server/records/tasks-workflows.ts), so each open one is named, including one on
+    // (server/records/tasks.ts), so each open one is named, including one on
     // a thread the user has resolved.
     return [leafSays(`${count} (`), ...titles, leafSays(")")];
   });
@@ -486,7 +492,7 @@ const statusKind = (
         : "away";
 
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
-// beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the Leaf
+// beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the
 // icon's `tone`, the row's `summary`, the `explanation` and what it `adds` to the
 // summary, and whether the status `asks` the user to act. The explanation names each open
 // task the agent opened itself, so it is joined only when a seat reads it: most reads of

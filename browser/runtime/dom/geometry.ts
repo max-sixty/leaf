@@ -678,11 +678,11 @@ export const landingBand = (
   band.covered = uncovered.bottom - band.bottom;
   return band;
 };
-// How far up from the window's foot a landing stops for an on-screen keyboard over it and
-// the covers standing at that foot (`coverBoxes`), read where they come to rest: their reach, with the room the
-// root keeps above them (`--lf-landing-foot`, base.css), or null where none stands
-// there or nothing states that room, as on an export. `across` narrows them to the
-// covers in a destination's columns.
+// How far up from the window's foot a landing stops: the reach of an on-screen keyboard
+// over it and of the covers standing at it (`coverBoxes`), read where they come to rest,
+// with the room the root keeps above them, or above the foot itself where none stands
+// there (`--lf-landing-foot`, base.css), or null where nothing states that room, as on an
+// export. `across` narrows them to the covers in a destination's columns.
 //
 // Reading the covers keeps a landing above a view the panel holds open, as when a
 // thread opened in the panel lands its passage, `q` walks with Questions open, or a press
@@ -705,7 +705,7 @@ function footCover(
   for (const box of boxes)
     if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))
       top = Math.min(top, box.top);
-  return top < bottom ? bottom - top + clear : null;
+  return bottom - top + clear;
 }
 // How far a scroll of `box` by `by`, in its scroll offset and down positive, carries
 // `node` before `node` first stops riding it, in the same measure: the whole scroll for
@@ -775,10 +775,10 @@ function insetBand(scroller: Element, inset: ReturnType<typeof scrollPadding>) {
 // Leaf's minimum clearance in `--lf-landing-top` (base.css), which a floating editor's
 // override hides from the browser alone; taking the larger of it and the root's
 // `scroll-padding-top` honours a page's own `scroll-padding-top` while still clearing
-// Leaf's head room and root headers. The root's foot ends above the chrome there
-// (`footCover`), which never reaches the browser: as the root's `scroll-padding-bottom`,
-// a band across the whole window would have the browser's own reveals scroll the page
-// under a box stuck beside the panel. Callers that measure from the scroller's own box
+// Leaf's head room and root headers. The root's foot takes the larger of the page's own
+// `scroll-padding-bottom` and the reach of the chrome there (`footCover`), which never
+// reaches the browser: as the root's padding, a band across the whole window would have
+// the browser's own reveals scroll the page under a box stuck beside the panel. Callers that measure from the scroller's own box
 // take the clearance here rather than reading the style themselves.
 export const landingInsets = (scroller: Element) => coveredInsets(scroller).insets;
 function coveredInsets(scroller: Element) {
@@ -786,15 +786,15 @@ function coveredInsets(scroller: Element) {
   const padding = scrollPadding(style);
   const top = Number.parseFloat(style.getPropertyValue("--lf-landing-top"));
   const root = scroller === document.documentElement;
-  const cover = root ? footCover(style, coverBoxes(null, { rest: true })) : null;
+  const cover = (root && footCover(style, coverBoxes(null, { rest: true }))) || 0;
   const insets = {
     ...padding,
     top:
       (Number.isNaN(top) ? padding.top : Math.max(padding.top, top)) +
       (root ? unpaintedHeaders() : 0),
-    bottom: cover ?? padding.bottom,
+    bottom: Math.max(padding.bottom, cover),
   };
-  return { insets, covered: cover ?? 0 };
+  return { insets, covered: insets.bottom - padding.bottom };
 }
 function scrollPadding(style: CSSStyleDeclaration) {
   const inset = (side: "Top" | "Right" | "Bottom" | "Left") =>

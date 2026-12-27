@@ -7,8 +7,9 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import type { RefusedError } from "../platform/refusals";
 import { readEvents, readPageLog } from "../records/events";
-import { TaskReading, answerRef } from "../records/tasks-workflows";
+import { TaskReading, answerRef } from "../records/tasks";
 import { buildThreads, loggedFragment } from "../records/threads";
+import { appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { latestRevision } from "../source/revisions";
 import { queuedAgentLines } from "./agent-queue";
@@ -23,7 +24,6 @@ import {
   DEFAULT_PAGE_HTML,
   PLAN_GROUP,
   act,
-  appendEvent,
   claimForSession,
   cli,
   cliOk,
@@ -59,7 +59,10 @@ const threadTitles = (pageDir: string) =>
   readEvents(pageDir).pipe(
     Effect.map((events) =>
       Object.fromEntries(
-        [...buildThreads(events, new Map()).entries()].map(([id, t]) => [id, t.title]),
+        [...buildThreads(events, { within: new Map() }).entries()].map(([id, t]) => [
+          id,
+          t.title,
+        ]),
       ),
     ),
   );
@@ -930,6 +933,7 @@ describe("agents/responses contracts", () => {
   it.live.each([null, "progress", "failure-markup"] as const)(
     "first successful reply on a revision notes page check advice once (earlier=%s)",
     (earlier) => withAgentsEnv("leaf-resp-adv-", {}, testRevisionAdvice(earlier)),
+    { tags: ["integration"] },
   );
   it.live(
     "preserves page identity on retries, names open task on --done after --task, and exercises full author API",

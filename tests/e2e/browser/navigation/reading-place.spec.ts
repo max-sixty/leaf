@@ -1408,7 +1408,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await waitNavIdle(page);
     await page.goForward();
     await expect(page.locator("#ask")).toBeFocused();
+    // The return puts the entry's selection back once the browser has applied the
+    // traversal (records/history.js), so clearing it any earlier is undone, and the
+    // selection then holds the revision, whose first paragraph it changes.
+    await waitNavIdle(page);
     await page.evaluate(() => getSelection()?.removeAllRanges());
+    await expect(page.getByText("“words to select”")).toHaveCount(0);
     await served.publish(
       2,
       leafPage(
@@ -1594,6 +1599,47 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await page.waitForURL(/#items:b\/3$/);
     await expect(b3).toBeInViewport();
   });
+
+  test(
+    "back returns to the list a second link was pressed in",
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const line = (n: number) =>
+        encodeURIComponent(JSON.stringify(["a.py", "source", "new", n]));
+      const patch =
+        "diff --git a/a.py b/a.py\nnew file mode 100644\n--- /dev/null\n+++ b/a.py\n" +
+        `@@ -0,0 +1,200 @@\n${times(200, (n) => `+line ${n + 1}\n`)}`;
+      const served = await serve(
+        leafPage(
+          "Faults",
+          `<h1 id="top">Faults</h1>${times(20, (n) => `<p>Before ${n}.</p>`)}` +
+            `<p id="list"><a href="#patch:${line(20)}">First</a> ` +
+            `<a href="#patch:${line(180)}">Second</a></p>` +
+            `${times(30, (n) => `<p>After ${n}.</p>`)}` +
+            `<lf-diff id="patch"><pre>${patch}</pre></lf-diff>`,
+        ),
+        { packages: ["default", "diff"] },
+      );
+      await openPage(page, served.baseUrl);
+      const list = page.locator("#list");
+      const row = (n: number) =>
+        page.locator(`#patch [data-lf-datum-label="a.py · new line ${n}"]`);
+      await list.getByRole("link", { name: "First" }).click();
+      await expect(row(20)).toBeInViewport();
+      await list.scrollIntoViewIfNeeded();
+      await scrollSettled(page);
+      const stood = await list.evaluate((node) => node.getBoundingClientRect().top);
+      await list.getByRole("link", { name: "Second" }).click();
+      await expect(row(180)).toBeInViewport();
+      await page.goBack();
+      await waitNavIdle(page);
+      await scrollSettled(page);
+      expect(page.url()).toContain(line(20));
+      // WebKit scrolls to whole pixels.
+      const stands = await list.evaluate((node) => node.getBoundingClientRect().top);
+      expect(Math.abs(stands - stood)).toBeLessThan(2);
+    },
+  );
 
   test("a trip that puts a thread away leaves an entry naming none", async ({
     page,
@@ -2157,12 +2203,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       files: {
         "page/registry.json": JSON.stringify({
           "lf-projecting": {
-            description: "An element whose tag declares bound data.",
-            attributes: { properties: { source: { type: "string" } } },
-            inputs: { text: { contract: "text-document", source: "source" } },
+            description: "A widget that draws what its author wrote.",
+            attributes: { properties: {} },
             example: '<lf-projecting id="example"></lf-projecting>',
           },
         }),
+        "page/widgets/lf-projecting.js": widgetFixture("authored-wrapper.js"),
       },
     });
     await openPage(page, served.url);
@@ -3043,7 +3089,7 @@ ${context}
     await page.keyboard.press("Escape");
     await page.locator("#away").scrollIntoViewIfNeeded();
 
-    await page.locator(".lf-fp-leaf").tap();
+    await page.locator(".lf-fp-icon").tap();
     await panelSettled(page, true, "threads");
     await page.keyboard.press("g");
     await page.keyboard.press("v");

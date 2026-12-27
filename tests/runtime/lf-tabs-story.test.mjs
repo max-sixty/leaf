@@ -121,14 +121,14 @@ const asked = (counts) => ({
 test("a tab says whose turn its panel is, and what it shows only as a mark", () => {
   /** @param {object} given @param {boolean} [side] */
   const row = (given, side = true) => {
-    const { answer, icon, description } = rowFacts(
+    const { answer, symbol, description } = rowFacts(
       { id: "item", label: "item", ...given },
       {
         side,
         agent: "Claude",
       },
     );
-    return [icon, answer, description];
+    return [symbol, answer, description];
   };
   const cases = [
     [{}, null, "", ""],
@@ -206,8 +206,8 @@ test("a search match counts in each panel around it, shadow trees and closed pan
   const search = (state) => registry.getNodes().get(PageSearch.atom)?.setValue(state);
 
   search({ open: true, query: "copper", active: 4, matches });
-  assert.deepEqual(registry.get(parts), { open: true, counts: [5, 1], active: 0 });
-  assert.deepEqual(registry.get(inner), { open: true, counts: [2, 1], active: 1 });
+  assert.deepEqual(registry.get(parts), { counts: [5, 1], active: 0 });
+  assert.deepEqual(registry.get(inner), { counts: [2, 1], active: 1 });
   search({ open: true, query: "copper", active: 5, matches });
   assert.equal(registry.get(parts).active, 1);
   assert.equal(registry.get(inner).active, -1);

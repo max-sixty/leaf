@@ -45,6 +45,7 @@ import {
   Component,
   Context,
   Effect,
+  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -107,16 +108,17 @@ import {
   transcriptFoot,
   transcriptMessage,
   transcriptNewsMoves,
+  watchHeldParts,
 
 
 } from "./held-news.js";
-import { watchHeldParts } from "./message-part.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
 import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit.js";
-import { changeResolution, landResolution,              } from "./folding.js";
+import { changeResolution,              } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
+  inUse,
   landAnswer,
   landSend,
   pinnedReply,
@@ -145,14 +147,13 @@ import {
 // The thread as the registry reads it, one member for each thread
 // ---------------------------------------------------------------------------
 
-const sameQuote = (a         , b         ) => JSON.stringify(a) === JSON.stringify(b);
 // The words the thread is about, which follow the page and where placement puts them
 // as well as the thread.
 const quoteAtom = Atom.family((key        ) =>
   Atom.make((get) => {
     const record = get(threadRecordAtom(key));
     return record ? quoteReading(get, record) : null;
-  }).pipe(Atom.withEquality(sameQuote)),
+  }).pipe(Atom.withEquality(Equal.equals)),
 );
 // What a card draws its thread from: its reading and quote.
 const sourceAtom = Atom.family((key        ) =>
@@ -271,9 +272,6 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   Awaits: { stands: Schema.Boolean },
   // The view's first draw of the thread has committed.
   Viewed: {},
-  // A press of the thread's resolution sent its gesture under `attempt`, which the
-  // card's draw now shows (`ResolutionPress`, `LandResolution`).
-  Resolving: { attempt: Schema.String },
 });
 
 /** What a card tells the surface drawing it: whether the thread it shows stands
@@ -514,6 +512,7 @@ const CardWork = Mount.makeStream(
               end = followEnd(
                 scroller,
                 (before) => !stood || answers.placesEnd(before),
+                () => inUse(scroller),
               );
             };
             // How the box stood as each draw began, which `drawing` reads after it.
@@ -620,16 +619,16 @@ const CardWork = Mount.makeStream(
                   landed = sent.n;
                   if (currentLocationIn(readAtom, node)) landSend(node, sent.foot);
                 }
-                if (!boxed(next)) {
+                if (panel) {
+                  panel.drawn(key);
+                  settle();
+                }
+                if (panel || !boxed(next)) {
                   const said = model.messages.filter(({ progress }) => !progress);
                   const last = said.findLastIndex(({ author }) => author === "user");
                   const answer = said[last + 1];
                   if (answer)
                     landAnswer(node, transcriptMessage(transcript() , answer.key));
-                }
-                if (panel) {
-                  panel.drawn(key);
-                  settle();
                 }
               }
               follow();
@@ -770,10 +769,9 @@ const AlreadyResolved = Command.make(
 );
 /** Resolves or reopens the thread as `press`, a press of its resolution on the surface
  *  `press.surface`, means (`ResolutionPress`): it shows what every place of the thread
- *  holds, then resolves or reopens it, and says the gesture's attempt, whose landing
- *  takes the user where the surface takes them (`landing`), as the floating panel's view
- *  does (thread.ts), else into the thread's card `node` as the card
- *  lands them (folding.ts, `landResolution`). */
+ *  holds, then resolves or reopens it, and takes the user where the surface takes them
+ *  (`landing`), as the floating panel's view does (thread.ts), else into the thread's
+ *  card `node` (folding.ts, `changeResolution`). */
 function pressResolution(
   {
     key,
@@ -841,22 +839,10 @@ export class ResolutionPress extends Command.Service                 ()(
       reopen: Schema.Boolean,
       surface: Schema.String,
     },
-    success: Schema.NullOr(Schema.String),
   },
 ) {}
-/** Lands the resolution a press sent under `attempt` (folding.ts, `landResolution`): the
- *  view that took the press issues it from its update for the press's result, which runs
- *  once the draw showing the gesture has committed. */
-export const LandResolution = Command.make(
-  "ThreadCard.landResolution",
-  { args: { attempt: Schema.String } },
-  ({ attempt }) =>
-    Effect.promise(() => landResolution(attempt)).pipe(Effect.as(Component.noop)),
-);
 /** What a resolution's press acts by (`ResolutionPress`), which every view drawing one
- *  provides: a card, and the floating panel's head line and field end. It says the
- *  gesture's attempt, which the view lands once it has drawn the gesture
- *  (`LandResolution`). */
+ *  provides: a card, and the floating panel's head line and field end. */
 export const threadResolution = ResolutionPress.toLayer(
   Effect.gen(function* () {
     const { commands } = yield* ThreadActions;
@@ -866,7 +852,7 @@ export const threadResolution = ResolutionPress.toLayer(
           press.surface === PANEL
             ? Option.getOrNull(yield* Effect.serviceOption(PanelThread))
             : null;
-        return pressResolution(
+        yield* pressResolution(
           press,
           panel?.resolving(press.key, press.reopen) ?? {
             node: yield* cardNode,
@@ -877,15 +863,6 @@ export const threadResolution = ResolutionPress.toLayer(
       });
   }),
 );
-
-// A press of the thread's resolution on the surface `surface`, Reopen where `reopen`,
-// whose gesture the card lands once it has drawn it (`Resolving`).
-const resolutionPress = (thread               , reopen         , surface        ) =>
-  ResolutionPress.make({ key: thread.key, id: thread.id, reopen, surface }).pipe(
-    Command.map((attempt) =>
-      attempt === null ? Component.noop : ThreadCardMessage.Resolving({ attempt }),
-    ),
-  );
 
 // ---------------------------------------------------------------------------
 // The card
@@ -975,7 +952,6 @@ const ThreadCardNoDeps = Html.component({
       $.model.arrived
         ? $.model
         : $.evolve({ arrived: () => true }).run(ViewDrawn.make({})),
-    Resolving: ($, { attempt }) => $.run(LandResolution.make({ attempt })),
     UnreadSeat: ($, { offered }) =>
       offered === $.model.unreadSeat
         ? $.model
@@ -1008,7 +984,14 @@ const ThreadCardNoDeps = Html.component({
         case "RequestedAlreadyResolved":
           return $.run(AlreadyResolved.make({ id: thread.id }));
         case "RequestedResolution":
-          return $.run(resolutionPress(thread, event.reopen, $.props.surface));
+          return $.run(
+            ResolutionPress.make({
+              key: thread.key,
+              id: thread.id,
+              reopen: event.reopen,
+              surface: $.props.surface,
+            }),
+          );
         // A floating card's frame follows what its reply box holds.
         case "ReplyChanged":
           return $.props.surface === FLOATING

@@ -97,7 +97,7 @@ export function marginMapGroups                 (
             key: dialogItemKey(entry, item),
             entry,
             item,
-            icon: face.icon,
+            symbol: face.symbol,
             label: mapActionLabel(item, visibleLabel, entryTitle),
             visibleLabel,
             // The name as the row draws it, where someone says part of it (base/voice.js).
@@ -116,7 +116,7 @@ export function marginMapGroups                 (
           entry,
           offered,
           record,
-          icon: record.icon,
+          symbol: record.symbol,
           glyph: record.glyph,
           label: record.accessibleLabel,
           visibleLabel: visibleContributionEntryLabel(record),

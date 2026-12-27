@@ -46,7 +46,7 @@ export function byId(id        )              {
 export function details(count        )          {
   return Array.from({ length: count }, (_, index)        => ({
     key: `detail-${index}`,
-    icon: "dot",
+    symbol: "dot",
     label: `Detail ${index}`,
     rank: "secondary",
   }));
@@ -135,7 +135,7 @@ export function drawn(ids                   )          {
 }
 
 /** A control the catalogue of `leaf-dev margin-entries` chooses: the element it stands
- *  on, its words, the icon or glyph it wears, how it behaves, where its row ranks it,
+ *  on, its words, the symbol or glyph it wears, how it behaves, where its row ranks it,
  *  its tone, whether it is an open disclosure, and the count it wears, null for none. */
 
 
@@ -156,7 +156,7 @@ export function contributeControls(controls                    )       {
     const entry        = {
       key: control.id,
       label: control.label,
-      icon: control.icon,
+      symbol: control.symbol,
       glyph: control.glyph,
       behavior: control.behavior,
       rank: control.rank,

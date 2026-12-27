@@ -44,26 +44,31 @@ they are in and the secondary controls named below.
   one line), and each mode fits in it, whatever its font size.
 - **Incoming thread updates move visible content only in the thread the user is in.**
   There a message draws at once. What they read stays, and the reply box moves down by
-  the message's height. If they have done nothing since they sent, the page then scrolls
-  by the least that shows the answer and the reply box. While they are in the reply
-  box, or have left a draft in it, it stays instead, and the earlier messages move up.
-  Any other thread on screen stays as it is until the user goes to it, and shows a
-  notice of fixed size that news is waiting. As a thread grows, secondary controls such as Resolve may move out from
+  the message's height. If they have done nothing since they sent, the page, or the
+  panel's view, then scrolls by the least that shows the answer and the reply box. While
+  they are in the reply box, or have left a draft in it, it stays instead, and the
+  earlier messages move up. Any other thread on screen stays as it is until the user goes
+  to it, and shows a notice of fixed size that news is waiting. As a thread grows,
+  secondary controls such as Resolve may move out from
   under a resting pointer, but the words being written and their Send may not
   (`runtime/records/thread/held-news.js`).
 - **What the reader reads stays put through re-renders and revisions.** A field they
-  type in or a control they are on stays put instead, and the words above it move. The
-  browser's scroll anchoring keeps the place through a re-render, so a draw keeps the
-  nodes it doesn't change. Where anchoring can't, `runtime/readings/user-place.js` does
-  through a re-render and `runtime/readings/reading-place.js` through a revision or a
-  change of layout. No other code scrolls to put the reader back, except to place a fold
-  before it closes (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
+  type in or a control they are on stays put instead, and the words above it move. In a
+  comment box or a thread's card, what the comment or thread is about (words, a widget
+  or a shape) stays put too. The browser's scroll anchoring keeps the place through a
+  re-render, so a draw keeps the nodes it doesn't change. Where anchoring can't,
+  `runtime/readings/user-place.js` does through a re-render and
+  `runtime/readings/reading-place.js` through a revision or a change of layout. No other
+  code scrolls to put the reader back, except to place a fold before it closes
+  (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
   narrows or re-wraps the page's blocks. The page lays out in the whole window. The
   floating panel may cover text, and the user folds it where it does.
 - **A box floating over the page grows inside the window**, toward the side with room.
   Neither its growth nor a send scrolls the page. Opening a card may scroll the page, to
-  stand the card clear of its target.
+  stand the card clear of its target. On a phone, a thread opens at the end of the window
+  its subject isn't in, and reaches no further than the subject
+  (`runtime/panel/thread-place.ts`).
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
   stream, and where the user's task needs an area to stay in view while its contents
   move. In both it declares `--lf-holds-height: 1`, which says the fixed height is meant.
@@ -112,7 +117,7 @@ they are in and the secondary controls named below.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A symbol that is only related to the action, such as a speech
   bubble for answering a question, leaves the reader guessing, and a tooltip doesn't fix
-  that. `ACTIONS` (`runtime/lib/icon-paths.js`) gives each action its one symbol and
+  that. `ACTIONS` (`runtime/lib/symbols.js`) gives each action its one symbol and
   name. An action with two states is one control whose symbol changes with the state. A
   reaction shows its emoji alone, with no word or tooltip for its meaning: the
   maintainer chose to let the user and the agent work out what each one means.

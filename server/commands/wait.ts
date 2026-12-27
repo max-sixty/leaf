@@ -1,13 +1,33 @@
 /** `leaf wait [PAGE]` CLI command. */
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Argument, Command } from "effect/cli";
 import { cmdWait } from "../agents/watch";
 import { LiveLayer } from "../live-layer";
-import { writeFdLine } from "../platform/fs-ops";
-import { ExitStatusError, findingToJson } from "../platform/refusals";
+import { resultCommand } from "../platform/command-result";
+import { findingToJson } from "../platform/refusals";
 import { resolvePageDir } from "../storage/files";
+import { DeliveryReadResultSchema } from "./delivery";
 
-export const waitCommand = Command.make(
+const Findings = Schema.Array(Schema.Record(Schema.String, Schema.Unknown));
+
+const WaitResultSchema = Schema.Union([
+  Schema.Struct({
+    ...DeliveryReadResultSchema.fields,
+    findings: Schema.optionalKey(Findings).annotateKey({
+      description: "what Leaf noted while it waited, each with its `text`",
+    }),
+  }).annotate({ identifier: "Delivery" }),
+  Schema.Struct({
+    findings: Findings.annotateKey({
+      description: "why the wait can't go on, each with its `text`",
+    }),
+  }).annotate({
+    identifier: "NoDelivery",
+    description: "what it prints as it exits 2",
+  }),
+]);
+
+export const waitCommand = resultCommand(
   "wait",
   {
     page: Argument.optional(
@@ -18,27 +38,18 @@ export const waitCommand = Command.make(
       ),
     ),
   },
+  WaitResultSchema,
   ({ page }) =>
     Effect.gen(function* () {
       const pageDir = Option.isSome(page)
         ? yield* resolvePageDir(page.value)
         : undefined;
-      const outcome = yield* cmdWait(pageDir);
-      if (outcome.exitCode !== 0) {
-        if (outcome.findings.length > 0) {
-          yield* writeFdLine(
-            1,
-            JSON.stringify({
-              findings: outcome.findings.map((f) => findingToJson(f, { text: true })),
-            }),
-          ).pipe(
-            Effect.catchTag("BrokenPipeError", () => Effect.void),
-            Effect.orDie,
-          );
-        }
-        return yield* new ExitStatusError({ exitCode: outcome.exitCode });
-      }
+      const { delivery, findings } = yield* cmdWait(pageDir);
+      return (
+        delivery ?? { findings: findings.map((f) => findingToJson(f, { text: true })) }
+      );
     }).pipe(Effect.provide(LiveLayer)),
+  { exitCode: (result) => ("batches" in result ? 0 : 2) },
 ).pipe(
   Command.withDescription(
     "Wait for the user's next updates on the pages this session holds, or on PAGE alone. Prints one page's updates, as a delivery.\n\n" +

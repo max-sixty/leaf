@@ -35,8 +35,8 @@ instructions say.
 For a table or list the reader can search and filter, use a widget such as `lf-filter`.
 Controls that change what a preview shows, such as a state, a width or a scene to step
 through, belong in a playground, whose fields also record the pick when the preview
-compares a question's options (`authoring-questions.md`, "What a question holds"). The script
-draws what those controls drive.
+compares a question's options (`authoring-comparisons.md`, "Options the user tries"). The
+script draws what those controls drive.
 
 Give what a script draws an element of its own that your markup leaves empty, such as a
 `<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them write

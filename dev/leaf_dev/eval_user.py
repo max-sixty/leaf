@@ -184,7 +184,7 @@ def comment_on_passage(
             each.tap() if window.touch else each.click()
 
         load(view, url)
-        # Unfold before `reveal` so pressing the Leaf icon does not dismiss a
+        # Unfold before `reveal` so pressing the icon does not dismiss a
         # light-dismiss popover `reveal` opens; re-check after `reveal` in case
         # `giveWay` re-folded the panel while clicking a control near the foot.
         unfold_row(view, press)
@@ -214,7 +214,7 @@ def comment_on_passage(
             else:
                 box.press("ControlOrMeta+Enter")
 
-        comment, _ = sent_gesture(view, PageClient(url).state_url, send)
+        comment = sent_gesture(view, PageClient(url).state_url, send)
         return {
             "route": "selection" if quote is not None else "page",
             "quote": quote,

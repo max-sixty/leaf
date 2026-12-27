@@ -92,7 +92,7 @@ import {
   pageSourceAtom,
   pageSourceDrawn,
   sealed,
-  sourceParentsOf,
+  sourceHolds,
   type SourceElement,
   type SourceNode,
 } from "../state/page-source.js";
@@ -550,7 +550,7 @@ const comparisonLoad = ({
         Effect.sync(() => {
           // A notice about the comparison, which the page field's standing words say as it
           // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
-          // they don't, as on the folded Leaf icon, and while this comparison stands.
+          // they don't, as on the folded icon, and while this comparison stands.
           notifications.notice(
             n
               ? `${counted(n, "change")} since ${base.name}`
@@ -726,17 +726,6 @@ export const pressComparison = (revision: number) => {
     : showComparison(revisionBase(entry));
 };
 
-const underSource = (
-  node: SourceElement | null,
-  ancestor: SourceElement,
-  parents: ReadonlyMap<SourceElement, SourceElement>,
-  strict: boolean,
-): boolean => {
-  for (let cur = strict ? node && parents.get(node) : node; cur; cur = parents.get(cur))
-    if (cur === ancestor) return true;
-  return false;
-};
-
 /** The changes the comparison marks (`changeRuns`), in page order; under `owner` (an
  *  element id string or `SourceElement`), each change with blocks inside it, read
  *  through `get`. */
@@ -746,19 +735,16 @@ export function comparisonChanges(
 ): readonly Change[] {
   const changes = get(comparisonChangesAtom);
   if (!owner || !changes.length) return changes;
-  const src =
-    typeof owner === "string"
-      ? (sourceNodeById(get, owner) as SourceElement | undefined)
-      : owner;
+  const src = typeof owner === "string" ? sourceNodeById(get, owner) : owner;
   if (!src) return [];
-  const parents = sourceParentsOf(readPageSourceIndex(get));
-  const hasNode = (el: Element) => underSource(drawnFrom(el), src, parents, true);
+  const index = readPageSourceIndex(get);
+  const hasNode = (el: Element) => {
+    const node = drawnFrom(el);
+    return node !== src && sourceHolds(index, src, node);
+  };
   return changes.flatMap((change) => {
     if (!change.blocks.length) {
-      const holder = gapHolder(change);
-      return underSource(holder ? drawnFrom(holder) : null, src, parents, false)
-        ? [change]
-        : [];
+      return sourceHolds(index, src, drawnFrom(gapHolder(change))) ? [change] : [];
     }
     const blocks = change.blocks.filter(hasNode);
     const [at] = blocks;
@@ -869,14 +855,14 @@ type RevisionSource = Readonly<{
 type Install = Readonly<{
   document: ReturnType<typeof readApplication>["document"];
   draw: Effect.Effect<void>;
-  land: () => Promise<void>;
+  land: Effect.Effect<void>;
 }>;
 
 /** The answer a state's admission gives at the commit: the revision an install leaves
  *  showing and the install, or null while the move waits. */
 export type Admission = () => Readonly<{
   revision: number;
-  install: () => Install | Promise<never>;
+  install: Effect.Effect<Install>;
 }> | null;
 
 export type VersionsService = Readonly<{
@@ -939,6 +925,15 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               claimReleaseClick();
           }),
         );
+        // A user who moves off it and comes back has aimed at it where it stands. Layout
+        // can slide it from under a still pointer, which is no move.
+        document.addEventListener(
+          "pointermove",
+          (event) => {
+            if (unseen && !event.composedPath().includes(unseen.control)) unseen = null;
+          },
+          { capture: true, signal: yield* Effect.abortSignal },
+        );
 
         const shown = () => registry.get(shownRevision)!;
         const show = (next: ShownRevision) => registry.set(shownRevision, sealed(next));
@@ -976,13 +971,18 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         const loadRevision = Effect.fn(function* (url: string) {
           const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
           const source = pageDocument(doc);
-          warmWidgetModules(source);
           const nodes = buildPageSource(source);
           const held = [...shown().headNodes];
           const links = [...doc.head.querySelectorAll<HTMLLinkElement>(PAGE_SHEET)];
-          const sheets = yield* Effect.forEach(
-            links.filter((link) => !held.some((node) => node.isEqualNode(link))),
-            loadSheet,
+          const [sheets] = yield* Effect.all(
+            [
+              Effect.forEach(
+                links.filter((link) => !held.some((node) => node.isEqualNode(link))),
+                loadSheet,
+                { concurrency: "unbounded" },
+              ),
+              Effect.promise(() => warmWidgetModules(source)),
+            ],
             { concurrency: "unbounded" },
           );
           return { doc, nodes, sheets: new Map(sheets) };
@@ -1120,7 +1120,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               );
               show({ ...shown(), source, root: layerRoot(doc) });
             }),
-            land: () =>
+            land: Effect.promise(() =>
               continuity.landContinuity(async () => {
                 continuity.releaseHolds();
                 settleDocumentLayout();
@@ -1149,19 +1149,22 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 });
                 notifications.gesture("version");
               }),
+            ),
           };
         }
 
         // Changed executable identity requires a fresh document.
-        const reloadInto = (target: ServedRevision) => {
-          latestAsked.set(false);
-          const marked = new URL(location.href);
-          marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
-          reloadAt(marked);
-          // The new document owns the continuation. Keeping this activation pending
-          // prevents the old realm from applying state while navigation commits.
-          return new Promise<never>(() => {});
-        };
+        const reloadInto = (target: ServedRevision): Effect.Effect<never> =>
+          Effect.sync(() => {
+            latestAsked.set(false);
+            const marked = new URL(location.href);
+            marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
+            reloadAt(marked);
+          }).pipe(
+            // The new document owns the continuation. Keeping this activation pending
+            // prevents the old realm from applying state while navigation commits.
+            Effect.andThen(Effect.never),
+          );
 
         // The move a state asks of the live root, prepared ahead of the commit that
         // makes it: its admission, which answers the install and the revision that
@@ -1203,10 +1206,10 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           // An answer a newer one has overtaken is dropped at the commit, so it says
           // nothing of what the newest revision waits on.
           const admitted =
-            <T>(
+            (
               engaged: (get: AtomRead) => boolean,
               hands: (get: AtomRead) => boolean,
-              install: () => T,
+              install: Effect.Effect<Install>,
             ) =>
             () => {
               if (
@@ -1228,7 +1231,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             return admitted(
               (get) => host.midComposition(get) || typesText(focused(get)),
               midUse,
-              () => reloadInto(target),
+              reloadInto(target),
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;
           if (superseded()) return null;
@@ -1257,7 +1260,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           const loaded = exit.value;
           const { doc, nodes } = loaded;
           // Admission and install run in one serialized step (host/state-application.js,
-          // `runSerialized`), so the plan made as admission is asked is the one the
+          // `settle`), so the plan made as admission is asked is the one the
           // install draws.
           return () => {
             if (superseded()) return null;
@@ -1270,7 +1273,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             return admitted(
               (get) => host.midComposition(get, plan.intact),
               handsUnderWay,
-              () => activateRevision(loaded, target, plan),
+              Effect.sync(() => activateRevision(loaded, target, plan)),
             )();
           };
         });

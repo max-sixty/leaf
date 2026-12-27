@@ -30,16 +30,11 @@
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
 import { Atom, Equal, Option } from "/vendor/effect-ui.js";
 
+import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
-import { engagedAtom } from "../records/editor-sessions.js";
 import { KINDS } from "../base/contribution-model.js";
-import {
-  inlineText,
-  joinInline,
-  quotedInline,
-  sameInline,
-
-} from "../lib/inline.js";
+import { drawingWidget } from "../base/widget-roots.js";
+import { inlineText, joinInline, quotedInline,             } from "../lib/inline.js";
 import { labelWords } from "../lib/words.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { marginRow, threadMarks } from "./margin-model.js";
@@ -47,7 +42,6 @@ import { agentAtom, selectPart } from "../state/semantic-state.js";
 import { livePoint } from "../readings/pointed-place.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
-  dataOwner,
   DATUM,
   elementByIdWith,
   followFiling,
@@ -204,7 +198,7 @@ const inProgressAtom = selectPart(
 
 
 /** What a collection draws on of Leaf's state, read through `get`: the threads, the
- * replies being written in them, by which a resolved one keeps its row, and those a
+ * replies a resolved one keeps its row for (`standingRepliesAtom`), and those a
  * widget seats; the drafts, and those the user put away, which the margin marks; the
  * questions and tasks; the projection and its derived provenance
  * origins; the workflows, those in progress, and the revision shown; what the page
@@ -216,7 +210,7 @@ export const inventoryReading = (get          ) => {
   const putAway = get(putAwayDraftsAtom);
   return {
     threads,
-    replies: get(engagedAtom),
+    replies: get(standingRepliesAtom),
     seated: get(seatedThreadsAtom),
     marked: get(markedThreadsAtom),
     markedDrafts: get(markedDraftsAtom),
@@ -298,7 +292,7 @@ export function createAnnotationInventory({
       // A projected datum's node is generated, so it stands at no authored position
       // among its siblings; it is named by its widget and key, which also survive a
       // renderer replacing it (records/projection/data.js).
-      const projection = node.matches(DATUM) ? dataOwner(node)?.id : undefined;
+      const projection = node.matches(DATUM) ? drawingWidget(node)?.id : undefined;
       if (projection) {
         from = `datum:${projection}/${node.getAttribute("data-lf-datum")}:`;
         break;
@@ -463,7 +457,7 @@ export function createAnnotationInventory({
     groupFor(collecting, target, pointed).items.push(item);
   }
 
-  // A receipt's face is its category's icon and rank under the receipt's own word,
+  // A receipt's face is its category's symbol and rank under the receipt's own word,
   // so one reading of a receipt never names a different stage than its text does. Its
   // context is what the agent said of it.
   function agentWorkflowFace(
@@ -498,7 +492,8 @@ export function createAnnotationInventory({
 
   // An entry is a function of its group (`marginRow`). Array fields hold items
   // retained by identity (items via `captureItem`, offers that carry controls), while
-  // scalar/record fields (such as `workflowReceipt`) compare structurally via `Equal.equals`.
+  // its title and scalar/record fields (such as `workflowReceipt`) compare structurally
+  // via `Equal.equals`.
   // A group holding what the last collection's entry under its key was made from keeps
   // that entry.
   function keptEntry(group            , previous      )               {
@@ -506,9 +501,7 @@ export function createAnnotationInventory({
     if (!last) return marginRow(group);
     const held = (field                  ) => {
       const [was, now] = [last.group[field], group[field]];
-      if (field === "title")
-        return sameInline(was                      , now                      );
-      return Array.isArray(now) && Array.isArray(was)
+      return field !== "title" && Array.isArray(now) && Array.isArray(was)
         ? was.length === now.length && now.every((thing, at) => thing === was[at])
         : Equal.equals(was, now);
     };
@@ -528,7 +521,7 @@ export function createAnnotationInventory({
   //
   // The threads standing on the page (`standsOnPage`) are filed under the element
   // placement put each at, which is Leaf's own state: filed once for every reader, read
-  // through `get`, which follows the threads, the replies being written, the drafts and
+  // through `get`, which follows the threads, the replies one stands for, the drafts and
   // placement. It stays alive once read, since a reading made once, as a press makes,
   // would otherwise file every thread again at each read. A reading of the threads at a
   // node climbs from the place it stands for through the page as it stands now, so a
@@ -537,7 +530,7 @@ export function createAnnotationInventory({
   const threadsByPlace = Atom.make((get) => {
     const byPlace = new Map                  ();
     const state = get(threadStateAtom);
-    const replies = get(engagedAtom);
+    const replies = get(standingRepliesAtom);
     const drafted = draftedThreads(get(draftsAtom), state);
     for (const thread of state.collection.threads) {
       if (!standsOnPage(thread, replies, drafted)) continue;

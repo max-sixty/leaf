@@ -8,11 +8,9 @@
  * any recording or subscribed drawing widget stands in the study, a failed playback or
  * frame). Descendant drawing widgets subscribe to `MotionClock` (`reads` + optional
  * `report` + `$.send(MotionClock, ...)`) to draw pure frames from `{ time, rate,
- * playing, duration, reduced }` and report readiness or draw failures. Child `<video>`
- * attributes (`muted`, `playsinline`, omitting `autoplay`, `loop`, `controls`) are
- * normalized declaratively through `drawSource` overrides. Recordings are driven after
- * commit by one mount on `<lf-motion>` (`DriveStudy`), which seeks, plays and pauses
- * them, and reports what the page tells it back as messages.
+ * playing, duration, reduced }` and report readiness or draw failures. Recordings are
+ * driven after commit by one mount on `<lf-motion>` (`DriveStudy`), which seeks, plays
+ * and pauses them, and reports what the page tells it back as messages.
  *
  * Descendant videos play on their native media clocks. The study normalizes child
  * `<video>` elements for the shared transport (muted, inline, and without native
@@ -73,7 +71,7 @@ const RATES = [1, 0.5, 0.25];
 // The input that pauses playback is the user's own, inside the previews. Scrolling
 // (`wheel` or touch-scroll `pointerdown`) reads stacked previews rather than taking
 // control of one, so touch pauses on `click` while mouse/pen still pause on `pointerdown`.
-const INPUTS = ["click", "keydown", "input"];
+const INPUTS = ["pointerdown", "click", "keydown", "input"];
 // The class of the study's controls, which the view draws and the Mount tells apart.
 const CONTROLS = "lf-motion-controls";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
@@ -146,11 +144,7 @@ const MotionClockScope = Html.component({
   parts: () => ({}),
 });
 
-const MotionProps = Schema.Struct({
-  ...widgetProps,
-  duration: Schema.optional(Schema.NullOr(Schema.Number)),
-  label: Schema.optional(Schema.String),
-});
+const MotionProps = Schema.Struct(widgetProps);
 type MotionProps = typeof MotionProps.Type;
 
 const MotionModel = Schema.Struct({
@@ -178,8 +172,8 @@ export const MotionMessage = UiSchema.TaggedEnum({
   ReadVideos: { time: Schema.Number, ended: Schema.Boolean },
   FoundVideos: {
     any: Schema.Boolean,
-    duration: Schema.optional(Schema.Number),
-    complete: Schema.optional(Schema.Boolean),
+    duration: Schema.Number,
+    complete: Schema.Boolean,
   },
   CollectedReports: { reports: Schema.Array(MotionReport) },
   FailedPlayback: {},
@@ -190,27 +184,14 @@ export const MotionMessage = UiSchema.TaggedEnum({
 type MotionMessage = typeof MotionMessage.Type;
 
 const explicitDurationOf = (props: MotionProps): number | null => {
-  if (props.duration !== undefined) {
-    return props.duration !== null &&
-      Number.isFinite(props.duration) &&
-      props.duration > 0
-      ? props.duration
-      : null;
-  }
-  const attr = props.attrs?.duration;
-  if (attr === undefined) return null;
-  const parsed = Number(attr);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  const duration = Number(props.attrs?.duration);
+  return duration > 0 ? duration : null;
 };
 
 const durationOf = (
   props: MotionProps,
   model: { readonly inferredDuration: number },
 ): number => explicitDurationOf(props) ?? model.inferredDuration;
-
-const labelOf = (props: MotionProps): string => props.label ?? props.attrs?.label ?? "";
-
-const motionIdOf = (props: MotionProps): string => props.id ?? props.attrs?.id ?? "";
 
 const hasVideoInSource = (children: readonly SourceNode[] | undefined): boolean => {
   if (!children) return false;
@@ -226,7 +207,9 @@ const hasVideoInSource = (children: readonly SourceNode[] | undefined): boolean 
 const playable = (model: { readonly videos: boolean; readonly subscribers: boolean }) =>
   model.videos || model.subscribers;
 
-const clamp = (time: number, duration: number) => Math.max(0, Math.min(duration, time));
+// `time` within a study `duration` long, or 0 while nothing says how long it is.
+const clamp = (time: number, duration: number) =>
+  Math.max(0, duration > 0 ? Math.min(duration, time) : time);
 
 // The study's own element, `<lf-motion>`, which its failures reach Leaf from.
 const MotionRoot = Renderer.ref<HTMLElement>("Motion.root");
@@ -243,18 +226,16 @@ const ReportDrawFailure = Command.make(
     }),
 );
 
-const persistClock = (
-  props: MotionProps,
-  model: Pick<MotionModel, "time" | "rate" | "playing">,
-) => {
-  const id = motionIdOf(props);
-  if (!id || model.playing) return [];
-  return [
-    Kept.set(
-      { id, name: "clock", scope: props.scope },
-      { time: model.time, rate: model.rate },
-    ),
-  ];
+type MotionUpdate = Component.Update<MotionModel, MotionMessage, never, MotionProps>;
+
+// Makes `change` to the study, whose clock the tab keeps wherever it comes to rest.
+const setClock = ($: MotionUpdate, change: Partial<MotionModel>) => {
+  const next = { ...$.model, ...change };
+  const { id, scope } = $.props;
+  const { time, rate, playing } = next;
+  return $.set(next).run(
+    ...(id && !playing ? [Kept.set({ id, name: "clock", scope }, { time, rate })] : []),
+  );
 };
 
 // The study's Play command, named by the word its button says now. A row with no run
@@ -273,46 +254,15 @@ const motionKeys = (word: string, canPlay: boolean): DrawnKeys<MotionMessage> =>
   ],
 });
 
-// Child recordings stay under the shared transport declaratively: muted and inline,
-// with native autoplay, looping and controls omitted so they cannot fight the clock.
-const VIDEO_OVERRIDES = {
-  attrs: {
-    muted: "",
-    playsinline: "",
-    autoplay: false,
-    loop: false,
-    controls: false,
-  },
-} as const;
-
 const NO_CHILDREN: readonly SourceNode[] = [];
 
-function drawPreview<Msg>(
-  h: Html.H<Msg>,
-  node: SourceNode,
-  nested = false,
-): ReturnType<typeof drawSource<Msg>> {
-  if (typeof node === "string") return nested ? node : drawSource(h, node);
-  if (node.tag === "video") return drawSource(h, node, VIDEO_OVERRIDES);
-  if (
-    node.opaque ||
-    node.markup !== undefined ||
-    node.tag === "template" ||
-    node.tag.includes("-")
-  )
-    return drawSource(h, node);
-  return drawSource(h, node, {
-    children: node.children.map((child) => drawPreview(h, child, true)),
-  });
-}
-
-interface StudyArgs {
-  readonly time: number;
-  readonly duration: number;
-  readonly rate: number;
-  readonly playing: boolean;
-  readonly children: readonly SourceNode[];
-}
+const StudyArgs = {
+  time: Schema.Number,
+  rate: Schema.Number,
+  playing: Schema.Boolean,
+  children: SourceNodes,
+};
+type StudyArgs = Schema.Struct.Type<typeof StudyArgs>;
 
 // What the previews show, after each commit: child recordings, which it seeks while the
 // clock stands, plays while it runs and reads on every animation frame meanwhile. It
@@ -320,15 +270,7 @@ interface StudyArgs {
 // previews or on `lf-inspect`.
 const DriveStudy = Mount.makeStream(
   "DriveStudy",
-  {
-    args: {
-      time: Schema.Number,
-      duration: Schema.Number,
-      rate: Schema.Number,
-      playing: Schema.Boolean,
-      children: SourceNodes,
-    },
-  },
+  { args: StudyArgs },
   (host: HTMLElement, _args, changes) =>
     Stream.callback<MotionMessage>((queue) =>
       Effect.gen(function* () {
@@ -348,22 +290,18 @@ const DriveStudy = Mount.makeStream(
           );
         let last: StudyArgs | undefined;
         let frame: number | null = null;
-        let found: boolean | undefined;
-        let lastDuration: number | undefined;
-        let lastComplete: boolean | undefined;
 
         const report = () => {
           const list = videos();
           let maxDuration = 0;
           let complete = true;
           for (const video of list) {
-            // Keep direct and nested-widget `<video>` elements locked to the shared clock.
-            if (video.autoplay) video.autoplay = false;
-            if (video.loop) video.loop = false;
-            if (video.controls) video.controls = false;
-            if (!video.playsInline) video.playsInline = true;
-            // Keep the live `muted` property synced across browsers whose `defaultMuted`
-            // attribute alone does not re-mute a reused `<video>`.
+            // A recording the page or a widget in it draws keeps to the study's clock.
+            for (const name of ["autoplay", "loop", "controls"])
+              video.toggleAttribute(name, false);
+            for (const name of ["muted", "playsinline"])
+              video.toggleAttribute(name, true);
+            // The attribute mutes a recording only as it is created.
             if (!video.muted) video.muted = true;
             if (!last?.playing && !video.paused) video.pause();
             if (Number.isFinite(video.duration) && video.duration > 0)
@@ -373,16 +311,13 @@ const DriveStudy = Mount.makeStream(
               );
             else complete = false;
           }
-          const any = list.length > 0;
-          if (
-            any !== found ||
-            maxDuration !== lastDuration ||
-            complete !== lastComplete
-          )
-            send(MotionMessage.FoundVideos({ any, duration: maxDuration, complete }));
-          found = any;
-          lastDuration = maxDuration;
-          lastComplete = complete;
+          send(
+            MotionMessage.FoundVideos({
+              any: list.length > 0,
+              duration: maxDuration,
+              complete,
+            }),
+          );
         };
         // Every video is sought once any is off the time: a seek lands on the media's
         // own precision (Chromium truncates to whole microseconds), so a video left
@@ -453,21 +388,11 @@ const DriveStudy = Mount.makeStream(
           if (last?.playing) send(MotionMessage.Interrupted());
         };
         const interruptPreview = (event: Event) => {
-          if (!inControls(event.target)) interrupt();
+          const scrolls =
+            event.type === "pointerdown" &&
+            (event as PointerEvent).pointerType === "touch";
+          if (!scrolls && !inControls(event.target)) interrupt();
         };
-        const interruptPointer = (event: Event) => {
-          if (
-            inControls(event.target) ||
-            (event instanceof PointerEvent && event.pointerType === "touch")
-          )
-            return;
-          interrupt();
-        };
-        host.addEventListener("pointerdown", interruptPointer, {
-          capture: true,
-          passive: true,
-          signal,
-        });
         for (const type of INPUTS)
           host.addEventListener(type, interruptPreview, {
             capture: true,
@@ -499,19 +424,13 @@ const DriveStudy = Mount.makeStream(
     ),
 );
 
-type MotionUpdate = Component.Update<MotionModel, MotionMessage, never, MotionProps>;
-
 const startPlayback = ($: MotionUpdate) => {
-  const { model, props } = $;
-  const duration = durationOf(props, model);
-  if (model.reduced) {
-    const next = { ...model, time: duration, failure: null };
-    return $.set(next).run(...persistClock(props, next));
-  }
+  const duration = durationOf($.props, $.model);
+  if ($.model.reduced) return setClock($, { time: duration, failure: null });
   return $.evolve({
     playing: true,
     failure: null,
-    time: duration > 0 && model.time >= duration ? 0 : model.time,
+    time: duration > 0 && $.model.time >= duration ? 0 : $.model.time,
   });
 };
 
@@ -524,9 +443,8 @@ export const Motion = Html.component({
   init: ({ props }) => {
     const explicit = explicitDurationOf(props);
     const kept = Option.getOrUndefined(decodeClock(props.kept?.clock));
-    const initialTime = kept?.time ?? 0;
     return {
-      time: explicit === null ? Math.max(0, initialTime) : clamp(initialTime, explicit),
+      time: clamp(kept?.time ?? 0, explicit ?? 0),
       rate: kept?.rate ?? 1,
       playing: false,
       reduced: false,
@@ -540,56 +458,33 @@ export const Motion = Html.component({
   update: {
     ClickedPlay: ($) => {
       if (!playable($.model)) return $;
-      if ($.model.playing) {
-        const next = { ...$.model, playing: false };
-        return $.set(next).run(...persistClock($.props, next));
-      }
-      return startPlayback($);
+      return $.model.playing ? setClock($, { playing: false }) : startPlayback($);
     },
     RequestedPlay: ($) =>
       !playable($.model) || $.model.playing ? $ : startPlayback($),
-    Sought: ($, { time }) => {
-      const duration = durationOf($.props, $.model);
-      const next = {
-        ...$.model,
-        time: duration > 0 ? clamp(time, duration) : Math.max(0, time),
+    Sought: ($, { time }) =>
+      setClock($, {
+        time: clamp(time, durationOf($.props, $.model)),
         playing: false,
         failure: null,
-      };
-      return $.set(next).run(...persistClock($.props, next));
-    },
-    ChoseRate: ($, { rate }) => {
-      const next = { ...$.model, rate };
-      return $.set(next).run(...persistClock($.props, next));
-    },
-    Interrupted: ($) => {
-      const next = { ...$.model, playing: false };
-      return $.set(next).run(...persistClock($.props, next));
-    },
+      }),
+    ChoseRate: ($, { rate }) => setClock($, { rate }),
+    Interrupted: ($) => setClock($, { playing: false }),
     // The illustrations' clock, while no recording keeps the time.
     TickedFrame: ($, { delta }) => {
       const { model, props } = $;
       if (!model.playing || model.videos) return $;
       const duration = durationOf(props, model);
       const time = Math.min(duration, model.time + delta * model.rate);
-      const next = { ...model, time, playing: time < duration };
-      return $.set(next).run(...persistClock(props, next));
+      return setClock($, { time, playing: time < duration });
     },
     ReadVideos: ($, { time, ended }) => {
       const duration = durationOf($.props, $.model);
-      if (duration <= 0) {
-        const next = {
-          ...$.model,
-          time: Math.max(0, time),
-          playing: $.model.playing && !ended,
-        };
-        return $.set(next).run(...persistClock($.props, next));
-      }
-      const at = ended ? duration : Math.min(duration, time);
-      const next = { ...$.model, time: at, playing: $.model.playing && at < duration };
-      return $.set(next).run(...persistClock($.props, next));
+      const at = ended && duration > 0 ? duration : clamp(time, duration);
+      const over = ended || (duration > 0 && at >= duration);
+      return setClock($, { time: at, playing: $.model.playing && !over });
     },
-    FoundVideos: ($, { any, duration = 0, complete = true }) => {
+    FoundVideos: ($, { any, duration, complete }) => {
       const explicit = explicitDurationOf($.props);
       const effective = explicit ?? duration;
       const shouldClamp = explicit !== null || complete;
@@ -609,16 +504,11 @@ export const Motion = Html.component({
           ? "Give duration in milliseconds for illustrations"
           : null);
       if (reportedError && reportedError !== $.model.broken) {
-        const next = {
-          ...$.model,
+        return setClock($, {
           subscribers,
           broken: reportedError,
           playing: false,
-        };
-        return $.set(next).run(
-          ...persistClock($.props, next),
-          ReportDrawFailure.make({ message: reportedError }),
-        );
+        }).run(ReportDrawFailure.make({ message: reportedError }));
       }
       const cleared =
         !reportedError &&
@@ -630,34 +520,23 @@ export const Motion = Html.component({
         ...(cleared && { broken: null }),
       });
     },
-    FailedPlayback: ($) => {
-      const next = { ...$.model, failure: "Failed", playing: false };
-      return $.set(next).run(...persistClock($.props, next));
-    },
-    FailedDraw: ($, { message: why }) => {
-      const next = { ...$.model, broken: why, playing: false };
-      return $.set(next).run(
-        ...persistClock($.props, next),
+    FailedPlayback: ($) => setClock($, { failure: "Failed", playing: false }),
+    FailedDraw: ($, { message: why }) =>
+      setClock($, { broken: why, playing: false }).run(
         ReportDrawFailure.make({ message: why }),
-      );
-    },
+      ),
     Drew: ($) => $.evolve({ broken: null }),
-    ChangedMotion: ($, { reduced }) => {
-      if (reduced && $.model.playing) {
-        const next = {
-          ...$.model,
-          reduced,
-          time: durationOf($.props, $.model),
-          playing: false,
-        };
-        return $.set(next).run(...persistClock($.props, next));
-      }
-      return $.evolve({ reduced });
-    },
+    ChangedMotion: ($, { reduced }) =>
+      reduced && $.model.playing
+        ? setClock($, {
+            reduced,
+            time: durationOf($.props, $.model),
+            playing: false,
+          })
+        : $.evolve({ reduced }),
   },
   view: (h, model) => {
     const duration = durationOf(h.props, model);
-    const label = labelOf(h.props);
     const shownTime = duration > 0 ? Math.min(model.time, duration) : 0;
     const word = model.playing ? "Pause" : model.reduced ? "Show end" : "Play";
     const canPlay = playable(model);
@@ -668,7 +547,6 @@ export const Motion = Html.component({
         .onMount(
           DriveStudy({
             time: model.time,
-            duration,
             rate: model.rate,
             playing: model.playing,
             children,
@@ -680,7 +558,7 @@ export const Motion = Html.component({
               .attrs(offerAttributes("div", CONTROLS))
               .attr("part", "controls")
               .attr("role", "group")
-              .attr("aria-label", label)
+              .attr("aria-label", h.props.attrs?.label ?? "")
               .attr("dir", "ltr")
               .children(
                 // The play button wears the symbol role's face and names its action, which
@@ -759,7 +637,7 @@ export const Motion = Html.component({
             view: () =>
               contents(
                 h,
-                children.map((node) => drawPreview(h, node)),
+                children.map((node) => drawSource(h, node)),
               ),
           }),
         ),

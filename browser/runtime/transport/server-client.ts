@@ -21,7 +21,9 @@
    stopped (`dom/focus.js`, `midUse`), unless they take it from the floating panel, which says it waits
    (`reloadOwedAtom`). It
    waits too while anything they did is still being sent, since the reload would drop it,
-   and runs once neither holds (`onceIdle`). A server updated under the page, or a package
+   and runs once neither holds (`onceIdle`), if the server still has a document to give
+   (`documentServed`): where it has gone, the page stays as it is, offline, and owes the
+   reload again when another delivery next answers. A server updated under the page, or a package
    installed under its server, still takes the page's gestures, draft writes and pasted
    images. Its answer still says what became of each, so that much is read whichever
    delivery it comes from, and the state beside a gesture's outcome (`EventAnswer`) and
@@ -45,7 +47,8 @@
    widget so the rest of the page and Threads remain usable, but a presentation
    failure neither rolls back accepted semantic state nor proves pending receipts were
    shown. The window error listener, module load failures, a failure a widget shows
-   (`ShowFailure`) or a custom element does (`failSoft`), the application's presentation and settlement of a gesture, and the render check all
+   (`ShowFailure`) or a custom element reports, the application's presentation and
+   settlement of a gesture, and the render check all
    report through the same page-level evidence. The log keeps the first report of each
    fault, told by its context, message and throw site (`exceptionSite`), up to 20, so
    a failure that repeats each tick adds one event however its stack grows. Do not
@@ -70,7 +73,6 @@ import {
   Effect,
   FiberHandle,
   FiberSet,
-  HttpClient,
   Latch,
   Layer,
   Queue,
@@ -326,7 +328,6 @@ export type ServerClientService = Readonly<{
     request: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | RequestLost | Cause.TimeoutError, R>;
   abandonRequests: Effect.Effect<unknown>;
-  postEvent: (event: BrowserCommand) => Promise<EventAnswer>;
   postEventEffect: (event: BrowserCommand) => Effect.Effect<EventAnswer, unknown>;
   uploadMedia: (file: Blob) => Promise<string>;
   reportPageError: (reason: unknown, context?: string) => void;
@@ -346,7 +347,6 @@ export const reloadOwedAtom: Atom.Atom<boolean> = Atom.make(
 
 function createServerClient({
   config,
-  httpClient,
   traffic,
   interactionLog,
   notifications,
@@ -359,14 +359,13 @@ function createServerClient({
   onBroadcastActive,
 }: {
   config: DocumentConfigShape;
-  httpClient: HttpClient.HttpClient;
   traffic: TrafficService;
   interactionLog: InteractionLogService;
   notifications: NotificationsService;
   errors: ErrorsService;
   runProbe: (effect: Effect.Effect<void, never, never>) => void;
   runPromise: <A, E>(eff: Effect.Effect<A, E, never>) => Promise<A>;
-  onceIdle: (act: () => void) => void;
+  onceIdle: <A>(ask: Effect.Effect<A>, act: (answer: A) => void) => void;
   subscribeActive: (atom: Atom.Atom<boolean>, listener: () => void) => () => void;
   sessionActive: StateAtom<boolean>;
   onBroadcastActive?: () => void;
@@ -407,10 +406,7 @@ function createServerClient({
         const identity = response.headers.get("Leaf-Layer");
         return identity ? identity !== layerIdentity : undefined;
       }),
-    ).pipe(
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.orElseSucceed(() => undefined),
-    );
+    ).pipe(Effect.orElseSucceed(() => undefined));
   });
 
   let unloadAsked = false;
@@ -446,8 +442,11 @@ function createServerClient({
     owedReload.set("waiting");
     tooSoon.set(wait > 0);
     if (wait > 0) setTimeout(() => tooSoon.set(false), wait);
-    onceIdle(() => {
+    onceIdle(documentServed, (served) => {
       owedReload.set(null);
+      // The next answer from another delivery owes the reload again.
+      layerReloading = served;
+      if (!served) return;
       notify("Leaf updated — reloading");
       reloadDocumentFn();
     });
@@ -609,7 +608,16 @@ function createServerClient({
       { ...init, headers: documentHeadersFn(init.headers) },
       (response) =>
         Effect.tryPromise({ try: () => read(response), catch: (error) => error }),
-    ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+    );
+
+  // Whether the server has a document to give in place of this one. A reload without one
+  // leaves the user the browser's own error page.
+  const documentServed = Effect.suspend(() =>
+    request(location.href, { cache: "no-store" }, async ({ ok }) => ok),
+  ).pipe(
+    whileAnsweringFn,
+    Effect.orElseSucceed(() => false),
+  );
 
   const requestJsonEffectFn = <T>(
     url: string,
@@ -698,7 +706,6 @@ function createServerClient({
               }),
           ).pipe(
             whileAnsweringFn,
-            Effect.provideService(HttpClient.HttpClient, httpClient),
             Effect.tapError((error) =>
               error instanceof EventPostError
                 ? Effect.void
@@ -715,9 +722,6 @@ function createServerClient({
         () => Effect.sync(() => traffic.count("acked")),
       );
     });
-
-  const postEventFn = (event: BrowserCommand): Promise<EventAnswer> =>
-    runPromise(postEventEffectFn(event));
 
   const uploadMediaFn = async (file: Blob) => {
     if (config.offlineInteractive)
@@ -795,7 +799,6 @@ function createServerClient({
       writeLaunchesAgent: () => agentStopped,
       whileAnswering: whileAnsweringFn,
       abandonRequests: answersFail.release,
-      postEvent: postEventFn,
       postEventEffect: postEventEffectFn,
       uploadMedia: uploadMediaFn,
       reportPageError: reportPageErrorFn,
@@ -811,7 +814,6 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
     ServerClient,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const httpClient = yield* HttpClient.HttpClient;
       const registry = yield* AtomRegistry.AtomRegistry;
       const traffic = yield* Traffic;
       const errors = yield* Errors;
@@ -841,28 +843,27 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
 
       const { activateSession, service } = createServerClient({
         config,
-        httpClient,
         traffic,
         interactionLog,
         notifications,
         errors,
         sessionActive,
-        runProbe: (effect) =>
-          runProbe(Effect.provideService(effect, HttpClient.HttpClient, httpClient), {
-            onlyIfMissing: true,
-          }),
+        runProbe: (effect) => runProbe(effect, { onlyIfMissing: true }),
         runPromise,
         // Acts once the user is done (`midUse`) and the last reload wasn't too
         // recent, or they have taken the reload, and nothing they did is still being
         // sent, or at once where none of these holds, read as each move is delivered,
         // once the script that made it has ended, so focus a script passes through on
-        // its way to another editor ends nothing.
-        onceIdle: (act) =>
+        // its way to another editor ends nothing. It acts on what `ask` answers then,
+        // and asks again if the user went back to something meanwhile.
+        onceIdle: (ask, act) =>
           runOnceIdle(
             Atom.toStream(busy).pipe(
               Stream.filter(() => !registry.get(busy)),
-              Stream.runHead,
-              Effect.andThen(Effect.sync(act)),
+              Stream.mapEffect(() => ask),
+              Stream.filter(() => !registry.get(busy)),
+              Stream.take(1),
+              Stream.runForEach((answer) => Effect.sync(() => act(answer))),
               Effect.provideService(AtomRegistry.AtomRegistry, registry),
             ),
           ),

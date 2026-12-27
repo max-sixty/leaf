@@ -7,7 +7,6 @@ import {
   Context,
   Effect,
   FiberHandle,
-  HttpClient,
   Layer,
   Schedule,
   Schema,
@@ -215,7 +214,6 @@ export class InteractionLog extends Context.Service<
     InteractionLog,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const http = yield* HttpClient.HttpClient;
       const { secret } = yield* UserInputs;
       // A document with no declared root has no server to record to: an interactive
       // export, or a file opened on its own.
@@ -281,7 +279,7 @@ export class InteractionLog extends Context.Service<
             keepalive,
           },
           (response) => Effect.succeed({ status: response.status, ok: response.ok }),
-        ).pipe(Effect.provideService(HttpClient.HttpClient, http));
+        );
 
       const flushOnce = (): Effect.Effect<void, unknown> =>
         Effect.suspend(() => {
@@ -291,7 +289,7 @@ export class InteractionLog extends Context.Service<
           return Effect.gen(function* () {
             // Tied to the document: if the page leaves first, the closeout sends the
             // oldest of these entries again, and the 64 KiB a page may keep in flight
-            // past leaving stays free for the user's gestures (`postEvent`,
+            // past leaving stays free for the user's gestures (`postEventEffect`,
             // server-client.js).
             const response = yield* post(body, false);
             if (response.status >= 400 && response.status < 500) {
@@ -380,7 +378,8 @@ export class InteractionLog extends Context.Service<
       };
 
       // The page's server keeps the structural fields of what follows, and the words
-      // only where the user set `full_trace` (`observation_log.kept`).
+      // only where the user set `full_trace` (server/records/observations.ts,
+      // `keptInteractionEntries`).
       const signal = yield* Effect.abortSignal;
       for (const type of [
         "pointerdown",

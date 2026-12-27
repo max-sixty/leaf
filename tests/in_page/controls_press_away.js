@@ -1,4 +1,4 @@
-/* Compiled from controls_press_away.ts by build/typescript.mjs; edit that file. */ /* What tests/journeys/controls/test_press_away.py does inside a page. */
+/* Compiled from controls_press_away.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/controls/press-away.spec.ts does inside a page. */
 import { focusDestination, onPressAway, onUserInput } from "/runtime/widget-api.js";
 
 let completed = 0;

@@ -8,10 +8,11 @@ import type * as WorkLists from "../../../in_page/work_lists.ts";
 import { openQuestions } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { serveQuestions } from "../../harness/pages.ts";
+import { CHANGE_SHAPES_PAGE, serveQuestions } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  holdMatching,
   holdRoutes,
   openPage,
   panelSettled,
@@ -99,16 +100,6 @@ const SHIP_CHOICE_TEXT =
   '<lf-option id="ship-friday" label="Ship Friday"><strong>Ship Friday</strong></lf-option>' +
   '<lf-option id="ship-wait" label="Wait a week"><strong>Wait a week</strong></lf-option>' +
   "</lf-options>";
-
-const CHANGE_SHAPES_PAGE = leafPage(
-  "retry policy",
-  `<h1 id="title">Retry policy</h1>
-<lf-suggestion id="sug-rewrite"><lf-old><p id="p-job">The worker retries a failed job three times.</p></lf-old><lf-new><p>The worker retries a failed job, then parks it.</p></lf-new></lf-suggestion>
-<lf-suggestion id="sug-insert"><lf-new><p>Parked jobs are listed on the run page.</p></lf-new></lf-suggestion>
-<lf-suggestion id="sug-delete"><lf-old><p id="p-logs">Retries are logged at debug level.</p></lf-old></lf-suggestion>
-<lf-group id="shapes-decision" label="How long should a parked job wait?"><h2 id="shapes-decision-h">How long should a parked job wait?</h2>
-<lf-options id="shapes-q"><lf-option id="wait-day" label="A day"><strong>A day</strong></lf-option><lf-option id="wait-week" label="A week"><strong>A week</strong></lf-option></lf-options></lf-group>`,
-);
 
 const WALKED_PAGE = leafPage(
   "many asks",
@@ -341,7 +332,12 @@ test("a completed question persists and Questions says its current answer", asyn
   await resized(page, 1200, 900);
   await expectQuestionsAnswered(page, "0/1");
 
-  await page.locator("#storage-stop").click();
+  // The page counts the answer before the server has it.
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await page.locator("#storage-stop").click();
+    await held;
+    await expectQuestionsAnswered(page, "1/1");
+  });
   await roundTrip(page);
   await expectQuestionsAnswered(page, "1/1");
   await page.reload({ waitUntil: "load" });
@@ -1333,14 +1329,14 @@ test("a decision answered on the page keeps the answer it carries listed", async
   const served = await serve(TWO_DECISIONS_PAGE);
   const { reply } = threadAboutTheTimeline(served);
   await openPage(page, served.url);
-  await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("2");
+  await expect(page.locator(".lf-fp-icon .lf-fp-badge")).toHaveText("2");
 
   await holdRoutes(page, "**/api/event", async (held) => {
     await Promise.all([held, page.locator("#tl-land").click()]);
     const lists = await workListsInPage.call("workLists", page);
     expect(lists.onUser).toEqual([["widget:ship", []]]);
     expect(lists.done).toContainEqual(["widget:timeline", [`message:${reply}`]]);
-    await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("1");
+    await expect(page.locator(".lf-fp-icon .lf-fp-badge")).toHaveText("1");
   });
 });
 
@@ -1350,11 +1346,8 @@ test("an answer about two decisions stays on the card that carried it", async ({
 }) => {
   const served = await serve(
     TWO_DECISIONS_PAGE.replace(
-      '<lf-group id="timeline-ask"',
-      '<section id="both-outer"><lf-group id="timeline-ask"',
-    ).replace(
-      "Wait a week</lf-option></lf-options></lf-group>",
-      "Wait a week</lf-option></lf-options></lf-group></section>",
+      '</lf-options></lf-group>\n<lf-group id="ship-ask" label="Ship on Friday?">',
+      "</lf-options>",
     ),
   );
   const root = served.appendEvent({
@@ -1362,7 +1355,7 @@ test("an answer about two decisions stays on the card that carried it", async ({
     author: "user",
     revision: 1,
     text: "Both need previews.",
-    anchor: { element: "both-outer" },
+    anchor: { element: "timeline-ask" },
   }).id;
   served.appendEvent({
     kind: "reply",
@@ -1639,4 +1632,70 @@ test("a plan row reads with a long agent name on a phone", async ({
     return [at(0), at(words.length - 1)] as const;
   });
   expect(order[0]).toBeLessThan(order[1]);
+});
+
+test("a Done card that draws late leaves the card the reader scrolled to", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(WALKED_PAGE);
+  await openPage(page, served.url);
+  await resized(page, 1000, 560);
+  served.appendEvent({
+    kind: "comment",
+    author: "agent",
+    agent: "Claude",
+    revision: 1,
+    text:
+      "Ship this change?\n\n" +
+      '<lf-options id="ship"><lf-option id="ship-yes">Yes</lf-option>' +
+      '<lf-option id="ship-no">No</lf-option></lf-options>\n\n' +
+      '<lf-diff id="review" source="review-patch"></lf-diff>',
+  });
+  // The message binds the diff's source, so its data is set after it.
+  await served.setData(
+    "review-patch",
+    "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n" +
+      "@@ -1 +1 @@\n-old\n+new\n",
+  );
+  await told(page);
+  await openQuestions(page);
+  const done = onCard(page, "widget:ship");
+  await sending(page, "the pick", () => done.locator("#ship-yes").click());
+  await expect(done.locator(".lf-fp-said")).toContainText("Answered");
+  await page.keyboard.press("Escape");
+  await panelSettled(page, false);
+
+  // A fresh page loads the diff's renderer once the Done card opens, and it is held until
+  // the reader has moved on.
+  const renderer = await holdMatching(
+    page,
+    () => true,
+    "**/vendor/pierre-diffs.esm.js",
+  );
+  await page.reload({ waitUntil: "load" });
+  await waitUntilReady(page);
+  const view = await openQuestions(page);
+  await showDone(page);
+  await done.locator(".lf-fp-work-line").click();
+  await expect(done).toHaveAttribute("data-lf-open", "");
+  const drawing = await renderer.next();
+
+  const read = onCard(page, "widget:pick-4");
+  const box = await boxOf(view);
+  await page.mouse.move(box.x + 100, box.y + 110);
+  const distance = Math.round((await boxOf(read)).y - box.y - 115);
+  const target = (await view.evaluate((v) => v.scrollTop)) + distance;
+  await page.mouse.wheel(0, distance);
+  await expect
+    .poll(async () => Math.abs((await view.evaluate((v) => v.scrollTop)) - target))
+    .toBeLessThan(2);
+  const before = (await boxOf(read)).y;
+  await drawing.continue();
+  await waitUntilReady(page);
+  await rendered(page);
+  await expect(
+    done.locator("#review .lf-diff-line, #review [data-lf-datum]").first(),
+  ).toBeAttached();
+  expectNear((await boxOf(read)).y, before, 1);
 });

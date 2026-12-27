@@ -38,6 +38,7 @@ import {
   AtomRegistry,
   Component,
   Effect,
+  Equal,
   Html,
   Layer,
   Mount,
@@ -198,20 +199,6 @@ export const ThreadCards = Component.provide(
 
 type MarkedOutlet = { threads: ThreadChoice | null; putAwayDraft: boolean };
 const NO_MARKED: ReadonlyMap<string, MarkedOutlet> = new Map();
-const sameMarked = (
-  a: ReadonlyMap<string, MarkedOutlet>,
-  b: ReadonlyMap<string, MarkedOutlet>,
-) =>
-  a.size === b.size &&
-  [...a].every(([outlet, entry]) => {
-    const other = b.get(outlet);
-    return (
-      other !== undefined &&
-      entry.threads === other.threads &&
-      entry.putAwayDraft === other.putAwayDraft
-    );
-  });
-
 const markedOutletsAtom = Atom.make((get) => {
   const { entries } = get(annotationInventory.atom);
   let byOutlet: Map<string, MarkedOutlet> | null = null;
@@ -237,7 +224,7 @@ const markedOutletsAtom = Atom.make((get) => {
     }
   }
   return (byOutlet ?? NO_MARKED) as ReadonlyMap<string, MarkedOutlet>;
-}).pipe(Atom.withEquality(sameMarked), Atom.keepAlive);
+}).pipe(Atom.withEquality(Equal.equals), Atom.keepAlive);
 
 const WidgetCommentable = UiAtom.family(
   Atom.family((id: string): Atom.Atom<boolean> =>
@@ -288,10 +275,10 @@ const ThreadMarkControl = Html.component({
         ? "Draft"
         : null;
     // The face a margin entry for these threads wears (features/contribution-controls.js,
-    // `entryFace`): the thread's icon, its dot and its count.
+    // `entryFace`): the thread's symbol, its dot and its count.
     const entry = contributionEntry({
       key: "thread",
-      icon: KINDS.comment.icon,
+      symbol: KINDS.comment.symbol,
       label: name,
       behavior: "disclosure",
       count,
@@ -450,7 +437,7 @@ export type PrimaryEvent =
     };
 
 // The reader the widget drawing it is, for as long as it stands connected: the page's
-// primary reader (records/thread/presentation.js) while it stands, which tells the view
+// primary reader (records/thread/destination.js) while it stands, which tells the view
 // each thread as the reader shows it (`Threads`, records/thread/primary-reader.js,
 // `heldThreadsAtom`) and asks it to show one (`Open`). A token numbers each, which the
 // view echoes in `ready` once it has committed the layout that answers it; a route Leaf
@@ -567,7 +554,7 @@ const PrimaryReaderMount = Mount.makeStream(
         yield* Effect.acquireRelease(
           Effect.sync(() =>
             whileConnected(owner, () =>
-              threads.registerThreadPresentation(owner, { reveal }),
+              threads.registerThreadPresentation(owner, reveal),
             ),
           ),
           (stop) => Effect.sync(stop),

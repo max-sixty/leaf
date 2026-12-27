@@ -1,11 +1,11 @@
 /** A native browser trace remains truthful when turned into commentable Leaf evidence. */
-import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
-import { REPO_ROOT, VENV_PYTHON } from "../harness/session.ts";
+import { REPO_ROOT } from "../harness/session.ts";
 
 // The spec starts its own tracing session on a clean context to capture a native archive.
 test.use({ trace: "off", watchShifts: false });
@@ -51,13 +51,14 @@ interface ImportedTrace {
   images: Array<{ id: string; kind: string; url: string; timestamp: number }>;
 }
 
-const runPy = (code: string, ...args: string[]) =>
-  execFileSync(VENV_PYTHON, ["-c", code, ...args], {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
+const sha256 = (data: Uint8Array) =>
+  crypto.createHash("sha256").update(data).digest("hex");
 
-const sha256 = (data: Buffer) => crypto.createHash("sha256").update(data).digest("hex");
+const readTraceEvents = (bytes: Uint8Array): Record<string, unknown>[] =>
+  strFromU8(bytes)
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
 
 async function importTrace(tracePath: string, pageDir: string, env: NodeJS.ProcessEnv) {
   const args = [
@@ -152,24 +153,19 @@ test("native trace import keeps pixels, pages, action errors, saved tree identit
       new Set(["frame", "checkpoint"]),
     );
 
-    const { imageDigests, nativeEvents, savedTrees } = JSON.parse(
-      runPy(
-        `import hashlib, json, sys
-from zipfile import ZipFile
-with ZipFile(sys.argv[1]) as z:
-    events = [json.loads(l) for l in z.read("trace.trace").splitlines() if l.strip()]
-    print(json.dumps({
-        "imageDigests": [hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.endswith((".jpeg", ".png"))],
-        "nativeEvents": events,
-        "savedTrees": {e["file"]: json.loads(z.read(e["file"])) for e in events if e.get("type") == "aria-snapshot"},
-    }))`,
-        tracePath,
-      ),
-    ) as {
-      imageDigests: string[];
-      nativeEvents: Record<string, unknown>[];
-      savedTrees: Record<string, unknown>;
-    };
+    const archive = unzipSync(original);
+    const nativeEvents = readTraceEvents(archive["trace.trace"]!);
+    const imageDigests = Object.entries(archive)
+      .filter(([name]) => name.endsWith(".jpeg") || name.endsWith(".png"))
+      .map(([, bytes]) => sha256(bytes));
+    const savedTrees: Record<string, unknown> = Object.fromEntries(
+      nativeEvents
+        .filter((e) => e["type"] === "aria-snapshot")
+        .map((e) => {
+          const file = String(e["file"]);
+          return [file, JSON.parse(strFromU8(archive[file]!))];
+        }),
+    );
 
     const originals = new Set(imageDigests);
     for (const img of value.images) {
@@ -321,19 +317,27 @@ with ZipFile(sys.argv[1]) as z:
 
   await test.step("multiple native streams and complete action records keep distinct identities", async () => {
     const combinedPath = path.join(isolatedSession.dir, "combined.zip");
-    runPy(
-      `import json, sys
-from zipfile import ZipFile
-with ZipFile(sys.argv[1]) as src, ZipFile(sys.argv[2], "w") as out:
-    for name in src.namelist(): out.writestr(name, src.read(name))
-    events = [json.loads(l) for l in src.read("trace.trace").splitlines() if l.strip()]
-    calls = {e["callId"]: dict(e) for e in events if e.get("type") == "before"}
-    for e in events:
-        if e.get("type") == "after": calls[e["callId"]] = {**calls[e["callId"]], **e, "type": "action"}
-        elif e.get("type") == "input" and "point" in e: calls[e["callId"]]["point"] = e["point"]
-    out.writestr("test.trace", "\\n".join(json.dumps(e) for e in [{**events[0], "origin": "testRunner"}, *calls.values()]))`,
-      tracePath,
+    const archive = unzipSync(fs.readFileSync(tracePath));
+    const events = readTraceEvents(archive["trace.trace"]!);
+    const calls = new Map<string, Record<string, unknown>>(
+      events
+        .filter((e) => e["type"] === "before")
+        .map((e) => [String(e["callId"]), { ...e }]),
+    );
+    for (const e of events) {
+      const id = String(e["callId"]);
+      if (e["type"] === "after") {
+        calls.set(id, { ...calls.get(id), ...e, type: "action" });
+      } else if (e["type"] === "input" && "point" in e) {
+        calls.get(id)!["point"] = e["point"];
+      }
+    }
+    const testTrace = [{ ...events[0], origin: "testRunner" }, ...calls.values()]
+      .map((e) => JSON.stringify(e))
+      .join("\n");
+    fs.writeFileSync(
       combinedPath,
+      zipSync({ ...archive, "test.trace": strToU8(testTrace) }),
     );
     const value = await importTrace(combinedPath, mediaPage, isolatedSession.env);
     expect(new Set(value.streams.map((s) => s.origin))).toEqual(

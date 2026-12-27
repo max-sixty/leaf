@@ -52,8 +52,8 @@ export const panelThread = (page: Page, root: string) =>
   page.locator(`${PANEL_THREAD}[data-lf-thread="${root}"]`);
 export const markerFor = (page: Page, id: string) =>
   page.locator(`[data-lf-margin-for="${id}"] .lf-margin-marker`);
-export const expectClose = (a: number, b: number, tol: number) =>
-  expect(Math.abs(a - b)).toBeLessThanOrEqual(tol);
+export const expectClose = (a: number, b: number, tol: number, message?: string) =>
+  expect(Math.abs(a - b), message).toBeLessThanOrEqual(tol);
 
 export const widgetFiles = (
   tag: string,
@@ -292,7 +292,7 @@ export async function showHeldNews(card: Locator): Promise<void> {
 
 /** Enter the screenshot tool through the Leaf menu and wait for it to dim the page and
  *  for the panel to fold to its row. Where it is `nested` in a standing Design mode,
- *  which a press on the Leaf icon would end, the menu is the one behind Versions. */
+ *  which a press on the icon would end, the menu is the one behind Versions. */
 export async function openCaptureArea(page: Page, nested = false): Promise<Locator> {
   if (nested) {
     await goToVersions(page);

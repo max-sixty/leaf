@@ -8,8 +8,8 @@ import { addressableLabelWith } from "../readings/addressable-names.js";
 import { workAtom } from "../records/work/place.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { messageWords, threadName } from "../records/thread/messages.js";
-import { sourceNodeById } from "../state/widget-output.js";
 
+import { sourceNodeById } from "../state/widget-output.js";
 
 
 /** The title Questions and Tasks give a question or task, whichever list it is on, as
@@ -58,7 +58,7 @@ export function workListTitleWith(get          , record                 )       
         ? { kind: "message", thread: held.thread, message: held.message }
         : undefined;
     const sourceOf = (id                           ) =>
-      id ? (sourceNodeById(get, id, scope)                             ) : undefined;
+      id ? sourceNodeById(get, id, scope) : undefined;
     return (
       addressableLabelWith(get, held && sourceOf(held.prompt.target)) ||
       addressableLabelWith(get, sourceOf(widget)) ||

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type * as Checks from "/runtime/check-api.js";
 import {
+  type APIResponse,
   type BrowserContext,
   expect,
   type Frame,
@@ -116,21 +117,27 @@ export async function oneFrame(target: ReadyTarget): Promise<void> {
 }
 
 /** Wait until the runtime has rendered every update queued by input so far
- *  (`render_probes.py:rendered`). */
-export async function rendered(target: ReadyTarget): Promise<void> {
+ *  (`render_probes.py:rendered`). By default every fact in `renderingState()` must be
+ *  settled; pass `facts` to select specific facts, such as `["updatesSettled"]` while
+ *  holding a preparation open. */
+export async function rendered(
+  target: ReadyTarget,
+  facts?: readonly string[],
+): Promise<void> {
   const asked = await requestFrame(target);
   const handle = await target.waitForFunction(
-    (frame: number) => {
+    ([frame, selected]: readonly [number, readonly string[] | null]) => {
       if (!globalThis.__leafRenderDriver.framePresented(frame)) return false;
-      const state = globalThis.__leafRenderDriver.renderingState();
-      const record = state as Readonly<Record<string, boolean>>;
+      const state = globalThis.__leafRenderDriver.renderingState() as Readonly<
+        Record<string, boolean>
+      >;
+      const settled = selected
+        ? selected.every((fact) => Boolean(state[fact]))
+        : Object.values(state).every(Boolean);
       const win = window as WatchGlobals;
-      return (
-        Object.values(record).every(Boolean) &&
-        (!win.lfInputRenderingOpen || !win.lfInputRenderingOpen())
-      );
+      return settled && (!win.lfInputRenderingOpen || !win.lfInputRenderingOpen());
     },
-    asked,
+    [asked, facts ?? null] as const,
     { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
   );
   await handle.dispose();
@@ -408,6 +415,22 @@ export async function holdFetches(
   }
 }
 
+/** Fetch a held state read, or a held event with the state its answer carries, as a
+ *  whole reading, where the page's own request asks for a patch against the reading it
+ *  holds (`leaf-held-basis`). `postData` replaces the request's body. */
+export async function fetchWholeState<T>(
+  route: Route,
+  postData?: string,
+): Promise<{ response: APIResponse; body: T }> {
+  const headers = { ...route.request().headers() };
+  delete headers["leaf-held-basis"];
+  const response = await route.fetch({
+    headers,
+    ...(postData === undefined ? {} : { postData }),
+  });
+  return { response, body: (await response.json()) as T };
+}
+
 /** Intercept matching requests on `page` in arrival order so the caller can inspect,
  *  fulfill, or release each route individually. */
 export async function holdMatching(
@@ -637,7 +660,7 @@ export async function scrollSettled(
   }
 }
 
-const LEAF_ICON = ".lf-fp-leaf";
+const ICON = ".lf-fp-icon";
 const PANEL = ".lf-floating-panel";
 
 export function panelView(name: string): string {
@@ -732,14 +755,14 @@ export async function panelTab(
   name: "Menu" | "Questions" | "Threads",
   options?: PressOptions,
 ): Promise<Locator> {
-  await rendered(page);
+  await rendered(page, ["updatesSettled"]);
   const host = page.locator(PANEL);
   const open = await host.getAttribute("data-lf-open");
   if (open !== "menu" && open !== "work-list" && open !== "threads") {
-    const leaf = page.locator(LEAF_ICON);
-    await pressPanelTarget(page, leaf, options);
+    const icon = page.locator(ICON);
+    await pressPanelTarget(page, icon, options);
     if ((await host.getAttribute("data-lf-open")) === null) {
-      await pressPanelTarget(page, leaf, options);
+      await pressPanelTarget(page, icon, options);
     }
   }
   return page
@@ -747,7 +770,7 @@ export async function panelTab(
     .filter({ hasText: name });
 }
 
-/** Open the Leaf menu by pointer and return its view once settled. */
+/** Open the Leaf menu by pointer (or touch tap) and return its view once settled. */
 export async function panelMenu(page: Page, options?: PressOptions): Promise<Locator> {
   const menu = page.locator(panelView("menu"));
   if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== "menu") {
@@ -761,6 +784,14 @@ export async function panelMenu(page: Page, options?: PressOptions): Promise<Loc
   await menu.waitFor();
   await panelSettled(page, true, "menu");
   return menu;
+}
+
+/** Read the floating panel's persisted `lf-chrome-rest` cookie preference. */
+export function preferredRest(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const c = document.cookie.split("; ").find((s) => s.startsWith("lf-chrome-rest="));
+    return c ? (JSON.parse(decodeURIComponent(c.slice(15))) as string) : null;
+  });
 }
 
 /** Open the Leaf menu (and optional submenu `at`) and return its visible control row `key`. */
@@ -828,9 +859,9 @@ export async function addressCode(
   return code;
 }
 
-/** Put the Leaf menu away by pressing the Leaf icon and wait until no view stands. */
+/** Put the Leaf menu away by pressing the icon and wait until no view stands. */
 export async function closePanelMenu(page: Page): Promise<void> {
-  await pressVisible(page, page.locator(LEAF_ICON));
+  await pressVisible(page, page.locator(ICON));
   await panelSettled(page, false);
 }
 

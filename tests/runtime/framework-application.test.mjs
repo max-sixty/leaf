@@ -57,11 +57,10 @@ const descriptor = {
   declaration: {
     verbs: { decide: { ...spec, writer: "user" } },
   },
-  parent: null,
-  ancestors: [],
   quoted: false,
 };
-// Where a question stands (`standing.py`): open on the user, answered, or withdrawn.
+// Where a question stands (`server/records/standing.ts`): open on the user, answered, or
+// withdrawn.
 const OPEN = {
   next_actor: "user",
   state: "waiting",
@@ -158,7 +157,6 @@ const state = (taken, events = [], changes = {}) =>
                 rank: null,
                 in_force: true,
               })),
-              actions: events.map((event) => event.id),
               desired: events.slice(-1).map((event) => event.id),
             },
           },
@@ -423,46 +421,6 @@ test("widget undo candidates name only exact attempts currently in force", () =>
   assert.equal(registry.get(selected.atom).actions.decide.undo[0].id, pending.localId);
   app.enqueue({ kind: "undo", undoes: pending.localId, attempt: "undo" }, "now");
   assert.deepEqual(registry.get(selected.atom).actions.decide.undo, []);
-});
-
-test("a widget event the view classifies nowhere counts toward the applied stamp", () => {
-  const app = setup();
-  const terminal = { ...action("old"), id: "e-old", seq: 1 };
-  const read = state(2);
-  read.events = [terminal];
-  app.adopt(read);
-  assert.deepEqual(app.peek().effective.coverage, [
-    { event: terminal, coordinate: null },
-  ]);
-});
-
-test("a publication that adds no widget event keeps the coverage selection", () => {
-  // The applied stamp (`records/projection/presentation.js`) skips its walk of the log while
-  // the records it last stamped stand, so its coverage selection must not fire until a
-  // widget event joins.
-  const app = setup();
-  const covered = app.select((root) => root.effective.coverage);
-  let notifications = 0;
-  const stop = covered.subscribe(() => {
-    notifications += 1;
-  });
-  const read = state(2);
-  read.events = [{ ...action("old"), id: "e-old", seq: 1 }];
-  app.adopt(read);
-  const before = registry.get(covered.atom);
-  const seenBefore = notifications;
-  app.enqueue(
-    { kind: "comment", attempt: "aside", text: "Elsewhere", revision: 1 },
-    "now",
-  );
-  assert.equal(registry.get(covered.atom), before);
-  assert.equal(notifications, seenBefore);
-  const later = state(3);
-  later.events = [...read.events, { ...action("new"), id: "e-new", seq: 2 }];
-  app.adopt(later);
-  assert.equal(registry.get(covered.atom).length, 2);
-  assert.equal(notifications, seenBefore + 1);
-  stop();
 });
 
 test("the selected revision keeps actions carried from earlier revisions in force", () => {
@@ -1010,8 +968,6 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
             tag: "lf-draft",
             declaration,
             document: { kind: "page", revision },
-            parent: null,
-            ancestors: [],
             quoted: false,
           },
         ],
@@ -1249,6 +1205,30 @@ test("refusal takes the gestures that depend on the refused one with it", () => 
   assert.deepEqual(app.refuse("first"), ["undo"]);
   assert.deepEqual(app.refuse("comment"), ["reply"]);
   assert.deepEqual(app.peek().unresolved, []);
+});
+
+test("a reply sent on goes on naming its thread, before and after a reading holds it", () => {
+  const app = setup();
+  const comment = { kind: "comment", attempt: "comment", text: "Note", revision: 1 };
+  const { localId } = app.enqueue(comment, "now");
+  app.enqueue(
+    { kind: "reply", parent: localId, attempt: "reply", text: "More", revision: 1 },
+    "now",
+  );
+  const threadNamed = () => {
+    const { named, collection } = app.peek().effective.thread;
+    return collection.threads[named.get(app.entry("reply").event.parent)]?.root.text;
+  };
+  const accepted = { ...comment, id: "e1", author: "user", ts: "now" };
+  app.accept("comment", accepted);
+  assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
+  assert.equal(threadNamed(), "Note");
+  const read = state(2);
+  read.events = [accepted];
+  read.browser.views[1].thread.threads = [servedThread([accepted])];
+  app.adopt(read);
+  assert.equal(threadNamed(), "Note");
+  assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
 });
 
 test("a comment the log holds leaves the ledger once its POST accepts it", () => {
@@ -1626,7 +1606,6 @@ test("an unsettled report supplies desired widget state", () => {
         in_force: false,
       },
     ],
-    actions: [],
     desired: [report.id],
   };
 
@@ -1698,6 +1677,26 @@ test("a revision preserves pending delivery while replacing incompatible specula
   app.enqueue(newAttempt, "now");
   assert.equal(app.peek().effective.widgets.get("choice").state.decide.value, 7);
   assert.equal(app.peek().unresolved.length, 3);
+});
+
+test("a gesture taken back leaves Questions where its task came to need the user", () => {
+  const app = setup();
+  const { localId } = app.enqueue(
+    { kind: "comment", text: "Why seven?", revision: 1, attempt: "late" },
+    "now",
+  );
+  app.enqueue({ kind: "undo", undoes: localId, attempt: "undo" }, "now");
+  // The reading that logs the comment, before the log has its undo.
+  const reading = servedReading("work lists on both sides");
+  const { work_lists } = reading.browser.views["1"];
+  assert.ok(work_lists.questions.some(({ id }) => id === "e8"));
+  reading.events.find(({ id }) => id === "e8").attempt = "late";
+  assert.equal(app.adopt(reading), true);
+  const { questions } = app.peek().effective.work_lists;
+  assert.deepEqual(
+    questions.map(({ id }) => id),
+    work_lists.questions.map(({ id }) => id).filter((id) => id !== "e8"),
+  );
 });
 
 test("a pending undo keeps withdrawing its target once the log admits it under a revision", () => {
@@ -1978,82 +1977,4 @@ test("pending undo removes a custom question answer before authoritative complet
   });
   app.refuse("re-pick");
   assert.equal(app.peek().effective.work.all[0].answer.event.id, accepted.id);
-});
-
-test("unchanged selection republishes when a move changes its members", () => {
-  const move = {
-    unit: "unit",
-    writer: "user",
-    record: { kind: "position", within: "lf-audit-lane" },
-  };
-  const choose = {
-    unit: "widget",
-    writer: "user",
-    record: { kind: "attribute", attr: "selected" },
-  };
-  const declared = (id, tag, verbs, parent = null) => ({
-    ...descriptor,
-    id,
-    tag,
-    declaration: {
-      verbs: verbs,
-    },
-    parent: parent && { id: parent, tag: "lf-audit-manifest" },
-    ancestors: [],
-  });
-  const board = declared("manifest", "lf-audit-manifest", { move });
-  const north = declared("north", "lf-audit-lane", { choose }, "manifest");
-  const south = declared("south", "lf-audit-lane", { choose }, "manifest");
-  const cargo = declared("cargo", "lf-audit-cargo", {}, "north");
-  const baseline = (owner, value) => [
-    owner.id,
-    {
-      tag: owner.tag,
-      specs: new Map([["choose", choose]]),
-      state: { choose: { action: null, value, detail: { value } } },
-    },
-  ];
-  const app = setup(
-    [board, north, south, cargo].map((owner) => [owner.id, owner]),
-    [
-      [
-        board.id,
-        {
-          tag: board.tag,
-          specs: new Map([["move", move]]),
-          state: {
-            move: {
-              value: { north: ["cargo"], south: [] },
-              units: {},
-              ranks: { cargo: "1" },
-            },
-          },
-        },
-      ],
-      baseline(north, ["cargo"]),
-      baseline(south, []),
-    ],
-  );
-  const destination = app.selectWidget(south);
-  const before = registry.get(destination.atom).state;
-  let paints = 0;
-  const stop = destination.subscribe(() => paints++);
-  const placed = app.enqueue(
-    {
-      kind: "action",
-      widget: "manifest",
-      verb: "move",
-      detail: { unit: "cargo", value: "south", rank: "1" },
-      revision: 1,
-      attempt: "move",
-    },
-    "now",
-  );
-  assert.equal(paints, 2);
-  assert.deepEqual(registry.get(destination.atom).memberships, { selected: ["cargo"] });
-  assert.deepEqual(registry.get(destination.atom).state, before);
-  app.enqueue({ kind: "undo", undoes: placed.localId, attempt: "undo" }, "now");
-  assert.equal(paints, 3);
-  assert.deepEqual(registry.get(destination.atom).memberships, { selected: [] });
-  stop();
 });

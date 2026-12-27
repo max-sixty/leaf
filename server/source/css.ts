@@ -17,6 +17,7 @@ import {
   parseListOfComponentValues,
 } from "@csstools/css-parser-algorithms";
 import {
+  type CSSToken,
   ParseErrorMessage,
   type TokenAtKeyword,
   type TokenIdent,
@@ -25,7 +26,6 @@ import {
   isTokenAtKeyword,
   isTokenIdent,
   isTokenString,
-  mirrorVariant,
   tokenize,
 } from "@csstools/css-tokenizer";
 import { Result, Schema } from "effect";
@@ -60,6 +60,7 @@ export type CssCounts = typeof CssCountsSchema.Type;
 interface CssQualifiedRule {
   readonly type: "qualified-rule";
   readonly offset: number;
+  readonly endOffset: number;
   readonly prelude: ReadonlyArray<ComponentValue>;
   readonly content: ReadonlyArray<ComponentValue>;
 }
@@ -72,7 +73,8 @@ export interface CssAtRule {
   readonly lowerName: string;
   readonly prelude: ReadonlyArray<ComponentValue>;
   readonly content: ReadonlyArray<ComponentValue> | undefined;
-  readonly nameEndOffset: number;
+  /** Where its `{` stands, or the end of the rule where it has none. */
+  readonly contentOffset: number;
 }
 
 export interface CssDeclaration {
@@ -142,31 +144,9 @@ export const componentStartOffset = (cv: ComponentValue): number => {
   return -1;
 };
 
-const componentEndOffset = (cv: ComponentValue): number => {
-  if (isTokenNode(cv)) return cv.value[3];
-  if (isSimpleBlockNode(cv) || isFunctionNode(cv)) return cv.endToken?.[3] ?? -1;
-  if (isWhitespaceNode(cv)) return cv.value[cv.value.length - 1]?.[3] ?? -1;
-  return -1;
-};
-
 const lastTokenEndOffset = (cv: ComponentValue): number => {
   if (isTokenNode(cv)) return cv.value[3];
-  if (isSimpleBlockNode(cv)) {
-    if (cv.endToken !== undefined) return cv.endToken[3];
-    for (let i = cv.value.length - 1; i >= 0; i--) {
-      const end = lastTokenEndOffset(cv.value[i]!);
-      if (end >= 0) return end;
-    }
-    return cv.startToken[3];
-  }
-  if (isFunctionNode(cv)) {
-    if (cv.endToken !== undefined) return cv.endToken[3];
-    for (let i = cv.value.length - 1; i >= 0; i--) {
-      const end = lastTokenEndOffset(cv.value[i]!);
-      if (end >= 0) return end;
-    }
-    return cv.name[3];
-  }
+  if (isSimpleBlockNode(cv) || isFunctionNode(cv)) return cv.endToken[3];
   if (isWhitespaceNode(cv)) return cv.value[cv.value.length - 1]?.[3] ?? -1;
   return -1;
 };
@@ -234,9 +214,31 @@ const lastSignificantOffset = (
   return fallback;
 };
 
+const BLOCK_ENDS: Partial<Record<TokenType, TokenType>> = {
+  [TokenType.OpenCurly]: TokenType.CloseCurly,
+  [TokenType.OpenSquare]: TokenType.CloseSquare,
+  [TokenType.OpenParen]: TokenType.CloseParen,
+  [TokenType.Function]: TokenType.CloseParen,
+};
+
+/** The tokens that close each block still open at the end of `tokens`. */
+const closingTokens = (
+  tokens: ReadonlyArray<CSSToken>,
+  at: number,
+): Array<CSSToken> => {
+  const open: Array<TokenType> = [];
+  for (const [type] of tokens) {
+    const end = BLOCK_ENDS[type];
+    if (end !== undefined) open.push(end);
+    else if (type === open.at(-1)) open.pop();
+  }
+  return open.reverse().map((type) => [type, type[0]!, at, at, undefined] as CSSToken);
+};
+
 /**
  * Tokenize CSS once, stripping comments while preserving exact original source
- * offsets on every remaining token.
+ * offsets on every remaining token. `closing` is the text of what CSS leaves out at
+ * the end of a sheet, whose open blocks the values here close.
  */
 export const tokenizeCss = (css: string) => {
   const tokenizerErrors: Array<OffsetError> = [];
@@ -256,11 +258,16 @@ export const tokenizeCss = (css: string) => {
       },
     },
   );
+  const closing = closingTokens(rawTokens, css.length - 1);
   return {
-    cvs: parseListOfComponentValues(
-      rawTokens.filter((t) => t[0] !== TokenType.Comment),
-    ),
+    cvs: parseListOfComponentValues([
+      ...rawTokens.filter(
+        ([type]) => type !== TokenType.Comment && type !== TokenType.EOF,
+      ),
+      ...closing,
+    ]),
     tokenizerErrors,
+    closing: closing.map(([, text]) => text).join(""),
   };
 };
 
@@ -272,6 +279,7 @@ const consumeAtRule = (
   const prelude: Array<ComponentValue> = [];
   let content: ReadonlyArray<ComponentValue> | undefined;
   let endOffset = atToken.value[3];
+  let contentOffset: number | undefined;
   let i = index;
   while (i < cvs.length) {
     const cv = cvs[i++]!;
@@ -279,6 +287,7 @@ const consumeAtRule = (
     if (end >= 0) endOffset = end;
     if (isCurlyBlock(cv)) {
       content = cv.value;
+      contentOffset = componentStartOffset(cv);
       break;
     }
     if (isSemicolon(cv)) break;
@@ -294,7 +303,7 @@ const consumeAtRule = (
       lowerName: name.toLowerCase(),
       prelude,
       content,
-      nameEndOffset: atToken.value[3],
+      contentOffset: contentOffset ?? endOffset,
     },
     nextIndex: i,
   };
@@ -321,6 +330,7 @@ const consumeQualifiedRule = (
       rule: {
         type: "qualified-rule",
         offset: componentStartOffset(first),
+        endOffset: lastTokenEndOffset(first),
         prelude: [],
         content: first.value,
       },
@@ -346,6 +356,7 @@ const consumeQualifiedRule = (
         rule: {
           type: "qualified-rule",
           offset: componentStartOffset(first),
+          endOffset: lastTokenEndOffset(cv),
           prelude,
           content: cv.value,
         },
@@ -364,26 +375,23 @@ const consumeQualifiedRule = (
   };
 };
 
-const parseRuleList = (
-  cvs: ReadonlyArray<ComponentValue>,
-  onWhitespace?: (ws: string) => void,
-  onRule?: (rule: CssRuleNode) => void,
-): Array<CssRuleNode> => {
+const parseRuleList = (cvs: ReadonlyArray<ComponentValue>): Array<CssRuleNode> => {
   const rules: Array<CssRuleNode> = [];
   let i = 0;
   while (i < cvs.length) {
     const cv = cvs[i++]!;
-    if (isWhitespaceNode(cv)) {
-      onWhitespace?.(cv.toString());
+    if (
+      isWhitespaceNode(cv) ||
+      isTokenType(cv, TokenType.CDO) ||
+      isTokenType(cv, TokenType.CDC)
+    ) {
       continue;
     }
-    if (isTokenType(cv, TokenType.CDO) || isTokenType(cv, TokenType.CDC)) continue;
     const consumed = isAtKeyword(cv)
       ? consumeAtRule(cv, cvs, i)
       : consumeQualifiedRule(cv, cvs, i, false);
     i = consumed.nextIndex;
     rules.push(consumed.rule);
-    onRule?.(consumed.rule);
   }
   return rules;
 };
@@ -498,6 +506,7 @@ export const parseCssBlockContents = (
       result.push({
         type: "qualified-rule",
         offset: componentStartOffset(cv),
+        endOffset: lastTokenEndOffset(cv),
         prelude: [],
         content: cv.value,
       });
@@ -839,65 +848,20 @@ export const analyzeCss = (css: string, sheet: string, inline = false) => {
   };
 };
 
-const serializeComponentValue = (cv: ComponentValue): string => {
-  if (isTokenNode(cv)) return cv.value[1];
-  if (isSimpleBlockNode(cv)) {
-    const endRaw =
-      cv.endToken === undefined || cv.endToken[0] === TokenType.EOF
-        ? (mirrorVariant(cv.startToken)?.[1] ?? "")
-        : cv.endToken[1];
-    return `${cv.startToken[1]}${serializeComponentValues(cv.value)}${endRaw}`;
-  }
-  if (isFunctionNode(cv)) {
-    const endRaw =
-      cv.endToken === undefined || cv.endToken[0] === TokenType.EOF
-        ? ")"
-        : cv.endToken[1];
-    return `${cv.name[1]}${serializeComponentValues(cv.value)}${endRaw}`;
-  }
-  return cv.toString();
-};
+/** The text of parsed values, without the comments that stood among them. */
+export const serializeComponentValues = (cvs: ReadonlyArray<ComponentValue>): string =>
+  cvs.join("");
 
-export const serializeComponentValues = (
-  cvs: ReadonlyArray<ComponentValue>,
-  startOffset?: number,
-): string => {
-  let out = "";
-  let end = startOffset;
-  let wasSpace = false;
-  for (const cv of cvs) {
-    const space = isWhitespaceNode(cv);
-    // A stripped comment may have been all that kept two adjacent tokens apart.
-    if (
-      end !== undefined &&
-      end >= 0 &&
-      componentStartOffset(cv) > end + 1 &&
-      !space &&
-      !wasSpace
-    ) {
-      out += "/**/";
-    }
-    out += serializeComponentValue(cv);
-    end = componentEndOffset(cv);
-    wasSpace = space;
-  }
-  return out;
-};
-
-const serializeRule = (rule: CssQualifiedRule | CssAtRule): string => {
-  if (rule.type === "qualified-rule") {
-    return `${serializeComponentValues(rule.prelude)}{${serializeComponentValues(rule.content)}}`;
-  }
-  const prelude = serializeComponentValues(rule.prelude, rule.nameEndOffset);
-  return rule.content !== undefined
-    ? `@${rule.name}${prelude}{${serializeComponentValues(rule.content)}}`
-    : `@${rule.name}${prelude};`;
-};
+/** `css` with each comment emptied, which still keeps the tokens round it apart. */
+const emptyComments = (css: string): string =>
+  tokenize({ css })
+    .map(([type, text]) => (type === TokenType.Comment ? "/**/" : text))
+    .join("");
 
 /**
- * Parse a package stylesheet for composition: strips comments, checks syntax
- * errors, and interleaves top-level `@import` rules with EOF-recovered
- * serialized CSS chunks in a single pass.
+ * Parse a package stylesheet for composition: its syntax errors, and its top-level
+ * `@import` rules among the source text between them. The text ends every rule it
+ * holds, since the composer writes other sheets after it.
  */
 export const readPackageCss = (
   css: string,
@@ -906,20 +870,29 @@ export const readPackageCss = (
   readonly syntaxErrors: ReadonlyArray<CssFinding>;
   readonly parts: ReadonlyArray<string | CssAtRule>;
 } => {
-  const { cvs, tokenizerErrors } = tokenizeCss(css);
+  const { cvs, tokenizerErrors, closing } = tokenizeCss(css);
+  const rules = parseRuleList(cvs);
   const parts: Array<string | CssAtRule> = [];
-  const rules = parseRuleList(
-    cvs,
-    (ws) => void parts.push(ws),
-    (rule) => {
-      if (isImportRule(rule)) parts.push(rule);
-      else if (rule.type !== "error") parts.push(serializeRule(rule));
-    },
-  );
-  const syntaxErrors = collectSyntaxErrors(css, sheet, rules, tokenizerErrors);
-  return syntaxErrors.length > 0
-    ? { syntaxErrors, parts: rules.filter(isImportRule) }
-    : { syntaxErrors: [], parts };
+  let from = 0;
+  for (const rule of rules.filter(isImportRule)) {
+    parts.push(emptyComments(css.slice(from, rule.offset)), rule);
+    from = rule.endOffset + 1;
+  }
+  parts.push(emptyComments(css.slice(from)));
+  const last = rules.at(-1);
+  if (last === undefined || !isImportRule(last)) parts.push(closing);
+  if (
+    last?.type === "at-rule" &&
+    last.content === undefined &&
+    css[last.endOffset] !== ";" &&
+    !isImportRule(last)
+  ) {
+    parts.push(";");
+  }
+  return {
+    syntaxErrors: collectSyntaxErrors(css, sheet, rules, tokenizerErrors),
+    parts,
+  };
 };
 
 /** Parse one package `@import` rule: relative target path and optional `layer(name)`. */
@@ -1034,6 +1007,8 @@ export const restyleChromeCss = (
     );
   }
 
+  const sourceOf = ({ offset, endOffset }: CssQualifiedRule | CssAtRule): string =>
+    sheet.slice(offset, endOffset + 1);
   const restyled = (nodes: ReadonlyArray<CssRuleNode>): string => {
     const parts: Array<string> = [];
     for (const node of nodes) {
@@ -1045,17 +1020,16 @@ export const restyleChromeCss = (
       }
       if (node.type === "qualified-rule") {
         parts.push(
-          `@scope (.lf-chrome) { :scope:not(#\\#):not(#\\#) { ${serializeRule(node)} } }`,
+          `@scope (.lf-chrome) { :scope:not(#\\#):not(#\\#) { ${sourceOf(node)} } }`,
         );
       } else if (
         node.content !== undefined &&
         CHROME_RESTYLE_GROUPS.has(node.lowerName)
       ) {
         const inner = restyled(parseRuleList(node.content));
-        const prelude = serializeComponentValues(node.prelude, node.nameEndOffset);
-        parts.push(`@${node.name}${prelude}{${inner}}`);
+        parts.push(`${sheet.slice(node.offset, node.contentOffset)}{${inner}}`);
       } else {
-        parts.push(serializeRule(node));
+        parts.push(sourceOf(node));
       }
     }
     return parts.join("");

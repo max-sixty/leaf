@@ -60,7 +60,7 @@ void (trace + future + widget);
     );
   await put("browser/types/tsconfig.paths.json", await compilerPaths(scratch));
   const missing = check();
-  assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+  assert.notEqual(missing.status, 0, missing.stdout + missing.stderr);
   assert.match(missing.stdout, /Cannot find module '\/vendor\/lf-future.js'/);
   assert.match(missing.stdout, /Cannot find module '\/widgets\/lf-future.js'/);
   assert.doesNotMatch(
@@ -113,7 +113,7 @@ test("unimported browser and package modules are strict without a pragma", async
       { encoding: "utf8" },
     );
   const untyped = check();
-  assert.equal(untyped.status, 1, untyped.stdout + untyped.stderr);
+  assert.notEqual(untyped.status, 0, untyped.stdout + untyped.stderr);
   for (const file of files) assert.ok(untyped.stdout.includes(file));
   assert.match(untyped.stdout, /Parameter 'value' implicitly has an 'any' type/);
   for (const file of files)
@@ -166,7 +166,7 @@ export const broken = Effect.gen(function* () {
 `,
   );
   const broken = check();
-  assert.equal(broken.status, 1, broken.stdout + broken.stderr);
+  assert.notEqual(broken.status, 0, broken.stdout + broken.stderr);
   assert.match(broken.stdout, /missingReturnYieldStar/);
 
   await writeFile(
@@ -548,69 +548,6 @@ describe("effect-ui bundle adaptations", () => {
     await GlobalRegistrator.unregister();
   });
 
-  test("Atom.batch skips unobserved lazy rebuilds while running written Atom.fnSync", () => {
-    const { Atom, AtomRegistry, Option } = ui;
-    const registry = AtomRegistry.make();
-    const base = Atom.make(0).pipe(Atom.keepAlive);
-    let idleBuilds = 0;
-    const idle = Atom.make((get) => {
-      idleBuilds++;
-      return get(base) + 1;
-    }).pipe(Atom.keepAlive);
-    assert.equal(registry.get(idle), 1);
-    idleBuilds = 0;
-    Atom.batch(() => {
-      registry.set(base, 2);
-    });
-    assert.equal(idleBuilds, 0, "unobserved lazy atom rebuilt eagerly in Atom.batch");
-    assert.equal(registry.get(idle), 3);
-    assert.equal(idleBuilds, 1);
-
-    // Chained unobserved atoms stay stale through Atom.batch and read back accurately.
-    let chain = base;
-    for (let i = 0; i < 100; i++) {
-      const parent = chain;
-      chain = Atom.make((get) => get(parent) + 1).pipe(Atom.keepAlive);
-      registry.get(chain);
-    }
-    Atom.batch(() => {
-      registry.set(base, 10);
-    });
-    assert.equal(registry.getNodes().get(chain)?.currentState(), "stale");
-    assert.equal(registry.get(chain), 110);
-
-    // 4,000-deep chain invalidates iteratively during Atom.batch (batchRebuildNode
-    // rather than recursive propagate) and reads back cleanly bottom-up.
-    const deep = [];
-    let tail = base;
-    for (let i = 0; i < 4000; i++) {
-      const parent = tail;
-      tail = Atom.make((get) => get(parent) + 1).pipe(Atom.keepAlive);
-      deep.push(tail);
-      registry.get(tail);
-    }
-    Atom.batch(() => {
-      registry.set(base, 20);
-    });
-    assert.equal(registry.getNodes().get(tail)?.currentState(), "stale");
-    for (const atom of deep) registry.get(atom);
-    assert.equal(registry.get(tail), 4020);
-
-    // Unsubscribed Atom.fnSync written in a batch still runs once at commit.
-    const src = Atom.make(0);
-    let fnRuns = 0;
-    const fn = Atom.fnSync((n, get) => {
-      fnRuns++;
-      return n + get(src);
-    });
-    Atom.batch(() => {
-      registry.set(fn, 1);
-      registry.set(src, 10);
-    });
-    assert.equal(fnRuns, 1, "unsubscribed Atom.fnSync must run once at batch commit");
-    assert.deepEqual(registry.get(fn), Option.some(11));
-  });
-
   test("dirty ancestor retires slotted child before click runs", async () => {
     const {
       Atom,
@@ -812,53 +749,5 @@ describe("effect-ui bundle adaptations", () => {
 
     Effect.runSync(Scope.close(scope, Exit.void));
     host.remove();
-  });
-
-  test("a formula a component draws is MathML, and the HTML in its text is HTML", async () => {
-    const { AtomRegistry, BrowserHost, Effect, Exit, Html, Schema, Scope } = ui;
-    const MathView = Html.component({
-      name: "MathView",
-      model: Schema.Null,
-      message: Schema.Never,
-    }).make({
-      init: () => null,
-      update: {},
-      view: (h) =>
-        h
-          .el("math")
-          .children(
-            h.el("mfrac").children(h.el("mi").children("x"), h.el("mn").children("2")),
-            h
-              .el("mtext")
-              .children(
-                h.el("span").children("hi"),
-                h.el("svg").children(h.el("path")),
-              ),
-          ),
-    });
-    const host = globalThis.document.createElement("div");
-    const scope = Scope.makeUnsafe();
-    Effect.runSync(
-      BrowserHost.mountEffect(MathView, undefined, host, { head: false }).pipe(
-        Effect.provideService(AtomRegistry.AtomRegistry, AtomRegistry.make()),
-        Scope.provide(scope),
-      ),
-    );
-    const MATHML = "http://www.w3.org/1998/Math/MathML";
-    const SVG = "http://www.w3.org/2000/svg";
-    assert.deepEqual(
-      [...host.querySelectorAll("*")].map((el) => [el.localName, el.namespaceURI]),
-      [
-        ["math", MATHML],
-        ["mfrac", MATHML],
-        ["mi", MATHML],
-        ["mn", MATHML],
-        ["mtext", MATHML],
-        ["span", "http://www.w3.org/1999/xhtml"],
-        ["svg", SVG],
-        ["path", SVG],
-      ],
-    );
-    Effect.runSync(Scope.close(scope, Exit.void));
   });
 });

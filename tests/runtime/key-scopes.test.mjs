@@ -22,6 +22,12 @@ import { KeyScopeHere } from "/runtime/dom/keyboard/key-scopes.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+/** Wait until `done` holds, or two seconds, so that a loaded machine only takes longer.
+ * @param {() => unknown} done */
+async function until(done) {
+  const end = Date.now() + 2000;
+  while (!done() && Date.now() < end) await settled();
+}
 
 /** A widget drawn as `key`, whose one command is `g` in the scope `name`.
  * @param {string} key @param {string} name @param {"runs" | "unavailable"} does */
@@ -53,7 +59,7 @@ async function runs(name, steps, begin) {
     },
     view: (h, { at, ran }) =>
       contents(h, [
-        h.button.key("on").attr(KEY_SCOPE, name).children(ran),
+        h.button.key("on").attr(KEY_SCOPE, name).attr("data-at", `${at}`).children(ran),
         ...steps[at].slice(1).map(({ key, name: scope, does }) =>
           KeyScopeHere(h, {
             key,
@@ -83,11 +89,12 @@ async function runs(name, steps, begin) {
   button.focus();
   await settled();
   begin?.();
+  await until(() => button.dataset.at === `${steps.length - 1}`);
   await settled();
   button.dispatchEvent(
     new KeyboardEvent("keydown", { key: "g", bubbles: true, cancelable: true }),
   );
-  await settled();
+  await until(() => button.textContent);
   const ran = button.textContent;
   await Effect.runPromise(Fiber.interrupt(root));
   page.remove();

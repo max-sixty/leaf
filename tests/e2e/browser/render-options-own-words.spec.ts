@@ -182,7 +182,7 @@ test(
       await held;
       await expect(loading).toHaveCount(groupCount);
       // Open thread c1 directly while `lf-options.js` is held (`openPanelThread` waits on `rendered`).
-      await page.locator(".lf-fp-leaf").click();
+      await page.locator(".lf-fp-icon").click();
       await page.locator('.lf-fp-thread[data-lf-key="c1"]').click();
       await expect(
         page.locator('.lf-fp-view[data-lf-route="thread"][data-lf-thread="c1"]'),
@@ -300,6 +300,32 @@ test("undo takes back the answer just sent and numbers keep the user in the ques
   });
 });
 
+test("Escape from words sent or half typed leaves the question's digits answering", async ({
+  page,
+  serve,
+}) => {
+  const served = await openQ(page, serve);
+  const { field } = optGroup(page, "jobs");
+  const question = page.locator("#jobs-decision");
+  await submitWords(page, field, "Insulate the battery");
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(question).toBeFocused();
+  await sending(page, "the pick", () => page.keyboard.press("2"));
+  await page.keyboard.press("4");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Or wait");
+  await page.keyboard.press("Escape");
+  await expect(question).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "Or wait");
+  await page.keyboard.press("Escape");
+  await expect(question).not.toBeFocused();
+  expect((await answers(served, "jobs")).at(-1)).toMatchObject({
+    value: ["job-heater"],
+    words: ["Insulate the battery"],
+  });
+});
+
 test("several answers hold the user's words beside their picks", async ({
   page,
   serve,
@@ -404,6 +430,57 @@ test(
       await expect(name === "jobs" ? field : group).toBeFocused();
     }
     await expectQuestionsAnswered(page, "1/3");
+  },
+);
+
+for (const [leave, keys] of [
+  ["Escape", ["Delete", "z", "Space", "Enter"]],
+  // Tab goes on to Add, which Space and Enter press.
+  ["Tab", ["Delete", "z"]],
+] as const) {
+  test(
+    `keys pressed after leaving the field with ${leave} leave its words alone`,
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      await openQ(page, serve);
+      const { field } = optGroup(page, "jobs");
+      await field.click();
+      await writeField(field, "Oil the gate");
+      for (const _ of "gate") await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press(leave);
+      await expect(field).not.toBeFocused();
+      for (const key of keys) await page.keyboard.press(key);
+      await rendered(page);
+      expect(await field.evaluate((el: HTMLInputElement) => el.value)).toBe(
+        "Oil the gate",
+      );
+      await field.focus();
+      await page.keyboard.insertText("old ");
+      await expect(field).toHaveJSProperty("value", "Oil the old gate");
+    },
+  );
+}
+
+test(
+  "Escape leaves the field while words in it are selected, and coming back selects them",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openQ(page, serve);
+    const { field } = optGroup(page, "jobs");
+    await field.click();
+    await writeField(field, "Oil the gate");
+    for (const _ of "gate") await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("Escape");
+    await rendered(page);
+    expect(await field.evaluate((el) => el === document.activeElement)).toBe(false);
+    await page.keyboard.press("Delete");
+    await rendered(page);
+    expect(await field.evaluate((el: HTMLInputElement) => el.value)).toBe(
+      "Oil the gate",
+    );
+    await field.focus();
+    await page.keyboard.insertText("door");
+    await expect(field).toHaveJSProperty("value", "Oil the door");
   },
 );
 
@@ -607,6 +684,53 @@ test("an option mark keeps the field and clarification as separate routes", asyn
   await expect(picked).toHaveCount(0);
 });
 
+test("a question's keys reach its field by number and by Tab, and Enter sends its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_WITH_CONTEXT_PAGE);
+  await openPage(page, served.url);
+  const field = page.locator("#storage-options .lf-options-write leaf-text");
+  const [evict, stop] = ["#storage-evict", "#storage-stop"].map((option) =>
+    page.locator(`${option} .lf-pick`),
+  );
+  const badges = page.locator("#storage-options lf-option .lf-key-badge");
+  const fieldBadge = page.locator("#storage-options .lf-options-write > .lf-key-badge");
+
+  await page.keyboard.press("q");
+  await expectKeyFaces(badges, "1", "2");
+  await expectKeyFaces(fieldBadge, "3");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#storage-decision")).toBeFocused();
+  await page.keyboard.press("3");
+  await expect(field).toBeFocused();
+  await expect(fieldBadge).toBeHidden();
+
+  // The same numbers stand while Tab walks the marks, and a number picks without
+  // moving the user off the mark they are on.
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  await page.keyboard.press("Tab");
+  await expect(evict!).toBeFocused();
+  await expectKeyFaces(badges, "1", "2");
+  await page.keyboard.press("2");
+  await expect(stop!).toHaveAttribute("aria-checked", "true");
+  await expect(evict!).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(stop!).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field).toBeFocused();
+  await writeField(field, "Keep both layers");
+  await sending(page, "the user's own words", () => page.keyboard.press("Enter"));
+  await expect(page.locator("#storage-options lf-option[data-lf-gen]")).toContainText(
+    "Keep both layers",
+  );
+  expect((await answers(served, "storage-options")).at(-1)).toMatchObject({
+    words: ["Keep both layers"],
+  });
+});
+
 test("the field hands its words to the answer it drew", async ({ page, serve }) => {
   const { served, field, own, first, held, words } = await startHeldAdd(page, serve);
   try {
@@ -770,7 +894,7 @@ test("the field says why it will not take a pasted image", async ({ page, serve 
 
   const cover = form.locator(".lf-compose-error");
   await expect(cover).toHaveText("Images can’t go in an answer");
-  await expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
+  await expect(page.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
   await dispatchPaste(field, SAMPLE_PNG);
   await expect(cover).toBeVisible();
   await expect(cover).toHaveText("Images can’t go in an answer");

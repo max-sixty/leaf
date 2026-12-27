@@ -12,7 +12,7 @@
 
    A pin with no room on the page may fold to its options toggle alone (`canFold`),
    whose options are then every control, the primary first. The folded toggle shows
-   the icon of its primary contribution's declared `kind`; unfolded, it is More.
+   the symbol of its primary contribution's declared `kind`; unfolded, it is More.
    Placement decides whether a pin folds, and the user's gesture opens it.
 
    A widget's reading that sets `represents` says the widget's own entries answer its
@@ -453,7 +453,7 @@ export const unreadIn = (items: readonly AnnotationItem[]) =>
   items.reduce((sum, item) => sum + (item.unread ?? 0), 0);
 // Whether any unread thread a reading carries also waits on the user: kept per item
 // so a read thread that waits on the user, beside an unread one on the same target that
-// doesn't, leaves the unread dot blue, matching the Leaf icon.
+// doesn't, leaves the unread dot blue, matching the icon.
 export const unreadOnUser = (items: readonly AnnotationItem[]) =>
   items.some((item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention));
 // Whether any thread a reading carries holds a reply or rewrite draft the user put

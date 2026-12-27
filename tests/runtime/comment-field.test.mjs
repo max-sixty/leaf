@@ -225,11 +225,13 @@ test("a box's placeholder says its send key beside its words once the caret is i
 
 test("a press of the microphone, by pointer or by key, starts one dictation, and its key says it ran once", async (t) => {
   let started = 0;
+  let starting = Promise.withResolvers();
   offerDictation(
     t,
     class {
       start() {
         started += 1;
+        starting.resolve();
       }
       stop() {}
       abort() {}
@@ -246,16 +248,19 @@ test("a press of the microphone, by pointer or by key, starts one dictation, and
   const microphone = field.box.querySelector(".lf-compose-dictate");
   assert.equal(microphone.hidden, false);
   microphone.click();
+  await starting.promise;
   await drawn();
   assert.equal(started, 1);
   getService(EditorSessions).cancelDictation(draft);
   microphone.focus();
   await drawn();
+  starting = Promise.withResolvers();
   // The keyboard takes the key, so the microphone's own press doesn't start a second.
   assert.equal(
     handKey(new KeyboardEvent("keydown", { key: "Enter", cancelable: true })),
     true,
   );
+  await starting.promise;
   await drawn();
   assert.equal(started, 2);
   assert.deepEqual(
@@ -703,9 +708,10 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
     const media = Promise.withResolvers();
     globalThis.fetch = async (url, options) =>
       String(url).endsWith("api/media") ? media.promise : answer(url, options);
-    const landed = getService(EditorSessions).upload(draft, [
-      new window.Blob(["gap"], { type: "image/png" }),
-    ]);
+    const landed = getService(EditorSessions).upload(
+      draft,
+      Effect.succeed([new window.Blob(["gap"], { type: "image/png" })]),
+    );
     await drawn();
     assert.equal(field.send().getAttribute("aria-disabled"), "false");
     const press = async (control) => {
@@ -768,9 +774,10 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
       const media = Promise.withResolvers();
       globalThis.fetch = async (url, options) =>
         String(url).endsWith("api/media") ? media.promise : answer(url, options);
-      const landed = getService(EditorSessions).upload(draft, [
-        new window.Blob(["gap"]),
-      ]);
+      const landed = getService(EditorSessions).upload(
+        draft,
+        Effect.succeed([new window.Blob(["gap"])]),
+      );
       const field = box(t, draft, words);
       await drawn();
       focusDestination(field.editor(), "move");

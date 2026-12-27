@@ -56,24 +56,9 @@
  *
  * How the agent hears what a call did is in `agent-queue.ts`.
  */
-import {
-  Effect,
-  FileSystem,
-  Path,
-  type PlatformError,
-  Predicate,
-  Schema,
-} from "effect";
+import { Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
 import { RefusedError } from "../platform/refusals";
-import { dereferenceSchema, type JsonSchema } from "../source/schema";
 import { pluginRoot } from "../storage/files";
-
-/** JSON Schema fragment matching a non-blank string. */
-export const WORDS_SCHEMA = {
-  type: "string",
-  minLength: 1,
-  pattern: "\\S",
-} as const;
 
 export type ForkInstruction =
   | {
@@ -147,14 +132,14 @@ export const runFacts = (
   return out;
 };
 
-/** Effect Schema matching a non-blank string. */
-export const WordsSchema = Schema.String.pipe(Schema.check(Schema.isPattern(/\S/)));
+/** A string that isn't blank. */
+export const Words = Schema.String.pipe(Schema.check(Schema.isPattern(/\S/)));
 
 /**
- * Parse a JSON object out of a model's reply (extracting from the first `{` to
- * the last `}`) and decode it with an Effect `Schema`.
+ * The JSON object in a model's reply, from its first `{` to its last `}`, so that a
+ * fenced or prefaced one still reads. It may hold no field that `schema` doesn't.
  */
-export const readAnswerSchema = <A, I>(
+export const readAnswer = <A, I>(
   text: string,
   schema: Schema.Codec<A, I>,
 ): Effect.Effect<A, RefusedError> => {
@@ -163,16 +148,10 @@ export const readAnswerSchema = <A, I>(
   if (start < 0 || end < start) {
     return Effect.fail(new RefusedError({ reason: "the answer holds no JSON object" }));
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.slice(start, end + 1));
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    return Effect.fail(new RefusedError({ reason: `the answer is not JSON (${msg})` }));
-  }
-  return Schema.decodeUnknownEffect(schema)(parsed, {
-    onExcessProperty: "error",
-  }).pipe(
+  return Schema.decodeEffect(Schema.fromJsonString(schema))(
+    text.slice(start, end + 1),
+    { onExcessProperty: "error" },
+  ).pipe(
     Effect.mapError(
       (error) =>
         new RefusedError({
@@ -180,44 +159,6 @@ export const readAnswerSchema = <A, I>(
         }),
     ),
   );
-};
-
-/**
- * Parse a JSON object out of a model's reply (extracting from the first `{` to
- * the last `}` so fenced or prefaced replies still parse) and validate it
- * against `schema` via Draft 2020-12 (`@cfworker/json-schema`).
- */
-export const readAnswer = (
-  text: string,
-  schema: JsonSchema,
-): Effect.Effect<Readonly<Record<string, unknown>>, RefusedError> => {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start < 0 || end < start) {
-    return Effect.fail(new RefusedError({ reason: "the answer holds no JSON object" }));
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.slice(start, end + 1));
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    return Effect.fail(new RefusedError({ reason: `the answer is not JSON (${msg})` }));
-  }
-  const deref = dereferenceSchema(schema);
-  const validationError = deref.validateSubschema(deref.root, parsed);
-  if (validationError !== null) {
-    return Effect.fail(
-      new RefusedError({
-        reason: `the answer doesn't fit its schema: ${validationError.message}`,
-      }),
-    );
-  }
-  if (!Predicate.isObject(parsed) || Array.isArray(parsed)) {
-    return Effect.fail(
-      new RefusedError({ reason: "the answer must be a JSON object" }),
-    );
-  }
-  return Effect.succeed(parsed);
 };
 
 /**

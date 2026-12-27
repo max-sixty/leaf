@@ -47,7 +47,7 @@ test("a form named host cannot trap the words watch's ancestry climb", () => {
     field.value = "Keep this draft";
     listeners.get("input")({ isTrusted: true, composedPath: () => [field] });
     // A script execution deadline makes an ancestry cycle fail instead of hanging
-    // the Node worker. It is only a hang bound, never a performance assertion.
+    // the worker. It is only a hang bound, never a performance assertion.
     vm.runInContext("runFrame()", context, { timeout: 1000 });
     assert.equal(findings.length, 0);
     // A native disclosure close cannot redeem words hidden somewhere outside it;

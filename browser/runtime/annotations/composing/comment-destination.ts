@@ -27,22 +27,23 @@
 import {
   Atom,
   AtomRegistry,
+  Command,
   Context,
   Effect,
   Equal,
   Layer,
   Option,
+  Schema,
 } from "/vendor/effect-ui.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { type AtomRead, readAtom, weakFamily } from "../../base/state-atom.js";
 import { focused } from "../../dom/focus.js";
 import { seenRect, whenChanges } from "../../dom/geometry.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
-import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
+import { PageModes, type PageModesService } from "../../dom/page-modes.js";
 import { pressHeld } from "../../dom/press.js";
 import { openedChangeAtom } from "../../features/version.js";
-import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { under } from "../../lib/shadow-tree.js";
 import { kindWord } from "../../readings/addressable-names.js";
@@ -62,7 +63,7 @@ import { ThreadActions } from "../../records/thread/actions.js";
 import { landInThread, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
-import { ThreadsHere } from "../../records/thread/thread-keys.js";
+import { ThreadsHere, threadsHereAtom } from "../../records/thread/thread-keys.js";
 import {
   box,
   boxAnchor,
@@ -99,6 +100,7 @@ type Comment = Context.Service.Shape<typeof CommentBox>;
 type Acting = Readonly<{
   comment: Comment;
   field: Context.Service.Shape<typeof PageField>;
+  modes: PageModesService;
   threads: Context.Service.Shape<typeof ThreadActions>;
 }>;
 
@@ -191,7 +193,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
     return {
       ...commenting("thread"),
       box: reply,
-      go: async ({ comment, threads }) => {
+      go: async ({ comment, modes, threads }) => {
         const at =
           reply ??
           (await threads.threadActions.open(threadId!, {
@@ -200,6 +202,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
           }));
         if (!at) return;
         comment.standDown();
+        if (takesNoWords(get, at)) modes.leaveAll();
         landInThread(at);
       },
     };
@@ -250,12 +253,11 @@ export const commentBox = (get: AtomRead, here: Here) => get(reachFrom(here)).bo
 // with the panel standing open the key that promised "comment" answered "close". The row
 // names the destination in front of the user rather than the capability. A selection made
 // before the anchor pass has run can't be quoted yet, and commenting on the page instead
-// is not what the user asked for, so the press waits. A box that takes no words now, as
-// the panel's field while a mode stands, is no place for c to write; words selected on the
-// page still are.
+// is not what the user asked for, so the press waits. While a page mode stands, writing in
+// the panel's field ends it.
 const pageKeysFrom = weakFamily((here: Here) =>
   Atom.make((get): readonly KeyScope[] => {
-    const { title, box } = get(reachFrom(here));
+    const { title } = get(reachFrom(here));
     return [
       {
         scope: "page",
@@ -267,12 +269,7 @@ const pageKeysFrom = weakFamily((here: Here) =>
             title,
             keys: ["c"],
             travels: true,
-            does:
-              !anchoringIsReady(get) && selectsPageWords(get)
-                ? "pending"
-                : holdsSelectedWords(get) || !takesNoWords(get, box)
-                  ? "runs"
-                  : "unavailable",
+            does: !anchoringIsReady(get) && selectsPageWords(get) ? "pending" : "runs",
           },
           {
             command: "comment.page",
@@ -337,6 +334,17 @@ const boxKeys = Atom.make((get): readonly KeyScope[] => {
     });
   return scopes;
 }).pipe(Atom.withEquality(Equal.equals));
+class PressComment extends Command.Service<PressComment>()("leaf/PressComment", {
+  args: { command: Schema.String },
+}) {}
+export const CommentKeys = reportedKeys(
+  "CommentKeys",
+  Atom.make((get): readonly KeyScope[] => {
+    const here = get(threadsHereAtom);
+    return here ? [...get(pageKeysFrom(here)), ...get(boxKeys)] : [];
+  }).pipe(Atom.withEquality(Equal.equals)),
+  ({ command }) => PressComment.make({ command }),
+);
 const presses: Record<string, (here: Here, acting: Acting) => unknown> = {
   "comment.create": (here, acting) =>
     commentDestination(readAtom, here, true).go(acting),
@@ -352,9 +360,9 @@ const lastDraft = Atom.make(
     get(box.atom).on?.draft ?? Option.getOrNull(get.self<string | null>()),
 );
 /** What every page keeps for as long as the document's root stands: the last box's editing
- *  session, so its passage opened again takes up its caret and history, and the keys of
- *  `c` and of the box. */
-export const commentLayer = Layer.effectDiscard(
+ *  session, so its passage opened again takes up its caret and history; and what the keys
+ *  of `c` and of the box do. */
+export const commentLayer = PressComment.toLayer(
   Effect.gen(function* () {
     const { keep } = yield* EditorSessions;
     // Kept in the task that opens the box, whose history a drawing's first stroke joins
@@ -369,15 +377,10 @@ export const commentLayer = Layer.effectDiscard(
     const acting = {
       comment: yield* CommentBox,
       field: yield* PageField,
+      modes: yield* PageModes,
       threads: yield* ThreadActions,
     };
-    for (const keys of [pageKeysFrom(here), boxKeys])
-      yield* registered(() =>
-        declareKeys(keys, (row, _scope, binding) => {
-          void presses[row.command]?.(here, acting);
-          sayRan(row, binding);
-        }),
-      );
+    return ({ command }) => Effect.sync(() => void presses[command]?.(here, acting));
   }),
 );
 

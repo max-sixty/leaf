@@ -10,16 +10,12 @@ import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
-import type { EventRefusedError } from "../records/findings";
 import { collapse, drawnMarkup } from "../source/passages";
-import { refusingWrites, type DuplicateEventIdError } from "../records/transaction";
 import type { RecordCorruptError } from "../storage/records";
 import { readBodyInput } from "./body-input";
 
 type ThreadResultError =
   | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
   | DeliveryRefusedError
   | OwedAnswerError
   | RecordCorruptError
@@ -38,7 +34,7 @@ const mapThreadErrors = <A, R>(
   | LockTimeoutError,
   R
 > =>
-  refusingWrites(eff).pipe(
+  eff.pipe(
     Effect.catchTags({
       DeliveryRefusedError: (err) =>
         Effect.fail(new RefusedError({ reason: err.reason })),
@@ -77,7 +73,7 @@ const threadCreateCommand = resultCommand(
       Flag.String("part").pipe(
         Flag.withMetavar("ID"),
         Flag.withDescription(
-          "a part of the picture --element draws, from its `parts` in `leaf page state`",
+          "a part or data item --element draws, from its `parts` in `leaf page state PAGE ID`",
         ),
       ),
     ),
@@ -302,7 +298,7 @@ const threadReplyCommand = resultCommand(
     part: Flag.optional(
       Flag.String("part").pipe(
         Flag.withMetavar("ID"),
-        Flag.withDescription("move it onto this part of the picture --element draws"),
+        Flag.withDescription("move it onto this part or data item --element draws"),
       ),
     ),
     detach: Flag.Boolean("detach").pipe(

@@ -33,11 +33,9 @@ import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { PageNavigation } from "../../host/app-services.js";
 
-import { GO_TO_OPEN,               } from "../../dom/keyboard/key-reading.js";
-import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { Atom,               Effect, Equal, Layer } from "/vendor/effect-ui.js";
-import { registered } from "../../lib/effect-helpers.js";
+import { GO_TO_OPEN } from "../../dom/keyboard/key-reading.js";
+import { pageCommand } from "../../dom/keyboard/key-scopes.js";
+import { Command,               Effect } from "/vendor/effect-ui.js";
 
 
 // Selection and control-context capture use the same durable passage producer.
@@ -54,11 +52,20 @@ export const selectionAnchor = (sel           ) => anchorForRange(pageRange(sel)
 // a rendered diff raised no Comment field, and `c` opened a comment on the page with no
 // passage at all. The anchor's side is still read off the clamped node, which is the
 // host's place, and so answers for the widget the words are in.
+//
+// Firefox names an end of a drag that passes over a shadow root by the root's near side,
+// which can be Leaf's own, as in a thread or a question's Done, so an end also counts as
+// the page's where the range runs from page words to page words.
 const drawn = (sel                  )                   =>
   sel !== null && sel.rangeCount > 0 && !pageRange(sel).collapsed;
+const endsInPage = (sel           , end             ) => {
+  if (pageWords(end)) return true;
+  const { startContainer, endContainer } = pageRange(sel);
+  return pageWords(startContainer) && pageWords(endContainer);
+};
 export const pageSelection = () => {
   const sel = getSelection();
-  return drawn(sel) && pageWords(sel.anchorNode) ? sel : null;
+  return drawn(sel) && endsInPage(sel, sel.anchorNode) ? sel : null;
 };
 
 /** Whether a selection stores page words: even a one-character quote carries its section
@@ -105,37 +112,29 @@ async function restoreSelection(
       "That selected passage is unavailable on this version",
     );
 }
-/** Restore selection's row, for as long as the document's root stands. */
-export const restoreSelectionLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const { restoreSelection: restore } = yield* PageNavigation;
-    yield* registered(() =>
-      declareKeys(
-        Atom.make((get)                      => [
-          {
-            scope: "page",
-            stands: "page",
-            title: null,
-            rows: [
-              {
-                command: "selection.restore",
-                title: "Restore selection",
-                keys: [],
-                through: { command: GO_TO_OPEN, binding: "v" },
-                does: get(previous.atom) !== null ? "runs" : "unavailable",
-                touch: { words: "Restore selection", group: "navigate" },
-              },
-            ],
-          },
-        ]).pipe(Atom.withEquality(Equal.equals)),
-        (row, _scope, binding) => {
-          if (row.does !== "runs") return;
-          sayRan(row, binding);
-          void restoreSelection(restore);
-        },
-      ),
-    );
+class RestoreSelection extends Command.Service                  ()(
+  "leaf/RestoreSelection",
+  { args: {} },
+) {}
+export const restoreSelectionCommand = RestoreSelection.toLayer(
+  Effect.map(
+    PageNavigation,
+    ({ restoreSelection: restore }) =>
+      () =>
+        Effect.sync(() => void restoreSelection(restore)),
+  ),
+);
+export const RestoreSelectionKeys = pageCommand(
+  "RestoreSelectionKeys",
+  (get) => ({
+    command: "selection.restore",
+    title: "Restore selection",
+    keys: [],
+    through: { command: GO_TO_OPEN, binding: "v" },
+    does: get(previous.atom) !== null ? "runs" : "unavailable",
+    touch: { words: "Restore selection", group: "navigate" },
   }),
+  () => RestoreSelection.make({}),
 );
 // Where a selection ends, as against where it began: the near end is what `pageSelection`
 // asks about, and the far end is the one a drag can throw. The layer stands after and to
@@ -151,7 +150,7 @@ export const restoreSelectionLayer = Layer.effectDiscard(
 // (page-selection.js, where a drag that left the document is put back to what it had
 // inside it).
 export const leftThePage = (sel = getSelection()) =>
-  drawn(sel) && !pageWords(sel.focusNode);
+  drawn(sel) && !endsInPage(sel, sel.focusNode);
 // A drag stops where the hand stopped, not where the user aimed: a release two glyphs
 // short of a word's end meant the word, and the capture would store the fragment as if
 // the fragment were the point. The pointer path therefore grows outward to word

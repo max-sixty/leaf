@@ -95,7 +95,7 @@ test("a point shows Plot's rows in their original order and format", () => {
       [
         {
           name: "frontend",
-          detail: ["week 2026-06-01T14:00Z", "hours to first review 8,412"],
+          detail: ["week 2026-06-01 14:00", "hours to first review 8,412"],
         },
       ],
     ],
@@ -1073,3 +1073,213 @@ test("rows with no name stand after the names", () => {
     }
   }
 });
+
+// Charts Plot's own pointer reads too, once each mark's tip reads as lf-chart reads the
+// mark: `tip`, where the author names none, is the axis its points stand along or its
+// frame anchor, which Plot's own tip leaves at the frame's middle. Each datum's title
+// names it, so both readings name one datum.
+const xy = { x: "x", y: "y", title: "id" };
+const at = (/** @type {string} */ k, /** @type {number[][]} */ ...places) =>
+  places.map(([x, y]) => ({ id: `${k}${x}`, k, x, y }));
+const FACETED = [
+  ...at("a", [0, 0], [2, 2], [4, 0], [6, 2], [8, 0]),
+  ...at("b", [1.1, 8], [3.1, 6], [5.1, 4], [7.1, 2], [9.1, 0]),
+];
+const TWICE = at("t", [1, 3], [4, 2], [6, 8], [9, 7]);
+// Stacks of different heights, so that no aim below stands near halfway between two
+// segments' middles.
+const STACK = ["a", "b", "c"].flatMap((k, n) => [
+  { id: `${k}1`, k, s: "one", v: 2 + 2 * n },
+  { id: `${k}2`, k, s: "two", v: 6 - n },
+]);
+/** @type {Record<string, {tip?: any, marks: (tip?: any) => any[], [option: string]: any}>} */
+const POINTED = {
+  "in facets": {
+    marks: () => [Plot.dot(FACETED, { ...xy, fy: "k", tip: "x" })],
+  },
+  "at a frame anchor": {
+    tip: { frameAnchor: "bottom" },
+    marks: (tip) => [
+      Plot.dotX(at("n", [1], [2], [4], [7]), {
+        x: "x",
+        frameAnchor: "bottom",
+        title: "id",
+        tip,
+      }),
+    ],
+  },
+  "along y": {
+    marks: () => [Plot.dot(at("d", [0, 0], [10, 10]), { ...xy, tip: "y" })],
+  },
+  "along a bar chart": {
+    tip: "x",
+    marks: (tip) => [
+      Plot.barY(at("b", [0, 3], [1, 9], [2, 4], [3, 12], [4, 7]), {
+        ...xy,
+        tip,
+      }),
+    ],
+  },
+  "of two marks": {
+    marks: () => [
+      Plot.lineY(at("l", [0, 0], [1, 2], [2, 4], [3, 1], [4, 3], [5, 0]), {
+        ...xy,
+        tip: "x",
+      }),
+      Plot.dot(at("d", [0.5, 0.5], [2.5, 2.5], [4.5, 4.5]), {
+        ...xy,
+        tip: "xy",
+      }),
+    ],
+  },
+  "drawn twice, along x too": {
+    marks: () => [true, "x"].map((tip) => Plot.dot(TWICE, { ...xy, tip })),
+  },
+  "drawn twice, with two reaches": {
+    marks: () =>
+      [1, 75].map((maxRadius) => Plot.dot(TWICE, { ...xy, tip: { maxRadius } })),
+  },
+  "by its tip's px": {
+    y: { domain: [0, 10] },
+    marks: () => [
+      Plot.dot(
+        [
+          { id: "left", x: 2, y: 5, pick: 8 },
+          { id: "right", x: 8, y: 5, pick: 2 },
+        ],
+        { ...xy, tip: { px: "pick" } },
+      ),
+    ],
+  },
+  "by a px its scale transforms": {
+    x: { percent: true, domain: [0, 100] },
+    marks: () => [
+      Plot.dot(
+        [
+          { id: "low", x: 0.2, y: 1, pick: 0.8 },
+          { id: "high", x: 0.8, y: 2, pick: 0.2 },
+        ],
+        { ...xy, tip: { px: "pick" } },
+      ),
+    ],
+  },
+  "in a stack": {
+    marks: () => [
+      Plot.barY(STACK, { x: "k", y: "v", fill: "s", title: "id", tip: "x" }),
+    ],
+  },
+  "in its tip's format": {
+    marks: () => [
+      Plot.dot(
+        [
+          { x: 2, y: 3, c: "red", u: "https://a.example/one" },
+          { x: 7, y: 8, c: "blue", u: "https://a.example/two" },
+        ],
+        {
+          x: "x",
+          y: "y",
+          fill: "c",
+          href: "u",
+          tip: { format: { fill: true, href: true, y: ".1f", x: false } },
+        },
+      ),
+    ],
+  },
+  "with one label for two channels": {
+    marks: () => [
+      Plot.dot(
+        [
+          { a: 1, b: 2 },
+          { a: 6, b: 8 },
+        ],
+        { x: "a", y: "b", fill: "a", tip: true },
+      ),
+    ],
+  },
+  "with a value its format blanks": {
+    marks: () => [
+      Plot.dot(at("d", [1, 2], [6, 8]), {
+        x: "x",
+        y: "y",
+        tip: { format: { y: () => null } },
+      }),
+    ],
+  },
+  "with two channels of equal values": {
+    color: { label: "Team" },
+    marks: () => [
+      Plot.dot(
+        [
+          { district: "A", team: "A", sales: 2 },
+          { district: "B", team: "C", sales: 5 },
+        ],
+        { x: "district", y: "sales", fill: "team", tip: true },
+      ),
+    ],
+  },
+};
+
+/** Where each tip Plot shows in `svg` points, and its lines. @param {SVGSVGElement} svg */
+const tips = (svg) =>
+  [...svg.querySelectorAll("[aria-label=tip] path")].map((path) => {
+    const tip = /** @type {Element} */ (path.parentElement);
+    let [x, y] = [0, 0];
+    for (let up = tip; up !== svg; up = /** @type {Element} */ (up.parentElement)) {
+      const moved = /translate\(([-\d.]+),([-\d.]+)\)/.exec(
+        up.getAttribute("transform") ?? "",
+      );
+      if (moved) ((x += Number(moved[1])), (y += Number(moved[2])));
+    }
+    // A row is its label in bold, its value and, for a color, a swatch in a tspan of its
+    // own; Plot keeps a value it cut short whole in a title.
+    const lines = [...tip.querySelectorAll("text > tspan")].map((line) =>
+      [
+        line.querySelector("tspan[font-weight=bold]")?.textContent,
+        line.querySelector("title")?.textContent ??
+          [...line.childNodes]
+            .filter((node) => node.nodeType === Node.TEXT_NODE)
+            .map((node) => node.textContent)
+            .join(""),
+      ]
+        .map((text) => text?.replaceAll("\u200b", "").trim())
+        .filter(Boolean)
+        .join(" "),
+    );
+    return { x, y, lines };
+  });
+
+for (const [name, { tip, marks, ...options }] of Object.entries(POINTED))
+  test(`a chart reads the point Plot's own pointer picks: ${name}`, async () => {
+    const [width, height] = [640, 200];
+    const { reading: ours } = drawn({
+      ...options,
+      width,
+      height,
+      marks: marks(),
+    });
+    const svg = Plot.plot({ ...options, width, height, marks: marks(tip) });
+    document.body.append(svg);
+    // happy-dom lays nothing out, so the drawing stands at the window's corner.
+    Object.assign(svg, { createSVGPoint: null, clientLeft: 0, clientTop: 0 });
+    let picks = 0;
+    for (let n = 1; n < 11; n += 1)
+      for (let m = 1; m < 7; m += 1) {
+        const [x, y] = [(width * n) / 11, (height * m) / 7];
+        svg.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y }));
+        // Plot settles which facet's pick stands in the next frame.
+        await new Promise((done) => requestAnimationFrame(done));
+        const away = (/** @type {{x: number, y: number}} */ to) =>
+          Math.hypot(to.x - x, to.y - y);
+        const [theirs = null] = tips(svg).sort((a, b) => away(a) - away(b));
+        const mine = nearest(ours, x, y);
+        const where = `${x}, ${y}`;
+        assert.deepEqual(lines(mine), theirs && theirs.lines, where);
+        if (!mine || !theirs) continue;
+        picks += 1;
+        // Plot rounds its tip's anchor to a whole pixel and shifts it half of one.
+        assert.ok(Math.abs(mine.x - theirs.x) <= 1.5, where);
+        assert.ok(Math.abs(mine.y - theirs.y) <= 1.5, where);
+      }
+    assert.ok(picks > 0);
+    svg.remove();
+  });

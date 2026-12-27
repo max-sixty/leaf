@@ -209,7 +209,7 @@ test.describe("on a phone", () => {
     await page.keyboard.press("Escape");
     await expect(hints).toHaveCount(0);
 
-    await page.locator(".lf-fp-leaf").tap();
+    await page.locator(".lf-fp-icon").tap();
     await page.locator(".lf-fp-tab", { hasText: "Menu" }).tap();
     await page.locator(".lf-fp-item", { hasText: "Annotations" }).tap();
     await page.locator(".lf-fp-item", { hasText: "Select mode" }).tap();

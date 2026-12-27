@@ -30,6 +30,7 @@ import { consumeBrowserErrors } from "../../harness/watches.ts";
 import {
   expectQuestionsAnswered,
   LIVE_V2,
+  latestPress,
   openLatestByKeys,
   openVersionsMenu,
   saveSource,
@@ -80,16 +81,25 @@ async function pausedAfterTick(page: Page): Promise<void> {
   throw new Error("the page's clock never ticked");
 }
 
+/** Waits for `done` with the page's clock short of its next tick, 2 s after the last. */
 async function beforeNextTick(
   page: Page,
   done: () => Promise<boolean>,
-): Promise<boolean> {
+  message: string,
+): Promise<void> {
+  let left = 1_500;
   try {
-    for (let i = 0; i < 30; i += 1) {
-      if (await done()) return true;
-      await page.clock.runFor(50);
-    }
-    return await done();
+    await expect
+      .poll(
+        async () => {
+          if (await done()) return true;
+          if (left > 0) await page.clock.runFor(50);
+          left -= 50;
+          return false;
+        },
+        { message, intervals: [50] },
+      )
+      .toBe(true);
   } finally {
     await page.clock.resume();
   }
@@ -990,6 +1000,41 @@ ${paragraph}<lf-sample id="sample-held" label="Live draft" window>
   await expect(editor).toBeFocused();
 });
 
+test("a revision that rewrites a sample's template shows the new one", async ({
+  page,
+  serve,
+}) => {
+  const first = leafPage(
+    "Sample template",
+    `
+<h1 id="sample-title">Sample template</h1>
+<lf-sample id="sample-held" label="Live draft">
+  <template id="sample-source" data-sample>
+    <h1>Practice draft</h1>
+  </template>
+</lf-sample>
+`,
+  );
+  const served = await serve(first);
+  await openPage(page, served.baseUrl);
+  const child = page.frameLocator("#sample-held iframe");
+  await expect(child.locator("h1")).toHaveText("Practice draft");
+  const sample = page.locator("#sample-held");
+  const held = await sample.elementHandle();
+  try {
+    await served.publish(
+      2,
+      first.replace("Practice draft", "Practice revised"),
+      "Rewrite the sample",
+    );
+    await waitForRevision(page, 2);
+    await expect(child.locator("h1")).toHaveText("Practice revised");
+    expect(await sample.evaluate((el, prev) => el === prev, held)).toBe(true);
+  } finally {
+    await held?.dispose();
+  }
+});
+
 test("prose revisions keep unaffected selections and match unnamed siblings by content across insertions", async ({
   page,
   serve,
@@ -1565,7 +1610,7 @@ for (const subject of ["diff", "selection"] as const) {
 
     const served = await serve(first, { packages: ["diff"] });
     await openPage(page, served.baseUrl);
-    const door = page.locator(".lf-fp-leaf");
+    const door = page.locator(".lf-fp-icon");
     await expect(door).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
 
     const target =
@@ -1645,7 +1690,7 @@ test("revision held by comment anchor scope installs immediately on Escape befor
 
   await saveSource(served, page, second);
   await expect(page.locator("#subject p")).toHaveCount(1);
-  await expect(page.locator(".lf-fp-leaf")).toHaveAttribute(
+  await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
     "aria-label",
     /^Threads · (?!\d)/,
   );
@@ -1654,14 +1699,12 @@ test("revision held by comment anchor scope installs immediately on Escape befor
 
   await pausedAfterTick(page);
   await editor.press("Escape");
-  expect(
-    await beforeNextTick(
-      page,
-      async () => (await page.locator("#subject p").count()) === 2,
-    ),
+  await beforeNextTick(
+    page,
+    async () => (await page.locator("#subject p").count()) === 2,
     "the revision waited for the clock after the box was put away",
-  ).toBe(true);
-  await expect(page.locator(".lf-fp-leaf")).toHaveAttribute(
+  );
+  await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
     "aria-label",
     /^Threads · 1 question, 1 draft unsent · /,
   );
@@ -1693,14 +1736,12 @@ test("revision held by a selection installs immediately when the selection clear
 
   await pausedAfterTick(page);
   await page.evaluate(() => getSelection()!.empty());
-  expect(
-    await beforeNextTick(
-      page,
-      async () =>
-        (await page.locator("#subject").textContent()) === "Work settled on Tuesday.",
-    ),
+  await beforeNextTick(
+    page,
+    async () =>
+      (await page.locator("#subject").textContent()) === "Work settled on Tuesday.",
     "the revision waited for the clock after the selection went",
-  ).toBe(true);
+  );
 });
 
 test("live revision preserves unchanged authored textarea and defers attribute changes until blur", async ({
@@ -1851,6 +1892,48 @@ for (const tag of ["lf-options", "lf-playground"] as const) {
     );
   });
 }
+
+test("revision taking a question out waits for a user in its empty answer, but not once they have sent one", async ({
+  page,
+  serve,
+}) => {
+  const ask = (id: string) =>
+    `<lf-group id="${id}-ask" label="Which ${id}?"><h2 id="${id}-h">Which ${id}?</h2><lf-options id="${id}" multiple><lf-option id="${id}-slate">Slate</lf-option></lf-options></lf-group>`;
+  const version = (after: string, ...asks: string[]) =>
+    leafPage("Asks", `<h1>Asks</h1>${asks.join("")}<p id="after">${after}</p>`);
+  const served = await serve(version("First.", ask("wall"), ask("roof")));
+  await openPage(page, served.baseUrl);
+  const roof = page.locator("#roof leaf-text");
+  await roof.click();
+  await saveSource(served, page, version("Second.", ask("wall")));
+  await expect(latestPress(page)).toBeVisible();
+  await page.keyboard.type("Zinc, with a cedar crown");
+  await expect(roof).toBeFocused();
+  await expect(roof).toHaveJSProperty("value", "Zinc, with a cedar crown");
+  await expect(page.locator("#after")).toHaveText("First.");
+  await sending(page, "the answer", () => page.keyboard.press("Enter"));
+  await expect(page.locator("#after")).toHaveText("Second.");
+
+  const wall = page.locator("#wall leaf-text");
+  await wall.click();
+  await page.keyboard.type("Lime");
+  await sending(page, "the answer", () => page.keyboard.press("Enter"));
+  await expect(wall).toBeFocused();
+  await saveSource(served, page, version("Third.", ask("roof")));
+  await expect(page.locator("#after")).toHaveText("Third.");
+
+  await roof.click();
+  await page.keyboard.type("Tin");
+  await sending(page, "the answer", () => page.keyboard.press("Enter"));
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(roof).toHaveJSProperty("value", "Tin");
+  await saveSource(served, page, version("Fourth."));
+  await expect(latestPress(page)).toBeVisible();
+  await page.keyboard.type(", and cedar");
+  await expect(roof).toHaveJSProperty("value", "Tin, and cedar");
+  await sending(page, "the answer", () => page.keyboard.press("Enter"));
+  await expect(page.locator("#after")).toHaveText("Fourth.");
+});
 
 test("live revision reorders the page and question inventory together and drops removed descriptors", async ({
   page,

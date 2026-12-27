@@ -18,13 +18,20 @@
 import { setScroll } from "../dom/arrivals.js";
 import { canPlaceFocus } from "../dom/focus-targets.js";
 import { scrollContainer } from "../dom/geometry.js";
-import { composedRanges } from "../dom/native-selection.js";
+import {
+  composedRanges,
+  selectEnds,
+  type SelectionEnd,
+} from "../dom/native-selection.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { clamp, union } from "../lib/rect.js";
 import type { SelectionRange, EditorState } from "@codemirror/state";
 import type { Box } from "../base/box.js";
 import type { EditorViewConfig, EditorView } from "@codemirror/view";
 import type * as CodeMirror from "/vendor/codemirror.esm.js";
+
+// As CodeMirror tells WebKit.
+const WEBKIT = /Apple Computer/.test(navigator.vendor);
 
 type ScrollOptions = Parameters<Parameters<typeof EditorView.scrollHandler.of>[0]>[2];
 
@@ -216,6 +223,27 @@ function editorViewOver({
       this.contentDOM.addEventListener("focus", () => {
         if (!this.#focusing) this.placeSelection();
       });
+      // WebKit alone edits wherever the selection stands, so keys pressed after the user
+      // left would go on changing these words, and it reveals a retained selection as
+      // focus arrives even where that prevents scrolling. So there the user leaves a
+      // caret just after the editor, where nothing takes keys and Leaf still reads that
+      // they were here (`userCaret`), and the state keeps their own caret or words for
+      // the return. In Firefox, that caret would send Tab back into an editor that
+      // ends its parent. A window that loses focus leaves the editor its document's
+      // active element, and moves nothing.
+      if (!WEBKIT) return;
+      this.contentDOM.addEventListener("blur", () => {
+        const { root, contentDOM } = this;
+        const selection = this.#selection();
+        if (!selection || root.activeElement === contentDOM) return;
+        const inShadow = root instanceof ShadowRoot;
+        const [range] = composedRanges(selection, inShadow ? [root] : []);
+        if (!range || !contentDOM.contains(range.startContainer)) return;
+        const after = document.createRange();
+        after.setStartAfter(inShadow ? root.host : this.dom);
+        const caret: SelectionEnd = [after.startContainer, after.startOffset];
+        selectEnds(caret, caret);
+      });
     }
 
     /** The caret at `at`: a node a reveal can land, and its rectangle. */
@@ -227,25 +255,9 @@ function editorViewOver({
       super.setState(withNavigation(state));
     }
 
-    // Safari reveals a retained inactive contenteditable selection even when native
-    // focus prevents scrolling. Detach only this editor's selection before arrival,
-    // then place its recorded caret; composed ranges reach closed shadow roots.
+    // Places the recorded caret without scrolling (`placeSelection`).
     focus() {
       if (!canPlaceFocus()) return;
-      const selection = this.#selection();
-      if (!selection) return;
-      if (
-        this.root.activeElement !== this.contentDOM &&
-        composedRanges(
-          selection,
-          this.root instanceof ShadowRoot ? [this.root] : [],
-        ).some(
-          (range) =>
-            this.contentDOM.contains(range.startContainer) ||
-            this.contentDOM.contains(range.endContainer),
-        )
-      )
-        selection.removeAllRanges();
       this.#focusing = true;
       try {
         this.contentDOM.focus({ preventScroll: true });

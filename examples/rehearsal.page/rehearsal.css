@@ -192,7 +192,7 @@ lf-rehearsal .piece {
     }
   }
 }
-lf-rehearsal lf-leaf-icon {
+lf-rehearsal lf-icon {
   inline-size: 44px;
   block-size: 44px;
   align-self: center;
@@ -1307,7 +1307,7 @@ lf-rehearsal .post {
   lf-rehearsal .piece {
     flex: none;
   }
-  lf-rehearsal lf-leaf-icon {
+  lf-rehearsal lf-icon {
     margin: 0;
   }
   .weeks {

@@ -74,19 +74,22 @@ import { fieldCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
 import { scrollAimLayer } from "./readings/scroll-containers.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
-import { CommentMarks } from "./annotations/comment-marks.js";
 import { MarginChrome } from "./annotations/margin-chrome.js";
 import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
 import { MarginBars } from "./features/margin-bars.js";
-import { pressesMarkPage } from "./annotations/composing/aim.js";
+import { AimKeys, pressesMarkPage } from "./annotations/composing/aim.js";
 import { DrawKeys } from "./annotations/composing/drawing.js";
 import { DrawingInk } from "./annotations/composing/drawing-ink.js";
 import {
   CaptureArea,
   captureAreaCommands,
 } from "./annotations/composing/capture-area.js";
-import { MarginReactions, RaisedReactions } from "./annotations/reactions.js";
+import {
+  MarginReactions,
+  RaisedReactions,
+  ReactionKeys,
+} from "./annotations/reactions.js";
 import { VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
@@ -94,12 +97,7 @@ import { keyReading } from "./dom/keyboard/shown-keys.js";
 import { scopesAround } from "./dom/keyboard/key-location.js";
 import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";
 import { UndoKeys } from "./records/undo.js";
-import {
-  ChangesKeys,
-  QUESTION_KEYS,
-  READING_KEYS,
-  WalkKeys,
-} from "./panel/page-walk-keys.js";
+import { ChangesKeys, QuestionKeys, ReadingKeys } from "./panel/page-walk-keys.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { capturedKeys } from "./panel/page-keys/controller.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
@@ -134,7 +132,16 @@ import {
   pageSourceAtom,
   type AuthoredRoot,
 } from "./state/page-source.js";
-import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
+import {
+  AnnotationLayerKeys,
+  annotationLayerCommands,
+  annotationsHiddenAtom,
+} from "./annotations/annotation-layer.js";
+import { RestoreSelectionKeys } from "./annotations/composing/capture.js";
+import { CommentKeys } from "./annotations/composing/comment-destination.js";
+import { ReturnToThreadKeys } from "./features/anchor-travel.js";
+import { ResumeWritingKeys } from "./records/draft-resume.js";
+import { FirstUnreadKeys } from "./records/thread/read.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutPage, aboutOpening } from "./panel/page-about.js";
@@ -142,6 +149,7 @@ import { questionsCountAtom } from "./state/work-list-api.js";
 import {
   CommandReference,
   commandReferenceLayer,
+  ReferenceKeys,
   referenceOpening,
   type ReferenceOpening as Opening,
 } from "./panel/page-keys/command-reference.js";
@@ -158,7 +166,6 @@ import {
 } from "./records/media.js";
 import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
-import { leafHttpLayer } from "./transport/http.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { ServerClient } from "./transport/server-client.js";
 import { LiveRegion, Notifications } from "./transport/notifications.js";
@@ -332,12 +339,12 @@ const ChromeRoot = Html.component({
         viewerView(h, h.reads.viewer),
         Keys(h, {}),
         UndoKeys(h, {}),
-        WalkKeys(h, { key: "reading", props: { scope: READING_KEYS } }),
+        ReadingKeys(h, {}),
         MediaKeys(h, {}),
         PageKeys(h, {}),
         DesignKeys(h, {}),
         DesignLegend(h, {}),
-        WalkKeys(h, { key: "questions", props: { scope: QUESTION_KEYS } }),
+        QuestionKeys(h, {}),
         HintKeys(h, {}),
         GoToKeys(h, {}),
         GoToHints(h, {}),
@@ -347,10 +354,18 @@ const ChromeRoot = Html.component({
         BlockControls(h, {}),
         LinkPreview(h, {}),
         WordsPreview(h, {}),
-        CommentMarks(h, {}),
         CommentNotes(h, {}),
         VisualActions(h, {}),
         DrawKeys(h, {}),
+        AnnotationLayerKeys(h, {}),
+        ReturnToThreadKeys(h, {}),
+        AimKeys(h, {}),
+        FirstUnreadKeys(h, {}),
+        RestoreSelectionKeys(h, {}),
+        CommentKeys(h, {}),
+        ReactionKeys(h, {}),
+        ResumeWritingKeys(h, {}),
+        ReferenceKeys(h, {}),
       ),
 });
 
@@ -574,7 +589,6 @@ const LeafRoot = Component.provide(LeafDocument, [
 const coreFoundationLayer = Layer.mergeAll(
   tooltipReadingLayer,
   DocumentConfig.layer,
-  leafHttpLayer,
   ServerClock.layer,
   Traffic.layer,
   UserInputs.layer,
@@ -651,6 +665,7 @@ const chromeCommands = Layer.mergeAll(
   tellStatusLayer,
   commandReferenceLayer,
   captureAreaCommands,
+  annotationLayerCommands,
 );
 
 /** The Layers the document's root provides itself as the page shows: the chrome's

@@ -17,7 +17,6 @@ import {
   Effect,
   Equal,
   Html,
-  HttpClient,
   Mount,
   Schema,
   Stream,
@@ -33,6 +32,7 @@ import { agentAtom, reachAtom, sendingAtom } from "../state/semantic-state.js";
 import { startupFailedAtom } from "../readings/presentation.js";
 import { workListsAtom } from "../state/work-list-api.js";
 import { Errors } from "../transport/errors.js";
+import { readServed } from "../transport/http.js";
 import { ServerClient } from "../transport/server-client.js";
 
 // ---------- status ----------
@@ -58,7 +58,7 @@ export const statusEntryAtom                         = Atom.make(computeStatus).
 // The judgment's third seat. A user keeps a leaf in a tab for days and looks at six of
 // them; the tab strip is the whole of what the browser shows about a page nobody has
 // open, so the state that decides whether to go there belongs in it. The tone is taken
-// off the Leaf icon's mark (`.lf-dot`, chrome.css) rather than mapped from kind
+// off the icon's mark (`.lf-dot`, chrome.css) rather than mapped from kind
 // to token again: one answer to what a tone looks like, so a project overriding --lf-ok
 // overrides the tab with it. It is a read of the theme, not of the rendering.
 //
@@ -98,10 +98,9 @@ const PaintTab = Mount.make(
   { args: { tone: Schema.String } },
   (mark             , _first, changes) =>
     Effect.gen(function* () {
-      const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
-      const svg = yield* client
-        .get(runtimeResource("/icon.svg"))
-        .pipe(Effect.flatMap((response) => response.text));
+      const svg = yield* readServed(runtimeResource("/icon.svg"), (response) =>
+        response.text(),
+      );
       const icon = new DOMParser().parseFromString(
         svg,
         "image/svg+xml",
@@ -139,7 +138,7 @@ const Told = Schema.Struct({ tone: Schema.NullOr(Schema.String) });
 
 
 /** What one reading of the status tells: the error it holds, the words it announces and
- *  whether the Leaf icon answers the agent picking up work. */
+ *  whether the icon answers the agent picking up work. */
 class TellStatus extends Command.Service            ()("PageStatus.tell", {
   args: {
     blocked: Schema.NullOr(Schema.String),
@@ -170,7 +169,7 @@ function tell(told      , current             , announce               ) {
   const { status, model } = current;
   const blocked = ["refused", "broken"].includes(status.kind) ? status.summary : null;
   const { tone } = model;
-  // The tone turning to working after the first reading is a moment the Leaf icon
+  // The tone turning to working after the first reading is a moment the icon
   // answers (transport/notifications.js, `gesture`). A read that failed says nothing of the agent,
   // so the tone it shows is passed over: work the page reconnects to isn't picked up.
   const pickUp = told.tone !== null && tone === "working" && told.tone !== tone;

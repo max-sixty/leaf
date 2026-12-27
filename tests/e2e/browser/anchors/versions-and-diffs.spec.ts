@@ -8,7 +8,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, patchManifest } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   compareWith,
@@ -20,10 +20,12 @@ import {
   rendered,
   resized,
   scrollSettled,
+  select,
   sending,
   told,
   waitForRevision,
   waitUntilReady,
+  wordBox,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { openVersionsMenu } from "../projection/helpers.ts";
@@ -38,7 +40,6 @@ import {
   lineKey,
   pageWidgets,
   pageWordsInPage,
-  patchManifest,
   renderAnchors,
   selectedCommentMarksChosenStart,
   showOnPage,
@@ -201,8 +202,11 @@ test("a change card reads across elements and past astral text", async ({
     const change = page.locator(
       '[data-lf-margin-for="note"] [data-lf-kinds~="change"]',
     );
+    const before = await page.locator("#between").boundingBox();
     await change.click();
     await expect(change).toHaveAttribute("aria-expanded", "true");
+    // The card stands over the page, which holds still beneath it.
+    expect(await page.locator("#between").boundingBox()).toEqual(before);
     await expect(card.locator("del")).toHaveCount(2);
     expect(await card.locator("del").allInnerTexts()).toEqual(["old", "stood"]);
     expect(await card.locator("ins").allInnerTexts()).toEqual(["new", "stands"]);
@@ -214,6 +218,11 @@ test("a change card reads across elements and past astral text", async ({
     );
     await wording.click();
     await expect(wording).toHaveAttribute("aria-expanded", "true");
+    // One card at a time.
+    await expect(
+      page.locator('[data-lf-margin-for="note"] [data-lf-kinds~="change"]'),
+    ).toHaveAttribute("aria-expanded", "false");
+    await expect(card).toHaveCount(1);
     await expect(card.locator("del")).toHaveCount(3);
     expect((await card.locator("del").allInnerTexts()).map((t) => t.trim())).toEqual([
       "old",
@@ -610,7 +619,7 @@ test("a manifest diff can comment on one unloaded file", async ({ page, serve })
   );
 
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
-  expect(comments.map((c) => c["anchor"])).toEqual([
+  expect(comments.map((c) => c["anchor"])).toMatchObject([
     { element: "patch", datum: '["app.py","file"]', source: "review-patch" },
   ]);
   await expect(outlet.locator(".lf-page-thread")).toContainText(
@@ -716,6 +725,51 @@ test("a drag across a written diff line is the passage c comments on", async ({
     lineKey("app.py", "new", '    return f"tok:{request.token.id}"'),
   );
 });
+
+test(
+  "a drag up over a line's thread is the passage c comments on",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const words = ["alpha one", "beta two", "beta three", "gamma four"];
+    const patch =
+      "diff --git a/a.py b/a.py\nnew file mode 100644\n--- /dev/null\n+++ b/a.py\n" +
+      `@@ -0,0 +1,4 @@\n${words.map((line) => `+${line}\n`).join("")}`;
+    const served = await serve(
+      leafPage(
+        "threaded diff",
+        `<h1 id="title">Review</h1><lf-diff id="patch"><pre>${escapeHtml(patch)}</pre></lf-diff>`,
+      ),
+      {
+        events: [
+          userComment("Why three?", {
+            element: "patch",
+            datum: lineKey("a.py", "new", "beta three"),
+          }),
+        ],
+      },
+    );
+    await openPage(page, served.url);
+    await waitForDiffRendered(page);
+    await expect(page.locator("#patch [data-lf-thread]")).toBeVisible();
+    const line = (text: string) =>
+      wordBox(page.locator("lf-diff [data-line]", { hasText: text }), text);
+    const [from, to] = [await line("gamma four"), await line("alpha one")];
+    await select(
+      page,
+      [from.right - 1, from.y + from.height / 2],
+      [to.x + 1, to.y + to.height / 2],
+      24,
+    );
+    await page.keyboard.press("c");
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await writeField(page.locator(".lf-response-control"), "All of these.");
+    await sending(page, "comment on the lines dragged over", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    const said = (await served.readEvents()).findLast((e) => e.kind === "comment")!;
+    expect((said["anchor"] as { quote?: string }).quote).toBe(words.join(" "));
+  },
+);
 
 test("back returns from a thread a widget surface holds", async ({ page, serve }) => {
   const filler = Array.from(
@@ -938,6 +992,50 @@ test("a comment stays on its line while the diff holds the line", async ({
   await expect(status).toHaveCount(0);
   await show([...lines.slice(0, 3), "    return row.slug", ...lines.slice(4)]);
   await expect(status).toHaveText("Earlier data");
+  await expect(page.locator("#patch [data-line]")).toHaveCount(0);
+});
+
+test("a comment on a closed file's line takes its new number as the line moves", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "one closed file",
+      '<h1>Review</h1><lf-diff id="patch" source="review-patch" collapsed></lf-diff>',
+    ),
+  );
+  const show = (lines: readonly string[]) =>
+    served.setData(
+      "review-patch",
+      `diff --git a/rows.py b/rows.py\nnew file mode 100644\n--- /dev/null\n+++ b/rows.py\n@@ -0,0 +1,${lines.length} @@\n` +
+        lines.map((line) => `+${line}\n`).join(""),
+    );
+  await show(["import csv", "import json", "import os"]);
+  await openPage(page, served.url);
+  await waitForDiffRendered(page);
+  await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    text: "Is this used?",
+    anchor: {
+      element: "patch",
+      datum: lineKey("rows.py", "new", "import csv"),
+      source: "review-patch",
+    },
+  });
+  await told(page);
+  const [id] = await commentIds(served);
+  const head = await threadHead(page, id!);
+  await expect(head).toHaveText("§ rows.py · new line 1");
+
+  // The file keeps its counts, so nothing the diff draws changes.
+  const drawn = () => page.locator("#patch").evaluate((diff) => diff.outerHTML);
+  const before = await drawn();
+  await show(["import json", "import os", "import csv"]);
+  await told(page);
+  await expect(head).toHaveText("§ rows.py · new line 3");
+  expect(await drawn()).toBe(before);
   await expect(page.locator("#patch [data-line]")).toHaveCount(0);
 });
 

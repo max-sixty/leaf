@@ -24,14 +24,13 @@
      widget knows which part a key names, so it takes that digest as the value arrives,
      and an item that gives none shows the whole of its reading's value.
 
-   An item belongs to the nearest element up the composed tree whose tag declares bound
-   data (`dataOwner`, readings/passages.js), so a widget drawn inside another
-   marks only its own. A widget that shows values of several readings at once, such as
-   a diff whose files finish parsing at different times, draws each item with the
-   digest of what the item shows, and a widget that draws a value later than it receives
-   it keeps the reading whole until then, so accepted data alone never changes the
-   provenance of words still showing an earlier value. Words no page source supplied
-   carry no source.
+   An item belongs to the widget that drew it (`drawingWidget`, base/widget-roots.js),
+   so a widget drawn inside another marks only its own. A widget that shows values of
+   several readings at once, such as a diff whose files finish parsing at different
+   times, draws each item with the digest of what the item shows, and a widget that
+   draws a value later than it receives it keeps the reading whole until then, so
+   accepted data alone never changes the provenance of words still showing an earlier
+   value. Words no page source supplied carry no source.
 
    This identity contract is experimental and open to change as more producers establish
    what persists through a replacement.
@@ -51,8 +50,8 @@
    still stand, Leaf marks them. If their display changes, Leaf outlines the same datum
    and keeps the old quote in the thread, where the quote was all of the datum's words;
    a passage within a datum, captured with words of it around the quote, stands nowhere
-   on the page once its words are gone. A different source makes the placement
-   outdated. A key the widget draws twice fails it softly, naming the key, and names
+   on the page once its words are gone. A different source makes the placement of an
+   anchor that holds an identity or a value outdated. A key the widget draws twice fails it softly, naming the key, and names
    neither copy unless the rows' identities tell them apart, so a comment on it
    detaches rather than guessing; its other items stay data. A row with an empty key
    names no datum, so a comment on it keeps only its element and words. A selection running from one datum into a later one the widget drew
@@ -102,11 +101,12 @@
 
 import { closedOver } from "../../lib/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../../base/page-paint.js";
+import { isWidgetHost } from "../../base/ui-marks.js";
+import { drawingWidget } from "../../base/widget-roots.js";
 import { dataRefusal } from "../../readings/anchor-resolution.js";
 import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
-import { dataOwner, PageWalk } from "../../readings/passages.js";
+import { PageWalk } from "../../readings/passages.js";
 import { afterArrival } from "../../readings/presentation.js";
-import { registry } from "../../state/registry.js";
 
 /** The attributes that make an element a widget draws an item of its data: `key`, the
  *  item's key; `origin`, where the value it shows came from, as the input's reading
@@ -143,11 +143,7 @@ export function datumMarks(
 // change the page's reader hears stands on an item, or on the element its items come
 // and go under.
 const ownerAt = (node      ) =>
-  !(node instanceof Element)
-    ? null
-    : registry[node.localName]?.inputs
-      ? node
-      : dataOwner(node);
+  !(node instanceof Element) ? null : isWidgetHost(node) ? node : drawingWidget(node);
 
 /** The data projection's hearing of the page's walk (readings/passages.js,
  *  `PageWalk`): a Layer whose scope keeps it hearing where widgets' data changed. */

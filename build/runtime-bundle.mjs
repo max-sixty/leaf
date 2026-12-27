@@ -1,35 +1,18 @@
-/** Compile the browser kernel: the readable build a prepared installation serves, and
- * the website's minified rebundle of the layers pages vendor.
+/** Bundle and minify the runtime of a page leaf.page publishes, with its widgets.
  *
- * Entry URLs are delivery boundaries; every other private module can move into
- * shared chunks. Both builds keep vendor modules native, at their public URL however
- * a runtime module names them, and each runtime module a vendor module imports stays an
- * entry at its own URL. The kernel also leaves native package widgets, whose absolute
- * URLs resolve through the revision's import map. The website publishes each revision
- * with the runtime a prepared installation serves beside its captured layer, and
- * compiles that kernel again with the widgets while preserving authored module
- * locations. Neither build runs on a user's machine.
+ * A revision holds the runtime its installation served, which `leaf-dev site
+ * distribution` joined (`server/platform/join-runtime.ts`), beside the layer it
+ * captured. Entry URLs are delivery boundaries; every other private module can move
+ * into shared chunks, which keep one instance of each module across entry points.
+ * Vendor modules stay native, at their public URL however a runtime module names them,
+ * and each runtime module a vendor module imports stays an entry at its own URL. This
+ * never runs on a user's machine.
  *
- * A page runs one Effect UI. The kernel's stays native, since a page may come to hold
- * any module that imports it. The website knows every importer in a revision it
- * publishes, so it compiles Effect UI in and ships what they use. Where a page's own
- * code imports it (`EFFECT_UI` among the entries), its public URL answers with all of it.
- *
- * The tree commits no kernel, so an install from git serves the source modules, and
- * two branches that change the runtime conflict only where their sources do. A
- * prepared installation, which the website's build and container use, compiles its
- * own into `dist/kernel/` (`leaf_dev.commands.site._distribution.prepare`) and serves it
- * while it matches that tree's modules (`readKernelIfCurrent` in
- * `server/serving/runtime.ts`). Rolldown names shared chunks from their modules,
- * without content hashes, and writes their references itself.
- *
- * Shared chunks preserve one module instance across entry points, including the
- * runtime's public API and native packages. Compiling each entry independently
- * would duplicate that state; eagerly combining all entries would lose lazy loading.
+ * A page runs one Effect UI. The site knows every importer in a revision it publishes,
+ * so it compiles Effect UI in and ships what they use. Where a page's own code imports
+ * it (`EFFECT_UI` among the entries), its public URL answers with all of it.
  */
 
-import { createHash } from "node:crypto";
-import { readdirSync } from "node:fs";
 import { mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,70 +21,26 @@ import { build } from "rolldown";
 import { parse } from "acorn";
 
 import { applyEdits, effectUiAdaptations } from "./vendor.mjs";
-import kernel from "../browser/runtime/kernel-registry.json" with { type: "json" };
-
-const browserRoot = fileURLToPath(new URL("../browser/", import.meta.url));
-export const publicRuntimeEntries = [
-  ...new Set([
-    ...kernel["$public-modules"].paths
-      .filter((path) => path.startsWith("/runtime/"))
-      .map((path) => path.slice(1)),
-    ...kernel["$public-modules"].prefixes
-      .filter((prefix) => prefix.startsWith("/runtime/"))
-      .flatMap((prefix) =>
-        readdirSync(join(browserRoot, prefix.slice(1)))
-          .filter(
-            (name) =>
-              (name.endsWith(".js") || name.endsWith(".ts")) && !name.endsWith(".d.ts"),
-          )
-          .map((name) => `${prefix.slice(1)}${name.replace(/\.ts$/, ".js")}`)
-          .sort(),
-      ),
-  ]),
-];
-
-// What draws a page's annotations, which boot imports once it runs
-// (`browser/leaf.ts`), unless the page presents its own.
-export const OVERLAY = "runtime/annotations/annotation-overlay/index.js";
-
-export const runtimeEntries = [
-  "leaf.js",
-  OVERLAY,
-  "runtime/transport/server-client.js",
-  "runtime/records/media.js",
-  ...publicRuntimeEntries,
-  "runtime/check-api.js",
-];
 
 export const EFFECT_UI = "vendor/effect-ui.js";
 const effectUiEntry = fileURLToPath(
   new URL("entries/effect-ui/entry.mjs", import.meta.url),
 );
 
-// The diagnostic entries the kernel compiles beside the runtime's; a site's layer is
-// bundled from `runtimeEntries` alone (worker/bundle-runtime.mjs, `bundleLayer`).
-const diagnosticEntries = ["runtime/annotations/annotation-overlay/check-api.js"];
-
 function browserPath(path) {
   return path.replaceAll("\\", "/");
 }
 
 function layerPath(path, assetRoot) {
-  if (assetRoot && path.startsWith(`${assetRoot}/`))
-    return path.slice(assetRoot.length + 1);
+  if (path.startsWith(`${assetRoot}/`)) return path.slice(assetRoot.length + 1);
   return /^\/(?:runtime|vendor|widgets|page)\//.test(path) ? path.slice(1) : null;
 }
 
-/** Whether a layer module is served as committed rather than compiled into the kernel.
- *
- * Page modules always are, and vendor modules but for the website's Effect UI;
- * installations also keep package widgets native.
- */
-function native(local, assetRoot) {
-  if (local === EFFECT_UI) return !assetRoot;
-  if (local.startsWith("page/")) return true;
-  if (local.startsWith("vendor/")) return true;
-  return !assetRoot && local.startsWith("widgets/");
+/** Whether a layer module is served as committed rather than compiled: page modules,
+ * and vendor modules but for Effect UI. */
+function native(local) {
+  if (local === EFFECT_UI) return false;
+  return local.startsWith("page/") || local.startsWith("vendor/");
 }
 
 /** Where a module reads its own URL, as source ranges in order. */
@@ -136,14 +75,25 @@ function moduleSources(module) {
   );
 }
 
+const specifiers = new Map();
+
+/** The specifiers a module's static declarations name. A site build bundles many
+ * revisions of the same vendor modules, so each distinct source is parsed once. */
+function staticSpecifiers(source) {
+  if (!specifiers.has(source))
+    specifiers.set(
+      source,
+      moduleSources(parse(source, { ecmaVersion: "latest", sourceType: "module" })).map(
+        ({ value }) => value,
+      ),
+    );
+  return specifiers.get(source);
+}
+
 /** Static declarations of one captured native module, resolved by layer path. */
 async function nativeImports(layerRoot, local, assetRoot) {
   const path = join(layerRoot, local);
-  const module = parse(await readFile(path, "utf8"), {
-    ecmaVersion: "latest",
-    sourceType: "module",
-  });
-  return moduleSources(module).map(({ value: specifier }) => {
+  return staticSpecifiers(await readFile(path, "utf8")).map((specifier) => {
     return specifier.startsWith("/")
       ? (layerPath(specifier, assetRoot) ?? specifier)
       : specifier.startsWith(".")
@@ -152,7 +102,7 @@ async function nativeImports(layerRoot, local, assetRoot) {
   });
 }
 
-/** Retain native static edges and keep their runtime imports as kernel entries. */
+/** Retain native static edges and keep their runtime imports as entries. */
 async function nativeRuntimeEntries(layerRoot, assetRoot) {
   const entries = new Set();
   const imports = new Map();
@@ -160,7 +110,7 @@ async function nativeRuntimeEntries(layerRoot, assetRoot) {
     const root = join(layerRoot, directory);
     for (const name of await readdir(root, { recursive: true })) {
       const local = browserPath(join(directory, name));
-      if (!/\.m?js$/.test(name) || !native(local, assetRoot)) continue;
+      if (!/\.m?js$/.test(name) || !native(local)) continue;
       // Shipped vendor modules permit only static local imports (shipped.mjs).
       // Package declarations carry the same public API edge.
       const dependencies = await nativeImports(layerRoot, local, assetRoot);
@@ -184,90 +134,20 @@ function moduleBoundaries(layerRoot, assetRoot) {
         : browserPath(relative(layerRoot, resolve(dirname(importer), path)));
       if (local === null) return { external: true, id: path };
       if (local.startsWith("../")) return null;
-      if (!native(local, assetRoot)) return { id: join(layerRoot, local) };
-      return { external: true, id: rooted ? path : `${assetRoot ?? ""}/${local}` };
+      if (!native(local)) return { id: join(layerRoot, local) };
+      return { external: true, id: rooted ? path : `${assetRoot}/${local}` };
     },
-    async load(path) {
-      if (!assetRoot || !path.endsWith(".js")) return null;
-      let contents = await readFile(path, "utf8");
-      const publicPath = `${assetRoot}/${browserPath(relative(layerRoot, path))}`;
-      const url = `new URL(${JSON.stringify(publicPath)}, location.origin).href`;
-      for (const [start, end] of moduleUrlReads(contents).reverse())
-        contents = contents.slice(0, start) + url + contents.slice(end);
-      return contents;
-    },
-  };
-}
-
-/** A JavaScript literal of a value `runtime/state/kernel-facts.js` exports. A `__proto__`
- * key is computed, so it stays an own key rather than setting the prototype. */
-function literal(value) {
-  if (value instanceof RegExp) return String(value);
-  if (value instanceof Set) return `new Set(${literal([...value])})`;
-  if (Array.isArray(value)) return `[${value.map(literal).join(", ")}]`;
-  if (Object.is(value, -0)) return "-0";
-  if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "boolean" ||
-    Number.isFinite(value)
-  )
-    return JSON.stringify(value);
-  if (typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype)
-    return `{${Object.entries(value)
-      .map(([key, item]) => {
-        const name = JSON.stringify(key);
-        return `${key === "__proto__" ? `[${name}]` : name}: ${literal(item)}`;
-      })
-      .join(", ")}}`;
-  const kind = Object.prototype.toString.call(value).slice(8, -1);
-  const shown =
-    typeof value !== "object"
-      ? `${kind} ${String(value)}`
-      : Object.getPrototypeOf(value) === null
-        ? "an object with no prototype"
-        : kind;
-  throw new Error(
-    `runtime/state/kernel-facts.js exports ${shown}, which has no literal here`,
-  );
-}
-
-/**
- * Compile `runtime/state/kernel-facts.js` to the values it exports, so the kernel carries
- * the few facts the browser reads rather than the whole kernel registry. The module is
- * evaluated from a `data:` URL with its JSON imports inlined, so the values come from
- * the bytes on disk now, never from a module Node cached earlier in a long build.
- * Each file it inlines joins `read`, which `kernelOutputs` records as compiled in and
- * with its hash, so an edit to the registry serves the source modules, which read it,
- * until the kernel is rebuilt.
- */
-function kernelFacts(layerRoot, read) {
-  const facts = join(layerRoot, "runtime/state/kernel-facts.js");
-  const dataUrl = (type, text) =>
-    `data:${type};base64,${Buffer.from(text).toString("base64")}`;
-  return {
-    name: "leaf-kernel-facts",
-    async load(path) {
-      if (path !== facts) return null;
-      let source = await readFile(path, "utf8");
-      const imports = moduleSources(
-        parse(source, { ecmaVersion: "latest", sourceType: "module" }),
-      ).reverse();
-      for (const specifier of imports) {
-        if (!specifier.value.endsWith(".json"))
-          throw new Error(`${path} may import only JSON, not ${specifier.value}`);
-        const file = resolve(dirname(path), specifier.value);
-        const json = await readFile(file, "utf8");
-        read.add(browserPath(relative(layerRoot, file)));
-        source =
-          source.slice(0, specifier.start) +
-          JSON.stringify(dataUrl("application/json", json)) +
-          source.slice(specifier.end);
-      }
-      const values = await import(dataUrl("text/javascript", source));
-      return Object.entries(values)
-        .map(([name, value]) => `export const ${name} = ${literal(value)};\n`)
-        .join("");
+    transform: {
+      // The compiler tests this natively, so only a module that may read its URL is
+      // parsed here, where a string naming it is told from a read.
+      filter: { code: /import\s*\.\s*meta\s*\.\s*url/ },
+      handler(contents, path) {
+        const publicPath = `${assetRoot}/${browserPath(relative(layerRoot, path))}`;
+        const url = `new URL(${JSON.stringify(publicPath)}, location.origin).href`;
+        for (const [start, end] of moduleUrlReads(contents).reverse())
+          contents = contents.slice(0, start) + url + contents.slice(end);
+        return contents;
+      },
     },
   };
 }
@@ -305,11 +185,10 @@ function effectUi(layerRoot) {
  * `lib` group puts the library in one chunk, and each library entry only re-exports
  * from it.
  */
-async function compile(layerRoot, entries, assetRoot, minify) {
+async function compile(layerRoot, entries, assetRoot) {
   const native = await nativeRuntimeEntries(layerRoot, assetRoot);
   entries = [...new Set([...entries, ...native.entries])];
   const library = join(layerRoot, "runtime/lib/");
-  const inlined = new Set();
   const result = await build({
     cwd: layerRoot,
     input: Object.fromEntries(
@@ -319,11 +198,7 @@ async function compile(layerRoot, entries, assetRoot, minify) {
     makeAbsoluteExternalsRelative: false,
     tsconfig: false,
     preserveEntrySignatures: "strict",
-    plugins: [
-      ...(assetRoot ? [effectUi(layerRoot)] : []),
-      kernelFacts(layerRoot, inlined),
-      moduleBoundaries(layerRoot, assetRoot),
-    ],
+    plugins: [effectUi(layerRoot), moduleBoundaries(layerRoot, assetRoot)],
     // What Effect UI's sources are built with (`vendor.mjs`).
     resolve: { conditionNames: ["production", "browser", "import"] },
     transform: {
@@ -332,9 +207,9 @@ async function compile(layerRoot, entries, assetRoot, minify) {
     output: {
       format: "esm",
       entryFileNames: "[name].js",
-      chunkFileNames: minify ? "runtime/bundle-[hash].js" : "runtime/bundle-[name].js",
-      minify,
-      minifyInternalExports: minify,
+      chunkFileNames: "runtime/bundle-[hash].js",
+      minify: true,
+      minifyInternalExports: true,
       comments: false,
       codeSplitting: {
         groups: [{ name: "lib", test: (id) => id.startsWith(library) }],
@@ -348,7 +223,6 @@ async function compile(layerRoot, entries, assetRoot, minify) {
     ...result,
     output: /** @type {import("rolldown").OutputChunk[]} */ (result.output),
     nativeImports: native.imports,
-    inlined,
   };
 }
 
@@ -360,16 +234,12 @@ async function compile(layerRoot, entries, assetRoot, minify) {
 export async function bundleRuntime(layerRoot, entries, outputRoot, assetRoot) {
   const inPlace = resolve(outputRoot) === resolve(layerRoot);
   layerRoot = await realpath(layerRoot);
-  const result = await compile(layerRoot, entries, assetRoot, true);
+  const result = await compile(layerRoot, entries, assetRoot);
   if (inPlace) {
     const runtime = join(outputRoot, "runtime");
     await Promise.all(
       (await readdir(runtime, { recursive: true }))
-        .filter(
-          (file) =>
-            file.endsWith(".js") &&
-            !native(browserPath(join("runtime", file)), assetRoot),
-        )
+        .filter((file) => file.endsWith(".js"))
         .map((file) => rm(join(runtime, file))),
     );
   }
@@ -398,68 +268,4 @@ export async function bundleRuntime(layerRoot, entries, outputRoot, assetRoot) {
     pending.push(...dependencies);
   }
   return graph;
-}
-
-/** Every module a kernel build reads, by layer path, sorted. */
-async function layerModules(layerRoot) {
-  const modules = ["leaf.js"];
-  for (const directory of ["runtime", "vendor", "widgets"])
-    for (const name of await readdir(join(layerRoot, directory), { recursive: true }))
-      if (name.endsWith(".js")) modules.push(browserPath(join(directory, name)));
-  return modules.sort();
-}
-
-/**
- * The kernel built from one layer: each file by its layer path, and `kernel.json`,
- * the record an install's guard reads (`readKernelIfCurrent` in
- * `server/serving/runtime.ts`).
- *
- * The record's `inputs` map every file the build reads, `leaf.js`, each `.js` under
- * `runtime/`, `vendor/` and `widgets/`, and each other file it compiles in, such as
- * the kernel registry `kernelFacts` inlines as values, to the SHA-256 of its bytes.
- * The guard hashes each `.js` module and each other file the record names, so it
- * follows what this build read.
- * `replaces` lists the files compiled into the kernel, the kernel registry among them,
- * which a runtime serving it no longer carries. The modules it leaves native, such as the classic scripts
- * nothing imports, are served from source beside it.
- */
-export async function kernelOutputs(layerRoot) {
-  layerRoot = await realpath(layerRoot);
-  const entries = [...runtimeEntries, ...diagnosticEntries];
-  const result = await compile(layerRoot, entries, null, false);
-  const files = new Map(
-    result.output.map((file) => [file.fileName, Buffer.from(file.code)]),
-  );
-  const replaces = new Set([
-    ...result.output
-      .flatMap((file) => file.moduleIds)
-      .filter((path) => path.startsWith(layerRoot + "/"))
-      .map((path) => browserPath(relative(layerRoot, path))),
-    ...result.inlined,
-  ]);
-  // Every file the compiler read, whatever its type, so an edit to any of them makes
-  // the kernel stale.
-  const modules = [
-    ...new Set([...(await layerModules(layerRoot)), ...replaces]),
-  ].sort();
-  const inputs = {};
-  for (const module of modules)
-    inputs[module] = createHash("sha256")
-      .update(await readFile(join(layerRoot, module)))
-      .digest("hex");
-  const record = { inputs, replaces: [...replaces].sort() };
-  files.set("kernel.json", Buffer.from(`${JSON.stringify(record, null, 2)}\n`));
-  return files;
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (process.argv.length !== 4)
-    throw new Error("usage: node build/runtime-bundle.mjs LAYER KERNEL");
-  const kernel = resolve(process.argv[3]);
-  const files = await kernelOutputs(resolve(process.argv[2]));
-  await rm(kernel, { force: true, recursive: true });
-  for (const [name, bytes] of files) {
-    await mkdir(dirname(join(kernel, name)), { recursive: true });
-    await writeFile(join(kernel, name), bytes);
-  }
 }

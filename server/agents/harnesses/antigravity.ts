@@ -16,6 +16,7 @@ import {
   FileSystem,
   Option,
   Path,
+  type PlatformError,
   Predicate,
   Schema,
   Scope,
@@ -24,20 +25,20 @@ import {
 import { type HttpClient, HttpClientRequest } from "effect/http";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { isExecutable } from "../../platform/fs-ops";
-import { findOnPath, readEnv } from "../../platform/util";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { sandboxRemedy } from "../../platform/sandbox";
+import { findOnPath, readEnv } from "../../platform/util";
+import type { RecordCorruptError } from "../../storage/records";
 import type { StateHomeService } from "../../storage/state-home";
 import {
   ANTIGRAVITY_APP,
-  ANTIGRAVITY_ENDPOINT,
   type AntigravityEndpoint,
   type LiveTurn,
   parseAwareInstant,
   type SessionOwner,
 } from "../schemas";
-import type { SessionsService } from "../sessions";
+import { readClaims, type SessionsService } from "../sessions";
 import {
   HARNESS_CACHE_TTL,
   type HarnessInstance,
@@ -129,7 +130,7 @@ const normalizeSummaryInstant = (value: unknown): string | null => {
 const idleHasActiveChild = (summary: SummaryRow | null): boolean =>
   summary !== null && summary.notFullyIdle && summary.hasActiveChild;
 
-const summaryBusy = (summary: SummaryRow | null): boolean | null => {
+export const summaryBusy = (summary: SummaryRow | null): boolean | null => {
   if (summary === null) return null;
   if (summary.status === "CASCADE_RUN_STATUS_CANCELING") return false;
   if (
@@ -143,6 +144,70 @@ const summaryBusy = (summary: SummaryRow | null): boolean | null => {
   }
   return null;
 };
+
+export const readSummaryRow = Effect.fn("antigravity.readSummaryRow")(function* (
+  sessionId: string,
+  appData: string,
+): Effect.fn.Return<SummaryRow | null, never, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const dbPath = pathService.resolve(appData, "conversation_summaries.db");
+  if (!(yield* isRegularFile(fs, dbPath))) return null;
+  const hasWal = yield* fs
+    .exists(`${dbPath}-wal`)
+    .pipe(Effect.orElseSucceed(() => false));
+  return yield* Effect.acquireUseRelease(
+    Effect.try(() =>
+      hasWal
+        ? new Database(dbPath, { readonly: true })
+        : new Database(
+            `${Bun.pathToFileURL(dbPath).href}?immutable=1`,
+            constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI,
+          ),
+    ),
+    (db) =>
+      Effect.try(() => {
+        const row = db
+          .query<
+            {
+              status: unknown;
+              not_fully_idle: unknown;
+              last_modified_time: unknown;
+              title: unknown;
+              has_active_child: unknown;
+            },
+            [string, string]
+          >(
+            "SELECT status, not_fully_idle, last_modified_time, title, " +
+              "CASE WHEN not_fully_idle != 0 THEN EXISTS(" +
+              "SELECT 1 FROM conversation_summaries " +
+              "WHERE parent_conversation_id = ? AND not_fully_idle != 0" +
+              ") ELSE 0 END AS has_active_child " +
+              "FROM conversation_summaries WHERE conversation_id = ?",
+          )
+          .get(sessionId, sessionId);
+        if (row === null) return null;
+        const rawNotIdle = row.not_fully_idle;
+        const notFullyIdle =
+          typeof rawNotIdle === "number" || typeof rawNotIdle === "boolean"
+            ? Boolean(rawNotIdle)
+            : ["1", "true"].includes(String(rawNotIdle).trim().toLowerCase());
+        const rawTitle = row.title;
+        const title =
+          typeof rawTitle === "string" && rawTitle.trim().length > 0
+            ? rawTitle.trim()
+            : null;
+        return {
+          status: typeof row.status === "string" ? row.status : "",
+          notFullyIdle,
+          hasActiveChild: Boolean(row.has_active_child),
+          updated: normalizeSummaryInstant(row.last_modified_time),
+          title,
+        } satisfies SummaryRow;
+      }),
+    (db) => Effect.sync(() => db.close()),
+  ).pipe(Effect.orElseSucceed(() => null));
+});
 
 export interface AntigravityDeps {
   readonly fs: FileSystem.FileSystem;
@@ -167,25 +232,12 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           }).pipe(Effect.timeoutOption("3 seconds"), Effect.asVoid),
     );
 
-    const endpointBeforeBun = Effect.fnUntraced(function* (sessionId: string) {
-      const before = yield* ANTIGRAVITY_ENDPOINT.read(
-        home.sessionFile(sessionId, "antigravity"),
-      ).pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, pathService),
-      );
-      if (before === undefined) return undefined;
-      const { app_data: appData, ...endpoint } = before;
-      return { ...endpoint, ...(appData !== undefined ? { appData } : {}) };
-    });
-
     const readEndpoint = (
       sessionId: string,
     ): Effect.Effect<AntigravityEndpoint | undefined> =>
       Effect.gen(function* () {
         const state = yield* sessions.readState(sessionId);
-        const endpoint =
-          state?.antigravityEndpoint ?? (yield* endpointBeforeBun(sessionId));
+        const endpoint = state?.antigravityEndpoint;
         if (endpoint === undefined) return undefined;
         return (yield* proc.pidAlive(endpoint.pid)) ? endpoint : undefined;
       }).pipe(Effect.orElseSucceed(() => undefined));
@@ -255,69 +307,6 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         ),
     });
 
-    const readSummaryRow = (
-      sessionId: string,
-      appData: string,
-    ): Effect.Effect<SummaryRow | null> =>
-      Effect.gen(function* () {
-        const dbPath = pathService.resolve(appData, "conversation_summaries.db");
-        if (!(yield* isRegularFile(fs, dbPath))) return null;
-        const hasWal = yield* fs
-          .exists(`${dbPath}-wal`)
-          .pipe(Effect.orElseSucceed(() => false));
-        return yield* Effect.acquireUseRelease(
-          Effect.try(() =>
-            hasWal
-              ? new Database(dbPath, { readonly: true })
-              : new Database(
-                  `${Bun.pathToFileURL(dbPath).href}?immutable=1`,
-                  constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI,
-                ),
-          ),
-          (db) =>
-            Effect.try(() => {
-              const row = db
-                .query<
-                  {
-                    status: unknown;
-                    not_fully_idle: unknown;
-                    last_modified_time: unknown;
-                    title: unknown;
-                    has_active_child: unknown;
-                  },
-                  [string, string]
-                >(
-                  "SELECT status, not_fully_idle, last_modified_time, title, " +
-                    "CASE WHEN not_fully_idle != 0 THEN EXISTS(" +
-                    "SELECT 1 FROM conversation_summaries " +
-                    "WHERE parent_conversation_id = ? AND not_fully_idle != 0" +
-                    ") ELSE 0 END AS has_active_child " +
-                    "FROM conversation_summaries WHERE conversation_id = ?",
-                )
-                .get(sessionId, sessionId);
-              if (row === null) return null;
-              const rawNotIdle = row.not_fully_idle;
-              const notFullyIdle =
-                typeof rawNotIdle === "number" || typeof rawNotIdle === "boolean"
-                  ? Boolean(rawNotIdle)
-                  : ["1", "true"].includes(String(rawNotIdle).trim().toLowerCase());
-              const rawTitle = row.title;
-              const title =
-                typeof rawTitle === "string" && rawTitle.trim().length > 0
-                  ? rawTitle.trim()
-                  : null;
-              return {
-                status: typeof row.status === "string" ? row.status : "",
-                notFullyIdle,
-                hasActiveChild: Boolean(row.has_active_child),
-                updated: normalizeSummaryInstant(row.last_modified_time),
-                title,
-              } satisfies SummaryRow;
-            }),
-          (db) => Effect.sync(() => db.close()),
-        ).pipe(Effect.orElseSucceed(() => null));
-      });
-
     const summaryCache = yield* Cache.make({
       capacity: 128,
       timeToLive: HARNESS_CACHE_TTL,
@@ -325,7 +314,10 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         readEndpoint(sessionId).pipe(
           Effect.flatMap((endpoint) =>
             endpoint?.appData
-              ? readSummaryRow(sessionId, endpoint.appData)
+              ? readSummaryRow(sessionId, endpoint.appData).pipe(
+                  Effect.provideService(FileSystem.FileSystem, fs),
+                  Effect.provideService(Path.Path, pathService),
+                )
               : Effect.succeed(null),
           ),
         ),
@@ -343,10 +335,29 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           ),
         );
 
+    // Antigravity gives its address to the agent's commands and not to hooks. So the first
+    // prompt after a restart, when the session's record still names the old process, asks
+    // the agent for a command that records the new one.
+    const askForEndpoint = (sessionId: string, pid: number): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const last = (yield* sessions.readLifecycle(sessionId))?.owner;
+        if (last?.kind !== "antigravity" || last.pid === pid) return;
+        const [held] = yield* readClaims(home, sessionId).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, pathService),
+        );
+        if (held === undefined) return;
+        yield* sessions.queueLines(sessionId, [
+          "Leaf: Antigravity has restarted since you last ran `leaf`, so a comment can't " +
+            `wake you while you are idle. Run \`leaf server start ${held.claim.page}\` ` +
+            "once, which mends that.",
+        ]);
+      }).pipe(Effect.ignore);
+
     const recordEndpoint = (sessionId: string, pid: number): Effect.Effect<void> =>
       Effect.gen(function* () {
         const address = yield* readEnv("ANTIGRAVITY_LS_ADDRESS");
-        if (address === undefined) return;
+        if (address === undefined) return yield* askForEndpoint(sessionId, pid);
         const token = (yield* readEnv("ANTIGRAVITY_CSRF_TOKEN")) ?? "";
         const exe = yield* readEnv("ANTIGRAVITY_AGENTAPI_EXE");
         const appData = yield* readEnv("ANTIGRAVITY_APP_DATA_DIR");
@@ -413,11 +424,12 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
     const busyTurn = (
       sessionId: string,
       fallbackUpdated: string | null | undefined,
-    ): Effect.Effect<LiveTurn | null> =>
+    ): Effect.Effect<
+      LiveTurn | null,
+      RecordCorruptError | PlatformError.PlatformError
+    > =>
       Effect.gen(function* () {
-        const record = yield* sessions
-          .readLifecycle(sessionId)
-          .pipe(Effect.orElseSucceed(() => null));
+        const record = yield* sessions.readLifecycle(sessionId);
         const opened =
           record !== null && record.turn.kind !== "unstarted"
             ? record.turn.openedAt
@@ -445,7 +457,12 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       return { state: "idle", since: updated };
     };
 
-    const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
+    const liveTurn = (
+      harness: HarnessInstance,
+    ): Effect.Effect<
+      LiveTurn | null,
+      RecordCorruptError | PlatformError.PlatformError
+    > =>
       Effect.gen(function* () {
         const sessionId = harness.session;
         const lookup = yield* Cache.get(conversationCache, sessionId);
@@ -631,58 +648,43 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         return true;
       });
 
-    const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> =>
-      Effect.succeed(
-        (() => {
-          const rawEvent =
-            (typeof payload["hookEventName"] === "string" &&
-              payload["hookEventName"]) ||
-            (typeof payload["hook_event_name"] === "string" &&
-              payload["hook_event_name"]) ||
-            "";
-          const sid =
-            (typeof payload["conversationId"] === "string" &&
-              payload["conversationId"]) ||
-            (typeof payload["session_id"] === "string" && payload["session_id"]) ||
-            "";
-          const transcript =
-            (typeof payload["transcriptPath"] === "string" &&
-              payload["transcriptPath"]) ||
-            (typeof payload["transcript_path"] === "string" &&
-              payload["transcript_path"]) ||
-            undefined;
-          const normalized: Record<string, unknown> = { ...payload };
-          if (sid) normalized["session_id"] = sid;
-          if (transcript !== undefined) normalized["transcript_path"] = transcript;
-          if (rawEvent === "PreInvocation") {
-            const invocation =
-              typeof payload["invocationNum"] === "number"
-                ? payload["invocationNum"]
-                : 0;
-            normalized["hook_event_name"] =
-              invocation === 0 ? "UserPromptSubmit" : "PostToolBatch";
-          } else if (rawEvent === "Stop") {
-            const reason = payload["terminationReason"];
-            if (
-              reason === undefined ||
-              reason === null ||
-              reason === "" ||
-              reason === "NO_TOOL_CALL" ||
-              reason === "model_stop"
-            ) {
-              normalized["hook_event_name"] = "Stop";
-              if (payload["continuationActive"]) {
-                normalized["stop_hook_active"] = true;
-              }
-            } else {
-              normalized["hook_event_name"] = "Interrupt";
-            }
-          } else if (rawEvent) {
-            normalized["hook_event_name"] = rawEvent;
-          }
-          return normalized;
-        })(),
-      );
+    const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> => {
+      const rawEvent = payload.hookEventName || payload.hook_event_name || "";
+      const sid = payload.conversationId || payload.session_id || "";
+      const transcript = payload.transcriptPath || payload.transcript_path || undefined;
+      let hookEventName: string | undefined;
+      let stopHookActive = false;
+
+      if (rawEvent === "PreInvocation") {
+        const invocation = payload.invocationNum ?? 0;
+        hookEventName = invocation === 0 ? "UserPromptSubmit" : "PostToolBatch";
+      } else if (rawEvent === "Stop") {
+        const reason = payload.terminationReason;
+        if (
+          reason === undefined ||
+          reason === null ||
+          reason === "" ||
+          reason === "NO_TOOL_CALL" ||
+          reason === "model_stop"
+        ) {
+          hookEventName = "Stop";
+          // Its guide names `continuationActive` for this, which stays false (1.5.25).
+          stopHookActive = (payload.executionNum ?? 0) > 0;
+        } else {
+          hookEventName = "Interrupt";
+        }
+      } else if (rawEvent) {
+        hookEventName = rawEvent;
+      }
+
+      return Effect.succeed<HookPayload>({
+        ...payload,
+        ...(sid ? { session_id: sid } : {}),
+        ...(transcript !== undefined ? { transcript_path: transcript } : {}),
+        ...(hookEventName !== undefined ? { hook_event_name: hookEventName } : {}),
+        ...(stopHookActive ? { stop_hook_active: true } : {}),
+      });
+    };
 
     const formatHookContext = (
       event: string,

@@ -32,7 +32,7 @@
  * (`agentReason`): a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
  * read thread or not), on any of its pages (`sessionWaiting`). Reading a thread is no
- * change, since the order stands. `scripts/order.ts` wakes the agent by the same rule.
+ * change, since the order stands. `scripts/order.ts` wakes the agent for new questions.
  * Until the agent gives a new reason, the line is the title of what waits
  * (`waitingTitle`). A question in its agent's window or a stall takes it over both
  * (`rowSubtitle`), since it says what the session needs now.
@@ -46,7 +46,7 @@
  * questions and unread threads included, since nobody is there to act on an answer
  * (`offered`; maintainer choice, 23 Dec 2026).
  *
- * A page's row ends in the Questions count and unread blue dot of the page's own Leaf icon
+ * A page's row ends in the Questions count and unread blue dot of the page's own icon
  * (maintainer choice), on each page beneath its session's row as on a session's one
  * row. Either can show without the other. Fleet adds one mark of its own
  * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the
@@ -160,7 +160,8 @@ export type AgentOrder = Readonly<Record<string, AgentPlace>>;
 
 export type RailOrder = Readonly<Record<string, RailSlot>>;
 
-export type ParkedMap = Readonly<Record<string, string>>;
+/** The signature each entry was parked at, or null once unparked. */
+export type ParkedMap = Readonly<Record<string, string | null>>;
 
 export type FleetSession = DataFleetSessions["sessions"][number];
 
@@ -520,25 +521,6 @@ export function parkedPages(
       .filter((entry) => isParked(entry, parked))
       .flatMap((entry) => entry.pages.map((page) => page.page_key)),
   );
-}
-
-export function toggleParked(
-  entries: readonly RailEntry[],
-  parked: ParkedMap,
-  target: RailEntry,
-): { readonly parked: ParkedMap; readonly nowParked: boolean } {
-  // A park whose entry is missing from `entries` (offline, restarting) carries forward:
-  // only a live entry whose standing changed has outlived its park.
-  const next: Record<string, string> = { ...parked };
-  for (const entry of entries) {
-    if (Object.hasOwn(next, entry.key) && !isParked(entry, parked)) {
-      delete next[entry.key];
-    }
-  }
-  const nowParked = !Object.hasOwn(next, target.key);
-  if (nowParked) next[target.key] = target.parkSignature;
-  else delete next[target.key];
-  return { parked: next, nowParked };
 }
 
 function pageMatches(page: FleetPage, needle: string): boolean {

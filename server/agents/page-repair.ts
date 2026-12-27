@@ -29,16 +29,12 @@
  * was worth.
  */
 import { diffArrays } from "diff";
-import { Effect, type FileSystem, Path, type PlatformError } from "effect";
+import { Effect, type FileSystem, Path, type PlatformError, Schema } from "effect";
 import type { RefusedError } from "../platform/refusals";
 import { activateCheckedEvent } from "../records/activation";
-import type { EventRefusedError } from "../records/findings";
 import { type PageReading, pageReading } from "../records/projection";
 import { checkSource } from "../records/source-checks";
-import type {
-  DuplicateEventIdError,
-  PageTransactionHandle,
-} from "../records/transaction";
+import type { PageTransactionHandle } from "../records/transaction";
 import { copies } from "../source/anchor-capture";
 import {
   type HtmlNode,
@@ -50,17 +46,10 @@ import {
 } from "../source/html";
 import { COLLAPSE_RE, type Passages, collapse, pagePassages } from "../source/passages";
 import { type RevisionCache, requireRevision } from "../source/revisions";
-import { atomicReplaceFiles } from "../storage/files";
-import { WORDS_SCHEMA } from "./instructions";
+import { atomicReplaceFiles, canonicalPath } from "../storage/files";
+import { Words } from "./instructions";
 
-export const REPAIRED_SCHEMA = {
-  type: "object",
-  properties: {
-    undone: { anyOf: [{ type: "null" }, WORDS_SCHEMA] },
-  },
-  required: ["undone"],
-  additionalProperties: false,
-} as const;
+export const RepairAnswer = Schema.Struct({ undone: Schema.NullOr(Words) });
 
 export interface WordChange {
   readonly old: string;
@@ -430,14 +419,12 @@ export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
   edit: { readonly words: string; readonly replacement: string },
 ): Effect.fn.Return<
   WordChange | null,
-  | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
-  | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const pathService = yield* Path.Path;
-  const indexPath = pathService.join(pageDir, "index.html");
+  // The author may keep the page's source elsewhere and link to it.
+  const indexPath = yield* canonicalPath(pathService.join(pageDir, "index.html"));
   const write = (html: string) =>
     atomicReplaceFiles([{ path: indexPath, data: utf8Encoder.encode(html) }]);
   const activated = Effect.gen(function* () {

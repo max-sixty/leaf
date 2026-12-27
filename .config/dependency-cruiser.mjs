@@ -90,8 +90,7 @@ const applicationOwners = [
 
 // The renderers. Each receives the semantic commands it uses; one that reaches an
 // application owner, through however many helpers, owns state instead of drawing it.
-// The geometry and paint group adds the thread's own presenter, which composes
-// them and must stay above them. A renderer in a layer below every module it must
+// A renderer in a layer below every module it must
 // not reach needs no entry, since the import layers already keep it from them.
 const forbiddenClosures = Object.fromEntries([
   ...[
@@ -100,7 +99,6 @@ const forbiddenClosures = Object.fromEntries([
     "records/thread/landing.js",
     "records/thread/messages.js",
     "records/thread/placement.js",
-    "records/thread/presentation.js",
     "records/thread/reaction-strips.js",
     "records/thread/replies.js",
     "records/thread/surfaces.js",
@@ -116,7 +114,7 @@ const forbiddenClosures = Object.fromEntries([
     "annotations/composing/drawing-ink.js",
     "annotations/annotation-overlay/margin-layout.js",
     "annotations/page-geometry.js",
-  ].map((root) => [root, [...applicationOwners, "records/thread/presentation.js"]]),
+  ].map((root) => [root, applicationOwners]),
 ]);
 
 // A rule naming a module that no longer exists matches nothing and passes, so the
@@ -185,7 +183,7 @@ export default {
   ],
   options: {
     moduleSystems: ["es6"],
-    // /probes are supplied by the Python server, outside the runtime graph.
+    // /probes are supplied by the server, outside the runtime graph.
     exclude: {
       path: [`^${assets}(?!runtime/)`, "^/vendor/", "^/probes/", "\\.json$"],
     },

@@ -176,6 +176,10 @@ const unanswered = (page: Page, count = 1) =>
       Object.keys(localStorage).filter((k) => k.includes("lf-unsent:")).length === n,
     count,
   );
+const keptActs = (page: Page) =>
+  page.evaluate(
+    () => Object.keys(localStorage).filter((k) => k.includes("lf-unsent-act:")).length,
+  );
 const nothingKept = (page: Page) => unanswered(page, 0);
 
 async function toDone(page: Page, card: string) {
@@ -201,14 +205,17 @@ async function leftBehind(
   await watcher.route("**/*", (route) => route.fulfill({ body: "" }));
   await watcher.goto(`http://127.0.0.1:${port}/`);
   const handle = await watcher.waitForFunction(
-    ([needle, n]: readonly [string, number]) =>
-      Object.entries(localStorage)
-        .filter(([k, v]) => k.includes("lf-unsent-acts") && v.includes(needle))
-        .map(([, v]) => JSON.parse(v) as unknown[])
-        .find((acts) => acts.length === n),
+    ([needle, n]: readonly [string, number]) => {
+      const kept = Object.entries(localStorage)
+        .filter(([k]) => k.includes("lf-unsent-act:"))
+        .map(([, v]) => JSON.parse(v) as { attempt: string; words: string });
+      return kept.length === n && kept.some((act) => act.words.includes(needle))
+        ? kept
+        : null;
+    },
     [words, count] as const,
   );
-  const kept = (await handle.jsonValue()) as { readonly attempt: string }[];
+  const kept = (await handle.jsonValue())!;
   await handle.dispose();
   await watcher.close();
   return kept;
@@ -811,7 +818,9 @@ test.describe(
         isolatedSession.env,
         TRIP_PAGE,
         async ({ served, user, port, baseUrl, outage, reopen }) => {
-          const page = await openPage(await user.newPage(), served.baseUrl);
+          const page = await user.newPage();
+          await page.addInitScript(ENDED);
+          await openPage(page, served.baseUrl);
           await sending(page, "the first pick", () => pick(page, "south"));
           await outage([page], async () => {
             await pick(page, "north");
@@ -840,7 +849,98 @@ test.describe(
           ]);
           await p.locator(".lf-fp-close").click();
           await pick(p, "north");
-          await expect(p.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
+          await expect(p.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
+        },
+      ));
+
+    test("pick that arrives after its page reloads leaves no line", async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(TRIP_PAGE);
+      await withContext(browser, async (user) => {
+        const page = await openPage(await user.newPage(), served.url);
+        await user.route("**/api/event", refuse);
+        const sent = page.waitForRequest("**/api/event");
+        await pick(page, "north");
+        const event = (await sent).postDataJSON() as Parameters<
+          typeof postUserEvent
+        >[1];
+        await page.reload();
+        await expect(lost(page)).toContainText("Not sent: Chose “North”");
+        await postUserEvent(served.baseUrl, event);
+        await expect(page.locator("#north")).toHaveAttribute("selected", "");
+        await expect(lost(page)).toHaveCount(0);
+        await expect.poll(() => keptActs(page)).toBe(0);
+      });
+    });
+
+    test("an answer in words still on its way outlives a word selected in an option and a reload", async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(TRIP_PAGE);
+      await withContext(browser, async (user) => {
+        const page = await openPage(await user.newPage(), served.url);
+        // The log never answers, and the draft's write is still out as the user goes on.
+        await user.route("**/api/event", refuse);
+        const taken = Promise.withResolvers<void>();
+        const heard = Promise.withResolvers<void>();
+        await user.route(
+          "**/api/draft",
+          async (route) => {
+            const response = await route.fetch();
+            taken.resolve();
+            await heard.promise;
+            await route.fulfill({ response });
+          },
+          { times: 1 },
+        );
+        await page.locator("#where leaf-text").click();
+        await page.keyboard.insertText("By boat");
+        await taken.promise;
+        await page.keyboard.press("Enter");
+        // Selecting a word of an option presses it first, and takes that pick back.
+        await page.getByText("North", { exact: true }).dblclick();
+        await expect(page.locator("#north")).not.toHaveAttribute("selected", "");
+        const putAway = page.waitForResponse((response) =>
+          Boolean(response.request().postData()?.includes('"settled":true')),
+        );
+        heard.resolve();
+        await (await putAway).finished();
+        await page.reload();
+        await expect(page.locator("#where leaf-text")).toHaveJSProperty(
+          "value",
+          "By boat",
+        );
+      });
+    });
+
+    test("picks left unsent in two tabs are both named", ({
+      browser,
+      isolatedSession,
+      serve,
+    }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        TRIP_PAGE,
+        async ({ served, user, port, outage, reopen }) => {
+          const one = await openPage(await user.newPage(), served.url);
+          const two = await openPage(await user.newPage(), served.url);
+          await outage([one, two], async () => {
+            await one.bringToFront();
+            await pick(one, "north");
+            await two.bringToFront();
+            await pick(two, "june");
+          });
+          await leftBehind(user, port, "June", 2);
+          const p = await reopen();
+          await (await panelControl(p, "errors")).click();
+          await expect(
+            p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
+          ).toHaveText([/Not sent: Chose “June”/, /Not sent: Chose “North”/]);
         },
       ));
 
@@ -991,7 +1091,7 @@ test.describe(
             "Show",
           );
           await pick(p, "north");
-          await expect(p.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
+          await expect(p.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
         },
       ));
 
@@ -1040,7 +1140,8 @@ test.describe(
             await expect(page.locator("#june")).not.toHaveAttribute("selected", "");
             for (const option of ["south", "july", "train"]) await pick(page, option);
           });
-          const [south] = await leftBehind(user, port, "Train", 3);
+          const acts = await leftBehind(user, port, "Train", 4);
+          const south = acts.find(({ words }) => words.includes("South"));
           await postUserEvent(baseUrl(), {
             kind: "action",
             revision: 1,
@@ -1131,5 +1232,344 @@ test.describe(
         });
       });
     }
+  },
+);
+
+const SHORT = "2 short, ribbon ran out";
+const NAMED = `Not sent: “${SHORT}”`;
+const order = (n: number, line = `<label>Short on ${n} <input name="s${n}"></label>`) =>
+  `<label>Order ${n} <select name="o${n}"><option>Packing</option><option>Ready</option></select></label>${line}`;
+const packing = (fields: string, before = "") =>
+  leafPage(
+    "Orders",
+    `<h1>Orders</h1>${before}<lf-playground id="packing" label="Packing"><form>${fields}</form></lf-playground>`,
+  );
+const ORDERS = order(14) + order(15);
+const PACKING_PAGE = packing(ORDERS);
+const line = (page: Page, n: number) => page.getByLabel(`Short on ${n}`);
+const state = (page: Page, n: number) => page.getByLabel(`Order ${n}`);
+const changesIn = async (served: ServedPage) =>
+  (await served.readEvents()).filter((e) => e.kind === "action" || e.kind === "undo");
+const valuesIn = async (served: ServedPage) =>
+  (await changesIn(served)).map((e) =>
+    e.kind === "undo" ? "undo" : (e["detail"] as { values: unknown }).values,
+  );
+// A page whose tab ends without its closing events.
+async function openOrders(context: BrowserContext, served: ServedPage) {
+  const page = await context.newPage();
+  await page.addInitScript(ENDED);
+  return openPage(page, served.url);
+}
+const loseSignal = (page: Page) => page.route("**/api/**", refuse);
+const keeps = (page: Page, words: string) =>
+  page.waitForFunction(
+    (needle) =>
+      Object.entries(localStorage).some(
+        ([k, v]) => k.includes("lf-unsent-act:") && v.includes(needle),
+      ),
+    words,
+  );
+async function fillOffline(page: Page, n = 14, words = SHORT) {
+  await loseSignal(page);
+  await line(page, n).fill(words);
+  await keeps(page, words);
+}
+/** Let the server take the page's next event and lose its answer. */
+async function loseAnswer(page: Page) {
+  const taken = Promise.withResolvers<void>();
+  await page.route("**/api/**", async (route) => {
+    if (route.request().url().includes("/api/event")) {
+      await (await route.fetch()).dispose();
+      taken.resolve();
+    }
+    await refuse(route);
+  });
+  return taken.promise;
+}
+const settledOn = async (page: Page) => {
+  await roundTrip(page);
+  await expect.poll(() => keptActs(page)).toBe(0);
+  await expect(lost(page)).toHaveCount(0);
+};
+
+test.describe(
+  "a form's changes left without a signal",
+  { tag: ["@firefox", "@webkit"] },
+  () => {
+    test("two changes in a row go back in the form, once", async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(PACKING_PAGE);
+      await withContext(browser, async (user) => {
+        const page = await openOrders(user, served);
+        await fillOffline(page);
+        await state(page, 15).selectOption("Ready");
+        await keeps(page, '"o15":"Ready"');
+        const attempt = await page.evaluate(
+          () =>
+            Object.keys(localStorage)
+              .find((k) => k.includes("lf-unsent-act:"))!
+              .split("lf-unsent-act:")[1],
+        );
+        await page.close();
+        const p = await openOrders(user, served);
+        await expect(line(p, 14)).toHaveValue(SHORT);
+        await expect(state(p, 15)).toHaveValue("Ready");
+        await settledOn(p);
+        expect((await changesIn(served)).map((e) => e["attempt"])).toEqual([attempt]);
+        await restarting(p, () => p.reload());
+        await expect(line(p, 14)).toHaveValue(SHORT);
+        expect(await valuesIn(served)).toEqual([{ s14: SHORT, o15: "Ready" }]);
+      });
+    });
+
+    test("a tab that reloads by itself sends each change once", async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(PACKING_PAGE);
+      await withContext(browser, async (user) => {
+        const page = await openOrders(user, served);
+        await fillOffline(page);
+        await state(page, 15).selectOption("Ready");
+        await keeps(page, '"o15":"Ready"');
+        await page.unroute("**/api/**", refuse);
+        await restarting(page, () => page.reload());
+        await expect(line(page, 14)).toHaveValue(SHORT);
+        await expect(state(page, 15)).toHaveValue("Ready");
+        const all = [{ s14: SHORT, o15: "Ready" }];
+        await expect.poll(() => valuesIn(served)).toEqual(all);
+        await settledOn(page);
+        await restarting(page, () => page.reload());
+        await roundTrip(page);
+        expect(await valuesIn(served)).toEqual(all);
+      });
+    });
+
+    for (const undone of [false, true])
+      test(`a change the server took, its answer lost, ${undone ? "stays undone from another device" : "goes in once"}`, async ({
+        browser,
+        serve,
+      }) => {
+        const served = await serve(PACKING_PAGE);
+        await withContext(browser, async (user) => {
+          const page = await openOrders(user, served);
+          const taken = loseAnswer(page);
+          await line(page, 14).fill(SHORT);
+          await keeps(page, SHORT);
+          await taken;
+          await page.close();
+          if (undone)
+            await withContext(browser, async (other) => {
+              const device = await openOrders(other, served);
+              await expect(line(device, 14)).toHaveValue(SHORT);
+              await device.keyboard.press("ControlOrMeta+z");
+              await expect(line(device, 14)).toHaveValue("");
+              await roundTrip(device);
+            });
+          const p = await openOrders(user, served);
+          await settledOn(p);
+          await expect(line(p, 14)).toHaveValue(undone ? "" : SHORT);
+          expect(await valuesIn(served)).toEqual([
+            { s14: SHORT },
+            ...(undone ? ["undo"] : []),
+          ]);
+        });
+      });
+
+    for (const from of ["another device", "another tab"])
+      test(`a later change from ${from} stands, and the words lost are named`, async ({
+        browser,
+        serve,
+      }) => {
+        const served = await serve(PACKING_PAGE);
+        await withContext(browser, (user) =>
+          withContext(browser, async (device) => {
+            const page = await openOrders(user, served);
+            const other = await openOrders(
+              from === "another tab" ? user : device,
+              served,
+            );
+            await page.bringToFront();
+            await fillOffline(page);
+            await page.close();
+            await other.bringToFront();
+            await sending(other, "the later line", () => line(other, 15).fill("Tape"));
+            const p = await openOrders(user, served);
+            for (const again of [false, true]) {
+              if (again) await restarting(p, () => p.reload());
+              await expect(lost(p)).toContainText(NAMED);
+              await expect(line(p, 15)).toHaveValue("Tape");
+              await expect(line(p, 14)).toHaveValue("");
+            }
+            expect(await valuesIn(served)).toEqual([{ s15: "Tape" }]);
+            await line(p, 14).fill("2 short");
+            await expect.poll(async () => (await valuesIn(served)).length).toBe(2);
+            await roundTrip(p);
+            await expect(lost(p)).toContainText(NAMED);
+            await line(p, 14).fill(SHORT);
+            await settledOn(p);
+          }),
+        );
+      });
+
+    test("a change that arrives as the page puts one back stands", async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(PACKING_PAGE);
+      await withContext(browser, async (user) => {
+        const page = await openOrders(user, served);
+        await fillOffline(page);
+        await page.close();
+        const p = await user.newPage();
+        await p.addInitScript(ENDED);
+        await p.route(
+          "**/api/event",
+          async (route) => {
+            await postUserEvent(served.baseUrl, {
+              kind: "action",
+              revision: 1,
+              widget: "packing",
+              verb: "tune",
+              detail: { values: { s15: "Tape" } },
+              answered: false,
+              attempt: "d".repeat(64),
+            });
+            await route.continue();
+          },
+          { times: 1 },
+        );
+        await openPage(p, served.url);
+        await expect(lost(p)).toContainText(NAMED);
+        expect(await valuesIn(served)).toEqual([{ s15: "Tape" }]);
+        await keeps(p, SHORT);
+        takeBrowserErrors(p);
+      });
+    });
+
+    for (const dropped of ["one", "both"])
+      test(`of two tabs without a signal, ${dropped} closed, the later change stands`, async ({
+        browser,
+        serve,
+      }) => {
+        const served = await serve(PACKING_PAGE);
+        await withContext(browser, async (user) => {
+          const one = await openOrders(user, served);
+          const two = await openOrders(user, served);
+          await one.bringToFront();
+          await fillOffline(one);
+          await two.bringToFront();
+          await fillOffline(two, 15, "Tape");
+          await one.close();
+          if (dropped === "both") await two.close();
+          else await two.unroute("**/api/**", refuse);
+          if (dropped === "one")
+            await expect.poll(() => valuesIn(served)).toEqual([{ s15: "Tape" }]);
+          const p = await openOrders(user, served);
+          await expect(lost(p)).toContainText(NAMED);
+          await expect(line(p, 15)).toHaveValue("Tape");
+          await roundTrip(p);
+          expect(await valuesIn(served)).toEqual([{ s15: "Tape" }]);
+        });
+      });
+
+    for (const [how, next, stands] of [
+      ["elsewhere on the page", packing(ORDERS, "<p>Van at four.</p>"), true],
+      ["without the field", packing(order(14, "") + order(15)), false],
+      ["with another form", packing(ORDERS + order(16)), false],
+    ] as const)
+      test(`a version changed ${how} ${stands ? "takes the change" : "names it"}`, async ({
+        browser,
+        serve,
+      }) => {
+        const served = await serve(PACKING_PAGE);
+        await withContext(browser, async (user) => {
+          const page = await openOrders(user, served);
+          await fillOffline(page);
+          await page.close();
+          await served.publish(2, next, "changed");
+          const p = await openPage(await user.newPage(), served.baseUrl);
+          if (stands) {
+            await expect(line(p, 14)).toHaveValue(SHORT);
+            await settledOn(p);
+          } else await expect(lost(p)).toContainText(NAMED);
+          expect(await valuesIn(served)).toEqual(stands ? [{ s14: SHORT }] : []);
+        });
+      });
+
+    test("an undo of a setting is named, and the setting stands", async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(PACKING_PAGE);
+      await withContext(browser, async (user) => {
+        const page = await openOrders(user, served);
+        await sending(page, "the line", () => line(page, 14).fill(SHORT));
+        await roundTrip(page);
+        await loseSignal(page);
+        await page.getByRole("heading", { name: "Orders" }).click();
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect(line(page, 14)).toHaveValue("");
+        await keeps(page, '"undoes":"');
+        await page.close();
+        const p = await openOrders(user, served);
+        await expect(lost(p)).toContainText("Not undone: Changed “Packing”");
+        await expect(line(p, 14)).toHaveValue(SHORT);
+        expect(await valuesIn(served)).toEqual([{ s14: SHORT }]);
+      });
+    });
+
+    test("a form sent goes back in unsent, and its sending is named", async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(packing(`${ORDERS}<button>Send orders</button>`));
+      await withContext(browser, async (user) => {
+        const page = await openOrders(user, served);
+        await fillOffline(page);
+        await page.getByRole("button", { name: "Send orders" }).click();
+        await keeps(page, "Pressed");
+        await page.close();
+        const p = await openOrders(user, served);
+        await expect(line(p, 14)).toHaveValue(SHORT);
+        await expect(lost(p)).toContainText("Not sent: Pressed “Send orders”");
+        await roundTrip(p);
+        expect((await changesIn(served)).map((e) => e["verb"])).toEqual(["tune"]);
+      });
+    });
+
+    for (const [reaches, blocked] of [
+      ["nothing", "**/api/**"],
+      ["all but its sends", "**/api/event"],
+    ] as const)
+      test(`a page opened again while ${reaches} gets through puts the change back later`, async ({
+        browser,
+        serve,
+      }) => {
+        const served = await serve(PACKING_PAGE);
+        await withContext(browser, async (user) => {
+          const page = await openOrders(user, served);
+          await fillOffline(page);
+          await page.close();
+          const between = await user.newPage();
+          await between.addInitScript(ENDED);
+          await between.route(blocked, refuse);
+          await between.goto(served.url);
+          await between.waitForFunction(
+            () => document.body.dataset["lfPresented"] === "1",
+          );
+          if (blocked === "**/api/event")
+            await expect(line(between, 14)).toHaveValue(SHORT);
+          await keeps(between, SHORT);
+          await between.close();
+          expect(await valuesIn(served)).toEqual([]);
+          const p = await openOrders(user, served);
+          await expect(line(p, 14)).toHaveValue(SHORT);
+          await settledOn(p);
+          expect(await valuesIn(served)).toEqual([{ s14: SHORT }]);
+        });
+      });
   },
 );

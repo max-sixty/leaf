@@ -236,16 +236,16 @@ export function quoteReading(get          , thread              ) {
 
 // The thread's working message: what the agent is doing about the work it has in hand
 // here, while no answer has come. Its words are the line the agent last gave for that
-// work, which is the request's state (a start, server/records/tasks-workflows.ts), so
+// work, which is the request's state (a start, server/records/tasks.ts), so
 // they agree with the page's status and the Tasks count. The work is read from the
 // thread's workflows and the agent's own tasks, not from whose turn the thread is,
 // since the agent can be working on one message while a question in the same thread
 // waits on the user. A message's work speaks before an own task's, and a proactive
 // progress message, which takes no request in hand, gives its own words.
-// `live` while the work runs; work whose turn ended or went stale without an answer
-// says so beside its last line. It stands where those words were said, at `position`,
-// the original log position (`facePlaces`): as the face of the step there, or as a
-// face of its own (transcript.js).
+// `live` while the work runs, and not while it waits on a dialog in the agent's window.
+// Work whose turn ended or went stale without an answer says so beside its last line. It
+// stands where those words were said, at `position`, the original log position
+// (`facePlaces`): as the face of the step there, or as a face of its own (transcript.js).
 const STOPPED = new Set(["stopped", "quiet"]);
 function workingMessage(
   thread              ,
@@ -268,7 +268,8 @@ function workingMessage(
   // The line of the start on a task the agent opened itself on the thread: one running,
   // else one that stopped or went quiet, which keeps the line it last said.
   const ownTasks = thread.tasks.filter((item) => item.source.kind === "task");
-  const ownStart = ownTasks.find(inHand)?.start ?? null;
+  const ownRunning = ownTasks.find(inHand);
+  const ownStart = ownRunning?.start ?? null;
   const stoppedOwnTask =
     ownTasks.find((item) => item.state === "stalled" && item.start) ?? null;
 
@@ -282,7 +283,7 @@ function workingMessage(
     ? {
         words: lastProgress.body.plainText,
         position: lastProgress.sequence,
-        live: Boolean(running),
+        live: running?.reason === null,
         condition: null,
         agent: running?.agent,
       }
@@ -291,7 +292,7 @@ function workingMessage(
     ? {
         words: runningLine.detail,
         position: runningLine.detail_seq,
-        live: true,
+        live: runningLine.reason === null,
         condition: null,
         agent: runningLine.agent,
       }
@@ -301,7 +302,7 @@ function workingMessage(
         ? {
             words: ownStart.text,
             position: ownStart.seq,
-            live: true,
+            live: ownRunning?.reason === null,
             condition: null,
             agent: null,
           }
@@ -322,8 +323,7 @@ function workingMessage(
                 agent: null,
               }
             : progressStep;
-  if (!step || !step.words || (!pending.length && !step.live && !step.condition))
-    return null;
+  if (!step?.words) return null;
   const { words, position, live, condition, agent: speaker } = step;
   const agentMessage = messages.findLast((message) => message.author === "agent");
   // A workflow's detail is explicit agent work text linked to its exact input. An own
@@ -382,9 +382,9 @@ export function threadReading(thread              , agent        )              
   // An answer says what it leaves (a question, `--task`); its head says so while that
   // stands: a question the user still owes words to, or a task the agent opened itself
   // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
-  // The task keeps the reply's id (`tasks.own_task_reading`), and its word opens the
-  // task's row in Tasks (messages.js), unless it is a goal that only waits on one of
-  // its steps, which has none (`goals.waits_on_step`).
+  // The task keeps the reply's id (server/records/tasks.ts, `ownTaskReading`), and its
+  // word opens the task's row in Tasks (messages.js), unless it is a goal that only
+  // waits on one of its steps, which has none (server/records/goals.ts, `waitsOnStep`).
   const asking = new Set(
     thread.questions
       .filter((item) => item.next_actor === "user" && answeredInWords(item))

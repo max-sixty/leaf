@@ -18,11 +18,13 @@ import { inPage } from "../../harness/in-page.ts";
 import { NOTED_PAGE, serveQuestions } from "../../harness/pages.ts";
 import {
   availableCommands,
+  contentFrameOf,
   openPage,
   panelMenu,
   rendered,
   told,
   waitForRevision,
+  waitUntilReady,
 } from "../../harness/waits.ts";
 import { expectWalkPosition } from "./helpers.ts";
 
@@ -86,7 +88,7 @@ test("overlapping identical live announcements are fresh changes", async ({
 }) => {
   const served = await serve(NOTED_PAGE);
   await openPage(page, served.url);
-  await page.locator(".lf-fp-leaf").focus();
+  await page.locator(".lf-fp-icon").focus();
   await navigationKeySurfaces.call("hearLiveRegion", page);
   await navigationKeySurfaces.call("announce", page, "Same update", 2);
   await navigationKeySurfaces.waitFor("arrived", page, ["Same update", 2]);
@@ -373,4 +375,138 @@ test("a key on screen is a key that works", async ({ page, serve }) => {
   expect(shown.runs.has("thread.resolution.reopen")).toBe(true);
   expect(shown.reference.has("thread.resolution.reopen")).toBe(true);
   expect(shown.reference.has("thread.resolution.resolve")).toBe(false);
+});
+
+test("live key hints leave with the page's focus, moving nothing, and come back with it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serveQuestions(serve, {
+    events: [
+      {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "camera says so",
+        anchor: { element: "refill-now" },
+      },
+    ],
+  });
+  const beside = `${new URL(served.url).origin}/__two_pane__`;
+  await page.route(beside, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><style>
+        html, body { margin: 0; height: 100%; } body { display: flex; }
+        div { width: 280px; flex: none; } iframe { flex: 1; min-width: 0; border: 0; }
+      </style><div><input id="chat"></div><iframe id="leaf" src="${served.url}"></iframe>`,
+    }),
+  );
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(beside);
+  const leaf = await contentFrameOf(page.locator("#leaf"));
+  await waitUntilReady(leaf);
+
+  const leave = async () => {
+    await page.locator("#chat").click();
+    await leaf.waitForFunction(() => !document.hasFocus());
+  };
+  const enter = async (at: string) => {
+    await leaf.locator(at).first().click();
+    await leaf.waitForFunction(() => document.hasFocus());
+  };
+  const panel = leaf.locator(".lf-floating-panel");
+  const mark = panel.locator(".lf-fp-icon > svg");
+  const press = leaf.locator(".lf-fp-field .lf-compose-press");
+  const badges = leaf.locator(".lf-key-badge:visible");
+  const card = leaf.locator(".lf-margin-preview");
+
+  await test.step("a card's Reply and Next question lose their keys and keep their boxes", async () => {
+    await enter("h1");
+    await expect(press.locator("kbd")).toHaveText("q");
+    await page.keyboard.press("t");
+    await expect(card.locator(".lf-compose-placeholder > .lf-key-badge")).toHaveText(
+      "c",
+    );
+    const boxes = () =>
+      leaf.evaluate(() =>
+        [".lf-fp-row", ".lf-margin-preview", ".lf-margin-preview leaf-text"].map(
+          (at) => {
+            const { top, height } = document.querySelector(at)!.getBoundingClientRect();
+            return [top, height];
+          },
+        ),
+      );
+    const before = await boxes();
+    await leave();
+    await expect(panel).toHaveAttribute("data-lf-unfocused", "");
+    await expect(mark).toHaveCSS("opacity", "0.7");
+    await expect(press.locator(".lf-compose-press-word")).toHaveText("Next question");
+    await expect(badges).toHaveCount(0);
+    await expect(card.locator("leaf-text")).toHaveAttribute("placeholder", "Reply…");
+    expect(await boxes()).toEqual(before);
+
+    await enter(".lf-margin-preview leaf-text");
+    await expect(panel).not.toHaveAttribute("data-lf-unfocused", "");
+    await expect(mark).toHaveCSS("opacity", "1");
+    await expect(card.locator(".lf-compose-placeholder > .lf-key-badge")).toBeVisible();
+  });
+
+  await test.step("an option's digit", async () => {
+    const digits = leaf.locator(
+      "#live-question lf-option .lf-key-badge[data-lf-key-for]:visible",
+    );
+    await enter("h1");
+    await page.keyboard.press("q");
+    await expect(digits.first()).toBeVisible();
+    await leave();
+    await expect(digits).toHaveCount(0);
+    await enter("#live-question .lf-pick");
+    await expect(digits.first()).toBeVisible();
+  });
+
+  await test.step("Go to ends, and Select mode stands and hides its hints", async () => {
+    const targets = leaf.locator(".lf-go-to-hints .lf-key-hint");
+    await enter("h1");
+    await page.keyboard.press("g");
+    await expect(targets.first()).toBeVisible();
+    await leave();
+    await expect(targets).toHaveCount(0);
+
+    const hints = leaf.locator(".lf-select-mode-hint");
+    await enter("h1");
+    await page.keyboard.press("s");
+    await expect(hints.first()).toBeVisible();
+    await expect(press.locator("kbd")).toHaveText("esc");
+    await leave();
+    await expect(hints).toHaveCount(0);
+    await expect(press).toHaveCount(0);
+    await enter(".lf-fp-mode");
+    await expect(hints.first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(hints).toHaveCount(0);
+  });
+
+  await test.step("the menu's rows keep their groups, and a preview its words", async () => {
+    await leave();
+    await leaf.locator(".lf-fp-icon").hover();
+    const preview = leaf.locator(".lf-preview:popover-open");
+    await expect(preview).toBeVisible();
+    await expect(preview.locator("kbd.lf-key-badge")).toHaveCount(0);
+
+    await enter(".lf-fp-icon");
+    await leaf.locator(".lf-fp-tab").first().click();
+    const menu = leaf.locator(".lf-fp-view");
+    const keys = menu.locator("kbd.lf-key-badge");
+    const rows = () =>
+      menu
+        .locator("[data-lf-row]")
+        .evaluateAll((all) => all.map((row) => row.getAttribute("data-lf-row")));
+    await expect(keys.first()).toBeVisible();
+    const focused = await rows();
+    await leave();
+    await expect(keys).toHaveCount(0);
+    await expect(mark).toHaveCSS("opacity", "1");
+    expect(await rows()).toEqual(focused);
+  });
 });

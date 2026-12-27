@@ -2,16 +2,17 @@
  * Shared manifest schema, public route resolution, social link-card metadata,
  * and structured `leaf-agent` logging for the hosted website server.
  */
-import { Clock, Context, Effect, FileSystem, Path, Predicate, Schema } from "effect";
+import { Context, Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { writeFdLine } from "../../server/platform/fs-ops";
 import { RefusedError } from "../../server/platform/refusals";
 import { runtimeElement } from "../../server/serving/delivery";
 import type { PageSource } from "../../server/serving/page-source";
 import { PAGE_RESOURCE_RE } from "../../server/serving/routes";
 import { canonicalPath } from "../../server/storage/files";
+import { SITE_MANIFEST } from "./constants";
+import { revisionPath } from "../../server/source/page-paths";
 
-/** Manifest written by `leaf-dev site build`, relative to the site root. */
-export const SITE_MANIFEST = "_leaf/site.json";
+export { SITE_MANIFEST };
 export const SITE_ORIGIN = "https://leaf.page";
 const SITE_NAME = "leaf";
 export const WEBSITE_AGENT = "Agent";
@@ -148,7 +149,7 @@ export const publishedRevisionRoot = Effect.fn("manifest.publishedRevisionRoot")
         otherExec.identity === current.identity &&
         namesEffectUi(otherExec.document.html) === currentEffectUi
       ) {
-        return `${page.assets}/revisions/${stem}`;
+        return `${page.assets}/${revisionPath(stem)}`;
       }
     }
     return null;
@@ -270,9 +271,3 @@ export const logAgent = (
     const sink = yield* AgentLog;
     yield* sink.emit(event, fields);
   });
-
-/** Whole milliseconds elapsed since a `Clock.currentTimeMillis` reading. */
-export const elapsedMs = (startedMs: number): Effect.Effect<number> =>
-  Clock.currentTimeMillis.pipe(
-    Effect.map((now) => Math.max(0, Math.round(now - startedMs))),
-  );

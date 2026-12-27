@@ -1,16 +1,20 @@
 /**
- * Print where one Python suite run's CPU and worker time went (`leaf-dev suite profile`).
+ * Print where a test suite run's CPU and worker time went (`leaf-dev suite profile`).
  *
  * Reads `results.xml` (whose `profile` junit properties are written by the pytest plugin
- * `dev/leaf_dev/suite_profile.py`), py-spy's `stacks.txt`, and `sa`'s
- * `cpu-by-command.txt`. Accounting names a process after its last thread to exit, so
- * Chrome appears under names like `ThreadPoolForeg`, Python file watchers as
- * `notify-rs inoti`, and py-spy as `ctrl-c`. Also lists passing tests over `BUDGETS`.
+ * `dev/leaf_dev/suite_profile.py`), `playwright-results.json` (Playwright's JSON
+ * reporter output), `server-results.json` (Vitest's, from the server suite), py-spy's
+ * `stacks.txt`, and `sa`'s `cpu-by-command.txt`. Accounting
+ * names a process after its last thread to exit, so Chrome appears under names like
+ * `ThreadPoolForeg`, Python file watchers as `notify-rs inoti`, and py-spy as `ctrl-c`.
+ * Also lists passing tests over `BUDGETS`, server tests tagged `integration` aside, and
+ * Playwright `journeys/` tests under the `browser/` budget.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { Config, Console, Effect, Option } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
+import type { JsonTestResults } from "vitest/node";
 import { userError } from "../../lib/cli.ts";
 import { junitCases, junitOutcome } from "./runs.ts";
 
@@ -19,6 +23,7 @@ const BUDGETS: Readonly<Record<string, number>> = {
   model: 3.0,
   process: 3.0,
   browser: 8.0,
+  server: 3.0,
 };
 const PHASES = ["setup", "call", "teardown"] as const;
 // py-spy raw records: a command line can hold `;` and newlines, so a record runs until
@@ -101,6 +106,84 @@ const readCases = (reportPath: string): Array<CaseRecord> =>
     };
   });
 
+type PlaywrightJsonResult = {
+  readonly duration?: number;
+};
+type PlaywrightJsonTest = {
+  readonly projectName?: string;
+  readonly status?: string;
+  readonly results?: ReadonlyArray<PlaywrightJsonResult>;
+};
+type PlaywrightJsonSpec = {
+  readonly title: string;
+  readonly file?: string;
+  readonly tests?: ReadonlyArray<PlaywrightJsonTest>;
+};
+type PlaywrightJsonSuite = {
+  readonly title?: string;
+  readonly file?: string;
+  readonly suites?: ReadonlyArray<PlaywrightJsonSuite>;
+  readonly specs?: ReadonlyArray<PlaywrightJsonSpec>;
+};
+type PlaywrightCaseRecord = {
+  readonly test: string;
+  readonly file: string;
+  readonly tier: string;
+  readonly seconds: number;
+  readonly passed: boolean;
+  readonly skipped: boolean;
+};
+
+const readPlaywrightCases = (reportPath: string): Array<PlaywrightCaseRecord> => {
+  const parsed = JSON.parse(fs.readFileSync(reportPath, "utf8")) as {
+    readonly suites?: ReadonlyArray<PlaywrightJsonSuite>;
+  };
+  const cases: Array<PlaywrightCaseRecord> = [];
+  const walk = (
+    suite: PlaywrightJsonSuite,
+    ancestors: ReadonlyArray<string>,
+    inheritedFile: string,
+  ): void => {
+    const file = suite.file || inheritedFile;
+    const nextAncestors =
+      suite.title && suite.title !== file ? [...ancestors, suite.title] : ancestors;
+    for (const spec of suite.specs ?? []) {
+      const specFile = spec.file || file;
+      const tier = specFile.split("/")[0] ?? "";
+      const fullTitle = [...nextAncestors, spec.title].join(" › ");
+      for (const entry of spec.tests ?? []) {
+        const project = entry.projectName ? ` [${entry.projectName}]` : "";
+        const durationMs = sum(entry.results ?? [], (r) => r.duration ?? 0);
+        cases.push({
+          test: `${specFile}::${fullTitle}${project}`,
+          file: specFile,
+          tier,
+          seconds: durationMs / 1000,
+          passed: entry.status === "expected",
+          skipped: entry.status === "skipped",
+        });
+      }
+    }
+    for (const child of suite.suites ?? []) walk(child, nextAncestors, file);
+  };
+  for (const suite of parsed.suites ?? []) walk(suite, [], "");
+  return cases;
+};
+
+const readServerCases = (reportPath: string) =>
+  (
+    JSON.parse(fs.readFileSync(reportPath, "utf8")) as JsonTestResults
+  ).testResults.flatMap(({ name, assertionResults }) => {
+    // The report names each file by its path on the runner.
+    const file = /(?:worker\/)?server\/.+/.exec(name)?.[0] ?? name;
+    return assertionResults.map((c) => ({
+      test: `${file}::${c.fullName}`,
+      seconds: (c.duration ?? 0) / 1000,
+      passed: c.status === "passed",
+      integration: c.tags.includes("integration"),
+    }));
+  });
+
 /** Format the full `leaf-dev suite profile` report for `directory`. */
 export const formatProfileReport = (
   directory: string,
@@ -108,8 +191,15 @@ export const formatProfileReport = (
 ): Effect.Effect<string, CliError.UserError> =>
   Effect.gen(function* () {
     const resultsPath = path.join(directory, "results.xml");
-    if (!fs.existsSync(resultsPath))
-      return yield* userError(`No results.xml in ${directory}`);
+    const playwrightPath = path.join(directory, "playwright-results.json");
+    const serverPath = path.join(directory, "server-results.json");
+    const hasPytest = fs.existsSync(resultsPath);
+    const hasPlaywright = fs.existsSync(playwrightPath);
+    const hasServer = fs.existsSync(serverPath);
+    if (!hasPytest && !hasPlaywright && !hasServer)
+      return yield* userError(
+        `No results.xml, playwright-results.json or server-results.json in ${directory}`,
+      );
     const out: Array<string> = [];
     const emitTable = (
       title: string,
@@ -131,113 +221,190 @@ export const formatProfileReport = (
       }
     };
 
-    const cases = readCases(resultsPath);
-    const total = sum(cases, (c) => c.seconds);
-    const profiled = cases
-      .map((c) => c.profile)
-      .filter((p): p is TestProfile => p !== null);
-    const timed =
-      profiled.length > 0 && profiled.every((p) => typeof p.cpu === "number");
-    const cpu = timed ? sum(profiled, (p) => p.cpu!) : null;
+    let cpu: number | null = null;
+    if (hasPytest) {
+      const cases = readCases(resultsPath);
+      const total = sum(cases, (c) => c.seconds);
+      const profiled = cases
+        .map((c) => c.profile)
+        .filter((p): p is TestProfile => p !== null);
+      const timed =
+        profiled.length > 0 && profiled.every((p) => typeof p.cpu === "number");
+      cpu = timed ? sum(profiled, (p) => p.cpu!) : null;
 
-    out.push(
-      `\n${cases.length} tests, ${minutes(total)} worker-minutes` +
-        (cpu !== null ? `, ${minutes(cpu)} CPU-minutes in the workers' cgroups` : ""),
-    );
-    if (profiled.length > 0) {
-      const waits = pwSeconds(profiled);
-      const phases = PHASES.map(
-        (p) => `${p} ${minutes(sum(profiled, (prof) => prof[p] ?? 0))}`,
-      );
       out.push(
-        `${phases.join("  ")}  in Playwright ${minutes(waits)} (${share(waits, total)})`,
+        `\n${cases.length} tests, ${minutes(total)} worker-minutes` +
+          (cpu !== null ? `, ${minutes(cpu)} CPU-minutes in the workers' cgroups` : ""),
       );
-    } else {
-      out.push(
-        "No test carries a `profile` property: the run did not load this plugin.",
-      );
-    }
-
-    const fileRows = [...Map.groupBy(cases, (c) => c.file)]
-      .map(([name, group]) => {
-        const seconds = sum(group, (c) => c.seconds);
-        const profs = group
-          .map((c) => c.profile)
-          .filter((p): p is TestProfile => p !== null);
-        return {
-          used: timed ? sum(profs, (p) => p.cpu!) : 0,
-          seconds,
-          name,
-          count: group.length,
-          med: median(group.map((c) => c.seconds)),
-          setup: share(
-            sum(profs, (p) => p.setup ?? 0),
-            seconds,
-          ),
-          pw: share(pwSeconds(profs), seconds),
-        };
-      })
-      .sort((a, b) => b.used - a.used || b.seconds - a.seconds)
-      .slice(0, options.top);
-
-    emitTable(
-      `By file${cpu !== null ? ", most CPU first" : ""}`,
-      ["CPU min", "minutes", "tests", "median s", "setup", "Playwright", "file"],
-      fileRows.map((r) => [
-        timed ? minutes(r.used) : "-",
-        minutes(r.seconds),
-        r.count,
-        r.med.toFixed(1),
-        r.setup,
-        r.pw,
-        r.name,
-      ]),
-    );
-
-    const over: Array<readonly [number, number, string]> = [];
-    for (const c of cases) {
-      const parts = c.file.split("/");
-      const budget = c.passed && parts.length >= 3 ? BUDGETS[parts[1]!] : undefined;
-      const perCase = c.seconds / (c.profile?.cases ?? 1);
-      if (budget !== undefined && perCase >= budget)
-        over.push([perCase, budget, c.test]);
-    }
-    if (over.length > 0) {
-      over.sort((a, b) => b[0] - a[0]);
-      emitTable(
-        "Over their directory's budget",
-        ["seconds per case", "budget", "test"],
-        over.map(([s, b, t]) => [s.toFixed(1), b.toFixed(0), t]),
-      );
-    }
-
-    if (profiled.length > 0) {
-      const methods = new Map<string, number>();
-      const counts = new Map<string, number>();
-      const callers = new Map<string, number>();
-      for (const prof of profiled) {
-        for (const [key, [s, n]] of Object.entries(prof.playwright)) {
-          const method = key.split(" from ")[0]!;
-          inc(methods, method, s);
-          inc(counts, method, n);
-          inc(callers, key, s);
-        }
+      if (profiled.length > 0) {
+        const waits = pwSeconds(profiled);
+        const phases = PHASES.map(
+          (p) => `${p} ${minutes(sum(profiled, (prof) => prof[p] ?? 0))}`,
+        );
+        out.push(
+          `${phases.join("  ")}  in Playwright ${minutes(waits)} (${share(waits, total)})`,
+        );
+      } else {
+        out.push(
+          "No test carries a `profile` property: the run did not load this plugin.",
+        );
       }
+
+      const fileRows = [...Map.groupBy(cases, (c) => c.file)]
+        .map(([name, group]) => {
+          const seconds = sum(group, (c) => c.seconds);
+          const profs = group
+            .map((c) => c.profile)
+            .filter((p): p is TestProfile => p !== null);
+          return {
+            used: timed ? sum(profs, (p) => p.cpu!) : 0,
+            seconds,
+            name,
+            count: group.length,
+            med: median(group.map((c) => c.seconds)),
+            setup: share(
+              sum(profs, (p) => p.setup ?? 0),
+              seconds,
+            ),
+            pw: share(pwSeconds(profs), seconds),
+          };
+        })
+        .sort((a, b) => b.used - a.used || b.seconds - a.seconds)
+        .slice(0, options.top);
+
       emitTable(
-        "Playwright by method",
-        ["minutes", "calls", "ms/call", "method"],
-        topOf(methods, options.top).map(([m, s]) => [
-          minutes(s),
-          counts.get(m)!,
-          ((1000 * s) / counts.get(m)!).toFixed(0),
-          m,
+        `By file${cpu !== null ? ", most CPU first" : ""}`,
+        ["CPU min", "minutes", "tests", "median s", "setup", "Playwright", "file"],
+        fileRows.map((r) => [
+          timed ? minutes(r.used) : "-",
+          minutes(r.seconds),
+          r.count,
+          r.med.toFixed(1),
+          r.setup,
+          r.pw,
+          r.name,
         ]),
       );
-      emitTable(
-        "Playwright by method and caller",
-        ["minutes", "method from caller"],
-        topOf(callers, options.top).map(([k, s]) => [minutes(s), k]),
+
+      const over: Array<readonly [number, number, string]> = [];
+      for (const c of cases) {
+        const parts = c.file.split("/");
+        const budget = c.passed && parts.length >= 3 ? BUDGETS[parts[1]!] : undefined;
+        const perCase = c.seconds / (c.profile?.cases ?? 1);
+        if (budget !== undefined && perCase >= budget)
+          over.push([perCase, budget, c.test]);
+      }
+      if (over.length > 0) {
+        over.sort((a, b) => b[0] - a[0]);
+        emitTable(
+          "Over their directory's budget",
+          ["seconds per case", "budget", "test"],
+          over.map(([s, b, t]) => [s.toFixed(1), b.toFixed(0), t]),
+        );
+      }
+
+      if (profiled.length > 0) {
+        const methods = new Map<string, number>();
+        const counts = new Map<string, number>();
+        const callers = new Map<string, number>();
+        for (const prof of profiled) {
+          for (const [key, [s, n]] of Object.entries(prof.playwright)) {
+            const method = key.split(" from ")[0]!;
+            inc(methods, method, s);
+            inc(counts, method, n);
+            inc(callers, key, s);
+          }
+        }
+        emitTable(
+          "Playwright by method",
+          ["minutes", "calls", "ms/call", "method"],
+          topOf(methods, options.top).map(([m, s]) => [
+            minutes(s),
+            counts.get(m)!,
+            ((1000 * s) / counts.get(m)!).toFixed(0),
+            m,
+          ]),
+        );
+        emitTable(
+          "Playwright by method and caller",
+          ["minutes", "method from caller"],
+          topOf(callers, options.top).map(([k, s]) => [minutes(s), k]),
+        );
+      }
+    }
+
+    if (hasPlaywright) {
+      const pwCases = readPlaywrightCases(playwrightPath).filter((c) => !c.skipped);
+      const pwTotal = sum(pwCases, (c) => c.seconds);
+      out.push(
+        `\n${pwCases.length} Playwright tests, ${minutes(pwTotal)} worker-minutes`,
       );
+      if (pwCases.length > 0) {
+        const pwFileRows = [...Map.groupBy(pwCases, (c) => c.file)]
+          .map(([name, group]) => ({
+            seconds: sum(group, (c) => c.seconds),
+            count: group.length,
+            med: median(group.map((c) => c.seconds)),
+            name,
+          }))
+          .sort((a, b) => b.seconds - a.seconds)
+          .slice(0, options.top);
+        emitTable(
+          "Playwright by file",
+          ["minutes", "tests", "median s", "file"],
+          pwFileRows.map((r) => [
+            minutes(r.seconds),
+            r.count,
+            r.med.toFixed(1),
+            r.name,
+          ]),
+        );
+        const browserBudget = BUDGETS["browser"]!;
+        const overPw = pwCases
+          .filter((c) => c.passed && c.tier === "browser" && c.seconds >= browserBudget)
+          .sort((a, b) => b.seconds - a.seconds)
+          .slice(0, options.top);
+        if (overPw.length > 0) {
+          emitTable(
+            "Playwright over browser/ budget",
+            ["seconds", "budget", "test"],
+            overPw.map((c) => [c.seconds.toFixed(1), browserBudget.toFixed(0), c.test]),
+          );
+        }
+        const underJourneys = pwCases
+          .filter((c) => c.passed && c.tier === "journeys" && c.seconds < browserBudget)
+          .sort((a, b) => a.seconds - b.seconds);
+        if (underJourneys.length > 0) {
+          emitTable(
+            `Playwright journeys under ${browserBudget.toFixed(0)} s browser/ budget (${underJourneys.length} total)`,
+            ["seconds", "budget", "test"],
+            underJourneys
+              .slice(0, options.top)
+              .map((c) => [c.seconds.toFixed(1), browserBudget.toFixed(0), c.test]),
+          );
+        }
+      }
+    }
+
+    if (hasServer) {
+      const cases = readServerCases(serverPath);
+      const integration = cases.filter((c) => c.integration);
+      const seconds = (group: typeof cases) => minutes(sum(group, (c) => c.seconds));
+      out.push(
+        `\n${cases.length} server tests, ${seconds(cases)} worker-minutes, ` +
+          `${integration.length} of them \`integration\` with ${seconds(integration)}`,
+      );
+      const budget = BUDGETS["server"]!;
+      const over = cases
+        .filter((c) => c.passed && !c.integration && c.seconds >= budget)
+        .sort((a, b) => b.seconds - a.seconds);
+      if (over.length > 0) {
+        emitTable(
+          "Server tests over budget without the `integration` tag",
+          ["seconds", "budget", "test"],
+          over.map((c) => [c.seconds.toFixed(1), budget.toFixed(0), c.test]),
+        );
+      }
     }
 
     const stacksPath = path.join(directory, "stacks.txt");

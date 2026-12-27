@@ -76,7 +76,7 @@ import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js"
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
 import { isFormula } from "../lib/formulas.js";
-import { LeafIconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
+import { IconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
@@ -127,11 +127,9 @@ const elementAttrs = (element: Element): Record<string, string> => {
   // its `src` before its `loading`.
   const loading = element.getAttribute("loading");
   const attrs: Record<string, string> = loading === null ? {} : { loading };
-  // Works around Effect: Effect UI writes no attribute in a namespace.
-  // It sets `xlink:href` as a plain attribute, which SVG ignores, and SVG reads `href`
-  // as `xlink:href`, so an authored `xlink:href` draws as `href` unless an explicit
-  // `href` is also present. Removed by Effect UI writing `xlink:` attributes with
-  // `setAttributeNS` (Effect-TS/effect#11760).
+  // SVG's older `xlink:href` draws as the `href` that replaced it, so a link written with
+  // it is an `a[href]` to the runtime, such as one that leaves the page opening in a new
+  // tab. SVG prefers `href` where an element has both.
   for (const { name, value } of builtIn(element, "attributes")) {
     if (name === "xlink:href" && element.hasAttribute("href")) continue;
     attrs[name === "xlink:href" ? "href" : name] = value;
@@ -169,7 +167,7 @@ export function extractExecutableScripts(root: ParentNode): readonly ExtractedSc
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 /** Whether a view leaves `element`'s inner markup atomic (`innerHTML`). MathML is NOT
- *  included: Leaf's edit to Effect UI (build/vendor.mjs) creates MathML elements natively.
+ *  included: Effect UI creates its elements in their own namespace.
  *  A `<pre>` containing any declared widget walks its children normally so nested
  *  widgets stay live instead of inert markup. */
 const holdsMarkup = (
@@ -651,12 +649,12 @@ type MountRequirements<D> =
   D extends Mount.Definition<any, any, any, infer R> ? Exclude<R, Scope.Scope> : never;
 
 /** What the authored nodes a view draws ask of the tree they draw in: the seats of their
- *  widgets and Leaf's icon (`SeatFeature`, `LeafIconFeature`), whose implementations the
+ *  widgets and Leaf's icon (`SeatFeature`, `IconFeature`), whose implementations the
  *  document's root provides, and what the groups, regions and Mounts they draw need. The
  *  drawers below recurse through untyped Source, so this names their pieces. */
 export type AuthoredRequirements =
   | SeatFeature
-  | LeafIconFeature
+  | IconFeature
   | Component.Headless.Requirements<typeof AskingGroup | typeof ReadingRegions>
   | MountRequirements<
       | typeof CodeBlock
@@ -731,8 +729,8 @@ const drawResolved = (
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides) as never,
     });
-  if (!node.opaque && node.tag === "lf-leaf-icon")
-    return LeafIconFeature.render(h, {
+  if (!node.opaque && node.tag === "lf-icon")
+    return IconFeature.render(h, {
       key: node.key,
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides) as never,
@@ -813,9 +811,9 @@ const drawPlainElement = (
 /** Leaf's icon on an exported page, which has no panel for it to open: the authored
  *  element, hidden. The entry module provides it there (`offlineInteractive`) in place
  *  of the panel's icon (panel/panel.js, `features`). */
-const HiddenLeafIcon = Html.component({
-  name: "leaf/HiddenLeafIcon",
-  props: LeafIconFeature.props,
+const HiddenIcon = Html.component({
+  name: "leaf/HiddenIcon",
+  props: IconFeature.props,
   model: Schema.Null,
   message: Schema.Never,
 }).make({
@@ -830,8 +828,8 @@ const HiddenLeafIcon = Html.component({
   },
 });
 
-/** Leaf's icon as an exported page draws it (`HiddenLeafIcon`). */
-export const hiddenLeafIconLayer = LeafIconFeature.toLayer(HiddenLeafIcon);
+/** Leaf's icon as an exported page draws it (`HiddenIcon`). */
+export const hiddenIconLayer = IconFeature.toLayer(HiddenIcon);
 
 const drawAttributed = (
   h: Html.H<never>,

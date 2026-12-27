@@ -1,12 +1,13 @@
 /**
- * Leaf CLI runner wrapping Effect 4.2.1 `effect/cli` under Leaf's JSON stdout
+ * Leaf CLI runner wrapping Effect 4.2.2 `effect/cli` under Leaf's JSON stdout
  * and refusal contract.
  *
- * - Trims `CliConfig.builtIns` to `--help` and `--version` (excluding
- *   `--wizard`, `--completions`, `--log-level`).
+ * - Trims `CliConfig.builtIns` to `--help` (excluding `--version`, `--wizard`,
+ *   `--completions`, `--log-level`).
  * - Captures implicit `HelpDoc` via `CliOutput.Presenter` without printing so
  *   invalid invocations emit one JSON refusal on stdout (never raw help text),
- *   while explicit `--help`, `--version`, and bare command groups emit plain text.
+ *   while explicit `--help` and bare command groups emit plain text, colored where a
+ *   person reads it at a terminal (`forPerson`).
  * - Routes `printsItself` refusals to stderr from one declaration on the command
  *   (`printsItself`): `Command.annotate` flows into `HelpDoc.annotations` for
  *   usage errors, and `Command.provideEffectDiscard` marks active execution for
@@ -34,8 +35,10 @@ import {
   CliOutput,
   Command,
   CommandSpec,
+  Flag,
   GlobalFlag,
   type HelpDoc,
+  TerminalCapabilities,
 } from "effect/cli";
 import {
   CommandFlush,
@@ -80,11 +83,13 @@ export interface CommandObservationSummary {
 }
 
 export interface RunLeafCommandOptions {
-  readonly version: string;
   /** When true, refusals also print a human line to stderr. */
   readonly stderrApart?: boolean | undefined;
-  /** When true, `resultCommand` indents its JSON object by two spaces for a person at a terminal. */
-  readonly prettyJson?: boolean | undefined;
+  /**
+   * Whether a person reads the output at a terminal, rather than an agent or a program:
+   * help is colored, a result's JSON indented, and a refusal in words alone.
+   */
+  readonly forPerson?: boolean | undefined;
   readonly writeStdout?: ((line: string) => Effect.Effect<void>) | undefined;
   readonly writeStderr?: ((line: string) => Effect.Effect<void>) | undefined;
   /** Optional observer called with the completed command summary (`leaf_command`). */
@@ -140,7 +145,7 @@ export const printsItself = <const Name extends string, Input, E, R, ContextInpu
 
 /**
  * Passes every argument after the command's name through unparsed, except a
- * leading `--help` or `-h`, for a command that hands them to another program.
+ * leading `--help`, for a command that hands them to another program.
  */
 export const passthroughArgs = <const Name extends string, Input, E, R, ContextInput>(
   command: Command.Command<Name, Input, ContextInput, E, R>,
@@ -174,7 +179,19 @@ type AnsweredError =
   | FileLockError
   | PlatformError.PlatformError;
 
-const LEAF_BUILTINS = [GlobalFlag.Help, GlobalFlag.Version] as const;
+/**
+ * Effect's own `--help` without its `-h`. Effect reads an unknown `-abc` as three flags,
+ * so an `h` in a mistyped flag or a path would print help and exit 0, with nothing done.
+ */
+const LEAF_BUILTINS = [
+  GlobalFlag.Action({
+    ...GlobalFlag.Help,
+    flag: Flag.Boolean("help").pipe(
+      Flag.withDescription("Show help information"),
+      Flag.withDefault(false),
+    ),
+  }),
+] as const;
 
 const flagToken = (name: string): string =>
   name.length === 1 ? `-${name}` : `--${name}`;
@@ -279,7 +296,7 @@ const rewriteLeafCommandArgs = (
  * Normalize passthrough commands, fixed-arity multi-value flags, optional-value
  * flags, and dash-prefixed values following value-taking flags.
  */
-const preprocessCommandArgs = (
+export const preprocessCommandArgs = (
   root: Command.Command.Any,
   command: Command.Command.Any,
   path: ReadonlyArray<string>,
@@ -288,7 +305,7 @@ const preprocessCommandArgs = (
   const [first, ...rest] = args;
   if (first === undefined) return args;
   if (Context.get(command.annotations, PassthroughArgsAnnotation)) {
-    return ["--", "--help", "-h"].includes(first) ? args : ["--", ...args];
+    return ["--", "--help"].includes(first) ? args : ["--", ...args];
   }
   const sub = command.subcommands
     .flatMap((group) => group.commands)
@@ -334,14 +351,17 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     const rawWriteStdout = options.writeStdout ?? ((line: string) => Console.log(line));
     const writeStderr = options.writeStderr ?? ((line: string) => Console.error(line));
     const sayApart = options.stderrApart ?? false;
-    const formatter = CliOutput.defaultFormatter({ colors: false });
+    const forPerson = options.forPerson ?? false;
+    const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
+    const colors = forPerson && canColor;
+    const formatter = CliOutput.defaultFormatter({ colors, globalFlags: "none" });
     const formatHelp = (doc: HelpDoc.HelpDoc) =>
       formatter
         .formatHelpDoc({
           ...doc,
           description: doc.description.replaceAll("\n", "\n  "),
         })
-        .trimEnd() + resultHelp(doc.annotations);
+        .trimEnd() + resultHelp(doc.annotations, colors);
     const capturedHelpRef = yield* Ref.make<Option.Option<HelpDoc.HelpDoc>>(
       Option.none(),
     );
@@ -376,10 +396,6 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
             yield* Ref.set(capturedHelpRef, Option.some(event.helpDoc));
             return;
           }
-          case "Version": {
-            yield* writeStdout(`${event.name} ${event.version}`);
-            return;
-          }
         }
       }),
     };
@@ -388,16 +404,18 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       refusal: RefusalJson,
       toStderr: boolean,
     ) {
-      const jsonLine = JSON.stringify(refusal);
+      const usageLine = refusal.usage !== undefined ? `\nusage: ${refusal.usage}` : "";
+      const words = `leaf: ${refusal.error}${usageLine}`;
+      if (forPerson) {
+        yield* writeStderr(words);
+        return;
+      }
+      const jsonLine = jsonlLine(refusal);
       if (toStderr) {
         yield* writeStderr(jsonLine);
         return;
       }
-      if (sayApart) {
-        const usageLine =
-          refusal.usage !== undefined ? `\nusage: ${refusal.usage}` : "";
-        yield* writeStderr(`leaf: ${refusal.error}${usageLine}`);
-      }
+      if (sayApart) yield* writeStderr(words);
       yield* writeStdout(jsonLine);
     });
 
@@ -448,14 +466,12 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       ),
       Layer.succeed(PrintsItselfTracker, Option.some(activePrintsItselfRef)),
       Layer.succeed(ResultWriter, (value) =>
-        writeStdout(
-          options.prettyJson ? JSON.stringify(value, null, 2) : jsonlLine(value),
-        ),
+        writeStdout(forPerson ? JSON.stringify(value, null, 2) : jsonlLine(value)),
       ),
     );
 
     return yield* Command.runWith(command, {
-      version: options.version,
+      version: "",
       renderErrors: false,
     })(preprocessCommandArgs(command, command, [command.name], args)).pipe(
       Effect.provide(runLayer),
@@ -488,7 +504,10 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
                 ? Context.get(captured.value.annotations, UsageExitCodeAnnotation)
                 : 2;
               const refusal: RefusalJson = {
-                error: error.errors.map((e) => e.message).join("; "),
+                error: [
+                  ...error.errors.map((e) => e.message),
+                  `see \`${error.commandPath.join(" ")} --help\``,
+                ].join("; "),
                 findings: [],
                 ...(usage !== undefined ? { usage } : {}),
               };
@@ -558,20 +577,18 @@ export const runLeafCliMain = <
   command: Command.Command<Name, Input, ContextInput, E, R>,
   args: ReadonlyArray<string>,
   options: {
-    readonly version: string;
-    readonly prettyJson?: Effect.Effect<boolean> | undefined;
+    readonly forPerson?: Effect.Effect<boolean> | undefined;
     readonly onFinish?:
       | ((summary: CommandObservationSummary) => Effect.Effect<void>)
       | undefined;
-  },
+  } = {},
 ): void => {
   const program = Effect.gen(function* () {
     const stderrApart = yield* detectStderrApart;
-    const prettyJson = yield* options.prettyJson ?? stdoutIsTty;
+    const forPerson = yield* options.forPerson ?? stdoutIsTty;
     const result = yield* runLeafCommand(command, args, {
-      version: options.version,
       stderrApart,
-      prettyJson,
+      forPerson,
       onFinish: options.onFinish,
       writeStdout: (line) =>
         writeFdLine(1, line).pipe(

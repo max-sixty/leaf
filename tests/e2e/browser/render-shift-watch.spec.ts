@@ -25,6 +25,7 @@ import { holdMatching, openPage, rendered, resized } from "../harness/waits.ts";
 import {
   consumeBrowserErrors,
   createWatchedBrowser,
+  judgeWatches,
   takeBrowserErrors,
   type WatchedBrowser,
 } from "../harness/watches.ts";
@@ -75,8 +76,6 @@ interface ShiftEvidence {
 }
 interface ShiftWindow extends Window {
   lfShiftsJudged?: () => Promise<void>;
-  lfWordsJudged?: () => Promise<void>;
-  lfSwapsJudged?: () => Promise<void>;
   lfInputRenderingOpen?: () => boolean;
   lfWatchPlatform?: { frame: (cb: FrameRequestCallback) => number };
   lfInputWork?: { current: () => { event: Event; node: Node | null } | null };
@@ -117,22 +116,6 @@ const requireBox = async (locator: Locator) => {
   if (!box) throw new Error("expected locator to have a bounding box");
   return box;
 };
-
-async function judgeWatches(page: Page): Promise<void> {
-  for (const frame of page.frames()) {
-    if (frame.isDetached()) continue;
-    try {
-      await frame.evaluate(async () => {
-        const w = window as ShiftWindow;
-        await w.lfShiftsJudged?.();
-        await w.lfWordsJudged?.();
-        await w.lfSwapsJudged?.();
-      });
-    } catch (err) {
-      if (!frame.isDetached() && !page.isClosed()) throw err;
-    }
-  }
-}
 
 async function updatesRendered(page: Page): Promise<void> {
   const asked = await page.evaluate(() => globalThis.__leafRenderDriver.requestFrame());
@@ -477,6 +460,189 @@ test("landmark identity, visibility, clipping, and modal dialog boundaries", asy
     await paint(page);
     await expectMoved(page, "button#modal-top");
   });
+});
+
+/** Boxes that clip a moved field, or don't: the case's outer and inner styles, the
+ *  field's own, whether a press at the field's corner hits it, whether it paints there,
+ *  and how far to move it. */
+const CLIPPING_CASES: Readonly<
+  Record<string, readonly [string, string, string, boolean, boolean, number]>
+> = {
+  "viewport-fixed": [
+    "width:100px;height:100px;overflow:hidden",
+    "",
+    "position:fixed;left:200px;top:200px",
+    true,
+    true,
+    20,
+  ],
+  transformed: [
+    "width:100px;height:100px;overflow:hidden;transform:translateX(0)",
+    "",
+    "position:fixed;left:200px;top:200px",
+    false,
+    false,
+    20,
+  ],
+  transparent: [
+    "width:100px;height:100px;overflow:hidden;opacity:0",
+    "",
+    "position:fixed;left:200px;top:200px",
+    true,
+    false,
+    20,
+  ],
+  "absolute-outer": [
+    "position:relative;width:500px;height:400px",
+    "width:100px;height:100px;overflow:hidden",
+    "position:absolute;left:200px;top:200px",
+    true,
+    true,
+    20,
+  ],
+  "absolute-inner": [
+    "position:relative;width:500px;height:400px",
+    "position:relative;width:100px;height:100px;overflow:hidden",
+    "position:absolute;left:200px;top:200px",
+    false,
+    false,
+    20,
+  ],
+  scaled: [
+    "width:100px;height:100px;overflow:hidden;transform:scale(2);transform-origin:0 0",
+    "",
+    "position:fixed;left:75px;top:20px",
+    true,
+    true,
+    3,
+  ],
+  "paint-contained": [
+    "width:100px;height:100px;contain:paint",
+    "",
+    "position:fixed;left:200px;top:200px",
+    false,
+    false,
+    20,
+  ],
+  "content-visibility": [
+    "width:100px;height:100px;content-visibility:auto",
+    "",
+    "position:fixed;left:200px;top:200px",
+    false,
+    false,
+    20,
+  ],
+  "visible-y": [
+    "position:relative;width:100px;height:100px;overflow-x:clip;overflow-y:visible",
+    "",
+    "position:absolute;left:20px;top:200px",
+    true,
+    true,
+    20,
+  ],
+  "zero-height-x": [
+    "position:relative;width:100px;height:0;overflow-x:clip;overflow-y:visible",
+    "",
+    "position:absolute;left:20px;top:200px",
+    true,
+    true,
+    20,
+  ],
+};
+
+test("a moved control is reported where it paints and passed where a box clips it", async ({
+  browserName,
+  page,
+  serve,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chrome records native layout shifts");
+  const cases = Object.entries(CLIPPING_CASES);
+  // Each case is shown alone, so none stands under another's point or clip. The red box
+  // moves with each, so Chrome records a layout shift even where the field paints none.
+  const served = await serve(
+    leafPage(
+      "Native clipping",
+      cases
+        .map(
+          ([name, [outer, inner, field]]) =>
+            `<div id="case-${name}" hidden><div style="${outer}"><div style="${inner}">` +
+            `<textarea id="field-${name}" style="${field};width:14px;height:20px"></textarea></div></div></div>`,
+        )
+        .join("") +
+        '<div id="evidence" style="position:absolute;left:10px;top:400px;width:300px;height:30px;background:red"></div>',
+      { layout: null },
+    ),
+  );
+  await openPage(page, served.url);
+  for (const [name, [, , , hit, painted, delta]] of cases) {
+    await test.step(name, async () => {
+      const show = (hidden: boolean) =>
+        page.locator(`#case-${name}`).evaluate((node, value) => {
+          (node as HTMLElement).hidden = value;
+        }, hidden);
+      await show(false);
+      await paint(page);
+      const field = page.locator(`#field-${name}`);
+      expect(await renderShiftWatch.call("clipping", field)).toEqual({
+        hit,
+        shown: hit,
+        opacity: painted || !hit,
+      });
+      const before = await requireBox(field);
+      await field.evaluate((node, by) => {
+        node.style.marginLeft = `${by}px`;
+        const evidence = document.getElementById("evidence")!;
+        evidence.style.marginLeft =
+          evidence.style.marginLeft === "40px" ? "0px" : "40px";
+      }, delta);
+      await paint(page);
+      await judgeWatches(page);
+      const errors = takeBrowserErrors(page);
+      const scale = name === "scaled" ? 2 : 1;
+      expect((await requireBox(field)).x - before.x).toBe(delta * scale);
+      if (painted) expect(namesMove(errors, `textarea#field-${name}`)).toBe(true);
+      else expect(errors).toEqual([]);
+      await show(true);
+      await paint(page);
+      await expectClean(page);
+    });
+  }
+});
+
+test("a jump owns the fit of the sample page it brings near, and a script's scroll doesn't", async ({
+  page,
+  serve,
+}) => {
+  const sample = (id: string, after: string) =>
+    `<lf-sample id="${id}"><template id="${id}-source" data-sample><p>Practice</p><div style="height: 100px"></div></template></lf-sample>` +
+    `<p><button id="${after}">After the sample</button></p>`;
+  const served = await serve(
+    leafPage(
+      "Fit on arrival",
+      '<p><a id="jump" href="#far">Jump to the sample</a></p><div style="height: 400vh"></div>' +
+        `${sample("far", "after")}<div style="height: 400vh"></div>${sample("scripted", "later")}<div style="height: 100vh"></div>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const fitted = async (id: string) => {
+    await page.waitForFunction((at) => {
+      const host = document.getElementById(at)!;
+      const frame = host.querySelector("iframe");
+      return (
+        host.getAttribute("data-lf-load-state") === "ready" && frame!.clientHeight < 300
+      );
+    }, id);
+    await rendered(page);
+  };
+  await page.locator("#jump").click();
+  await fitted("far");
+  await expectClean(page);
+
+  await page.locator("#scripted").evaluate((node) => {
+    node.scrollIntoView({ block: "start", behavior: "instant" });
+  });
+  await fitted("scripted");
+  await expectNamedMove(page, "button#later");
 });
 
 test("Chrome 5-source layout-shift cap cannot hide an omitted control or closed-shadow violation", async ({
@@ -1245,6 +1411,69 @@ test("trusted gestures own counted rendering until settled while synthetic, hove
     await page.waitForFunction("document.body.dataset.done==='true'");
     await expectMoved(page, "div#below");
   });
+});
+
+test("an IntersectionObserver delivery that lands late answers the input that owned its frame", async ({
+  watchedBrowser,
+}) => {
+  // Each delivery waits four frames once `late` is set, as one can on a loaded
+  // machine, and its callback moves the fixed control when the target comes into view.
+  const late = (ctx: BrowserContext) =>
+    ctx.addInitScript(() => {
+      const Native = window.IntersectionObserver;
+      window.IntersectionObserver = class extends Native {
+        constructor(
+          report: IntersectionObserverCallback,
+          options?: IntersectionObserverInit,
+        ) {
+          super(function (this: IntersectionObserver, entries, observer) {
+            if (!document.body.hasAttribute("data-late"))
+              return report.call(this, entries, observer);
+            let frames = 4;
+            const wait = () =>
+              --frames
+                ? requestAnimationFrame(wait)
+                : setTimeout(() => report.call(this, entries, observer));
+            requestAnimationFrame(wait);
+          }, options);
+        }
+      };
+    });
+  const doc =
+    `<!doctype html><body style="margin:0"><button id="control" style="position:fixed;left:400px;top:0">Control</button>` +
+    `<div style="height:2000px"></div><div id="target">Target</div><div style="height:2000px"></div>` +
+    `<script>new IntersectionObserver((entries)=>{control.style.top=entries.at(-1).isIntersecting?"200px":"0px";}).observe(target);</script></body>`;
+  await stepBeforeWatch(
+    watchedBrowser,
+    "a wheel owns its scroll's late report",
+    late,
+    async (page) => {
+      await openDoc(page, doc);
+      await page.evaluate("document.body.setAttribute('data-late','')");
+      await page.mouse.move(100, 100);
+      await page.mouse.wheel(0, 1800);
+      await page.waitForFunction("control.style.top==='200px'");
+      await paint(page);
+      await waitClosed(page);
+    },
+  );
+  await stepBeforeWatch(
+    watchedBrowser,
+    "a script scroll's late report is passive",
+    late,
+    async (page) => {
+      await openDoc(page, doc);
+      await page.evaluate("document.body.setAttribute('data-late','')");
+      await page.mouse.move(100, 100);
+      await page.mouse.wheel(0, 50);
+      await paint(page);
+      await waitClosed(page);
+      await page.evaluate("scrollTo(0, 1800)");
+      await page.waitForFunction("control.style.top==='200px'");
+      await paint(page);
+      await expectMoved(page, "button#control");
+    },
+  );
 });
 
 test("widget preparations own their late landing only when begun by trusted input on a live widget", async ({

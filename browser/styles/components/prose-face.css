@@ -326,17 +326,17 @@ canvas {
   vertical-align: middle;
 }
 
-/* Media fits its container, less Leaf's icons, whose size the icon rule sets
+/* Media fits its container, less Leaf's symbols, whose size the symbol rule sets
  * (controls.css). An image sized by its `height` alone keeps that height, as a README's
  * logo does on GitHub, and draws whole within it where its container is narrower. */
 img,
-svg:where(:not([data-lf-icon])),
+svg:where(:not([data-lf-symbol])),
 video {
   max-width: 100%;
 }
 
 img:where(:not([height]:not([width]))),
-svg:where(:not([data-lf-icon])),
+svg:where(:not([data-lf-symbol])),
 video {
   height: auto;
 }

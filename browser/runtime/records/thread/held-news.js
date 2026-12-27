@@ -136,9 +136,9 @@
    does (the user's decision, panel/panel.js): held, the reply the user waits for stands
    unseen behind a small notice in their own message's head row.
 
-   `HeldReading` is the same rule for a widget's region whose rows only the log or the
-   clock decides, such as the page's activity feed. The first
-   ready reading draws whole. After that, a reading that would change the region's size
+   `HoldReading` (effect-widget.ts) is the same rule for a widget's region whose rows
+   only the log or the clock decides, such as the page's activity feed. The first ready
+   reading draws whole. After that, a reading that would change the region's size
    waits, the region staying as it was, while its growth would be seen, and a control
    of fixed size the widget already draws says so and shows it.
 
@@ -178,7 +178,7 @@ import { focusThread } from "./focus.js";
 import { isReaction, messageKey, threadKey, turns } from "../../state/thread/model.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { THREAD, wholeThread } from "./selectors.js";
-import { runtime, runtimeAtoms } from "../../state/context.js";
+import { runtimeAtoms } from "../../state/context.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -188,7 +188,6 @@ import {
   watchReadingContinuity,
 } from "../../base/reading-continuity.js";
 import { pagePresented } from "../../base/page-paint.js";
-import { watchOwner } from "../../dom/arrivals.js";
 import { closestAcross, renderedUnder } from "../../lib/shadow-tree.js";
 import { threadReading,                                       } from "./thread-card.js";
 
@@ -250,7 +249,7 @@ function messageChange(prior                            , message               
 // is. Where the step stood at the thread's foot (`footFold`) its end changes only that
 // foot, as the answer's arrival does. `answers` is true where the agent owed the
 // thread an answer as drawn, to the user's words or their pick, or for work a reply
-// promised (its task has the reply's id, server/records/tasks-workflows.ts), where
+// promised (its task has the reply's id, server/records/tasks.ts), where
 // progress alone is none, or where it replies to a thread whose last words are the
 // user's, as after a resolve that left it owing nothing, and everything new comes after
 // what was said: the reply, the work under way on it and that work's fold. The floating
@@ -840,9 +839,6 @@ function holds(place        , change              , measure         , facts     
   return measure.moves || Boolean(settled && measure.resolution);
 }
 
-const sameIds = (a                   , b                   ) =>
-  a.length === b.length && a.every((id, at) => id === b[at]);
-
 /** What the places drawing a thread show once `news` arrives, as they stood as `state`,
  *  by `facts`. A measure of what a place no longer draws is dropped, for the place to
  *  measure again as it draws anew, and a reading decided as it was leaves `state` as it
@@ -911,7 +907,7 @@ export function decide(state        , news           , facts       )         {
     entry !== undefined &&
     entry.standing === reading &&
     entry.shown.held === Boolean(held);
-  const keepsOpen = entry !== undefined && sameIds(entry.kept, kept);
+  const keepsOpen = entry !== undefined && Equal.equals(entry.kept, kept);
   if (again && keepsOpen && entry.by === by && entry.seen === seen) return state;
   return Object.freeze({
     places: Object.freeze({
@@ -987,166 +983,33 @@ export function showHeld(id        , places                    ) {
     );
 }
 
-// A growth change can wait while it would move the reader's place.
-const growthMovesReading = (nodes                    ) =>
+/** Whether growth of any of `nodes` would move what the reader sees, while their reading
+ *  goes on. */
+export const growthMovesReading = (nodes                    ) =>
   readingIsContinuous() && nodes.some((node) => growthIsSeen(node));
 
-const watchGrowth = (nodes                    , show            ) =>
-  whenNone(nodes, growthIsSeen, show);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-const defaultMoves =    (shown   , current   ) => shown !== current;
-// Distinct sentinel for "no implicit baseline accepted yet" so `null` and `undefined`
-// remain valid accepted baselines (e.g. an empty worktree placeholder).
-const UNSET = Symbol("unset");
-
-/** Holds a region's reading while growth would move what the reader sees.
- *  `region()` gives the nodes the reading draws. `decide(current)` remembers the
- *  returned reading as the next baseline; `{ hasShown: true, shown }` uses the caller's
- *  drawn value for this decision and leaves the remembered baseline alone.
- *
- *  `decide` returns `current` when `released` is true, if there is no baseline yet
- *  (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
- *  `moves(shown, current)` is false, if reading is interrupted, or if growth would
- *  leave the reader's place alone. Otherwise it returns the baseline and watches the
- *  region. When growth would no longer move what the reader sees, the reading calls
- *  `changed()` so the owner (`HoldReading`) admits the committed reading with
- *  `released: true`.
- *
- *  Disconnecting pauses its viewport watch and reconnecting resumes it. `dispose()` stops
- *  the watch and the connection subscription. */
-export class HeldReading    {
-  #region;
-  #changed;
-           dispose;
-  #shown                   = UNSET;
-  #watch                                                                  = null;
-
-  constructor(
-    owner         ,
-    region                          ,
-    changed            ,
-    initial                        ,
-  ) {
-    this.#region = region;
-    this.#changed = changed;
-    if (initial) this.#shown = initial.value;
-    // A held watch keeps its nodes while the owner is away, with no stop to call.
-    const unwatch = watchOwner(owner, {
-      connect: () => {
-        if (this.#watch && !this.#watch.stop)
-          this.#watch.stop = watchGrowth(this.#watch.nodes, this.show);
-      },
-      disconnect: () => {
-        this.#watch?.stop?.();
-        if (this.#watch) this.#watch.stop = null;
-      },
-    });
-    this.dispose = () => {
-      this.#stop();
-      unwatch();
-    };
-  }
-
-  baseline()                  {
-    return this.#shown === UNSET ? { set: false } : { set: true, value: this.#shown };
-  }
-
-  decide(reading   , options                 = {})                  {
-    const hasShown = options.hasShown === true;
-    const moves = options.moves ?? defaultMoves;
-    const released = options.released === true;
-    // A page that holds no reading yet draws its first one whole.
-    if (runtime.statePhase !== "ready") {
-      if (!hasShown) this.#shown = UNSET;
-      this.#stop();
-      return { shown: reading, pending: false };
+/** Follows whether what a view draws, a thread's parts or its card, holds news of a
+ *  thread (`watch(holding)`), and while it does, runs `again` once growth in `view`
+ *  would move nothing the user sees, or the reading breaks, as a hidden tab breaks it,
+ *  so the view shows the news. */
+export const watchHeldParts = (view         , again            ) => {
+  let watching                      = null;
+  return (holding         ) => {
+    if (!holding) {
+      watching?.();
+      watching = null;
+    } else if (!watching) {
+      const unwatch = whenNone([view], growthIsSeen, again);
+      const uninterrupt = watchReadingContinuity((continuous) => {
+        if (!continuous) again();
+      });
+      watching = () => {
+        unwatch();
+        uninterrupt();
+      };
     }
-    if (hasShown) {
-      const shown = options.shown === null ? UNSET : (options.shown     );
-      return this.#read(reading, shown, moves, released);
-    }
-    const result = this.#read(reading, this.#shown, moves, released);
-    this.#shown = result.shown;
-    return result;
-  }
-
-  hold(reading   , ...baseline                        )    {
-    return baseline.length
-      ? this.decide(reading, { hasShown: true, shown: baseline[0] }).shown
-      : this.decide(reading).shown;
-  }
-
-  #read(
-    reading   ,
-    shown                  ,
-    moves                                   ,
-    released         ,
-  )                  {
-    if (shown === UNSET || !moves(shown, reading)) {
-      this.#stop();
-      return { shown: reading, pending: false };
-    }
-    const nodes = this.#region();
-    if (released || !growthMovesReading(nodes)) {
-      this.#stop();
-      return { shown: reading, pending: false };
-    }
-    if (
-      !this.#watch ||
-      this.#watch.nodes.length !== nodes.length ||
-      this.#watch.nodes.some((node, at) => node !== nodes[at])
-    ) {
-      this.#stop();
-      this.#watch = { nodes, stop: watchGrowth(nodes, this.show) };
-    }
-    return { shown, pending: true };
-  }
-
-  show = () => {
-    this.#changed();
   };
-
-  #stop() {
-    this.#watch?.stop?.();
-    this.#watch = null;
-  }
-}
-
-export function createHeldReading   (
-  owner         ,
-  region                          ,
-  changed            ,
-  initial                        ,
-)                       {
-  const reading = new HeldReading   (owner, region, changed, initial);
-  return {
-    hold: (value, options) => reading.decide(value, options),
-    baseline: () => reading.baseline(),
-    dispose: reading.dispose,
-  };
-}
+};
 
 /** The same rule for one box whose size no gesture of the reader's changes, such as a
  *  live sample's frame taking its child's height as the child arrives: `change()`
@@ -1163,20 +1026,10 @@ export function heldGrowth(node         , change            ) {
     change();
     return () => {};
   }
-  let waiting = true;
-  const stop = () => {
-    if (!waiting) return;
-    waiting = false;
-    unwatch();
-    uninterrupt();
-  };
-  const show = () => {
-    stop();
+  const watch = watchHeldParts(node, () => {
+    watch(false);
     change();
-  };
-  const unwatch = watchGrowth([node], show);
-  const uninterrupt = watchReadingContinuity((continuous) => {
-    if (!continuous) show();
   });
-  return stop;
+  watch(true);
+  return () => watch(false);
 }

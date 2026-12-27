@@ -207,7 +207,7 @@ function scrollMargin(where             , side             = "Top")         {
 }
 
 // Whether `length` fits in `room` (see the header).
-const fits = (length        , room        ) => length < room + 1;
+export const fits = (length        , room        ) => length < room + 1;
 
 // The element a landing shows of `where` (see the header): the box wearing its ring
 // where that fits the room a landing has and nothing between them scrolls, and

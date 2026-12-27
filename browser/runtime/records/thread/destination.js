@@ -65,7 +65,7 @@
    card cannot place; no route lands on that view meanwhile (`threadFocusTarget`). The
    user closing that view lets the move finish without closing the thread (`leave`).
    The readers report what they can draw, each for as long as it stands: the page's
-   primary reader as it takes the place (`attachPrimary`, presentation.js), and the
+   primary reader as it takes the place (`attachPrimary`), and the
    margin's card (`supplyCard`, `MarginCard`), which supplies physical opening,
    placement proof, current focus node and target accompaniment and owns no
    destination policy.
@@ -109,8 +109,6 @@ import {
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { tabEntry } from "../../state/storage.js";
-import { hasUnread } from "../../state/thread/model.js";
-
 
 
 
@@ -154,6 +152,11 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
  *  `<ThreadMark />` the card hangs from where one stands for its thread, read through
  *  `get` (`openMark`); and the card's open, which places the card for a thread,
  *  recording the opening with the reader a route asked for (`open`). */
+
+
+
+
+
 
 
 
@@ -242,9 +245,6 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 
 
-/** The primary reader while it holds the place, with the signal its giving the place up
- *  aborts (`released`), which ends an open under way in it. */
-
 // The thread opening (the header): the open thread and the reader asked for, which a
 // route records as it commits to a reader (`record`), the views that draw it change as
 // the user closes it (`release`), and the margin (`leaveMargin`) or a navigation
@@ -252,35 +252,49 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 // Each request is a new value, even one like the last (`placingAtom`).
 const opening = createStateAtom              (null);
 // The readers that report what they can draw, each registered by its supplier for as
-// long as it stands: the page's primary reader (presentation.js, `attach`) and the
-// margin's card (margin-projection.js). Each change of either is a change of the
+// long as it stands: the page's primary reader and the margin's card
+// (margin-projection.js). Each change of either is a change of the
 // reading of where the open thread is drawn (`drawnAtom`).
-const primary = createStateAtom                        (null);
+//
+// One reader is the page's primary at a time: the reader a package registers while it
+// stands, since the author's presentation outranks Leaf's defaults, else the floating
+// panel's. The thread the panel's showed goes to the reader taking its place as the
+// opening's passive moves carry it (features/thread-routes.js, `carry`).
+const authored = createStateAtom                            (null);
+const chrome = createStateAtom                            (null);
+const primary = Atom.make((get) => get(authored.atom) ?? get(chrome.atom));
+// A reader whose view has gone, which keeps its place until the script that took it away
+// ends: one a revision draws in its stead takes the place straight from it, and the
+// panel, which the same commit draws, never shows a thread for the moment between.
+const gone = new WeakSet                     ();
+const attachIn =
+  (place                 ) =>
+  (presentation                     )               => {
+    const held = place.peek();
+    if (held && !gone.has(held))
+      throw new Error("The page already has a primary Thread presentation");
+    place.set(presentation);
+    return () => {
+      gone.add(presentation);
+      queueMicrotask(() => {
+        if (place.peek() === presentation) place.set(null);
+      });
+    };
+  };
+/** `presentation` is a package's reader of threads, the page's primary until what this
+ *  returns gives the place up. The page takes one, and refuses a second beside it. */
+export const attachPrimary = attachIn(authored);
+/** The same for the floating panel's reader, which is primary while no package's is. */
+export const attachChromePrimary = attachIn(chrome);
+/** Whether a package's reader is the page's primary now. */
+export const packageReads = () => authored.peek() !== null;
 const marginCard = createStateAtom                   (null);
 // The intent of the navigation under way (features/anchor-travel.js, `navigations`).
 const travel = createStateAtom                   (null);
 /** The primary reader holding the place now. */
-export const primaryNow = () => primary.peek();
+export const primaryNow = () => readAtom(primary);
 /** The margin's card, where the margin stands. */
 export const marginCardNow = () => marginCard.peek();
-/** `presentation` becomes the page's primary reader until what this returns gives the
- *  place up, which ends every open under way in it (`released`). A reader taking the
- *  place in the same script, as one a revision draws in its stead does, takes it straight
- *  from the one that left, so the opening moves from reader to reader. */
-export const attachPrimary = (presentation                     ) => {
-  const held = primary.peek();
-  if (held && !held.released.aborted)
-    throw new Error("The page already has a primary Thread presentation");
-  const release = new AbortController();
-  const attached = { ...presentation, released: release.signal };
-  primary.set(attached);
-  return () => {
-    release.abort();
-    queueMicrotask(() => {
-      if (primary.peek() === attached) primary.set(null);
-    });
-  };
-};
 /** The margin's card reports what it can draw until what this returns lets go. */
 export const supplyCard = (supplied            ) => {
   marginCard.set(supplied);
@@ -295,13 +309,15 @@ export const openMarkOutlet = (get          ) =>
 /** Travel reports the intent of a navigation as its route starts, and null as the latest
  *  one's ends. */
 export const reportTravel = (intent                   ) => travel.set(intent);
+/** Whether a navigation is under way, read through `get`. */
+export const travelling = (get          ) => get(travel.atom) !== null;
 /** The owner of the reader that is primary now, read through `get`. */
-export const primaryOwner = (get          ) => get(primary.atom)?.owner ?? null;
+export const primaryOwner = (get          ) => get(primary)?.owner ?? null;
 /** Whether the primary takes the thread `key` names by its own choice, as the floating
  *  panel takes every thread once the user has chosen it, and a package's reader every
  *  thread it is asked for. */
 export const primaryTakes = (get          , key        ) => {
-  const presentation = get(primary.atom);
+  const presentation = get(primary);
   return Boolean(presentation && (presentation.takes?.(get, key) ?? true));
 };
 
@@ -392,12 +408,13 @@ export const leave = (key        ) => {
   else release(key);
 };
 /** The margin no longer holds the thread `key` its card stood. One a widget seats, one
- *  being written in, and, where the user was in its card (`inCard`), an open one or one
- *  the agent resolved with words they haven't read, stay open where the reading puts
- *  them. Any other open one closes, and a resolved or withdrawn one steps on to `next`, the thread
- *  now at its place, as Resolve does, for the reader the user asked for, or closes where
- *  there is none. From the card, the user's own Resolve travels to a next thread on a
- *  part its widget has yet to draw, as on another minute of a replay, so that it does. */
+ *  being written in, and an open one where the user was in its card (`inCard`), stay open
+ *  where the reading puts them. Any other open one closes, and a resolved or withdrawn
+ *  one steps on to `next`, the thread now at its place, as Resolve does, for the reader
+ *  the user asked for, or closes where there is none. One resolved elsewhere with the
+ *  user in its card is still the margin's (focus.js, `standingRepliesAtom`). From the
+ *  card, the user's own Resolve travels to a next thread on a part its widget has yet to
+ *  draw, as on another minute of a replay, so that it does. */
 export const leaveMargin = (
   get          ,
   key        ,
@@ -409,8 +426,7 @@ export const leaveMargin = (
   const editing = replyIsEditing(get, key);
   const open = thread && (!thread.resolved || editing);
   if (thread && get(seatedThreadsAtom).has(thread.id)) return "stays";
-  const unread = thread?.resolved?.author === "agent" && hasUnread(thread);
-  if ((open && editing) || ((open || unread) && inCard)) return "stays";
+  if (open && (editing || inCard)) return "stays";
   const to = open ? null : next;
   const asked = opening.peek();
   if (asked?.key === key) opening.set(to ? { key: to, reader: asked.reader } : null);
@@ -439,9 +455,73 @@ export const openingMoves = Atom.make((get)                 => ({
   asked: get(opening.atom),
   chosen: threadsInPanel(get),
   drawn: get(drawnAtom),
-  primary: get(primary.atom),
+  primary: get(primary),
   seats: get(seatedThreadsAtom),
 })).pipe(Atom.withEquality                (sameFields));
+
+const addressedPart = (thread              , id        , part            ) => ({
+  part,
+  message:
+    part === "message"
+      ? (thread.msgs.find((message) => message.id === id)?.key ?? null)
+      : null,
+});
+// Prefer a shown destination in the same order opening asks: the primary reader,
+// then the page's own surfaces. Otherwise return a retained node to reveal; a
+// hidden primary's retained rows must not mask the page's open card. An arrival on
+// the page (`page`) lands on the page's drawing, never on the primary's view: the
+// primary declined the thread or is about to put its view away, and its view can
+// still draw the message, as Questions' card does, closing as the user arrives, which
+// would leave them on nothing.
+const threadFocusTarget = (
+  id        ,
+  { part = null, page = false }                                        = {},
+) => {
+  const thread = threadNamed(id, readAtom(threadStateAtom));
+  const presentation = primaryNow();
+  // The primary's view of a thread the reading has moved to the page, which stands
+  // until the user lands there (`handedOn`), is no destination.
+  const now = drawnNow();
+  const moved = now?.key === thread?.key && now?.at !== "primary";
+  const primary =
+    !page && !moved && thread && presentation?.owner.isConnected
+      ? presentation.reader.destination(thread, addressedPart(thread, id, part))
+      : null;
+  const candidates = [
+    primary,
+    surfaceFocusTarget(readAtom, id, { part }),
+    marginCard.peek()?.focusTarget(id, { part }),
+  ].filter((candidate) => candidate != null);
+  return candidates.find(presented) ?? candidates[0] ?? null;
+};
+
+// Back to last thread (`g b`) goes to that last thread from anywhere but inside it,
+// and from inside it to the one the user was in before (`before`), so arriving swaps
+// the two and a second press comes back, as an editor's alternate file does. A thread
+// keeps its place under a new name, as when the log names a thread just sent: a name
+// is the held thread's where what it opens (`threadFocusTarget`) is drawn under the
+// held thread's name (`names`).
+// The tab keeps both, since a revision reloads the page.
+const lastIn = stateOf(LAST_THREAD);
+const before = stateOf(THREAD_BEFORE);
+const keep = (last        , earlier               ) => {
+  lastIn.set(last);
+  before.set(earlier);
+};
+// Whether `name` names the thread drawn as `here`, under either name.
+const names = (name               , here               ) =>
+  name !== null &&
+  here !== null &&
+  (name === here ||
+    drawnThreadId(threadFocusTarget(name, { part: "thread" })) === here);
+const returnName = (here               , last               , earlier               ) =>
+  names(last, here) ? earlier : last;
+// The thread `g b` goes back to (`returnName`), read through `get` by Go-to's row, or
+// as the user stands now by its press.
+export const returnThread = (get          ) =>
+  returnName(drawnThreadId(heldThread(get)), get(lastIn.atom), get(before.atom));
+export const returnThreadNow = () =>
+  returnName(currentLocationThreadId(), lastIn.peek(), before.peek());
 
 /** The readings of the opening that need where placement puts a thread (`placedAt`,
  *  `placeFirst`, which a test replaces) and the threads at a page node (`threadIdsAt`,
@@ -484,23 +564,6 @@ export function createThreadDestinations({
       .filter((thread) => ids.some((id) => id === drawnThreadId(thread)));
     return drawn.length === 1 ? drawn[0] : null;
   };
-  // Discussion identity precedes the view that realizes it: where no thread is shown,
-  // the thread at the place the user was last in, else the first there, so a walk back
-  // to a place they let go of returns to the thread they left.
-  //
-  // Back to last thread (`g b`) goes to that last thread from anywhere but inside it,
-  // and from inside it to the one the user was in before (`before`), so arriving swaps
-  // the two and a second press comes back, as an editor's alternate file does. A thread
-  // keeps its place under a new name, as when the log names a thread just sent: a name
-  // is the held thread's where what it opens (`threadFocusTarget`) is drawn under the
-  // held thread's name (`names`).
-  // The tab keeps both, since a revision reloads the page.
-  const lastIn = stateOf(LAST_THREAD);
-  const before = stateOf(THREAD_BEFORE);
-  const keep = (last        , earlier               ) => {
-    lastIn.set(last);
-    before.set(earlier);
-  };
   const followLast = () =>
     onCurrentLocation((node) => {
       const here = drawnThreadId(threadIn(node));
@@ -508,18 +571,10 @@ export function createThreadDestinations({
       const last = lastIn.peek();
       keep(here, names(last, here) ? before.peek() : last);
     });
-  // Whether `name` names the thread drawn as `here`, under either name.
-  const names = (name               , here               ) =>
-    name !== null &&
-    here !== null &&
-    (name === here ||
-      drawnThreadId(threadFocusTarget(name, { part: "thread" })) === here);
-  const returnName = (
-    here               ,
-    last               ,
-    earlier               ,
-  ) => (names(last, here) ? earlier : last);
   const threadHere = (get          ) => threadAt(get, focused(get));
+  // Discussion identity precedes the view that realizes it: where no thread is shown,
+  // the thread at the place the user was last in, else the first there, so a walk back
+  // to a place they let go of returns to the thread they left.
   const threadAtCurrentLocation = (get          , active = focused(get)) => {
     const here = drawnThreadId(threadAt(get, active));
     if (here) return here;
@@ -527,42 +582,6 @@ export function createThreadDestinations({
     const last = get(lastIn.atom);
     return (ids.some((id) => id === last) ? last : ids[0]) ?? null;
   };
-  const addressedPart = (thread              , id        , part            ) => ({
-    part,
-    message:
-      part === "message"
-        ? (thread.msgs.find((message) => message.id === id)?.key ?? null)
-        : null,
-  });
-  // Prefer a shown destination in the same order opening asks: the primary reader,
-  // then the page's own surfaces. Otherwise return a retained node to reveal; a
-  // hidden primary's retained rows must not mask the page's open card. An arrival on
-  // the page (`page`) lands on the page's drawing, never on the primary's view: the
-  // primary declined the thread or is about to put its view away, and its view can
-  // still draw the message, as Questions' card does, closing as the user arrives, which
-  // would leave them on nothing.
-  const threadFocusTarget = (
-    id        ,
-    { part = null, page = false }                                        = {},
-  ) => {
-    const thread = threadNamed(id, readAtom(threadStateAtom));
-    const presentation = primaryNow();
-    // The primary's view of a thread the reading has moved to the page, which stands
-    // until the user lands there (`handedOn`), is no destination.
-    const now = drawnNow();
-    const moved = now?.key === thread?.key && now?.at !== "primary";
-    const primary =
-      !page && !moved && thread && presentation?.owner.isConnected
-        ? presentation.reader.destination(thread, addressedPart(thread, id, part))
-        : null;
-    const candidates = [
-      primary,
-      surfaceFocusTarget(readAtom, id, { part }),
-      marginCard.peek()?.focusTarget(id, { part }),
-    ].filter((candidate) => candidate != null);
-    return candidates.find(presented) ?? candidates[0] ?? null;
-  };
-
   // The reader of the view that shows the thread now (`reader: "standing"`).
   const standingReader = (id        )               => {
     const shown = threadFocusTarget(id, { part: "thread" });
@@ -573,13 +592,6 @@ export function createThreadDestinations({
         ? "primary"
         : "card";
   };
-  // The thread `g b` goes back to (`returnName`), read through `get` by Go-to's row, or
-  // as the user stands now by its press.
-  const returnTo = (get          ) =>
-    returnName(drawnThreadId(heldThread(get)), get(lastIn.atom), get(before.atom));
-  const returnNow = () =>
-    returnName(currentLocationThreadId(), lastIn.peek(), before.peek());
-
   // The last thread the user was in, for as long as the document's root stands.
   const layer = Layer.effectDiscard(registered(followLast));
 
@@ -608,7 +620,5 @@ export function createThreadDestinations({
     placeFirst,
     addressedPart,
     standingReader,
-    returnTo,
-    returnNow,
   };
 }

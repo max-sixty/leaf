@@ -16,8 +16,7 @@ tells you. The rest is in the code under `leaf --root`:
   (`/runtime/widget-api.js`): `browser/runtime/widget-api.ts`.
 - **Threads** (`/runtime/threads.js`): `browser/runtime/threads.ts`.
 - **Shared web code** (`/runtime/lib/*.js`): the header of each module in
-  `browser/runtime/lib/`, such as `controls.ts`, `tooltip.ts`, `icon-paths.ts` and
-  `digest.ts`.
+  `browser/runtime/lib/`, such as `controls.ts` and `digest.ts`.
 - **Tokens**: `$public-styling` in `browser/runtime/kernel-registry.json`, with values
   in `browser/styles/tokens.css`.
 - **Widgets to copy from**, in `packages/`: `lf-options.ts` for a choice and typed
@@ -90,7 +89,8 @@ yourself, on a served copy of a page. Fix its `css-` and `js-` advice too.
 ## Widget components and lifecycle
 
 A widget is an Effect UI component that its module exports as `default` through
-`defineWidget`. Keep `init(props)`, `update` and `view(h, model)` pure.
+`defineWidget`. Keep `init({ props })`, `update` and `view(h, model)` pure. Read an
+attribute as `h.props.attrs.NAME`.
 
 ### Connection and Effect lifetimes
 
@@ -153,15 +153,18 @@ rest in the tab.
 | Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                         |
 | How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`         |
 
+With no signal, an action waits in the open page until the signal is back. If the tab
+closes first, the page's next opening sends it where its verb is `unsent`, and otherwise
+tells the user it wasn't sent. What a failed `SaveFile` would have written isn't kept.
+
 `Kept` needs four parts, and where one is missing the state is lost on reload, with no
 finding: an `id` on the element, the name in `defineWidget`'s `kept` option,
 `$.run(Kept.set({ id, name, scope: $.props.scope }, value))` in `update` at each change,
-and `init` reading `props.kept?.[name]`. An open `<details>` needs only a
+and `init({ props })` reading `props.kept?.[name]`. An open `<details>` needs only a
 `data-lf-open-key` that names it and an `id` on the widget, and is not kept where it has
 a `name`.
 
-Words such as "12m ago" or "overdue" go stale. For what time changes, read `Clock` under
-`reads`.
+For words that time changes, such as "12m ago", read `Clock` under `reads`.
 
 ### Verbs, `state`, questions, and bound data
 
@@ -175,8 +178,8 @@ verb with a `unit` gives for each unit in `units[id]`.
 options, or the lists say only "Answered".
 
 **What Undo says.** Give `RecordAction` a `says`, such as `"asked the school about
-Friday"`, and Undo names the press by it in every tab. Without one, Undo says `recorded
-“ask”`, with the verb's own name, whatever the verb records.
+Friday"`, and Undo names the press by it in every tab. Without one, Undo says only
+`recorded “ask”`, with the verb's name.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's draft, so half-typed words survive a reload and its keys, errors and Send are
@@ -247,9 +250,8 @@ Discard button calls `discard()`, which Undo reverses. `clear()` can't be undone
 
 **Rows of data.** Spread `datumMarks(key, origin, { label, identity })` into each row's
 `.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and Undo of
-an answer whose `unit` is the key goes to the row. `origin` comes from the input's
-reading, or is `null` for data the page didn't bind. The tag must declare `inputs` even
-then, or its rows aren't data. Then:
+an answer whose `unit` is the key goes to the row. `label` is the row's name. `origin`
+comes from the input's reading, or is `null` for data the page didn't bind. Then:
 
 - With `identity`, a comment follows that subject wherever it moves and whatever its
   numbers become. Give one where a row is a lasting thing, such as a server or a room.
@@ -261,8 +263,6 @@ then, or its rows aren't data. Then:
 - Each part of a row whose words change, such as its count or its note, needs marks of
   its own, with a key such as `room-3/count`. A comment on a few words of a row loses
   its place once new data rewrites those words, while one on a whole part keeps it.
-  `user-select: all`, with `-webkit-user-select` for Safari, makes a selection take the
-  whole part, but then the user can't copy less.
 - Put the marks before your own `aria-description`, which their `label` would replace.
 - Give a row that isn't a control `tabindex: "-1"`. `c` comments on what has focus, so
   after a press on a row that can't take it, `c` comments on whatever holds the row, or
@@ -328,8 +328,7 @@ before the widget's `reads` are bound.
   (`status.text`), and its current step or result. `plan` holds the agent's goals, the
   tasks that other questions and tasks were opened under. Each has its `record`, its
   `steps` in order, nested alike, and how many of them are `done` of `total`.
-  `Navigate.make({ to: { work: id } })` goes to one, though a task about the whole page
-  has no place to go to.
+  `Navigate.make({ to: { work: id } })` goes to one.
 - **Threads**: `readThreads(get)` from `threads.js`.
 - **One part of the page**: pass its id second to `readWork` or `readThreads`.
   `readWork` then returns other fields, which `browser/runtime/records/work/place.ts`
@@ -363,7 +362,7 @@ the scopes around it, so for such a key put the scope on the field.
 Those keys work once the user has focused or clicked in that part, until they focus or
 click elsewhere. Where the widget is the page's one tool, use `at: "host"` and write
 `<lf-name autofocus tabindex="-1">`, so that they work as the page opens and after a press
-on the widget's own words. Escape or a press outside it ends that.
+on the widget's own words.
 
 In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
 `chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the

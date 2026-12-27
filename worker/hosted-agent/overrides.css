@@ -1,5 +1,5 @@
-/* The site's routes above an example (`with_site_nav` in
- * dev/leaf_dev/commands/site/_build.py). */
+/* The site's routes above an example (`withSiteNav` in
+ * dev/ts/commands/_site/build.ts). */
 nav.example-nav {
   display: flex;
   gap: var(--lf-sp-3);

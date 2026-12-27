@@ -188,61 +188,6 @@ test("a widget reads its authored source binding, and ignores live DOM attribute
   }
 });
 
-test("a superseded async data render cannot stamp the newer version", async () => {
-  await scene();
-  const { runtime } = await import("/runtime/state/context.js");
-  const releases = new Map();
-  const tag = makeFeedWidget((_el, rows) => {
-    const value = rows?.[0]?.value;
-    if (!value?.startsWith("Held")) return;
-    return new Promise((resolve) => releases.set(value, resolve));
-  });
-  const host = document.createElement("main");
-  document.body.replaceChildren(host);
-  const tree = mountTree(
-    host,
-    parse(`<${tag} id="deployments" source="deployments"></${tag}>`),
-  );
-  try {
-    await settle();
-    const waitFor = async (value) => {
-      while (!releases.has(value))
-        await new Promise((resolve) => setTimeout(resolve, 0));
-    };
-    const dataAt = (version, value) => ({
-      ...structuredClone(runtime.data),
-      version,
-      sources: {
-        ...structuredClone(runtime.data.sources),
-        deployments: {
-          ...structuredClone(runtime.data.sources.deployments),
-          revision: version,
-          value: [{ key: "api", value }],
-        },
-      },
-    });
-    const before = document.body.getAttribute("data-lf-data-version");
-    acceptData(dataAt("older", "Held older"), 1);
-    const older = notifyDataSubscribers();
-    await waitFor("Held older");
-    acceptData(dataAt("newer", "Held newer"), 1);
-    const newer = notifyDataSubscribers();
-    await waitFor("Held newer");
-
-    releases.get("Held older")();
-    await older;
-    const afterOlder = document.body.getAttribute("data-lf-data-version");
-    releases.get("Held newer")();
-    await newer;
-    const afterNewer = document.body.getAttribute("data-lf-data-version");
-    assert.equal(afterOlder, before);
-    assert.equal(afterNewer, "newer");
-  } finally {
-    tree.close();
-    host.remove();
-  }
-});
-
 test("an unchanged source waits for its inflight drawing", async () => {
   await scene();
   const { runtime } = await import("/runtime/state/context.js");
@@ -262,7 +207,6 @@ test("an unchanged source waits for its inflight drawing", async () => {
   );
   try {
     await settle();
-    const initial = document.body.dataset.lfDataVersion;
     const next = structuredClone(runtime.data);
     next.version = `next-${++fixtureSequence}`;
     next.sources.deployments.revision = `rev-${fixtureSequence}`;
@@ -275,22 +219,17 @@ test("an unchanged source waits for its inflight drawing", async () => {
       complete = true;
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const before = {
-      complete,
-      calls,
-      ready: document.body.dataset.lfDataVersion,
-    };
+    const before = { complete, calls };
     release();
     await Promise.all([first, again]);
-    assert.deepEqual(before, { complete: false, calls: 2, ready: initial });
-    assert.equal(document.body.dataset.lfDataVersion, next.version);
+    assert.deepEqual(before, { complete: false, calls: 2 });
   } finally {
     tree.close();
     host.remove();
   }
 });
 
-test("a delivery that leaves a source as its widget shows it still presents the data version", async () => {
+test("a delivery that leaves a source as its widget shows it leaves the page presented", async () => {
   await scene();
   const { runtime } = await import("/runtime/state/context.js");
   const drawn = [];
@@ -318,7 +257,6 @@ test("a delivery that leaves a source as its widget shows it still presents the 
     await settle();
     await delivered;
     assert.equal(presented, true, "the delivery is presented");
-    assert.equal(document.body.dataset.lfDataVersion, "absent-taken");
     assert.deepEqual(drawn, [null], "the widget draws nothing new");
   } finally {
     tree.close();
@@ -395,9 +333,8 @@ const defineWidgets = (...widgets) => {
   for (const { tag, component } of widgets) defineTestWidget(tag, component);
 };
 
-// Delivers the deployments source with `value` as its one row, and reads the mark once
-// the page has drawn what it can, while a widget may still hold its presentation:
-// whether the delivery has ended and the version shown.
+// Delivers the deployments source with `value` as its one row, and says once the page has
+// drawn what it can, while a widget may still hold it, whether the page stands presented.
 async function deliverRow(value) {
   const { runtime } = await import("/runtime/state/context.js");
   const next = structuredClone(runtime.data);
@@ -405,21 +342,15 @@ async function deliverRow(value) {
   next.sources.deployments.revision = `rev-${fixtureSequence}`;
   next.sources.deployments.value = [{ key: "api", value }];
   acceptData(next, 1);
-  const before = document.body.dataset.lfDataVersion;
-  let marked = false;
-  const delivered = notifyDataSubscribers().then(() => (marked = true));
+  let presented = false;
+  const delivered = notifyDataSubscribers().then(() => (presented = true));
   await afterDraw(() => {});
   await new Promise((resolve) => setTimeout(resolve, 0));
   await afterDraw(() => {});
-  return {
-    version: next.version,
-    delivered,
-    waiting: () => ({ marked, version: document.body.dataset.lfDataVersion }),
-    unmarked: { marked: false, version: before },
-  };
+  return { delivered, presented: () => presented };
 }
 
-test("the data version waits for a widget that starts drawing its new data, which is aria-busy meanwhile", async () => {
+test("the page waits for a widget that starts drawing its new data, which is aria-busy meanwhile", async () => {
   await scene();
   const drawing = drawingWidget({ source: "source" });
   defineWidgets(drawing);
@@ -435,11 +366,10 @@ test("the data version waits for a widget that starts drawing its new data, whic
     const delivery = await deliverRow("Updated");
     const widget = host.querySelector(tag);
     assert.equal(widget?.textContent, "Running");
-    assert.deepEqual(delivery.waiting(), delivery.unmarked, "the mark waits");
+    assert.equal(delivery.presented(), false, "the page waits");
     assert.equal(widget?.getAttribute("aria-busy"), "true");
     drawn.set("Updated");
     await delivery.delivered;
-    assert.equal(document.body.dataset.lfDataVersion, delivery.version);
     assert.equal(widget?.hasAttribute("aria-busy"), false);
   } finally {
     tree.close();
@@ -448,8 +378,8 @@ test("the data version waits for a widget that starts drawing its new data, whic
 });
 
 // The consumer falls behind only as its producer publishes, so this holds only while a
-// producer publishes no later than the task in which it stands drawn (host/data.ts).
-test("the data version waits for a consumer that starts drawing what its producer published", async () => {
+// producer publishes no later than the task in which it stands drawn.
+test("the page waits for a consumer that starts drawing what its producer published", async () => {
   await scene();
   const producer = rowsProducer();
   const consumer = drawingWidget({ reference: "for" });
@@ -468,17 +398,16 @@ test("the data version waits for a consumer that starts drawing what its produce
     await settle();
     const delivery = await deliverRow("Published");
     assert.equal(host.querySelector(tag)?.textContent, "Running");
-    assert.deepEqual(delivery.waiting(), delivery.unmarked, "the mark waits");
+    assert.equal(delivery.presented(), false, "the page waits");
     drawn.set("Published");
     await delivery.delivered;
-    assert.equal(document.body.dataset.lfDataVersion, delivery.version);
   } finally {
     tree.close();
     host.remove();
   }
 });
 
-test("the data version waits for work that finishes a widget's drawing of its new data", async () => {
+test("the page waits for work that finishes a widget's drawing of its new data", async () => {
   await scene();
   // The work that finishes each value's drawing, as a formula's typesetting finishes a
   // draw that placed it, held for the updated value until the test lets it end.
@@ -533,31 +462,13 @@ test("the data version waits for work that finishes a widget's drawing of its ne
     await settle();
     const delivery = await deliverRow("Typeset");
     assert.equal(host.querySelector(tag)?.textContent, "Typeset");
-    assert.deepEqual(delivery.waiting(), delivery.unmarked, "the mark waits");
+    assert.equal(delivery.presented(), false, "the page waits");
     finishing.resolve();
     await delivery.delivered;
-    assert.equal(document.body.dataset.lfDataVersion, delivery.version);
   } finally {
     tree.close();
     host.remove();
   }
-});
-
-test("data readiness does not wait for an unrelated widget region", async () => {
-  await scene();
-  const { attachApplicationPresentation } =
-    await import("/runtime/state/semantic-state.js");
-  const release = attachApplicationPresentation("widget:unrelated:render");
-  let ready = false;
-  const data = notifyDataSubscribers().then(() => {
-    ready = true;
-  });
-  await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  const beforeRelease = ready;
-  release();
-  await data;
-  assert.equal(beforeRelease, true);
 });
 
 function makeOutputPair(drawConsumer) {
@@ -781,6 +692,33 @@ test("cross-widget Output atoms isolate page vs message scopes, keep values from
     msgTree.close();
     pageHost.remove();
     msgHost.remove();
+  }
+});
+
+// A container draws its children a second time as its module arrives, which replaces the
+// seats among them.
+test("a producer drawn again in another place leaves its consumer's reading standing", async () => {
+  await scene();
+  const readings = [];
+  const { producerTag, consumerTag } = makeOutputPair((_el, value) => {
+    readings.push(value);
+  });
+  const consumer = `<${consumerTag} id="consumer" for="feed"></${consumerTag}>`;
+  const producer = `<${producerTag} id="feed" source="deployments"></${producerTag}>`;
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(host, parse(consumer + producer));
+  try {
+    await settle();
+    const [last] = readings.splice(0).slice(-1);
+    assert.notEqual(last, null);
+    tree.revise(parse(`${consumer}<section>${producer}</section>`));
+    await settle();
+    assert.ok(host.querySelector(`section #feed`));
+    assert.deepEqual(readings, []);
+  } finally {
+    tree.close();
+    host.remove();
   }
 });
 

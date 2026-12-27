@@ -63,7 +63,7 @@ export const noteServerFault = Effect.fn("lifetime.noteServerFault")(function* (
     ],
     { wait: false },
   ).pipe(
-    Effect.as(true),
+    Effect.map((written) => written.length > 0),
     Effect.orElseSucceed(() => false),
   );
   return wrote ? detail : lastDetail;

@@ -28,7 +28,8 @@ init` again keeps the selection unless `--package` or `--no-packages` replaces i
 the user decided and the agent reported never blocks a change. Each records the
 operation it was admitted under ([events.md](../records/events.md), "Admission",
 `meaning.state`), so one the new layer still accepts goes on applying, and any other
-stays in the log and sets nothing.
+stays in the log and sets nothing, which `page check` and claiming the page say of what
+the user decided.
 
 Leaf validates a page's merged vocabulary whenever it reads one, so a package whose
 registry breaks stops every command that reads the page's state or documents. It checks
@@ -60,7 +61,9 @@ so that a Leaf which would misread it doesn't try.
   you change a logged event's schema, add or drop an event kind, or read an existing
   logged value another way, such as whether a reaction is owed an answer, even though no
   schema moved. A new kind counts because a reader silently skips any kind it doesn't
-  know.
+  know. So does a field that Leaf adds to the `detail` of a record kind
+  (`detailSchema`), which the build doesn't compare: a reader sets aside an action whose
+  detail its own schema refuses, and the user's edit with it.
 - **A record outside the log**, which is a `defineRecord` record (`storage/records.ts`),
   `layer.json`, or the comment box's draft (`$events.draft`). Raise that record's own
   `since` by one when its schema changes or a value in it takes another meaning. A new

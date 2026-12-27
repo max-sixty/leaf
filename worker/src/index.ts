@@ -55,6 +55,10 @@ import type {
 } from "../../browser/types/contract.js";
 import {
   CACHE_CONTROL,
+  PUBLIC_IMMUTABLE_ASSET_HEADERS,
+  sampleCorsHeaders,
+} from "../../server/serving/http-policy";
+import {
   deliverDocumentAnswer,
   PageStore,
   prepareStateDelivery,
@@ -86,7 +90,6 @@ import {
   RECORD_SCOPE,
   releaseAssetRoute,
   releasedPageRoot,
-  sampleCorsHeaders,
   sampleHeaders,
   sampleObjectId,
   sessionCookie,
@@ -968,9 +971,9 @@ async function releasedFile(request: Request, env: Env): Promise<Response | null
       (await compressedAsset(request, env, manifest, released.pathname)) ??
       (await releaseAsset(request, env, manifest, released.pathname));
     stampDelivery(response.headers, released.page, settling(env) ? manifest : own);
-    response.headers.set("Cache-Control", "public, max-age=31536000, immutable");
-    response.headers.set("Access-Control-Allow-Origin", "*");
-    response.headers.set("Access-Control-Expose-Headers", "*");
+    for (const [key, value] of Object.entries(PUBLIC_IMMUTABLE_ASSET_HEADERS)) {
+      response.headers.set(key, value);
+    }
     return response;
   }
   return null;
@@ -1048,6 +1051,13 @@ self.addEventListener("activate", (event) =>
   event.waitUntil(self.registration.unregister()),
 );
 `;
+
+/** X's iPhone app opens a link in a browser of its own, whose round buttons float over
+ * the page's last 48px, and whose safe area doesn't count them. */
+const X_BUTTONS =
+  "<style data-lf-runtime>:root:root { --lf-inset-bottom: 48px; }</style>";
+const headFor = (request: Request) =>
+  request.headers.get("User-Agent")?.includes("Twitter for iPhone") ? X_BUTTONS : "";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -1281,12 +1291,16 @@ export default {
         }
         // The published reading a document carries is the visit's first state answer,
         // given as `staticState` gives it.
-        const document = await deliverDocumentAnswer(response, (headers, state) => {
-          prepareStateDelivery(state, request);
-          stampPassive(headers, published, publisher, reference);
-        });
+        const document = await deliverDocumentAnswer(
+          response,
+          (headers, state) => {
+            prepareStateDelivery(state, request);
+            stampPassive(headers, published, publisher, reference);
+          },
+          headFor(request),
+        );
         // The document carries no validator, as no Leaf server's does
-        // (`CACHE_CONTROL`, `server/serving/delivery.ts`): a copy the browser
+        // (`CACHE_CONTROL`, `server/serving/http-policy.ts`): a copy the browser
         // revalidated would give the tab the clock of the load that stored it.
         document.headers.delete("ETag");
         document.headers.set("Cache-Control", CACHE_CONTROL);
@@ -1354,8 +1368,10 @@ export default {
     }
     const isHtml = response.headers.get("Content-Type")?.startsWith("text/html");
     const answer = isHtml
-      ? await deliverDocumentAnswer(response, (headers) =>
-          headers.set("Leaf-Session-Reference", reference),
+      ? await deliverDocumentAnswer(
+          response,
+          (headers) => headers.set("Leaf-Session-Reference", reference),
+          headFor(request),
         )
       : new Response(body, response);
     if (body !== response.body) {

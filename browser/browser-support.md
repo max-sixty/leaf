@@ -28,9 +28,10 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   it never stops at a wide table or diagram that scrolls: click it, then use the arrow
   keys. Find in page opens a fold that holds a match but may not scroll to it. Option
   titles differ as they do in Chrome. Diff folds, focus rings after a click and scaled
-  slides differ as they do in Firefox. When something above what you're reading is hidden
-  or shown, the page can jump by its height; before Safari 27, so can anything above that
-  grows or shrinks.
+  slides differ as they do in Firefox. An answer that arrives above what you're reading
+  leaves it in place, but when something above is hidden or shown, the page can jump by
+  its height. Before Safari 27 it also jumps when a picture above loads late, or when an
+  answer arrives above as you scroll.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
   Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
   keyboard opens.
@@ -51,6 +52,9 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   between were not tried.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
+- **NVDA, tried with Chrome on Windows.** A page doesn't read itself as it opens: NVDA
+  says its title and address, then stops. Ctrl+Home, then NVDA+Down Arrow, reads it
+  from the top.
 
 ## Record a gap
 
@@ -94,7 +98,7 @@ Firefox gives an element no highlight style from a rule on its ancestor ([bug
 1999628](https://bugzilla.mozilla.org/show_bug.cgi?id=1999628)), and neither does Safari
 26, though WebKit 27.2 does. So each highlight rule names the elements holding the words
 it paints (`browser/elements.css`, `browser/runtime/marks.css`,
-`packages/default/styles/text-document.css`, and `comment-marks.ts`, `holds`). Slotted
+`packages/default/styles/text-document.css`, and `comment-marks.ts`, `paintHolders`). Slotted
 words are styled from their light parent, the one place all three engines read.
 
 Recheck: a page whose only rule is `:root::highlight(m) { background-color: red }` over
@@ -247,8 +251,8 @@ removing the transition and pointing at two options of an exported page in turn.
 Safari on an iPhone cuts off a fixed box that hangs out of an ancestor with
 `overflow: clip` and `isolation: isolate`, where the box's containing block is a box
 around that ancestor: it draws the box only as far as the ancestor's shadow reaches. A
-draft's pictures hang out of the floating panel's card this way, from a panel seated by a
-Leaf icon, whose `contain: layout` makes it their containing block, so a pasted
+draft's pictures hang out of the floating panel's card this way, from a panel that the
+page seats, whose `contain: layout` makes it their containing block, so a pasted
 screenshot showed only its top 20 px. The pictures have a layer of their own
 (`will-change: transform`, `floating-panel.css`), which Safari draws whole. Seen on an
 iPhone and in the iOS 26.1 simulator; Playwright's WebKit 26.4 (build 2272) and 27.2
@@ -264,7 +268,7 @@ draws whole.
 A fixed box anchored to an element inside another fixed box ignores its anchor in Safari
 26 when the window is its containing block, and stands where its flow left it. A draft's
 pictures hang outside the floating panel's card this way, anchored to the panel's row, so
-in the panel at a page's foot they stand over the words. A panel seated by a Leaf icon
+in the panel at a page's foot they stand over the words. A panel that the page seats
 contains its layout (`floating-panel.css`), which makes it the pictures' containing
 block, and there Safari 26 places them by their anchors. Leaf leaves the panel at a
 page's foot as it is. Containing that panel's layout would also move its resting outline
@@ -419,9 +423,10 @@ files (`packages/diff/styles/disclosure.css`) also need `interactivity`, which W
 lacks too, so they close at once in both. When Firefox has `calc-size()`,
 `interpolate-size` and `display` animation, delete the pixel branches, the `display`
 that `foldBlock` sets, and `lf-deck`'s `animatesDisplay` / `leavingDisplay` hold.
-`test_a_decided_change_folds_away_rather_than_vanishing` and
-`test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order` run in
-Chromium and Firefox.
+`tests/e2e/browser/widgets/suggestions.spec.ts` ("a decided change folds away rather
+than vanishing") and `tests/e2e/browser/widgets/deck-motion-and-touch.spec.ts` ("deck
+steps mirror Back and leave the outgoing card out of tab order") run in Chromium and
+Firefox.
 
 ### A stuck sticky box bounces with the page
 
@@ -602,9 +607,9 @@ each form once Leaf gives up the browsers that need it.
   no `window.navigation` keeps no place in its history entries, as a sandboxed sample's
   page does (`browser/runtime/records/history.ts`). Where the caret can't be read, a press
   on words names their element.
-- **Before 27**, [scroll anchoring](https://webkit.org/blog/17967/), so whatever changes
-  height above the window moves what the user reads. A new version still returns them to
-  their place (`features/version-continuity.ts`, `restoreView`).
+- **Before 27**, [scroll anchoring](https://webkit.org/blog/17967/). Leaf keeps the
+  reader's words in place across its own draws and new versions, but not while the page
+  scrolls, nor when a late picture or a page's own script changes the height above.
 
 `test_an_older_safari_answers_comments_and_hears_back` takes away what 18 lacks. Safari
 18.6 last did the whole job on December 22, 2026, on an iPhone simulator.
@@ -683,6 +688,16 @@ interface can exist without a working service, as in Codex's built-in browser, w
 ended with the error `network`. Real speech was never transcribed in a test (October 11,
 2026); recheck with a microphone in the browser concerned.
 
+### NVDA's reading of a page as it opens
+
+NVDA starts reading a page aloud as soon as the browser reports it loaded. Leaf's page
+has no words yet then, since they arrive in the source template and are drawn by
+script (`server/serving/delivery.ts`, `#lf-source`), so NVDA reads the address and
+stops. It does the same on a plain page that shows its words a second after loading,
+and `aria-busy` on that page until its words were drawn didn't change it. Leaf leaves
+this as it is. Heard with NVDA 2026.3 in Chrome on December 26, 2026. Recheck on that
+plain page: the gap closes when NVDA reads its words without a key.
+
 ### A custom state set's own contents in WebKit
 
 WebKit can garbage-collect the `ElementInternals.states` set while a script holds only
@@ -753,11 +768,13 @@ While a page shows a box placed by `anchor()`, `anchor-size()` or `position-area
 lets a change of height above the window move what the user reads. It skips noting where
 they are for a layout it runs inside a style update
 ([`LocalFrameView::willDoLayout`](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/LocalFrameView.cpp)),
-which such a box needs. The floating panel is one, on every page. Leaf leaves this as it
-is. On a Leaf page only setting or clearing `hidden` moved the reader: growing, adding,
-removing or rewording a box, or hiding it by a class, did not, and nor did anything on a
-page with no Layout. A `:has()` that names `[hidden]`, which Leaf's stylesheets use, is
-what brings `hidden` to it.
+which such a box needs. The floating panel is one, on every page. An answer that also
+changes the panel comes in such a layout, so Leaf has a layout of its own run before it
+draws one (`browser/runtime/readings/user-place.ts`, `ReadingPlace`).
+
+Leaf leaves the other case as it is: setting or clearing `hidden` on a box above the
+reader. A `:has()` that names `[hidden]`, which Leaf's stylesheets use, is what brings it
+to this.
 `test_hiding_a_box_above_the_reader_leaves_what_they_read_in_place` is marked to fail in
 WebKit on a Mac; Playwright's WebKit on Linux keeps the text still. Recheck on a plain
 page: scroll past a tall box, hide it, and read whether the text moved, with and without
@@ -903,4 +920,4 @@ its own code. Safari has not been checked.
 Playwright's Firefox screencasts sometimes leave out fixed layers that a native
 screenshot of the same moment shows (Firefox 155, October 22, 2026), so a Firefox
 recording can't prove that something was on screen in every frame
-(`dev/leaf_dev/panel_paint.py` samples Chromium's instead).
+(`dev/ts/panel-paint.ts` samples Chromium's instead).

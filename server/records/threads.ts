@@ -362,6 +362,32 @@ const filterStringMap = (
   return out;
 };
 
+const withoutMembers = (
+  action: EventMap["action"],
+  dropped: (member: string) => boolean,
+): EventMap["action"] => {
+  if (action.meaning.state?.record?.["kind"] !== "attribute") return action;
+  const value = action.detail["value"] as ReadonlyArray<string>;
+  const gone = new Set(value.filter(dropped));
+  if (gone.size === 0) return action;
+  return {
+    ...action,
+    detail: {
+      ...action.detail,
+      value: value.filter((member) => !gone.has(member)),
+    },
+    meaning: {
+      ...action.meaning,
+      depends: action.meaning.depends.filter((id) => !gone.has(id)),
+    },
+    facts: {
+      ...action.facts,
+      says: filterStringMap(action.facts?.says, gone),
+      names: filterStringMap(action.facts?.names, gone),
+    },
+  };
+};
+
 export const restatedReading = (
   action: EventMap["action"],
   restated: ReadonlySet<string>,
@@ -369,27 +395,13 @@ export const restatedReading = (
   if (action.meaning.state?.record?.["kind"] !== "attribute") {
     return null;
   }
-  const value = action.detail["value"] as ReadonlyArray<string>;
-  if (!value.some((member) => restated.has(member))) {
-    return action;
-  }
-  const { answer: _answer, ...restMeaning } = action.meaning;
-  return {
-    ...action,
-    detail: {
-      ...action.detail,
-      value: value.filter((member) => !restated.has(member)),
-    },
-    meaning: {
-      ...restMeaning,
-      depends: action.meaning.depends.filter((id) => !restated.has(id)),
-    },
-    facts: {
-      ...action.facts,
-      says: filterStringMap(action.facts?.says, restated),
-      names: filterStringMap(action.facts?.names, restated),
-    },
-  };
+  const reading = withoutMembers(action, (member) => restated.has(member));
+  if (reading === action) return action;
+  const value = reading.detail["value"] as ReadonlyArray<string>;
+  const words = reading.detail["words"] as ReadonlyArray<string> | undefined;
+  if (value.length === 0 && !words?.length) return null;
+  const { answer: _answer, ...meaning } = reading.meaning;
+  return { ...reading, meaning };
 };
 
 const unsentReading = (
@@ -437,12 +449,26 @@ export interface Change {
   readonly after: EventMap["action"] | null;
 }
 
-const mapLast = <V>(map: Map<string, V> | undefined): V | null => {
-  if (map === undefined || map.size === 0) return null;
-  let last: V | null = null;
-  for (const value of map.values()) last = value;
-  return last;
-};
+/** A `Map` whose newest entry is read without walking the others. */
+class LastMap<V> extends Map<string, V> {
+  private readonly order: Array<string> = [];
+
+  override set(key: string, value: V): this {
+    if (!this.has(key)) this.order.push(key);
+    return super.set(key, value);
+  }
+
+  last(): V | null {
+    while (this.size > 0) {
+      const key = this.order.at(-1)!;
+      if (this.has(key)) return this.get(key)!;
+      this.order.pop();
+    }
+    return null;
+  }
+}
+
+const mapLast = <V>(map: LastMap<V> | undefined): V | null => map?.last() ?? null;
 
 /**
  * Single authoritative walk of which actions stand in force at each
@@ -451,11 +477,11 @@ const mapLast = <V>(map: Map<string, V> | undefined): V | null => {
 export class InForce {
   readonly inside: ReadonlyMap<string, ReadonlySet<string>>;
   readonly floors = new Map<string, number>();
-  private readonly at = new Map<string, Map<string, EventMap["action"]>>();
+  private readonly at = new Map<string, LastMap<EventMap["action"]>>();
   private readonly coordByKey = new Map<string, Coordinate>();
   private readonly coordOfId = new Map<string, string>();
   private readonly resting = new Map<string, Set<string>>();
-  private readonly sent = new Map<string, Map<string, EventMap["action"]>>();
+  private readonly sent = new Map<string, LastMap<EventMap["action"]>>();
 
   constructor(within: ReadonlyMap<string, ReadonlyArray<string>>) {
     this.inside = contents(within);
@@ -509,14 +535,19 @@ export class InForce {
     if (event.kind === "action") return this.admit(event);
     if (event.kind === "undo") return this.withdraw(event.undoes);
     if (event.restated !== undefined && event.revision !== undefined) {
-      return this.restate(event.revision, event.restated);
+      return this.restate(event.revision, event.restated, event.kept);
     }
     return [];
   }
 
-  private admit(action: EventMap["action"]): Array<Change> {
+  private admit(logged: EventMap["action"]): Array<Change> {
+    const held = this.inside.get(logged.widget);
+    const action =
+      held === undefined
+        ? logged
+        : withoutMembers(logged, (member) => !held.has(member));
     if (sends(action)) {
-      getOrInsert(this.sent, action.widget, () => new Map()).set(action.id, action);
+      getOrInsert(this.sent, action.widget, () => new LastMap()).set(action.id, action);
     }
     const restatedList = restatedUnder(action, this.floors, this.inside);
     const reading =
@@ -528,7 +559,7 @@ export class InForce {
     const before = mapLast(this.at.get(key));
     const bucket = getOrInsert(this.at, key, () => {
       this.coordByKey.set(key, coordinate);
-      return new Map();
+      return new LastMap();
     });
     bucket.set(action.id, reading);
     this.coordOfId.set(action.id, key);
@@ -568,13 +599,18 @@ export class InForce {
     return after !== before ? [{ coordinate, before, after }] : [];
   }
 
-  private restate(revision: number, restated: ReadonlyArray<string>): Array<Change> {
+  private restate(
+    revision: number,
+    restated: ReadonlyArray<string>,
+    kept: EventRecord["kept"] = {},
+  ): Array<Change> {
     const hit = new Map<string, Map<string, Set<string>>>();
     for (const identity of restated) {
       this.floors.set(identity, Math.max(this.floors.get(identity) ?? 0, revision));
       const restingIds = this.resting.get(identity);
       if (restingIds === undefined) continue;
       for (const actionId of restingIds) {
+        if (actionId === kept[identity]) continue;
         const key = this.coordOfId.get(actionId);
         if (key === undefined) continue;
         const current = this.at.get(key)?.get(actionId);
@@ -594,7 +630,8 @@ export class InForce {
         if (action === undefined) continue;
         const reading = this.reading(action, ids);
         if (reading === null) {
-          this.remove(actionId);
+          // The actions it replaced go too, so none of them comes back.
+          while (bucket.has(actionId)) this.remove(bucket.keys().next().value!);
         } else if (reading !== action) {
           bucket.set(actionId, reading);
           const stillResting = new Set(actionRestsOn(reading, this.inside));
@@ -699,12 +736,11 @@ class ClosureHistory {
       const thread = this.threadByEvent.get(identity);
       if (thread !== undefined) {
         this.threadByEvent.delete(identity);
-        const entries = this.held.get(thread.id);
-        if (entries !== undefined) {
-          for (let i = entries.length - 1; i >= 0; i--) {
-            if (entries[i]!.id === identity) entries.splice(i, 1);
-          }
-        }
+        const entries = this.held.get(thread.id)!;
+        entries.splice(
+          entries.findLastIndex((each) => each.id === identity),
+          1,
+        );
       }
     }
     for (const [thread, event, closes] of put) {
@@ -765,9 +801,10 @@ const messageReading = (
   return { ...kept, text: "", withdrawn };
 };
 
+/** The threads of `events` on `page`, whose nesting says which actions `restated` takes back. */
 export const buildThreads = (
   events: ReadonlyArray<EventRecord>,
-  within: ReadonlyMap<string, ReadonlyArray<string>>,
+  page: { readonly within: ReadonlyMap<string, ReadonlyArray<string>> },
   structure?: ThreadStructure,
 ): Map<string, FoldedThread> => {
   const struct = structure ?? threadStructure(events);
@@ -781,7 +818,7 @@ export const buildThreads = (
     }
   }
 
-  const inForce = new InForce(within);
+  const inForce = new InForce(page.within);
   const closures = new ClosureHistory();
   const threads = new Map<string, FoldedThread>();
   const threadFor = new Map<string, FoldedThread>();

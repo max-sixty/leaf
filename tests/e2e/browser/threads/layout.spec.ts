@@ -794,10 +794,12 @@ test(
         own: getComputedStyle(own).color,
         drawing: [drawingStyle.color, drawingStyle.width] as const,
         scoped: getComputedStyle(document.querySelector("#ask button")!).textTransform,
-        icons: [...document.querySelectorAll("#ask svg[data-lf-icon]")].map((icon) => [
-          getComputedStyle(icon).width,
-          getComputedStyle(icon.querySelector("path")!).fill,
-        ]),
+        icons: [...document.querySelectorAll("#ask svg[data-lf-symbol]")].map(
+          (icon) => [
+            getComputedStyle(icon).width,
+            getComputedStyle(icon.querySelector("path")!).fill,
+          ],
+        ),
         chrome: [...document.querySelectorAll(".lf-chrome button")].map(face),
         chromeSelect: [
           selectStyle.appearance,
@@ -1051,6 +1053,46 @@ test("a package restyles an idiom whatever its rule weighs", async ({
     treeLabel: "rgb(0, 0, 255)",
     treeFacts: "grid",
   });
+});
+
+test("a widget's plain rule in defaults.css restyles its answers, which still show the one chosen", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const look = path.join(isolatedSession.dir, "rating");
+  addTestWidgetPackage(look, "lf-rating", {
+    moduleFixture: "design-rating.js",
+    declaration: {
+      description: "Rates a design.",
+      attributes: { properties: { rate: { type: "string" } }, required: ["id"] },
+      content: "empty",
+      verbs: { rate: { record: { attr: "rate" } } },
+      example: '<lf-rating id="example-rating"></lf-rating>',
+    },
+  });
+  fs.writeFileSync(
+    path.join(look, "defaults.css"),
+    "lf-rating button { background-color: rgb(255, 0, 0); padding: 9px; }\n",
+    "utf8",
+  );
+  const served = await serve(
+    leafPage("Rating", '<h1>Rating</h1><lf-rating id="r" rate="2"></lf-rating>'),
+    { packages: [look] },
+  );
+  await openPage(page, served.url);
+  const [rest, chosen] = await page.locator("#r button").evaluateAll((buttons) =>
+    buttons.slice(0, 2).map((button) => {
+      const { backgroundColor, paddingLeft, borderTopWidth } = getComputedStyle(button);
+      return { backgroundColor, paddingLeft, borderTopWidth };
+    }),
+  );
+  expect(rest).toEqual({
+    backgroundColor: "rgb(255, 0, 0)",
+    paddingLeft: "9px",
+    borderTopWidth: "1px",
+  });
+  expect(chosen?.backgroundColor).not.toBe(rest?.backgroundColor);
 });
 
 test(

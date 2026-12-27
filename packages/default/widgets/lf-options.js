@@ -95,6 +95,7 @@ import { SettledRow } from "./lf-options-settled.js";
 // The offer, and how many of the group it takes.
 const OPEN = { one: "choose one", any: "choose any" };
 const SELECTED = "selected";
+const KEPT = "to confirm";
 const ELSE = "Something else";
 
 function choiceIds(value         )                    {
@@ -123,24 +124,33 @@ const available = (
 )          => Boolean(state?.[verb]?.available);
 
 /** Whether Done sent what the user's picks still say. Once they change one, the question
- * is open again until Done sends the new picks, as in `lf-table`. A refused pick changes
- * nothing they sent, so with no pick standing Done stands. */
-const doneStands = (state                         )          => {
+ * is open again until Done sends the new picks, as in `lf-table`. Neither a refused pick
+ * nor a version that removes a picked option changes what they sent, so with no pick
+ * standing Done stands, and an option no longer offered counts for nothing. */
+const doneStands = (
+  state                         ,
+  authored                          ,
+)          => {
   if (!acted(state, "answer")) return false;
   const sent = state?.answer?.detail;
   const now = acted(state, "choose") && state?.choose?.detail;
   if (!sent?.value || !now) return true;
   const picks = (detail                                   ) =>
     JSON.stringify([
-      [...choiceIds(detail.value)].sort(),
+      choiceIds(detail.value)
+        .filter((id) => authored.some((option) => option.attrs.id === id))
+        .sort(),
       (detail.words                                 ) ?? [],
     ]);
   return picks(sent) === picks(now);
 };
 
-const doneAvailable = (state                         )          => {
+const doneAvailable = (
+  state                         ,
+  authored                          ,
+)          => {
   const answer = state?.answer;
-  return doneStands(state)
+  return doneStands(state, authored)
     ? Boolean(answer && "undoable" in answer && answer.undoable)
     : Boolean(answer?.available);
 };
@@ -578,9 +588,9 @@ const groupKeys = (
               contextKeys: digit("done"),
               decision: true,
               commits: true,
-              chosen: doneStands(state),
+              chosen: doneStands(state, config.authored),
               title: "Done",
-              when: doneAvailable(state),
+              when: doneAvailable(state, config.authored),
               message: OptionsMessage.PressedDone(),
             },
           ]
@@ -724,9 +734,9 @@ export const Options = Html.component({
       if (!option) return $.model;
       const was = pickedIds($.props, options);
       const next = config.multiple ? was.filter((picked) => picked !== id) : [];
-      // While a single choice's question is asked, a press on the pick it shows answers
-      // with that pick rather than taking it back: a revision that asks again keeps the
-      // user's pick, as an authored default is shown picked.
+      // While a single choice's question is asked, a press on the pick it keeps answers
+      // with that pick rather than taking it back: the user's own, where a revision asks
+      // again, or one the author marked. The view draws it as not yet the answer (`kept`).
       const dropped = was.includes(id) && (config.multiple || !$.reads.facts.asking);
       if (!dropped) next.push(id);
       const says = !next.length
@@ -758,10 +768,11 @@ export const Options = Html.component({
     },
     PressedDone: ($) => {
       const state = $.props.state;
-      if (!doneAvailable(state)) return $.model;
-      return doneStands(state)
+      const { id, authored } = groupConfig($.props);
+      if (!doneAvailable(state, authored)) return $.model;
+      return doneStands(state, authored)
         ? $.run(TakeBack.make({ verb: "answer" }).pipe(Command.asNoop))
-        : $.run(ReadUnsent.make({ group: groupConfig($.props).id }));
+        : $.run(ReadUnsent.make({ group: id }));
     },
     Finished: ($, left) => {
       const { props } = $;
@@ -798,7 +809,7 @@ export const Options = Html.component({
     const config = groupConfig(props);
     const { state } = props;
     const { id: groupId, multiple, settled, choosable, offered } = config;
-    const { changes, delivered } = h.reads.facts;
+    const { asking, changes, delivered } = h.reads.facts;
     const filter = h.reads.filter;
     const visibleKeys =
       filter !== null && filter !== undefined ? new Set(filter) : null;
@@ -808,17 +819,19 @@ export const Options = Html.component({
     const own = ownWords(state).map((words) => ({ words, name: ownName(words) }));
     const { open } = model;
     const collapsed = settled && !open;
-    const done = doneStands(state);
+    const done = doneStands(state, config.authored);
     const canChoose = available(state, "choose");
     const drawnOptions                = options.map((option, index) => {
-      const checked = picked.has(option.id);
-      const word = checked ? SELECTED : OPEN[multiple ? "any" : "one"];
+      const kept = asking && picked.has(option.id);
+      const checked = picked.has(option.id) && !kept;
+      const word = checked ? SELECTED : kept ? KEPT : OPEN[multiple ? "any" : "one"];
       return {
         option,
         filteredOut: visibleKeys !== null && !visibleKeys.has(option.node.key),
         face: {
           mark: choosable ? "press" : checked ? "image" : "none",
           checked,
+          kept,
           delivered: checked && delivered,
           name: choosable
             ? `${word}: ${option.name}, ${index + 1} of ${options.length}`
@@ -875,9 +888,10 @@ export const Options = Html.component({
                   words,
                   face: {
                     mark: offered ? "press" : "image",
-                    checked: true,
-                    delivered,
-                    name: `${SELECTED}: ${inlineText(name)}`,
+                    checked: !asking,
+                    kept: asking,
+                    delivered: delivered && !asking,
+                    name: `${asking ? KEPT : SELECTED}: ${inlineText(name)}`,
                     available: canChoose,
                     ref: null,
                   },
@@ -941,7 +955,9 @@ export const Options = Html.component({
                             .attr("aria-pressed", done ? "true" : "false")
                             .attr(
                               "aria-disabled",
-                              doneAvailable(state) ? undefined : "true",
+                              doneAvailable(state, config.authored)
+                                ? undefined
+                                : "true",
                             )
                             .on("click", OptionsMessage.PressedDone())
                             .children("Done", keys.badge(KeyBadge(h), "option.done")),
@@ -955,6 +971,11 @@ export const Options = Html.component({
   },
 });
 
+// A phone stops counting taps as a double one before a slow double tap ends, so a
+// finger's is timed here. It is long because an answer cleared by mistake goes unseen,
+// while one that didn't clear is only pressed again.
+const DOUBLE_TAP_MS = 1000;
+
 /** What the group hears on its own `<lf-options>` that its view's handlers can't take. */
 const ShowChoice = Mount.makeStream(
   "ShowChoice",
@@ -966,7 +987,17 @@ const ShowChoice = Mount.makeStream(
       // thread (annotations/composing/box.ts). Where the group takes no pick now, the
       // click stays the page's, so those words still open theirs.
       let picked                 = null;
+      let pickedAt = 0;
       let words = false;
+      // Safari says a finger's click is a mouse's, so its press says what pressed.
+      let finger = false;
+      host.addEventListener(
+        "pointerdown",
+        (event) => {
+          finger = event.pointerType === "touch";
+        },
+        { signal },
+      );
       host.addEventListener(
         "click",
         (event) => {
@@ -980,7 +1011,7 @@ const ShowChoice = Mount.makeStream(
           const aimed = aimedAt(event, option);
           const own = ownAnswers(host).indexOf(option);
           if (own >= 0) {
-            if (aimed !== mark || event.detail > 1) return;
+            if (aimed !== mark) return;
             event.preventDefault();
             say(OptionsMessage.PressedOwn({ index: own }));
             return;
@@ -995,8 +1026,12 @@ const ShowChoice = Mount.makeStream(
           if (aimed === option && onPage && !option.matches(":focus-within"))
             focusDestination(option, "press");
           picked = option;
+          const doubled = finger
+            ? event.timeStamp - pickedAt < DOUBLE_TAP_MS
+            : event.detail > 1;
+          pickedAt = event.timeStamp;
           // A double press on one option is one press; a later one can take the pick back.
-          if (event.detail > 1 && first === option) return;
+          if (doubled && first === option) return;
           say(OptionsMessage.Picked({ id: option.id }));
         },
         { signal },
@@ -1055,7 +1090,8 @@ export default defineWidget("lf-options", Options, {
   // where the group takes several options, otherwise a pick the user made.
   answered(state             , source         ) {
     if (!isSourceElement(source)) return false;
-    if (Object.hasOwn(source.attrs, "multiple")) return doneStands(state);
+    if (Object.hasOwn(source.attrs, "multiple"))
+      return doneStands(state, authoredOptionsOf(source.children));
     const choose = state.choose;
     return Boolean(
       choose &&

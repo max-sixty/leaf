@@ -35,9 +35,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { randomId } from "../../base/ids.js";
-import { watchReadingContinuity } from "../../base/reading-continuity.js";
 import { onCurrentLocation } from "../../dom/focus.js";
-import { growthIsSeen, whenNone } from "../../dom/geometry.js";
+import { growthIsSeen } from "../../dom/geometry.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { drawingWidget } from "../../base/widget-roots.js";
@@ -51,6 +50,7 @@ import {
   showHeld,
   shownIn,
   threadChange,
+  watchHeldParts,
   type ShownThread,
   type ThreadChange,
 } from "./held-news.js";
@@ -123,29 +123,6 @@ const measureParts = (
       kept: [],
     },
   });
-};
-
-/** Follows whether what a view draws, a thread's parts or its card, holds news of a
- *  thread (`watch(holding)`), and while it does, runs `again` once growth in `view`
- *  would move nothing the user sees, or the reading breaks, as a hidden tab breaks it,
- *  so the view shows the news. */
-export const watchHeldParts = (view: Element, again: () => void) => {
-  let watching: (() => void) | null = null;
-  return (holding: boolean) => {
-    if (!holding) {
-      watching?.();
-      watching = null;
-    } else if (!watching) {
-      const unwatch = whenNone([view], growthIsSeen, again);
-      const uninterrupt = watchReadingContinuity((continuous) => {
-        if (!continuous) again();
-      });
-      watching = () => {
-        unwatch();
-        uninterrupt();
-      };
-    }
-  };
 };
 
 /** Follows the user's arrivals in the parts a view draws, `partAt` naming the thread of

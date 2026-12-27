@@ -2,7 +2,6 @@
 views, with the helpers and page constants their modules share."""
 
 import base64
-import json
 import re
 import shutil
 
@@ -10,10 +9,8 @@ from in_page import thread_reading
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
-    record_claim,
-    write_handover,
 )
-from leaf_support import run_leaf, set_data
+from leaf_support import set_data
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -45,7 +42,6 @@ from render_harness import (
     write,
 )
 
-from leaf.base import leases as leases_model
 from leaf_dev.browser import (
     PANEL_THREAD,
     mouse_press,
@@ -54,24 +50,6 @@ from leaf_dev.in_page import threads_in_panel
 
 # The open thread's reply standing in the panel's field.
 PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]'
-
-# macOS draws a thread's scrollbar as an overlay, which takes no room; a styled one
-# takes room on every host, as Linux and Windows, or macOS with a mouse, draw it.
-# Chromium styles a bar with `::-webkit-scrollbar` only once the standard properties
-# are unset. The sheet unsets them a type selector's weight above Leaf's thin bar, so a
-# rule Leaf states on the scroller's own state, such as hiding its bar, still wins.
-THREAD_BARS_TAKE_ROOM = """(() => {
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(`
-    .lf-margin-thread .lf-thread-transcript:not(a),
-    .lf-fp-view:not(a) {
-      scrollbar-width: auto;
-      scrollbar-color: auto;
-    }
-    .lf-margin-thread .lf-thread-transcript::-webkit-scrollbar,
-    .lf-fp-view::-webkit-scrollbar { width: 11px; }`);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-})()"""
 
 
 def seated_reply(thread):
@@ -130,54 +108,6 @@ def open_panel_thread(page, thread_id, *, touch=False):
     # The row travels to the thread's passage, as every route to a thread does.
     scroll_settled(page)
     return view
-
-
-# Named from the command's own answer: a page open on this directory appends a
-# bookkeeping `read` of its own, so the log's tail is not reliably this summary.
-def summarize_thread(page_dir, first, last, text, *, label=None):
-    """Admit one agent summary through the public command door."""
-    result = run_leaf(
-        "thread",
-        "summarize",
-        page_dir,
-        "--from",
-        first,
-        "--through",
-        last,
-        "--text",
-        text,
-        *(["--label", label] if label is not None else []),
-    )
-    return json.loads(result.stdout)
-
-
-def append_agent_reply(page_dir, parent, text, markup=None, *, responds=None):
-    """An agent's reply; `markup` is HTML written after its words, as `leaf thread reply`
-    reads it. The agent still owes the thread an answer unless `responds` names the
-    message this one answers."""
-    event = {
-        "kind": "reply",
-        "author": "agent",
-        "agent": "Codex",
-        "session": "pytest-summary",
-        "parent": parent,
-        "revision": 1,
-        "text": text if markup is None else f"{text}\n\n{markup}",
-    }
-    if responds is not None:
-        event["responds"] = responds
-    return append_carried_log_record(page_dir, event)
-
-
-def claim_for_codex(page_dir, request):
-    """Claim the page for a Codex task listening on it, as App Server's adapter does."""
-    claim = record_claim(page_dir, id="codex-thread", harness="codex", agent="Codex")
-    lease_path = leases_model.waiter_lease_path(page_dir, claim["id"])
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease
-    request.addfinalizer(lease.close)
-    write_handover(page_dir)
 
 
 def paste_image(field, pixels, *, count=1):

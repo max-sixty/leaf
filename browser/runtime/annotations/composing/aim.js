@@ -31,7 +31,7 @@ import {
 import { inChrome } from "../../base/ui-marks.js";
 import { WORKS } from "../../dom/control-selectors.js";
 import { spell } from "../../dom/keyboard/bindings.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { pageCommand } from "../../dom/keyboard/key-scopes.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { pressHeld } from "../../dom/press.js";
 import { declaredRoot } from "../../dom/shadow.js";
@@ -51,7 +51,7 @@ import { offlineInteractive } from "../../state/context.js";
 import { designStands, designTarget, takesDesignPress } from "../design-mode.js";
 import { Margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
-import { CommentBox } from "./box.js";
+import { capturing, CommentBox } from "./box.js";
 import { choosingTarget, SelectMode } from "./select-mode.js";
 
 /** Whether Draw mode or Capture area stands, which take every press on the page. */
@@ -151,6 +151,7 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
           const at = elementFromPointAcross(x, y);
           return { ...NOTHING, crosshair: at && !leafSurface(at) ? at : null };
         }
+        if (capturing(get)) return NOTHING;
         // A finger doesn't hover: its last tap is not where it stands.
         if (coarsePointer.matches && !get(modifierHeld.atom)) return NOTHING;
         const hit = document.elementFromPoint(x, y);
@@ -225,35 +226,22 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
   );
 }
 
-// Whether ⌥ is held, and its row among the keys. It binds no key: the browser's click
-// answers it.
-const holdModifier = Effect.gen(function* () {
-  yield* registered(() =>
-    watchModifier(
-      (event) =>
-        event.key === AIM_MODIFIER ? event.type === "keydown" : modifierHeld.peek(),
-      modifierHeld.set,
-    ),
-  );
-  yield* registered(() =>
-    declareKeys(
-      Atom.make((get) => [
-        {
-          scope: "page"         ,
-          stands: "page"         ,
-          title: null,
-          rows: [
-            {
-              command: "aim.comment",
-              title: "Comment under the pointer",
-              keys: [],
-              label: `${spell(AIM_MODIFIER)} click`,
-              does: aims(get) ? ("browser"         ) : ("unavailable"         ),
-            },
-          ],
-        },
-      ]).pipe(Atom.withEquality(Equal.equals)),
-      () => {},
-    ),
-  );
-});
+const holdModifier = registered(() =>
+  watchModifier(
+    (event) =>
+      event.key === AIM_MODIFIER ? event.type === "keydown" : modifierHeld.peek(),
+    modifierHeld.set,
+  ),
+);
+/** The aim's row among the keys. It binds no key: the browser's click answers it. */
+export const AimKeys = pageCommand(
+  "AimKeys",
+  (get) => ({
+    command: "aim.comment",
+    title: "Comment under the pointer",
+    keys: [],
+    label: `${spell(AIM_MODIFIER)} click`,
+    does: aims(get) ? "browser" : "unavailable",
+  }),
+  () => null,
+);

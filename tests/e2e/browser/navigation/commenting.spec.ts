@@ -1,5 +1,6 @@
 /** Commenting with `c`: what a comment lands on, where its box opens, and how its
  *  keys type and send. */
+import axe from "axe-core";
 import type { Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
 import type * as Focus from "../../../in_page/focus.ts";
@@ -14,7 +15,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { PANEL_PAGE } from "../../harness/pages.ts";
+import { PANEL_PAGE, TARGETS_PAGE } from "../../harness/pages.ts";
 import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
@@ -38,7 +39,6 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { fieldPress } from "../drafts/helpers.ts";
-import { loadAxeSource } from "../margin/helpers.ts";
 import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
 import { appendAgentReply, appendComment, VERDICT_FILES } from "../threads/support.ts";
 import {
@@ -47,7 +47,6 @@ import {
   INLINE_PAGE,
   showDone,
   SQUEEZED_BOARD_PAGE,
-  TARGETS_PAGE,
   WHERE_I_STAND_PAGE,
 } from "./helpers.ts";
 
@@ -135,7 +134,7 @@ async function expectStoredDrawing(page: Page, text: string): Promise<void> {
 }
 
 async function seriousAxeViolations(page: Page) {
-  await page.evaluate(loadAxeSource());
+  await page.evaluate(axe.source);
   return page.evaluate(async () => {
     type AxeRun = (
       d: Document,
@@ -223,7 +222,7 @@ test("reactionless other responses can turn the compact field into a suggestion"
   const send = page.locator(
     ".lf-anchored-comment-box-draft leaf-composition-field > .lf-compose-field > .lf-compose-submit",
   );
-  await expect(send.locator('svg[data-lf-icon="send"]')).toHaveCount(1);
+  await expect(send.locator('svg[data-lf-symbol="send"]')).toHaveCount(1);
   const fieldBox = (await box.boundingBox())!;
   const action = page
     .locator(".lf-compose-field")
@@ -253,7 +252,7 @@ test("reactionless other responses can turn the compact field into a suggestion"
 
   await page.keyboard.press("Tab");
   await expect(suggest).toBeFocused();
-  await expect(suggest.locator('svg[data-lf-icon="comment"]')).toBeVisible();
+  await expect(suggest.locator('svg[data-lf-symbol="comment"]')).toBeVisible();
   await expect(suggest).toHaveAttribute("aria-label", "Comment");
 });
 
@@ -432,9 +431,12 @@ test(
         document.dispatchEvent(new Event("selectionchange"));
       });
     });
+    // WebKit on macOS skips links on Tab unless the user turns that on, so Shift+Tab
+    // would leave the page and WebKit would clear the selection. A tabindex makes the
+    // link a Tab stop there too.
     const html = TARGETS_PAGE.replace(
       "</main>",
-      '<p><a id="later" href="#t">Later</a></p></main>',
+      '<p><a id="later" href="#t" tabindex="0">Later</a></p></main>',
     );
     await openPage(page, (await serve(html)).url);
     const field = page.locator(".lf-response-control");
@@ -445,7 +447,7 @@ test(
     await expect(field).toBeFocused();
     await rendered(page);
     await page.keyboard.press("Shift+Tab");
-    await expect(field).not.toBeFocused();
+    await expect(page.locator("#later")).toBeFocused();
     await page.evaluate(() => dispatchEvent(new Event("test:tell-selection")));
     await expect(page.locator("body")).not.toHaveAttribute("data-told", "0");
     await rendered(page);
@@ -1613,7 +1615,7 @@ test("g C focuses the comment field from every context", async ({ page, serve })
   const served = await serve(html);
   await served.publish(2, html, "two");
   appendComment(served, "A thread on the page.");
-  await openPage(page, served.url);
+  await openPage(page, served.baseUrl);
 
   const panel = page.locator(".lf-floating-panel");
   const comment = page.locator('.lf-fp-field leaf-text[name="comment"]');
@@ -1889,5 +1891,87 @@ test(
     await expect(reply).toBeFocused();
     await page.keyboard.type("The second.");
     await expect(reply).toHaveJSProperty("value", "The second.");
+  },
+);
+
+test("c comments on a card its board still shows, and not on one it has carried away", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(SQUEEZED_BOARD_PAGE)).url);
+  const board = page.locator("#crowd");
+  const card = page.locator("#sq-card-0");
+  const draft = page.locator(".lf-anchored-comment-box-draft");
+  await card.evaluate((node: HTMLElement) => {
+    node.tabIndex = -1;
+    node.focus();
+  });
+
+  await test.step("a sliver of the card is enough", async () => {
+    await board.evaluate((node) => {
+      const width = document.querySelector("#sq-card-0")!.getBoundingClientRect().width;
+      node.scrollLeft = width - 7;
+    });
+    await scrollSettled(page, "#crowd", "x");
+    const at = await board.evaluate((node) => node.scrollLeft);
+    await page.keyboard.press("c");
+    await expect(draft).toBeVisible();
+    expect(await board.evaluate((node) => node.scrollLeft)).toBe(at);
+    await page.keyboard.press("Escape");
+    await expect(draft).toBeHidden();
+  });
+
+  await test.step("a card carried off takes the page's own field", async () => {
+    await card.focus();
+    await board.hover();
+    await page.mouse.wheel(5000, 0);
+    await expect(card).not.toBeInViewport();
+    await scrollSettled(page, "#crowd", "x");
+    const at = await board.evaluate((node) => node.scrollLeft);
+    await page.keyboard.press("c");
+    await expect(panelField(page)).toBeFocused();
+    await expect(draft).toBeHidden();
+    expect(await board.evaluate((node) => node.scrollLeft)).toBe(at);
+  });
+});
+
+test(
+  "a field that lands the user on the page is a dialog of its own, not the page's text",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Hall",
+        `<p id="before"><button id="b1" type="button">Before</button></p>
+<p id="said">The hall is booked for the third.</p>
+<p id="after"><button id="b2" type="button">After</button></p>`,
+      ),
+    );
+    await openPage(page, served.url);
+
+    await compose(page, "#said");
+    const box = page.getByRole("dialog", { name: /^Respond to “The hall/ });
+    await expect(box.locator(".lf-response-control")).toBeFocused();
+    await page.keyboard.type("Confirmed?");
+    await page.keyboard.press("Enter");
+    const card = page.getByRole("dialog");
+    await expect(card.locator(".lf-page-thread")).toBeFocused();
+    await expect(box).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(card).toHaveCount(0);
+    await expect(page.locator("body")).toBeFocused();
+    await page.keyboard.press("Tab");
+    // WebKit's Tab starts at the top of the page after any `blur()`.
+    await expect(page.locator(browserName === "webkit" ? "#b1" : "#b2")).toBeFocused();
+
+    await page.keyboard.press("/");
+    const search = page.getByRole("dialog", { name: "Search page" });
+    await expect(search.getByRole("searchbox")).toBeFocused();
+    await page.keyboard.type("booked");
+    // A listener reading on from the field finds the rest of the search in the dialog.
+    await expect(search.getByRole("button", { name: "Next match" })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).toBeFocused();
+    expect(await page.evaluate(() => String(getSelection()))).toBe("booked");
   },
 );

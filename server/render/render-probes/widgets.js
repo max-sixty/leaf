@@ -4,6 +4,7 @@ import {
   inChrome,
   offered,
   readAtom,
+  drawnItems,
   drawsAbsentParts,
   pageDocument,
   inPage,
@@ -101,34 +102,35 @@ export function invalidPaints() {
 export const invalidVisualProviders = (declarations) =>
   Object.entries(declarations)
     .filter(([, entry]) => entry.visual)
-    .flatMap(([tag, entry]) =>
+    .flatMap(([tag]) =>
       [...document.querySelectorAll(tag)].map((el) => ({
         code: "visual-parts",
         at: locate(el),
-        problems: visualPartProblems(el, entry.visual),
+        problems: visualPartProblems(el),
       })),
     )
     .filter((instance) => instance.problems.length);
 
-// What each visual in the page draws now, by the visual's id (`records/render-reading.ts`):
-// `parts`, the parts it offers a thread, which `leaf page state` lists, and `whole`,
-// whether the page puts a thread on a part the visual didn't draw on the whole visual
-// (`drawsAbsentParts`) rather than nowhere. `leaf thread create --part` reads both to
-// refuse a part the page would show nowhere. The parts are those the page's picker
-// offers (`visualParts`), so a visual that admits none lists none. A visual with no id
-// can't be named, so it is left out.
+// What each widget draws now, by its id (`records/render-reading.ts`): `parts`, the parts
+// it offers a thread, which `leaf page state` lists; `whole`, whether the page puts a
+// thread on a part the visual didn't draw on the whole visual (`drawsAbsentParts`) rather
+// than nowhere; and `items`, the items of its data (`drawnItems`). `leaf thread create
+// --part` reads them to refuse a part the page would show nowhere, and takes a widget left
+// out for one nothing has drawn. The parts are those the page's picker offers
+// (`visualParts`), so a visual that admits none lists none. A widget with no id can't be
+// named, so it is left out.
 /** @param {Readonly<Record<string, import("../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
 export const drawnVisuals = (declarations) =>
   Object.fromEntries(
-    Object.entries(declarations)
-      .filter(([, entry]) => entry.visual)
-      .flatMap(([tag]) => [...document.querySelectorAll(`${tag}[id]`)])
+    Object.keys(declarations)
+      .flatMap((tag) => [...document.querySelectorAll(`${tag}[id]`)])
       .filter(inPage)
       .map((el) => [
         el.id,
         {
           parts: visualParts(el).map(({ id, label }) => ({ id, label })),
           whole: drawsAbsentParts(el),
+          items: drawnItems(el),
         },
       ]),
   );

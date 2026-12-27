@@ -1,6 +1,6 @@
 /* What the user does in the floating panel's views (panel-view.js and the lists it
-   draws): each press or edit is a message of the view's, whose update runs the Command
-   that does it; and what happened outside the view that lands the user in it. */
+   draws): each press or edit is a message of the view's, which does what presses.js says;
+   and what happened outside the view that lands the user in it. */
 import { Context, Effect, Layer, PubSub, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
 import { PANEL_TABS } from "./panel-routes.js";
@@ -11,6 +11,8 @@ export const PANEL_EVENTS = {
   PressedBack: {},
   PressedClose: {},
   PressedShowOnPage: {},
+  // Enter on the open thread.
+  EnteredReply: {},
   PressedStepThread: { delta: Schema.Literals([-1, 1]) },
   PressedNextUnread: { thread: Schema.String },
   // The open thread's notice of the news its cards hold back, by its press or key.
@@ -20,13 +22,18 @@ export const PANEL_EVENTS = {
   ToggledExpand: {},
   UpdatedQuery: { value: Schema.String },
   PressedExit: {},
-  PressedLeaf: {},
+  PressedIcon: {},
   // One of the panel's keys that stand outside its view's own (keys.js).
   PressedKey: { command: Schema.String },
   PressedMinimize: {},
+  // A tab pressed on the strip, turned to from a list the user goes on from, or entered
+  // by an arrow from the list it follows.
   PressedTab: { tab: TabId },
   TurnedTab: { tab: TabId },
+  EnteredTab: { tab: TabId },
   SelectedArrangement: { value: Schema.String },
+  // Threads' search asked for by `/`, and its press, which also closes it.
+  AskedFind: {},
   ToggledFind: {},
   // A row that opens a list over the menu, Errors or a group's; and a row of the page's
   // controls, by a click or by the key that pressed it from the menu's search
@@ -63,7 +70,7 @@ export const PANEL_EVENTS = {
   PressedUndo: { key: Schema.String },
   PressedChoice: { key: Schema.String, choiceKey: Schema.String },
   // The page's box: its words changed, a send, and its save key; the press at the
-  // field's end, one on the notice at the folded Leaf icon, and Open latest on the line
+  // field's end, one on the notice at the folded icon, and Open latest on the line
   // over the row; and the open thread's reply box: a send, which the panel lands, and ↑
   // to the user's message `id`.
   PageEdited: { value: Schema.String },

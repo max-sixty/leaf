@@ -1,17 +1,16 @@
 /** An external Playwright journey becomes commentable evidence in Leaf. */
-import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Browser, Locator, Page, Route } from "playwright/test";
+import type { Page, Route } from "playwright/test";
 import { centre } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { currentLocationRing, ringFaults, ringsDrawn } from "../harness/rings.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../harness/session.ts";
+import { runLeaf, type ServeFixture } from "../harness/serve.ts";
 import {
   evaluateProbe,
   holdMatching,
   openPage,
+  PREVIEW,
   previewParts,
   rendered,
   resized,
@@ -21,110 +20,39 @@ import {
   told,
   waitUntilReady,
 } from "../harness/waits.ts";
+import {
+  afterPhase,
+  bookmark,
+  btn,
+  compared,
+  expectFitted,
+  imageView,
+  loc,
+  momentRow,
+  nearObj,
+  nodeTarget,
+  openView,
+  part,
+  press,
+  radio,
+  recorded,
+  RULER,
+  said,
+  serveGallery,
+  servePaired,
+  stopTime,
+  switchRadio,
+  timelineOf,
+  trace,
+  tracePage,
+  waitTreeStill,
+  WORDS,
+} from "./playwright-trace.ts";
 import { expectClose } from "./threads/support.ts";
 import { boxOf } from "./widgets/helpers.ts";
 
-const GALLERY_DIR = path.join(REPO_ROOT, "examples", "developer");
-const PAIRED_DIR = path.join(REPO_ROOT, "tests", "fixtures", "pages");
-const RULER = ".lf-axis-tick[data-lf-major]";
-const WORDS = ".lf-trace-label > span";
 const HIDDEN_STYLE =
   "<style>#tab{display:none}#show:checked~#tab{display:block}</style>";
-
-type Phase = {
-  pageId: string;
-  timestamp: number;
-  imageId: string | null;
-  tree: { nodes: { path: string }[] } | null;
-};
-type Rec = {
-  archive: { sha256: string };
-  streams: { id: string; monotonicTime: number | null; [k: string]: unknown }[];
-  pages: { id: string; pageId: string; [k: string]: unknown }[];
-  actions: {
-    id: string;
-    callId: string;
-    pageId: string;
-    title: string;
-    method: string;
-    input: unknown;
-    startTime: number;
-    phases: Record<string, Phase>;
-  }[];
-  images: {
-    id: string;
-    pageId: string;
-    stream: string;
-    timestamp: number;
-    kind: string;
-    url: string;
-    width: number;
-    height: number;
-    callId?: string;
-    phase?: string;
-  }[];
-};
-
-const readJson = <T>(...segs: string[]) =>
-  JSON.parse(fs.readFileSync(path.join(...segs), "utf8")) as T;
-const recorded = () =>
-  readJson<{ "release-journey": Rec }>(
-    GALLERY_DIR,
-    "playwright-trace-gallery.data.json",
-  )["release-journey"];
-
-const part = (r: Rec, kind: string, val: string) => {
-  const pre = `trace-${r.archive.sha256}-`;
-  return `${pre}${kind}-${val.startsWith(pre) ? val.slice(pre.length) : val}`;
-};
-const afterPhase = (r: Rec, a: Rec["actions"][number]) =>
-  part(r, "phase", `${a.id}-after`);
-const nodeTarget = (r: Rec, a: Rec["actions"][number]) =>
-  `${afterPhase(r, a)}-node-${Buffer.from(a.phases["after"]!.tree!.nodes.at(-1)!.path, "utf8").toString("hex")}`;
-const stopTime = (r: Rec, p: Phase) =>
-  p.imageId ? r.images.find((i) => i.id === p.imageId)!.timestamp : p.timestamp;
-const said = (r: Rec, t: number) =>
-  `${((t - (r.streams[0]?.monotonicTime ?? 0)) / 1000).toFixed(3)} s`;
-const bookmark = (label: string, target: string, key?: string) =>
-  `<lf-trace-bookmark label="${label}" target="${target}"${key ? ` key="${key}"` : ""}></lf-trace-bookmark>`;
-const trace = (name: string, marks: readonly string[] = [], source = "recording") =>
-  `<lf-trace id="${name}" label="${name[0]!.toUpperCase()}${name.slice(1)}" source="${source}">${marks.join("")}</lf-trace>`;
-const compared = (...ts: string[]) =>
-  `<lf-trace-compare id="pair">${ts.join("")}</lf-trace-compare>`;
-
-function mediaFilesFor(records: readonly Rec[]) {
-  const dir = exampleMediaDir();
-  const files: Record<string, Uint8Array> = {};
-  for (const r of records) {
-    for (const img of r.images) {
-      const rel = img.url.replace(/^\//, "");
-      if (!(rel in files))
-        files[rel] = fs.readFileSync(path.join(dir, path.basename(img.url)));
-    }
-  }
-  return files;
-}
-
-async function tracePage(
-  serve: ServeFixture,
-  body: string,
-  opts?: { head?: string; sources?: Record<string, Rec> },
-) {
-  const sources = opts?.sources ?? {};
-  const html = leafPage(
-    "Recorded evidence",
-    `<h1>Recorded evidence</h1>${body}`,
-    opts?.head ? { head: opts.head } : undefined,
-  );
-  const served = await serve(html, {
-    packages: ["playwright"],
-    files: mediaFilesFor(Object.values(sources)),
-  });
-  const revisions: Record<string, string> = {};
-  for (const [k, r] of Object.entries(sources))
-    revisions[k] = await served.setData(k, r);
-  return { served, revisions };
-}
 
 const hiddenTrace = (serve: ServeFixture, tail = "") =>
   tracePage(
@@ -132,96 +60,6 @@ const hiddenTrace = (serve: ServeFixture, tail = "") =>
     `<input type="checkbox" id="show"><label for="show">Show recording</label><div id="tab">${trace("journey")}</div>${tail}`,
     { head: HIDDEN_STYLE, sources: { recording: recorded() } },
   );
-
-async function serveExample(
-  serve: ServeFixture,
-  dir: string,
-  stem: string,
-  packages?: string[],
-) {
-  const html = fs.readFileSync(path.join(dir, `${stem}.html`), "utf8");
-  const pkgs = packages ?? readJson<string[]>(dir, `${stem}.layer.json`);
-  const rec = readJson<{ "release-journey": Rec }>(dir, `${stem}.data.json`)[
-    "release-journey"
-  ];
-  const served = await serve(html, {
-    packages: pkgs,
-    reading: pkgs.includes("reading"),
-    files: mediaFilesFor([rec]),
-  });
-  await served.setData("release-journey", rec);
-  return served;
-}
-
-const serveGallery = (serve: ServeFixture) =>
-  serveExample(serve, GALLERY_DIR, "playwright-trace-gallery");
-const servePaired = (serve: ServeFixture) =>
-  serveExample(serve, PAIRED_DIR, "playwright-paired-results", ["playwright"]);
-
-const loc = (w: Locator, cls: string) => w.locator(`.lf-trace-${cls}`);
-const btn = (w: Locator, name: string) => w.getByRole("button", { name, exact: true });
-const press = (w: Locator, name: string) => btn(w, name).click();
-const radio = (s: Page | Locator, name: string) =>
-  s.getByRole("radio", { name, exact: true });
-const switchRadio = (s: Page | Locator, name: string) => radio(s, name).click();
-const timelineOf = (w: Locator) =>
-  w.getByRole("group", { name: "Recording timeline", exact: true });
-const momentRow = (w: Locator, label: string) =>
-  loc(w, "bookmarks").getByRole("button", {
-    name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
-  });
-const nearObj = <T extends Record<string, number>>(a: T, b: T, tol = 1) => {
-  for (const k of Object.keys(b) as (keyof T)[]) expectClose(a[k]!, b[k]!, tol);
-};
-const openView = async (
-  b: Browser,
-  url: string,
-  opts?: Parameters<Browser["newPage"]>[0],
-) => openPage(await b.newPage(opts), url);
-
-const imageView = (w: Locator) =>
-  loc(w, "picture").evaluate((img) => {
-    const r = img.getBoundingClientRect();
-    const c = img.closest(".lf-trace-image")!.getBoundingClientRect();
-    return { x: r.x - c.x, y: r.y - c.y, width: r.width };
-  });
-
-async function expectFitted(w: Locator) {
-  const [actual, expected, count] = await w.evaluate((el) => {
-    const canvas = el.querySelector(".lf-trace-image")!;
-    const img = canvas.querySelector<HTMLImageElement>(".lf-trace-picture")!;
-    const st = canvas.getBoundingClientRect();
-    const { clientWidth: cw, clientHeight: ch, clientLeft: cl, clientTop: ct } = canvas;
-    const s = Math.min(cw / img.naturalWidth, ch / img.naturalHeight);
-    const [width, height] = [img.naturalWidth * s, img.naturalHeight * s];
-    const r = img.getBoundingClientRect();
-    return [
-      { x: r.x, y: r.y, width: r.width, height: r.height },
-      {
-        x: st.x + cl + (cw - width) / 2,
-        y: st.y + ct + (ch - height) / 2,
-        width,
-        height,
-      },
-      canvas.querySelectorAll("img").length,
-    ] as const;
-  });
-  expect(count).toBe(1);
-  nearObj(actual, expected);
-}
-
-const waitTreeStill = (page: Page) =>
-  page.evaluate(async () => {
-    const tree = document.querySelector<HTMLDetailsElement>("#journey .lf-trace-tree")!;
-    const where = () => `${scrollY},${tree.scrollTop}`;
-    for (let still = 0, last = where(); still < 30;) {
-      await new Promise((r) => requestAnimationFrame(r));
-      const now = where();
-      still = now === last ? still + 1 : 0;
-      last = now;
-    }
-    return tree.scrollTop;
-  });
 
 type DecodeWin = Window & { finishDecode?: () => void };
 async function holdMediaDecode(p: Page) {
@@ -607,7 +445,7 @@ test("saved elements open again for the tab and mark their rows", async ({
 });
 
 test(
-  "a wide player stands as tall while its code loads",
+  "a wide player stands as tall, and a comparison shows one recording, while its code loads",
   { tag: "@firefox" },
   async ({ browser, serve }) => {
     const rec = recorded();
@@ -631,6 +469,8 @@ test(
       await page.goto(served.url, { waitUntil: "commit" });
       taken.push(await held.next(), await held.next());
       await expect(busy).toHaveCount(3);
+      await expect(page.locator("#before")).toBeVisible();
+      await expect(page.locator("#after")).toBeHidden();
       before = await players.evaluateAll(heights);
     } finally {
       for (const r of taken) await r.continue().catch(() => {});
@@ -642,6 +482,55 @@ test(
     expect(before).toHaveLength(2);
     expect(after).toHaveLength(2);
     for (let i = 0; i < 2; i += 1) expectClose(after[i]!, before[i]!, 0.5);
+  },
+);
+
+test(
+  "a timeline mark says its words beside it, inside the window",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const { served } = await tracePage(serve, trace("journey"), {
+      sources: { recording: recorded() },
+    });
+    await openPage(page, served.url);
+    const widget = page.locator("#journey");
+    const timeline = timelineOf(widget);
+    const tooltip = page.locator(PREVIEW);
+    for (const [width, zoomed] of [
+      [1400, false],
+      [320, false],
+      [320, true],
+    ] as const) {
+      await resized(page, width, 900);
+      await timeline.scrollIntoViewIfNeeded();
+      if (zoomed) {
+        await press(widget, "Zoom in");
+        await rendered(page);
+      }
+      const marks = loc(timeline, "bar");
+      const whole = await marks.evaluateAll((nodes) => {
+        const rail = nodes[0]!.closest(".lf-trace-scroller")!.getBoundingClientRect();
+        return nodes
+          .map((node, at) => ({ at, box: node.getBoundingClientRect() }))
+          .filter(({ box }) => box.left >= rail.left && box.right <= rail.right)
+          .sort((a, b) => a.box.left - b.box.left)
+          .map(({ at }) => at);
+      });
+      expect(whole.length).toBeGreaterThan(0);
+      for (const at of [whole[0]!, whole.at(-1)!]) {
+        const mark = marks.nth(at);
+        await mark.hover();
+        await expect(tooltip).toBeVisible();
+        await expect(tooltip).toContainText(" s");
+        await rendered(page);
+        const [tip, box] = [await boxOf(tooltip), await boxOf(mark)];
+        expect(tip.x).toBeGreaterThanOrEqual(0);
+        expect(tip.x + tip.width).toBeLessThanOrEqual(width);
+        expect(tip.y >= box.y + box.height || tip.y + tip.height <= box.y).toBe(true);
+        await page.mouse.move(0, box.y + 2);
+        await expect(tooltip).toBeHidden();
+      }
+    }
   },
 );
 
@@ -1077,72 +966,79 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
   const lastFrame = rec.images.filter((i) => i.kind === "frame").at(-1)!;
   const target = part(rec, "image", lastFrame.id);
   const served = await serveGallery(serve);
-  let armed = false;
-  const held = await holdMatching(
-    page,
-    (r) => armed && r.url().endsWith(lastFrame.url),
-    "**/media/**",
-  );
-  try {
-    await openPage(page, served.url);
-    const widget = page.locator("lf-trace");
-    const picture = loc(widget, "picture");
-    const images = loc(widget, "images");
-    const position = loc(widget, "position");
-    await press(widget, "Image at 100%");
-    await loc(widget, "image-viewport").press("ArrowUp");
-    const before = await picture.getAttribute("data-lf-datum");
-    expect(before).not.toBeNull();
-    const view = await imageView(widget);
-    type FrameWin = Window & { shown?: string[]; watching?: boolean };
-    await page.evaluate(() => {
-      const win = window as FrameWin;
-      win.shown = [];
-      win.watching = true;
-      const sample = () => {
-        const host = document.querySelector(".lf-trace-images")!;
-        const live = [...host.querySelectorAll<HTMLImageElement>("img")]
-          .filter((i) => i.complete && i.getBoundingClientRect().width > 0)
-          .map((i) => i.dataset["lfDatum"]);
-        win.shown!.push([host.getBoundingClientRect().height, ...live].join());
-        if (win.watching) requestAnimationFrame(sample);
-      };
-      sample();
-    });
-    armed = true;
-    await momentRow(widget, "Last filmstrip image").click();
-    const heldRoute = await held.next();
-    await expect(images).toHaveAttribute("aria-busy", "true");
-    const there = said(rec, lastFrame.timestamp);
-    await expect(position).toHaveText(there);
-    const details = widget.getByRole("group", { name: "Selected point details" });
-    await details.scrollIntoViewIfNeeded();
-    await details.hover();
-    await page.mouse.wheel(0, 100);
-    await details.press("End");
-    await press(widget, "Zoom in");
-    await expect(position).toHaveText(there);
-    await expect(picture).toHaveAttribute("data-lf-datum", before!);
-    await press(widget, "Previous capture");
-    await expect(images).not.toHaveAttribute("aria-busy", "true");
-    armed = false;
-    await heldRoute.continue();
-    await held.release();
-    await rendered(page);
-    await expect(picture).not.toHaveAttribute("data-lf-datum", target);
-    await momentRow(widget, "Last filmstrip image").click();
-    await expect(picture).toHaveAttribute("data-lf-datum", target);
-    await rendered(page);
-    nearObj(await imageView(widget), view);
-    const shown = await page.evaluate(() => {
-      const win = window as FrameWin;
-      win.watching = false;
-      return win.shown ?? [];
-    });
-    expect(shown.length).toBeGreaterThanOrEqual(2);
-    expect(shown.every((f) => f.split(",").length - 1 === 1)).toBe(true);
-    expect(new Set(shown.map((f) => f.split(",")[0])).size).toBe(1);
-  } finally {
-    await held.release();
-  }
+  await openPage(page, served.url);
+  const widget = page.locator("lf-trace");
+  const picture = loc(widget, "picture");
+  const images = loc(widget, "images");
+  const position = loc(widget, "position");
+  await press(widget, "Image at 100%");
+  await loc(widget, "image-viewport").press("ArrowUp");
+  const before = await picture.getAttribute("data-lf-datum");
+  expect(before).not.toBeNull();
+  const view = await imageView(widget);
+  type FrameWin = Window & {
+    shown?: string[];
+    watching?: boolean;
+    decoding?: PromiseWithResolvers<void>;
+    decodes?: PromiseWithResolvers<void>;
+  };
+  await page.evaluate(() => {
+    const win = window as FrameWin;
+    win.shown = [];
+    win.watching = true;
+    const sample = () => {
+      const host = document.querySelector(".lf-trace-images")!;
+      const live = [...host.querySelectorAll<HTMLImageElement>("img")]
+        .filter((i) => i.complete && i.getBoundingClientRect().width > 0)
+        .map((i) => i.dataset["lfDatum"]);
+      win.shown!.push([host.getBoundingClientRect().height, ...live].join());
+      if (win.watching) requestAnimationFrame(sample);
+    };
+    sample();
+  });
+  // Hold the capture's decode inside the page. A route would turn off the browser's
+  // cache, and Chromium 161 then fetches a picture it has decoded again to draw it.
+  await page.evaluate((url) => {
+    const win = window as FrameWin;
+    const decoding = (win.decoding = Promise.withResolvers<void>());
+    const decodes = (win.decodes = Promise.withResolvers<void>());
+    const { decode } = HTMLImageElement.prototype;
+    HTMLImageElement.prototype.decode = async function () {
+      if (this.src.endsWith(url)) {
+        decoding.resolve();
+        await decodes.promise;
+      }
+      return decode.call(this);
+    };
+  }, lastFrame.url);
+  await momentRow(widget, "Last filmstrip image").click();
+  await page.evaluate(() => (window as FrameWin).decoding!.promise);
+  await expect(images).toHaveAttribute("aria-busy", "true");
+  const there = said(rec, lastFrame.timestamp);
+  await expect(position).toHaveText(there);
+  const details = widget.getByRole("group", { name: "Selected point details" });
+  await details.scrollIntoViewIfNeeded();
+  await details.hover();
+  await page.mouse.wheel(0, 100);
+  await details.press("End");
+  await press(widget, "Zoom in");
+  await expect(position).toHaveText(there);
+  await expect(picture).toHaveAttribute("data-lf-datum", before!);
+  await press(widget, "Previous capture");
+  await expect(images).not.toHaveAttribute("aria-busy", "true");
+  await page.evaluate(() => (window as FrameWin).decodes!.resolve());
+  await rendered(page);
+  await expect(picture).not.toHaveAttribute("data-lf-datum", target);
+  await momentRow(widget, "Last filmstrip image").click();
+  await expect(picture).toHaveAttribute("data-lf-datum", target);
+  await rendered(page);
+  nearObj(await imageView(widget), view);
+  const shown = await page.evaluate(() => {
+    const win = window as FrameWin;
+    win.watching = false;
+    return win.shown ?? [];
+  });
+  expect(shown.length).toBeGreaterThanOrEqual(2);
+  expect(shown.every((f) => f.split(",").length - 1 === 1)).toBe(true);
+  expect(new Set(shown.map((f) => f.split(",")[0])).size).toBe(1);
 });

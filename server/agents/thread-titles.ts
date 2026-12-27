@@ -34,6 +34,7 @@ import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import {
   Inference,
   type InferenceError,
+  type InferenceResult,
   type RateLimitedError,
 } from "./inference/index";
 import { Presence } from "./presence";
@@ -126,7 +127,9 @@ export const titleText = (
 ): string => {
   if (!passage && !message) return "";
   const parts = Object.entries({ page, passage, message }).flatMap(([tag, text]) =>
-    text ? [`<${tag}>\n${text.slice(0, TITLE_EXCERPT_LIMIT)}\n</${tag}>`] : [],
+    text
+      ? [`<${tag}>\n${[...text].slice(0, TITLE_EXCERPT_LIMIT).join("")}\n</${tag}>`]
+      : [],
   );
   return [...parts, TITLE_ASK].join("\n\n");
 };
@@ -135,15 +138,9 @@ type TitleGenerate = (
   request: string,
   pageDir: string,
 ) => Effect.Effect<
-  {
-    readonly title: string;
-    readonly model?: string | undefined;
-    readonly durationMs?: number | undefined;
-    readonly apiDurationMs?: number | undefined;
-    readonly costUsd?: number | undefined;
-    readonly inputTokens?: number | null | undefined;
-    readonly outputTokens?: number | null | undefined;
-  },
+  { readonly title: string } & Partial<
+    Omit<InferenceResult, "value" | "usage"> & InferenceResult["usage"]
+  >,
   RateLimitedError | InferenceError
 >;
 
@@ -217,7 +214,6 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
           FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
         >(),
       );
-      const withFsPath = withFsPathLock;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const harnesses = yield* Harnesses;
@@ -235,7 +231,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
           .pipe(Effect.orElseSucceed(() => undefined));
         const thread = reading?.work.durable.threads.get(threadId);
         if (thread === undefined || thread.title !== null) return null;
-        const appended = yield* withFsPath(
+        const appended = yield* withFsPathLock(
           txn.appendAdmitted(titleEvent(threadId, title, identity)),
         );
         return appended.record;
@@ -244,7 +240,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
       const titleRequest: ThreadTitlesService["titleRequest"] = Effect.fn(
         "ThreadTitles.titleRequest",
       )(function* (pageDir, messageId) {
-        return yield* withFsPath(
+        return yield* withFsPathLock(
           Effect.gen(function* () {
             const log = yield* readPageLog(pageDir);
             if (log === undefined) return null;
@@ -302,7 +298,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               }
               const fallback = fallbackTitle(thread);
               if (fallback === null) return;
-              yield* withFsPath(
+              yield* withFsPathLock(
                 txn.appendAdmitted(
                   titleEvent(threadId, fallback, {
                     agent: holder.claim.agent,
@@ -317,7 +313,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
       const runTitleTask: ThreadTitlesService["runTitleTask"] = Effect.fn(
         "ThreadTitles.runTitleTask",
       )(function* (generate, pageDir, messageId, sessionId, record) {
-        const canonical = yield* withFsPath(canonicalPath(pageDir)).pipe(
+        const canonical = yield* withFsPathLock(canonicalPath(pageDir)).pipe(
           Effect.orElseSucceed(() => pageDir),
         );
         const firstAskedMs = yield* Clock.currentTimeMillis;
@@ -408,8 +404,8 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               yield* record("thread_title_failed", {
                 thread: threadId,
                 error: outcome.error._tag,
-                ...(outcome.error._tag === "EventRefusedError"
-                  ? { code: outcome.error.finding.code }
+                ...(outcome.error._tag === "RefusedError" && outcome.error.findings?.[0]
+                  ? { code: outcome.error.findings[0].code }
                   : { detail: outcome.error.message.slice(-500) }),
                 refusals,
               });
@@ -430,20 +426,12 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               instructions: TITLE_INSTRUCTIONS,
             })
             .pipe(
-              Effect.map((res) => {
-                const val = Predicate.isObject(res.value)
-                  ? (res.value as Readonly<Record<string, unknown>>)
-                  : {};
+              Effect.map(({ value, usage, ...measured }) => {
+                const title = Predicate.isObject(value) ? value["title"] : undefined;
                 return {
-                  title: typeof val["title"] === "string" ? val["title"] : "",
-                  model: res.model,
-                  durationMs: res.durationMs,
-                  ...(res.apiDurationMs !== undefined
-                    ? { apiDurationMs: res.apiDurationMs }
-                    : {}),
-                  ...(res.costUsd !== undefined ? { costUsd: res.costUsd } : {}),
-                  inputTokens: res.usage.inputTokens,
-                  outputTokens: res.usage.outputTokens,
+                  title: typeof title === "string" ? title : "",
+                  ...measured,
+                  ...usage,
                 };
               }),
             );
@@ -456,7 +444,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
         harnessName,
       ) =>
         runTitleTask(generate, pageDir, messageId, sessionId, (event, fields) =>
-          withFsPath(
+          withFsPathLock(
             noteObservation(
               pageDir,
               {
@@ -516,7 +504,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
             return false;
           }
 
-          const events = yield* withFsPath(readEvents(pageDir)).pipe(
+          const events = yield* withFsPathLock(readEvents(pageDir)).pipe(
             Effect.orElseSucceed((): ReadonlyArray<EventRecord> => []),
           );
           const reading = yield* presence

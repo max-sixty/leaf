@@ -13,6 +13,7 @@ import { adoptRegistry } from "/runtime/state/registry.js";
 import { OpenThread, ThreadAction } from "/runtime/threads.js";
 import RepoFeedWidget, {
   CollectStories,
+  DatumThreads,
   RepoFeed,
   StoryAges,
 } from "../fixtures/pages/github-discoveries.page/widgets/lf-repo-feed.js";
@@ -56,10 +57,10 @@ const story = (run, kept) =>
       id: "repo-feed",
       value: reading,
       exhibit: false,
-      threads: { 1: "discussion" },
       ...(kept && { kept }),
     });
     steps.shared(StoryAges, {});
+    steps.shared(DatumThreads, { 1: "discussion" });
     run(steps);
   }).pipe(Effect.scoped, Effect.runSync);
 

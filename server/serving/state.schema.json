@@ -72,7 +72,7 @@
           "additionalProperties": { "type": "string" }
         },
         "seen": {
-          "description": "The newest revision a tab showed the user while they were there, posted as they left (`tasks-workflows.seenRevision`), from which the browser counts what changed since (host/since-seen.js). Null before any, and on a hosted copy, whose reader is not the page's user.",
+          "description": "The newest revision a tab showed the user while they were there, posted as they left (`read-state.seenRevision`), from which the browser counts what changed since (host/since-seen.js). Null before any, and on a hosted copy, whose reader is not the page's user.",
           "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
         },
         "last_visit": {
@@ -539,7 +539,7 @@
       "enum": ["working", "terminal"]
     },
     "WorkflowLine": {
-      "description": "A workflow's last explicit work line comes from a start record, so its text and log position arrive together (`tasks-workflows.ts`); a failed delivery has neither.",
+      "description": "A workflow's last explicit work line comes from a start record, so its text and log position arrive together (`workflows.ts`); a failed delivery has neither.",
       "type": "object",
       "anyOf": [
         {
@@ -559,7 +559,7 @@
     },
     "Workflow": {
       "$ref": "#/$defs/WorkflowLine",
-      "description": "One update the user handed over that has not settled, as its delivery (`tasks-workflows.ts`), standing where `activity.ts` reads it.",
+      "description": "One update the user handed over that has not settled, as its delivery (`workflows.ts`), standing where `activity.ts` reads it.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -573,7 +573,7 @@
         "subject": { "$ref": "#/$defs/Subject" },
         "coordinate": { "type": "array", "items": { "type": "string" } },
         "task": {
-          "description": "The id of the task this update serves (`tasks-workflows.handedOver`): its own, or for an older input in a run of turns the newest's; null for an update that owes nothing.",
+          "description": "The id of the task this update serves (`workflows.handedOver`): its own, or for an older input in a run of turns the newest's; null for an update that owes nothing.",
           "type": ["string", "null"]
         },
         "state": { "$ref": "#/$defs/WorkflowState" },
@@ -691,7 +691,7 @@
       ]
     },
     "Start": {
-      "description": "A start in force on an item (`tasks-workflows.startReading`): the line the agent said of it, when, by whom, and the turn it holds the item for.",
+      "description": "A start in force on an item (`tasks.startReading`): the line the agent said of it, when, by whom, and the turn it holds the item for.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -834,7 +834,7 @@
       "type": "object",
       "properties": {
         "basis": {
-          "description": "The log position the reading was taken through, and, in an answer a page server sent, `key`, the reading's name, a digest of its content, which a request sends back in `Leaf-Held-Basis` to be answered with only what changed since (`Tail`).",
+          "description": "The log position the reading was taken through, and, in an answer a page server sent, `key`, the reading's name, which a request sends back in `Leaf-Held-Basis` to be answered with only what changed since (`Tail`).",
           "type": "object",
           "properties": {
             "through_seq": { "type": "integer" },
@@ -1013,10 +1013,9 @@
             "additionalProperties": false
           }
         },
-        "actions": { "type": "array", "items": { "type": "string" } },
         "desired": { "type": "array", "items": { "type": "string" } }
       },
-      "required": ["entries", "actions", "desired"],
+      "required": ["entries", "desired"],
       "additionalProperties": false
     },
     "Answer": {
@@ -1187,7 +1186,7 @@
       ]
     },
     "Task": {
-      "description": "A task on the agent, opened by an update the user handed over or by the agent itself (`tasks-workflows.ts`); `source` says which. It says where it stands in the fields every record does (`standing.ts`). Its id is the event that opened it: the update, or the agent's `task` event or reply.",
+      "description": "A task on the agent, opened by an update the user handed over or by the agent itself (`tasks.ts`); `source` says which. It says where it stands in the fields every record does (`standing.ts`). Its id is the event that opened it: the update, or the agent's `task` event or reply.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -1253,12 +1252,12 @@
           "items": { "type": "string" }
         },
         "steps": {
-          "description": "On an own task: the ids of the questions and tasks opened under it, in order, which make it a goal (`tasks-workflows.goalSteps`).",
+          "description": "On an own task: the ids of the questions and tasks opened under it, in order, which make it a goal (`goals.goalSteps`).",
           "type": "array",
           "items": { "type": "string" }
         },
         "leading": {
-          "description": "On an own task: the id of the open record under it that speaks for it, or null where it speaks for itself (`tasks-workflows.goalLeads`).",
+          "description": "On an own task: the id of the open record under it that speaks for it, or null where it speaks for itself (`goals.goalLeads`).",
           "type": ["string", "null"]
         },
         "start": {
@@ -1511,7 +1510,7 @@
           }
         },
         "unread": {
-          "description": "The content version of each message the user hasn't read, by the message's id, in log order (`tasks-workflows.unreadContent`).",
+          "description": "The content version of each message the user hasn't read, by the message's id (`read-state.unreadContent`).",
           "type": "object",
           "additionalProperties": { "type": "string" }
         },

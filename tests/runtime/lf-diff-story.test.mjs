@@ -6,6 +6,7 @@
    Pierre's drawing and the acts on the drawn nodes are the browser suite's
    (tests/e2e/browser/widgets/diffs.spec.ts). */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { View } from "effect/ui";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
@@ -24,7 +25,7 @@ import {
   Diff,
   DiffFile,
   DiffMessage,
-  FindStep,
+  FindPlace,
   Land,
   ReturnFocus,
   expansionForLine,
@@ -145,6 +146,10 @@ const under = (s, kind) =>
   s.subscriptions.flatMap((/** @type {string} */ key) =>
     key.startsWith(`${kind}:`) ? (key.match(/[a-z]\.py/) ?? []) : [],
   );
+/** The place a hunk step reads: `path` the file the user is in, or none.
+ *  @param {{back?: boolean, path?: string | null}} given */
+const found = ({ back = false, path = null }) =>
+  DiffMessage.FoundPlace({ unit: "hunk", back, path, on: null, next: null });
 /** @param {any} s @param {string} path */
 const highlight = (s, path) =>
   s.send(DiffMessage.Highlighted({ fileKey: parseOf(s, path) }));
@@ -285,43 +290,21 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
         .resolve(keepActive("b.py"), Component.noop);
       assert.equal(s.model.active, "b.py");
       renderFile("b.py");
-      // Stepping backward by hunk into a previously rendered hidden file must report
-      // `drawn: false` so `FindStep` emits `FoundStep` and activates/persists it.
+      // Stepping backward by hunk into a hidden file shows it, though its rows were
+      // drawn before.
       s.send(DiffMessage.PressedStep({ unit: "hunk", back: true }))
-        .expectExact(
-          FindStep.make({
-            unit: "hunk",
-            back: true,
-            every: true,
-            files: ["a.py", "b.py"].map((path) => ({
-              path,
-              drawn: path === "b.py",
-              first: JSON.stringify([path, "old", "old 0"]),
-              last: JSON.stringify([path, "old", "old 0"]),
-            })),
-          }),
-        )
-        .resolve(FindStep, Component.noop);
-      s.send(DiffMessage.RevealedFile({ path: "a.py" }))
-        .expectExact(keepActive("a.py"))
-        .resolve(keepActive("a.py"), Component.noop);
-      s.send(DiffMessage.FoundStep({ unit: "file", path: "b.py", key: "" }))
-        .expectExact(keepActive("b.py"), keepEmptyFolds)
-        .resolve(keepActive("b.py"), Component.noop)
+        .resolve(FindPlace, found({ back: true, path: "b.py" }))
+        .expectExact(keepActive("a.py"), keepEmptyFolds)
+        .resolve(keepActive("a.py"), Component.noop)
         .resolve(keepEmptyFolds, Component.noop);
+      assert.equal(s.model.active, "a.py");
     },
     { id: "patch", singleFile: true },
   );
   // Multi-file view ignores active persistence on steps.
   story(
     (s) => {
-      s.send(
-        DiffMessage.FoundStep({
-          unit: "hunk",
-          path: "b.py",
-          key: JSON.stringify(["b.py", "old", "old 0"]),
-        }),
-      )
+      s.send(found({ path: "b.py" }))
         .expectExact(keepEmptyFolds)
         .resolve(keepEmptyFolds, Component.noop);
       assert.equal(s.model.active, null);
@@ -428,55 +411,25 @@ test("pressing Comment on a file or line issues ComposeThread with that datum", 
 test("a step reads each walked file's hunks, and lands once its gesture still stands", () =>
   story(
     (s) => {
-      s.send(DiffMessage.PressedStep({ unit: "hunk", back: false }))
-        .expectExact(
-          FindStep.make({
-            unit: "hunk",
-            back: false,
-            every: false,
-            files: ["a.py", "b.py"].map((path) => ({
-              path,
-              drawn: false,
-              first: JSON.stringify([path, "old", "old 0"]),
-              last: JSON.stringify([path, "old", "old 0"]),
-            })),
-          }),
-        )
-        .resolve(
-          FindStep,
-          DiffMessage.FoundStep({
-            unit: "hunk",
-            path: "b.py",
-            key: JSON.stringify(["b.py", "old", "old 0"]),
-          }),
-        );
-      assert.equal(s.model.step.path, "b.py");
-      assert.equal(s.model.folds["b.py"], true);
-      assert.ok(s.subscriptions.includes(`step-hold:${s.model.step.id}`));
-      // A step whose gesture the user has moved on from lands nowhere.
-      s.send(DiffMessage.CheckedStep({ id: s.model.step.id, stands: false }));
-      assert.equal(s.model.step, null);
-      assert.ok(!s.subscriptions.some((key) => key.startsWith("step-")));
-      s.send(
-        DiffMessage.FoundStep({
-          unit: "hunk",
-          path: "a.py",
-          key: '["a.py","old","old 0"]',
-        }),
+      s.send(DiffMessage.PressedStep({ unit: "hunk", back: false })).resolve(
+        FindPlace,
+        found({ path: "b.py" }),
       );
-      s.send(DiffMessage.CheckedStep({ id: s.model.step.id, stands: true }))
-        .expectExact(
-          Land.make({
-            unit: "hunk",
-            path: "a.py",
-            key: '["a.py","old","old 0"]',
-            every: false,
-          }),
-        )
-        .resolve(Land, DiffMessage.Landed({ words: "Hunk 1 of 1: a.py" }))
+      assert.equal(s.model.pending.path, "b.py");
+      assert.equal(s.model.folds["b.py"], true);
+      assert.ok(s.subscriptions.includes(`step-hold:${s.model.pending.id}`));
+      // A step whose gesture the user has moved on from lands nowhere.
+      s.send(DiffMessage.CheckedStep({ id: s.model.pending.id, stands: false }));
+      assert.equal(s.model.pending, null);
+      assert.ok(!s.subscriptions.some((key) => key.startsWith("step-")));
+      s.send(found({}));
+      const stop = { unit: "hunk", path: "a.py", key: '["a.py","old","old 0"]' };
+      s.send(DiffMessage.CheckedStep({ id: s.model.pending.id, stands: true }))
+        .expectExact(Land.make(stop))
+        .resolve(Land, DiffMessage.Landed(stop))
         .expectExact(Announce.make({ words: "Hunk 1 of 1: a.py" }))
         .resolve(Announce, Component.noop);
-      assert.equal(s.model.step, null);
+      assert.equal(s.model.pending, null);
     },
     {
       collapsed: true,
@@ -522,15 +475,18 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
     /** @type {HTMLInputElement | null | undefined} */ (
       mounted.element().querySelector(".lf-diff-search input")
     );
+  // The widget's module loads in its own time.
+  const drawn = async () => {
+    while (!field()) await drawSettled();
+  };
   try {
-    await drawSettled();
+    await drawn();
     const fold = /** @type {HTMLDetailsElement} */ (
       file("a.py")?.querySelector("details")
     );
     fold.open = true;
     fold.dispatchEvent(new Event("toggle"));
-    const search = field();
-    assert.ok(search);
+    const search = /** @type {HTMLInputElement} */ (field());
     search.value = "a.py";
     search.dispatchEvent(new Event("input"));
     await drawSettled();
@@ -540,7 +496,7 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
     mounted.host.remove();
     await drawSettled();
     mounted = mountDiff("kept-view", diffText);
-    await drawSettled();
+    await drawn();
     assert.equal(field()?.value, "a.py");
     assert.equal(file("a.py")?.querySelector("details")?.open, true);
     assert.equal(file("b.py")?.getAttribute("hidden"), "until-found");
@@ -827,9 +783,9 @@ test("a press records the parse it was made on and waits on its hold", () =>
   story((s) => {
     arrive(s, drawn([1], { chunked: true }));
     s.send(press("both", 2, 4));
-    assert.equal(s.model.pressed.fileKey, "a.py");
-    s.send(DiffMessage.CheckedStep({ id: s.model.pressed.id, stands: true }));
-    assert.equal(s.model.pressed, null);
+    assert.equal(s.model.pending.fileKey, "a.py");
+    s.send(DiffMessage.CheckedStep({ id: s.model.pending.id, stands: true }));
+    assert.equal(s.model.pending, null);
     s.expectNone();
   }));
 
@@ -972,7 +928,8 @@ test("toExpandedMap and expansionForLine map hidden lines across leading, middle
 
 // The parse of a source's text is the diff's to keep, but where the text came from is the
 // reading's: rebound to another source that holds the same text, the diff's rows name
-// the source they now show, so a comment on them names a source the page binds.
+// the source they now show, so a comment on them names a source the page binds. A source
+// that holds nothing leaves none of the last one's rows. The element stays through both.
 test("a diff rebound to the same text from another source names the new source", async () => {
   adoptRegistry({
     "lf-diff": {
@@ -1014,9 +971,18 @@ test("a diff rebound to the same text from another source names the new source",
   try {
     await drawSettled();
     assert.deepEqual(named(), ["patch-old"]);
-    tree.revise(reviseSource(before, parse("patch-new"), { held: "", arriving: "" }));
-    await drawSettled();
-    assert.deepEqual(named(), ["patch-new"]);
+    const diff = host.querySelector("lf-diff");
+    let held = before;
+    for (const [source, names] of /** @type {const} */ ([
+      ["patch-new", ["patch-new"]],
+      ["patch-none", []],
+    ])) {
+      held = reviseSource(held, parse(source), { held: "", arriving: "" });
+      tree.revise(held);
+      await drawSettled();
+      assert.deepEqual(named(), names);
+      assert.equal(host.querySelector("lf-diff"), diff);
+    }
   } finally {
     tree.close();
     host.remove();
@@ -1059,4 +1025,140 @@ test("a revision draws again only the files whose text it changes", () => {
     s.props(third);
     assert.equal(drawing().length, 1);
   }, first);
+});
+
+/** `tests/diff_patch_cases.json`: a patch with the paths of its files, or with what the
+ *  widget says of one it can't draw.
+ *  @type {{ id: string, patch: string, files?: string[], widget?: string }[]} */
+const PATCH_CASES = JSON.parse(
+  readFileSync(new URL("../diff_patch_cases.json", import.meta.url), "utf8"),
+).cases;
+
+let dataSequence = 100;
+
+/** The diff of each of `documents`, by its id, mounted together: the files it lists, and
+ *  what its error box says is wrong.
+ *  @param {string} form @param {Record<string, unknown>} documents */
+const readDiffs = async (form, documents) => {
+  adoptRegistry({
+    "lf-diff": {
+      content: "data",
+      inputs: {
+        document: { contract: "unified-diff", source: "source", property: "value" },
+      },
+    },
+    $modules: { "lf-diff": true },
+  });
+  const ids = Object.keys(documents);
+  acceptData(
+    {
+      version: form,
+      sources: Object.fromEntries(
+        ids.map((id) => [
+          `${form}-${id}`,
+          { contract: "unified-diff", revision: `${form}-${id}`, value: documents[id] },
+        ]),
+      ),
+    },
+    (dataSequence += 1),
+  );
+  await notifyDataSubscribers();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tpl = document.createElement("template");
+  tpl.innerHTML = ids
+    .map((id) => `<lf-diff id="${form}-${id}" source="${form}-${id}"></lf-diff>`)
+    .join("");
+  const tree = mountTree(host, walkSource(tpl.content));
+  try {
+    const said = ".lf-diff-path, .lf-rows-empty, .lf-error";
+    const diffs = () => [...host.querySelectorAll("lf-diff")];
+    while (!diffs().every((diff) => diff.querySelector(said))) await drawSettled();
+    return Object.fromEntries(
+      diffs().map((diff, at) => [
+        ids[at],
+        {
+          files: [...diff.querySelectorAll(".lf-diff-path")].map((path) =>
+            (
+              (path.querySelector(".lf-diff-destination-path") ?? path).textContent ??
+              ""
+            ).replaceAll("\u200b", ""),
+          ),
+          error:
+            (
+              diff.querySelector(".lf-error-reason") ??
+              diff.querySelector(".lf-error")?.firstChild
+            )?.textContent ?? null,
+          source: diff.querySelector(".lf-error pre")?.textContent ?? null,
+        },
+      ]),
+    );
+  } finally {
+    tree.close();
+    host.remove();
+  }
+};
+
+test("a diff draws or refuses each patch in the table, as text and as a stored file", async (t) => {
+  // Each refusal is also posted to the page's agent.
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  const text = await readDiffs(
+    "text",
+    Object.fromEntries(PATCH_CASES.map(({ id, patch }) => [id, patch])),
+  );
+  // A manifest holds each file's patch beside its path, and an empty patch has no file.
+  const stored = await readDiffs(
+    "stored",
+    Object.fromEntries(
+      PATCH_CASES.filter(({ patch }) => patch !== "").map(({ id, patch, files }) => [
+        id,
+        {
+          files: files
+            ? patch
+                .split(/^(?=diff --git )/m)
+                .map((part, at) => ({ path: files[at], patch: part }))
+            : [{ path: patch.match(/^\+\+\+ (?:b\/)?(.+)$/m)?.[1], patch }],
+        },
+      ]),
+    ),
+  );
+  for (const { id, patch, files, widget } of PATCH_CASES) {
+    // Refused text quotes the patch; a refused file keeps its row and says why in it.
+    const drawn = { files, error: null, source: null };
+    assert.deepEqual(
+      text[id],
+      files ? drawn : { files: [], error: widget, source: patch || null },
+      id,
+    );
+    if (files) assert.deepEqual(stored[id], drawn, id);
+    else if (patch) {
+      assert.equal(stored[id]?.files.length, 1, id);
+      assert.equal(
+        stored[id]?.error,
+        `That file's diff cannot be shown: ${widget}`,
+        id,
+      );
+    }
+  }
+});
+
+test("markup in a diffed file stays its words", async () => {
+  const markup = "<img src=x onerror=globalThis.pwned=1>";
+  const mounted = mountDiff(
+    "inert",
+    "diff --git a/example.html b/example.html\n--- a/example.html\n+++ b/example.html\n" +
+      `@@ -1 +1 @@\n-old\n+${markup}\n`,
+  );
+  try {
+    const details = () => mounted.element()?.querySelector("details");
+    while (!details()) await drawSettled();
+    const fold = /** @type {HTMLDetailsElement} */ (details());
+    fold.open = true;
+    fold.dispatchEvent(new Event("toggle"));
+    while (!mounted.element().textContent?.includes(markup)) await drawSettled();
+    assert.equal(mounted.element().querySelector("img"), null);
+  } finally {
+    mounted.tree.close();
+    mounted.host.remove();
+  }
 });

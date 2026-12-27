@@ -22,7 +22,7 @@
    keeps asks only whether the user is typing words in its reply box (`keptLine`), not
    the engagement, which stands through a send until the server accepts it. Rejected:
    beginning on every `focusin`, which made an opening's caret a session nobody began
-   and kept a resolved thread's card standing over its empty box.
+   and kept a resolved thread's card standing over its empty box once the user had left.
    The send preserves the panel's narrowing and, whichever control sent it, leaves the
    box for the conversation's card, seat or view (`landSent`, landing.js, which
    says why the user chose that over keeping the caret in the box): `c` or Enter on
@@ -37,9 +37,10 @@
    rewrite them where they stand (message-edit.js); the box tells the surface drawing
    it which message that is (`EditLast`), since only the surface knows where it draws
    the thread's messages. */
-import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { activeDraft, isReply, replyContext, threadDraft } from "../drafts.js";
-import { threadNamed, threadStateAtom } from "./state.js";
+import { applicationState } from "../../state/semantic-state.js";
+import { focused } from "../../dom/focus.js";
 import { SAY_ROW } from "./selectors.js";
 import { getService } from "../../base/document-context.js";
 
@@ -81,17 +82,17 @@ export const replyThreadKey = (node                ) => {
 };
 
 // Revision admission asks about every reply the user is writing, including one they
-// left by Tab, through `get`. Persisted words alone are no such reply.
+// left by Tab, through `get`. Persisted words alone are no such reply, nor is one whose
+// box was put away, which nothing on the page then shows as unfinished.
 export const replyDraftsHold = (
   get          ,
   intact                                         ,
 ) =>
-  [...get(engagedAtom)].some(
-    (context) =>
-      isReply(context) &&
-      activeDraft(get, context) !== null &&
-      !intact(sessions().field(context, get) ?? undefined),
-  );
+  [...get(engagedAtom)].some((context) => {
+    if (!isReply(context) || activeDraft(get, context) === null) return false;
+    const field = sessions().field(context, get);
+    return field !== null && !intact(field);
+  });
 
 // Writing a reply is the reply's engagement, not the saved draft and not focus.
 // Native Tab walks its controls and the surrounding page without ending it.
@@ -134,14 +135,6 @@ export const beginReplyAt = (node                ) => {
   if (context !== null) sessions().engage(context);
 };
 
-// null means this is not a reply composition. False is the useful third state: a row
-// opened by the runtime but never edited, whose empty focus is a landing rather than
-// a composition the next live revision must preserve.
-export const replyCompositionHasDraft = (get          , node                ) => {
-  const context = replyAt(node);
-  return context ? activeDraft(get, context) !== null : null;
-};
-
 // Writing belongs to the reply's engagement, including Send and native Tab browsing.
 // Persisted words alone never reopen an editor after resolution or reload.
 export const repliesTo = (editing                     , key        ) =>
@@ -150,7 +143,8 @@ export const replyIsEditing = (get          , key        ) =>
   repliesTo(get(engagedAtom), key);
 
 // Whether a thread stands on the page (margin entry, walk stop, current location): open,
-// being replied to, or holding an unsent reply or rewrite draft.
+// kept for its reply (focus.js, `standingRepliesAtom`), or holding an unsent reply or
+// rewrite draft.
 export const standsOnPage = (
   thread              ,
   replies                     ,
@@ -158,20 +152,30 @@ export const standsOnPage = (
 ) =>
   !thread.resolved || repliesTo(replies, threadKey(thread)) || drafted.has(thread.id);
 
-// A reply whose thread leaves the log, as one a withdrawal takes back, ends with it: the
-// writing in it ends and its dictation stops, since no box will show it again.
-const goneReplies = Atom.make((get) => {
-  const threads = get(threadStateAtom);
-  return [...get(engagedAtom)].filter((context) => {
+const focusedReply = Atom.make((get) => replyAt(focused(get)));
+/** The replies the user is in: each one they are writing, and the one whose box holds the
+ *  caret before they have typed in it. Its thread stays where they are until they leave
+ *  it, whatever takes the thread away, so what they type next goes into the box rather
+ *  than running as keys. */
+export const heldRepliesAtom = Atom.make((get) => {
+  const writing = get(engagedAtom);
+  const context = get(focusedReply);
+  return context === null ? writing : new Set(writing).add(context);
+});
+
+// Their threads, which the page keeps should the log lose one (`goneFrom`,
+// state/semantic-application.js).
+const replying = Atom.make((get) =>
+  [...get(heldRepliesAtom)].flatMap((context) => {
     const draft = threadDraft(context);
-    return draft?.part === "reply" && threadNamed(draft.name, threads) === null;
-  });
-}).pipe(Atom.withEquality(Equal.equals));
-export const endGoneReplies = Layer.effectDiscard(
-  Atom.toStream(goneReplies).pipe(
-    Stream.runForEach((contexts) =>
-      Effect.sync(() => contexts.forEach(dismissContext)),
+    return draft?.part === "reply" ? [draft.name] : [];
+  }),
+);
+export const keepRepliedThreads = Layer.effectDiscard(
+  Effect.acquireRelease(
+    Effect.map(AtomRegistry.AtomRegistry, (registry) =>
+      registry.subscribe(replying, applicationState.setReplying, { immediate: true }),
     ),
-    Effect.forkScoped,
+    (stop) => Effect.sync(stop),
   ),
 );

@@ -562,6 +562,8 @@ test("ideas shortlist survives revision and can reopen", async ({ browser, serve
   await expect(page.locator("#idea-shared-filters")).toHaveAttribute("selected", "");
   await expect(page.locator("#idea-csv-export")).toHaveAttribute("selected", "");
 
+  // A tap elsewhere, so that this one on Done isn't the second of a double tap.
+  await page.locator("h1").tap();
   await done.tap();
   await roundTrip(page);
   await expectQuestionsAnswered(page, "0/1");
@@ -623,6 +625,13 @@ test("one press on a kept pick answers the question asked again", async ({
   await waitForRevision(page, next.revision);
   await expectQuestionsAnswered(page, "0/1");
   await expect(hold).toHaveAttribute("selected", "");
+  await expect(hold.locator(".lf-pick")).toHaveAccessibleName(
+    "to confirm: Hold it, 2 of 2",
+  );
+  await expect(hold.locator(":scope > [part~=key]")).toHaveCSS(
+    "border-top-style",
+    "dashed",
+  );
 
   await hold.locator(".lf-pick").click();
   await roundTrip(page);
@@ -1384,12 +1393,15 @@ test("a pick made before the page read another device's leaves that standing, an
   await expect(mark("felt")).toHaveAttribute("aria-checked", "false");
   await expect(panelField(page)).toHaveAttribute(
     "placeholder",
-    "Not saved — Changed elsewhere",
+    "Not saved: Chose “Felt” in “Which roof?” — Changed elsewhere",
   );
   await mark("felt").click();
   await roundTrip(page);
   await expect(mark("felt")).toHaveAttribute("aria-checked", "true");
-  await consumeBrowserErrors(page, httpErrorConsole(400), "ERR_INTERNET_DISCONNECTED");
+  await consumeBrowserErrors(page, httpErrorConsole(400), {
+    chromiumOnly: true,
+    text: "net::ERR_INTERNET_DISCONNECTED",
+  });
 });
 
 /** A question two devices show, with "A gutter" typed on the laptop as its answer in the
@@ -1456,7 +1468,10 @@ test("words sent late from another device leave a newer answer standing", async 
   await expect(field(phone)).toHaveJSProperty("value", "A gutter");
   await expect(page.locator("#tin")).toHaveAttribute("selected", "");
   expect(await recorded()).toEqual([["choose", { value: ["tin"] }]]);
-  await consumeBrowserErrors(phone, httpErrorConsole(400), "ERR_INTERNET_DISCONNECTED");
+  await consumeBrowserErrors(phone, httpErrorConsole(400), {
+    chromiumOnly: true,
+    text: "net::ERR_INTERNET_DISCONNECTED",
+  });
 });
 
 test("a browser that refuses its store isn't refused over its own other tab", async ({

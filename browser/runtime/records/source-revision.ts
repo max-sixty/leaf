@@ -6,17 +6,9 @@
    (`Roots`), so untouched images never reload. The page's own revisions
    (records/leaf-root.js) and a reading of Markdown that replaces another
    (records/page-markdown.js, `markdownSource`) match this way. */
-import { Equal } from "/vendor/effect-ui.js";
-import { readAtom } from "../base/state-atom.js";
 import { elementKind, matchSiblings, type Sibling } from "../lib/sibling-match.js";
 import { sealed, type SourceElement, type SourceNode } from "../state/page-source.js";
-import { widgetMetaAtom } from "../state/widget-output.js";
-import {
-  inputBinding,
-  registry,
-  upgrades,
-  type InputDeclaration,
-} from "../state/registry.js";
+import { upgrades } from "../state/registry.js";
 
 // ---------- logical URL recovery ----------
 
@@ -161,8 +153,7 @@ function sameSource(
   return true;
 }
 
-/** Whether `after` is drawn as a fresh element rather than as `before` revised, reading
- *  the widget's module (`select`), which says the place each delivered input reads. */
+/** Whether `after` is drawn as a fresh element rather than as `before` revised. */
 const drawnAnew = (before: SourceElement, after: SourceElement): boolean => {
   if (after.opaque) return true;
   // Namespace change (e.g. `<annotation-xml>` switching encoding) requires a fresh element.
@@ -170,20 +161,8 @@ const drawnAnew = (before: SourceElement, after: SourceElement): boolean => {
   // Adding, removing, or changing a declarative shadow root's configuration requires
   // a fresh host element (a live DOM node cannot detach or reconfigure its shadowRoot).
   if (!sameShadowConfig(before.shadow, after.shadow)) return true;
-  if (!upgrades(after.tag)) return false;
   // A widget keeps its state, and is answered, under its `id`.
-  if (before.attrs.id !== after.attrs.id) return true;
-  // An input bound to other data (`inputBinding`) gives the widget another value, whose
-  // provenance a fresh element reports. An unbound input reads nothing, so the place
-  // it would select changes no binding.
-  const meta = readAtom(widgetMetaAtom(after.tag));
-  return Object.entries<InputDeclaration>(registry[after.tag]?.inputs ?? {}).some(
-    ([input, declaration]) =>
-      !Equal.equals(
-        inputBinding(declaration, input, before.attrs, meta),
-        inputBinding(declaration, input, after.attrs, meta),
-      ),
-  );
+  return upgrades(after.tag) && before.attrs.id !== after.attrs.id;
 };
 
 /** All that `node` holds but the `id`s in it, which a save may add to words it leaves
@@ -256,8 +235,7 @@ function matchSourceElements(
 
 /** Reconcile `incoming` `SourceNode[]` against `held` `SourceNode[]`, keeping keys on
  *  matched elements and reusing exact object references (`Equal.byReferenceUnsafe`) on
- *  unchanged subtrees (`matchSourceElements`). An element rebound to other data is drawn
- *  anew (`drawnAnew`). */
+ *  unchanged subtrees (`matchSourceElements`), but for one drawn anew (`drawnAnew`). */
 export function reviseSource(
   held: readonly SourceNode[],
   incoming: readonly SourceNode[],

@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { type Page, type Route, webkit } from "playwright/test";
+import { type Locator, type Page, type Route, webkit } from "playwright/test";
 import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as PageWords from "../../../in_page/page_words.ts";
@@ -27,7 +27,9 @@ import {
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   compareWith,
+  fetchWholeState,
   openPage,
+  panelSettled,
   panelView,
   readTraffic,
   rendered,
@@ -45,7 +47,11 @@ import {
 } from "../../harness/watches.ts";
 import {
   collectErrorTexts,
+  DATA_PROJECTION_FILES,
+  DATA_PROJECTION_HTML,
+  feedEntry,
   readFirstNews,
+  serveDataProjection,
   setVisibility,
   widgetFixture,
 } from "./helpers.ts";
@@ -73,68 +79,6 @@ const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading
 
 const valueDigest = (v: unknown) =>
   crypto.createHash("md5").update(JSON.stringify(v)).digest("hex").slice(0, 16);
-
-const feedEntry = (
-  tag: string,
-  contract: string,
-  required: string[],
-  inputName = "rows",
-  property?: string,
-) => ({
-  description: `Test widget ${tag}.`,
-  attributes: { properties: { source: { type: "string" } }, required },
-  content: "empty",
-  inputs: {
-    [inputName]: { contract, source: "source", ...(property ? { property } : {}) },
-  },
-  example: `<${tag} id="example-${tag}"${required.includes("source") ? ' source="shared"' : ""}></${tag}>`,
-});
-
-const DATA_PROJECTION_HTML = leafPage(
-  "data projection",
-  '<h1 id="title">Deployments</h1><p id="lede">Live status follows.</p><lf-feed id="deployments" source="deployments"></lf-feed>',
-);
-const DATA_PROJECTION_FILES = {
-  "page/registry.json": JSON.stringify({
-    "lf-feed": feedEntry(
-      "lf-feed",
-      "deployment-rows",
-      ["id", "source"],
-      "rows",
-      "value",
-    ),
-    $data: {
-      contracts: {
-        "deployment-rows": {
-          description: "Current deployment status rows.",
-          schema: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                key: { type: "string", minLength: 1 },
-                value: { type: "string" },
-              },
-              required: ["key", "value"],
-              additionalProperties: false,
-            },
-          },
-        },
-      },
-    },
-  }),
-  "page/widgets/lf-feed.js": widgetFixture("data-feed.js"),
-};
-
-async function serveDataProjection(serve: ServeFixture) {
-  const served = await serve(DATA_PROJECTION_HTML, { files: DATA_PROJECTION_FILES });
-  const set = (rows: unknown) => served.setData("deployments", rows);
-  await set([
-    { key: "api", value: "Ready" },
-    { key: "worker", value: "Ready" },
-  ]);
-  return { served, set };
-}
 
 async function commentOnDatum(page: Page, selector: string, text: string) {
   await page.locator(selector).click({ clickCount: 3 });
@@ -193,12 +137,10 @@ test("a comment on external data outdates on change, and stale event responses s
 
   let crossed = false;
   await page.route("**/api/state*", async (route) => {
-    const headers = { ...route.request().headers() };
-    delete headers["leaf-held-basis"];
-    const response = await route.fetch({ headers });
-    const state = (await response.json()) as Parameters<
-      typeof StartupProjectedData.crossWithNoted
-    >[0];
+    const { response, body: state } =
+      await fetchWholeState<Parameters<typeof StartupProjectedData.crossWithNoted>[0]>(
+        route,
+      );
     const overtaken = await startupProjectedData.call("crossWithNoted", page, state);
     if (overtaken) crossed = true;
     await route.fulfill({ status: response.status(), json: overtaken ?? state });
@@ -367,6 +309,175 @@ test("a text document keeps comments on their lines across updates", async ({
   expect(await readRowState(310 + offset)).toEqual({ count: 1, ok: true });
 });
 
+test("comments, reactions and drafts follow a datum's subject across replacements", async ({
+  page,
+  serve,
+}) => {
+  const row = {
+    type: "object",
+    properties: {
+      id: { type: "string" },
+      label: { type: "string" },
+      updated: { type: "integer" },
+    },
+    required: ["id", "label", "updated"],
+    additionalProperties: false,
+  };
+  const served = await serve(DATA_PROJECTION_HTML, {
+    files: {
+      "page/registry.json": JSON.stringify({
+        "lf-feed": feedEntry(
+          "lf-feed",
+          "deployment-rows",
+          ["id", "source"],
+          "rows",
+          "value",
+        ),
+        $data: {
+          contracts: {
+            "deployment-rows": {
+              description: "Deployment records with durable ids.",
+              schema: {
+                type: "object",
+                properties: { rows: { type: "array", items: row } },
+                required: ["rows"],
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+      }),
+      "page/widgets/lf-feed.js": widgetFixture("keyed-record-feed.js"),
+    },
+  });
+  // The feed keys each row by its id and update, so an update changes a row's key.
+  const set = (...rows: readonly (readonly [string, string, number])[]) =>
+    served.setData("deployments", {
+      rows: rows.map(([id, label, updated]) => ({ id, label, updated })),
+    });
+  const seen = await set(["a", "Alpha", 1], ["b", "Beta", 1]);
+  await openPage(page, served.url);
+  const anchorOf = async (words: string) =>
+    (await served.readEvents()).find((e) => e["text"] === words)!["anchor"];
+  const before = page.locator('[data-lf-datum="a-1"]');
+  const box = page.locator(".lf-response-control");
+  const aim = async (datum: Locator) => {
+    await datum.click({ modifiers: ["Alt"] });
+    await expect(box).toBeFocused();
+  };
+
+  await commentOnDatum(page, '[data-lf-datum="a-1"]', "Check this deployment.");
+  expect(await anchorOf("Check this deployment.")).toMatchObject({
+    datum: "a-1",
+    source: "deployments",
+    identity: "a",
+    source_revision: seen,
+  });
+  await aim(before);
+  await page.keyboard.press("Tab");
+  const reaction = page.locator(
+    '.lf-anchored-comment-box .lf-react[data-lf-emoji="👍"]',
+  );
+  await sending(page, "the record reaction", () => reaction.click());
+  const marked = (await served.readEvents()).find((e) => e["emoji"] === "👍")!;
+  expect(marked["anchor"]).toMatchObject({ identity: "a" });
+  expect(marked["anchor"]).not.toHaveProperty("quote");
+
+  await before.click({ clickCount: 3 });
+  await writeField(box, "Keep this draft with the row.");
+  const current = await set(["b", "Alpha", 1], ["a", "Alpha", 2]);
+  const after = page.locator('[data-lf-datum="a-2"]');
+  await expect(after).toHaveAttribute("data-lf-source-revision", current);
+  await expect(box).toHaveJSProperty("value", "Keep this draft with the row.");
+  await expect(box).toBeFocused();
+  await expectCommentNotes(page, '[data-lf-datum="a-2"]', 1);
+  await expectCommentNotes(page, '[data-lf-datum="b-1"]', 0);
+  await sending(page, "the kept draft", () => box.press("ControlOrMeta+Enter"));
+  expect(await anchorOf("Keep this draft with the row.")).toMatchObject({
+    identity: "a",
+    source_revision: seen,
+  });
+
+  const [comment] = (await served.readEvents()).filter((e) => e.kind === "comment");
+  await expect(
+    (await openPanelThread(page, String(comment!["id"]))).locator(".lf-anchor-status"),
+  ).toHaveText("Changed");
+  await page.locator(".lf-fp-close").click();
+  await panelSettled(page, false);
+  await aim(after);
+  await page.keyboard.press("Tab");
+  await expect(reaction).toHaveAttribute("aria-pressed", "true");
+  await sending(page, "the reaction's withdrawal", () => reaction.click());
+  expect((await served.readEvents()).find((e) => e.kind === "undo")).toMatchObject({
+    undoes: marked["id"],
+  });
+
+  await test.step("a draft put away follows the row too", async () => {
+    await aim(after);
+    await writeField(box, "Hold this hidden draft.");
+    await page.keyboard.press("Escape");
+    await page.locator("#title").click({ clickCount: 3 });
+    await expect(box).toBeVisible();
+    await expect(box).toHaveJSProperty("value", "");
+    await page.keyboard.press("Escape");
+    await expect(box).toBeHidden();
+    const replaced = await set(["b", "Beta", 1], ["a", "Alpha", 2]);
+    await expect(after).toHaveAttribute("data-lf-source-revision", replaced);
+    await aim(after);
+    await expect(box).toHaveJSProperty("value", "Hold this hidden draft.");
+  });
+});
+
+// A widget that draws rows of its own binds no data, so its tag declares no `inputs`.
+const DERIVED_ENTRY = {
+  description: "Readiness rows.",
+  attributes: { properties: {}, required: ["id"] },
+  content: "empty",
+  example: '<lf-derived id="example-derived"></lf-derived>',
+};
+
+test("a comment on a row stays on it where its widget binds no data, on the page and in an exhibit, through a version that moves the widget", async ({
+  page,
+  serve,
+}) => {
+  const rows = '<lf-derived id="rows"></lf-derived>';
+  const shown =
+    '<lf-sample id="sample"><lf-derived id="shown"></lf-derived></lf-sample>';
+  const html = (body: string) => leafPage("Rows", `<h1 id="title">Rows</h1>${body}`);
+  const served = await serve(html(rows + shown), {
+    files: {
+      "page/registry.json": JSON.stringify({ "lf-derived": DERIVED_ENTRY }),
+      "page/widgets/lf-derived.js": widgetFixture("derived-rows.js"),
+    },
+  });
+  await openPage(page, served.baseUrl);
+  const row = (id: string) => `#${id} [data-lf-datum="api"]`;
+  for (const id of ["rows", "shown"]) {
+    await page.locator(row(id)).click({ modifiers: ["Alt"], position: { x: 2, y: 2 } });
+    await writeField(
+      page.locator(".lf-anchored-comment-box-draft leaf-text"),
+      `Is ${id} right?`,
+    );
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await roundTrip(page);
+  }
+  const anchors = (await served.readEvents())
+    .filter((event) => event.kind === "comment")
+    .map((event) => event["anchor"]);
+  expect(anchors).toEqual([
+    expect.objectContaining({ element: "rows", datum: "api" }),
+    expect.objectContaining({ element: "shown", datum: "api" }),
+  ]);
+
+  await served.publish(
+    2,
+    html(`${shown}<section><h2>Moved</h2>${rows}</section>`),
+    "moved the rows",
+  );
+  await waitForRevision(page, 2);
+  for (const id of ["rows", "shown"]) await expectCommentNotes(page, row(id), 1);
+});
+
 test("derived comments follow keys, held readings survive moves, and failing paints report per join", async ({
   page,
   serve,
@@ -379,26 +490,12 @@ test("derived comments follow keys, held readings survive moves, and failing pai
     {
       files: {
         "page/registry.json": JSON.stringify({
-          "lf-derived": feedEntry(
-            "lf-derived",
-            "derived-rows",
-            ["id"],
-            "rows",
-            "value",
-          ),
+          "lf-derived": DERIVED_ENTRY,
           "lf-held-probe": {
             description: "A held-reading probe widget.",
             attributes: { properties: {}, required: ["id"] },
             content: "empty",
             example: '<lf-held-probe id="held-probe"></lf-held-probe>',
-          },
-          $data: {
-            contracts: {
-              "derived-rows": {
-                description: "Readiness rows.",
-                schema: { type: "array" },
-              },
-            },
           },
         }),
         "page/widgets/lf-derived.js": widgetFixture("derived-rows.js"),
@@ -437,6 +534,10 @@ test("derived comments follow keys, held readings survive moves, and failing pai
   expect(
     await page.evaluate(async () => {
       const settle = () => new Promise<void>((r) => setTimeout(r));
+      const frames = async () => {
+        for (let i = 0; i < 3; i += 1)
+          await new Promise((r) => requestAnimationFrame(r));
+      };
       const owner = document.getElementById("held-probe") as HTMLElement & {
         value: string;
       };
@@ -446,13 +547,14 @@ test("derived comments follow keys, held readings survive moves, and failing pai
       document.body.append(owner);
       await settle();
       const afterMove = owner.querySelector(".probe-region")!.textContent;
+      // Away long enough for the page to be drawn without it.
       owner.remove();
-      await settle();
+      await frames();
       document.body.prepend(owner);
-      await settle();
+      await frames();
       const afterReconnect = owner.querySelector(".probe-region")!.textContent;
       (owner.querySelector(".probe-region") as HTMLElement).hidden = true;
-      for (let i = 0; i < 3; i += 1) await new Promise((r) => requestAnimationFrame(r));
+      await frames();
       await settle();
       return {
         waiting,
@@ -1004,14 +1106,8 @@ test("data readiness settles across failed drawings, keeps exception evidence, a
   await told(page);
 
   const drawings = await startupProjectedData.call("drawings", page);
-  const stateResp = await page.request.get(new URL("/api/state", page.url()).href);
-  const version = ((await stateResp.json()) as { data: { version: string } }).data
-    .version;
-  await stateResp.dispose();
   expect(drawings.mountDeliveries).toBe(1);
   expect(drawings.draws).toEqual({ update: 1, "synchronous update": 1 });
-  expect(drawings.afterMount).toBe(drawings.before);
-  expect(await page.locator("body").getAttribute("data-lf-data-version")).toBe(version);
 
   const collected = await collectErrorTexts(page, ["projection failed"], 3);
   expect(collected).toHaveLength(3);

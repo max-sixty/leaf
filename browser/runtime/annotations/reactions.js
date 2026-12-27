@@ -70,19 +70,15 @@ import { handBack } from "../dom/focus-layers.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
 import { stepFocus } from "../dom/keyboard/bindings.js";
 
-import { KeyScopeRows, sayRan } from "../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { KeyScopeRows, reportedKeys } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { pageModeStands } from "../dom/page-modes.js";
 import { onMenuPressAway } from "../dom/press.js";
 import { registerContribution } from "../features/contributions.js";
 import { contents, listenEvents, registered } from "../lib/effect-helpers.js";
 import { kindWord } from "../readings/addressable-names.js";
-import {
-  anchoringIsReady,
-  resolveAnchor,
-  visualPartLabel,
-} from "../readings/anchor-resolution.js";
+import { anchoringIsReady, resolveAnchor } from "../readings/anchor-resolution.js";
+import { visualPartLabel } from "../state/visual-parts.js";
 import { elementById } from "../readings/passages.js";
 import { spellingOf } from "../readings/quote-search.js";
 import { sameSegments, targetSegments } from "../readings/resolved-target.js";
@@ -390,7 +386,7 @@ export async function reactHere(
           kind: "comment",
           revision,
           emoji,
-          anchor: structuredClone(anchor),
+          anchor: structuredClone(comment.shown(anchor)),
           ...(pageModeStands(readAtom, "design") && { about: "design"          }),
         },
         anchorWord(anchor),
@@ -482,19 +478,26 @@ const openKeys = Atom.make((get)                      => {
     },
   ];
 }).pipe(Atom.withEquality(Equal.equals));
-/** `e`, and the press away that puts the reactions away, for as long as the document's
- *  root stands. The press opens on the target as it stands then, which a key that lets go
- *  of a control the user scrolled away from moves (panel/page-keys/controller.ts). */
-export const reactionsLayer = Layer.merge(
+class OpenReactions extends Command.Service               ()("leaf/OpenReactions", {
+  args: {},
+}) {}
+export const ReactionKeys = reportedKeys("ReactionKeys", openKeys, () =>
+  OpenReactions.make({}),
+);
+/** What `e` does, and the press away that puts the reactions away, for as long as the
+ *  document's root stands. The press opens on the target as it stands then, which a key
+ *  that lets go of a control the user scrolled away from moves
+ *  (panel/page-keys/controller.ts). */
+export const reactionsLayer = Layer.mergeAll(
   pressLayer,
-  Layer.effectDiscard(
+  OpenReactions.toLayer(
     Effect.gen(function* () {
       const margin = yield* Margin;
       const comment = yield* CommentBox;
       const errors = yield* Errors;
       const notifications = yield* Notifications;
-      yield* registered(() =>
-        declareKeys(openKeys, (row, _scope, binding) => {
+      return () =>
+        Effect.sync(() => {
           // A fast `e` may arrive before the queued step that raises a completed
           // selection's box, so capture it now, or the command would advertise reactions
           // while opening none.
@@ -507,9 +510,12 @@ export const reactionsLayer = Layer.merge(
           if (box.peek().on)
             comment.openOptions({ focus: "reaction", method: "keyboard" });
           else if (!words) raise(margin, errors, notifications);
-          sayRan(row, binding);
-        }),
-      );
+        });
+    }),
+  ),
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const margin = yield* Margin;
       yield* registered(() =>
         onMenuPressAway(
           ([node]) => {

@@ -12,7 +12,6 @@ export const MAX_LLM_INPUT_BYTES = 64 * 1024;
 export const CLAUDE_CODE_MODEL = "haiku";
 export const CLAUDE_CODE_MAX_TOKENS = 64_000;
 
-export const CODEX_MODEL = "gpt-6-luna";
 export const CODEX_EFFORT = "none";
 export const CODEX_SERVER_ARGUMENTS = [
   "--disable",
@@ -48,6 +47,8 @@ export const CODEX_CONFIG: Readonly<Record<string, unknown>> = {
   agents: { enabled: false },
   project_doc_max_bytes: 0,
   model_reasoning_effort: CODEX_EFFORT,
+  // The program the user has Codex run after each turn.
+  notify: [],
 };
 
 export const ANTIGRAVITY_MODEL = "gemini-helium-low";

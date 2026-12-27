@@ -1,4 +1,4 @@
-/* What tests/journeys/test_site.py reads inside the page, and the page's client of its
+/* What tests/e2e/journeys/site.spec.ts reads inside the page, and the page's client of its
    server (transport/server-client.ts, `ServerClient`) it drives. */
 import {
   PAGE_SCOPE,

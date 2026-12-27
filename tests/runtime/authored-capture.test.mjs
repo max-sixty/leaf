@@ -53,17 +53,17 @@ test("capture keeps authored values and parentage when rendering moves members",
   outer.setAttribute("status", "drawing");
   document.getElementById("right").append(inner);
   assert.equal(states.get("outer").state.set.value, "idle");
-  assert.deepEqual(widgetDescriptorFor({ id: inner.id, tag: inner.localName }).parent, {
-    id: "left",
-    tag: "lf-left",
-  });
   assert.equal(inner.parentElement.localName, "lf-right");
+  assert.equal(
+    widgetDescriptorFor({ id: inner.id, tag: inner.localName }),
+    descriptors.get("inner"),
+  );
 });
 
 test("a body record whose element holds no <pre> stages an empty body", () => {
   // Once a layer change gives a tag a body, markup admitted before it can hold that
-  // tag without a <pre>. The server reads that body as empty (structure.py), and so
-  // does staging, so the page still starts.
+  // tag without a <pre>. The server reads that body as empty, and so does
+  // staging, so the page still starts.
   document.body.innerHTML = '<main><lf-memo id="memo">Loose words.</lf-memo></main>';
   adoptRegistry({
     $layer: { identity: "body-without-pre" },
@@ -96,7 +96,7 @@ test("an attribute record counts only Leaf elements among its members", () => {
   assert.deepEqual(states.get("size").state.choose.value, ["small"]);
 });
 
-test("native idioms never become widget descriptors or authored widget ancestors", () => {
+test("native idioms never become widget descriptors", () => {
   document.body.innerHTML =
     '<main><table id="native"><tbody><tr><td><lf-nested id="nested">Value</lf-nested></td></tr></tbody></table></main>';
   adoptRegistry({
@@ -116,10 +116,9 @@ test("native idioms never become widget descriptors or authored widget ancestors
     revision: 2,
   });
   assert.deepEqual([...staged.keys()], ["nested"]);
-  assert.deepEqual(staged.get("nested").ancestors, []);
 });
 
-test("a widget nested inside an exhibit stages its declared parent and exhibit fence", () => {
+test("a widget nested inside an exhibit stages its exhibit fence", () => {
   adoptRegistry({
     $layer: { identity: "initial-arrival" },
     "lf-quoted-parent": {
@@ -133,10 +132,6 @@ test("a widget nested inside an exhibit stages its declared parent and exhibit f
   const before = stageWidgetDescriptors(main, {
     kind: "page",
     revision: 2,
-  });
-  assert.deepEqual(before.get("arrival").parent, {
-    id: "quote",
-    tag: "lf-quoted-parent",
   });
   assert.equal(before.get("arrival").quoted, true);
 });
@@ -447,6 +442,9 @@ diff --git a/a.js b/a.js
       resolveWorktreeCounts({ status: "changed" }, 1, [{ summary: null }]),
       null,
     );
+    // One of two diffs is still drawing, so the other's totals aren't the worktree's.
+    const drawn = { summary: { files: 1, additions: 1, deletions: 1, binaryFiles: 0 } };
+    assert.equal(resolveWorktreeCounts({ status: "changed" }, 2, [drawn]), null);
     assert.deepEqual(resolveWorktreeCounts({ status: "clean" }, 0, []), {
       files: 0,
       additions: 0,

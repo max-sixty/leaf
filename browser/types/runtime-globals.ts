@@ -55,12 +55,6 @@ interface Window {
   ) => void;
 }
 
-interface PerformanceResourceTiming {
-  /** How the browser came by the resource, which TypeScript's DOM types leave out:
-   *  "cache" from its own store, "" from the network. */
-  readonly deliveryType?: string;
-}
-
 interface HTMLElement {
   /** The exception behind the first startup fault, kept before modules load. */
   lfStartupException?: { name: string; message: string; stack?: string } | null;
@@ -112,7 +106,7 @@ interface HTMLScriptElement {
 interface HTMLElementTagNameMap {
   "leaf-floating-panel": HTMLElement;
   "leaf-text": import("../runtime/annotations/composing/text-field.js").LeafTextElement;
-  "lf-leaf-icon": HTMLElement;
+  "lf-icon": HTMLElement;
 }
 
 // The events Leaf dispatches with a detail, by where they are heard.
@@ -144,8 +138,6 @@ interface DocumentEventMap {
     description: string;
     travels: boolean;
   }>;
-  /** The margin has laid out its rows. */
-  "lf-margin-layout": CustomEvent<null>;
   /** A text field is about to take an edit of its own, from the field, bubbling and
    * composed (`annotations/composing/text-field.js`, `#beforeEdit`). */
   "lf-before-edit": Event;
@@ -167,14 +159,6 @@ interface DocumentEventMap {
    * (`lib/widget-events.js`, `HOLD`). */
   "lf-hold": Event & { complete?: PromiseLike<unknown> };
 }
-
-// TypeScript's DOM library lacks the platform's close watcher (HTML, "Close requests
-// and close watchers"), which `dom/keyboard/keyboard.ts` holds (`CloseRequests`); only
-// what it uses.
-interface CloseWatcher extends EventTarget {
-  destroy(): void;
-}
-declare var CloseWatcher: { prototype: CloseWatcher; new (): CloseWatcher };
 
 interface Window {
   SpeechRecognition?: new () => import("../runtime/records/dictation.js").Recognition;

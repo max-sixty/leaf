@@ -52,7 +52,7 @@ const missingLinks = Atom.family((links                   ) =>
       const element = elementByIdWith(get, id);
       return element && !settledAway(get, element) ? element : null;
     };
-    return links.filter((href) => !fragmentAddress(href, { named, shown: null }));
+    return links.filter((href) => !fragmentAddress(href, { named }));
   }),
 );
 /** The links among a message's (`messageLinks`) to places the shown revision lacks. */

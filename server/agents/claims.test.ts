@@ -10,7 +10,7 @@ import {
   Path,
   PlatformError,
 } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
+import { DeadHttpLayer } from "./test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
@@ -21,20 +21,6 @@ import { claimantMatches, Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions } from "./sessions";
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
 
 const makeLayer = (
   env: Record<string, string | undefined>,
@@ -178,6 +164,16 @@ describe("agents/claims", () => {
           const takeB = yield* claims.prepare(harnessB, pageB, "/work/b");
           yield* claims.publish(pageB, takeB);
           assert.strictEqual((yield* claims.list("sess-b")).length, 1);
+
+          // An uncommitted discovery symlink alone does not grant ownership.
+          yield* fs.makeDirectory(home.sessionClaims("prepared-only"), {
+            recursive: true,
+          });
+          yield* fs.symlink(
+            pageA,
+            pathService.join(home.sessionClaims("prepared-only"), claimName),
+          );
+          assert.deepStrictEqual(yield* claims.held("prepared-only"), []);
 
           // A takeover moves the link, and removing the claim removes it.
           yield* claims.publish(
@@ -332,7 +328,7 @@ describe("agents/claims", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("loses only the page whose claim can't be read", () =>
+  it.live("surfaces damaged claims and protects them in retireDead", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
@@ -357,27 +353,52 @@ describe("agents/claims", () => {
             PAGE_CLAIM.file(home.claimPath(page), pathService),
             '{"format": "leaf-cl',
           );
+        const clean = yield* claim("sess-clean", "clean");
         const readable = yield* claim("sess-mine", "readable");
-        yield* tear(yield* claim("sess-mine", "torn"));
+        const tornMine = yield* claim("sess-mine", "torn");
+        yield* tear(tornMine);
         yield* tear(yield* claim("sess-other", "other"));
 
-        assert.deepStrictEqual(
-          (yield* claims.held("sess-mine")).map((held) => held.claim.page),
-          [readable],
+        const heldErr = yield* claims.held("sess-mine").pipe(Effect.flip);
+        assert.strictEqual(heldErr._tag, "RecordCorruptError");
+        assert.include(
+          heldErr.message,
+          PAGE_CLAIM.file(home.claimPath(tornMine), pathService),
         );
+        const scopedListErr = yield* claims.list("sess-mine").pipe(Effect.flip);
+        assert.strictEqual(scopedListErr._tag, "RecordCorruptError");
         assert.deepStrictEqual(
-          (yield* claims.list()).map(({ claim }) => claim.page),
-          [readable],
+          (yield* claims.held("sess-clean")).map((held) => held.claim.page),
+          [clean],
+        );
+        // Machine-wide scans skip corrupt claims per file so one bad claim doesn't
+        // fail `leaf page list` or drop every claimed page from `knownPages`.
+        assert.deepStrictEqual(
+          (yield* claims.list()).map(({ claim }) => claim.page).sort(),
+          [clean, readable].sort(),
         );
 
         yield* sessions.ensure("sess-dead", { kind: "pid", pid: 999_999_999 });
+        const tornSessionPage = yield* claim("sess-torn-held", "torn-session");
         yield* sessions.ensure("sess-torn", { kind: "pid", pid: 999_999_999 });
-        yield* fs.writeFileString(
-          SESSION_LIFECYCLE.file(
-            home.sessionFile("sess-torn", LIFECYCLE_SUFFIX),
-            pathService,
-          ),
-          '{"format": "leaf-se',
+        for (const sid of ["sess-torn", "sess-torn-held"]) {
+          yield* fs.writeFileString(
+            SESSION_LIFECYCLE.file(
+              home.sessionFile(sid, LIFECYCLE_SUFFIX),
+              pathService,
+            ),
+            '{"format": "leaf-se',
+          );
+        }
+        const tornLifecycleErr = yield* claims.list("sess-torn-held").pipe(Effect.flip);
+        assert.strictEqual(tornLifecycleErr._tag, "RecordCorruptError");
+        const machineWide = yield* claims.list();
+        assert.deepStrictEqual(
+          machineWide.map(({ claim }) => claim.page).sort(),
+          [clean, readable, tornSessionPage].sort(),
+        );
+        assert.isNull(
+          machineWide.find(({ claim }) => claim.page === tornSessionPage)?.session,
         );
         assert.strictEqual(yield* sessions.retireDead(() => Effect.succeed(false)), 1);
         assert.isNull(yield* sessions.readLifecycle("sess-dead"));
@@ -391,12 +412,12 @@ describe("agents/claims", () => {
   );
 
   it.live(
-    "recognizes a Python-written claim@68.json (with wake) + @69.lifecycle as active and preserves its generation",
+    "a claim is inactive until its session has a lifecycle record, which keeps its generation",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-py-claim-" });
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-claim-70-" });
         const stateDir = pathService.join(dir, "state");
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
@@ -406,36 +427,9 @@ describe("agents/claims", () => {
           const claims = yield* Claims;
           const sessions = yield* Sessions;
 
-          const pySessionId = "py-sess-live-1";
-          const pyGeneration = "py-gen-keep-me";
+          const sessionId = "sess-live-1";
+          const generation = "gen-keep-me";
 
-          // Write Python-shaped @69 lifecycle record with live process.pid owner.
-          const lifecycleDisk = SESSION_LIFECYCLE.file(
-            home.sessionFile(pySessionId, LIFECYCLE_SUFFIX),
-            pathService,
-          );
-          assert.isTrue(lifecycleDisk.endsWith("@69.lifecycle"));
-          yield* fs.makeDirectory(pathService.dirname(lifecycleDisk), {
-            recursive: true,
-          });
-          yield* fs.writeFileString(
-            lifecycleDisk,
-            `${JSON.stringify({
-              format: "leaf-session/69",
-              id: pySessionId,
-              generation: pyGeneration,
-              revision: 2,
-              began: "2026-12-24T11:00:00+00:00",
-              ended: null,
-              provider: false,
-              turn: "py-turn-1",
-              turn_opened: "2026-12-24T11:05:00+00:00",
-              turn_closed: null,
-              owner: { pid: process.pid },
-            })}\n`,
-          );
-
-          // Write Python-shaped claim@68.json including Python's optional `wake` object.
           const claimDisk = PAGE_CLAIM.file(home.claimPath(pageDir), pathService);
           assert.isTrue(claimDisk.endsWith("@68.json"));
           yield* fs.makeDirectory(pathService.dirname(claimDisk), { recursive: true });
@@ -445,41 +439,70 @@ describe("agents/claims", () => {
               format: "leaf-claim/68",
               page: pageDir,
               ts: "2026-12-24T11:01:00+00:00",
-              id: pySessionId,
-              generation: pyGeneration,
-              acquisition: "py-acq-1",
+              id: sessionId,
+              generation,
+              acquisition: "acq-1",
               harness: "claude-code",
               agent: "Claude",
               cwd: pageDir,
-              wake: {
-                ending: "py-turn-0@2026-12-24T11:00:30+00:00",
-                state: "nudged",
-                attempts: 0,
-                retry_at: null,
+            })}\n`,
+          );
+
+          // Without a lifecycle record the claim has no session.
+          const lifecycleDisk = SESSION_LIFECYCLE.file(
+            home.sessionFile(sessionId, LIFECYCLE_SUFFIX),
+            pathService,
+          );
+          assert.isTrue(lifecycleDisk.endsWith("@70.lifecycle"));
+          yield* fs.makeDirectory(pathService.dirname(lifecycleDisk), {
+            recursive: true,
+          });
+          const unrecorded = yield* claims.read(pageDir);
+          assert.isNotNull(unrecorded);
+          assert.isNull(unrecorded!.session);
+          assert.isFalse(yield* claims.isActive(unrecorded));
+          assert.isNull(yield* claims.holder(pageDir));
+
+          // Once one exists with matching generation and a live pid owner,
+          // `Claims.holder` recognizes it as active and `Sessions.ensure` preserves it.
+          yield* fs.writeFileString(
+            lifecycleDisk,
+            `${JSON.stringify({
+              format: "leaf-session/70",
+              id: sessionId,
+              generation,
+              revision: 2,
+              beganAt: "2026-12-24T11:00:00+00:00",
+              endedAt: null,
+              providerNamedTurns: false,
+              owner: { kind: "pid", pid: process.pid },
+              turn: {
+                kind: "open",
+                id: "turn-1",
+                openedAt: "2026-12-24T11:05:00+00:00",
               },
             })}\n`,
           );
 
-          // `Claims.holder` recognizes the Python claim + lifecycle as active.
           const holder = yield* claims.holder(pageDir);
           assert.isNotNull(holder);
-          assert.strictEqual(holder!.claim.id, pySessionId);
-          assert.strictEqual(holder!.claim.generation, pyGeneration);
-          assert.strictEqual(holder!.session?.generation, pyGeneration);
+          assert.strictEqual(holder!.claim.id, sessionId);
+          assert.strictEqual(holder!.claim.generation, generation);
+          assert.strictEqual(holder!.session?.generation, generation);
 
           // Another session is refused by `refuseHeld`.
           const refused = yield* claims
             .refuseHeld(pageDir, { name: "claude-code", session: "other-sess-2" })
             .pipe(Effect.flip);
           assert.instanceOf(refused, RefusedError);
-          assert.include(refused.reason, pySessionId);
+          assert.include(refused.reason, sessionId);
 
-          // `Sessions.ensure` preserves the Python session's generation without invalidating claims.
-          const ensured = yield* sessions.ensure(pySessionId, {
+          // `Sessions.ensure` preserves the session's generation without invalidating claims.
+          const ensured = yield* sessions.ensure(sessionId, {
             kind: "pid",
             pid: process.pid,
           });
-          assert.strictEqual(ensured.generation, pyGeneration);
+          assert.strictEqual(ensured.generation, generation);
           assert.isNotNull(yield* claims.holder(pageDir));
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: stateDir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

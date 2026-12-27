@@ -1,14 +1,25 @@
 /** PR review package, diffs, call diffs, and text-document sources: their identities,
  *  navigation, filtering, and drafts kept when a source changes. */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator } from "playwright/test";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as ProjectionCodeReview from "../../../in_page/projection_code_review.ts";
-import { openPanelThread, postUserEvent, writeField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  postUserEvent,
+  selectionField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import {
+  leafPage,
+  patchManifest,
+  runLeaf,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   openPage,
@@ -23,7 +34,7 @@ import {
   wordBox,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { rootOverflow, suggestionControl } from "./helpers.ts";
+import { rootOverflow, suggestionControl, ticked } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -111,6 +122,9 @@ function callNode(
   };
 }
 
+const valueDigest = (value: unknown): string =>
+  crypto.createHash("md5").update(JSON.stringify(value)).digest("hex").slice(0, 16);
+
 function callDiff(...roots: readonly CallNode[]): CallDiffJson {
   return {
     mode: "diff",
@@ -130,11 +144,6 @@ function newFilePatch(filePath: string, lines: number): string {
     `diff --git a/${filePath} b/${filePath}\nnew file mode 100644\n--- /dev/null\n` +
     `+++ b/${filePath}\n@@ -0,0 +1,${lines} @@\n${body}`
   );
-}
-
-async function patchManifest(patch: string, env: NodeJS.ProcessEnv): Promise<unknown> {
-  const args = ["package", "run", "diff", "patch_manifest.ts"];
-  return JSON.parse(await runLeaf(args, env, { input: patch }));
 }
 
 async function commentId(
@@ -395,6 +404,10 @@ test("PR review package keeps the author's brief distinct, formatted, and stable
   await expect(
     card.locator(".pr-checks tr", { hasText: "Browser contract" }),
   ).toContainText("passed");
+  await expect(card.locator(".pr-observed lf-age")).toHaveAttribute(
+    "datetime",
+    "2026-08-30T16:18:00-07:00",
+  );
   expect(
     await card.evaluate((el) => Reflect.get(el, "__reviewIdentity") === true),
   ).toBe(true);
@@ -413,6 +426,58 @@ test("PR review package keeps the author's brief distinct, formatted, and stable
   await page.emulateMedia({ media: "print" });
   await expect(description).toBeVisible();
   await page.emulateMedia({ media: "screen" });
+});
+
+test("PR review observed age refreshes without a data change", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "pull request clock",
+      '<lf-pr-brief id="reviewed-pr" source="pr-1842"></lf-pr-brief>',
+    ),
+    { packages: [path.join(REPO_ROOT, "examples", "pr-walkthrough.page")] },
+  );
+  await served.setData("pr-1842", {
+    repository: "acme/leaf",
+    number: 1842,
+    title: "Keep observed review evidence current",
+    author: "mara",
+    base: "main",
+    head: "clocked-render",
+    revision: "8f3b2cd",
+    status: "open",
+    description: "The description stays unchanged.",
+    observedAt: new Date().toISOString(),
+    diff: { files: 1, additions: 1, deletions: 0, commits: 1 },
+    checks: { "Unit suite": "passed" },
+  });
+
+  await openPage(page, served.url);
+  const observed = page.locator(".pr-observed");
+  await expect(observed).toHaveText("Observed just now");
+
+  // Only the browser's clock can be moved from here, and every state answer recalibrates
+  // the page's measured offset against the server's real `now` (observeServerNow), which
+  // would undo the jump. Refusing `/api/state` ensures the refresh happens without a data
+  // change or server timestamp recalibration.
+  await page.route("**/api/state*", (route) => route.abort());
+  await page.clock.setFixedTime(new Date(Date.now() + 3 * 60 * 60 * 1000));
+  await ticked(page);
+  await expect(observed).toHaveText("Observed 3h ago");
+
+  await page.locator("#reviewed-pr").evaluate(async (element) => {
+    const parent = element.parentNode!;
+    const next = element.nextSibling;
+    element.remove();
+    await new Promise((resolve) => setTimeout(resolve));
+    parent.insertBefore(element, next);
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  await page.clock.setFixedTime(new Date(Date.now() + 6 * 60 * 60 * 1000));
+  await ticked(page);
+  await expect(observed).toHaveText("Observed 6h ago");
 });
 
 test("native CallDiff JSON preserves spaced paths and exact patch destinations", async ({
@@ -1301,7 +1366,7 @@ test("returning closed call-diff root stays closed unless the user's focused row
   await expect(location).toBeFocused();
 });
 
-test("call diff keeps focus across reorders and root transfers, and falls back removed call comments", async ({
+test("call diff keeps focus across reorders and root transfers, and marks removed call comments outdated", async ({
   page,
   serve,
 }) => {
@@ -1414,7 +1479,7 @@ test("call diff keeps focus across reorders and root transfers, and falls back r
   );
   await told(page);
   expect((await anchorsInPage.call("resolved", page, helperAnchor))?.status).toBe(
-    "fallback",
+    "outdated",
   );
 
   await page.locator(".lf-fp-close").click();
@@ -1447,7 +1512,7 @@ test("call diff keeps focus across reorders and root transfers, and falls back r
     "anchor"
   ] as Parameters<typeof Anchors.resolved>[0];
   expect((await anchorsInPage.call("resolved", page, removedAnchor))?.status).toBe(
-    "fallback",
+    "outdated",
   );
 });
 
@@ -1535,7 +1600,7 @@ for (const quoteAnchor of [true, false]) {
         ? { quote: "Original source words.", prefix: "document", suffix: "" }
         : {}),
     };
-    expect(comment["anchor"]).toEqual(expectedAnchor);
+    expect(comment["anchor"]).toMatchObject(expectedAnchor);
 
     if (quoteAnchor) {
       const head = (await openPanelThread(page, String(comment["id"]))).locator(
@@ -1784,4 +1849,370 @@ test("datum travel resolves destination row rebuilt during beforematch reveal an
   await expect(page.locator(".lf-live")).toHaveText(
     "app.py:2 is not present in the exact patch",
   );
+});
+
+test("call diff projects stable commentable rows", async ({ page, serve }) => {
+  const capture = callDiff(
+    callNode("Limiter.bucket_key(self, request)", "gateway/limits.py", 38, {
+      children: [
+        callNode("if request.token", "gateway/limits.py", 40, {
+          status: "added",
+          kind: "branch",
+        }),
+      ],
+    }),
+  );
+  const patch = `diff --git a/gateway/limits.py b/gateway/limits.py
+--- a/gateway/limits.py
++++ b/gateway/limits.py
+@@ -38,3 +38,5 @@ class Limiter:
+ class Limiter:
+-    def bucket_key(self, request):
+-        return request.remote_addr
++    def bucket_key(self, request):
++        if request.token:
++            return f"tok:{request.token.id}"
++        return f"ip:{request.remote_addr}"
+`;
+  const served = await serveCalls(serve, {
+    title: "Request call change",
+    callsId: "request-calls",
+    callsSource: "request-call-diff",
+    patchSource: "review-patch",
+    collapsed: true,
+    between: '<pre id="code-surface">reference code surface</pre>',
+    calls: capture,
+    // A second file, so the diff draws the filter a reveal clears.
+    patch: {
+      files: [
+        { path: "gateway/limits.py", patch },
+        { path: "gateway/README.md", patch: newFilePatch("gateway/README.md", 1) },
+      ],
+    },
+  });
+
+  await openPage(page, served.url);
+  const widget = page.locator("#request-calls");
+  const lines = widget.locator(".lf-call-line");
+
+  await expect(lines).toHaveCount(3);
+  await expect(widget.locator(".lf-call-summary")).toHaveText(
+    "1 call tree · 1 added · 0 removed",
+  );
+  // Generated counts stay marked `data-lf-gen="1"` so version diffs skip them.
+  await expect(widget.locator(".lf-call-summary")).toHaveAttribute("data-lf-gen", "1");
+  await expect(widget.locator(".lf-call-group-count")).toHaveAttribute(
+    "data-lf-gen",
+    "1",
+  );
+  const groups = widget.locator(".lf-call-group");
+  await expect(groups).toHaveCount(1);
+  const group = groups.first();
+  const summary = group.locator(":scope > summary");
+  const rootLocation = widget
+    .locator(".lf-call-root-location .lf-call-location")
+    .first();
+  await expect(rootLocation).toHaveText("gateway/limits.py:38");
+  await expect(rootLocation).toBeVisible();
+  await expect(summary.locator("a, button")).toHaveCount(0);
+  expect(await group.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+    await page
+      .locator("#code-surface")
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+  );
+  await expect(group).toHaveAttribute("open", "");
+  await expect(widget.locator(".lf-call-toggle")).toHaveAttribute(
+    "aria-label",
+    "Collapse call tree",
+  );
+  await expect(lines.nth(0)).toHaveAttribute("data-lf-meta", "");
+  await expect(lines.nth(0).locator(".lf-call-body")).toHaveText(
+    "Call diff: main → feature",
+  );
+  await resized(page, 900, 900);
+  expect(
+    await lines.nth(0).evaluate((line) => line.scrollWidth <= line.clientWidth),
+  ).toBe(true);
+
+  // Ordinary buttons keep the same ink on tinted document and shadow surfaces.
+  for (const control of [".lf-call-toggle", ".lf-diff-file-comment"]) {
+    const [before, tinted] = await page
+      .locator(control)
+      .first()
+      .evaluate((button) => {
+        const parent = button.parentElement!;
+        const prior = parent.style.color;
+        const orig = getComputedStyle(button).color;
+        parent.style.color = "rgb(200, 0, 100)";
+        const after = getComputedStyle(button).color;
+        parent.style.color = prior;
+        return [orig, after] as const;
+      });
+    expect(before, control).toBe(tinted);
+  }
+
+  await widget.locator(".lf-call-toggle").click();
+  await expect(group).not.toHaveAttribute("open", "");
+  await expect(widget.locator(".lf-call-toggle")).toHaveAttribute(
+    "aria-label",
+    "Expand call tree",
+  );
+  await widget.locator(".lf-call-toggle").click();
+  await expect(group).toHaveAttribute("open", "");
+  await expect(widget.locator(".lf-call-toggle")).toHaveAttribute(
+    "aria-label",
+    "Collapse call tree",
+  );
+
+  const fileHeader = page.locator("#patch .lf-diff-file summary").first();
+  await expect(fileHeader).toHaveAttribute(
+    "data-lf-datum",
+    '["gateway/limits.py","file"]',
+  );
+  await expect(fileHeader).toHaveAttribute(
+    "data-lf-datum-label",
+    "gateway/limits.py · file",
+  );
+  await expect(lines.nth(1)).toHaveAttribute("data-lf-root", "");
+  await expect(lines.nth(1)).toHaveAttribute("data-lf-projection", "");
+  await expect(lines.nth(1)).toHaveAttribute("data-lf-datum", /.+/);
+  await expect(lines.nth(2)).toHaveAttribute("data-lf-status", "added");
+  await expect(lines.nth(2).locator(".lf-call-marker")).toHaveText("+");
+  await expect(lines.nth(2)).toHaveAttribute(
+    "data-lf-datum-label",
+    "added call if request.token at gateway/limits.py:40",
+  );
+  await expect(lines.nth(2).locator(".lf-call-location")).toHaveText(
+    "gateway/limits.py:40",
+  );
+  expect(
+    await lines
+      .nth(2)
+      .locator(".lf-call-marker")
+      .evaluate((el) => getComputedStyle(el).userSelect),
+  ).toBe("none");
+
+  const selected = await lines
+    .nth(2)
+    .locator(".lf-call-body")
+    .evaluate((body) => {
+      const range = document.createRange();
+      range.selectNodeContents(body);
+      const selection = getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      Reflect.set(body.closest(".lf-call-line")!, "__callIdentity", true);
+      return selection.toString();
+    });
+  expect(selected).toBe("└─ if request.token");
+  await expect(selectionField(page)).toBeVisible();
+
+  const updated = {
+    ...callDiff(
+      capture.trees[0]!.tree,
+      callNode("Limiter.secondary(self)", "gateway/limits.py", 50, {
+        children: [
+          callNode("return True", "gateway/limits.py", 51, { status: "added" }),
+        ],
+      }),
+    ),
+    to: "feature-2",
+  };
+  await served.setData("request-call-diff", updated);
+  await told(page);
+  await expect(groups).toHaveCount(2);
+  // A row of a tree the capture left as it was names that tree still, even when the
+  // capture's own metadata (`to`) moves.
+  await expect(lines.nth(2)).toHaveAttribute(
+    "data-lf-value",
+    valueDigest(updated.trees[0]!.tree),
+  );
+  await expect(group).toHaveAttribute("open", "");
+  await expect(groups.nth(1)).toHaveAttribute("open", "");
+  await expect(widget.locator(".lf-call-toggle")).toHaveAttribute(
+    "aria-label",
+    "Collapse all 2 call trees",
+  );
+  await expect(lines.nth(2).locator(".lf-call-location")).toHaveText(
+    "gateway/limits.py:40",
+  );
+  expect(
+    await lines.nth(2).evaluate((el) => Reflect.get(el, "__callIdentity") === true),
+  ).toBe(true);
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe(selected);
+
+  await selectionField(page).click();
+  await expect(page.locator("#lf-anchored-comment-box-quote")).toContainText(
+    `“${selected}”`,
+  );
+  await expect(page.locator(".lf-response-control")).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#patch [data-line-type]")).toHaveCount(0);
+  const entries = await page.evaluate(() => history.length);
+  await summary.click();
+  await expect(group).not.toHaveAttribute("open", "");
+  await expect(rootLocation).toBeVisible();
+  await rootLocation.click();
+  await expect(group).not.toHaveAttribute("open", "");
+  const context = page.locator(
+    "lf-diff [data-lf-datum-label='gateway/limits.py · old line 38 · new line 38']",
+  );
+  await expect(context).toBeInViewport();
+  await expect(page.locator(".lf-live")).toHaveText(
+    "Opened gateway/limits.py:38 in the exact patch",
+  );
+  await expect(context).toBeFocused();
+  await summary.click();
+  await expect(group).toHaveAttribute("open", "");
+
+  const search = page.locator("#patch .lf-diff-search input");
+  await search.fill("nothing-matches");
+  await expect(context).toBeHidden();
+  await lines.nth(2).locator(".lf-call-location").click();
+  await expect(search).toHaveValue("");
+  const added = page.locator(
+    "lf-diff [data-lf-datum-label='gateway/limits.py · new line 40']",
+  );
+  await expect(added).toBeInViewport();
+  await expect(page.locator(".lf-live")).toHaveText(
+    "Opened gateway/limits.py:40 in the exact patch",
+  );
+  await expect(added).toBeFocused();
+  expect(await page.evaluate(() => history.length)).toBe(entries + 2);
+
+  await served.setData(
+    "review-patch",
+    patch.replaceAll(" class Limiter:", " class Limiter:  # raw source"),
+  );
+  await told(page);
+  await expect(context).toContainText("class Limiter:  # raw source");
+  await rootLocation.click();
+  await expect(context).toBeInViewport();
+  await expect(page.locator(".lf-live")).toHaveText(
+    "Opened gateway/limits.py:38 in the exact patch",
+  );
+
+  // Native tab order exposes source navigation even with the call tree closed.
+  await summary.click();
+  await expect(group).not.toHaveAttribute("open", "");
+  await page.keyboard.press("Shift+Tab");
+  await expect(rootLocation).toBeFocused();
+  expect(await rootLocation.evaluate((node) => node.matches(":focus-visible"))).toBe(
+    true,
+  );
+  await page.keyboard.press("Enter");
+  await expect(context).toBeFocused();
+  await expect(group).not.toHaveAttribute("open", "");
+  await expect(context).toBeInViewport();
+  await summary.click();
+  await expect(group).toHaveAttribute("open", "");
+  await rendered(page);
+  await page.keyboard.press("Space");
+  await expect(group).not.toHaveAttribute("open", "");
+  await rendered(page);
+  await page.keyboard.press("Enter");
+  await expect(group).toHaveAttribute("open", "");
+
+  await page.evaluate(() => getSelection()!.removeAllRanges());
+  await lines.nth(2).click({ modifiers: ["Alt"] });
+  await expect(page.locator(".lf-response-control")).toBeFocused();
+  await writeField(
+    page.locator(".lf-anchored-comment-box-draft leaf-text"),
+    "Review this added call.",
+  );
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await roundTrip(page);
+  const firstCommentId = await commentId(
+    () => served.readEvents(),
+    "Review this added call.",
+  );
+  await expect(
+    (await openPanelThread(page, firstCommentId)).locator(".lf-thread-quote-head"),
+  ).toHaveText("§ added call if request.token at gateway/limits.py:40");
+
+  await served.setData(
+    "review-patch",
+    "diff --git a/gateway/limits.py b/gateway/limits.py\n" +
+      "--- a/gateway/limits.py\n+++ b/gateway/limits.py\n" +
+      "@@ -100 +102 @@\n shifted_call()\n",
+  );
+  await served.setData(
+    "request-call-diff",
+    callDiff(callNode("shifted_call()", "gateway/limits.py", 102)),
+  );
+  await told(page);
+  const shifted = page.locator(
+    "lf-diff [data-lf-datum-label='gateway/limits.py · old line 100 · new line 102']",
+  );
+  await rootLocation.click();
+  await expect(shifted).toBeInViewport();
+  await expect(page.locator(".lf-live")).toHaveText(
+    "Opened gateway/limits.py:102 in the exact patch",
+  );
+
+  await resized(page, 390, 900);
+  expect(await rootOverflow(page)).toBe(0);
+});
+
+test("a call opens its patch line in another tab, and either takes a reaction", async ({
+  page,
+  serve,
+}) => {
+  const file = "src/summary.rs";
+  const served = await serveCalls(serve, {
+    calls: callDiff(
+      callNode("handle(request)", file, 3, {
+        children: [callNode("summarize(request)", file, 1)],
+      }),
+    ),
+    patch: { files: [{ path: file, patch: newFilePatch(file, 3) }] },
+  });
+  await openPage(page, served.url);
+  const link = page.locator("#calls").getByRole("link", { name: `${file}:1` });
+  const line = page.locator(`#patch [data-lf-datum-label='${file} · new line 1']`);
+  const opened = page.url();
+
+  await test.step("the platform's own ways to open a tab leave this one where it was", async () => {
+    for (const press of [
+      () => link.click({ modifiers: ["ControlOrMeta"] }),
+      () => link.click({ button: "middle" }),
+    ]) {
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), press()]);
+      await expect(tab).toHaveURL(`${opened.split("#")[0]}#patch`);
+      await tab.close();
+      expect(page.url()).toBe(opened);
+    }
+  });
+
+  const reactsTo = async (target: Locator, element: string) => {
+    const datum = (await target.getAttribute("data-lf-datum"))!;
+    await page.keyboard.press("e");
+    await expect(
+      page.locator('[data-lf-margin-entry-owner="responses"]:visible').first(),
+    ).toBeVisible();
+    await sending(page, "the reaction", () => page.keyboard.press("1"));
+    const reaction = (await served.readEvents()).findLast(
+      (event) => event.kind === "comment" && event["emoji"],
+    )!;
+    expect(reaction["anchor"]).toMatchObject({ element, datum });
+    return (reaction["anchor"] as { value?: string }).value ?? null;
+  };
+
+  await test.step("a call's reaction names the value it showed as well as its place", async () => {
+    await link.focus();
+    const call = link.locator("xpath=ancestor::*[@data-lf-datum][1]");
+    const value = await call.getAttribute("data-lf-value");
+    expect(value).not.toBeNull();
+    expect(await reactsTo(call, "calls")).toBe(value);
+  });
+
+  await test.step("the line's address holds its key, and its reaction only that", async () => {
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await expect(line).toBeFocused();
+    const key = `["${file}","source","new",1]`.replaceAll('"', "%22");
+    expect(page.url().endsWith(`#patch:${key}`), page.url()).toBe(true);
+    expect(await reactsTo(line, "patch")).toBeNull();
+  });
 });

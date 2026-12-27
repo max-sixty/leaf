@@ -1,5 +1,6 @@
 /** What the margin says about agent work and receipts: tone, claims, acknowledgments,
  *  whose turn a thread is, and where a status traces. */
+import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
@@ -7,14 +8,10 @@ import type * as MarginStatus from "../../../in_page/margin_status.ts";
 import { openPanelThread, openThreads, textField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
-import { tokenColour } from "../../harness/rings.ts";
-import {
-  addTestWidgetPackage,
-  leafPage,
-  runLeaf,
-  type ServeFixture,
-} from "../../harness/serve.ts";
+import { BOARD_PAGE, PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
+import { expectDrawnIn, tokenColour } from "../../harness/rings.ts";
+import { addTestWidgetPackage, leafPage, runLeaf } from "../../harness/serve.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   marginsLaidOut,
   openPage,
@@ -25,8 +22,9 @@ import {
   select,
   sending,
   told,
+  waitForRevision,
 } from "../../harness/waits.ts";
-import { BOARD_PAGE } from "../navigation/helpers.ts";
+import { goToAddress } from "../navigation/helpers.ts";
 import {
   claimPage,
   commentOn,
@@ -35,6 +33,7 @@ import {
   expectNear,
   openNewPage,
   openPageMap,
+  recordPickup,
   rowFor,
 } from "./helpers.ts";
 
@@ -63,32 +62,6 @@ interface ArrivalWindow extends Window {
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-async function recordPickup(
-  page: Page,
-  served: Awaited<ReturnType<ServeFixture>>,
-  eventIds: readonly string[],
-): Promise<void> {
-  const response = await page.request.get(
-    `${new URL(served.baseUrl).origin}/api/state`,
-  );
-  try {
-    const state = (await response.json()) as {
-      claim_session: string | null;
-      turn: string | null;
-    };
-    served.appendEvent({
-      kind: "pickup",
-      author: "page",
-      events: [...eventIds],
-      phase: "opened",
-      session: state.claim_session,
-      turn: state.turn,
-    });
-  } finally {
-    await response.dispose();
-  }
-}
 
 function watchArrivals(page: Page): Promise<void> {
   return page.evaluate(() => {
@@ -182,7 +155,7 @@ test("margin entry tone stays distinct from control and agent state", async ({
       };
     });
   const readAll = () => Promise.all(buttons.map(readButton));
-  const assertIconOnly = (rs: Awaited<ReturnType<typeof readAll>>) => {
+  const assertSymbolOnly = (rs: Awaited<ReturnType<typeof readAll>>) => {
     expect([rs[0]!.shell, rs[0]!.mark]).toEqual([rs[1]!.shell, rs[1]!.mark]);
     expect([rs[1]!.shell, rs[1]!.mark]).toEqual([rs[2]!.shell, rs[2]!.mark]);
     expect(new Set(rs.map((r) => r.icon)).size).toBe(3);
@@ -207,7 +180,7 @@ test("margin entry tone stays distinct from control and agent state", async ({
         );
         const anim = state === "busy" ? "lf-runtime-4f3c2a8d-working" : "none";
         expect(readings.every((r) => r.animation === anim)).toBe(true);
-        assertIconOnly(readings);
+        assertSymbolOnly(readings);
       }
 
       await marginStatus.call("setToneState", page, "busy");
@@ -248,8 +221,8 @@ test("margin entry tone stays distinct from control and agent state", async ({
         expect(await button.evaluate((n) => n.matches(":focus-visible"))).toBe(true);
         focused.push(await readButton(button));
       }
-      assertIconOnly(hovered);
-      assertIconOnly(focused);
+      assertSymbolOnly(hovered);
+      assertSymbolOnly(focused);
     });
   }
 });
@@ -296,7 +269,7 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
             border: s.borderTopColor,
             background: s.backgroundColor,
             icon: getComputedStyle(
-              node.querySelector(":scope > .lf-margin-entry-icon")!,
+              node.querySelector(":scope > .lf-margin-entry-symbol")!,
             ).color,
           };
         });
@@ -318,8 +291,8 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
       await expect(marker).toHaveAttribute("data-lf-agent-workflow", "working");
       expect(await readMarker()).toEqual({ ...initial, icon: accent });
       await expect(marker).toHaveAttribute("data-identity-probe", "retained");
-      await expect(marker.locator(".lf-margin-entry-icon")).toHaveAttribute(
-        "data-lf-icon",
+      await expect(marker.locator(".lf-margin-entry-symbol")).toHaveAttribute(
+        "data-lf-symbol",
         "comment",
       );
       await expect(cluster.locator(".lf-margin-entry:visible")).toHaveCount(1);
@@ -372,13 +345,13 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
       await expect(
         dialog
           .locator(".lf-page-map-action")
-          .filter({ has: page.locator('[data-lf-icon="comment"]') }),
+          .filter({ has: page.locator('[data-lf-symbol="comment"]') }),
       ).toHaveCount(2);
       await expect(dialog.locator('[data-lf-map-item^="activity:"]')).toHaveCount(0);
       const workingRow = dialog.locator('[data-lf-agent-workflow="working"]');
       await expect(workingRow).toHaveCount(1);
       await expect(workingRow.locator(".lf-margin-kind")).toHaveAttribute(
-        "data-lf-icon",
+        "data-lf-symbol",
         "comment",
       );
       await expect(workingRow.locator(".lf-margin-kind")).toHaveCSS("color", accent);
@@ -471,6 +444,204 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
   }
 });
 
+for (const [scheme, target] of [
+  ["light", "bracket"],
+  // The question's own group, whose heading would hold its comments in its place.
+  ["dark", "bracket-decision"],
+] as const) {
+  test(`a thread waiting on the user colors its margin entry on ${target} in ${scheme}`, async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      target === "bracket"
+        ? QUESTION_PAGE
+        : QUESTION_PAGE.replace(
+            '<h2 id="bracket-decision-h">Which bracket should we use?</h2>',
+            "",
+          ),
+    );
+    const root = served.appendEvent(commentOn(target, "Can these share one visit?"));
+    await page.emulateMedia({ colorScheme: scheme });
+    await openPage(page, served.baseUrl);
+    await resized(page, 1440, 900);
+    const cluster = rowFor(page, target);
+    const marker = cluster.locator(":scope > .lf-margin-marker");
+    const paint = () =>
+      marker.evaluate((node) => ({
+        background: getComputedStyle(node).backgroundColor,
+        icon: getComputedStyle(node.querySelector(".lf-margin-entry-symbol")!).color,
+      }));
+    const expectTurn = async (yours: boolean) => {
+      await told(page);
+      if (yours) await expect(marker).toHaveAttribute("data-lf-turn", "user");
+      else await expect(marker).not.toHaveAttribute("data-lf-turn", /./);
+      await rendered(page);
+      expect((await marker.getAttribute("title"))!.includes("Your turn")).toBe(yours);
+      expect(await paint()).toEqual(yours ? asking : resting);
+    };
+    const resting = {
+      background: (await paint()).background,
+      icon: await tokenColour(page, "--lf-accent"),
+    };
+    const asking = {
+      background: await tokenColour(page, "--lf-ok-wash"),
+      icon: await tokenColour(page, "--lf-ok-ink"),
+    };
+    const says = (author: "user" | "agent", parent: string, text: string) =>
+      served.appendEvent({
+        kind: "reply",
+        author,
+        parent,
+        text,
+        ...(author === "agent" ? { agent: "Claude", revision: 1, question: true } : {}),
+      });
+    await expectTurn(false);
+
+    const asked = served.appendEvent({
+      ...commentOn(target, "Which two share a visit?"),
+      author: "agent",
+      agent: "Claude",
+      question: true,
+    });
+    await expectTurn(true);
+    await expect(marker).toHaveAttribute("aria-label", /^2 threads, Your turn,/);
+    says("user", asked.id, "The first two.");
+    await expectTurn(false);
+    says("agent", asked.id, "Which visit should we choose?");
+    await expectTurn(true);
+
+    await test.step("Page Map lists the thread waiting on the user first", async () => {
+      const dialog = await openPageMap(page);
+      const rows = dialog.locator('.lf-page-map-action[data-lf-map-item^="comment:"]');
+      await expect(rows).toHaveCount(2);
+      await expect(rows.first()).toHaveAttribute("data-lf-turn", "user");
+      await expect(rows.first().locator(".lf-page-map-action-context")).toHaveText(
+        "Your turn",
+      );
+      await expect(rows.last()).not.toHaveAttribute("data-lf-turn", /./);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    });
+
+    await test.step("work on one thread leaves the other's turn showing", async () => {
+      await claimPage(served.pageDir, isolatedSession.env);
+      await recordPickup(page, served, [root.id, asked.id]);
+      await expectTurn(true);
+      await expect(marker).toHaveAttribute("data-lf-agent-workflow", "delivered");
+      await runLeaf(
+        ["task", "status", served.pageDir, root.id, "running", "--text", "Checking."],
+        isolatedSession.env,
+      );
+      await expectTurn(true);
+      await expect(marker).toHaveAttribute("data-lf-agent-workflow", "working");
+      await resized(page, 390, 760);
+      await expect(cluster).toHaveAttribute("data-lf-place", "pin");
+      await expectTurn(true);
+    });
+
+    for (const { id } of [root, asked]) says("user", id, "Back with the agent.");
+    await expectTurn(false);
+  });
+}
+
+test("a receipt is a status to read until work makes it a disclosure to press", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  // One choice answers the question, and its widget leaves the answer's receipt to the
+  // margin.
+  const single = QUESTION_PAGE.replace(
+    '<lf-options id="jobs" multiple>',
+    '<lf-options id="jobs">',
+  );
+  const { "lf-options": options } = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, "packages/default/registry.json"), "utf8"),
+  ) as { "lf-options": { awaits: Record<string, unknown> } };
+  delete options.awaits["receipt"];
+  const served = await serve(single, {
+    files: { "page/registry.json": JSON.stringify({ "lf-options": options }) },
+  });
+  await claimPage(served.pageDir, isolatedSession.env);
+  await openPage(page, served.baseUrl);
+  await resized(page, 1440, 900);
+  const cluster = rowFor(page, "jobs-decision");
+  const marker = cluster.locator(":scope > .lf-margin-marker");
+  await sending(page, "the mounts choice", () => page.locator("#job-mounts").click());
+  const choice = String(
+    (await served.readEvents()).findLast((event) => event["widget"] === "jobs")!["id"],
+  );
+  await marker.evaluate((node: HTMLElement) => {
+    node.dataset["identityProbe"] = "kept";
+  });
+
+  const expectStatus = async (phase: string) => {
+    await expect(marker).toHaveAttribute("title", phase);
+    await expect(marker).toHaveAttribute("role", "status");
+    await expect(marker).toHaveAttribute(
+      "aria-label",
+      new RegExp(`^${phase}[, ].*choose`),
+    );
+    await expect(marker).toHaveAttribute("tabindex", "-1");
+    await expect(marker).toHaveCSS("cursor", "default");
+    await expect(marker).toHaveAttribute("data-identity-probe", "kept");
+  };
+  await expectStatus("Queued for Claude");
+
+  await test.step("g reaches the status, which never becomes the rail's Tab stop", async () => {
+    await goToAddress(page, "Margin entry", "jobs-decision");
+    await expect(marker).toBeFocused();
+    await dispatchResizes(page);
+    await expect(marker).toBeFocused();
+    await expect(marker).toHaveAttribute("tabindex", "-1");
+    const stop = page.locator('.lf-margin-marker[tabindex="0"]:visible');
+    await expect(stop).toHaveCount(1);
+    await expect(stop).toHaveAttribute("data-lf-behavior", "disclosure");
+  });
+
+  await recordPickup(page, served, [choice]);
+  await told(page);
+  await expectStatus("Delivered");
+
+  await test.step("an action on the target carries the receipt in its place", async () => {
+    await marginStatus.call("offerEditDisclosure", page);
+    const carrier = cluster.locator('[data-lf-margin-entry-key="edit"]');
+    await expect(marker).toBeHidden();
+    await expect(carrier).toHaveAttribute("data-lf-agent-workflow", "delivered");
+    await expect(carrier).toHaveAttribute("aria-description", "Delivered");
+    await expect(cluster.locator(".lf-margin-entry:visible")).toHaveCount(1);
+    await contributions.call("withdraw", page, "workflow-primary-probe");
+    await expect(marker).toBeVisible();
+  });
+
+  await runLeaf(
+    ["task", "status", served.pageDir, choice, "running", "--text", "checking mounts"],
+    isolatedSession.env,
+  );
+  await told(page);
+  await expect(marker).toHaveAttribute("title", "On it · checking mounts");
+  await expect(marker).toHaveAttribute("role", "button");
+  await expect(marker).toHaveCSS("cursor", "pointer");
+  await expect(marker).toHaveAttribute("data-identity-probe", "kept");
+
+  // A version that shows the choice leaves the work owed until the agent ends it.
+  const { revision } = await served.publish(
+    2,
+    single.replace('<lf-option id="job-mounts"', '<lf-option id="job-mounts" selected'),
+    "Honor the mounts choice",
+  );
+  await waitForRevision(page, revision);
+  await expect(cluster).toHaveCount(1);
+  await runLeaf(
+    ["task", "status", served.pageDir, choice, "done"],
+    isolatedSession.env,
+  );
+  await told(page);
+  await expect(cluster).toHaveCount(0);
+});
+
 test("unread dots wear the user's green only on threads waiting on the user", async ({
   page,
   serve,
@@ -528,7 +699,7 @@ test("unread dots wear the user's green only on threads waiting on the user", as
   const askingMarker = markerOf("asking");
   const fyiMarker = markerOf("fyi");
   const workingMarker = markerOf("working");
-  const leafDot = page.locator(".lf-fp-leaf .lf-fp-news-dot");
+  const iconDot = page.locator(".lf-fp-icon .lf-fp-news-dot");
 
   const inBothSchemes = async (
     check: (green: string, blue: string) => Promise<void>,
@@ -552,7 +723,7 @@ test("unread dots wear the user's green only on threads waiting on the user", as
       blue,
     );
     await expect(workingMarker.locator(".lf-unread-dot")).toHaveCount(0);
-    await expect(leafDot).toHaveCSS("background-color", green);
+    await expect(iconDot).toHaveCSS("background-color", green);
   });
 
   await openThreads(page);
@@ -596,7 +767,7 @@ test("unread dots wear the user's green only on threads waiting on the user", as
   await expect(askingMarker.locator(".lf-unread-dot")).toHaveCount(0);
   await expect(askingMarker).toHaveAttribute("data-lf-turn", "user");
   await inBothSchemes(async (_g, blue) => {
-    await expect(leafDot).toHaveCSS("background-color", blue);
+    await expect(iconDot).toHaveCSS("background-color", blue);
   });
 
   served.appendEvent({
@@ -614,7 +785,7 @@ test("unread dots wear the user's green only on threads waiting on the user", as
       "background-color",
       blue,
     );
-    await expect(leafDot).toHaveCSS("background-color", blue);
+    await expect(iconDot).toHaveCSS("background-color", blue);
   });
 
   await resized(page, 390, 760);
@@ -881,23 +1052,7 @@ test("status hover trace uses a registered visual surface", async ({
   await expect(page.locator("#outer")).not.toHaveAttribute("data-lf-traced", "");
 
   const ink = await tokenColour(page, "--lf-target-trace-ink");
-  const drawn = await surface.evaluate((part) => {
-    const shapes = "path, rect, circle, ellipse, line, polyline, polygon";
-    const list = part.matches(shapes) ? [part] : [...part.querySelectorAll(shapes)];
-    return {
-      outline: getComputedStyle(part).outlineStyle,
-      strokes: list.map((shape) => {
-        const s = getComputedStyle(shape);
-        return [s.stroke, Number.parseFloat(s.strokeWidth)] as const;
-      }),
-    };
-  });
-  expect(drawn.outline, JSON.stringify(drawn)).toBe("none");
-  expect(drawn.strokes.length, JSON.stringify(drawn)).toBeGreaterThan(0);
-  expect(
-    drawn.strokes.every(([stroke, w]) => stroke === ink && w === 1.5),
-    JSON.stringify({ drawn, ink }),
-  ).toBe(true);
+  await expectDrawnIn(surface, ink, 1.5);
 
   await page.mouse.move(0, 0);
   await expect(page.locator("[data-lf-traced]")).toHaveCount(0);

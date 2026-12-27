@@ -18,7 +18,6 @@ import { byRank } from "../../lib/rank.js";
 
 
 
-
 // A state coordinate, `[owner, unit, verb]`, as the key the folds index it by. The
 // server sends the tuple (server/records/projection.ts); the browser keys it here.
 export const stateCoordinate = (owner        , unit        , verb        ) =>
@@ -30,9 +29,9 @@ export function foldedValue(
 ) {
   const value = event.detail.value;
   // An attribute record is a set, which the server's value lists sorted
-  // (`projection.folded_value`); a pending action's value takes the same shape.
-  // Unresolved detail has not passed admission, so a value that is no list is drawn
-  // as it came until admission refuses it.
+  // (server/records/projection.ts, `foldedValue`); a pending action's value takes the
+  // same shape. Unresolved detail has not passed admission, so a value that is no list
+  // is drawn as it came until admission refuses it.
   if (record.kind === "attribute" && Array.isArray(value)) return value.toSorted();
   return value ?? null;
 }
@@ -52,83 +51,51 @@ const compareProjected = (a                 , b                 ) => {
 
 /* Fold normalized durable entries and pending local gestures into the canonical
    projection views. Each entry carries `coordinate`, `e`, `unit`, `spec`, and `value`;
-   it may also carry `restated`, `rank`, `inForce`, `scope`, or `terminal`. Pending
+   it may also carry `restated`, `rank`, `inForce` or `scope`. Pending
    entries are already filtered for rejection and authoritative receipts by their
-   delivery owner. A pending undo removes its target from the same coordinate fold,
+   delivery owner. An entry `undone` names leaves the same coordinate fold,
    revealing the newest surviving local action, the newest durable action the server
    says is in force (`inForce`), or authored state in that order. A verb has one writer, so a
    coordinate a local gesture reaches never holds an agent's report. */
 export function foldProjection({
   entries = [],
-  actionIds = [],
   desiredIds = [],
-  coverage = [],
   pendingEntries = [],
+  undone = new Map(),
 }                  = {})             {
-  const actions                               = new Map();
   const classified                               = new Map();
   const desired                               = new Map();
-  const byId                               = new Map();
   const pendingWithdrawals                               = new Map();
 
-  for (const entry of entries) {
-    classified.set(entry.e.id, entry);
-    byId.set(entry.e.id, entry);
-  }
+  for (const entry of entries) classified.set(entry.e.id, entry);
 
-  for (const id of actionIds) {
-    const entry = byId.get(id);
-    if (entry && !entry.terminal) actions.set(entry.coordinate, entry);
-  }
   for (const id of desiredIds) {
-    const entry = byId.get(id);
-    if (entry && !entry.terminal) desired.set(entry.coordinate, entry);
+    const entry = classified.get(id);
+    if (entry) desired.set(entry.coordinate, entry);
   }
 
-  // Coverage can contain invalid, retired, or out-of-window records that have no
-  // normalized entry. They remain classified so readiness accounts for them once.
-  for (const record of coverage) {
-    const e = record.event;
-    if (e.kind === "undo" || classified.has(e.id)) continue;
-    classified.set(e.id, { e, terminal: record.coordinate === null });
-  }
-
-  const pendingActions                    = [];
-  const withdrawn              = new Set();
   const recompute = (coordinate        ) => {
-    const local = pendingActions
-      .filter((entry) => entry.coordinate === coordinate && !withdrawn.has(entry.e.id))
+    const local = pendingEntries
+      .filter((entry) => entry.coordinate === coordinate && !undone.has(entry.e.id))
       .at(-1);
     const durable = [...classified.values()]
-      .filter((entry)                           =>
-        Boolean(
-          entry.inForce &&
-          entry.coordinate === coordinate &&
-          !withdrawn.has(entry.e.id),
-        ),
+      .filter(
+        (entry) =>
+          entry.inForce && entry.coordinate === coordinate && !undone.has(entry.e.id),
       )
       .sort(compareProjected)
       .at(-1);
     const action = local ?? durable;
-    for (const view of [actions, desired])
-      if (action) view.set(coordinate, action);
-      else view.delete(coordinate);
+    if (action) desired.set(coordinate, action);
+    else desired.delete(coordinate);
   };
 
-  for (const entry of pendingEntries) {
-    if (entry.kind === "undo") {
-      const targetId = entry.targetId ?? entry.target.e.id;
-      const target = classified.get(targetId) ?? entry.target;
-      withdrawn.add(targetId);
-      pendingWithdrawals.set(targetId, target);
-      recompute(entry.coordinate);
-      continue;
-    }
-    pendingActions.push(entry);
-    recompute(entry.coordinate);
-  }
+  for (const entry of undone.size ? [...entries, ...pendingEntries] : [])
+    if (undone.has(entry.e.id)) pendingWithdrawals.set(entry.e.id, entry);
+  for (const { coordinate } of [...pendingEntries, ...pendingWithdrawals.values()])
+    recompute(coordinate);
 
-  return { classified, actions, desired, pendingWithdrawals };
+  return { classified, desired, pendingWithdrawals };
 }
 
 const authoredValue = (
@@ -333,6 +300,3 @@ export function holdsState(widget                                     , verb    
   if (!state.action) return false;
   return !widget.specs.get(verb)?.record || populated(state.value);
 }
-
-export const isProjectionEntry = (entry                 )                           =>
-  entry.coordinate !== undefined;

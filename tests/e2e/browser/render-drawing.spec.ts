@@ -6,6 +6,7 @@ import { type Browser, devices, type Locator, type Page } from "playwright/test"
 import type * as RenderDrawing from "../../in_page/render_drawing.ts";
 import {
   centre,
+  modeExit,
   openDevtools,
   openPanelThread,
   openThreads,
@@ -16,6 +17,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
+import { TARGETS_PAGE } from "../harness/pages.ts";
 import {
   leafPage,
   LONG_PAGE,
@@ -44,8 +46,26 @@ import {
   SAMPLE_PNG,
   solidPng,
 } from "./drafts/helpers.ts";
+import {
+  type Box,
+  cursorAt,
+  type DrawingPayload,
+  drawOver,
+  expectDrawMode,
+  expectNearArray,
+  MAP_CHOICE_PAGE,
+  markBox,
+  markRelation,
+  type Point,
+  pressed,
+  sendDrawing,
+  STROKE,
+  strokeOver,
+  SWATCH_PAGE,
+  trace,
+} from "./drawing-helpers.ts";
 import { expectNear } from "./margin/helpers.ts";
-import { PANEL, TARGETS_PAGE } from "./navigation/helpers.ts";
+import { PANEL } from "./navigation/helpers.ts";
 import { THREAD_DIFF_PAGE } from "./threads/support.ts";
 import { boxOf } from "./widgets/helpers.ts";
 
@@ -59,23 +79,6 @@ const MARK = ".lf-drawing-mark";
 const DRAFT_SUBMIT =
   ".lf-anchored-comment-box-draft .lf-compose-field .lf-compose-submit";
 
-type Point = readonly [number, number];
-type Box = { x: number; y: number; width: number; height: number };
-interface DrawingPayload {
-  box: readonly [number, number];
-  strokes: readonly (readonly Point[])[];
-  frame?: {
-    root: string;
-    path: readonly { tag: string; index: number; siblings: number }[];
-  };
-  says?: string;
-}
-
-const STROKE: readonly [Point, Point, Point] = [
-  [0.22, 0.62],
-  [0.5, 0.25],
-  [0.78, 0.62],
-];
 const NATIVE_FRAME_PAGE = leafPage(
   "anonymous visual frames",
   '<h1 id="title">Sketches</h1><figure id="visuals">' +
@@ -93,17 +96,6 @@ const cutList = (part: string, other = "Side panel", lead = "") =>
       `<tr id="side"><td>${other}</td><td>720 mm</td></tr>` +
       `<tr id="plinth"><td>${part}</td><td>560 mm</td></tr></table><p id="end">End.</p>`,
   );
-const FILLER = Array.from(
-  { length: 12 },
-  (_, i) => `<p id='filler-${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`,
-).join("\n");
-const MAP_CHOICE_PAGE = leafPage(
-  "map choice",
-  `<h1 id="title">Field day</h1>${FILLER.replaceAll("filler-", "before-")}` +
-    `<lf-group id="map-ask" label="Which map should the sample team carry?"><h3 id="map-ask-h">Which map should the sample team carry?</h3>` +
-    `<lf-options id="map"><lf-option id="map-street">Street map</lf-option><lf-option id="map-trail">Trail map</lf-option></lf-options></lf-group>` +
-    FILLER.replaceAll("filler-", "after-"),
-);
 const DATA_REVISION_DIFF_PAGE = leafPage(
   "data revision drawing",
   '<h1 id="title">Review</h1><lf-diff id="drawing-diff" source="drawing-patch"></lf-diff>',
@@ -117,15 +109,6 @@ const WORDS_PAGE = leafPage(
     `<p id="para">Arrow ${"lorem ipsum dolor sit amet ".repeat(20)}target.</p>` +
     `<div id="pit">${"buried ".repeat(80)}</div><p id="under">India juliet kilo.</p>`,
   { head: "<style>#pit { height: 2em; overflow: hidden }</style>" },
-);
-const SWATCH_PAGE = leafPage(
-  "drawn swatch",
-  '<h1 id="t">Swatch</h1><p id="lede">The swatch below is half the window wide.</p><div id="pane"><div id="filler"></div><div id="swatch"></div></div>',
-  {
-    head:
-      "<style>#pane { height: 320px; overflow: auto } #filler { height: 600px }" +
-      " #swatch { width: 50vw; height: 600px; background: linear-gradient(rgb(0, 200, 0) 84%, rgb(0, 0, 220) 84%) }</style>",
-  },
 );
 const CLIPPED_DRAWING_PAGE = leafPage(
   "drawing clips",
@@ -149,44 +132,6 @@ async function lastEvent(served: ServedPage) {
   return events.at(-1)!;
 }
 
-function expectNearArray(
-  a: readonly number[],
-  b: readonly number[],
-  tol: number,
-  detail?: unknown,
-) {
-  expect(a.length, String(detail ?? "")).toBe(b.length);
-  b.forEach((v, i) => expectNear(a[i]!, v, tol, detail ?? { a, b }));
-}
-
-const expectDrawMode = (page: Page, on = true) =>
-  on
-    ? expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "")
-    : expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
-
-const modeExit = (page: Page) => page.locator(".lf-fp-row > .lf-fp-exit");
-const sendDrawing = (page: Page, what: string) =>
-  sending(page, what, () => page.keyboard.press("ControlOrMeta+Enter"));
-// Firefox delivers a pointer at whole CSS pixels, dropping any fraction.
-const pressed = (box: Box, [fx, fy]: Point): Point => [
-  Math.round(box.x + box.width * fx),
-  Math.round(box.y + box.height * fy),
-];
-
-const cursorAt = (page: Page, x: number, y: number) =>
-  page.evaluate(
-    ([px, py]) => {
-      let at: Element | null = document.elementFromPoint(px, py);
-      while (at?.shadowRoot) {
-        const inner = at.shadowRoot.elementFromPoint(px, py);
-        if (!inner || inner === at) break;
-        at = inner;
-      }
-      return getComputedStyle(at!).cursor;
-    },
-    [x, y] as const,
-  );
-
 async function expectEmptyAt(page: Page, x: number, y: number) {
   const hit = await page.evaluate(
     ([px, py]) => {
@@ -199,45 +144,6 @@ async function expectEmptyAt(page: Page, x: number, y: number) {
   expect(hit.item).toBe("");
 }
 
-async function trace(page: Page, points: readonly Point[], steps = 6) {
-  const [first, ...rest] = points.map(
-    ([x, y]) => [Math.round(x), Math.round(y)] as const,
-  );
-  await page.mouse.move(...first!);
-  await page.mouse.down();
-  for (const pt of rest) await page.mouse.move(...pt, { steps });
-  await page.mouse.up();
-}
-
-async function strokeOver(
-  page: Page,
-  locator: Locator,
-  points: readonly [Point, Point, Point] = STROKE,
-  steps = 8,
-) {
-  await locator.scrollIntoViewIfNeeded();
-  const box = await boxOf(locator);
-  const pts = points.map((p) => pressed(box, p));
-  await trace(page, pts, steps);
-  return pts[0]!;
-}
-
-async function drawOver(
-  page: Page,
-  locator: Locator,
-  points: readonly [Point, Point, Point] = STROKE,
-  steps = 8,
-) {
-  await locator.scrollIntoViewIfNeeded();
-  const start = pressed(await boxOf(locator), points[0]);
-  await page.mouse.move(...start);
-  await page.keyboard.press("w");
-  await expectDrawMode(page);
-  expect(await cursorAt(page, ...start)).toBe("crosshair");
-  await expect(page.locator("[data-lf-aimed]")).toHaveCount(0);
-  return strokeOver(page, locator, points, steps);
-}
-
 async function strike(page: Page, selector: string, words: string, below?: number) {
   const b = await wordBox(page.locator(selector), words);
   const y = b.y + (below === undefined ? b.height / 2 : b.height + below);
@@ -247,25 +153,6 @@ async function strike(page: Page, selector: string, words: string, below?: numbe
     [b.x + b.width - 2, y],
   ]);
 }
-
-// Read box and scrollY in one page call because a repaint can replace the node.
-const markBox = (page: Page, selector: string) =>
-  page.evaluate((sel) => {
-    const r = document.querySelector(sel)!.getBoundingClientRect();
-    return { x: r.x, y: r.y, width: r.width, height: r.height, scrollY };
-  }, selector);
-
-const markRelation = (page: Page, mark: string, target: string) =>
-  page.evaluate(
-    ([m, t]) => {
-      const [d, a] = [
-        document.querySelector(m)!.getBoundingClientRect(),
-        document.querySelector(t)!.getBoundingClientRect(),
-      ];
-      return [d.x - a.x, d.y - a.y, d.width, d.height] as const;
-    },
-    [mark, target] as const,
-  );
 
 const nativeInkStart = (page: Page, selector: string, mark = PENDING) =>
   page.evaluate(
@@ -795,6 +682,33 @@ test(
   },
 );
 
+for (const [how, write] of [
+  ["a tap where Reply stands", (reply: Locator) => reply.tap()],
+  ["c on a thread", (reply: Locator) => reply.page().keyboard.press("c")],
+  ["Enter on a thread", (reply: Locator) => reply.page().keyboard.press("Enter")],
+] as const)
+  test(`${how} ends Draw mode and writes the reply`, async ({ browser, serve }) => {
+    const { page, touch } = await openMobileDraw(browser, serve, TARGETS_PAGE);
+    const box = await boxOf(page.locator("#prose"));
+    const [x, y] = [box.x + 20, box.y + box.height / 2];
+    await touch("touchStart", [1, [x, y]]);
+    for (let n = 1; n < 12; n += 1) await touch("touchMove", [1, [x + 10 * n, y]]);
+    await touch("touchEnd");
+    await page.locator(FIELD).tap();
+    await page.keyboard.type("Too loud");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    const reply = page.locator('.lf-fp-field leaf-text[name="reply"]');
+    await expect(reply).toBeVisible();
+    await expect(page.locator(".lf-fp-view[data-lf-thread-view]")).toBeFocused();
+    // Sending leaves the mode on, for the next circle.
+    await expectDrawMode(page);
+    await write(reply);
+    await expectDrawMode(page, false);
+    await expect(reply).toBeFocused();
+    await page.keyboard.type("Thanks");
+    await expect(reply).toHaveJSProperty("value", "Thanks");
+  });
+
 test("two fingers pan and zoom in Draw mode while one draws", async ({
   browser,
   serve,
@@ -909,7 +823,7 @@ test("Draw mode leaves chrome controls usable and keeps Design mode separate", a
   await page.keyboard.press("w");
   const exit = modeExit(page);
   await expect(exit).toBeVisible();
-  await page.locator(".lf-fp-leaf").click();
+  await page.locator(".lf-fp-icon").click();
   await panelSettled(page, true, "threads");
   await expectDrawMode(page, false);
   await expect(page.locator(MARK)).toHaveCount(0);

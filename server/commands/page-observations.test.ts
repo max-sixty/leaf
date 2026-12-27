@@ -35,7 +35,6 @@ const runInProcess = (args: ReadonlyArray<string>) =>
     const stdout: Array<string> = [];
     const stderr: Array<string> = [];
     const result = yield* runLeafCommand(pageCommand, args, {
-      version: "0.1.0-test",
       writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
       writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
     });

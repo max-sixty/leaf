@@ -5,8 +5,8 @@
  *
  * - Entering a mode ends the modes standing that it doesn't nest in, has open views give
  *   way unless it keeps them, and has floating comment boxes stand down.
- * - A panel view, the Comment field, Resume writing and First unread end every mode as
- *   they open (`leaveAll`), and floating comment boxes stand down for them too.
+ * - A panel view, writing in the panel's field, Resume writing and First unread end every
+ *   mode as they open (`leaveAll`), and floating comment boxes stand down for them too.
  * - Every draft and stroke is kept. View state, such as hidden annotations or a pinned
  *   version, and what stacks over the page, such as Page Map or the Leaf menu, have no
  *   part here.

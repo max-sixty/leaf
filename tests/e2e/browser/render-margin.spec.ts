@@ -20,6 +20,7 @@ import {
   resized,
   sending,
   waitForRevision,
+  told,
   waitUntilReady,
 } from "../harness/waits.ts";
 import {
@@ -229,14 +230,10 @@ test("a decision undone leaves every suggestion pin where it stood", async ({
   ] as const) {
     const item = page.locator(`[data-lf-margin-for="${target}"]`);
     await unfold(item);
-    let applied = Number(await page.locator("body").getAttribute("data-lf-applied"));
     await sending(page, `${outcome} ${target}`, () =>
       item.getByRole("button", { name: new RegExp(`^${outcome} the `) }).click(),
     );
-    await expect(page.locator("body")).toHaveAttribute(
-      "data-lf-applied",
-      String(++applied),
-    );
+    await told(page);
     await waitUntilReady(page);
     if (target === "s-insert") {
       await expect(page.locator("#s-insert lf-new")).toHaveAttribute(
@@ -252,10 +249,7 @@ test("a decision undone leaves every suggestion pin where it stood", async ({
     );
     await unfold(undoControl.locator("xpath=ancestor::*[@data-lf-margin-for][1]"));
     await sending(page, `undo ${target}`, () => undoControl.click());
-    await expect(page.locator("body")).toHaveAttribute(
-      "data-lf-applied",
-      String(++applied),
-    );
+    await told(page);
     await waitUntilReady(page);
     await marginsLaidOut(page);
     await page.mouse.move(0, 0);

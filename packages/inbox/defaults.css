@@ -66,7 +66,7 @@ lf-inbox {
     background: var(--lf-field);
   }
 
-  /* The Leaf icon stands in this corner over whichever bar is at the top. */
+  /* The icon stands in this corner over whichever bar is at the top. */
   .lf-inbox-seat {
     position: absolute;
     inset-block-start: 0;
@@ -74,7 +74,7 @@ lf-inbox {
     display: inline-flex;
   }
 
-  .lf-inbox-seat > lf-leaf-icon {
+  .lf-inbox-seat > lf-icon {
     inline-size: 2.75rem;
     block-size: 2.75rem;
   }
@@ -124,11 +124,6 @@ lf-inbox {
     min-inline-size: 0;
   }
 
-  .lf-inbox-search-wrap {
-    inline-size: 100%;
-    min-inline-size: 0;
-  }
-
   .lf-inbox-search {
     inline-size: 100%;
   }
@@ -158,14 +153,6 @@ lf-inbox {
     gap: var(--lf-sp-3);
   }
 
-  .lf-inbox-shell[data-lf-layout="queue"][data-lf-view="queue"] .lf-inbox-focus-pane {
-    display: none;
-  }
-
-  .lf-inbox-shell[data-lf-layout="queue"][data-lf-view="focus"] .lf-inbox-queue-pane {
-    display: none;
-  }
-
   .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-queue-pane {
     flex: 0 0 clamp(17rem, 27%, 23rem);
     border-inline-end: 1px solid var(--lf-rule);
@@ -180,6 +167,18 @@ lf-inbox {
 
   .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-back-btn {
     display: none;
+  }
+
+  /* Queue shows one pane at a time, as Split does where it is narrow. */
+  .lf-inbox-shell[data-lf-layout="queue"] {
+    --lf-inbox-one-pane: 1;
+  }
+
+  @container style(--lf-inbox-one-pane: 1) {
+    [data-lf-view="queue"] .lf-inbox-focus-pane,
+    [data-lf-view="focus"] .lf-inbox-queue-pane {
+      display: none;
+    }
   }
 
   .lf-inbox-group {
@@ -385,6 +384,11 @@ lf-inbox {
     visibility: visible;
     pointer-events: auto;
     z-index: 1;
+    /* The page comes up under the pointer that opened it, so the second press of a double
+     * click or tap on its row would answer a question the user has yet to read. It takes
+     * no press for about as long as a double click lasts, by a delay, which reduced motion
+     * leaves alone. */
+    animation: lf-inbox-arrive 0s calc(2 * var(--lf-motion-fold)) backwards;
   }
 
   .lf-inbox-empty {
@@ -421,6 +425,10 @@ lf-inbox {
    * hide the layout toggle, and drop the top header bar while focused so phone chrome
    * stays one compact bar. */
   @container lf-inbox (width < 56rem) {
+    .lf-inbox-shell {
+      --lf-inbox-one-pane: 1;
+    }
+
     .lf-inbox-layout-toggle {
       display: none;
     }
@@ -432,14 +440,6 @@ lf-inbox {
     .lf-inbox-shell[data-lf-layout="split"][data-lf-view="queue"] .lf-inbox-queue-pane {
       flex: 1 1 0;
       border-inline-end: 0;
-    }
-
-    .lf-inbox-shell[data-lf-layout="split"][data-lf-view="queue"] .lf-inbox-focus-pane {
-      display: none;
-    }
-
-    .lf-inbox-shell[data-lf-layout="split"][data-lf-view="focus"] .lf-inbox-queue-pane {
-      display: none;
     }
 
     .lf-inbox-shell[data-lf-view="focus"] .lf-inbox-bar {
@@ -458,5 +458,12 @@ lf-inbox {
     .lf-inbox-prov-meta {
       flex-basis: 6rem;
     }
+  }
+}
+
+@keyframes lf-inbox-arrive {
+  from,
+  to {
+    pointer-events: none;
   }
 }

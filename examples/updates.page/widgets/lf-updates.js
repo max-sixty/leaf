@@ -32,7 +32,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   bytes,
   count,
@@ -1065,7 +1065,7 @@ function pane(h, model, r, g, threadsByGroup) {
             .attr("type", "button")
             .attr("aria-label", "Close")
             .on("click", Msg.Closed())
-            .children(iconSvg(h, "cross", "close-mark")),
+            .children(symbolSvg(h, "cross", "close-mark")),
         ),
         h.ul
           .class("members")
@@ -1661,7 +1661,7 @@ function orderSheet(h, r, order, handed, same) {
           .attr("type", "button")
           .attr("aria-label", "Close order")
           .on("click", Msg.ShowedOrder())
-          .children(iconSvg(h, "cross", "close-mark")),
+          .children(symbolSvg(h, "cross", "close-mark")),
         r.now.length ? sums(h, r) : null,
         same
           ? [

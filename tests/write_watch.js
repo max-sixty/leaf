@@ -40,7 +40,7 @@
   // A step with neither id nor class is followed by its parent, and the last step in a
   // shadow tree by `#shadow-root` and the tree's host, so `div.cm-line` in a
   // `leaf-text#field` is `["div.cm-line", "#shadow-root", "leaf-text#field"]`.
-  // Findings carry the steps; `leaf/base/findings.py` writes their words.
+  // Findings carry the steps.
   const place = (node) => {
     const element = node.nodeType === 1;
     const step = element
@@ -631,7 +631,7 @@
   const EXPECTED_SCROLLS = [
     (by) => /vendor\/(?:codemirror|file-editor)\./.test(by[0]),
     (by) => /vendor\/effect-ui\.js:/.test(by[0]),
-    (by) => /^stopWhereItStands\b.*\bruntime\/dom\/arrivals\.js:/.test(by[0]),
+    (by) => /^stopWhereItStands\b/.test(by[0]),
   ];
   // Run one scroll write to `box`, `options` saying how it moves.
   const scrollWrite = (box, how, options, write) => {

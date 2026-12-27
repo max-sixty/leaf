@@ -2,11 +2,12 @@
  * Structured finding formatting, undrawn-part thread checks, and screen
  * summary formatting for browser render checks.
  */
-import { Path, Predicate, Schema } from "effect";
+import { Path, Predicate } from "effect";
 import { formatQuoted, type SourceFinding } from "../platform/refusals";
 import type { DrawnVisual } from "../records/render-reading";
 import type { FoldedThread } from "../records/threads";
 import { makeFinding, type RenderFinding } from "./findings";
+import type { SavedScreens } from "./screens";
 
 const GUARANTEES = {
   data: "each widget reads the data its markup names, in its declared contract",
@@ -100,12 +101,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   "not-ready": fails(GUARANTEES.serves, (_at, v) => {
     const consoleEntries = Array.isArray(v["console"]) ? v["console"] : [];
     const explained = consoleEntries
-      .map((entry) =>
-        Predicate.isObject(entry) && Predicate.isString(entry["code"])
-          ? formatRenderFinding(entry as RenderFinding).text
-          : "",
-      )
-      .filter((line) => line.length > 0)
+      .map((entry: RenderFinding) => formatRenderFinding(entry).text)
       .join("\n");
     return explained.length > 0 ? `${str(v, "error")} — ${explained}` : str(v, "error");
   }),
@@ -405,26 +401,6 @@ export const renderFindingToJson = (
   text: finding.text,
 });
 
-const DrawnVisualDecodeSchema = Schema.Struct({
-  parts: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })),
-  whole: Schema.Boolean,
-});
-
-/** Normalize raw browser visual inventories into typed `DrawnVisual` records. */
-export const normalizeDrawnVisuals = (
-  raw: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
-): Record<string, DrawnVisual> => {
-  const decode = Schema.decodeUnknownOption(DrawnVisualDecodeSchema);
-  const out: Record<string, DrawnVisual> = {};
-  for (const [id, entry] of Object.entries(raw)) {
-    const parsed = decode(entry);
-    if (parsed._tag === "Some") {
-      out[id] = parsed.value;
-    }
-  }
-  return out;
-};
-
 /** Report open threads standing on a visual part that the drawn visual omitted. */
 export const undrawnThreadFindings = (
   threads: ReadonlyArray<FoldedThread>,
@@ -462,15 +438,12 @@ export const undrawnThreadFindings = (
 
 /** Format saved screen entries into Leaf's grouped `browser.screens` JSON shape. */
 export const formatScreensJson = (
-  screens: {
-    readonly directory: string;
-    readonly files: ReadonlyArray<readonly [string, string]>;
-  },
+  screens: SavedScreens,
   pathService: Path.Path,
   next?: string,
 ): Record<string, unknown> => {
   const views: Array<{ readonly shows: string; readonly files: Array<string> }> = [];
-  for (const [file, label] of screens.files) {
+  for (const { file, label } of screens.files) {
     const base = pathService.basename(file);
     const last = views[views.length - 1];
     if (last !== undefined && last.shows === label) {

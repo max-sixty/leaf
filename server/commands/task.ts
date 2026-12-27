@@ -24,8 +24,6 @@ import {
 import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { EventRecord } from "../records/events";
-import type { EventRefusedError } from "../records/findings";
-import { type DuplicateEventIdError, refusingWrites } from "../records/transaction";
 import { collapse } from "../source/passages";
 import type { RevisionCache } from "../source/revisions";
 import type { RecordCorruptError } from "../storage/records";
@@ -83,15 +81,13 @@ const validateTaskText = (
 
 type TaskCmdError =
   | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
   | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
 
 /** Create an own task on `pageDir`. */
-const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
+export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
   pageDir: string,
   subject: string,
   title: string,
@@ -172,7 +168,7 @@ const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
 });
 
 /** Update an open task or widget answer status on `pageDir`. */
-const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
+export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
   pageDir: string,
   item: string,
   status: TaskStatus,
@@ -251,9 +247,7 @@ const taskCreateCommand = resultCommand(
     ),
     status: Flag.Literals("status", CREATE_STATUSES).pipe(
       Flag.withDefault("waiting"),
-      Flag.withDescription(
-        "where it starts, as `leaf task status` has it (default: waiting)",
-      ),
+      Flag.withDescription("where it starts, as `leaf task status` has it"),
     ),
     text: Flag.optional(
       Flag.String("text").pipe(
@@ -285,7 +279,7 @@ const taskCreateCommand = resultCommand(
         text: Option.getOrUndefined(text),
         gates,
         parent: Option.getOrUndefined(parent),
-      }).pipe(refusingWrites);
+      });
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
@@ -331,7 +325,7 @@ const taskStatusCommand = resultCommand(
       return yield* cmdTaskStatus(pageDir, item, status, {
         text: Option.getOrUndefined(text),
         gates,
-      }).pipe(refusingWrites);
+      });
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(

@@ -16,8 +16,8 @@ a revision or a closed layer moves focus.
 
 This file holds the keyboard policy they share. Each module's header owns its contract:
 `key-reading.ts` the fields of a scope and a row and the order a key is read in,
-`key-scopes.ts` how a view reports and hears a press, `outside-keys.ts` the one door for
-an owner outside Effect UI, `keyboard.ts` when Leaf hears a key.
+`key-scopes.ts` how a view reports and hears a press, `outside-keys.ts` how code outside
+the root's views asks for a command, `keyboard.ts` when Leaf hears a key.
 
 ## Ownership
 
@@ -31,9 +31,9 @@ control shows only a key that runs it, and a capability is reported once.
 
 A press decides nothing. It reaches the owner by the command's address, and the owner
 checks that it still offers the command and does what the control's click does. A view
-reports with `KeyScopeRows`, or `KeyScopeHere` for a scope the page may hold many of; a
-widget with `withKeys` (`../../effect-widget.ts`); an owner still outside Effect UI with
-`declareKeys`, which carries its report in and a press back out and decides nothing.
+reports with `KeyScopeRows`, or `KeyScopeHere` for a scope the page may hold many of; an
+owner that draws nothing with `reportedKeys` or `pageCommand`; and a widget with `withKeys`
+(`../../effect-widget.ts`).
 Availability comes from state read through `get`, never from the document read as a
 scope is computed.
 
@@ -128,10 +128,10 @@ press there is no last step, so back leaves the page.
   from there. A thread's card about something that takes focus and carries its widget's
   keys, such as a table's row or a chart, steps back onto it while it is in view, so those
   keys go on. Page Map returns focus to whatever opened it.
-- Go-to, target hints, page search, reactions and the command reference own the keyboard
-  while active and handle their own exit. Escape closes a surface even if it was open
-  before the interaction began, and closing one with the pointer focuses the control
-  that reopens it.
+- Go-to, target hints, reactions and the command reference own the keyboard while active,
+  and page search while the user is in its field. Each handles its own exit. Escape
+  closes a surface even if it was open before the interaction began, and closing one with
+  the pointer focuses the control that reopens it.
 
 A mode the user stands in, such as Draw mode or Go-to, says so (`mode`): the panel
 names it beside a ✕ that runs its way out from any step inside it.

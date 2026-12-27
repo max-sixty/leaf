@@ -25,7 +25,7 @@ import {
   Context,
   Effect,
   FiberHandle,
-  HttpClient,
+  FiberSet,
   Layer,
   Schedule,
   Schema,
@@ -37,7 +37,6 @@ import { inSample } from "../base/sample-port.js";
 import { Traffic } from "../transport/traffic.js";
 import { ServerClock } from "../state/clock.js";
 import { DocumentConfig, runtime } from "../state/context.js";
-import { readAtom } from "../base/state-atom.js";
 import {
   applicationState,
   sendingAtom,
@@ -57,11 +56,7 @@ import type { CompletedState, StateResponse } from "../transport/server-client.j
 import { StateApplication } from "./state-application.js";
 import { Versions } from "../features/version.js";
 import { followsPages, hearPages, onFollowChange } from "./live-pages.js";
-import type {
-  ServedNewsEvent,
-  ServedPagesEvent,
-  ServedState,
-} from "../../types/contract.js";
+import type { ServedNewsEvent, ServedPagesEvent } from "../../types/contract.js";
 
 const ticksAtom = Atom.make(0).pipe(Atom.keepAlive);
 
@@ -77,13 +72,8 @@ export type StateRead = Readonly<{
   fault: string | null;
 }>;
 
-export type StateFeedOptions = Readonly<{
-  stateInHand?: () => ServedState | null;
-  receiveState?: (state: CompletedState) => Promise<unknown>;
-}>;
-
 export type StateFeedService = Readonly<{
-  startFeed: (firstRead: StateRead) => Promise<void>;
+  startFeed: (firstRead: StateRead) => Effect.Effect<void, unknown>;
   onClockTick: (listener: () => void) => () => void;
 }>;
 
@@ -100,7 +90,7 @@ export type StateFeedService = Readonly<{
 export const readState: Effect.Effect<
   StateRead,
   unknown,
-  DocumentConfig | HttpClient.HttpClient | ServerClient | Traffic
+  DocumentConfig | ServerClient | Traffic
 > = Effect.gen(function* () {
   const config = yield* DocumentConfig;
   const serverClient = yield* ServerClient;
@@ -194,7 +184,7 @@ const fromStore = (load: PerformanceNavigationTiming) =>
 export const documentRead: Effect.Effect<
   StateRead,
   unknown,
-  DocumentConfig | HttpClient.HttpClient | ServerClient | Traffic
+  DocumentConfig | ServerClient | Traffic
 > = Effect.gen(function* () {
   const config = yield* DocumentConfig;
   if (config.offlineInteractive) return { state: config.offlineState, fault: null };
@@ -326,96 +316,81 @@ export function nextTickAction({
 export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
   "leaf/StateFeed",
 ) {
-  static readonly layer = (options: StateFeedOptions) =>
-    Layer.effect(
-      StateFeed,
-      Effect.gen(function* () {
-        const config = yield* DocumentConfig;
-        const httpClient = yield* HttpClient.HttpClient;
-        const registry = yield* AtomRegistry.AtomRegistry;
-        const serverClock = yield* ServerClock;
-        const serverClient = yield* ServerClient;
-        const services = yield* Effect.context<
-          DocumentConfig | HttpClient.HttpClient | ServerClient | Traffic
-        >();
-        const drafts = yield* Drafts;
-        const stateApplication = yield* StateApplication;
-        const versions = yield* Versions;
-        const runReadHandle = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
-          Effect.map(unhandledRunner),
-        );
-        const runEar = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
-          Effect.map(unhandledRunner),
-        );
-        const runClock = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
-          Effect.map(unhandledRunner),
-        );
-        const runRereads = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
-          Effect.map(unhandledRunner),
-        );
+  static readonly layer = Layer.effect(
+    StateFeed,
+    Effect.gen(function* () {
+      const config = yield* DocumentConfig;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const serverClock = yield* ServerClock;
+      const serverClient = yield* ServerClient;
+      const services = yield* Effect.context<DocumentConfig | ServerClient | Traffic>();
+      const drafts = yield* Drafts;
+      const stateApplication = yield* StateApplication;
+      const versions = yield* Versions;
+      const applications = yield* FiberSet.make();
+      const runReadHandle = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
+        Effect.map(unhandledRunner),
+      );
+      const runEar = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
+        Effect.map(unhandledRunner),
+      );
+      const runClock = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
+        Effect.map(unhandledRunner),
+      );
+      const runRereads = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
+        Effect.map(unhandledRunner),
+      );
 
-        const stateInHand =
-          options.stateInHand ?? (() => stateApplication.stateInHand());
-        const receiveState = options.receiveState ?? stateApplication.receiveState;
+      const cleanups: Array<() => void> = [];
+      let disposed = false;
+      let readAnswered = false;
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          disposed = true;
+          for (const stop of cleanups.splice(0)) stop();
+        }),
+      );
 
-        const cleanups: Array<() => void> = [];
-        let disposed = false;
-        let readAnswered = false;
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            disposed = true;
-            for (const stop of cleanups.splice(0)) stop();
-          }),
-        );
+      // What the page has adopted or has in hand, and so needs no read for.
+      const readingInHand = () => stateApplication.stateInHand()?.reading ?? null;
 
-        // What the page has adopted or has in hand, and so needs no read for.
-        const readingInHand = () => stateInHand()?.reading ?? null;
+      // A read that did not land: the page asks again on the next tick and says why. A fault
+      // its producer already reported (a paint, a state application) is reported once.
+      function failed(error: unknown) {
+        readAnswered = false;
+        serverClient.reportCarried(error, `read failed`);
+        applicationState.setReach({ reach: "broken" });
+      }
 
-        // A read that did not land: the page asks again on the next tick and says why. A fault
-        // its producer already reported (a paint, a state application) is reported once.
-        function failed(error: unknown) {
-          readAnswered = false;
-          serverClient.reportCarried(error, `read failed`);
-          applicationState.setReach({ reach: "broken" });
-        }
+      // The clock has no state to replay; time-dependent paints remember their own
+      // displayed readings.
+      function tick() {
+        if (stateApplying.now) return;
+        // A repaint through a reading paint has already reported its own failure.
+        serverClock.tickClock(serverClient.reportCarried);
+        if (stateApplying.now) return;
+        registry.update(ticksAtom, (n) => n + 1);
+      }
 
-        // The clock has no state to replay; time-dependent paints remember their own
-        // displayed readings.
-        async function tick() {
-          if (readAtom(stateApplying.atom)) return;
-          // A repaint through a reading paint has already reported its own failure.
-          serverClock.tickClock(serverClient.reportCarried);
-          if (readAtom(stateApplying.atom)) return;
-          registry.update(ticksAtom, (n) => n + 1);
-        }
+      // What the page does with an answer that brought no state, and the server's `fault`
+      // where it said why.
+      function readNothing(fault: string | null = null) {
+        readAnswered = false;
+        if (fault !== null) applicationState.setReach({ reach: "faulted", fault });
+        else
+          applicationState.setReach({
+            reach: runtime.keyRefused ? "refused" : "unreachable",
+          });
+        tick();
+      }
 
-        // What the page does with an answer that brought no state, and the server's `fault`
-        // where it said why.
-        async function readNothing(fault: string | null = null) {
-          readAnswered = false;
-          if (fault !== null) applicationState.setReach({ reach: "faulted", fault });
-          else
-            applicationState.setReach({
-              reach: runtime.keyRefused ? "refused" : "unreachable",
-            });
-          await tick();
-        }
-
-        // Applies the page's first answer and then starts the news and the clock. The
-        // returned promise rejects where a reading isn't adopted, which the page's
-        // startup takes as its own fault. Where the answer brought no reading, the page
-        // draws as authored, its widgets taking no decision
-        // (state/semantic-application.js), and the clock asks again.
-        function startFeed(firstRead: StateRead): Promise<void> {
-          if (disposed) return Promise.resolve();
-          const readFirst = async () => {
-            const { state, fault } = firstRead;
-            if (!state) return readNothing(fault);
-            await receiveState(state);
-            readAnswered = true;
-            if (!stateInHand())
-              throw new Error("the page's first state answer was not adopted");
-          };
+      // Applies the page's first answer and then starts the news and the clock. Fails
+      // where a reading isn't adopted, which the page's startup takes as its own fault.
+      // Where the answer brought no reading, the page draws as authored, its widgets
+      // taking no decision (state/semantic-application.js), and the clock asks again.
+      const startFeed = (firstRead: StateRead): Effect.Effect<void, unknown> =>
+        Effect.gen(function* () {
+          if (disposed) return;
           // What the page does when its news says it has moved. State application remains
           // independent — see readState — but the network side admits only one read at a time.
           // The page can move several times while a container is still answering one
@@ -430,7 +405,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           // The reading's own completions below ask less, since a newer read still in flight
           // would otherwise hold a return open for as long as that read takes.
           const feedQuiet = () =>
-            slot.phase === "idle" && !applyingReads && !readAtom(stateApplying.atom);
+            slot.phase === "idle" && !applyingReads && !stateApplying.now;
           const runReadLoop = () => {
             if (disposed) return;
             runReadHandle(
@@ -440,34 +415,49 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
                   const outcome = yield* readState.pipe(
                     Effect.provideContext(services),
                     Effect.map((answer) => ({ ok: true as const, answer })),
-                    Effect.catch((error) =>
-                      Effect.succeed({ ok: false as const, error }),
+                    Effect.catchCause((cause) =>
+                      Effect.succeed({
+                        ok: false as const,
+                        error: Cause.squash(cause),
+                      }),
                     ),
                   );
                   if (!outcome.ok) {
                     failed(outcome.error);
                   } else if (outcome.answer.state) {
                     const { state } = outcome.answer;
+                    // Run in the feed's layer-owned FiberSet so a reread replacing the
+                    // read loop never interrupts an application in flight. FiberSet.run
+                    // starts synchronously, so `inHand` already holds `state` when
+                    // `releaseReadSlot` reads `readingInHand()` below.
                     applyingReads += 1;
-                    void receiveState(state)
-                      .then(() => {
-                        readAnswered = true;
-                        // An overtaken candidate may fulfill before the newer candidate
-                        // finishes preparing or painting. Only the last applying read
-                        // can restore protection; otherwise the news closes it.
-                        if (applyingReads === 1 && !readAtom(stateApplying.atom))
-                          completeReadingReturn(returned);
-                      }, failed)
-                      .finally(() => {
-                        applyingReads -= 1;
-                      });
+                    yield* FiberSet.run(
+                      applications,
+                      stateApplication.receiveState(state).pipe(
+                        Effect.matchCauseEffect({
+                          onSuccess: () =>
+                            Effect.sync(() => {
+                              readAnswered = true;
+                              // An overtaken candidate may fulfill before the newer candidate
+                              // finishes preparing or painting. Only the last applying read
+                              // can restore protection; otherwise the news closes it.
+                              if (applyingReads === 1 && !stateApplying.now)
+                                completeReadingReturn(returned);
+                            }),
+                          onFailure: (cause) =>
+                            Effect.sync(() => failed(Cause.squash(cause))),
+                        }),
+                        Effect.ensuring(
+                          Effect.sync(() => {
+                            applyingReads -= 1;
+                          }),
+                        ),
+                      ),
+                    );
                   } else {
-                    void readNothing(outcome.answer.fault)
-                      .then(() => {
-                        if (!applyingReads && !readAtom(stateApplying.atom))
-                          completeReadingReturn(returned);
-                      })
-                      .catch(failed);
+                    readNothing(outcome.answer.fault);
+                    if (!applyingReads && !stateApplying.now)
+                      completeReadingReturn(returned);
                   }
                   const next = releaseReadSlot(slot, readingInHand());
                   slot = next.slot;
@@ -552,7 +542,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
                 const next = observeNews(state.freshness, observed, held);
                 state.freshness = next.freshness;
                 if (next.shouldRead) {
-                  if (readAtom(sendingAtom).length) heardWhileSending = observed;
+                  if (registry.get(sendingAtom).length) heardWhileSending = observed;
                   else item(observed);
                 }
                 // There is no newer state to ask for: what this tab held before the
@@ -593,7 +583,6 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
               Stream.decodeText(),
               Stream.pipeThroughChannel(Sse.decode()),
               Stream.runForEach((event) => hear(state, event)),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
               // A server that answered in another delivery's name still answers, and may
               // be taking the gestures a reload onto it waits for.
               Effect.tapError((error) =>
@@ -653,96 +642,102 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           cleanups.push(serverClient.onSessionActive(listen));
           // The ear opens once the first answer is applied, whose freshness token means an
           // unchanged page is not asked for twice.
-          const first = readFirst();
-          if (config.offlineInteractive) return first;
-          return first.then(() => {
-            if (disposed) return;
-            ear = { phase: "stopped" };
-            // One shared clock serves temporal paint, deferred work, and failed reads.
-            const runClockTick = Effect.sync(() => {
-              if (!pageIsVisible()) return;
-              // Ask again after a read that failed, when the state in hand says its
-              // activity has come due, or when the news last named a reading other
-              // than the one the page still has in hand: a state read crossed a
-              // short-lived process lease the news never named, or the page dropped an
-              // answer it could not adopt. Repair each on this clock, since the news
-              // says nothing more until the reading moves again. A read in flight, or an
-              // answer handed in since that news, settles it instead, and if it fails
-              // the next tick asks.
-              const action = nextTickAction({
-                readAnswered,
-                sessionActive: serverClient.sessionIsActive(),
-                activityDue: serverClock.activityTransitionDue(stateInHand()),
-                crossed: ear.phase === "listening" ? ear.freshness.crossed : null,
-                readingInHand: readingInHand(),
-                slot,
-              });
-              if (action === "read") void item();
-              else if (action === "tick") void tick();
-              // Draft words a write didn't land go again, and drafts a read didn't bring
-              // are read again, since the news may say nothing more.
-              drafts.catchUp();
-              // A return the news found current while a read was still out, which
-              // dropped the read the news asked for, closes here, since no later news
-              // may come to close it.
-              if (
-                ear.phase === "listening" &&
-                ear.freshness.token === runtime.reading &&
-                feedQuiet()
-              )
-                completeReadingReturn(readingReturn());
-            }).pipe(
-              Effect.catchCauseIf(
-                (cause) => !Cause.hasInterruptsOnly(cause),
-                (cause) =>
-                  Effect.sync(() =>
-                    serverClient.reportCarried(Cause.squash(cause), "tick failed"),
-                  ),
+          const { state, fault } = firstRead;
+          if (!state) {
+            readNothing(fault);
+          } else {
+            yield* stateApplication.receiveState(state);
+            readAnswered = true;
+            if (!stateApplication.stateInHand())
+              throw new Error("the page's first state answer was not adopted");
+          }
+          if (config.offlineInteractive || disposed) return;
+          ear = { phase: "stopped" };
+          // One shared clock serves temporal paint, deferred work, and failed reads.
+          const runClockTick = Effect.sync(() => {
+            if (!pageIsVisible()) return;
+            // Ask again after a read that failed, when the state in hand says its
+            // activity has come due, or when the news last named a reading other
+            // than the one the page still has in hand: a state read crossed a
+            // short-lived process lease the news never named, or the page dropped an
+            // answer it could not adopt. Repair each on this clock, since the news
+            // says nothing more until the reading moves again. A read in flight, or an
+            // answer handed in since that news, settles it instead, and if it fails
+            // the next tick asks.
+            const action = nextTickAction({
+              readAnswered,
+              sessionActive: serverClient.sessionIsActive(),
+              activityDue: serverClock.activityTransitionDue(
+                stateApplication.stateInHand(),
               ),
-            );
-            const lookWhileHidden = Effect.sync(() => {
-              if (!inSample && !pageIsVisible() && serverClient.sessionIsActive())
-                item();
+              crossed: ear.phase === "listening" ? ear.freshness.crossed : null,
+              readingInHand: readingInHand(),
+              slot,
             });
-            runClock(
-              Effect.all(
-                [
-                  Effect.schedule(runClockTick, Schedule.spaced(TICK_MS)),
-                  Effect.schedule(lookWhileHidden, Schedule.spaced(HIDDEN_LOOK_MS)),
-                ],
-                { concurrency: "unbounded", discard: true },
-              ),
-            );
-            // A revision a hold kept out asks for a fresh read as its hold ends
-            // (features/version.js, `rereads`). It takes the place of a read still out,
-            // so Open latest never waits on a slow answer to an earlier question.
-            runRereads(
-              versions.rereads.pipe(
-                Stream.runForEach(() =>
-                  Effect.sync(() => {
-                    slot = { phase: "in-flight", queued: null };
-                    runReadLoop();
-                  }),
+            if (action === "read") item();
+            else if (action === "tick") tick();
+            // Draft words a write didn't land go again, and drafts a read didn't bring
+            // are read again, since the news may say nothing more.
+            drafts.catchUp();
+            // A return the news found current while a read was still out, which
+            // dropped the read the news asked for, closes here, since no later news
+            // may come to close it.
+            if (
+              ear.phase === "listening" &&
+              ear.freshness.token === runtime.reading &&
+              feedQuiet()
+            )
+              completeReadingReturn(readingReturn());
+          }).pipe(
+            Effect.catchCauseIf(
+              (cause) => !Cause.hasInterruptsOnly(cause),
+              (cause) =>
+                Effect.sync(() =>
+                  serverClient.reportCarried(Cause.squash(cause), "tick failed"),
                 ),
-              ),
-            );
-            listen();
+            ),
+          );
+          const lookWhileHidden = Effect.sync(() => {
+            if (!inSample && !pageIsVisible() && serverClient.sessionIsActive()) item();
           });
-        }
+          runClock(
+            Effect.all(
+              [
+                Effect.schedule(runClockTick, Schedule.spaced(TICK_MS)),
+                Effect.schedule(lookWhileHidden, Schedule.spaced(HIDDEN_LOOK_MS)),
+              ],
+              { concurrency: "unbounded", discard: true },
+            ),
+          );
+          // A revision a hold kept out asks for a fresh read as its hold ends
+          // (features/version.js, `rereads`). It takes the place of a read still out,
+          // so Open latest never waits on a slow answer to an earlier question.
+          runRereads(
+            versions.rereads.pipe(
+              Stream.runForEach(() =>
+                Effect.sync(() => {
+                  slot = { phase: "in-flight", queued: null };
+                  runReadLoop();
+                }),
+              ),
+            ),
+          );
+          listen();
+        });
 
-        return {
-          startFeed,
-          onClockTick: (listener) =>
-            registry.subscribe(ticksAtom, () => {
-              try {
-                listener();
-              } catch (error) {
-                serverClient.reportCarried(error, "Clock listener failed");
-              }
-            }),
-        };
-      }),
-    );
+      return {
+        startFeed,
+        onClockTick: (listener) =>
+          registry.subscribe(ticksAtom, () => {
+            try {
+              listener();
+            } catch (error) {
+              serverClient.reportCarried(error, "Clock listener failed");
+            }
+          }),
+      };
+    }),
+  );
 }
 
 // How often the page refreshes display ages and checks the server-projected activity's

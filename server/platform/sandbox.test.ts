@@ -222,7 +222,6 @@ describe("platform/sandbox", () => {
           ),
         );
         const res = yield* runLeafCommand(cmd, [], {
-          version: "test",
           stderrApart: true,
           writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
           writeStderr: (line) => Effect.sync(() => void stderr.push(line)),

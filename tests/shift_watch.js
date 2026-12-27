@@ -116,6 +116,11 @@
 // is the frame fitting that page. Like any landing, it owns every move from the task
 // that settles it until the loop settles again, so a page script's move in the task
 // after the fit is the input's too; one after the landing settles is reported.
+// An IntersectionObserver delivery reports the frame its entries were computed in,
+// and on a loaded machine it can arrive after the input that owned that frame has
+// closed its rendering. Such a delivery opens a landing for that input, as a
+// preparation's does, so a seat the user's scroll brought into view may move what
+// it holds; a late delivery reporting a frame no input owned stays passive.
 // Native effects it began retain their sampled displacement within their subtree.
 // A native size animation also credits a later box when its size change travels
 // through the layout path to that box and matches its movement, and a node inside its
@@ -329,16 +334,21 @@ export function watchShifts({
   const nativeFrame = (callback) => window.lfWatchPlatform.frame(callback);
   // Whether an IntersectionObserver delivery is running: the browser's report of the
   // rendering before it, which no callback source carries (Each trusted gesture, above).
+  // `lateLanding` is the landing a late delivery opened for the input it reports.
   let reportingIntersections = 0;
-  const NativeIntersectionObserver = window.IntersectionObserver;
+  let lateLanding = null;
+  const NativeIntersectionObserver = window.lfWatchPlatform.IntersectionObserver;
   window.IntersectionObserver = class extends NativeIntersectionObserver {
     constructor(callback, options) {
       super(function (...args) {
         reportingIntersections++;
+        const outer = lateLanding;
+        lateLanding = reportedLate(args[0]);
         try {
           return callback.apply(this, args);
         } finally {
           reportingIntersections--;
+          lateLanding = outer;
         }
       }, options);
     }
@@ -2308,6 +2318,15 @@ export function watchShifts({
     if (open?.typing?.until === Infinity)
       open.typing.until = read(nativePerformance.now(), false);
   };
+  // When a rendering stopped owning frames: its end, or news sealing it. The one that
+  // closed last outlives its retirement from `renderings`, since a late delivery can
+  // report its frame after the ledger has dropped that frame.
+  let lastClosed = null;
+  const close = (rendering) => {
+    if (rendering.closed !== Infinity) return;
+    rendering.closed = nativePerformance.now();
+    lastClosed = rendering;
+  };
   const end = () => {
     unwatch();
     // Seal effects the gesture already began before a newer input replaces it.
@@ -2315,6 +2334,7 @@ export function watchShifts({
       for (const animation of begun(open.start)) open.own.add(animation);
       open.told = true;
     }
+    if (open) close(open);
     open = null;
   };
   const begin = (start, typing = null, own = new Set(), event = null) => {
@@ -2328,6 +2348,7 @@ export function watchShifts({
       own,
       told: false,
       last: false,
+      closed: Infinity,
       typing,
       event,
     };
@@ -2345,14 +2366,10 @@ export function watchShifts({
       ? inputRenderings.get(source.event)
       : reportingIntersections && open && !open.told
         ? open
-        : null;
+        : lateLanding;
     if (owner) preparing.set(preparation, owner);
   };
-  const ended = (preparation, landed) => {
-    const owner = preparing.get(preparation);
-    if (!owner) return;
-    preparing.delete(preparation);
-    if (!landed) return;
+  const land = (owner) => {
     const rendering = {
       start: nativePerformance.now(),
       first: true,
@@ -2360,11 +2377,30 @@ export function watchShifts({
       own: owner.own,
       told: false,
       last: false,
+      closed: Infinity,
       typing: owner.typing,
       event: owner.event,
     };
     landing.add(rendering);
     renderings.push(rendering);
+    return rendering;
+  };
+  const ended = (preparation, landed) => {
+    const owner = preparing.get(preparation);
+    if (!owner) return;
+    preparing.delete(preparation);
+    if (landed) land(owner);
+  };
+  // The landing a delivery whose frame a closed rendering owned opens for that
+  // rendering's input (Each trusted gesture, above).
+  const reportedLate = (entries) => {
+    const time = Math.min(...entries.map((entry) => entry.time));
+    const owner = [...renderings, lastClosed]
+      .filter((rendering) => rendering && rendering.start <= time)
+      .reduce((a, b) => (a && a.start >= b.start ? a : b), null);
+    return owner && owner.closed !== Infinity && time < owner.closed
+      ? land(owner)
+      : null;
   };
   // Whether an input's rendering, or a preparation's landing, is still open. An open
   // rendering owns every frame up to the first one whose tick reads the loop settled,
@@ -2402,8 +2438,10 @@ export function watchShifts({
     for (const rendering of landing) {
       if (!rendering.told)
         for (const animation of begun(rendering.start)) rendering.own.add(animation);
-      if (rendering.last && settled()) landing.delete(rendering);
-      else rendering.last = settled();
+      if (rendering.last && settled()) {
+        landing.delete(rendering);
+        close(rendering);
+      } else rendering.last = settled();
     }
     // A gesture owns its counted rendering until canonical completion. News seals
     // that credit; continuing motion retains its separate ownership below. A newer
@@ -2515,8 +2553,14 @@ export function watchShifts({
   // When the page adopted each server reading.
   const readings = new MutationObserver(() => {
     unwatch();
-    if (open) open.told = true;
-    for (const rendering of landing) rendering.told = true;
+    if (open) {
+      open.told = true;
+      close(open);
+    }
+    for (const rendering of landing) {
+      rendering.told = true;
+      close(rendering);
+    }
   });
   // The motion an input's own work begins is that input's from the moment it begins, so
   // a reading adopted before the next tick doesn't take it away (`begun`). A reading's
@@ -2863,8 +2907,8 @@ export function watchShifts({
     if (source?.carried && !inputRenderings.has(source.event))
       begin(nativePerformance.now(), null, new Set(), source.event);
   });
-  // Each finding goes to the fixture as a record (`leaf/base/findings.py` words it),
-  // once per `key`, with every node in it named.
+  // Each finding goes to the fixture as a record, once per `key`, with every node in it
+  // named.
   const reported = new Set();
   const report = (key, finding) => {
     if (reported.has(key)) return;
@@ -5352,7 +5396,7 @@ export function watchShifts({
           "all:initial;position:fixed;inset:0;visibility:hidden;pointer-events:none";
         cameraNodes.add(screen);
         document.documentElement.append(screen);
-        onScreen = new IntersectionObserver((entries) => {
+        onScreen = new NativeIntersectionObserver((entries) => {
           if (!entries.at(-1).isIntersecting) leftScreen();
         });
         onScreen.observe(screen);

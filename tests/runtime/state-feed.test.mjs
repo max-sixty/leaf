@@ -39,19 +39,31 @@ const { DocumentConfig, runtime } = await import("/runtime/state/context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { Versions } = await import("/runtime/features/version.js");
 // No newer revision to admit; `rereads` asks for a read as a waiting one's hold ends.
-const startFeed = (t, options, firstRead, rereads = Stream.empty) => {
+// When `app` is null, wires the real `StateApplication.layer` over `prepareActivation`.
+const startFeed = (
+  t,
+  app,
+  firstRead,
+  rereads = Stream.empty,
+  prepareActivation = () => Effect.succeed(null),
+) => {
   const revisions = Layer.succeed(
     Versions,
-    /** @type {any} */ ({ prepareActivation: () => Effect.succeed(null), rereads }),
+    /** @type {any} */ ({ prepareActivation, rereads }),
   );
   const core = coreServicesLayer;
-  const appLayer = StateApplication.layer({ accountPending: () => {} }).pipe(
-    Layer.provideMerge(revisions),
-    Layer.provideMerge(core),
-  );
-  const feedLayer = StateFeed.layer(options).pipe(Layer.provideMerge(appLayer));
+  const appLayer = (
+    app
+      ? Layer.succeed(StateApplication, {
+          stateInHand: app.stateInHand,
+          receiveState: app.receiveState,
+          settle: (commit) => Effect.sync(commit),
+        })
+      : StateApplication.layer({ accountPending: () => {} })
+  ).pipe(Layer.provideMerge(revisions), Layer.provideMerge(core));
+  const feedLayer = StateFeed.layer.pipe(Layer.provideMerge(appLayer));
   t.after(provideDocumentLayer(document, feedLayer));
-  getService(StateFeed).startFeed(firstRead);
+  Effect.runFork(getService(StateFeed).startFeed(firstRead));
 };
 const read = () =>
   Effect.runPromise(
@@ -72,9 +84,7 @@ async function firstReading(t, { load = {}, headers = {}, release = undefined })
   });
   document.head.append(carried);
   t.mock.method(performance, "getEntriesByType", () => [load]);
-  t.mock.method(globalThis, "fetch", async () =>
-    Response.json(servedState({ reading: "asked" })),
-  );
+  serve(t, async () => Response.json(servedState({ reading: "asked" })));
   const context = documentContextFor(document);
   const config = Context.get(context, DocumentConfig);
   const { state } = await Effect.runPromise(
@@ -126,9 +136,10 @@ const state = (reading) => servedState({ taken: ++taken, reading });
 // The user's drafts, which no news here moves: a store that holds none.
 const DRAFTS = { store: "drafts-store", version: 0 };
 
-// The page's news as its server holds it (news.py): each `/api/news` request opens a
-// stream that says `current()` at once and stays open; `say` sends the newest stream
-// a reading, `sayPages` the other live pages, and `drop` loses its connection.
+// The page's news as its server holds it (`server/serving/sse.ts`): each `/api/news`
+// request opens a stream that says `current()` at once and stays open; `say` sends the
+// newest stream a reading, `sayPages` the other live pages, and `drop` loses its
+// connection.
 function newsServer(current) {
   const encoder = new window.TextEncoder();
   const streams = [];
@@ -158,6 +169,16 @@ function newsServer(current) {
     drop: () =>
       streams.at(-1).controller.error(new TypeError("network connection lost")),
   };
+}
+
+// Answers the page's requests with `answer`. The interaction log posts on a clock of its
+// own, so its batches are taken here: one refused would set a timer among the feed's.
+function serve(t, answer) {
+  t.mock.method(globalThis, "fetch", async (url, init) =>
+    new URL(url).pathname === "/api/interaction"
+      ? new Response(null, { status: 204 })
+      : answer(url, init),
+  );
 }
 
 // Each timer the feed sets, which a test runs by hand: the latest set for at most
@@ -233,12 +254,11 @@ test("a return stays interrupted until its refreshed reading is actually present
       let news = "initial";
       const server = newsServer(() => news);
       let reads = 0;
-      t.mock.method(globalThis, "fetch", async (url, init) => {
+      serve(t, async (url, init) => {
         const path = new URL(url).pathname;
         if (path === "/api/news") return server.open(url, init);
         // The diagnostic stream may flush while this reading is held. Its POST,
         // and a reported presentation fault, are not state reads.
-        if (path === "/api/interaction") return new Response(null, { status: 204 });
         if (path === "/api/event") return Response.json({ ok: true });
         assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
         reads += 1;
@@ -249,23 +269,27 @@ test("a return stays interrupted until its refreshed reading is actually present
       const preparation = Promise.withResolvers();
       const paint = Promise.withResolvers();
       const painted = [];
-      const receiveState = async (answer) => {
-        if (answer.reading === "initial") {
-          applicationState.adopt(answer);
-          return;
-        }
-        if (mode === "rejected") throw new Error("state presentation failed");
-        if (mode === "overtaken" && answer.reading === "first") {
-          await preparation.promise;
-          assert.equal(applicationState.overtaken(answer), true);
-          return;
-        }
-        stateApplying.set(true);
-        applicationState.adopt(answer);
-        await paint.promise;
-        painted.push(readingIsContinuous());
-        stateApplying.set(false);
-      };
+      const receiveState = (answer) =>
+        Effect.tryPromise({
+          try: async () => {
+            if (answer.reading === "initial") {
+              applicationState.adopt(answer);
+              return;
+            }
+            if (mode === "rejected") throw new Error("state presentation failed");
+            if (mode === "overtaken" && answer.reading === "first") {
+              await preparation.promise;
+              assert.equal(applicationState.overtaken(answer), true);
+              return;
+            }
+            stateApplying.now = true;
+            applicationState.adopt(answer);
+            await paint.promise;
+            painted.push(readingIsContinuous());
+            stateApplying.now = false;
+          },
+          catch: (error) => error,
+        });
       startFeed(
         t,
         {
@@ -331,7 +355,7 @@ test("a return the news found current while a read was out closes on the clock",
   let news = "initial";
   const server = newsServer(() => news);
   const answer = Promise.withResolvers();
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
@@ -341,7 +365,7 @@ test("a return the news found current while a read was out closes on the clock",
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (state) => applicationState.adopt(state),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
@@ -389,7 +413,7 @@ test("a hidden page asks for state every half minute, and a shown one leaves tha
   let news = "initial";
   const server = newsServer(() => news);
   let reads = 0;
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
@@ -400,7 +424,7 @@ test("a hidden page asks for state every half minute, and a shown one leaves tha
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
@@ -445,7 +469,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
   const look = () => server.say(news);
   const answers = [];
   let answering = null;
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
@@ -460,12 +484,13 @@ test("the page asks for no reading it already has in hand", async (t) => {
   // names it; until then the answer is in hand, as `host/state-application.js` keeps it.
   const preparing = new Map();
   let inHand = null;
-  const receiveState = async (answer) => {
-    inHand = answer;
-    await preparing.get(answer.reading)?.promise;
-    applicationState.adopt(answer);
-    if (inHand === answer) inHand = null;
-  };
+  const receiveState = (answer) =>
+    Effect.promise(async () => {
+      inHand = answer;
+      await preparing.get(answer.reading)?.promise;
+      applicationState.adopt(answer);
+      if (inHand === answer) inHand = null;
+    });
   const prepare = (reading) => {
     preparing.set(reading, Promise.withResolvers());
     return () => preparing.get(reading).resolve();
@@ -498,7 +523,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
 
   // A gesture's POST answer arrives outside the feed, and the news names it.
   const posted = prepare("posted");
-  const applying = receiveState(state("posted"));
+  const applying = Effect.runPromise(receiveState(state("posted")));
   news = "posted";
   clock();
   look();
@@ -578,10 +603,9 @@ test("a read and a send wait while the news stream stands and end when the strea
   });
   heldTimers(t);
   const server = newsServer(() => "initial");
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
     assert.match(path, /^\/api\/(state|event)$/, `unexpected feed request: ${url}`);
     // A server still working on the answer, which only the page can end.
     return new Promise((_, reject) =>
@@ -592,18 +616,22 @@ test("a read and a send wait while the news stream stands and end when the strea
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
   await setImmediate();
   const serverClient = getService(ServerClient);
   let ended = false;
-  const sent = serverClient
-    .postEvent({ kind: "comment", text: "sent", attempt: "attempt-sent" })
-    .catch(() => {
-      ended = true;
-    });
+  const sent = Effect.runPromise(
+    serverClient.postEventEffect({
+      kind: "comment",
+      text: "sent",
+      attempt: "attempt-sent",
+    }),
+  ).catch(() => {
+    ended = true;
+  });
   server.say("moved");
   await setImmediate();
   await setImmediate();
@@ -629,7 +657,7 @@ test("a matching response completes from its held data after a newer admission",
   applicationState.acceptData(held, ++taken);
   const response = Promise.withResolvers();
   const earlier = state("initial-response");
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     assert.equal(new Headers(init.headers).get("Leaf-Data-Version"), "initial");
     return response.promise;
   });
@@ -648,7 +676,7 @@ test("a read keeps the data it named when the answer leaves its sources out", as
     sources: { builds: { contract: "c", value: "green" } },
   };
   applicationState.acceptData(held, ++taken);
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     assert.equal(new URL(url).pathname, "/api/state");
     assert.equal(new Headers(init.headers).get("Leaf-Data-Version"), "v1");
     return Response.json({ ...state("unmoved"), data: { version: "v1" } });
@@ -659,7 +687,7 @@ test("a read keeps the data it named when the answer leaves its sources out", as
 
 test("a live server's error is its fault, while a gateway with nothing behind it is no answer", async (t) => {
   let answer;
-  t.mock.method(globalThis, "fetch", async () => answer);
+  serve(t, async () => answer);
   answer = Response.json({ error: "projection failed" }, { status: 500 });
   assert.deepEqual(await read(), {
     state: null,
@@ -684,7 +712,7 @@ test("a state body lost in transit is no answer, while malformed JSON remains a 
       },
     }),
   );
-  t.mock.method(globalThis, "fetch", async () => answer);
+  serve(t, async () => answer);
   assert.deepEqual(await read(), {
     state: null,
     fault: null,
@@ -840,7 +868,7 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   const stateSignals = [];
   let stallState = true;
   const server = newsServer(() => "initial");
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
@@ -853,7 +881,7 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
@@ -910,7 +938,7 @@ test("a hold's end reads the page at once, in place of a read still out", async 
   /** @type {AbortSignal[]} */
   const reads = [];
   const server = newsServer(() => "initial");
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     if (new URL(url).pathname === "/api/news") return server.open(url, init);
     reads.push(init.signal);
     if (reads.length > 1) return Response.json(state("latest"));
@@ -924,9 +952,9 @@ test("a hold's end reads the page at once, in place of a read still out", async 
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
-    Promise.resolve({ state: state("initial") }),
+    { state: state("initial"), fault: null },
     Stream.fromEffect(Effect.promise(() => holdEnds)),
   );
   await setImmediate();
@@ -973,7 +1001,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
   };
   heldTimers(t);
   const server = newsServer(() => "initial");
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
     // The read a lost stream asks for.
@@ -1000,7 +1028,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
     t,
     {
       stateInHand: () => runtime.state,
-      receiveState: async (answer) => applicationState.adopt(answer),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
   );
@@ -1062,4 +1090,133 @@ test("a reader of the other live pages follows them on the page's news stream", 
     "unsubscribing left the list's stream",
   );
   assert.equal(server.streams.at(-1).pages, false);
+});
+
+test("a reread during an in-flight state application does not cancel the application", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  heldTimers(t);
+  const localState = (reading) => {
+    const answer = state(reading);
+    answer.layer.identity = undefined;
+    return answer;
+  };
+  const drawGate = Promise.withResolvers();
+  const rereadGate = Promise.withResolvers();
+  const steps = [];
+  /** @type {AbortSignal[]} */
+  const fetchSignals = [];
+  const server = newsServer(() => "initial");
+  serve(t, async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/event") return Response.json({ ok: true });
+    assert.equal(path, "/api/state");
+    fetchSignals.push(init.signal);
+    if (fetchSignals.length === 1) return Response.json(localState("first"));
+    if (fetchSignals.length === 2)
+      return new Promise((_, reject) =>
+        init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+      );
+    return Response.json(localState("latest"));
+  });
+
+  startFeed(
+    t,
+    null,
+    { state: localState("initial"), fault: null },
+    Stream.fromEffect(Effect.promise(() => rereadGate.promise)),
+    (candidate) =>
+      Effect.succeed(
+        candidate.reading === "first"
+          ? () => ({
+              revision: candidate.active.revision,
+              install: Effect.sync(() => {
+                steps.push("install");
+                return {
+                  document: applicationState.peek().document,
+                  draw: Effect.promise(() => drawGate.promise).pipe(
+                    Effect.andThen(Effect.sync(() => steps.push("draw"))),
+                  ),
+                  land: Effect.sync(() => steps.push("land")),
+                };
+              }),
+            })
+          : null,
+      ),
+  );
+  const settle = async () => {
+    for (let step = 0; step < 5; step++) await setImmediate();
+  };
+  await settle();
+
+  // First state enters draw and pauses while a second state read hangs on the network.
+  server.say("first");
+  await settle();
+  assert.deepEqual(steps, ["install"]);
+  assert.equal(runtime.reading, "first");
+
+  server.say("second");
+  await settle();
+  assert.equal(fetchSignals.length, 2);
+  assert.equal(fetchSignals[1].aborted, false);
+
+  // Reread replaces the read loop and aborts the hung fetch, without cancelling "first".
+  rereadGate.resolve();
+  await settle();
+  assert.equal(fetchSignals[1].aborted, true);
+  assert.equal(fetchSignals.length, 3);
+  assert.deepEqual(steps, ["install"]);
+
+  // Completing the paused draw finishes landing "first", then adopts the reread's "latest".
+  drawGate.resolve();
+  await settle();
+  assert.deepEqual(steps, ["install", "draw", "land"]);
+  assert.equal(runtime.reading, "latest");
+  assert.equal(applicationState.peek().reach.reach, "reached");
+});
+
+test("a throw inside adopt marks reach broken and removes the state from inHand", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  t.mock.method(console, "error", () => {});
+  heldTimers(t);
+  const localState = (reading) => {
+    const answer = state(reading);
+    answer.layer.identity = undefined;
+    return answer;
+  };
+  const server = newsServer(() => "initial");
+  let reads = 0;
+  serve(t, async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/event") return Response.json({ ok: true });
+    assert.equal(path, "/api/state");
+    reads += 1;
+    // `events: null` passes preparation and `canAdopt`, then throws synchronously inside
+    // `applicationState.adopt` (a defect that `Effect.catch` alone would miss).
+    return Response.json(
+      reads === 1
+        ? { ...localState("exploding"), events: null }
+        : localState("recovered"),
+    );
+  });
+
+  startFeed(t, null, { state: localState("initial"), fault: null });
+  const settle = async () => {
+    for (let step = 0; step < 5; step++) await setImmediate();
+  };
+  await settle();
+  assert.equal(runtime.reading, "initial");
+
+  server.say("exploding");
+  await settle();
+  assert.equal(applicationState.peek().reach.reach, "broken");
+  assert.equal(getService(StateApplication).stateInHand()?.reading, "initial");
+  assert.equal(stateApplying.now, false);
+
+  // The admission permit was released on the defect, so a later reading adopts cleanly.
+  server.say("recovered");
+  await settle();
+  assert.equal(runtime.reading, "recovered");
+  assert.equal(applicationState.peek().reach.reach, "reached");
 });

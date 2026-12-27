@@ -6,7 +6,7 @@ import { ariaKeys, spell } from "../../dom/keyboard/bindings.js";
 import { KeyScopeAddress } from "../../dom/keyboard/key-reading.js";
 import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import { actionPress } from "../../lib/controls.js";
-import { iconSvg } from "../../lib/icon-paths.js";
+import { symbolSvg } from "../../lib/symbols.js";
 import { PRESS } from "../../lib/keys.js";
 import { newsNoticeView, type NewsNotice } from "./held-news.js";
 
@@ -101,7 +101,7 @@ export const nextUnreadView = <M>(
           .attr("disabled", left ? undefined : "")
           .attr("data-lf-unoffered", left ? undefined : "")
           .on("click", pressed)
-          .children(iconSvg(h, "down", "lf-action-icon"), "Next unread"),
+          .children(symbolSvg(h, "down", "lf-action-symbol"), "Next unread"),
       );
 
 // Previous, the thread's place (`1/2`) and Next when two or more threads share one

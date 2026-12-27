@@ -10,10 +10,9 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { registerPageControl } from "/runtime/base/page-controls.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
-import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { createMenu } from "/runtime/panel/menu.js";
 import { pushRoute, setQuery } from "/runtime/panel/panel-state.js";
-import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { hostKeyboard, offerKeys, settled } from "./keyboard-host.mjs";
 import { standingPanel } from "./panel-fixtures.mjs";
 
 const none = () => {};
@@ -30,7 +29,7 @@ test("a menu row shows only a key that runs its command from where focus stands"
   // Whether the command a row shows keys for runs, and whether the row is offered.
   const lends = createStateAtom(true);
   const offered = createStateAtom(true);
-  const withdraw = declareKeys(
+  const withdraw = offerKeys(
     Atom.make((get) => [
       {
         scope: "page",

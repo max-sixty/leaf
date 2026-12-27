@@ -164,14 +164,6 @@ export function inlineText(value                           )         {
   return out;
 }
 
-const equalInline = Schema.toEquivalence(InlineSchema);
-
-/** Structural equality for two `Inline` values. */
-export const sameInline = (
-  a                           ,
-  b                           ,
-)          => (a === b ? true : Boolean(a && b && equalInline(a, b)));
-
 const pushText = (into              , text        ) => {
   if (!text) return;
   const prev = into.at(-1);

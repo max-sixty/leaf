@@ -50,3 +50,23 @@ test(
     expect(inViewport).toBe(true);
   },
 );
+
+test("a landing leaves the room a page's own scroll-padding states at the foot", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    PAGE.replace("<h1>", "<style>html { scroll-padding-bottom: 300px }</style><h1>"),
+  );
+  await openPage(page, served.url);
+
+  const press = page.locator("#press");
+  await landings.call("revealOnPress", press);
+  await press.click();
+  await scrollSettled(page);
+
+  const room = await page
+    .locator("#result")
+    .evaluate((node) => window.innerHeight - node.getBoundingClientRect().bottom);
+  expect(room).toBeGreaterThanOrEqual(299);
+});

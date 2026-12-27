@@ -42,9 +42,9 @@
    - Holds what the widget tells Leaf in the seat's Layer (`makeSeatLayer`), whose scope
      is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
      presentation (host/presentation-claims.js), whether it stands drawn at what it reads
-     (`StandDrawn`), which that presentation and, where its tag declares inputs, the data
-     version (host/data.js, `joinDataDelivery`) wait on, and Leaf's Command services. None of it depends on the widget's element, so a page script that
-     takes the element out changes nothing.
+     (`StandDrawn`), which that presentation waits on, and Leaf's Command services. None
+     of it depends on the widget's element, so a page script that takes the element out
+     changes nothing.
    - Shows a failure beside the widget's drawing, marks the widget failed and tells the
      page once for as long as the failure stands (`failureBeside`, drawn by `drawRoot`):
      one the widget's view states (effect-widget.js, `ShowFailure`), rows no comment can
@@ -153,7 +153,7 @@ import {
 } from "../state/page-source.js";
 import { settlementOf, widgetStateWith } from "../state/widget-reading.js";
 import type { WidgetState } from "../../types/domain.js";
-import { joinDataDelivery, NO_READING, seatInput, type InputReading } from "./data.js";
+import { NO_READING, seatInput, type InputReading } from "./data.js";
 import {
   leafServicesLayer,
   type LeafServices,
@@ -247,19 +247,15 @@ const originPresentation = (
 type DerivedExternal = Readonly<{
   node: SourceElement;
   scope: OutputScope;
-  outputScope: OutputScope;
   scopeKey: string;
   authoredChildren: readonly SourceNode[];
   state: WidgetState | undefined;
   recorded: Readonly<Record<string, string | undefined>> | null;
   settlement: string | null;
   activeView: string | null | undefined;
-  // Each input's reading, its value and where the value came from, under its property,
-  // and the authored body's words under `value` where no input supplies it.
-  inputProps: Readonly<Record<string, unknown>>;
-  // The widget's id, scope and input readings, as its props carry them, from which its
-  // module says what its data holds for a key it hasn't drawn (`standIn`,
-  // state/widget-output.js, `StandIn`).
+  // The widget's id, scope and input readings, as its props carry them, with the authored
+  // body's words under `value` where no input supplies it. From these its module says what
+  // its data holds for a key it hasn't drawn (`standIn`, state/widget-output.js, `StandIn`).
   data: Readonly<Record<string, unknown>>;
   standIn: StandIn | undefined;
   inputFailed: boolean;
@@ -412,14 +408,12 @@ const seatExternalAtom = Atom.family(
       return Object.freeze({
         node,
         scope,
-        outputScope,
         scopeKey,
         authoredChildren: applyRetiredChildren(node.children, settlement?.retires),
         state,
         recorded: recordedAttrsFor(tag, state),
         settlement: settlement?.outcome ?? null,
         activeView,
-        inputProps: Object.freeze(inputProps),
         data: Object.freeze({ id, scope: scopeKey, ...inputProps }),
         standIn: meta?.standIn,
         inputFailed,
@@ -498,16 +492,16 @@ const seatKey = (node: SourceElement, drawing: string | null): SeatKey => {
 // What a seat's widget tells Leaf, and what Leaf does for it, for the seat's life.
 const makeSeatLayer = ({ region: named, ...identity }: SeatKey) => {
   const region = named ?? `seat:${identity.tag}:${++seatRegions}`;
-  const { inputs = {}, outputs } = registry[identity.tag] ?? {};
+  const outputs = registry[identity.tag]?.outputs;
 
   const seatHost = Effect.gen(function* () {
     const claims = yield* presentationClaims(region);
     const atoms = yield* AtomRegistry.AtomRegistry;
     // Whether the seat stands drawn at what it now reads, which the page's presentation
-    // and the data version (host/data.js) both wait on. The seat is behind from its
-    // start until it has said what it drew, and again from the step that changes its
-    // reading, such as a publication or a producer's output. A change back to an equal
-    // reading brings it level with no draw, since Effect UI draws nothing for one.
+    // waits on. The seat is behind from its start until it has said what it drew, and
+    // again from the step that changes its reading, such as a publication or a producer's
+    // output. A change back to an equal reading brings it level with no draw, since
+    // Effect UI draws nothing for one.
     const said = Atom.make<SeatDrawing | null>(null);
     const stands = Atom.make((get) => {
       const drawing = get(said);
@@ -517,11 +511,6 @@ const makeSeatLayer = ({ region: named, ...identity }: SeatKey) => {
         Equal.equals(get(drawing.external), drawing.drew)
       );
     });
-    if (Object.keys(inputs).length)
-      yield* Effect.acquireRelease(
-        Effect.sync(() => joinDataDelivery(stands)),
-        (leave) => Effect.sync(leave),
-      );
     let held: ReturnType<PresentationClaims["hold"]> | null = null;
     const follow = (drawn: boolean) => {
       if (!drawn) held ??= claims.hold({ region: true });
@@ -555,24 +544,15 @@ const makeSeatLayer = ({ region: named, ...identity }: SeatKey) => {
           Effect.sync(() => publish(Object.assign({}, ...reports)));
       }),
     ),
-    // Work that finishes what the widget drew holds the seat's region, and, where the
-    // seat reads data, each data delivery, as a task announced in it does.
+    // Work that finishes what the widget drew holds the seat's region, as a task
+    // announced in it does.
     Layer.effect(
       FinishDrawing,
       Effect.map(
         SeatHost,
         ({ claims }) =>
           (work) =>
-            claims.during(
-              { region: true, rendering: true },
-              Object.keys(inputs).length
-                ? Effect.acquireUseRelease(
-                    Effect.sync(() => joinDataDelivery()),
-                    () => work,
-                    (leave) => Effect.sync(leave),
-                  )
-                : work,
-            ),
+            claims.during({ region: true, rendering: true }, work),
       ),
     ),
     StandDrawn.toLayer(
@@ -849,8 +829,8 @@ const TellTried = Mount.make(
 // The view that stands in a widget's place while its module failed to load or its code
 // threw: its own `<tag>`, holding Leaf's `.lf-error` box beside the widget's authored
 // children, so a failure never hides authored content. Beneath the failure it shows the
-// widget's drafts (`SeatDrafts`). A value the widget keeps in the tab (`Kept`), such as a
-// file editor's unsaved text, waits there for the widget's next draw, which takes it up.
+// widget's drafts (`SeatDrafts`). A value the widget keeps in the tab (`Kept`) waits there
+// for the widget's next draw, which takes it up.
 // The authored children stay readable and their links usable (`outOfUse`), their frames
 // stand without their documents (`unloaded`), and the `<tag>` takes no typing where the
 // page around it is editable.
@@ -1337,6 +1317,6 @@ const Seat = Html.component({
 
 /** Document layer providing `SeatFeature` to page and chrome roots, which the
  *  application builds on Effect UI's sync Scheduler (application.js, `applicationLayer`):
- *  a seat holds its region from the flush that first draws it, before the data version or the page's
+ *  a seat holds its region from the flush that first draws it, before the page's
  *  presentation reads whether it stands drawn (`makeSeatLayer`). */
 export const seatLayer = SeatFeature.toLayer(Seat);

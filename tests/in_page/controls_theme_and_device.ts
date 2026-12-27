@@ -1,5 +1,4 @@
-/* What tests/e2e/browser/controls/theme-and-device.spec.ts and its journeys namesake do
-   inside the page. */
+/* What tests/e2e/browser/controls/theme-and-device.spec.ts does inside the page. */
 import { offerActionElement, offerAttributes } from "/runtime/lib/controls.js";
 import { backgroundFlash, dressCode } from "/runtime/widget-api.js";
 

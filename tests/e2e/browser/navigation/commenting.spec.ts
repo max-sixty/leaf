@@ -1615,7 +1615,7 @@ test("g C focuses the comment field from every context", async ({ page, serve })
   const served = await serve(html);
   await served.publish(2, html, "two");
   appendComment(served, "A thread on the page.");
-  await openPage(page, served.url);
+  await openPage(page, served.baseUrl);
 
   const panel = page.locator(".lf-floating-panel");
   const comment = page.locator('.lf-fp-field leaf-text[name="comment"]');

@@ -45,7 +45,7 @@ const { getService, provideDocumentLayer } =
 provideDocumentLayer(document, coreServicesLayer);
 await import("./page-inputs.mjs");
 const { onCurrentLocation, midUse } = await import("/runtime/dom/focus.js");
-const { Atom } = await import("/vendor/effect-ui.js");
+const { Atom, Effect } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { ServerClient, reloadOwedAtom } =
   await import("/runtime/transport/server-client.js");
@@ -333,7 +333,7 @@ test("another Leaf's answer says what became of an event, and its state goes unr
   const answered = (answer, status, release) => {
     respond = () =>
       Response.json(answer, { status, headers: { "Leaf-Release": release } });
-    return serverClient().postEvent(event);
+    return Effect.runPromise(serverClient().postEventEffect(event));
   };
 
   // This document's own release is read, which a refusal shows however a reload stands.

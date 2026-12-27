@@ -3064,10 +3064,4 @@ function foot(h, reading, plan, face, seat) {
 export default defineWidget("lf-flat-hunt", Hunt, {
   kept: ["at", "sort", "letters"],
   says: () => "Between two jobs",
-  datumLabel: (key, { hunt }) => {
-    if (key === "saturday") return "Saturday’s round";
-    const [id] = key.split("/");
-    const place = hunt?.value?.places.find((one) => one.id === id);
-    return place ? nameOf(place) : null;
-  },
 });

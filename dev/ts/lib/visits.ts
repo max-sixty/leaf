@@ -31,12 +31,7 @@ import {
   formatConsoleFinding,
   type RenderFinding,
 } from "../../../server/render/findings.ts";
-import {
-  type HeldServerState,
-  rendered,
-  SERVED_TIMEOUT_MS,
-  waitUntilReady,
-} from "../../../server/render/probes.ts";
+import { SERVED_TIMEOUT_MS } from "../../../server/render/probes.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
 import {
   armEntries,
@@ -48,20 +43,13 @@ import {
   spawnTempServer,
 } from "./arms.ts";
 import {
-  asBrowserFn,
-  goToThreads,
   launchEngine,
   loadPage,
-  openMenu,
   openTab,
-  panelTab,
   type Scheme,
-  scrollSettled,
   settle,
   slowCpu,
   takeScreenshot,
-  ticked,
-  unfoldRow,
   type ViewportWindow,
   type VisitEngine,
 } from "./browser.ts";
@@ -150,7 +138,7 @@ export const launchVisitBrowser = (
 export const screenshotTab = (
   tab: VisitTab,
 ): Effect.Effect<Uint8Array, CliError.UserError> =>
-  isIosTab(tab) ? tab.screenshot : takeScreenshot(tab);
+  isIosTab(tab) ? tab.screenshot : tryAsync(() => takeScreenshot(tab));
 
 // --- ServedPage ---
 
@@ -383,33 +371,49 @@ const summarizeMainThread = (
 
 const readMainThread = (page: Playwright.Page) =>
   tryAsync(async () => {
-    const measured = (await page.evaluate(
-      asBrowserFn(`async () => {
-        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-        const result = window.__leafMainThread.reading();
-        window.__leafMainThread.reset();
-        return result;
-      }`),
-    )) as {
-      readonly supported: boolean;
-      readonly frames?: ReadonlyArray<RawLongFrame>;
-    };
+    const measured = await page.evaluate(async () => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => window.setTimeout(resolve, 0)),
+      );
+      const mt = (
+        window as unknown as {
+          readonly __leafMainThread: {
+            reading(): {
+              readonly supported: boolean;
+              readonly frames?: ReadonlyArray<RawLongFrame>;
+            };
+            reset(): void;
+          };
+        }
+      ).__leafMainThread;
+      const result = mt.reading();
+      mt.reset();
+      return result;
+    });
     return measured.supported
       ? summarizeMainThread(measured.frames ?? [])
       : { supported: false };
   });
 
 const readStartup = (page: Playwright.Page) =>
-  tryAsync(() => page.evaluate("window.__leafStartup.reading()"));
+  tryAsync(() =>
+    page.evaluate(() =>
+      (
+        window as unknown as { readonly __leafStartup: { reading(): unknown } }
+      ).__leafStartup.reading(),
+    ),
+  );
 
 const readLayoutShifts = (page: Playwright.Page) =>
   tryAsync(() =>
-    page.evaluate(
-      asBrowserFn(`async () => {
-        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-        return window.__leafStartup.layoutShifts();
-      }`),
-    ),
+    page.evaluate(async () => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => window.setTimeout(resolve, 0)),
+      );
+      return (
+        window as unknown as { readonly __leafStartup: { layoutShifts(): unknown } }
+      ).__leafStartup.layoutShifts();
+    }),
   );
 
 // --- Recording (Playwright trace + video) ---
@@ -478,25 +482,7 @@ export const loadPlaywrightExpect = Effect.fn("visits.loadPlaywrightExpect")(
 
 export interface DriveContext {
   readonly expect: typeof import("playwright/test").expect;
-  readonly run: <A>(
-    effect: Effect.Effect<A, CliError.UserError, VisitsServices>,
-  ) => Promise<A>;
   readonly requireServed: () => ServedPage;
-  readonly settle: () => Promise<void>;
-  readonly load: (url: string) => Promise<void>;
-  readonly scrollSettled: (scroller?: string | null, axis?: "x" | "y") => Promise<void>;
-  readonly rendered: (options?: {
-    readonly facts?: ReadonlyArray<string>;
-  }) => Promise<void>;
-  readonly waitUntilReady: (
-    state?: HeldServerState | null,
-    options?: { readonly through?: string },
-  ) => Promise<void>;
-  readonly ticked: () => Promise<void>;
-  readonly unfoldRow: () => Promise<void>;
-  readonly openMenu: () => Promise<Playwright.Locator>;
-  readonly goToThreads: (frame?: Playwright.FrameLocator) => Promise<void>;
-  readonly panelTab: (name: string) => Playwright.Locator;
   readonly holdWaitLease: () => Promise<void>;
   readonly leaf: (
     args: ReadonlyArray<string>,
@@ -532,7 +518,6 @@ export interface Visit {
 const makeDriveContext = (
   services: Context.Context<VisitsServices>,
   visitScope: Scope.Scope,
-  page: Playwright.Page,
   served: ServedPage | null,
   expect: typeof import("playwright/test").expect,
 ): DriveContext => {
@@ -545,21 +530,7 @@ const makeDriveContext = (
   };
   return {
     expect,
-    run,
     requireServed,
-    settle: () => run(settle(page)),
-    load: (url) => run(loadPage(page, url)),
-    scrollSettled: (scroller = null, axis = "y") =>
-      run(scrollSettled(page, scroller, axis)),
-    rendered: (options) =>
-      run(rendered(page, options).pipe(Effect.mapError(asUserError))),
-    waitUntilReady: (state, options) =>
-      run(waitUntilReady(page, state, options).pipe(Effect.mapError(asUserError))),
-    ticked: () => run(ticked(page)),
-    unfoldRow: () => run(unfoldRow(page)),
-    openMenu: () => run(openMenu(page)),
-    goToThreads: (frame) => run(goToThreads(page, frame)),
-    panelTab: (name) => panelTab(page, name),
     holdWaitLease: () =>
       run(
         Effect.gen(function* () {
@@ -595,13 +566,13 @@ const holdWidgets = (
         held.push(route);
       });
       await page.goto(address, { waitUntil: "commit" });
-      const handle = await page.waitForFunction(
-        asBrowserFn(
-          "() => performance.getEntriesByType('paint').some(entry => entry.name === 'first-contentful-paint')",
-        ),
+      const handle = await page.waitForFunction(() =>
+        performance
+          .getEntriesByType("paint")
+          .some((entry) => entry.name === "first-contentful-paint"),
       );
       await handle.dispose();
-      await page.evaluate(asBrowserFn("() => document.fonts.ready"));
+      await page.evaluate(() => document.fonts.ready);
     });
   });
 
@@ -747,14 +718,14 @@ export const visitArms = Effect.fn("visits.visitArms")(function* (
               await page.addInitScript({ path: STARTUP_SCRIPT });
             });
             if (options.throttle) {
-              yield* slowCpu(page, options.throttle);
+              yield* tryAsync(() => slowCpu(page, options.throttle!));
             }
 
             visit.doing = "load";
             if (!leaf) {
               yield* tryAsync(() => page.goto(address));
             } else if (state.upgraded) {
-              yield* loadPage(page, address);
+              yield* tryAsync(() => loadPage(page, address));
               visit.reading["startup"] = yield* readStartup(page);
             } else {
               yield* holdWidgets(page, address);
@@ -764,7 +735,7 @@ export const visitArms = Effect.fn("visits.visitArms")(function* (
             };
             visit.reading["main_thread"] = mainThread;
 
-            const ctx = makeDriveContext(services, visitScope, page, served, expect!);
+            const ctx = makeDriveContext(services, visitScope, served, expect!);
 
             const interactionExit = yield* Effect.exit(
               maybeRecord(
@@ -781,7 +752,7 @@ export const visitArms = Effect.fn("visits.visitArms")(function* (
                   }
                   visit.doing = "settle";
                   if (leaf && state.upgraded) {
-                    yield* settle(page);
+                    yield* tryAsync(() => settle(page));
                   }
                   if (options.run) {
                     visit.reading["result"] = returned;

@@ -11,7 +11,7 @@ import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { EventRecord } from "../../../../server/records/events.ts";
-import { tryPlaywright, waitUntilReady } from "../../../../server/render/probes.ts";
+import { waitUntilReady } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
 import {
   type Engine,
@@ -29,6 +29,7 @@ import {
   decodeDeliveryJson,
   decodeJson,
   runDirectory,
+  tryAsync,
   userError,
 } from "../../lib/cli.ts";
 import type * as CardPlacementMod from "../../../leaf_dev/in_page/card_placement.ts";
@@ -721,10 +722,10 @@ const cardPlacement = inPage<typeof CardPlacementMod>(
   "dev/leaf_dev/in_page/card_placement.js",
 );
 
-const readScrollY = (page: Playwright.Page) =>
-  tryPlaywright(() => page.evaluate<number>("scrollY"));
+const readScrollY = (page: Playwright.Page): Promise<number> =>
+  page.evaluate(() => scrollY);
 
-const waitOpenThread = (page: Playwright.Page) =>
+const waitOpenThread = (page: Playwright.Page): Promise<void> =>
   cardPlacement.waitFor("openThread", page);
 
 interface BoxCapture {
@@ -751,20 +752,20 @@ const answerReader = Effect.fn(function* (
 const caughtUp = (page: Playwright.Page, served: ServedArmPage) =>
   served.getState.pipe(
     Effect.flatMap((s) => waitUntilReady(page, s, { through: "state" })),
-    Effect.andThen(settle(page)),
+    Effect.andThen(tryAsync(() => settle(page))),
   );
 
-const openByRoute = Effect.fn(function* (
+async function openByRoute(
   page: Playwright.Page,
   item: CardCase,
   win: ViewportWindow,
   boxes: Array<BoxCapture>,
-) {
+): Promise<number> {
   if (item.route === "q" || item.route === "q-near") {
-    yield* tryPlaywright(() => page.locator("body").focus());
-    const before = yield* readScrollY(page);
-    yield* tryPlaywright(() => page.keyboard.press("q"));
-    yield* waitOpenThread(page);
+    await page.locator("body").focus();
+    const before = await readScrollY(page);
+    await page.keyboard.press("q");
+    await waitOpenThread(page);
     return before;
   }
   if (item.route === "marker") {
@@ -772,19 +773,19 @@ const openByRoute = Effect.fn(function* (
       `[data-lf-margin-for="${item.subject}"] .lf-margin-marker`,
     );
     if (win.touch) {
-      yield* tryPlaywright(() => marker.scrollIntoViewIfNeeded());
+      await marker.scrollIntoViewIfNeeded();
     } else {
-      yield* cardPlacement.call("scrollMarkerIntoView", marker);
+      await cardPlacement.call("scrollMarkerIntoView", marker);
     }
-    yield* settle(page);
-    const before = yield* readScrollY(page);
-    yield* tryPlaywright(() => (win.touch ? marker.tap() : marker.click()));
-    yield* waitOpenThread(page);
+    await settle(page);
+    const before = await readScrollY(page);
+    await (win.touch ? marker.tap() : marker.click());
+    await waitOpenThread(page);
     return before;
   }
   if (item.route === "tap") {
-    const before = yield* readScrollY(page);
-    const first = (yield* cardPlacement.call(
+    const before = await readScrollY(page);
+    const first = (await cardPlacement.call(
       "firstRect",
       page,
       item.subject,
@@ -794,62 +795,54 @@ const openByRoute = Effect.fn(function* (
       readonly top: number;
       readonly height: number;
     };
-    yield* tryPlaywright(async () => {
-      const x = first.left + 4,
-        y = first.top + first.height / 2;
-      await (win.touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
-    });
-    yield* waitOpenThread(page);
+    const x = first.left + 4,
+      y = first.top + first.height / 2;
+    await (win.touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+    await waitOpenThread(page);
     return before;
   }
   if (item.quote) {
-    yield* cardPlacement.call("selectQuote", page, item.subject, item.quote);
-    yield* tryPlaywright(() => page.keyboard.press("c"));
+    await cardPlacement.call("selectQuote", page, item.subject, item.quote);
+    await page.keyboard.press("c");
   } else {
-    yield* tryPlaywright(() =>
-      page
-        .locator(`#${item.subject}`)
-        .click({ modifiers: ["Alt"], position: { x: 40, y: 8 } }),
-    );
+    await page
+      .locator(`#${item.subject}`)
+      .click({ modifiers: ["Alt"], position: { x: 40, y: 8 } });
   }
-  yield* tryPlaywright(async () => {
-    await page.locator(".lf-anchored-comment-box[data-lf-placement]").waitFor();
-    if (item.carry) {
-      const grip = await page
-        .locator(".lf-anchored-comment-box > .lf-surface-grip")
-        .boundingBox();
-      if (!grip) throw new Error("comment box grip had no bounding box");
-      const x = grip.x + grip.width / 2,
-        y = grip.y + 2;
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      await page.mouse.move(x + item.carry[0], y + item.carry[1], { steps: 8 });
-      await page.mouse.up();
-    }
-  });
+  await page.locator(".lf-anchored-comment-box[data-lf-placement]").waitFor();
+  if (item.carry) {
+    const grip = await page
+      .locator(".lf-anchored-comment-box > .lf-surface-grip")
+      .boundingBox();
+    if (!grip) throw new Error("comment box grip had no bounding box");
+    const x = grip.x + grip.width / 2,
+      y = grip.y + 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + item.carry[0], y + item.carry[1], { steps: 8 });
+    await page.mouse.up();
+  }
   for (const [stage, typed] of [
     ["opened", ""],
     ["typed", item.typed],
   ] as const) {
-    yield* tryPlaywright(async () => {
-      if (typed) await page.keyboard.insertText(typed);
-      await page.mouse.move(0, 0);
-    });
-    yield* settle(page);
-    const reading = (yield* cardPlacement.call(
+    if (typed) await page.keyboard.insertText(typed);
+    await page.mouse.move(0, 0);
+    await settle(page);
+    const reading = (await cardPlacement.call(
       "read",
       page,
       ".lf-anchored-comment-box",
       item.subject,
       item.quote,
     )) as unknown as CardPlacementReading;
-    boxes.push({ stage, reading, image: yield* takeScreenshot(page) });
+    boxes.push({ stage, reading, image: await takeScreenshot(page) });
   }
-  const before = yield* readScrollY(page);
-  yield* tryPlaywright(() => page.keyboard.press("ControlOrMeta+Enter"));
-  yield* waitOpenThread(page);
+  const before = await readScrollY(page);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await waitOpenThread(page);
   return before;
-});
+}
 
 const runJourney = Effect.fn(function* (
   page: Playwright.Page,
@@ -858,7 +851,7 @@ const runJourney = Effect.fn(function* (
   item: CardCase,
   win: ViewportWindow,
 ) {
-  yield* settle(page);
+  yield* tryAsync(() => settle(page));
   if (item.thread.length > 1 && rootId !== null) {
     for (let rest = item.thread.slice(1), n = 0; n < rest.length; n += 2) {
       yield* served.postEvent({
@@ -875,42 +868,44 @@ const runJourney = Effect.fn(function* (
     }
     yield* caughtUp(page, served);
   }
-  if (item.route !== "q") {
-    yield* cardPlacement.call("centre", page, item.subject, item.quote);
-    yield* scrollSettled(page);
-    yield* settle(page);
-  }
   const boxes: Array<BoxCapture> = [];
-  const before = yield* openByRoute(page, item, win, boxes);
-  yield* settle(page);
-  yield* tryPlaywright(() => page.mouse.move(0, 0));
-  const opened = yield* readScrollY(page);
+  const [before, opened] = yield* tryAsync(async () => {
+    if (item.route !== "q") {
+      await cardPlacement.call("centre", page, item.subject, item.quote);
+      await scrollSettled(page);
+      await settle(page);
+    }
+    const startY = await openByRoute(page, item, win, boxes);
+    await settle(page);
+    await page.mouse.move(0, 0);
+    return [startY, await readScrollY(page)] as const;
+  });
   if (item.arrives) {
     yield* answerReader(served, item.arrives, "--done");
     yield* caughtUp(page, served);
     const sample = item.arrives.slice(0, 40);
-    const news = page.locator(".lf-margin-preview [data-lf-news] >> visible=true");
-    yield* tryPlaywright(() =>
-      news
+    yield* tryAsync(async () => {
+      const news = page.locator(".lf-margin-preview [data-lf-news] >> visible=true");
+      await news
         .or(page.locator(".lf-margin-preview .lf-msg", { hasText: sample }))
         .first()
-        .waitFor(),
-    );
-    if (!(yield* cardPlacement.call("answerShown", page, sample))) {
-      yield* tryPlaywright(() => news.first().click());
-      yield* cardPlacement.waitFor("answerShown", page, [sample]);
-      yield* tryPlaywright(() => page.mouse.move(0, 0));
-    }
-    yield* settle(page);
+        .waitFor();
+      if (!(await cardPlacement.call("answerShown", page, sample))) {
+        await news.first().click();
+        await cardPlacement.waitFor("answerShown", page, [sample]);
+        await page.mouse.move(0, 0);
+      }
+      await settle(page);
+    });
   }
   if (item.scroll) {
-    yield* tryPlaywright(async () => {
+    yield* tryAsync(async () => {
       await page.mouse.move(2, win.size[1] / 2);
       await page.mouse.wheel(0, item.scroll);
+      await scrollSettled(page);
+      await settle(page);
+      await page.mouse.move(0, 0);
     });
-    yield* scrollSettled(page);
-    yield* settle(page);
-    yield* tryPlaywright(() => page.mouse.move(0, 0));
   }
   return { opening_scrolled: Math.round(opened - before), boxes };
 });
@@ -1022,20 +1017,23 @@ export const cardsCommand = Command.make(
                 motion: "no-preference",
               });
               doing = "load";
-              yield* loadPage(page, served.url);
+              yield* tryAsync(() => loadPage(page, served.url));
               doing = "journey";
               const ran = yield* runJourney(page, served, rootId, item, win);
               doing = "settle";
-              yield* settle(page);
+              yield* tryAsync(() => settle(page));
               doing = "read";
-              const reading = (yield* cardPlacement.call(
-                "read",
-                page,
-                ".lf-margin-preview",
-                item.subject,
-                item.quote,
-              )) as unknown as CardPlacementReading;
-              return { ran, reading, shotBytes: yield* takeScreenshot(page) };
+              const { reading, shotBytes } = yield* tryAsync(async () => ({
+                reading: (await cardPlacement.call(
+                  "read",
+                  page,
+                  ".lf-margin-preview",
+                  item.subject,
+                  item.quote,
+                )) as unknown as CardPlacementReading,
+                shotBytes: await takeScreenshot(page),
+              }));
+              return { ran, reading, shotBytes };
             }),
           ),
         );

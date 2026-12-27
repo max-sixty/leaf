@@ -16,6 +16,7 @@ import {
   FileSystem,
   Option,
   Path,
+  type PlatformError,
   Predicate,
   Schema,
   Scope,
@@ -24,10 +25,11 @@ import {
 import { type HttpClient, HttpClientRequest } from "effect/http";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { isExecutable } from "../../platform/fs-ops";
-import { findOnPath, readEnv } from "../../platform/util";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { sandboxRemedy } from "../../platform/sandbox";
+import { findOnPath, readEnv } from "../../platform/util";
+import type { RecordCorruptError } from "../../storage/records";
 import type { StateHomeService } from "../../storage/state-home";
 import {
   ANTIGRAVITY_APP,
@@ -422,11 +424,12 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
     const busyTurn = (
       sessionId: string,
       fallbackUpdated: string | null | undefined,
-    ): Effect.Effect<LiveTurn | null> =>
+    ): Effect.Effect<
+      LiveTurn | null,
+      RecordCorruptError | PlatformError.PlatformError
+    > =>
       Effect.gen(function* () {
-        const record = yield* sessions
-          .readLifecycle(sessionId)
-          .pipe(Effect.orElseSucceed(() => null));
+        const record = yield* sessions.readLifecycle(sessionId);
         const opened =
           record !== null && record.turn.kind !== "unstarted"
             ? record.turn.openedAt
@@ -454,7 +457,12 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       return { state: "idle", since: updated };
     };
 
-    const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
+    const liveTurn = (
+      harness: HarnessInstance,
+    ): Effect.Effect<
+      LiveTurn | null,
+      RecordCorruptError | PlatformError.PlatformError
+    > =>
       Effect.gen(function* () {
         const sessionId = harness.session;
         const lookup = yield* Cache.get(conversationCache, sessionId);

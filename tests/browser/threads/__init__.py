@@ -4,9 +4,6 @@ views, with the helpers and page constants their modules share."""
 import base64
 
 from in_page import thread_reading
-from interact_support import (
-    append_carried_log_record,
-)
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_harness import (

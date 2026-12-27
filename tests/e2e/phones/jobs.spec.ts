@@ -62,7 +62,7 @@ const sentOnce = (served: ServedPage, words: string) =>
         (await served.readEvents()).filter((event) =>
           JSON.stringify(event).toLowerCase().includes(words),
         ).length,
-      { message: `“${words}” should be on the page's log once`, timeout: 20_000 },
+      { message: `“${words}” should be on the page's log once` },
     )
     .toBe(1);
 
@@ -175,7 +175,7 @@ test("pick an option in a thread, and read the answer", async ({ person }) => {
   await expect
     .poll(
       async () => JSON.stringify((await served.readEvents()).slice(THREAD.length + 1)),
-      { message: "The pick should reach the page's log", timeout: 20_000 },
+      { message: "The pick should reach the page's log" },
     )
     .toContain('"by-van"');
   await person.finds("Picking left the page somewhere else", ({ boxes }) =>

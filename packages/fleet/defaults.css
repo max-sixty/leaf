@@ -1035,44 +1035,25 @@ lf-fleet[data-lf-focus-surface="page"] .lf-fleet-stage-wrap::after {
   }
 }
 
-/* Collapsed rail (explicit toggle on wide containers) */
-lf-fleet[data-lf-rail-hidden="1"] .lf-fleet-ribbon {
-  display: flex;
+/* The rail is put away, by its toggle or in a container too narrow to dock it: the ribbon
+ * shows, and the rail opens over the page. */
+lf-fleet[data-lf-rail-hidden="1"] .lf-fleet-shell {
+  --lf-fleet-rail-away: 1;
 }
 
-lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="0"] .lf-fleet-rail {
-  display: none;
-}
-
-lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-backdrop {
-  display: block;
-}
-
-lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail {
-  position: absolute;
-  inline-size: 17.25rem;
-  inset-block: 0;
-  inset-inline-start: 0;
-  z-index: 3;
-  box-shadow: var(--lf-raise-2);
-}
-
-lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-close {
-  display: grid;
-}
-
-lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggle {
-  display: none;
-}
-
-/* Narrow container: sidebar overlays automatically via container query */
 @container (width < 58.75rem) {
-  lf-fleet .lf-fleet-ribbon {
-    display: flex;
+  lf-fleet .lf-fleet-shell {
+    --lf-fleet-rail-away: 1;
   }
 
   lf-fleet .lf-fleet-show-rail {
     display: none;
+  }
+}
+
+@container style(--lf-fleet-rail-away: 1) {
+  lf-fleet .lf-fleet-ribbon {
+    display: flex;
   }
 
   lf-fleet[data-lf-rail-overlay="0"] .lf-fleet-rail {

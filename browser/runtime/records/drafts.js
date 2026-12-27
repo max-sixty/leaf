@@ -128,6 +128,7 @@ import {
   AtomRegistry,
   Context,
   Effect,
+  Equal,
   FiberHandle,
   FiberMap,
   FiberSet,
@@ -318,15 +319,6 @@ const sameDraftRecord = (left                    , right                    ) =>
 
 
 
-const sameReading = (a                     , b                     ) =>
-  a === b ||
-  (a !== null &&
-    b !== null &&
-    a.attempt === b.attempt &&
-    a.text === b.text &&
-    a.sending === b.sending &&
-    a.ahead === b.ahead &&
-    alike(a.payload, b.payload));
 // Each reading stays in the registry for the document's life (`Atom.keepAlive`): this
 // module writes it whether or not a view follows it, and a view that opens later reads
 // the draft as it stands. A write that leaves every field of a reading as it was, as
@@ -334,7 +326,7 @@ const sameReading = (a                     , b                     ) =>
 const readings = Atom.family((_ctx        ) =>
   Atom.make                     (null).pipe(
     Atom.keepAlive,
-    Atom.withEquality(sameReading),
+    Atom.withEquality(Equal.equals),
   ),
 );
 /** The reading of the draft at `ctx` (`DraftReading`), which a view follows through

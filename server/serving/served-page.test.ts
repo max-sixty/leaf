@@ -557,7 +557,7 @@ describe("server/serving/served-page", () => {
           widget: "gone",
           verb: "choose",
           detail: {},
-          meaning: { scope: "page", state: null, depends: [] },
+          meaning: { scope: "page", state: null, units: ["w"], depends: [] },
         },
         7,
       ),

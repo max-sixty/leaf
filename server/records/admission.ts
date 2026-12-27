@@ -54,6 +54,7 @@ import {
   verbWriters,
   visualParts,
   withdrawingOutcome,
+  unitsOf,
 } from "../source/registry";
 import {
   type RevisionArtifact,
@@ -145,7 +146,7 @@ type WidgetCommand = AdmittableCommandMap["action"] | AdmittableCommandMap["repo
 
 interface AdmittedMeaning {
   readonly scope: "page" | "thread";
-  readonly unit: string;
+  readonly units: ReadonlyArray<string>;
   readonly depends: ReadonlyArray<string>;
   readonly state: StateDefinition;
   answer?: string | null;
@@ -517,9 +518,7 @@ export class AdmissionReadings {
 // ============================================================================
 
 const directDependencies = (event: WidgetCommand, spec: VerbSpec): Array<string> => {
-  const owner = event.widget;
-  const unit = spec.unit === "widget" ? owner : String(event.detail[spec.unit]);
-  const dependencies = [owner, unit];
+  const dependencies = [event.widget, ...unitsOf(spec, event)];
   const recordKind = spec.record?.kind;
   if (recordKind === "attribute" || recordKind === "position") {
     const value = event.detail["value"];
@@ -544,7 +543,7 @@ const stateMeaning = (
   const dependencies = directDependencies(event, spec);
   return {
     scope,
-    unit: dependencies[1]!,
+    units: unitsOf(spec, event),
     depends: [...new Set(dependencies)].sort(),
     state: stateDefinition(origin, entry, spec, { attrs: record.attrs, registry }),
   };
@@ -1208,8 +1207,13 @@ const unreadActionError = (
     logged.seq > Number(through) &&
     logged.widget === widget &&
     !withdrawn.has(logged.id) &&
-    (unsent(event) === unsent(logged) || meaning.unit !== logged.meaning.unit) &&
-    (meaning.unit === widget || [widget, meaning.unit].includes(logged.meaning.unit)) &&
+    meaning.units.some((unit) =>
+      logged.meaning.units.some(
+        (other) =>
+          (unsent(event) === unsent(logged) || unit !== other) &&
+          (unit === widget || [widget, unit].includes(other)),
+      ),
+    ) &&
     logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
   return events.some(unread) ? makeFinding("unread-action", { widget }) : null;
 };
@@ -1695,7 +1699,8 @@ const writtenSince = (readings: AdmissionReadings, action: EventRecord): boolean
         : elementMarkup(view.document(at), view.resources(at), action.widget),
     );
     const marks = attributeMarks(document.byId, spoken, registry);
-    const held = spec && markupValue(action.meaning.unit, spec, document.byId, marks);
+    const held =
+      spec && markupValue(action.meaning.units[0]!, spec, document.byId, marks);
     const changed = !Equal.equals(now, then);
     if (spec && changed && Equal.equals(held, foldedValue(action, spec))) return true;
   }

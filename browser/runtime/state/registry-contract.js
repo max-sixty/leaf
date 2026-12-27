@@ -45,8 +45,19 @@ export const unitOf = (
   detail         ,
 ) =>
   verb?.unit && verb.unit !== "widget"
-    ? (detail                                                )?.[verb.unit]
+    ? textOf((detail                                                 )?.[verb.unit])
     : undefined;
+const textOf = (value         ) => (typeof value === "string" ? value : undefined);
+
+/** Every member an action of the verb changes, and the widget where it keeps one state:
+ *  `unitsOf` in server/source/registry.ts is the server's same reading. */
+export const unitsOf = (
+  verb                            ,
+  { widget, detail }                                                               ,
+)                    => {
+  const named = verb.unit === "widget" ? widget : detail[verb.unit ?? ""];
+  return typeof named === "string" ? [named] : Object.keys(named ?? {});
+};
 
 export function sameStateDefinition(recorded         , current         )          {
   if (recorded === current) return true;

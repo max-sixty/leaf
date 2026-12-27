@@ -69,16 +69,16 @@ export function foldProjection({
 
   for (const entry of entries) classified.set(entry.e.id, entry);
 
-  for (const id of desiredIds) {
-    const entry = classified.get(id);
-    if (entry) desired.set(entry.coordinate, entry);
-  }
+  // An act stands at each member it set until a later one does, so the newest is last.
+  const standing = new Set(desiredIds);
+  for (const entry of entries)
+    if (standing.has(entry.e.id)) desired.set(entry.coordinate, entry);
 
   const recompute = (coordinate        ) => {
     const local = pendingEntries
       .filter((entry) => entry.coordinate === coordinate && !undone.has(entry.e.id))
       .at(-1);
-    const durable = [...classified.values()]
+    const durable = entries
       .filter(
         (entry) =>
           entry.inForce && entry.coordinate === coordinate && !undone.has(entry.e.id),
@@ -90,10 +90,9 @@ export function foldProjection({
     else desired.delete(coordinate);
   };
 
-  for (const entry of undone.size ? [...entries, ...pendingEntries] : [])
-    if (undone.has(entry.e.id)) pendingWithdrawals.set(entry.e.id, entry);
-  for (const { coordinate } of [...pendingEntries, ...pendingWithdrawals.values()])
-    recompute(coordinate);
+  const taken = [...entries, ...pendingEntries].filter(({ e }) => undone.has(e.id));
+  for (const entry of taken) pendingWithdrawals.set(entry.e.id, entry);
+  for (const { coordinate } of [...pendingEntries, ...taken]) recompute(coordinate);
 
   return { classified, desired, pendingWithdrawals };
 }

@@ -255,7 +255,7 @@ export const widgetFacts = (
   } else {
     const nowText = rewrite(event);
     if (nowText !== null) {
-      const unit = event.meaning.unit;
+      const unit = event.meaning.units[0]!;
       const bodies = rewrittenBodies(projection.actions);
       const stood =
         bodies.get(unit)?.[1] ?? String(markupValue(unit, acted, byId, new Map()));
@@ -313,7 +313,7 @@ export const actionSummary = (event: EventMap["action"]): ServedActionWords => {
     };
   }
   if (rec?.["kind"] === "position") {
-    const unit = chosen([event.meaning.unit])[0]!;
+    const unit = chosen(event.meaning.units)[0]!;
     if (event.detail["value"] === event.widget) {
       return { form: "move", unit };
     }

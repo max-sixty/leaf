@@ -631,7 +631,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
         detail: { unit: "c", value: "col", rank: "0i" },
         meaning: {
           scope: "page",
-          unit: "c",
+          units: ["c"],
           depends: ["b", "c", "col"],
           state: stateDefinition(
             "lf-board",
@@ -658,7 +658,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     )["sync"]!;
     const meaning = {
       scope: "page",
-      unit: "b",
+      units: ["b"],
       depends: ["b"],
       state: stateDefinition(
         "lf-board",
@@ -1594,7 +1594,7 @@ describe("what an undo or a later message leaves standing", () => {
       widget: "o1",
       verb: "choose",
       detail: { value: [] },
-      meaning: { scope: "page", unit: "o1", depends: ["o1"], answer: "c1" },
+      meaning: { scope: "page", units: ["o1"], depends: ["o1"], answer: "c1" },
     });
   const undo = (undoes: string, seq: number) =>
     ev({ ...base, kind: "undo", id: `u-${undoes}`, seq, undoes });

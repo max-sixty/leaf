@@ -39,9 +39,15 @@ export const withdrawnIds = (events: ReadonlyArray<EventRecord>): Set<string> =>
   return ids;
 };
 
-export const eventCoordinate = (
+/** Where an event sets state, one coordinate for each member it changes. */
+export const eventCoordinates = (
   event: EventMap["action"] | EventMap["report"],
-): Coordinate => [event.widget, event.meaning.unit, event.verb];
+): ReadonlyArray<Coordinate> =>
+  event.meaning.units.map((unit) => [event.widget, unit, event.verb]);
+
+export const eventKeys = (
+  event: EventMap["action"] | EventMap["report"],
+): ReadonlyArray<string> => eventCoordinates(event).map(coordinateKey);
 
 export const isAnswer = (event: EventRecord): boolean =>
   event.kind === "reply" &&
@@ -327,7 +333,7 @@ const sends = (action: EventMap["action"]): boolean => {
   const state = action.meaning.state;
   return (
     state !== undefined &&
-    action.meaning.unit === action.widget &&
+    action.meaning.units.includes(action.widget) &&
     !(Boolean(state.record) || state.decides || unsent(action))
   );
 };
@@ -479,7 +485,7 @@ export class InForce {
   readonly floors = new Map<string, number>();
   private readonly at = new Map<string, LastMap<EventMap["action"]>>();
   private readonly coordByKey = new Map<string, Coordinate>();
-  private readonly coordOfId = new Map<string, string>();
+  private readonly coordsOfId = new Map<string, ReadonlySet<string>>();
   private readonly resting = new Map<string, Set<string>>();
   private readonly sent = new Map<string, LastMap<EventMap["action"]>>();
 
@@ -488,7 +494,7 @@ export class InForce {
   }
 
   has(identity: string): boolean {
-    return this.coordOfId.has(identity);
+    return this.coordsOfId.has(identity);
   }
 
   winner(coordinate: Coordinate): EventMap["action"] | null {
@@ -514,7 +520,8 @@ export class InForce {
 
   unsent(): Array<EventMap["action"]> {
     const result: Array<EventMap["action"]> = [];
-    for (const { event: winner } of this.winners().values()) {
+    const winners = [...this.winners().values()].map(({ event }) => event);
+    for (const winner of new Set(winners)) {
       if (this.waits(winner)) {
         result.push(unsentReading(winner, this.lastSent(winner.widget)));
       }
@@ -524,8 +531,8 @@ export class InForce {
 
   standing(): Map<string, EventMap["action"]> {
     const result = new Map<string, EventMap["action"]>();
-    for (const [identity, key] of this.coordOfId) {
-      const action = this.at.get(key)?.get(identity);
+    for (const [identity, [key]] of this.coordsOfId) {
+      const action = this.at.get(key!)?.get(identity);
       if (action !== undefined) result.set(identity, action);
     }
     return result;
@@ -554,19 +561,21 @@ export class InForce {
       restatedList.length > 0 ? this.reading(action, new Set(restatedList)) : action;
     if (reading === null) return [];
 
-    const coordinate = eventCoordinate(action);
-    const key = coordinateKey(coordinate);
-    const before = mapLast(this.at.get(key));
-    const bucket = getOrInsert(this.at, key, () => {
-      this.coordByKey.set(key, coordinate);
-      return new LastMap();
+    this.coordsOfId.set(action.id, new Set(eventKeys(action)));
+    const changes = eventCoordinates(action).map((coordinate) => {
+      const key = coordinateKey(coordinate);
+      const before = mapLast(this.at.get(key));
+      const bucket = getOrInsert(this.at, key, () => {
+        this.coordByKey.set(key, coordinate);
+        return new LastMap();
+      });
+      bucket.set(action.id, reading);
+      return { coordinate, before, after: reading };
     });
-    bucket.set(action.id, reading);
-    this.coordOfId.set(action.id, key);
     for (const identity of actionRestsOn(reading, this.inside)) {
       getOrInsert(this.resting, identity, () => new Set()).add(action.id);
     }
-    return [{ coordinate, before, after: reading }];
+    return changes;
   }
 
   private lastSent(widget: string): EventMap["action"] | null {
@@ -589,14 +598,14 @@ export class InForce {
   }
 
   private withdraw(identity: string): Array<Change> {
-    const key = this.coordOfId.get(identity);
-    if (key === undefined) return [];
-    const coordinate = this.coordByKey.get(key)!;
-    const before = mapLast(this.at.get(key));
-    this.remove(identity);
-    this.sent.get(coordinate[0])?.delete(identity);
-    const after = mapLast(this.at.get(key));
-    return after !== before ? [{ coordinate, before, after }] : [];
+    return [...(this.coordsOfId.get(identity) ?? [])].flatMap((key) => {
+      const coordinate = this.coordByKey.get(key)!;
+      const before = mapLast(this.at.get(key));
+      this.remove(identity, key);
+      this.sent.get(coordinate[0])?.delete(identity);
+      const after = mapLast(this.at.get(key));
+      return after !== before ? [{ coordinate, before, after }] : [];
+    });
   }
 
   private restate(
@@ -611,12 +620,12 @@ export class InForce {
       if (restingIds === undefined) continue;
       for (const actionId of restingIds) {
         if (actionId === kept[identity]) continue;
-        const key = this.coordOfId.get(actionId);
-        if (key === undefined) continue;
-        const current = this.at.get(key)?.get(actionId);
-        if (current !== undefined && current.revision < revision) {
-          const coordHits = getOrInsert(hit, key, () => new Map());
-          getOrInsert(coordHits, actionId, () => new Set()).add(identity);
+        for (const key of this.coordsOfId.get(actionId) ?? []) {
+          const current = this.at.get(key)?.get(actionId);
+          if (current !== undefined && current.revision < revision) {
+            const coordHits = getOrInsert(hit, key, () => new Map());
+            getOrInsert(coordHits, actionId, () => new Set()).add(identity);
+          }
         }
       }
     }
@@ -631,7 +640,7 @@ export class InForce {
         const reading = this.reading(action, ids);
         if (reading === null) {
           // The actions it replaced go too, so none of them comes back.
-          while (bucket.has(actionId)) this.remove(bucket.keys().next().value!);
+          while (bucket.has(actionId)) this.remove(bucket.keys().next().value!, key);
         } else if (reading !== action) {
           bucket.set(actionId, reading);
           const stillResting = new Set(actionRestsOn(reading, this.inside));
@@ -650,13 +659,16 @@ export class InForce {
     return changes;
   }
 
-  private remove(identity: string): void {
-    const key = this.coordOfId.get(identity);
-    if (key === undefined) return;
-    this.coordOfId.delete(identity);
+  private remove(identity: string, key: string): void {
     const bucket = this.at.get(key)!;
     const action = bucket.get(identity)!;
     bucket.delete(identity);
+    const left = [...this.coordsOfId.get(identity)!].filter((other) => other !== key);
+    if (left.length > 0) {
+      this.coordsOfId.set(identity, new Set(left));
+      return;
+    }
+    this.coordsOfId.delete(identity);
     for (const rested of actionRestsOn(action, this.inside)) {
       this.resting.get(rested)?.delete(identity);
     }
@@ -1345,7 +1357,7 @@ export const sampleEvents = (
   const coordinates = new Set<string>();
   for (const event of events) {
     if (event.kind === "action" && intersectsSelected(memberships.get(event.id))) {
-      coordinates.add(coordinateKey(eventCoordinate(event)));
+      for (const key of eventKeys(event)) coordinates.add(key);
     }
   }
 
@@ -1369,7 +1381,7 @@ export const sampleEvents = (
         ? copied.has(event.undoes)
         : intersectsSelected(memberships.get(event.id)) ||
           (event.kind === "action" &&
-            coordinates.has(coordinateKey(eventCoordinate(event)))));
+            eventKeys(event).some((key) => coordinates.has(key))));
     if (include) {
       copied.set(event.id, standing.get(event.id) ?? event);
     } else if (event.moved !== undefined) {

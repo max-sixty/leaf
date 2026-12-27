@@ -1510,7 +1510,7 @@ describe("agents/thread: edits, decisions, restatements, and undo in passage rea
         revision: 1,
         widget: "note",
         verb: "scribble",
-        meaning: { scope: "page", unit: "note", depends: ["note"] },
+        meaning: { scope: "page", units: ["note"], depends: ["note"] },
         detail: { text: "Words no layer speaks." },
       };
       const fs = yield* FileSystem.FileSystem;

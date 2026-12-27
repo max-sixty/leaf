@@ -1097,7 +1097,7 @@ test("every restore case a user can return to is arrived in", async ({
         answered: true,
         meaning: {
           scope: "page",
-          unit: "sug-rewrite",
+          units: ["sug-rewrite"],
           depends: ["sug-rewrite"],
           answer: null,
           state: {

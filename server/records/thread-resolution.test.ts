@@ -90,7 +90,7 @@ const ACCEPT: Readonly<Record<string, unknown>> = {
   answered: true,
   meaning: {
     scope: "page",
-    unit: "sug-a",
+    units: ["sug-a"],
     depends: ["sug-a"],
     answer: "c1",
   },
@@ -446,7 +446,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
           detail: { value: ["flag-first"] },
           meaning: {
             scope: "page",
-            unit: "picks",
+            units: ["picks"],
             depends: ["flag-first", "picks"],
             answer: "c1",
           },
@@ -779,7 +779,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
       widget: "sug-a",
       verb: "decide",
       detail: { outcome },
-      meaning: { scope: "page", unit: "sug-a", depends: [...depends], answer },
+      meaning: { scope: "page", units: ["sug-a"], depends: [...depends], answer },
       facts: {},
     });
 
@@ -952,7 +952,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
                   detail: {},
                   meaning: {
                     scope: "page",
-                    unit: "w",
+                    units: ["w"],
                     depends: [...step.depends],
                     answer: step.answer,
                   },

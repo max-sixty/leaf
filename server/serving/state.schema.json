@@ -972,16 +972,6 @@
                   }
                 ]
               },
-              "coordinate": {
-                "type": "array",
-                "prefixItems": [
-                  { "type": "string" },
-                  { "type": "string" },
-                  { "type": "string" }
-                ],
-                "items": false,
-                "minItems": 3
-              },
               "spec": {
                 "description": "The operation the event was admitted under, by the immutable registry of the revision that interpreted it, which may differ from the active document's. Browser folds read this rather than reinterpreting history through whichever registry the current DOM selected.",
                 "$ref": "leaf:verb"
@@ -1002,7 +992,6 @@
             },
             "required": [
               "event",
-              "coordinate",
               "spec",
               "value",
               "scope",

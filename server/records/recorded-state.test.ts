@@ -285,7 +285,7 @@ describe("records/recorded-state admission & composition", () => {
       const admitted = Result.getOrThrow(admit(view, act(widget, verb, valid, extra)));
       if (admitted.kind === "action") {
         assert.deepStrictEqual(admitted.detail, valid);
-        assert.strictEqual(admitted.meaning.unit, unit);
+        assert.strictEqual(admitted.meaning.units[0], unit);
       }
       for (const req of ["widget", "verb", "detail", "revision"] as const) {
         const missing = act(widget, verb, valid, extra);

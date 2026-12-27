@@ -62,7 +62,7 @@ export const ACTION_ON_QUESTION = {
   facts: { says: {}, names: {} },
   meaning: {
     scope: "page",
-    unit: "bracket",
+    units: ["bracket"],
     depends: ["br-steel", "bracket"],
     answer: null,
     state: {

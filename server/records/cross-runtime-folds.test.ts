@@ -129,7 +129,7 @@ describe("tests/rank_cases.json", () => {
           detail: { unit: move.card, value: move.to, rank: move.rank },
           meaning: {
             scope: "page",
-            unit: move.card,
+            units: [move.card],
             depends: ["board", move.card, move.to].sort(),
             state: stateDefinition(
               "lf-board",

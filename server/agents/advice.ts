@@ -163,7 +163,7 @@ const coveredRewrites = Effect.fnUntraced(function* (
   const edits = new Map<string, Array<EventMap["action"]>>();
   for (const action of page.projection.inForce.values()) {
     if (action.meaning.state?.record?.kind === "body") {
-      getOrInsert(edits, action.meaning.unit, () => []).push(action);
+      getOrInsert(edits, action.meaning.units[0]!, () => []).push(action);
     }
   }
   const body = (shown: SourceDocument, element: string) =>

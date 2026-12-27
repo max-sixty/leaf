@@ -45,8 +45,8 @@ import {
   type FoldedThread,
   type ThreadStructure,
   buildThreads,
-  coordinateKey,
-  eventCoordinate,
+  eventCoordinates,
+  eventKeys,
   exchange,
   isAnswer,
   settle,
@@ -193,10 +193,11 @@ const pageActionClocks = (
       action.author === "user" &&
       action.meaning.scope === "page"
     ) {
-      const coordinate = coordinateKey(eventCoordinate(action));
-      coordSeq.set(coordinate, event.seq);
-      if (event.kind === "undo" && known.has(action.id)) {
-        reopenedSeq.set(coordinate, event.seq);
+      for (const key of eventKeys(action)) {
+        coordSeq.set(key, event.seq);
+        if (event.kind === "undo" && known.has(action.id)) {
+          reopenedSeq.set(key, event.seq);
+        }
       }
     }
   }
@@ -212,7 +213,7 @@ const pageActionUnsettled = (
   reopenedSeq: ReadonlyMap<string, number>,
   settledWidgetSeq: ReadonlyMap<string, number>,
 ): boolean =>
-  Math.max(source.seq, reopenedSeq.get(coordinateKey(eventCoordinate(source))) ?? 0) >
+  Math.max(source.seq, ...eventKeys(source).map((key) => reopenedSeq.get(key) ?? 0)) >
   (settledWidgetSeq.get(source.widget) ?? 0);
 
 export const pageActionBatches = (work: WorkReading): Map<string, string> => {
@@ -335,7 +336,7 @@ const handedOver = (params: {
       coordinate:
         target.kind === "widget" &&
         (source.kind === "action" || source.kind === "report")
-          ? [...eventCoordinate(source)]
+          ? [...eventCoordinates(source)[0]!]
           : ["thread", thread ?? ""],
       task,
       pickup:
@@ -439,7 +440,12 @@ const handedOver = (params: {
       continue;
     }
     const byIdPage = page!.document.byId;
-    if (!byIdPage.has(source.meaning.unit) && !owed && spec["record"]) continue;
+    if (
+      !source.meaning.units.some((unit) => byIdPage.has(unit)) &&
+      !owed &&
+      spec["record"]
+    )
+      continue;
     if (owed) {
       if (pageActionUnsettled(source, reopenedSeq, settledWidgetSeq)) {
         getOrInsert(owedPage, source.widget, () => []).push(source);
@@ -455,7 +461,7 @@ const handedOver = (params: {
     let gaveUp: EventRecord | null = deliveries.get(address.id)?.get("failed") ?? null;
     if (
       gaveUp !== null &&
-      gaveUp.seq < (coordSeq.get(coordinateKey(eventCoordinate(address))) ?? 0)
+      eventKeys(address).some((key) => gaveUp!.seq < (coordSeq.get(key) ?? 0))
     ) {
       gaveUp = null;
     }

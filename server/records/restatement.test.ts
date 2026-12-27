@@ -15,7 +15,11 @@
  * question and the undo list.
  */
 import { beforeAll, describe, expect, test } from "vitest";
-import type { ServedBrowser, ServedQuestion } from "../../browser/types/contract";
+import type {
+  ServedBrowser,
+  ServedProjection,
+  ServedQuestion,
+} from "../../browser/types/contract";
 import type { ComposedRegistry } from "../source/registry";
 import { foldReading, leafPage, modelLayer, projected } from "./fold-test-helpers";
 import { answered, collection } from "./standing";
@@ -111,6 +115,12 @@ const sameCoord = (
   b: readonly [string, string, string],
 ): boolean => a.length === 3 && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
+const coordinateOf = ({ event }: ServedProjection["entries"][number]) => [
+  event.widget,
+  event.meaning.units[0]!,
+  event.verb,
+];
+
 const standing = (
   state: ServedBrowser,
   coordinate: readonly [string, string, string],
@@ -120,7 +130,8 @@ const standing = (
   const winners = new Set(projection.desired);
   const values = projection.entries
     .filter(
-      (entry) => winners.has(entry.event.id) && sameCoord(entry.coordinate, coordinate),
+      (entry) =>
+        winners.has(entry.event.id) && sameCoord(coordinateOf(entry), coordinate),
     )
     .map((entry) => entry.value);
   return values.length > 0 ? values[0] : null;
@@ -130,7 +141,7 @@ const done = (state: ServedBrowser, revision = 2): boolean => {
   const projection = projected(state, revision);
   const winners = new Set(projection.desired);
   return projection.entries.some(
-    (entry) => sameCoord(entry.coordinate, DONE) && winners.has(entry.event.id),
+    (entry) => sameCoord(coordinateOf(entry), DONE) && winners.has(entry.event.id),
   );
 };
 

@@ -1042,7 +1042,7 @@ describe("agents/stop-guard", () => {
             kind: "report",
             author: "agent",
             widget: "t1",
-            meaning: { scope: "page", unit: "t1", depends: ["t1"] },
+            meaning: { scope: "page", units: ["t1"], depends: ["t1"] },
             verb: "status",
             detail: { value: "review" },
             revision: 1,

@@ -37,7 +37,8 @@ import {
   InForce,
   type ThreadStructure,
   coordinateKey,
-  eventCoordinate,
+  eventCoordinates,
+  eventKeys,
   reportSettlements,
   retractions,
   threadNames,
@@ -258,7 +259,7 @@ export const stateProjection = (
       continue;
     }
 
-    const coordinate = eventCoordinate(event);
+    const coordinate = eventCoordinates(event)[0]!;
     const key = coordinateKey(coordinate);
     const entry: ProjectedEntry = { coordinate, event, spec };
     classified.set(event.id, entry);
@@ -284,10 +285,10 @@ export const stateProjection = (
   const allStanding = [...inForce.standing().entries()];
   for (let i = allStanding.length - 1; i >= 0; i--) {
     const [identity, action] = allStanding[i]!;
-    const key = coordinateKey(eventCoordinate(action));
+    const keys = eventKeys(action);
     if (!classified.has(identity)) {
-      refusedCoords.add(key);
-    } else if (!refusedCoords.has(key)) {
+      for (const key of keys) refusedCoords.add(key);
+    } else if (!keys.every((key) => refusedCoords.has(key))) {
       standingReversed.push([identity, action]);
     }
   }
@@ -614,7 +615,7 @@ export const translatedRanks = (
       const sortedMoves = events
         .map((event) => ({
           rank: projection.ranks.get(event.id) ?? String(event.detail["rank"]),
-          unit: event.meaning.unit,
+          unit: event.meaning.units[0]!,
           seq: event.seq,
           id: event.id,
         }))

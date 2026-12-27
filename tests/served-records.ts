@@ -507,7 +507,7 @@ const questionValueCases = () => {
           ...event,
           meaning: {
             scope: "page" as const,
-            unit: part,
+            units: [part],
             depends: detail["value"] as ReadonlyArray<string>,
             state: spec as unknown as StateDefinition,
           },

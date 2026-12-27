@@ -604,7 +604,7 @@ describe("logs response-times", () => {
         answered: true,
         meaning: {
           scope: "thread",
-          unit: "pick-1",
+          units: ["pick-1"],
           depends: ["pick-1", "opt-a"],
           state: { record: { kind: "attribute" } },
         },

@@ -45,8 +45,19 @@ export const unitOf = (
   detail: unknown,
 ) =>
   verb?.unit && verb.unit !== "widget"
-    ? (detail as Readonly<Record<string, string>> | undefined)?.[verb.unit]
+    ? textOf((detail as Readonly<Record<string, unknown>> | undefined)?.[verb.unit])
     : undefined;
+const textOf = (value: unknown) => (typeof value === "string" ? value : undefined);
+
+/** Every member an action of the verb changes, and the widget where it keeps one state:
+ *  `unitsOf` in server/source/registry.ts is the server's same reading. */
+export const unitsOf = (
+  verb: { readonly unit?: string },
+  { widget, detail }: { widget: string; detail: Readonly<Record<string, unknown>> },
+): readonly string[] => {
+  const named = verb.unit === "widget" ? widget : detail[verb.unit ?? ""];
+  return typeof named === "string" ? [named] : Object.keys(named ?? {});
+};
 
 export function sameStateDefinition(recorded: unknown, current: unknown): boolean {
   if (recorded === current) return true;

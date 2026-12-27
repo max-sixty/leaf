@@ -369,7 +369,7 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
             widget: "w",
             verb: "choose",
             detail: { value: ["a"] },
-            meaning: { scope: "page", unit: "w", depends: ["a", "w"], answer: null },
+            meaning: { scope: "page", units: ["w"], depends: ["a", "w"], answer: null },
           };
           const drawing = {
             strokes: [
@@ -2075,7 +2075,7 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
             const meaning = recAt(delivered, "meaning");
             assert.isUndefined(meaning["state"]);
             assert.strictEqual(meaning["scope"], "page");
-            assert.strictEqual(meaning["unit"], "permit");
+            assert.strictEqual((meaning["units"] as string[])[0], "permit");
             assert.deepStrictEqual(meaning["depends"], ["permit", "publish"]);
             assert.deepStrictEqual(delivered["waiting"], [
               { id: `message:${aboutQ.id}`, text: "Try it before choosing." },

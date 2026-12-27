@@ -52,7 +52,7 @@ import {
   anchorAt,
   contentVersion,
   contents,
-  eventCoordinate,
+  eventCoordinates,
   restatedUnder,
   threadOutlet,
   updatesToAnswer,
@@ -130,7 +130,6 @@ const browserProjection = (
         : servedEvent({ ...event, detail: standing.detail });
     entries.push({
       event: entryEvent,
-      coordinate: eventCoordinate(event),
       spec: spec as ServedVerb,
       value: spec.record !== undefined ? foldedValue(standing, spec) : null,
       scope: options.scope,
@@ -228,7 +227,7 @@ const browserUndoCandidates = (
       } else if (!threadProjection.classified.has(event.id)) {
         continue;
       }
-      coordinate = eventCoordinate(event);
+      coordinate = eventCoordinates(event)[0];
     }
 
     const isHeadNewest = candidates.length === 0 && event.id === newest;

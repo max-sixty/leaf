@@ -562,7 +562,7 @@ describe("Event admission contracts", () => {
     });
     const first = ok(admit(askingQueueView, [], { ...baseMove, answered: false }));
     expect(
-      first.kind === "action" && [first.meaning.unit, "answer" in first.meaning],
+      first.kind === "action" && [first.meaning.units[0], "answer" in first.meaning],
     ).toEqual(["card-a", false]);
     const qLog = [toEventRecord({ ...first, id: "q1", seq: 1 }, 1)];
     const last = ok(

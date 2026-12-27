@@ -1255,7 +1255,9 @@ export const detailSchema = (
         const prevMin = Predicate.isNumber(declaredProp["minLength"])
           ? declaredProp["minLength"]
           : 0;
-        properties[unit] = { ...declaredProp, minLength: Math.max(prevMin, 1) };
+        properties[unit] = declaresString(declaredProp)
+          ? { ...declaredProp, minLength: Math.max(prevMin, 1) }
+          : { ...declaredProp, propertyNames: { minLength: 1 }, minProperties: 1 };
       }
     }
     const binding = spec.contract;
@@ -1566,6 +1568,25 @@ const declaresString = (fieldSchema: unknown): boolean => {
   return false;
 };
 
+const declaresMap = (fieldSchema: unknown): boolean =>
+  Predicate.isObject(fieldSchema) &&
+  fieldSchema["type"] === "object" &&
+  Predicate.isObject(fieldSchema["additionalProperties"]);
+
+/** The members an event of a verb changes, from the field its `unit` names: the string
+ * it holds, or each key of a map. */
+export const unitsOf = (
+  spec: Pick<VerbSpec, "unit">,
+  event: {
+    readonly widget: string;
+    readonly detail: Readonly<Record<string, unknown>>;
+  },
+): ReadonlyArray<string> => {
+  if (spec.unit === "widget") return [event.widget];
+  const named = event.detail[spec.unit];
+  return Predicate.isObject(named) ? Object.keys(named) : [String(named)];
+};
+
 const isTypedAttr = (
   properties: Readonly<Record<string, unknown>>,
   attr: string,
@@ -1857,7 +1878,7 @@ const validateWidgetRelationsEntry = (
       ) {
         return fail("unit-undeclared", { verb, unit: spec.unit });
       }
-      if (!declaresString(detailProps[spec.unit])) {
+      if (![declaresString, declaresMap].some((is) => is(detailProps[spec.unit]))) {
         return fail("unit-type", { verb, unit: spec.unit });
       }
       continue;

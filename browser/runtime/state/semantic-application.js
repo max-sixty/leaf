@@ -28,7 +28,7 @@ import {
   questionValue,
   stateCoordinate,
 } from "./projection/model.js";
-import { stampedState, sameStateDefinition } from "./registry-contract.js";
+import { stampedState, sameStateDefinition, unitsOf } from "./registry-contract.js";
 import {
   foldThreads,
   readThreadRecords,
@@ -106,6 +106,8 @@ const DRAWN_LOCALLY                    = new Set(["sending", "accepted"]);
 
 /** One unresolved gesture. `admitted` is the log's event for it, known from the
  * POST's answer or from a reading, whichever came first. */
+
+
 
 
 
@@ -242,20 +244,19 @@ function advance(
 
 
 
-// An admitted entry as the folds read it.
-const admittedEntry = (
-  wire                                                       ,
-) => ({
-  coordinate: stateCoordinate(...wire.coordinate),
-  e: wire.event,
-  restated: wire.restated,
-  rank: wire.rank,
-  inForce: wire.in_force,
-  scope: wire.scope,
-  spec: wire.spec,
-  unit: wire.coordinate[1],
-  value: wire.value,
-});
+// An admitted entry as the folds read it, at each member it sets.
+const admittedEntries = (wire                                                       ) =>
+  unitsOf(wire.spec, wire.event).map((unit) => ({
+    coordinate: stateCoordinate(wire.event.widget, unit, wire.event.verb),
+    e: wire.event,
+    restated: wire.restated,
+    rank: wire.rank,
+    inForce: wire.in_force,
+    scope: wire.scope,
+    spec: wire.spec,
+    unit,
+    value: wire.value,
+  }));
 // The server classifies a view's page and thread entries alike under that revision's
 // registry, so every entry is one the view's widgets can draw.
 function normalizedProjection(
@@ -265,7 +266,7 @@ function normalizedProjection(
   const desiredIds = [];
   for (const projection of projections) {
     if (!projection) continue;
-    for (const wire of projection.entries) entries.push(admittedEntry(wire));
+    for (const wire of projection.entries) entries.push(...admittedEntries(wire));
     desiredIds.push(...projection.desired);
   }
   return { entries, desiredIds };
@@ -739,8 +740,8 @@ export function createSemanticApplication({
     };
     const projection = foldProjection({
       ...admitted,
-      pendingEntries: local.flatMap(({ projection }) =>
-        projection && drawsAction(projection.e) ? [projection] : [],
+      pendingEntries: local.flatMap(({ parts }) =>
+        parts.filter(({ e }) => drawsAction(e)),
       ),
       undone,
     });
@@ -1244,32 +1245,31 @@ export function createSemanticApplication({
           : null;
       const spec =
         event.kind === "action" && widget ? declaration?.verbs?.[event.verb] : null;
-      const unit =
-        event.kind === "action" && spec
-          ? spec.unit === "widget"
-            ? event.widget
-            : event.detail[spec.unit]
-          : null;
+      const units = event.kind === "action" && spec ? unitsOf(spec, event) : [];
       const localOrder = ++order;
-      const projection                         =
-        event.kind === "action" && widget && spec && typeof unit === "string"
-          ? {
-              unit,
-              spec,
-              coordinate: stateCoordinate(event.widget, unit, event.verb),
-              localOrder,
-              e: {
-                ...event,
-                id: localId,
-                meaning: {
-                  state:
-                    before.document.registry.$states[widget.tag]?.[event.verb]
-                      ?.definition,
+      const parts = units.flatMap((unit)                    =>
+        event.kind === "action" && widget && spec
+          ? [
+              {
+                unit,
+                spec,
+                coordinate: stateCoordinate(event.widget, unit, event.verb),
+                localOrder,
+                e: {
+                  ...event,
+                  id: localId,
+                  meaning: {
+                    state:
+                      before.document.registry.$states[widget.tag]?.[event.verb]
+                        ?.definition,
+                  },
                 },
+                value: spec.record ? foldedValue(event, spec.record) : event.verb,
               },
-              value: spec.record ? foldedValue(event, spec.record) : event.verb,
-            }
-          : null;
+            ]
+          : [],
+      );
+      const projection = parts[0] ?? null;
       // The action whose widget's question the gesture speaks for: the action itself,
       // or the one an undo takes back, drawn, still sending or in the log, whose
       // `origin` names the widget's kind where no captured descriptor does.
@@ -1286,6 +1286,7 @@ export function createSemanticApplication({
         timestamp,
         order: localOrder,
         projection,
+        parts,
         coordinate: (projection ?? target)?.coordinate ?? null,
         thread,
         undoes: undone?.attempt ?? null,
@@ -1306,12 +1307,15 @@ export function createSemanticApplication({
       if (added.event.kind === "action" && before.authoritative) {
         // What the widget showed: an unanswered action it draws from hides what the log
         // has at its coordinate since, and one an earlier page made comes with its own.
-        const drawn = before.effective.projection.desired.get(added.coordinate ?? "");
-        const over = before.unresolved.find(({ localId: id }) => id === drawn?.e.id);
+        const { desired } = before.effective.projection;
+        const drawn = new Set(parts.map((part) => desired.get(part.coordinate)?.e.id));
+        const over = before.unresolved.filter(({ localId: id }) => drawn.has(id));
         added.event.through_seq = Math.min(
           before.authoritative.browser.basis.through_seq,
           added.event.through_seq ?? Infinity,
-          (over?.event                                  )?.through_seq ?? Infinity,
+          ...over.map(
+            (one) => (one.event                      ).through_seq ?? Infinity,
+          ),
         );
       }
       const unresolved = [...before.unresolved, added];
@@ -1356,6 +1360,13 @@ export function createSemanticApplication({
       const prior = publisher.peek();
       const ledger = prior.unresolved;
       const gone = [refused.localId];
+      // An act that set several members was made over what the page drew of each.
+      const restsOn = (item                        , one                        ) =>
+        item.parts.length > 1 &&
+        item.order > one.order &&
+        item.parts.some(({ coordinate }) =>
+          one.parts.some((part) => part.coordinate === coordinate),
+        );
       const dependents           = [];
       for (let grew = true; grew;) {
         grew = false;
@@ -1363,7 +1374,8 @@ export function createSemanticApplication({
           if (
             item.event.attempt !== attempt &&
             !dependents.includes(item.event.attempt) &&
-            gone.some((id) => namesEvent(item.event, id))
+            (gone.some((id) => namesEvent(item.event, id)) ||
+              ledger.some((one) => gone.includes(one.localId) && restsOn(item, one)))
           ) {
             dependents.push(item.event.attempt);
             gone.push(item.localId);

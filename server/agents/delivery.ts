@@ -58,8 +58,7 @@ import {
   type ActiveSummary,
   type FoldedThread,
   activeSummaries,
-  coordinateKey,
-  eventCoordinate,
+  eventKeys,
   progressCompletions,
   settle,
   spokenMessages,
@@ -462,7 +461,7 @@ export const wakeInputs = (
 
 /**
  * Read what stands in place of `named` events in `events` right now, keyed by
- * `eventCoordinate` / `InForce` for actions and `turnMessage` for thread messages.
+ * `eventKeys` / `InForce` for actions and `turnMessage` for thread messages.
  */
 const asTheyStand = (
   events: ReadonlyArray<EventRecord>,
@@ -477,7 +476,7 @@ const asTheyStand = (
 
   const place = (event: EventRecord): string =>
     event.kind === "action"
-      ? `action:${coordinateKey(eventCoordinate(event))}`
+      ? `action:${eventKeys(event).join()}`
       : `msg:${turnMessage(event)}`;
 
   const about = (event: EventRecord): ReadonlySet<string> => {

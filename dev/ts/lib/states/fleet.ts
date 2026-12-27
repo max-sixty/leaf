@@ -4,8 +4,8 @@
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
 import { EventRecord } from "../../../../server/records/events.ts";
-import { textField } from "../browser.ts";
-import { decodeJson } from "../cli.ts";
+import { settle, textField, waitUntilReady } from "../browser.ts";
+import { decodeJsonSync } from "../cli.ts";
 import type { DriveContext } from "../visits.ts";
 import { asAgent, pasteScreenshot, restPastDwell } from "./helpers.ts";
 
@@ -114,7 +114,7 @@ const serveFleetListing = async (
     route.fulfill({ body: "<!doctype html>", contentType: "text/html" }),
   );
   await page.reload();
-  await ctx.waitUntilReady(await ctx.requireServed().client.state());
+  await waitUntilReady(page, await ctx.requireServed().client.state());
   const counts = new Map<string, number>();
   for (const row of pages) {
     counts.set(row.claim_session, (counts.get(row.claim_session) ?? 0) + 1);
@@ -205,7 +205,7 @@ export async function fleetRequests(
       ],
       { session: "stills-agent" },
     );
-    const thread = (await ctx.run(decodeJson(EventRecord, opened, "thread create"))).id;
+    const thread = decodeJsonSync(EventRecord, opened, "thread create").id;
     answers[request] = { thread, line, failed };
   }
   await asAgent(ctx, "data", "set", [
@@ -238,7 +238,7 @@ export async function fleetRowPopover(
   await ctx
     .expect(page.getByRole("dialog", { name: `Details and actions for ${title}` }))
     .toBeVisible();
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function fleetAgentOrder(
@@ -274,7 +274,7 @@ export async function fleetRowTooltip(
 ): Promise<void> {
   await fleetAgentOrder(page, ctx);
   await page.locator(".lf-fleet-row", { hasText: "Ship the importer release" }).hover();
-  await restPastDwell(page, ctx);
+  await restPastDwell(page);
 }
 
 export async function fleetComposerPicture(
@@ -306,7 +306,7 @@ export async function fleetSessionMenu(
       page.getByRole("dialog", { name: "Details and actions for Importer release" }),
     )
     .toBeVisible();
-  await ctx.settle();
+  await settle(page);
 }
 
 export async function fleetSessions(
@@ -320,5 +320,5 @@ export async function fleetSessions(
   await first.hover();
   await first.getByRole("button", { name: /^Details and actions for/ }).click();
   await page.getByRole("button", { name: "Ask for a page" }).click();
-  await ctx.settle();
+  await settle(page);
 }

@@ -2,10 +2,11 @@
  * Shared types, capability specs, cache TTL, and pure env helpers for Leaf's
  * agent harnesses.
  */
-import { Duration, Effect, type FileSystem, Schema } from "effect";
+import { Duration, Effect, type FileSystem, type PlatformError, Schema } from "effect";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
-import { readEnv } from "../../platform/util";
 import { RefusedError } from "../../platform/refusals";
+import { readEnv } from "../../platform/util";
+import type { RecordCorruptError } from "../../storage/records";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 
 /** TTL for per-process harness caches so long-lived page servers refresh within 1s. */
@@ -132,7 +133,9 @@ export interface HarnessRuntime {
     claim: Pick<PageClaim, "id" | "generation">,
     session: SessionLifecycle | null,
   ) => Effect.Effect<string | null>;
-  readonly liveTurn?: (harness: HarnessInstance) => Effect.Effect<LiveTurn | null>;
+  readonly liveTurn?: (
+    harness: HarnessInstance,
+  ) => Effect.Effect<LiveTurn | null, RecordCorruptError | PlatformError.PlatformError>;
   readonly nudge?: (
     harness: HarnessInstance,
     line: () => string,
@@ -144,7 +147,9 @@ export interface HarnessRuntime {
     harness: HarnessInstance,
   ) => Effect.Effect<string | null, RefusedError>;
   readonly inputWakes?: (harness: HarnessInstance) => Effect.Effect<boolean>;
-  readonly normalizeHookPayload?: (payload: HookPayload) => Effect.Effect<HookPayload>;
+  readonly normalizeHookPayload?: (
+    payload: HookPayload,
+  ) => Effect.Effect<HookPayload, RecordCorruptError | PlatformError.PlatformError>;
   readonly formatHookContext?: (
     event: string,
     message: string,
@@ -159,7 +164,12 @@ export interface HarnessRuntime {
     payload: HookPayload,
     marker: string,
   ) => Effect.Effect<ReadonlyArray<string>>;
-  readonly transcriptPath?: (sessionId: string) => Effect.Effect<string | undefined>;
+  readonly transcriptPath?: (
+    sessionId: string,
+  ) => Effect.Effect<
+    string | undefined,
+    RecordCorruptError | PlatformError.PlatformError
+  >;
   readonly watcherLive?: (
     harness: HarnessInstance,
     listening: boolean,

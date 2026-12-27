@@ -9,7 +9,7 @@ import path from "node:path";
 import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
-import { firstLine, tryPlaywright } from "../../../../server/render/probes.ts";
+import { firstLine } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
 import {
   browserProbes,
@@ -21,7 +21,7 @@ import {
   takeScreenshot,
   WINDOWS,
 } from "../../lib/browser.ts";
-import { runDirectory, userError } from "../../lib/cli.ts";
+import { runDirectory, tryAsync, userError } from "../../lib/cli.ts";
 import type * as MarkReadingMod from "../../../leaf_dev/in_page/mark_reading.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -362,58 +362,54 @@ const visitMarks = Effect.fn(function* (
   for (const item of cases) {
     const section = page.locator(`#case-${item.name}`),
       holder = section.locator(":scope > :last-child");
-    yield* markReading.call("scrollCenterInstant", holder);
-    yield* browserProbes.call("twoFrames", page);
+    yield* tryAsync(async () => {
+      await markReading.call("scrollCenterInstant", holder);
+      await browserProbes.call("twoFrames", page);
+    });
     for (const mark of item.marks) {
       const outcome = yield* captureOutcome(
-        Effect.gen(function* () {
+        tryAsync(async () => {
           const sel = selectorOf(item),
             rootSel = sel.split(" ")[0]!;
           if (mark === "aim") {
-            yield* tryPlaywright(() => aimAt(page, sel));
+            await aimAt(page, sel);
           } else if (mark === "comment") {
-            yield* tryPlaywright(async () => {
-              await aimAt(page, sel);
-              await page.mouse.down();
-              await page.mouse.up();
-              await page.keyboard.up("Alt");
-              await waitOn(page, sel, "data-lf-mark");
-            });
+            await aimAt(page, sel);
+            await page.mouse.down();
+            await page.mouse.up();
+            await page.keyboard.up("Alt");
+            await waitOn(page, sel, "data-lf-mark");
           } else if (mark === "focus") {
-            yield* tryPlaywright(async () => {
-              await page.keyboard.press("Escape");
-              await page
-                .locator(`${rootSel}[data-lf-mark="focus"]`)
-                .waitFor({ state: "attached" });
-            });
+            await page.keyboard.press("Escape");
+            await page
+              .locator(`${rootSel}[data-lf-mark="focus"]`)
+              .waitFor({ state: "attached" });
           } else {
-            yield* tryPlaywright(() => section.focus());
+            await section.focus();
             const target = page.locator(sel);
             let reached = false;
             for (let i = 0; i < 12 && !reached; i++) {
-              yield* tryPlaywright(() => page.keyboard.press("Tab"));
-              reached = yield* markReading.call("isFocusWithin", target);
+              await page.keyboard.press("Tab");
+              reached = await markReading.call("isFocusWithin", target);
             }
-            if (!reached) return yield* userError(`Tab never reached ${sel}`);
+            if (!reached) throw new Error(`Tab never reached ${sel}`);
           }
-          yield* browserProbes.call("twoFrames", page);
-          const reading: MarkReading = yield* markReading.call(
+          await browserProbes.call("twoFrames", page);
+          const reading: MarkReading = await markReading.call(
             "readMark",
             page.locator(sel),
             mark,
           );
-          const spill = yield* markReading.call("scrollSpill", section);
-          const holderBox: Box = yield* markReading.call("elementBox", holder);
+          const spill = await markReading.call("scrollSpill", section);
+          const holderBox: Box = await markReading.call("elementBox", holder);
           const shotPath = path.join(outDir, `${item.name}-${mark}-${arm}.png`);
-          fs.writeFileSync(shotPath, yield* takeScreenshot(page));
+          fs.writeFileSync(shotPath, await takeScreenshot(page));
           if (mark !== "comment") {
-            yield* tryPlaywright(async () => {
-              if (mark === "aim") await page.keyboard.up("Alt");
-              await page.mouse.move(0, 0);
-            });
-            yield* browserProbes.call("blurActive", page);
-            yield* tryPlaywright(() => waitOn(page, rootSel, "data-lf-aimed", false));
-            yield* browserProbes.call("twoFrames", page);
+            if (mark === "aim") await page.keyboard.up("Alt");
+            await page.mouse.move(0, 0);
+            await browserProbes.call("blurActive", page);
+            await waitOn(page, rootSel, "data-lf-aimed", false);
+            await browserProbes.call("twoFrames", page);
           }
           return {
             case: item.name,
@@ -429,7 +425,7 @@ const visitMarks = Effect.fn(function* (
       if (outcome.ok) seen.push(outcome.value);
       else {
         yield* Effect.ignore(
-          tryPlaywright(async () => {
+          tryAsync(async () => {
             await page.keyboard.up("Alt");
             await page.keyboard.press("Escape");
             await page.keyboard.press("Escape");
@@ -619,7 +615,7 @@ export const marksCommand = Command.make(
             const page = yield* openTab(browser, WINDOW, {
               scale: SCALE,
             });
-            yield* loadPage(page, served.url);
+            yield* tryAsync(() => loadPage(page, served.url));
             return yield* visitMarks(page, onLayout, outDir, armName);
           }),
         ).pipe(

@@ -2,12 +2,21 @@
  * Codex harness: ancestor process discovery, desktop chat transcript
  * ownership, 1s-TTL session index thread naming, and dialog live-turn reading.
  */
-import { DateTime, Effect, type FileSystem, Option, Path, Schema } from "effect";
+import {
+  DateTime,
+  Effect,
+  type FileSystem,
+  Option,
+  Path,
+  type PlatformError,
+  Schema,
+} from "effect";
 import type { FileLock } from "../../platform/file-lock";
 import { homeDir } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
+import type { RecordCorruptError } from "../../storage/records";
 import type { StateHomeService } from "../../storage/state-home";
 import { type LiveTurn, type SessionLifecycle, type SessionOwner } from "../schemas";
 import { isTurnOpen, type SessionsService } from "../sessions";
@@ -197,12 +206,17 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
     }): Effect.Effect<string | null> =>
       threadNamesCache.pipe(Effect.map((names) => names.get(claim.id) ?? null));
 
-    const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
+    const liveTurn = (
+      harness: HarnessInstance,
+    ): Effect.Effect<
+      LiveTurn | null,
+      RecordCorruptError | PlatformError.PlatformError
+    > =>
       Effect.gen(function* () {
         const sessionId = harness.session;
         const [state, record, adapterLive] = yield* Effect.all([
-          sessions.readState(sessionId).pipe(Effect.orElseSucceed(() => null)),
-          sessions.readLifecycle(sessionId).pipe(Effect.orElseSucceed(() => null)),
+          sessions.readState(sessionId),
+          sessions.readLifecycle(sessionId),
           fileLock.probeHeld(home.sessionLeasePath(sessionId, "adapter")),
         ]);
         const dialogSince = state?.dialogSince;
@@ -223,11 +237,14 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
         return { state: "terminal", since };
       });
 
-    const transcriptPath = (sessionId: string): Effect.Effect<string | undefined> =>
+    const transcriptPath = (
+      sessionId: string,
+    ): Effect.Effect<
+      string | undefined,
+      RecordCorruptError | PlatformError.PlatformError
+    > =>
       Effect.gen(function* () {
-        const record = yield* sessions
-          .readLifecycle(sessionId)
-          .pipe(Effect.orElseSucceed(() => null));
+        const record = yield* sessions.readLifecycle(sessionId);
         if (
           record?.transcriptPath !== undefined &&
           (yield* isRegularFile(fs, record.transcriptPath))

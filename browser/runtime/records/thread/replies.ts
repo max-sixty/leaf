@@ -37,7 +37,10 @@
    rewrite them where they stand (message-edit.js); the box tells the surface drawing
    it which message that is (`EditLast`), since only the surface knows where it draws
    the thread's messages. */
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { activeDraft, isReply, replyContext, threadDraft } from "../drafts.js";
+import { applicationState } from "../../state/semantic-state.js";
+import { focused } from "../../dom/focus.js";
 import { SAY_ROW } from "./selectors.js";
 import { getService } from "../../base/document-context.js";
 import type { AtomRead } from "../../base/state-atom.js";
@@ -148,3 +151,31 @@ export const standsOnPage = (
   drafted: ReadonlySet<string>,
 ) =>
   !thread.resolved || repliesTo(replies, threadKey(thread)) || drafted.has(thread.id);
+
+const focusedReply = Atom.make((get) => replyAt(focused(get)));
+/** The replies the user is in: each one they are writing, and the one whose box holds the
+ *  caret before they have typed in it. Its thread stays where they are until they leave
+ *  it, whatever takes the thread away, so what they type next goes into the box rather
+ *  than running as keys. */
+export const heldRepliesAtom = Atom.make((get) => {
+  const writing = get(engagedAtom);
+  const context = get(focusedReply);
+  return context === null ? writing : new Set(writing).add(context);
+});
+
+// Their threads, which the page keeps should the log lose one (`goneFrom`,
+// state/semantic-application.js).
+const replying = Atom.make((get) =>
+  [...get(heldRepliesAtom)].flatMap((context) => {
+    const draft = threadDraft(context);
+    return draft?.part === "reply" ? [draft.name] : [];
+  }),
+);
+export const keepRepliedThreads = Layer.effectDiscard(
+  Effect.acquireRelease(
+    Effect.map(AtomRegistry.AtomRegistry, (registry) =>
+      registry.subscribe(replying, applicationState.setReplying, { immediate: true }),
+    ),
+    (stop) => Effect.sync(stop),
+  ),
+);

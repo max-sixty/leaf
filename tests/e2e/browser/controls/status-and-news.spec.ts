@@ -1,16 +1,16 @@
 /** The panel's status and the chrome holding still through news: the agent's state
  *  announced in its own words, and the row's controls left where they stood when news
- *  arrives. */
+ *  arrives or a widget's control is pressed. */
 import type { Locator, Page } from "playwright/test";
 import type * as Displacement from "../../../in_page/displacement.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { runLeaf } from "../../harness/serve.ts";
+import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
-import { openPage, refuse } from "../../harness/waits.ts";
+import { openPage, refuse, roundTrip } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { SUGGESTION_PAGE } from "../../harness/pages.ts";
+import { mediaPath, solidSvg, SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { pageAtRest } from "../navigation/helpers.ts";
 
 test.use({ watchShifts: false });
@@ -202,6 +202,75 @@ test("the neighbour reading detects a whole row moving on press", async ({
     ]);
   } finally {
     await unwatchedPage.close();
+  }
+});
+
+const SHOT_SVGS = [solidSvg(320, 180, "#246"), solidSvg(320, 180, "#642")] as const;
+
+/** One control of each kind whose row must keep its place across a press. */
+const STILL_CONTROLS = {
+  "a margin entry's …": '[data-lf-margin-for="suggestion"] > .lf-margin-more',
+  "an option's pick": "#choice-a .lf-pick",
+  "a tab": "#tabs .lf-tab-btn:nth-child(2)",
+  "a playground's send": "#playground [data-lf-playground-submit]",
+  "a shot's view": '#shot .lf-shot-views [role="radio"]:nth-child(2)',
+} as const;
+
+test("pressing a widget's control moves none of the controls beside it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Still controls",
+      `<h1 id="target">Still controls</h1>
+<lf-suggestion id="suggestion"><lf-old>Keep the broad sweep.</lf-old>
+  <lf-new>Keep one case per control.</lf-new></lf-suggestion>
+<lf-group id="ask" label="Which control?"><h2 id="ask-h">Which control?</h2>
+  <lf-options id="options">
+    <lf-option id="choice-a" for="target">Keep A</lf-option>
+    <lf-option id="choice-b" for="tabs">Keep B</lf-option>
+  </lf-options></lf-group>
+<lf-tabs id="tabs"><lf-tab id="tab-a" label="First">First panel.</lf-tab>
+  <lf-tab id="tab-b" label="Second">Second panel.</lf-tab></lf-tabs>
+<lf-group id="card-ask" label="Which card?"><h2 id="card-ask-h">Which card?</h2>
+<lf-playground id="playground" controls="top"><form>
+    <label id="radius">Corner radius <input type="range" name="radius" min="0" max="24" value="12"></label>
+    <button type="reset">Reset</button><button>Use these settings</button></form>
+  <div id="preview"><strong>Release card</strong></div>
+  <output name="summary" id="summary">Use a <output for="radius"></output>px radius.</output>
+</lf-playground></lf-group>
+<lf-shot id="shot" view="slider" alt="the card" before="${mediaPath(SHOT_SVGS[0])}" after="${mediaPath(SHOT_SVGS[1])}"></lf-shot>`,
+    ),
+    {
+      files: Object.fromEntries(SHOT_SVGS.map((svg) => [mediaPath(svg).slice(1), svg])),
+      // A third margin entry puts the secondary choices behind `…`.
+      events: [
+        {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "Does this still cover every control?",
+          anchor: { element: "suggestion" },
+        },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  for (const [name, selector] of Object.entries(STILL_CONTROLS)) {
+    await test.step(name, async () => {
+      const control = page.locator(selector);
+      await control.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await pageAtRest(page);
+      const before = await displacement.call("watchNeighbours", control, NEIGHBOUR);
+      expect(before.names, "no neighbour to hold").not.toEqual([]);
+      await control.click();
+      await roundTrip(page);
+      await pageAtRest(page);
+      const after = await displacement.call("boxes", page);
+      expect(after.some((box) => box !== null)).toBe(true);
+      expect(displaced(before, after)).toEqual([]);
+    });
   }
 });
 

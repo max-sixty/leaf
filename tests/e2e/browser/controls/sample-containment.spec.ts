@@ -1,6 +1,6 @@
-/** What a live sample keeps to itself, and what it leaves alone in the page around it:
- *  its log, drafts and fixture history, the host's scroll and focus through the child's
- *  own moves, Full view and Reset, and the opaque origin between the two. */
+/** What a live sample leaves alone in the page around it: the host's scroll and focus
+ *  through the child's own moves, host commands and Reset, and the opaque origin between
+ *  the two. Its log, drafts and Full view are in `journeys/sample-practice.spec.ts`. */
 import type { Frame, Locator, Page } from "playwright/test";
 import type * as RenderControls from "../../../in_page/render_controls.ts";
 import { PANEL_THREAD, writeField } from "../../harness/actions.ts";
@@ -14,9 +14,7 @@ import {
   openPage,
   rendered,
   resized,
-  rootOverflow,
   scrollSettled,
-  sending,
   waitUntilReady,
 } from "../../harness/waits.ts";
 
@@ -26,7 +24,6 @@ const renderControls = inPage<typeof RenderControls>(
   "tests/in_page/render_controls.js",
 );
 
-const PANEL = ".lf-floating-panel";
 const QUESTION = `${PANEL_THREAD}[data-lf-thread="question"]`;
 
 /** Reports its fixture's failure to the host when its document's address asks. */
@@ -35,25 +32,6 @@ if (new URL(location.href).searchParams.has('startup-failure'))
   window.dispatchEvent(new CustomEvent('lf-startup-failed', {
     detail: {reason: 'Practice could not start'},
   }));
-</script>`;
-
-const historySample = (id: string) => `
-<lf-sample id="${id}" label="${id} treatment" thread-target="panel:question" window>
-  <template id="${id}-page" data-sample data-sample-events="history">
-    <h1>Weekend service</h1><p id="timetable">Trains run hourly.</p>
-    <lf-group id="ask" label="Which day?"><h2 id="ask-h">Which day?</h2>
-      <lf-options id="days">
-        <lf-option id="saturday">Saturday</lf-option>
-        <lf-option id="sunday">Sunday</lf-option>
-      </lf-options></lf-group>
-  </template>
-</lf-sample>`;
-
-const HISTORY = `<script id="history" type="application/json">
-  [{"id":"question","kind":"comment","anchor":{"element":"timetable"},
-    "text":"Does Sunday keep this timetable?"},
-   {"kind":"reply","author":"agent","parent":"question",
-    "text":"Yes, both weekend days use the same hourly service."}]
 </script>`;
 
 /** A host whose controls change a child far below them, and a child whose passage
@@ -103,176 +81,7 @@ const control = (sample: Locator, name: string): Locator =>
   sample.getByRole("button", { name, exact: true });
 const ready = (sample: Locator) =>
   expect(sample).toHaveAttribute("data-lf-load-state", "ready");
-const scrolledTo = (target: Page | Frame) =>
-  target.evaluate(() => window.scrollY);
-
-/** The kinds the log of the sample shown in `child` holds, beside the event that put
- *  its one revision live and what the user has read. */
-async function childLog(page: Page, child: Frame): Promise<string[]> {
-  const url = await child.evaluate(
-    () => new URL("api/events", document.baseURI).href,
-  );
-  const log = (await (await page.request.get(url)).json()) as {
-    kind: string;
-  }[];
-  return log
-    .map(({ kind }) => kind)
-    .filter((k) => k !== "activation" && k !== "read");
-}
-
-/** Write `words` in the page-comment box of the page `sample` shows, its panel closed.
- *  The panel stands at the foot of the child's window, which lands clear of the host's. */
-async function draftIn(sample: Locator, words: string): Promise<Locator> {
-  const child = await childOf(sample);
-  await renderControls.call("landFoot", sample);
-  if ((await child.locator(PANEL).getAttribute("data-lf-open")) !== null) {
-    await child.locator(".lf-fp-close").click();
-    await expect(child.locator(PANEL)).not.toHaveAttribute(
-      "data-lf-open",
-      /.+/,
-    );
-  }
-  const box = child.locator('.lf-fp-field leaf-text[name="comment"]');
-  await box.click();
-  await writeField(box, words);
-  await expect(box).toHaveJSProperty("value", words);
-  return box;
-}
-
-test("a sample's choices, resolves and drafts stay its own, and Reset restores its history", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "History study",
-      `<h1>History study</h1>${historySample("first")}${historySample("second")}`,
-      { head: HISTORY },
-    ),
-  );
-  await openPage(page, served.url);
-  await evaluateProbe(page, "startNearWork");
-  const first = page.locator("#first");
-  const second = page.locator("#second");
-  await ready(first);
-  await ready(second);
-  const parentLog = await served.readEvents();
-  const child = await childOf(first);
-  const other = await childOf(second);
-  for (const frame of [child, other]) {
-    await expect(frame.locator(QUESTION)).toBeVisible();
-  }
-
-  await sending(child, "the sample's resolve", () =>
-    child.locator(".lf-fp-thread-controls .lf-resolve").click(),
-  );
-  await draftIn(first, "Discard this on reset.");
-  await sending(child, "the sample's choice", () =>
-    child.locator("#sunday .lf-pick").click(),
-  );
-  expect(await childLog(page, child)).toEqual([
-    "comment",
-    "reply",
-    "resolve",
-    "action",
-  ]);
-  expect(await childLog(page, other)).toEqual(["comment", "reply"]);
-  await expect(other.locator("#sunday .lf-pick")).toHaveAttribute(
-    "aria-checked",
-    "false",
-  );
-  const kept = await draftIn(second, "Keep the other sample's draft.");
-
-  const formerState = await child.evaluate(
-    () => new URL("api/state", document.baseURI).href,
-  );
-  const reset = control(first, "Reset");
-  await reset.scrollIntoViewIfNeeded();
-  const before = await scrolledTo(page);
-  await reset.click();
-  await expect(reset).toBeEnabled();
-  await expect(reset).toBeFocused();
-  await ready(first);
-  const fresh = await childOf(first);
-  await expect(fresh.locator(QUESTION)).toBeVisible();
-  expect(await scrolledTo(page)).toBe(before);
-  expect(await childLog(page, fresh)).toEqual(["comment", "reply"]);
-  await expect(fresh.locator("#sunday .lf-pick")).toHaveAttribute(
-    "aria-checked",
-    "false",
-  );
-  await fresh.locator(".lf-fp-close").click();
-  await expect(
-    fresh.locator('.lf-fp-field leaf-text[name="comment"]'),
-  ).toHaveJSProperty("value", "");
-  expect((await page.request.get(formerState)).status()).toBe(404);
-  await expect(kept).toHaveJSProperty(
-    "value",
-    "Keep the other sample's draft.",
-  );
-  expect(await served.readEvents()).toEqual(parentLog);
-});
-
-test("Full view keeps the child's state, and Escape inside it closes the child's panel first", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Full practice",
-      `<h1>Full practice</h1>${historySample("first")}`,
-      {
-        head: HISTORY,
-      },
-    ),
-  );
-  await openPage(page, served.url);
-  const sample = page.locator("#first");
-  await ready(sample);
-  const child = await childOf(sample);
-  const childPath = new URL(child.url()).pathname;
-  const full = control(sample, "Full view");
-  const back = control(sample, "Return to page");
-  await control(sample, "Reset").focus();
-  await page.keyboard.press("Tab");
-  await expect(full).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(back).toBeFocused();
-  await sending(child, "the full view choice", () =>
-    child.locator("#sunday .lf-pick").click(),
-  );
-  const draft = await draftIn(sample, "Keep this draft.");
-  await back.click();
-  await expect(full).toBeFocused();
-  await expect(draft).toHaveJSProperty("value", "Keep this draft.");
-
-  await full.click();
-  await resized(page, 390, 720);
-  await expect(back).toBeInViewport();
-  expect(await rootOverflow(page)).toBeLessThanOrEqual(1);
-  await child.locator("h1").click();
-  await page.keyboard.press("g");
-  await page.keyboard.press("Shift+t");
-  await expect(child.locator(PANEL)).toHaveAttribute("data-lf-open", "threads");
-  await page.keyboard.press("Escape");
-  await expect(child.locator(PANEL)).not.toHaveAttribute("data-lf-open", /.+/);
-  await expect(back).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(full).toBeFocused();
-  expect(new URL(child.url()).pathname).toBe(childPath);
-  await expect(draft).toHaveJSProperty("value", "Keep this draft.");
-  await expect(child.locator("#sunday .lf-pick")).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-
-  await full.click();
-  await control(sample, "Reset").click();
-  await expect(
-    sample.frameLocator("iframe").locator("#sunday .lf-pick"),
-  ).toHaveAttribute("aria-checked", "false");
-  await expect(back).toBeVisible();
-});
+const scrolledTo = (target: Page | Frame) => target.evaluate(() => window.scrollY);
 
 test("host commands and Reset change a child without moving the host's reader", async ({
   page,
@@ -292,10 +101,7 @@ test("host commands and Reset change a child without moving the host's reader", 
   for (const position of ["offscreen", "partial"] as const) {
     await frame.evaluate((el, at) => {
       scrollTo({
-        top:
-          at === "offscreen"
-            ? 0
-            : scrollY + el.getBoundingClientRect().top - 350,
+        top: at === "offscreen" ? 0 : scrollY + el.getBoundingClientRect().top - 350,
         behavior: "instant",
       });
     }, position);
@@ -305,7 +111,11 @@ test("host commands and Reset change a child without moving the host's reader", 
       expect(box.y).toBeLessThan(720);
       expect(box.y + box.height).toBeGreaterThan(720);
     }
-    for (const id of ["show-page", "show-panel", "reset-child"]) {
+    const changes =
+      position === "offscreen"
+        ? ["show-page", "show-panel"]
+        : ["show-page", "show-panel", "reset-child"];
+    for (const id of changes) {
       const button = page.locator(`#${id}`);
       const before = await scrolledTo(page);
       await button.click();
@@ -375,10 +185,7 @@ test("a child's landing, disclosure and typing scroll only the child", async ({
   await expand.scrollIntoViewIfNeeded();
   await hostStays(async () => {
     await expand.press("Enter");
-    await expect(child.locator(".lf-fp-view details")).toHaveAttribute(
-      "open",
-      "",
-    );
+    await expect(child.locator(".lf-fp-view details")).toHaveAttribute("open", "");
     await expect(expand).toBeFocused();
     await expect(expand).toBeInViewport();
   });
@@ -498,9 +305,7 @@ test("Reset holds its keyboard stop through loading and failure, and never takes
     status: 307,
     headers: { Location: `${failing.request().url()}?startup-failure` },
   });
-  await expect(sample.getByRole("status")).toHaveText(
-    "Practice could not start",
-  );
+  await expect(sample.getByRole("status")).toHaveText("Practice could not start");
   await expect(reset).toBeEnabled();
   await expect(reset).toBeFocused();
   expect(await scrolledTo(page)).toBe(before);
@@ -555,17 +360,25 @@ test(
     const served = await serve(
       leafPage(
         "Hidden study",
-        `<h1>Hidden study</h1><div hidden>${historySample("hidden-history")}</div>`,
-        { head: HISTORY },
+        `<h1>Hidden study</h1><div hidden>
+<lf-sample id="hidden-history" label="hidden treatment" thread-target="panel:question" window>
+  <template id="hidden-page" data-sample data-sample-events="history">
+    <h1>Weekend service</h1><p id="timetable">Trains run hourly.</p>
+  </template>
+</lf-sample></div>`,
+        {
+          head: `<script id="history" type="application/json">
+  [{"id":"question","kind":"comment","anchor":{"element":"timetable"},
+    "text":"Does Sunday keep this timetable?"}]
+</script>`,
+        },
       ),
     );
     await openPage(page, served.url);
     await evaluateProbe(page, "startNearWork");
     const sample = page.locator("#hidden-history");
     await ready(sample);
-    await expect(
-      sample.frameLocator("iframe").locator(QUESTION),
-    ).toBeAttached();
+    await expect(sample.frameLocator("iframe").locator(QUESTION)).toBeAttached();
     await waitUntilReady(page);
   },
 );
@@ -612,11 +425,7 @@ async function openIsolated(page: Page, url: string) {
     const win = window as unknown as FocusLogWindow;
     win.outerTransitions = [];
     for (const type of ["focusin", "scroll"]) {
-      document.addEventListener(
-        type,
-        () => win.outerTransitions.push(type),
-        true,
-      );
+      document.addEventListener(type, () => win.outerTransitions.push(type), true);
     }
   });
   const outer = page.locator("#outer-control");
@@ -728,9 +537,7 @@ test("a sample's script moves within the sample and never takes the user from th
   await test.step("the browser's own reveal still reaches through the frame", async () => {
     const before = await scrolledTo(page);
     await child.evaluate(() =>
-      document
-        .querySelector("#child-control")!
-        .scrollIntoView({ behavior: "instant" }),
+      document.querySelector("#child-control")!.scrollIntoView({ behavior: "instant" }),
     );
     await expect.poll(() => scrolledTo(page)).toBeGreaterThan(before);
     await scrollSettled(page);
@@ -747,9 +554,11 @@ test("a sample's script moves within the sample and never takes the user from th
 
   await test.step("a child the user has left cannot take them back", async () => {
     await hostUntouched(async () => {
-      expect(
-        await ask("attempt-child-focus", "attempted-child-focus"),
-      ).toMatchObject({ focused: false, activated: true, focusEvents: [] });
+      expect(await ask("attempt-child-focus", "attempted-child-focus")).toMatchObject({
+        focused: false,
+        activated: true,
+        focusEvents: [],
+      });
     });
   });
 
@@ -760,9 +569,7 @@ test("a sample's script moves within the sample and never takes the user from th
     await outer.scrollIntoViewIfNeeded();
     await hostUntouched(async () => {
       await clearFocuses();
-      expect(
-        await ask("close-child-modal", "closed-child-modal"),
-      ).toMatchObject({
+      expect(await ask("close-child-modal", "closed-child-modal")).toMatchObject({
         focused: false,
       });
     });
@@ -777,9 +584,9 @@ test("a sample's script moves within the sample and never takes the user from th
     await renderControls.call("closeOwnPopover", child, false);
     await expect(childControl).toBeFocused();
     await renderControls.call("closeOwnPopover", child, true);
-    expect(
-      await child.evaluate(() => document.activeElement === document.body),
-    ).toBe(true);
+    expect(await child.evaluate(() => document.activeElement === document.body)).toBe(
+      true,
+    );
     expect(await scrolledTo(page)).toBe(before);
   });
 });

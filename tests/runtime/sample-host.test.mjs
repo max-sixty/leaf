@@ -18,16 +18,14 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { captureDocumentEntry, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
-const { mountSample: publicMountSample } =
-  await import("/runtime/widget-api.js");
+const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
 const { arrivalsOutstanding, markPagePresented, startNearWork, whenArrived } =
   await import("/runtime/readings/presentation.js");
 provideDocumentLayer(document, coreServicesLayer);
 const sampleRuntime = await Effect.runPromise(
   ensureSampleRuntime(captureDocumentEntry(document)),
 );
-const mountSample = (frame, options) =>
-  sampleRuntime.mountSample(frame, options);
+const mountSample = (frame, options) => sampleRuntime.mountSample(frame, options);
 markPagePresented();
 await whenArrived();
 
@@ -107,10 +105,7 @@ function connectChild(fakeWindow, posted, samplePath, nonce) {
   const handshake = posted.at(-1);
   assert.ok(handshake?.port, "expected host to transfer a MessagePort");
   const hostPort = entry.lfDocumentPort;
-  assert.ok(
-    hostPort,
-    "expected host to publish lfDocumentPort on the bootstrap entry",
-  );
+  assert.ok(hostPort, "expected host to publish lfDocumentPort on the bootstrap entry");
   const originalOnMessage = hostPort.onmessage;
   const delivered = [];
   hostPort.onmessage = (event) => {
@@ -190,12 +185,7 @@ for (const [responseType, body, contentType, expectedMessage] of [
     const firstSrc = waitForSrc(`/s/rel-${responseType}-1/`);
     const host = mountSample(frame, { template, signal });
     await firstSrc;
-    const child = connectChild(
-      fakeWindow,
-      posted,
-      `/s/rel-${responseType}-1/`,
-      nonce,
-    );
+    const child = connectChild(fakeWindow, posted, `/s/rel-${responseType}-1/`, nonce);
     await child.send({ type: "connected", nonce });
     await child.send({ type: "ready", detail: { block: true, height: 120 } });
     await host.ready;
@@ -214,17 +204,11 @@ for (const [responseType, body, contentType, expectedMessage] of [
     assert.equal(failure.error.status, 503);
     assert.equal(failure.error.message, expectedMessage);
     assert.equal(failure.sample, samplePage);
-    assert.equal(
-      records.find((row) => row.phase === "allocated")?.sample,
-      samplePage,
-    );
+    assert.equal(records.find((row) => row.phase === "allocated")?.sample, samplePage);
     assert.equal(failure.error.body, body);
     assert.equal(failure.allocation, 1);
     assert.equal(failure.document, nonce);
-    assert.equal(
-      records.find((row) => row.phase === "connected")?.document,
-      nonce,
-    );
+    assert.equal(records.find((row) => row.phase === "connected")?.document, nonce);
 
     failRelease = false;
     await host.destroy();
@@ -294,8 +278,7 @@ test("a departing page releases its sample and leaves the frame standing", async
   const { frame, waitForSrc, signal } = setupFrame(t);
   const released = [];
   fetchHandler = async (url, init) => {
-    if (url.includes("api/samples"))
-      return jsonResponse({ url: "/s/1/", page: "p-1" });
+    if (url.includes("api/samples")) return jsonResponse({ url: "/s/1/", page: "p-1" });
     if (init?.method === "HEAD")
       return new Response(null, {
         status: 200,
@@ -533,9 +516,7 @@ test("resets asked for at once are one, and destroying the host ends it and its 
 
   await host.destroy();
   assert.deepEqual(
-    (await resets).map(
-      (reset) => reset.status === "rejected" && reset.reason.name,
-    ),
+    (await resets).map((reset) => reset.status === "rejected" && reset.reason.name),
     ["AbortError", "AbortError"],
   );
   assert.deepEqual(released, ["/s/1/api/release", "/s/2/api/release"]);

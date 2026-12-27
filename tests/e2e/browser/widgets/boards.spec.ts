@@ -349,7 +349,10 @@ test("a board says which column each card is in", async ({ page, serve }) => {
   await page.keyboard.press("Enter");
   await expect(page.locator("#col-done #card-baffle")).toHaveCount(1);
   await expect(
-    board.getByRole("button", { name: "Move: Squirrel baffle — Done", exact: true }),
+    board.getByRole("button", {
+      name: "Move: Squirrel baffle — Done",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(page.locator("#card-baffle .lf-quiet")).toHaveText("my change");
   await putPreviewAway(page);
@@ -723,6 +726,22 @@ test("focus leaving a grabbed grip puts the card back", async ({ page, serve }) 
   expect(posts).toHaveLength(0);
 });
 
+test("a keyed move is said once, in the live region and not in the panel's field", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(BOARD_PAGE)).url);
+  const said = await observeLiveRegion(page);
+  await sending(page, "the move", () =>
+    keyMove(page, "#card-heater", "Enter", "ArrowRight", "Enter"),
+  );
+  await rendered(page);
+  expect((await said()).filter((words) => words.includes("Moved to"))).toEqual([
+    "Moved to Done",
+  ]);
+  await expect(page.locator(".lf-floating-panel")).not.toContainText("Moved to Done");
+});
+
 test(
   "a card lands where the line says whatever moved under the pointer",
   { tag: ["@firefox", "@webkit"] },
@@ -1082,7 +1101,10 @@ test("a phone board stacks its columns and moves a card by its destination butto
   await openPage(page, served.url);
   const columnsOf = (board: Locator) =>
     board.evaluate((el) => ({
-      board: el.getBoundingClientRect().toJSON() as { left: number; right: number },
+      board: el.getBoundingClientRect().toJSON() as {
+        left: number;
+        right: number;
+      },
       columns: [...el.querySelectorAll("lf-column")].map(
         (c) =>
           c.getBoundingClientRect().toJSON() as {
@@ -1142,15 +1164,21 @@ test(
     await page.locator("#report-10").evaluate((card) => card.scrollIntoView());
     for (const i of [10, 11]) {
       if (i === 11) await page.locator("#report-11 .lf-grip").tap();
-      const button = page.getByRole("button", { name: `Move Report ${i} to Later` });
+      const button = page.getByRole("button", {
+        name: `Move Report ${i} to Later`,
+      });
       await sending(page, "the tapped move", () => button.tap());
       await expect(page.locator(`#later > #report-${i}`)).toHaveCount(1);
       await scrollSettled(page);
-      await expect(page.locator(`#report-${i + 1}`)).toBeInViewport({ ratio: 0.99 });
+      await expect(page.locator(`#report-${i + 1}`)).toBeInViewport({
+        ratio: 0.99,
+      });
     }
     await page.getByRole("button", { name: "Move Report 12 to Later" }).focus();
     await sending(page, "the pressed move", () => page.keyboard.press("Enter"));
-    await expect(page.locator("#later > #report-12")).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator("#later > #report-12")).toBeInViewport({
+      ratio: 0.99,
+    });
     await expect(page.locator("#report-12 .lf-grip")).toBeFocused();
   },
 );

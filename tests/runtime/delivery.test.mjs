@@ -878,7 +878,7 @@ test("accepted state is in hand before ledger.accept and its scoped application 
   assert.equal((await first.answer).attempt, first.event.attempt);
 });
 
-test("deliverBookkeeping posts via postEventEffect and applies returned state through StateApplication", async (t) => {
+test("bookkeeping delivery reports accepted, refused, or unreached and applies returned state", async (t) => {
   const { delivery, applied } = setupDelivery(t);
   let mode = "accept";
   t.mock.method(globalThis, "fetch", async (url) => {

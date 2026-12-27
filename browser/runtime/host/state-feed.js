@@ -67,13 +67,6 @@ class NewsError extends Schema.TaggedError
   message: Schema.String,
 }) {}
 
-class StateFeedError extends Schema.TaggedError
-
-
- ()("StateFeedError", {
-  message: Schema.String,
-}) {}
-
 
 
 
@@ -423,12 +416,10 @@ export class StateFeed extends Context.Service                             ()(
                     Effect.provideContext(services),
                     Effect.map((answer) => ({ ok: true         , answer })),
                     Effect.catchCause((cause) =>
-                      Cause.hasInterruptsOnly(cause)
-                        ? Effect.interrupt
-                        : Effect.succeed({
-                            ok: false         ,
-                            error: Cause.squash(cause),
-                          }),
+                      Effect.succeed({
+                        ok: false         ,
+                        error: Cause.squash(cause),
+                      }),
                     ),
                   );
                   if (!outcome.ok) {
@@ -439,48 +430,34 @@ export class StateFeed extends Context.Service                             ()(
                     // read loop never interrupts an application in flight. FiberSet.run
                     // starts synchronously, so `inHand` already holds `state` when
                     // `releaseReadSlot` reads `readingInHand()` below.
+                    applyingReads += 1;
                     yield* FiberSet.run(
                       applications,
-                      Effect.acquireUseRelease(
-                        Effect.sync(() => {
-                          applyingReads += 1;
-                        }),
-                        () =>
-                          stateApplication.receiveState(state).pipe(
-                            Effect.matchCauseEffect({
-                              onSuccess: () =>
-                                Effect.sync(() => {
-                                  readAnswered = true;
-                                  // An overtaken candidate may fulfill before the newer candidate
-                                  // finishes preparing or painting. Only the last applying read
-                                  // can restore protection; otherwise the news closes it.
-                                  if (applyingReads === 1 && !stateApplying.now)
-                                    completeReadingReturn(returned);
-                                }),
-                              onFailure: (cause) =>
-                                Cause.hasInterruptsOnly(cause)
-                                  ? Effect.void
-                                  : Effect.sync(() => failed(Cause.squash(cause))),
+                      stateApplication.receiveState(state).pipe(
+                        Effect.matchCauseEffect({
+                          onSuccess: () =>
+                            Effect.sync(() => {
+                              readAnswered = true;
+                              // An overtaken candidate may fulfill before the newer candidate
+                              // finishes preparing or painting. Only the last applying read
+                              // can restore protection; otherwise the news closes it.
+                              if (applyingReads === 1 && !stateApplying.now)
+                                completeReadingReturn(returned);
                             }),
-                          ),
-                        () =>
+                          onFailure: (cause) =>
+                            Effect.sync(() => failed(Cause.squash(cause))),
+                        }),
+                        Effect.ensuring(
                           Effect.sync(() => {
                             applyingReads -= 1;
                           }),
+                        ),
                       ),
                     );
                   } else {
-                    yield* Effect.sync(() => {
-                      readNothing(outcome.answer.fault);
-                      if (!applyingReads && !stateApplying.now)
-                        completeReadingReturn(returned);
-                    }).pipe(
-                      Effect.catchCause((cause) =>
-                        Cause.hasInterruptsOnly(cause)
-                          ? Effect.interrupt
-                          : Effect.sync(() => failed(Cause.squash(cause))),
-                      ),
-                    );
+                    readNothing(outcome.answer.fault);
+                    if (!applyingReads && !stateApplying.now)
+                      completeReadingReturn(returned);
                   }
                   const next = releaseReadSlot(slot, readingInHand());
                   slot = next.slot;
@@ -672,9 +649,7 @@ export class StateFeed extends Context.Service                             ()(
             yield* stateApplication.receiveState(state);
             readAnswered = true;
             if (!stateApplication.stateInHand())
-              return yield* new StateFeedError({
-                message: "the page's first state answer was not adopted",
-              });
+              throw new Error("the page's first state answer was not adopted");
           }
           if (config.offlineInteractive || disposed) return;
           ear = { phase: "stopped" };

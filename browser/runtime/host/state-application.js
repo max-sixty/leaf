@@ -19,7 +19,6 @@ import {
   Context,
   Effect,
   Layer,
-  Schema,
   Semaphore,
 } from "/vendor/effect-ui.js";
 import { applicationState, stateApplying } from "../state/semantic-state.js";
@@ -57,13 +56,6 @@ const capturedBody = (body              , version                    )          
 // to it, and that copy after, so a reading that changes nothing keeps the prior map.
 const writable =       (map                   , prior                   ) =>
   map === prior ? new Map(map) : (map             );
-
-class StateApplicationError extends Schema.TaggedError
-
-
- ()("StateApplicationError", {
-  message: Schema.String,
-}) {}
 
 
 
@@ -127,9 +119,9 @@ export class StateApplication extends Context.Service
             // one is always served.
             const activeView = state.browser.views[state.active.revision];
             if (!activeView)
-              return yield* new StateApplicationError({
-                message: `State has no view for active revision ${state.active.revision}`,
-              });
+              throw new Error(
+                `State has no view for active revision ${state.active.revision}`,
+              );
             const threads = activeView.thread.threads;
             const preparedMessages                       = [];
             const bodies = new Map                                   ();
@@ -169,118 +161,95 @@ export class StateApplication extends Context.Service
                   deliverChangedData();
                   return;
                 }
-                // Once installation begins, the document may change and must finish adopting,
-                // drawing, and landing without interruption (reloadInto marks its own wait
-                // interruptible so closing the document scope does not hang).
-                yield* Effect.uninterruptible(
-                  Effect.gen(function* () {
-                    // A reload never returns to install this candidate in the old realm. A patch
-                    // does: it captures the document the revision leaves, adoption makes that document
-                    // and the state that speaks for it current in one reading, and only then does the
-                    // patch draw the revision, so what it inserts draws once, from that reading.
-                    const installed = admitted ? yield* admitted.install : null;
-                    const prior =
-                      installed?.document ??
-                      registry.get(applicationState.atom).document;
-                    // Each message's widgets as this reading's wording authors them: an edit's
-                    // wording replaces what the wording before it captured, and the ids that wording
-                    // held and this one doesn't leave (messages.js, `authoredChange`).
-                    const authoredChanges = authoredChange(preparedMessages);
-                    let authored = prior.authored;
-                    let descriptors = prior.descriptors;
-                    for (const id of authoredChanges.retired) {
-                      if (!authored.has(id) && !descriptors.has(id)) continue;
-                      (authored = writable(authored, prior.authored)).delete(id);
-                      (descriptors = writable(descriptors, prior.descriptors)).delete(
-                        id,
-                      );
-                    }
-                    for (const { prepared } of preparedMessages) {
-                      if (!prepared) continue;
-                      for (const [id, baseline] of prepared.authored) {
-                        if (authored.get(id) === baseline) continue;
-                        (authored = writable(authored, prior.authored)).set(
-                          id,
-                          baseline,
-                        );
-                      }
-                      for (const [id, descriptor] of prepared.descriptors) {
-                        if (descriptors.get(id) === descriptor) continue;
-                        (descriptors = writable(descriptors, prior.descriptors)).set(
-                          id,
-                          descriptor,
-                        );
-                      }
-                    }
-                    const documentCapture = {
-                      ...prior,
-                      authored,
-                      descriptors,
-                      messageBodies: bodies,
-                    };
-                    const drawn = registry.get(applicationState.atom).effective
-                      .work_lists.questions;
-                    // The application stands before adoption publishes its reading, so no reader sees
-                    // the reading adopted while nothing applies it.
-                    yield* Effect.acquireUseRelease(
-                      Effect.sync(() => {
-                        stateApplying.now = true;
-                      }),
-                      () =>
-                        Effect.gen(function* () {
-                          // Adoption, data delivery, authored-message commit, and clock observation
-                          // stay in one synchronous stretch so no reader sees half of the commit.
-                          if (!applicationState.adopt(state, documentCapture)) {
-                            stateApplying.now = false;
-                            deliverChangedData();
-                            return;
-                          }
-                          deliverData();
-                          authoredChanges.commit();
-                          serverClock.observeServerNow(
-                            state.now,
-                            serverClient.reportCarried,
-                          );
-                          // Page scripts and widgets rebind to the installed revision when
-                          // `lf-page-interface` fires, and the revision's mechanical landing follows its
-                          // draw and reports its own failures; it cannot turn accepted truth into a
-                          // refusal or strand the receipts below.
-                          if (installed) {
-                            yield* installed.draw;
-                            announcePageInterface();
-                            yield* installed.land;
-                          }
-                          markStateApplied(state);
-                          accountPending(state.events);
-                          // Only the accepted candidate this application adopted can establish news.
-                          const { observed, news } = observeSemanticNews(
-                            observedNews,
-                            semanticNewsReading(registry.get(applicationState.atom)),
-                            drawn,
-                          );
-                          observedNews = observed;
-                          if (news.length)
-                            notifications.announce(semanticNewsWords(news));
-                          const moment = newsMoment(news);
-                          if (moment) notifications.gesture(moment);
-                        }),
-                      () =>
-                        Effect.sync(() => {
-                          stateApplying.now = false;
-                        }),
-                    ).pipe(
-                      Effect.tapCauseIf(
-                        (cause) => !Cause.hasInterruptsOnly(cause),
-                        (cause) =>
-                          Effect.sync(() =>
-                            serverClient.reportCarried(
-                              Cause.squash(cause),
-                              `State presentation failed`,
-                            ),
-                          ),
-                      ),
+                // A reload never returns to install this candidate in the old realm. A patch
+                // does: it captures the document the revision leaves, adoption makes that document
+                // and the state that speaks for it current in one reading, and only then does the
+                // patch draw the revision, so what it inserts draws once, from that reading.
+                const installed = admitted ? yield* admitted.install : null;
+                const prior =
+                  installed?.document ?? registry.get(applicationState.atom).document;
+                // Each message's widgets as this reading's wording authors them: an edit's
+                // wording replaces what the wording before it captured, and the ids that wording
+                // held and this one doesn't leave (messages.js, `authoredChange`).
+                const authoredChanges = authoredChange(preparedMessages);
+                let authored = prior.authored;
+                let descriptors = prior.descriptors;
+                for (const id of authoredChanges.retired) {
+                  if (!authored.has(id) && !descriptors.has(id)) continue;
+                  (authored = writable(authored, prior.authored)).delete(id);
+                  (descriptors = writable(descriptors, prior.descriptors)).delete(id);
+                }
+                for (const { prepared } of preparedMessages) {
+                  if (!prepared) continue;
+                  for (const [id, baseline] of prepared.authored) {
+                    if (authored.get(id) === baseline) continue;
+                    (authored = writable(authored, prior.authored)).set(id, baseline);
+                  }
+                  for (const [id, descriptor] of prepared.descriptors) {
+                    if (descriptors.get(id) === descriptor) continue;
+                    (descriptors = writable(descriptors, prior.descriptors)).set(
+                      id,
+                      descriptor,
                     );
-                  }),
+                  }
+                }
+                const documentCapture = {
+                  ...prior,
+                  authored,
+                  descriptors,
+                  messageBodies: bodies,
+                };
+                const drawn = registry.get(applicationState.atom).effective.work_lists
+                  .questions;
+                // The application stands before adoption publishes its reading, so no reader sees
+                // the reading adopted while nothing applies it.
+                stateApplying.now = true;
+                yield* Effect.gen(function* () {
+                  // Adoption, data delivery, authored-message commit, and clock observation
+                  // stay in one synchronous stretch so no reader sees half of the commit.
+                  if (!applicationState.adopt(state, documentCapture)) {
+                    stateApplying.now = false;
+                    deliverChangedData();
+                    return;
+                  }
+                  deliverData();
+                  authoredChanges.commit();
+                  serverClock.observeServerNow(state.now, serverClient.reportCarried);
+                  // Page scripts and widgets rebind to the installed revision when
+                  // `lf-page-interface` fires, and the revision's mechanical landing follows its
+                  // draw and reports its own failures; it cannot turn accepted truth into a
+                  // refusal or strand the receipts below.
+                  if (installed) {
+                    yield* installed.draw;
+                    announcePageInterface();
+                    yield* installed.land;
+                  }
+                  markStateApplied(state);
+                  accountPending(state.events);
+                  // Only the accepted candidate this application adopted can establish news.
+                  const { observed, news } = observeSemanticNews(
+                    observedNews,
+                    semanticNewsReading(registry.get(applicationState.atom)),
+                    drawn,
+                  );
+                  observedNews = observed;
+                  if (news.length) notifications.announce(semanticNewsWords(news));
+                  const moment = newsMoment(news);
+                  if (moment) notifications.gesture(moment);
+                }).pipe(
+                  Effect.ensuring(
+                    Effect.sync(() => {
+                      stateApplying.now = false;
+                    }),
+                  ),
+                  Effect.tapCause((cause) =>
+                    Effect.sync(() =>
+                      serverClient.reportCarried(
+                        Cause.squash(cause),
+                        `State presentation failed`,
+                      ),
+                    ),
+                  ),
                 );
               }),
             );

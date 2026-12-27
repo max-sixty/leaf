@@ -1162,9 +1162,8 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             reloadAt(marked);
           }).pipe(
             // The new document owns the continuation. Keeping this activation pending
-            // prevents the old realm from applying state while navigation commits, while
-            // staying interruptible so closing the document's scope does not hang.
-            Effect.andThen(Effect.interruptible(Effect.never)),
+            // prevents the old realm from applying state while navigation commits.
+            Effect.andThen(Effect.never),
           );
 
         // The move a state asks of the live root, prepared ahead of the commit that

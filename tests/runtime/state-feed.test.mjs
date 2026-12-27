@@ -1185,14 +1185,20 @@ test("a throw inside adopt marks reach broken and removes the state from inHand"
     return answer;
   };
   const server = newsServer(() => "initial");
+  let reads = 0;
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
     if (path === "/api/event") return Response.json({ ok: true });
     assert.equal(path, "/api/state");
+    reads += 1;
     // `events: null` passes preparation and `canAdopt`, then throws synchronously inside
     // `applicationState.adopt` (a defect that `Effect.catch` alone would miss).
-    return Response.json({ ...localState("exploding"), events: null });
+    return Response.json(
+      reads === 1
+        ? { ...localState("exploding"), events: null }
+        : localState("recovered"),
+    );
   });
 
   startFeed(t, null, { state: localState("initial"), fault: null });
@@ -1207,4 +1213,10 @@ test("a throw inside adopt marks reach broken and removes the state from inHand"
   assert.equal(applicationState.peek().reach.reach, "broken");
   assert.equal(getService(StateApplication).stateInHand()?.reading, "initial");
   assert.equal(stateApplying.now, false);
+
+  // The admission permit was released on the defect, so a later reading adopts cleanly.
+  server.say("recovered");
+  await settle();
+  assert.equal(runtime.reading, "recovered");
+  assert.equal(applicationState.peek().reach.reach, "reached");
 });

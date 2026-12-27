@@ -164,8 +164,7 @@ and `init({ props })` reading `props.kept?.[name]`. An open `<details>` needs on
 `data-lf-open-key` that names it and an `id` on the widget, and is not kept where it has
 a `name`.
 
-Words such as "12m ago" or "overdue" go stale. For what time changes, read `Clock` under
-`reads`.
+For words that time changes, such as "12m ago" or "overdue", read `Clock` under `reads`.
 
 ### Verbs, `state`, questions, and bound data
 

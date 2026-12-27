@@ -35,31 +35,31 @@ In order. (`leaf-dev effect-census --check` stays on as a guard against raising 
 count, though the census makes a poor list to work through because most sites it counts
 are one read as the user acts.)
 
-1. **Where a press takes the user.** Resolve and `⌘Z` land in the Command that pressed
-   (built). Then one step settles a sent draft's words, or gives them back with the
-   error (`records/draft-delivery.ts`, `host/delivery.ts`). Then the draft store is an
-   Atom and its sync follows it (`records/drafts.ts`). Then opening a rewrite is state,
-   not a DOM event (`thread/message-edit.ts`).
-2. **The keyboard.** Every owner reports its keys from a view, and `outside-keys.ts`
-   goes (built). Then one reading of the keys, held as an Atom, if it's still worth its
-   size.
-3. **Comparing versions.** The comparison is one reading, and each panel list draws its
-   own Tab stop (built). Then the settling window as one fiber, and a route's waits that
-   end with its gesture.
-4. **Startup.** A reload's arrival returns to its record in one function.
-5. **The margin.** Comment marks are one host service, and the rail tells the layout
-   what it drew (built). Then one Mount for paint that stands over the page.
-6. **Owners that make themselves**, in place of `application.ts`'s factories: one
-   service for going to a question or task; read tracking, sending, undo and Resume
-   writing as Layers; letting go without functions handed down.
-7. **Smaller ones, each alone:** Copy as a button component, a notice's life as one
-   fiber, the live sample as a scoped fiber, tooltips' order, the panel icon's own
-   Mount.
-8. **The served state's contract and its arrival.** Make `receiveState` and
+1. **The served state's contract and its arrival.** Make `receiveState` and
    `runSerialized` (`host/state-application.ts`) Effects that their callers yield (and
    fork an accepted answer's state application in `Delivery`'s scope so it does not hold
    up the next send), then write the served state's shape as canonical Effect Schema in
    `server/serving/served-state.ts` and retire `server/serving/state.schema.json`.
+2. **Where a press takes the user.** Resolve and `⌘Z` land in the Command that pressed
+   (built, `#12203`). Then one step settles a sent draft's words, or gives them back
+   with the error (`records/draft-delivery.ts`, `host/delivery.ts`). Then the draft
+   store is an Atom and its sync follows it (`records/drafts.ts`). Then opening a
+   rewrite is state, not a DOM event (`thread/message-edit.ts`).
+3. **The keyboard.** Every owner reports its keys from a view, and `outside-keys.ts`
+   goes (built). Then one reading of the keys, held as an Atom, if it's still worth its
+   size.
+4. **Owners that make themselves**, in place of `application.ts`'s factories: one
+   service for going to a question or task; read tracking, sending, undo and Resume
+   writing as Layers; letting go without functions handed down.
+5. **Comparing versions.** The comparison is one reading, and each panel list draws its
+   own Tab stop (built). Then the settling window as one fiber, and a route's waits that
+   end with its gesture.
+6. **Startup.** A reload's arrival returns to its record in one function.
+7. **The margin.** Comment marks are one host service, and the rail tells the layout
+   what it drew (built). Then one Mount for paint that stands over the page.
+8. **Smaller ones, each alone:** Copy as a button component, a notice's life as one
+   fiber, the live sample as a scoped fiber, tooltips' order, the panel icon's own
+   Mount.
 9. **Back and Forward** on Effect UI's Router, tried on one real page first. Effect
    4.2.2 has what it waited for (`#12202` moves Leaf to it).
 10. **A last look.** For each boundary still standing, name what a user or a package
@@ -86,14 +86,13 @@ The maintainer made these; don't reopen them.
 - What runs before the app loads (`prepaint.ts`, `bootstrap.ts`) stays outside it, so a
   page whose script fails can still be read and keeps the user's words.
 - Send keeps today's motion (`comment-placement.ts`).
-
 - The published site ships a `<noscript>` fallback in `live-shell.ts`, deferring
   `HtmlServer` and `HtmlHydrate`.
 
 Decisions about one module are in that module's header.
 
 **Not part of this work:** widgets' own Mounts, unless a user meets a fault; the transport
-(`host/state-feed.ts`, `host/delivery.ts`), apart from yielding `receiveState`; the
+(`host/state-feed.ts`, `host/delivery.ts`), apart from what the list above names; the
 algorithms that read the authored page; CodeMirror's editing; the frame pass and the test
 harness.
 
@@ -103,11 +102,12 @@ harness.
 
 ## How the work runs
 
-- One overview session runs both this transition and the Effect server transition
-  (`notes/effect-server-transition.md`), and each change gets a fresh builder. Before a
-  builder starts, its brief names the Effect or Effect UI form it uses, and the owner
-  that goes. Changes are built side by side unless one needs a contract another is still
-  writing, and no two builders own one transition.
+- Two sessions keep the overview: one for the browser, one for the server and what joins
+  them (`notes/effect-server-transition.md`). Each file both need has one owner, agreed
+  before a builder starts. Each change gets a fresh builder. Before a builder starts, its
+  brief names the Effect or Effect UI form it uses, and the owner that goes. Changes are
+  built side by side unless one needs a contract another is still writing, and no two
+  builders own one transition.
 - Judge a change by the owner, writer or round trip it takes out. Hold a merge only for
   what people meet in ordinary use.
 - Answer for growth with `leaf-dev bench`, base beside head. Don't compare designs by

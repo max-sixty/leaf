@@ -1,9 +1,9 @@
 """`leaf-dev`: developer commands loaded only when selected.
 
 Each module in `dev/ts/commands/` or `dev/leaf_dev/commands/` is a command named after
-it (`lint.ts` for `leaf-dev lint`, `bench.py` for `leaf-dev bench`), and each package
+it (`lint.ts` for `leaf-dev lint`, `setup.py` for `leaf-dev setup`), and each package
 in `dev/leaf_dev/commands/` is a group of the commands its own modules are
-(`suite/flake.py` for `leaf-dev suite flake`), apart from a module or package whose
+(`eval/run.py` for `leaf-dev eval run`), apart from a module or package whose
 name starts with `_`, which is a private helper (`_bench/`).
 Help finds the names without importing a module, and describes each command or group by
 the first paragraph of its module's docstring or opening comment, read from source; a

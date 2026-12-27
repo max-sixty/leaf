@@ -414,8 +414,9 @@ export const armSource = Effect.fn("arms.armSource")(function* (
     return yield* userError("--authored needs a source inside this checkout");
   }
   const own = path.join(arms.base.directory, rel);
+  yield* refreshComposition(own);
   if (!fs.existsSync(own)) {
-    yield* refreshComposition(own);
+    return yield* userError(`${rel} is not present in the base arm`);
   }
   return own;
 });

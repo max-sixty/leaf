@@ -454,13 +454,6 @@ def _state_home_env(state_home: Path | None) -> dict[str, str] | None:
     return {**os.environ, "XDG_STATE_HOME": str(state_home.parent)}
 
 
-def data_publication_path(page_dir: Path, source: str) -> Path:
-    """On-disk shaped path of `source`'s published data record."""
-    return Path(
-        run_server_bridge(PLUGIN_ROOT, "data-publication-path", str(page_dir), source)
-    )
-
-
 def read_reader(page_dir: Path, *, arm: Path = PLUGIN_ROOT) -> dict | None:
     """The last human browser that showed `page_dir`, or None if none has."""
     return run_server_bridge(arm, "read-reader", str(page_dir))

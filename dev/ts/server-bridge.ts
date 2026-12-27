@@ -7,7 +7,7 @@
  */
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { DateTime, Effect, Layer, Option, Path, Result, type Scope } from "effect";
+import { DateTime, Effect, Layer, Option, Result, type Scope } from "effect";
 import type * as ClaimsMod from "../../server/agents/claims.ts";
 import type * as DeliveryMod from "../../server/agents/delivery.ts";
 import type * as ForksMod from "../../server/agents/forks.ts";
@@ -381,26 +381,6 @@ const dispatch = async (
       const readerMod = await loadArm<typeof ReaderMod>(arm, "records/reader.ts");
       return Effect.runPromise(
         readerMod.readReader(pageDir).pipe(Effect.provide(BunServices.layer)),
-      );
-    }
-
-    case "data-publication-path": {
-      const [pageDir, source] = rest;
-      if (!pageDir || !source) {
-        throw new Error("data-publication-path requires <pageDir> <source>");
-      }
-      const [dataMod, filesMod] = await Promise.all([
-        loadArm<typeof DataMod>(arm, "source/data.ts"),
-        loadArm<typeof FilesMod>(arm, "storage/files.ts"),
-      ]);
-      return Effect.runPromise(
-        Effect.gen(function* () {
-          const pathService = yield* Path.Path;
-          return dataMod.DATA_SOURCE_RECORD.file(
-            pathService.join(pageDir, filesMod.DATA_DIR, `${source}.json`),
-            pathService,
-          );
-        }).pipe(Effect.provide(BunServices.layer)),
       );
     }
 

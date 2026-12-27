@@ -1,5 +1,5 @@
 /**
- * Leaf process entrypoint built on Effect 4.2.1 `Runtime.makeRunMain`.
+ * Leaf process entrypoint built on Effect 4.2.2 `Runtime.makeRunMain`.
  *
  * Unlike `BunRuntime.runMain` (which installs handlers only for `SIGINT` and
  * `SIGTERM`), Leaf also unwinds leases and scoped resources on `SIGHUP`,

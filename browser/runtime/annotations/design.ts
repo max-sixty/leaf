@@ -189,26 +189,6 @@ const LegendFaces = UiAtom.share(
 // The legend's stands and boxes (readings/target-paint-geometry.js, `paintHomes`).
 const legend = paintHomes("Design.legend");
 const LegendHomes = UiAtom.share(legend.atom, { name: "Design.legendHomes" });
-// The tag each standing box draws, by its box's key (`StandTag`), which the legend
-// places once the draw that brings it has committed.
-const tags = new Map<string, HTMLElement>();
-let queueTags = () => {};
-const StandTag = Mount.make(
-  "Design.tag",
-  { args: { key: Schema.String } },
-  (tag: HTMLElement, { key }) => {
-    tags.set(key, tag);
-    queueTags();
-    return Effect.never.pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          if (tags.get(key) === tag) tags.delete(key);
-        }),
-      ),
-      Effect.as(Component.noop),
-    );
-  },
-);
 
 // The legend's placement, in `root`, the box the chrome draws while Design mode stands,
 // for as long as that box stands. Reads before writes: a box's geometry is a DOM write,
@@ -351,8 +331,10 @@ function legendPlacement(root: HTMLElement) {
     const holders = new Map<Element, number>();
     const standing = [];
     for (const entry of entries) {
-      const tag = tags.get(entry.key);
-      if (!tag?.isConnected) continue;
+      const tag = legend
+        .node(entry.key)
+        ?.querySelector<HTMLElement>(":scope > .lf-legend-tag");
+      if (!tag) continue;
       tagH ||= tag.getBoundingClientRect().height;
       let width = widths.get(tag);
       if (!scrolled || width === undefined) {
@@ -402,14 +384,15 @@ function legendPlacement(root: HTMLElement) {
     }
   }
 
+  function queueTags() {
+    if (!tagFrame) tagFrame = nextRender(() => placeTags());
+  }
   return {
     follow(next: typeof shown) {
       shown = next;
       if (!frame) frame = nextRender(place);
     },
-    queueTags() {
-      if (!tagFrame) tagFrame = nextRender(() => placeTags());
-    },
+    queueTags,
     scrolled: () => placeTags(true),
     destroy() {
       cancelRender(frame);
@@ -431,31 +414,37 @@ function legendPlacement(root: HTMLElement) {
 // ends), and a pointer left where the row was names what it stands over once the card
 // has gone.
 const readAim = () => invalidate(pageMoved);
-const PlaceLegend = Mount.make("Design.legend", {}, (root: HTMLElement) =>
-  Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const placement = legendPlacement(root);
-    queueTags = placement.queueTags;
-    const stop = [
-      registry.subscribe(pageMoved, () => placement.scrolled()),
-      watchCovers(readAim),
-    ];
-    readAim();
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        for (const end of stop) end();
-        placement.destroy();
-        queueTags = () => {};
-        legend.place(root, []);
-        readAim();
-      }),
-    );
-    yield* Atom.toStream(legendAtom).pipe(
-      Stream.runForEach((next) => Effect.sync(() => placement.follow(next))),
-      Effect.forkScoped,
-    );
-    return Component.noop;
-  }),
+// Its args are the boxes and names the view drew, so a draw that brings a tag places it.
+const PlaceLegend = Mount.make(
+  "Design.legend",
+  { args: { homes: Schema.Any, faces: Schema.Array(LegendFace) } },
+  (root: HTMLElement, _first, drawn) =>
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const placement = legendPlacement(root);
+      const stop = [
+        registry.subscribe(pageMoved, () => placement.scrolled()),
+        watchCovers(readAim),
+      ];
+      readAim();
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const end of stop) end();
+          placement.destroy();
+          legend.place(root, []);
+          readAim();
+        }),
+      );
+      yield* Atom.toStream(legendAtom).pipe(
+        Stream.runForEach((next) => Effect.sync(() => placement.follow(next))),
+        Effect.forkScoped,
+      );
+      yield* drawn.pipe(
+        Stream.runForEach(() => Effect.sync(placement.queueTags)),
+        Effect.forkScoped,
+      );
+      return Component.noop;
+    }),
 );
 // The design name under the pointer, at the aim's top-left corner, in a paint set of its
 // own (readings/target-paint-geometry.js, `paintHomes`), which `AimLabel` draws while
@@ -601,10 +590,7 @@ const LegendLayer = Html.component({
           .children(
             face.name === null
               ? null
-              : h.span
-                  .class("lf-legend-tag")
-                  .onMount(StandTag({ key }))
-                  .children(face.name),
+              : h.span.class("lf-legend-tag").children(face.name),
           )
       );
     };
@@ -612,7 +598,7 @@ const LegendLayer = Html.component({
       .class("lf-ui lf-legend")
       .class(h.props.picking && "lf-picking")
       .attr("aria-hidden", "true")
-      .onMount(PlaceLegend({}))
+      .onMount(PlaceLegend({ homes: h.reads.homes, faces: h.props.faces }))
       .children(drawStands(h, h.reads.homes, (key) => box(key) ?? null, legend.Stand));
   },
 });

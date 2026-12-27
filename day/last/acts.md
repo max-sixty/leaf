@@ -162,3 +162,36 @@
 158. 14:34:42.666 rig: words selected, / Sources, Escape 
 159. 14:34:46.351 rig: words selected, / Sources, Enter, n, Escape 
 160. 14:34:49.690 rig: words selected, / Sources, Escape 
+161. 14:34:53.396 guide: send the half comment kept over the resume
+162. 14:35:06.138 phone: open the guide
+163. 14:35:07.126 phone: tap a paragraph
+164. 14:35:11.354 phone: open the map with its circles
+165. 14:35:27.993 phone: press the leaf
+166. 14:35:29.412 phone: press the bar
+167. 14:35:32.193 phone: turn it mid-sentence
+168. 14:35:42.165 phone: search from the menu with a half comment
+169. 14:35:44.513 phone: Back from search
+170. 14:35:55.683 phone: forward again, open the menu
+171. 14:36:20.768 phone: page search for a word under other tabs, half comment kept
+172. 14:36:31.564 phone: rewrite Where to start while Claude changes it
+173. 14:37:13.303 phone: Escape from the rewrite
+174. 14:37:15.888 phone: Undo from the menu
+175. 14:37:23.716 phone: send the bar comment
+176. 14:37:27.336 phone: Draw mode on the map
+177. 14:37:31.376 phone: circle Harrowby and write
+178. 14:37:33.891 phone: turn it with a circle half written
+179. 14:37:54.419 rig phone: draw round a badge fnw
+180. 14:38:00.489 rig phone: draw round a badge fnw
+181. 14:38:12.036 rig phone: draw round a badge fow
+182. 14:38:18.412 rig phone: draw round a badge fow
+183. 14:38:25.197 phone: empty the stray box
+184. 14:38:39.595 phone: empty the stray box
+185. 14:38:47.279 phone: open the kept circle on Harrowby
+186. 14:38:54.490 phone: keyboard up over a half circle (window 500 high)
+187. 14:38:55.943 phone: put the keyboard away
+188. 14:38:57.964 phone: send the circle
+189. 14:39:23.614 dec: look at two answers changed in chat
+190. 14:40:02.848 rig: an answer typed in own words, then changed in chat new
+191. 14:40:14.399 rig: an answer typed in own words, then changed in chat new
+192. 14:40:31.440 rig: an answer typed in own words, then changed in chat old
+193. 14:40:43.745 rig: an answer typed in own words, then changed in chat new

@@ -1,7 +1,12 @@
 /** The open thread between its card and the floating panel, as its passage stops showing
  *  and shows again: where it is drawn, and what the user in it keeps hold of. */
 import { type Browser, devices, type Locator, type Page } from "playwright/test";
-import { openPanelThread, PANEL_THREAD, panelField } from "../../harness/actions.ts";
+import {
+  dispatchTouch,
+  openPanelThread,
+  PANEL_THREAD,
+  panelField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
@@ -108,24 +113,32 @@ test("the wheel over the panel's thread goes on to the page from its ends", asyn
   await expect.poll(tops).toEqual([200, 200]);
 });
 
-test("a finger's swipe over the panel's thread leaves the page where it is", async ({
+test("a finger's swipe past the end of the panel's thread leaves the page", async ({
   browser,
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const thread = appendComment(served, "Which job comes first?");
+  const thread = appendComment(served, "Every job, in order. ".repeat(200));
   const page = await openNewPage(browser, served.url, devices["Pixel 7"]);
   await openPanelThread(page, thread);
   await panelSettled(page, true, "thread");
-  const box = (await page.locator(".lf-fp-view").boundingBox())!;
+  const view = page.locator(".lf-fp-view");
+  const box = (await view.boundingBox())!;
   const phone = await page.context().newCDPSession(page);
-  await phone.send("Input.synthesizeScrollGesture", {
-    x: box.x + 80,
-    y: box.y + box.height / 2,
-    yDistance: -260,
-    gestureSourceType: "touch",
-  });
-  await scrollSettled(page);
+  const swipeUp = async () => {
+    const x = box.x + 80;
+    const y = box.y + box.height / 2;
+    await dispatchTouch(phone, "touchStart", [[x, y]]);
+    for (let moved = 40; moved <= 240; moved += 40)
+      await dispatchTouch(phone, "touchMove", [[x, y - moved]]);
+    await dispatchTouch(phone, "touchEnd", []);
+    await scrollSettled(page);
+  };
+  await view.evaluate((node) => node.scrollTo(0, 0));
+  await swipeUp();
+  expect(await view.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await view.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+  await swipeUp();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await page.close();
 });

@@ -185,7 +185,7 @@ const replacementFields = Effect.fnUntraced(function* (
   const prevLoaded = yield* loadRevision(pageDir, active, events);
   const previous = pageReading(prevLoaded.reading, events, active);
   const waits = events.findLast((event) => event.activation !== undefined)?.kept ?? {};
-  const marked = [...checked.reading.document.restated]
+  const restated = [...checked.reading.document.restated]
     .filter((id) => !previous.document.restated.has(id) || id in waits)
     .sort();
   // The words the user saved in a draft stand over a rewrite of it by an agent that
@@ -199,9 +199,8 @@ const replacementFields = Effect.fnUntraced(function* (
     if (meaning.state?.record?.kind !== "body" || told.has(id)) continue;
     const put = words(checked.reading, widget);
     if (put === String(detail["value"]).trim()) continue;
-    if (marked.includes(widget) || put !== words(previous, widget)) kept[widget] = id;
+    if (restated.includes(widget) || put !== words(previous, widget)) kept[widget] = id;
   }
-  const restated = marked.filter((id) => !(id in kept));
   const fields: Record<string, unknown> = {
     replaced: replaced(previous, checked.reading),
     ...(restated.length > 0 ? { restated } : {}),

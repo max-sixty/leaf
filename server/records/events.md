@@ -371,9 +371,10 @@ the user's decisions:
 **The user's own words outlast a revision whose author wasn't told of them**
 (`knownInput`). Where the user has saved a draft (a `body` record) and the agent hasn't
 been handed that edit, a revision that rewrites the draft names the edit in `kept`, and
-the edit stands even if the revision marks the draft `restated`. The edit then reaches
-the agent as input it must hear (`unacknowledged`), and the mark, left on, counts from
-the next revision after that.
+the edit stands even if the revision marks the draft `restated`; undone, it leaves the
+draft as that revision wrote it. The edit then reaches the agent as input it must hear
+(`unacknowledged`), and the mark, left on, takes the edit back at the next revision after
+that.
 
 The server serves each decision as it now stands (`detail`, and the `value` recorded in
 it), and the browser folds that rather than the detail the event was logged with.

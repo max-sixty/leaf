@@ -589,9 +589,11 @@ class Play(Troubles):
             del self.expect[key]
         self.say(d.name, "has", end)
         self.count_as(end)
-        if self.troubled():
-            self.mend_server()
-        d.drop(same, p.chance(50))
+        self.mend_all()
+        d.drop(same, not same and p.chance(50))
+        # The notice that names what wasn't sent goes with the next loading.
+        self.pump(800)
+        self.notices += d.js("mx.said")
 
     def step_refused(self, p):
         """A save that fails, and then the same thing gone on with once saves work."""
@@ -663,6 +665,8 @@ class Play(Troubles):
             raise No("no hand to aim with")
         name, thing = self.draw(p, {k: v for k, v in acts.PRESSES.items() if k not in ("move", "resolve", "said")})
         stood = since = None
+        # What this device sent before is in the log before it aims.
+        self.settle()
 
         def meanwhile(ids):
             nonlocal stood, since
@@ -733,6 +737,8 @@ class Play(Troubles):
         if ended:
             self.say(d.name, "has", known.CLOSED)
             d.drop(False, p.chance(50))
+            self.pump(800)
+            self.notices += d.js("mx.said")
         else:
             self.net(d, "pass")
         self.forget()
@@ -748,11 +754,7 @@ class Play(Troubles):
                 break
         if wrong:
             self.say("an undo took back more or less than its own act:", wrong, "want", want)
-            if thing == "pg":
-                # To be a fault once its mend is on main.
-                self.count_as("KNOWN an undo with no signal, in a playground, that " + ("takes back more than its act" if ended else "doesn't last"))
-            else:
-                known.stop(self, True, "an undo that takes back more or less than its own act", wrong, [*want.items()])
+            known.stop(self, True, "an undo that takes back more or less than its own act", wrong, [*want.items()])
 
     def step_digits(self, p):
         """The agent has asked something about a card of the deck. Someone who knows Leaf's
@@ -843,8 +845,7 @@ class Play(Troubles):
             if word in words_in(text):
                 self.against |= {w for w, _ in self.wrote if w not in text}
             else:
-                # To be a fault once its mend is on main.
-                self.count_as("KNOWN Ctrl+Z after Use file version that gives nothing back")
+                known.stop(self, True, "Ctrl+Z after Use file version gives nothing back", word, text)
 
     def check_file(self):
         """What the agent wrote in the file stands there, but for what was chosen against."""
@@ -962,9 +963,7 @@ class Play(Troubles):
         if e["kind"] == "reply" and entry["place"] == "reply":
             if entry.get("keys"):
                 before = [x for x in self.events()[: self.events().index(e)] if x["kind"] in ("resolve", "reopen") and x.get("thread") == e["parent"]]
-                if before and before[-1]["kind"] == "resolve" and not entry.get("told"):
-                    # To be a fault once its mend is on main.
-                    entry["told"] = self.count_as("KNOWN q that goes back to a thread just resolved") or True
+                known.stop(self, before and before[-1]["kind"] == "resolve", "q goes back to a thread just resolved", w, entry, e)
             else:
                 known.stop(self, entry["thread"] != e["parent"], "words sent to the wrong place", w, entry, e)
         if e["kind"] == "comment" and entry["place"] == "comment" and entry["quote"]:

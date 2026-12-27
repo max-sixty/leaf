@@ -153,6 +153,9 @@ class Device:
         """The browser drops the tab without a word to the page, and loads it again in the
         same tab, whose own storage it kept, once the signal is back. Or the person closes the
         tab, or ends the browser, which is `silent`, and opens the page again from its link."""
+        if silent:
+            # A form keeps what is typed once the typing pauses. No hand ends a browser sooner.
+            self.h.pump(1500)
         if same or silent:
             self.js("() => { window.mxDropped = true; }")
         if same:

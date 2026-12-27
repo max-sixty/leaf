@@ -138,8 +138,10 @@ def open_drag(h, d, thing, p):
     d.js("(at) => document.getElementById(at)?.scrollIntoView({ block: 'center', behavior: 'instant' })", thing)
     h.pump(60)
     # Measured where they stand, without scrolling to them as `mx.words` does.
-    box = "([id, w]) => { const t = document.getElementById(id).firstChild, r = document.createRange(), i = t.data.indexOf(w); r.setStart(t, i); r.setEnd(t, i + w.length); const b = r.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }"
+    box = "([id, w]) => { const t = document.getElementById(id)?.firstChild, r = document.createRange(), i = t?.data?.indexOf(w) ?? -1; if (i < 0) return null; r.setStart(t, i); r.setEnd(t, i + w.length); const b = r.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }"
     from_, to = d.js(box, [first, a]), d.js(box, [last, b])
+    if not from_ or not to:
+        raise No("a paragraph isn't on the page yet")
     if from_[1] < 20 or to[1] > 880:
         raise No("the drag is longer than the window")
     d.page.mouse.move(from_[0] + 1, from_[1] + from_[3] / 2)

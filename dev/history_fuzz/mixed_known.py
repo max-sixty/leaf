@@ -25,18 +25,13 @@ CLOSED = "the browser ended with no signal, and the page opened again"
 SLEPT = "a device wakes to another's answer and a version at once"
 
 
-def taken_out(h, question):
-    """Whether what stands as a question's answer names an option that a version took out."""
-    acts = [e for e in h.standing() if e.get("widget") == question and e.get("verb") in ("choose", "answer")]
-    named = (acts[-1]["detail"].get("value") or []) if acts else []
-    return bool({*named} - {*h.source.questions[question]})
-
-
 def excused(h, rule, what):
     """Why something wrong is no fault, if it isn't."""
-    if what[0] in ("chosen", "done") and rule != "the devices show different answers" and taken_out(h, what[1]):
-        # Until the mend of found-mixed.md's first find is on main.
-        return "a question that refuses every answer once a picked option is taken out"
+    if rule == "an answer lost" and what[0] == "fields" and what[3]["trouble"] == CLOSED:
+        since = [e for e in h.events()[what[3]["since"] :] if e["kind"] == "undo" or e.get("widget") == "pg"]
+        if any(e["kind"] == "undo" or what[1] not in e["detail"].get("values", {}) or e["detail"]["values"][what[1]] != what[3]["value"] for e in since):
+            # As #12073 settled it, which would rather lose a mark than put back an old one.
+            return "a form's marks that a closed tab kept, with a later change to the form"
     if rule in ("a message nobody wrote", "a message holds letters nobody typed there") and SO_FAR.fullmatch(what[0]["text"]):
         # Resolve sends what the box holds, which on a device away from the network is the
         # other's words as far as they had come.
@@ -60,12 +55,20 @@ def lost(h, word, entry):
     """Why a word that stands nowhere is no fault, if it isn't."""
     events = h.events()
     gone = {e["undoes"] for e in events if e["kind"] == "undo"}
+    if "cut" in entry and entry["thing"].removeprefix("thread:") in gone:
+        # The second find of found-mixed.md, until its mend is on main.
+        return "a reply being typed as its thread's comment is taken back"
     undone = any(e["id"] in gone and f" {word}" in str(e.get("detail")) for e in events)
     later = any((int(w[1:]) > int(word[1:]) or x["device"] != entry["device"]) and x["kind"] == entry["kind"] for w, x in h.typed.items())
     if undone and entry["kind"] == "field":
         return "a form's field taken back by an undo"
     if undone and entry["kind"] == "letter" and later:
         return "an undone edit of the letter, with a later edit in its place"
+    if entry["kind"] == "field" and any("Not sent" in said and word in said for said in h.notices):
+        return "a form's words that a closed tab kept, with a later change to the form, and the page names them"
+    if entry["kind"] == "file" and any(CLOSED in line for line in h.log):
+        # Until #12070 is on main.
+        return "a file's unsaved words that go as their tab closes"
     if entry["kind"] == "letter" and later and any(f" {word}" in str(e.get("detail")) for e in events):
         # The agent has both, each saved as the whole letter.
         return "a letter saved after another save of it, which the later one stands over"

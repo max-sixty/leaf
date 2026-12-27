@@ -1,5 +1,16 @@
 # Found on `main` by the mixed histories
 
+## A box closes as an undo takes its thread away, and the next letters run as keys
+
+- **Doing**: taking back a comment with no signal, or on another device. Its thread still
+  shows, and they type a reply in it. As the undo reaches the server the thread goes, and the
+  box with it.
+- **Lost**: every letter typed from then on, which run as Leaf's keys: of "It says two short",
+  "two" is gone and "short" stands in a new box. "It says" waits under Drafts.
+- **Steps**: `python dev/history_fuzz/mixed_undone_comment.py TREE own chromium`, and `other`
+  for another device. The same in Firefox and WebKit, each way, on c2b37f23. On 09729e9a84
+  "two" is lost too.
+
 ## A question refuses every answer once a version takes out an option they had picked
 
 - **Doing**: picking an option of a question that takes several. The agent's next version

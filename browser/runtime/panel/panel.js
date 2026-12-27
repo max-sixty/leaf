@@ -700,15 +700,14 @@ function panelCore({
   // icon (`focusedIcon`).
   const followLocation = (focusedIcon                            , read          ) =>
     onCurrentLocation((node) => {
-      // Entering the editable page comment field while a non-thread view or folded-draft
-      // peek stands open commits the open row so bare `Comment…` stands alone over the
-      // page (matching `g C`).
+      // Entering the editable page comment field while a non-thread view stands open puts
+      // the view away, so bare `Comment…` stands alone over the page (matching `g C`).
       const pageBox = fieldEditor(".lf-fp-box");
       if (
         node &&
         node === pageBox &&
         !pageBox.readOnly &&
-        (panelTrail(read).length > 0 || read(panelAtom).draftShown)
+        panelTrail(read).length > 0
       ) {
         clearPanelRow();
       }

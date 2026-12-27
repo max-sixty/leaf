@@ -738,6 +738,7 @@ export function createField({
       () => {
         const top = panelTop();
         if (top && top.thread !== handle?.attempt) return;
+        clearPanelRow();
         focusPageField();
       },
     );

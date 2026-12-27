@@ -49,6 +49,7 @@ import {
   restRoutes,
   selectWorkListTab,
   setQuery,
+  showPageDraft,
   type PanelEntering,
   panelAtom,
   panelNow,
@@ -240,9 +241,12 @@ function entering(back: PanelEntering["back"] = null): PanelEntering {
     back,
   };
 }
+// The row alone, for the user to write on the page. Where they rest the panel folded, it
+// stands until they are done, and folds again.
 export function clearPanelRow() {
   Atom.batch(() => {
     place.set(null);
+    if (panelRow().restsFolded && !isPanelAnchored()) return showPageDraft(true);
     restPanel("row");
     clearRoutes();
   });

@@ -88,9 +88,9 @@ export interface PanelUiState {
   } | null;
   readonly left: ThreadDrawn | null;
   readonly openItem: string | null;
-  // Temporarily unfolds a folded panel to show the page draft as a `t` walk stop without
-  // mutating the user's resting fold state (`restAtom`), cleared on step-off, Escape, or
-  // entering the page editor.
+  // Unfolds a panel that rests folded for the user to write on the page, or to show the
+  // page draft as a `t` walk stop, and leaves their fold (`restAtom`) as it is: Escape, a
+  // press away, a view opening or a step off the draft folds it again.
   readonly draftShown: boolean;
   // How the user entered the list standing now, published with the act that shows it
   // (`PanelEntry`), else null: the view lands them in it as it draws it.

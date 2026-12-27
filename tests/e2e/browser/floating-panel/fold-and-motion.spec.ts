@@ -24,6 +24,7 @@ import {
   EDITOR_ROOTS,
   type EditorRootsWindow,
   expectRest,
+  expectValue,
   expectSays,
   field,
   finishPanelTransitions,
@@ -205,6 +206,33 @@ test("folding persists across reload and writes the Leaf error dot once from Men
     await expectRest(fresh, "mark");
     await expect(dot).toBeVisible();
   });
+});
+
+test("a comment on the page leaves a folded panel folded once it is done", async ({
+  page,
+  serve,
+}) => {
+  await floating(page, (await serve(LONG_PAGE)).url);
+  await fromBody(page, ".");
+  await expectRest(page, "mark");
+  const rest = await preferredRest(page);
+
+  await fromBody(page, "c");
+  await expect(field(page)).toBeFocused();
+  await expectRest(page, "row");
+  await page.keyboard.type("Half a thought");
+  await press(page, "Escape");
+  await expectRest(page, "mark");
+
+  await fromBody(page, "c");
+  await expectValue(page, "Half a thought");
+  await page.keyboard.type(", now whole");
+  await press(page, "ControlOrMeta+Enter");
+  await expect(viewOf(page, "thread")).toBeVisible();
+  await page.locator(".lf-fp-close").click();
+  await expect(viewOf(page, "thread")).toHaveCount(0);
+  await expectRest(page, "mark");
+  expect(await preferredRest(page)).toBe(rest);
 });
 
 test("corner minimize button shows only near bottom-left and runs panel.floating.fold", async ({

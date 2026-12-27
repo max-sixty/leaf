@@ -413,7 +413,7 @@ const formatJsLintText = (
         ? `${file}:${line}: write drawing widgets with \`defineWidget\` rather than \`${String(v["name"])}\``
         : `${file}:${line}: widgets draw in light DOM via \`defineWidget\`; use \`shadowStage\` when wrapping a library that requires a shadow root`;
     case "js-widget-state":
-      return `${file}:${line}: keep persistent user state in Leaf (\`verbs\` + \`RecordAction\`) and tab view state in \`kept\` members rather than \`${String(v["name"])}\`; Leaf has no place for what a failed \`SaveFile\` leaves unsaved, so that may stay there`;
+      return `${file}:${line}: keep persistent user state in Leaf (\`verbs\` + \`RecordAction\`) and tab view state in \`kept\` members rather than \`${String(v["name"])}\`; Leaf has no place for what a failed \`SaveFile\` leaves unsaved, so that may go in \`localStorage\``;
     case "js-widget-keyboard":
       return `${file}:${line}: declare widget shortcuts with \`withKeys\` instead of global \`${String(v["event"])}\` listeners so Leaf's keyboard and its command reference stay unified`;
   }

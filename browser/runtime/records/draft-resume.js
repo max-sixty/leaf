@@ -162,18 +162,17 @@ export function createWritingResume({
   // shows. A place outlives its words where another tab sent or discarded them, or the
   // browser quit before the server had them; it goes once a press finds none.
   const refuse = (ctx        ) => {
-    if (draftHoldsWork(ctx)) {
-      if (draftWidget(ctx)) {
-        getService(Notifications).notice("Your words are kept here");
-        return;
-      }
-      getService(Errors).raiseError(
-        `Draft kept; can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
-      );
+    const kept = draftHoldsWork(ctx);
+    if (kept && draftWidget(ctx)) {
+      getService(Notifications).notice("Your words are kept here");
       return;
     }
-    dropWritingPlace(ctx);
-    getService(Errors).raiseError("No draft here");
+    if (!kept) dropWritingPlace(ctx);
+    getService(Errors).raiseError(
+      kept
+        ? `Draft kept; can't be edited ${runtime.showsActive ? "here" : "on this version"}`
+        : "No draft here",
+    );
   };
   const resume = () => {
     const place = resumeWritingPlace();

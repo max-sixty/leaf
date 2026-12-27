@@ -19,12 +19,7 @@ const PAGE = (opens: string) =>
     `<h1 id="t">Roof</h1><p>Say why.</p><lf-folded id="ask" opens="${opens}"></lf-folded>`,
   );
 
-async function halfTyped(
-  page: Page,
-  serve: ServeFixture,
-  dir: string,
-  opens: string,
-) {
+async function halfTyped(page: Page, serve: ServeFixture, dir: string, opens: string) {
   const pageFilesDir = path.join(dir, "folded");
   fs.mkdirSync(path.join(pageFilesDir, "widgets"), { recursive: true });
   fs.writeFileSync(
@@ -110,7 +105,11 @@ test("words of a widget a new version drops join the page's comment", async ({
 }) => {
   const served = await halfTyped(page, serve, isolatedSession.dir, "shut");
   await page.locator("#ask button").first().click();
-  await served.publish(2, PAGE("shut").replace(/<lf-folded.*<\/lf-folded>/, ""), "drop");
+  await served.publish(
+    2,
+    PAGE("shut").replace(/<lf-folded.*<\/lf-folded>/, ""),
+    "drop",
+  );
   await told(page);
   await expect(page.locator("#ask")).toHaveCount(0);
   await press(page, "g", "i");

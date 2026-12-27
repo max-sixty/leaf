@@ -319,7 +319,7 @@ export function draftDestination(ctx: string): EditorDestination | null {
 // (`showDraft`), rather than in its editor: a draft box's frame, or its row in Threads
 // where no box stands on the page. The walk puts it away once it has taken the user on
 // to another stop (`closeDraft`), keeping its words, as `c` into a thread does.
-export function standsOnDraft(ctx: string, get: AtomRead = readAtom) {
+export function standsOnDraft(ctx: string, get: AtomRead) {
   const frame = draftDestination(ctx)?.frame?.();
   return Boolean(frame) && focused(get) === frame;
 }

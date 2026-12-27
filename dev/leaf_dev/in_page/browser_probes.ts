@@ -10,12 +10,6 @@ type Box = {
 
 type Rect = readonly [left: number, top: number, right: number, bottom: number];
 
-interface PointerState {
-  readonly x: number;
-  readonly y: number;
-  readonly buttons: number;
-}
-
 export interface PngEditRequest {
   readonly b64: string;
   readonly color?: readonly [number, number, number];
@@ -25,19 +19,14 @@ export interface PngEditRequest {
   readonly crop?: Rect;
 }
 
-const isPointerState = (value: unknown): value is PointerState =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof Reflect.get(value, "x") === "number" &&
-  typeof Reflect.get(value, "y") === "number" &&
-  typeof Reflect.get(value, "buttons") === "number";
-
 let scrollHeld: { at: number; frames: number } | null = null;
 
 /** Whether document `:hover` has caught up to the element under the resting pointer. */
 export function hoverCaughtUp(): boolean {
-  const at = Reflect.get(globalThis, "__lfPointer");
-  if (!isPointerState(at) || at.buttons) return true;
+  const at = Reflect.get(globalThis, "__lfPointer") as
+    | { readonly x: number; readonly y: number; readonly buttons: number }
+    | undefined;
+  if (!at || at.buttons) return true;
   const hovered = [...document.querySelectorAll(":hover")];
   const ends = hovered.filter(
     (n, i) => !hovered[i + 1] || !n.contains(hovered[i + 1]!),

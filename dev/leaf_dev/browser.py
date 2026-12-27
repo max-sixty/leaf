@@ -161,18 +161,6 @@ FIREFOX_PREFS = {
 }
 
 
-def engine_option(command):
-    """Give a command the engine it opens pages in (`launch`), as `--browser`."""
-    return click.option(
-        "--browser",
-        "engine",
-        type=click.Choice(ENGINES),
-        default="chromium",
-        help="The engine to run in: Playwright's Chromium shell, Firefox or WebKit, or "
-        "Safari on an iPhone simulator through WebDriver.",
-    )(command)
-
-
 def playwright_disabled_features(playwright) -> str:
     """The --disable-features switch Playwright passes its Chromium, which a launch
     disabling more features must extend and ignore: Chromium keeps only the last of a

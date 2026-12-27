@@ -243,16 +243,29 @@ function inTurn<T>(work: () => T | PromiseLike<T>) {
 }
 
 type Images = [HTMLImageElement, HTMLImageElement];
+const imageUrl = (source: string) =>
+  source.startsWith("/media/") ? scopedMediaUrl(source) : source;
+/* A capture's own copy of its image, which the page never draws. Safari 27 can give every
+ * image at a URL the size the page last drew one of them (webkit.org/b/325301). The
+ * address names the image's bytes, so the request names no page, as an `<img>`'s doesn't. */
 function loadImage(source: string) {
-  const image = document.createElement("img");
-  image.crossOrigin = "anonymous";
-  const load = new Promise<HTMLImageElement>((resolve, reject) => {
-    image.onload = () => resolve(image);
-    image.onerror = reject;
-    if (source)
-      image.src = source.startsWith("/media/") ? scopedMediaUrl(source) : source;
-    else reject(new Error("Missing capture"));
-  });
+  const load = (async () => {
+    if (!source) throw new Error("Missing capture");
+    const response = await window.fetch(imageUrl(source));
+    if (!response.ok) throw new Error(response.statusText);
+    const image = document.createElement("img");
+    const url = URL.createObjectURL(await response.blob());
+    try {
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = url;
+      });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    return image;
+  })();
   loads.add(load);
   const loaded = () => loads.delete(load);
   load.then(loaded, loaded);
@@ -277,7 +290,7 @@ function inspectCapture(sources: Sources, metadata: Metadata, images: Images): C
   return {
     sources,
     metadata: { ...metadata, focus },
-    urls: { before: before.src, after: after.src },
+    urls: { before: imageUrl(sources.before), after: imageUrl(sources.after) },
     height: Math.max(before.naturalHeight, after.naturalHeight),
     widths,
   };

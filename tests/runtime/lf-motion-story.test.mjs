@@ -16,8 +16,7 @@ import { Motion, MotionMessage } from "../../packages/motion/widgets/lf-motion.j
 
 const props = {
   id: "study",
-  duration: 1000,
-  label: "A study",
+  attrs: { id: "study", duration: "1000", label: "A study" },
 };
 
 /** @param {number} time @param {number} rate */
@@ -202,7 +201,7 @@ test("omitted duration infers video duration while explicit duration overrides i
       expectKept(s, 2400, 1);
       assert.deepEqual([s.model.time, s.model.playing], [2400, false]);
     },
-    { duration: null, subscribed: false },
+    { attrs: { id: "study", label: "A study" }, subscribed: false },
   );
   // Explicit `duration` overrides inferred video duration.
   story(
@@ -214,7 +213,7 @@ test("omitted duration infers video duration while explicit duration overrides i
       expectKept(s, 1000, 1);
       assert.equal(s.model.time, 1000);
     },
-    { duration: 1000, subscribed: false },
+    { subscribed: false },
   );
 });
 
@@ -232,7 +231,7 @@ test("illustration with omitted duration reports a failure", () =>
       s.resolve(keepCmd, Component.noop).resolve(failCmd, Component.noop);
       assert.match(s.model.broken ?? "", /Give duration/);
     },
-    { duration: null, subscribed: false },
+    { attrs: { id: "study", label: "A study" }, subscribed: false },
   ));
 
 test("shorter video metadata arriving before a longer video preserves restored time until all videos load", async () => {
@@ -250,7 +249,7 @@ test("shorter video metadata arriving before a longer video preserves restored t
       assert.deepEqual([s.model.time, s.model.inferredDuration], [4000, 5000]);
     },
     {
-      duration: null,
+      attrs: { id: "study", label: "A study" },
       subscribed: false,
       kept: { clock: { time: 4000, rate: 1 } },
     },
@@ -268,7 +267,7 @@ test("shorter video metadata arriving before a longer video preserves restored t
       assert.deepEqual([s.model.time, s.model.inferredDuration], [3000, 3000]);
     },
     {
-      duration: null,
+      attrs: { id: "study", label: "A study" },
       subscribed: false,
       kept: { clock: { time: 4000, rate: 1 } },
     },

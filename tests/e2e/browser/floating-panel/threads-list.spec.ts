@@ -15,10 +15,14 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { shiftsJudged } from "../../harness/watches.ts";
 import { withDeckKeys } from "../navigation/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
-import { appendComment, expectClose, summarizeThread } from "../threads/support.ts";
+import {
+  appendComment,
+  expectClose,
+  shiftsJudged,
+  summarizeThread,
+} from "../threads/support.ts";
 import { boxOf } from "../widgets/helpers.ts";
 import {
   AGENDA_PAGE,

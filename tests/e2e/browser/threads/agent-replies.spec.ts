@@ -34,11 +34,7 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import {
-  consumeBrowserErrors,
-  shiftsJudged,
-  takeBrowserErrors,
-} from "../../harness/watches.ts";
+import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -56,6 +52,7 @@ import {
   panelThread,
   SEAT_FILLER,
   SEATED_QUESTION_PAGE,
+  shiftsJudged,
   THREAD_DIFF_PAGE,
 } from "./support.ts";
 

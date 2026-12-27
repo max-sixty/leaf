@@ -394,3 +394,10 @@ export function readFirstLine(locator: Locator): Promise<readonly [number, numbe
     throw new Error("no drawn text in locator");
   });
 }
+
+/** Wait until the shift watch has judged every frame painted so far, so the moves it
+ *  reports after this are of what the test does next. */
+export const shiftsJudged = (page: Page): Promise<void> =>
+  page.evaluate(() =>
+    (window as Window & { lfShiftsJudged?: () => Promise<void> }).lfShiftsJudged?.(),
+  );

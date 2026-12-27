@@ -21,7 +21,6 @@ import {
   consumeBrowserErrors,
   drainBrowserErrors,
   httpErrorConsole,
-  shiftsJudged,
 } from "../../harness/watches.ts";
 import {
   heardDraft,
@@ -38,6 +37,7 @@ import {
   readFirstLine,
   SEATED_QUESTION_PAGE,
   seatPatch,
+  shiftsJudged,
 } from "./support.ts";
 
 const continuity = inPage<typeof ThreadResponseContinuity>(

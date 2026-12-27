@@ -9,7 +9,7 @@
 - **Steps**: `python dev/history_fuzz/mixed_own_reloaded.py TREE none 0 chromium 300 60 comments`.
   Seed 800967 lost one with nothing arranged.
 - **Where**: all three engines on d51566fb54. In Chromium also on 954c86a4d6, cbcf76c339,
-  d1b485b1, 8177daf146, 8fdb491b5 and `widgets/joined-fields`. Not in 11 tries on 09729e9a84.
+  d1b485b1, 8177daf146, 8fdb491b5 and `widgets/joined-fields`. Not in 12 tries on 09729e9a84, 10 of them in Chromium.
 - **Cause**: the comment has the page tell the server that the answer's draft is done with,
   while the answer is still on its way. The loaded page gives the words back to the server,
   which answers `settled` with no record, and the page drops them as sent.

@@ -106,6 +106,15 @@ says which seeds of two runs ended differently, and how far they did the same.
 Eighteen seeds played twice on d1b485b1 ended the same each time, and fifteen of them did
 exactly the same acts, so a seed whose end differs between two commits is worth a replay.
 
+## 1,000 histories on d51566fb54
+
+Seeds 800000 to 800999: 11,888 steps before the rests, 717 with two devices, 507 with the
+file editor and 319 that type in it. Three weren't judged, and held when played again alone.
+Two of the 25 stops lost something by a cause of Leaf's not met before (800441 and 800967,
+found-mixed.md). Eight were known causes, and fifteen this player's own mistakes, since mended.
+A fault that comes up twice in 1,000 histories is met at least once in 86 runs of this size
+out of 100, if the player notices it each time.
+
 ## A version written over a saved letter
 
 On a Leaf that has #12096, the agent at times replaces a saved letter with its own

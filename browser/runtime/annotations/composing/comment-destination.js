@@ -49,10 +49,7 @@ import { kindWord } from "../../readings/addressable-names.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
 import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
-import {
-  holdsDraft,
-  publishInputHint,
-} from "../../records/comment-field.js";
+import { holdsDraft, publishInputHint } from "../../records/comment-field.js";
 import { heldQuestion } from "../../records/current-target.js";
 import { findDraftHost } from "../../records/draft-editors.js";
 import { PAGE_DRAFT } from "../../records/drafts.js";
@@ -265,10 +262,7 @@ const pageKeysFrom = weakFamily((here      ) =>
             title,
             keys: ["c"],
             travels: true,
-            does:
-              !anchoringIsReady(get) && selectsPageWords(get)
-                ? "pending"
-                : "runs",
+            does: !anchoringIsReady(get) && selectsPageWords(get) ? "pending" : "runs",
           },
           {
             command: "comment.page",

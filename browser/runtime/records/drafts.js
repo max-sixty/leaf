@@ -316,7 +316,6 @@ class DraftTransferError extends Schema.TaggedError
 
 
 
-
 export class Drafts extends Context.Service                       ()("leaf/Drafts") {
   static          layer = Layer.effect(
     Drafts,
@@ -880,7 +879,6 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
       );
 
       return {
-        readDrafts: readDraftsInLayer,
         hearDrafts: hearDraftsInLayer,
         catchUp,
       };

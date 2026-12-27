@@ -1037,8 +1037,7 @@ test("stalled draft read and write response bodies abort on supersession or clos
     closeServices = provideDocumentLayer(document, coreServicesLayer);
   });
 
-  const drafts = getService(Drafts);
-  drafts.readDrafts();
+  getService(Drafts).hearDrafts({ store: "store", version });
   await readStarted.promise;
   assert.equal(readSignals.length, 1);
   assert.equal(readSignals[0].aborted, false);
@@ -1118,7 +1117,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
 
   await writesSettled();
   writtenElsewhere(ctxA, "written elsewhere");
-  getService(Drafts).readDrafts();
+  getService(Drafts).hearDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(savedWritingSelection(ctxA), null);
   // Re-saving over another tab's attempt (as openedRewrite does) does not re-bind the old caret.
@@ -1171,7 +1170,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   // Another tab writing into that reply after send lands at its end rather than [0, 0].
   await writesSettled();
   writtenElsewhere(ctxB, "from elsewhere");
-  getService(Drafts).readDrafts();
+  getService(Drafts).hearDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(savedWritingSelection(ctxB), null);
   /** @type {unknown} */
@@ -1198,8 +1197,9 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
 
   // Remote settlement removes the matching writing place from the live stack.
   await writesSettled();
+  version += 1;
   server.delete(ctxDraw);
-  getService(Drafts).readDrafts();
+  getService(Drafts).hearDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.notEqual(currentWritingPlace()?.context, ctxDraw);
   assert.equal(savedWritingSelection(ctxDraw), null);

@@ -312,7 +312,6 @@ class DraftTransferError extends Schema.TaggedError<
 >()("DraftTransferError", { message: Schema.String }) {}
 
 export type DraftsService = Readonly<{
-  readDrafts: () => void;
   hearDrafts: (news: DraftsNews) => void;
   catchUp: () => void;
 }>;
@@ -880,7 +879,6 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       );
 
       return {
-        readDrafts: readDraftsInLayer,
         hearDrafts: hearDraftsInLayer,
         catchUp,
       };

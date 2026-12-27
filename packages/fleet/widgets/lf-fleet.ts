@@ -2121,7 +2121,7 @@ const Fleet = Html.component({
           attempt,
         }).pipe(
           Command.map((outcome) =>
-            outcome === "admitted" ? Component.noop : FleetMessage.LaunchRefused(),
+            outcome === "refused" ? FleetMessage.LaunchRefused() : Component.noop,
           ),
         ),
       ),

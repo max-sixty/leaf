@@ -137,15 +137,12 @@ function giveBackRefused(attempt: string) {
 // `apart` says whether words written in the draft after the send are composed apart
 // from its own, as an answer in words is, rather than over them, as a rewrite's or a
 // body edit's are.
-export async function sendDraft<T>(
+export function sendDraft<T>(
   ctx: string,
   owns: () => boolean,
-  send: (
-    attempt: string,
-    payload: DraftPayload | undefined,
-  ) => T | PromiseLike<T> | null,
+  send: (attempt: string, payload: DraftPayload | undefined) => T | null,
   apart = false,
-): Promise<T | null> {
+): T | null {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
   const flight = send(current.attempt, current.payload);

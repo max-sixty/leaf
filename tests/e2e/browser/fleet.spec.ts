@@ -23,6 +23,7 @@ import {
   roundTrip,
   sending,
   waitUntilReady,
+  holdMatching,
 } from "../harness/waits.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
 
@@ -498,6 +499,38 @@ test("new session keeps its words and picture until sent and records one launch"
   await expect(repo).toHaveValue("");
   await expect(harness).toHaveValue("");
   await page.keyboard.press("Escape");
+});
+
+test("a launch taken back before the server refuses it stays closed", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(FLEET, ON_FLEET)).url);
+  const newButton = page.getByRole("button", { name: "New session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  const prompt = textField(dialog, { name: "Prompt", exact: true });
+  const row = page.locator(".lf-fleet-row", { hasText: PROMPT });
+  await newButton.click();
+  await writeField(prompt, PROMPT);
+  const held = await holdMatching(page, () => true);
+  try {
+    await page.keyboard.press("Enter");
+    const route = await held.next();
+    await expect(row).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(row).toHaveCount(0);
+    const answered = page.waitForResponse("**/api/event");
+    await route.fulfill({
+      json: { ok: false, final: true, error: "Refused for the test" },
+    });
+    await answered;
+  } finally {
+    await held.release();
+  }
+  await rendered(page);
+  await expect(dialog).toBeHidden();
+  await newButton.click();
+  await expect(prompt).toHaveJSProperty("value", PROMPT);
 });
 
 test("a launch request stands in the list until its answer is resolved", async ({

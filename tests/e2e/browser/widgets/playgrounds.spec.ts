@@ -4878,6 +4878,63 @@ for (const [name, here, there, want] of [
     },
   );
 
+for (const [field, change, theirs] of [
+  ["the same field", setTo("Note", "Bo"), { note: "Bo" }],
+  ["another field", setTo("Lit", true), { note: "Side", lit: true }],
+] as const)
+  for (const undoes of ["the only change", "the later of two"] as const)
+    for (const leaves of ["stays", "reloads"] as const)
+      test(
+        `what is taken back before the server answers stays so (the other device set ${field}, ${undoes} taken back, the tab ${leaves})`,
+        { tag: ["@firefox", "@webkit"] },
+        async ({ browser, page, serve }) => {
+          const served = await openDoc(
+            serve,
+            page,
+            "Shed",
+            `<lf-playground id="shed" label="Which shed?"><form>
+<label><input type="checkbox" name="lit"> Lit</label>
+<label><input type="checkbox" name="wide"> Wide</label>
+<label>Note <input name="note"></label>
+<button>Build it</button></form></lf-playground>`,
+          );
+          await setTo("Note", "Side")(page);
+          await expect.poll(() => lastValues(served)).toEqual([{ note: "Side" }]);
+          const phone = await (await browser.newContext()).newPage();
+          await openPage(phone, served.baseUrl);
+          await expect(phone.getByLabel("Note")).toHaveValue("Side");
+          const later = undoes === "the later of two";
+          const want = { ...theirs, ...(later && { note: "Al" }) };
+          await holdRoutes(phone, "**/api/event", async () => {
+            for (const act of [
+              setTo("Note", "Al"),
+              ...(later ? [setTo("Wide", true)] : []),
+            ]) {
+              const before = await keptActs(phone);
+              await act(phone);
+              await expect.poll(() => keptActs(phone)).not.toBe(before);
+            }
+            await sending(page, "the other device's change", () => change(page));
+            await told(phone);
+            await phone.keyboard.press("ControlOrMeta+z");
+            await expect(phone.getByLabel("Wide")).not.toBeChecked();
+            await expect(phone.getByLabel("Note")).toHaveValue(
+              later ? "Al" : theirs.note,
+            );
+            if (leaves === "reloads") await phone.reload({ waitUntil: "commit" });
+          });
+          if (leaves === "reloads") await waitUntilReady(phone);
+          await roundTrip(phone);
+          await expect.poll(() => lastValues(served)).toEqual([want]);
+          // Anything the form still held as the user's would be recorded once they pause.
+          await setTo("Wide", true)(phone);
+          await expect
+            .poll(() => lastValues(served))
+            .toEqual([{ ...want, wide: true }]);
+          for (const device of [phone, page]) takeBrowserErrors(device);
+        },
+      );
+
 test("a setting that comes with a new version shows on the other device", async ({
   browser,
   page,

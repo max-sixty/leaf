@@ -844,7 +844,7 @@ const lastIn = (get: AtomRead, act: UndoEvent) =>
     (event) => event.widget === act.widget && unitIn(event) === unitIn(act),
   );
 const overIn = (get: AtomRead, act: UndoEvent) => {
-  const over = [sourceNodeById(get, act.widget ?? ""), lastIn(get, act)?.id];
+  const over = sourceNodeById(get, act.widget ?? "") ?? null;
   return valueDigest(JSON.stringify(over, (key, it) => (key === "key" ? 0 : it)));
 };
 const typedIn = (act: UndoEvent) => {
@@ -969,7 +969,10 @@ const unsentLayer = (show: (act: UndoEvent, by: UserIntent) => unknown, post: Po
               forget(attempt);
               return;
             }
-            const last = lastIn(read, act)?.detail;
+            const last = lastIn(read, act);
+            const moved =
+              one.over !== overIn(read, act) ||
+              Number(last?.seq) > Number(one.act["through_seq"]);
             const answer = widget ? standingAnswer(read, widget) : "";
             const here = read(runtimeAtoms.unresolved).map((other) =>
               notSent(read, other),
@@ -979,12 +982,13 @@ const unsentLayer = (show: (act: UndoEvent, by: UserIntent) => unknown, post: Po
             );
             // One that would open an answered question again is the agent's to hear of.
             const wakes = answer && !one.act["answered"];
-            if (one.typed && one.over === overIn(read, act) && !later && !wakes) {
+            if (one.typed && !moved && !later && !wakes) {
               const { id: _id, ts: _ts, meaning: _meaning, ...event } = one.act;
-              if (await post(event as PendingCommand)) return;
+              if ((await post(event as PendingCommand)) !== null) return;
               run(Effect.ignore(browser.set(attempt, one)));
             }
-            const typed = (one.typed ?? []).filter((said) => !holds(last)(said));
+            const stands = holds(last?.detail);
+            const typed = (one.typed ?? []).filter((said) => !stands(said));
             const { id, clear } = errors.raiseError(
               `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
               {

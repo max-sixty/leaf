@@ -150,7 +150,8 @@ export class Delivery extends Context.Service                           ()(
         const enqueue = (command                ) => {
           const attempt = command.attempt || newAttempt();
           if (waiting.has(attempt) || applicationState.entry(attempt)) return null;
-          const { promise: answer, resolve } = Promise.withResolvers              ();
+          const { promise: answer, resolve } =
+            Promise.withResolvers                         ();
           // Capture local Send before publication or a prior transport can delay it.
           // Retrying the same attempt does not begin another response-time interval.
           if (!submitted.has(attempt)) {
@@ -168,9 +169,13 @@ export class Delivery extends Context.Service                           ()(
           });
           const sent = { event: taken?.event ?? event, answer, resolve };
           waiting.set(attempt, sent);
+          waiting.get(taken?.undoes ?? "")?.resolve(undefined);
           return sent;
         };
-        const answer = (attempts                   , accepted              ) => {
+        const answer = (
+          attempts                   ,
+          accepted                         ,
+        ) => {
           for (const attempt of attempts) {
             waiting.get(attempt)?.resolve(accepted);
             waiting.delete(attempt);
@@ -325,7 +330,7 @@ export class Delivery extends Context.Service                           ()(
               const raised = errors.raiseError(words, { draft, away, press });
               if (thing) refusals.set(thing, raised);
             }
-            answer(attempts, null);
+            answer(attempts, refusal ? null : undefined);
           }
         });
 

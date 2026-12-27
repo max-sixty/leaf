@@ -2194,6 +2194,40 @@ test(
   },
 );
 
+test("a save taken back before the server refuses it leaves no failed save", async ({
+  page,
+  serve,
+}) => {
+  await serveDraft(
+    serve,
+    page,
+    "Taken back",
+    oneDraft("Taken back", "taken", "Original words."),
+  );
+  const draft = page.locator("#taken");
+  const editor = await openEdit(page, "taken");
+  await writeField(editor, "Changed words.");
+  const held = await holdMatching(page, () => true);
+  try {
+    await pressDraftControl(page, "save", "taken");
+    const route = await held.next();
+    await expect(draft.locator(".lf-draft-body")).toHaveText("Changed words.");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(draft.locator(".lf-draft-body")).toHaveText("Original words.");
+    await writeField(await openEdit(page, "taken"), "Other words.");
+    await route.fulfill({
+      status: 400,
+      json: { ok: false, final: true, error: "refused first edit" },
+    });
+  } finally {
+    await held.release();
+  }
+  await consumeBrowserErrors(page, httpErrorConsole(400));
+  await rendered(page);
+  await expect(draftControl(page, "save", "taken")).toHaveAccessibleName("Save");
+  await expectVal(editor, "Other words.");
+});
+
 test("draft controls survive hiding annotations and Escape saves", async ({
   context,
   serve,

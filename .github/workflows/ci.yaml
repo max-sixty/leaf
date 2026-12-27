@@ -451,26 +451,18 @@ jobs:
       # speed (tests/AGENTS.md, "Waits"); the suite can take as long at four workers as
       # at two.
       #
-      # pytest writes to a file, which the step's log follows, rather than into a pipe.
-      # Every process that inherits pytest's output shares its file description, and a
-      # Node or Bun child leaves a pipe it writes to nonblocking. Once the log's reader
-      # falls behind, pytest's next write to that pipe fails with BlockingIOError and
-      # ends the run. Writes to a file never block, so the flag changes nothing there.
+      # pytest writes to a file, printed once it ends, rather than into a pipe. A Node or
+      # Bun child that inherits the pipe leaves it nonblocking, and pytest's next write
+      # once the reader falls behind fails with BlockingIOError and ends the run.
       - name: 🧪 Python tests
         if: ${{ !cancelled() && !inputs.flake }}
-        shell: bash
         run: |
           mkdir -p .tmp/test-results
-          log=.tmp/test-results/output.log
-          : > "$log"
-          sleep 1000000 & held=$!
-          gtail -n +1 -f --pid="$held" "$log" & follow=$!
           status=0
           uv run gtimeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" \
             pytest tests -n 4 -v --run-nightly --junitxml=.tmp/test-results/results.xml \
-            > "$log" 2>&1 || status=$?
-          kill "$held"
-          wait "$follow" || true
+            > .tmp/test-results/output.log 2>&1 || status=$?
+          cat .tmp/test-results/output.log
           exit "$status"
 
       # `flake` holds `leaf-dev suite flake`'s arguments (its `--help` says what each

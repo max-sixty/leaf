@@ -223,6 +223,7 @@ const EMPTY_ORIGIN_MARKS                  = Object.freeze({});
 const originPresentation = (
   origins                               ,
   surface                    ,
+  saysItsState         ,
 )                                                                         => {
   if (!origins.size) return { quietWords: "", originMarks: EMPTY_ORIGIN_MARKS };
   const words           = [];
@@ -233,11 +234,11 @@ const originPresentation = (
   }
   if (surface === "page") {
     if (origins.has("user")) {
-      words.push("my change");
+      if (!saysItsState) words.push("my change");
       marks[PAGE_PAINT_ATTRIBUTE.userOverride] = "1";
     }
     if (origins.has("reported")) {
-      words.push("agent's change");
+      if (!saysItsState) words.push("agent's change");
       marks[PAGE_PAINT_ATTRIBUTE.reported] = "1";
     }
   }
@@ -406,7 +407,17 @@ const seatExternalAtom = Atom.family(
         id && (decl?.verbs || decl?.owners?.length)
           ? get(unitOriginsAtom(id))
           : EMPTY_UNIT_ORIGINS;
-      const { quietWords, originMarks } = originPresentation(origins, scope.kind);
+      // The words are heard before all the widget holds, so they are true of a unit that
+      // changed whole: one another widget moves, or one whose own words changed. A widget
+      // with other state, such as a choice among options, says that state where it stands.
+      const saysItsState = Object.values                               (
+        decl?.verbs ?? {},
+      ).some(({ record }) => record?.kind !== "body");
+      const { quietWords, originMarks } = originPresentation(
+        origins,
+        scope.kind,
+        saysItsState,
+      );
       const settlement = settlementOf(get, node);
 
       return Object.freeze({

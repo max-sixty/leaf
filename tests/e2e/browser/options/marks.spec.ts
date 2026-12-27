@@ -1085,3 +1085,22 @@ test.describe("check pop", () => {
     });
   });
 });
+
+test("reading a choice in order meets my pick on the option picked, and nowhere before it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Hall",
+      `<lf-group id="where" label="Hall"><h2 id="h">Which hall?</h2><lf-options id="hall"><lf-option id="corn">Corn Hall</lf-option><lf-option id="barn">The barn</lf-option></lf-options></lf-group>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await page.locator("#barn").click();
+  await roundTrip(page);
+  await expect(page.locator("#hall")).toHaveAttribute("data-lf-user-override", "1");
+  const read = await page.locator("#hall").ariaSnapshot();
+  expect(read).toMatch(/The barn.*\[checked\]/);
+  expect(read).not.toContain("my change");
+});

@@ -133,6 +133,7 @@ test("a seated widget draws and clears restated, user-override, and reported mar
     assert.equal(choice.getAttribute(RESTATED), "1");
     assert.equal(choice.getAttribute("data-lf-user-override"), "1");
     assert.match(choice.textContent, /rewritten since the decision/);
+    assert.doesNotMatch(choice.textContent, /my change/);
     assert.ok(originIds().includes("state-origin:restated:choice"));
 
     applicationState.adopt(reading(log, []));
@@ -156,6 +157,7 @@ test("a seated widget draws and clears restated, user-override, and reported mar
       String(withReport.length),
     );
     assert.equal(choice.getAttribute("data-lf-reported"), "1");
+    assert.doesNotMatch(choice.textContent, /agent's change/);
     assert.ok(originIds().includes("state-origin:reported:choice"));
 
     applicationState.adopt(reading(withReport, [], { inForce: false }));

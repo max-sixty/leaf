@@ -56,8 +56,8 @@ def test_automated_page_producers_record_the_run_before_input(tmp_path, serve, r
 def test_an_arms_copy_of_a_source_resolves_media_from_its_own_pin(
     tmp_path, monkeypatch
 ):
-    """A base arm's copy of a source (`arms.arm_source`) resolves shared example
-    media from the asset tree that copy's checkout pins."""
+    """A base arm's copy of a source resolves shared example media from the asset tree that
+    copy's checkout pins."""
     monkeypatch.setattr(leaf_assets, "CACHE", tmp_path / "cache")
     pinned = tmp_path / "cache" / "base-revision"
     (pinned / "examples" / "media").mkdir(parents=True)

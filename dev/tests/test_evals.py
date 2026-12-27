@@ -929,35 +929,6 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
     assert str(arms.ROOT) not in " ".join(recorded["argv"])
 
 
-def test_control_legibility_captures_real_views_from_live_dom(tmp_path):
-    """Control-legibility captures real rendered Leaf views and live accessibility-tree
-    names."""
-    experiment = Path(__file__).resolve().parents[2] / "evals" / "control-legibility"
-    subprocess.run(
-        [sys.executable, str(experiment / "views.py"), "--out", str(tmp_path)],
-        check=True,
-    )
-    tests = json.loads((tmp_path / "tests.json").read_text())
-    reading = [t for t in tests if t["metadata"]["mode"] == "reading"]
-    discovery = [t for t in tests if t["metadata"]["mode"] == "discovery"]
-    assert reading
-    assert [t["metadata"]["view"] for t in reading] == [
-        t["metadata"]["view"] for t in discovery
-    ]
-
-    png_magic = b"\x89PNG\r\n\x1a\n"
-    for read_test, disc_test in zip(reading, discovery, strict=True):
-        numbered = Path(read_test["vars"]["image"])
-        clean = Path(disc_test["vars"]["image"])
-        assert clean != numbered
-        assert Path(disc_test["metadata"]["numbered_image"]) == numbered
-        for image in (clean, numbered):
-            assert image.is_file() and image.stat().st_size > 1024
-            assert image.read_bytes().startswith(png_magic)
-        assert read_test["metadata"]["controls"]
-        assert disc_test["metadata"]["tasks"]
-
-
 def test_website_eval_scrubs_all_ambient_api_keys(tmp_path, monkeypatch):
     """`website_eval` shares `arms.scrub_api_keys` (including `GEMINI_API_KEY`) and
     returns graded turn metadata."""

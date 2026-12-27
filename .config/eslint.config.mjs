@@ -1323,6 +1323,7 @@ export default [
       "worker/**/*.ts",
       "server/**/*.ts",
       "dev/ts/**/*.ts",
+      "evals/**/*.ts",
       "oxfmt.config.ts",
       ".config/playwright.config.ts",
       ".config/vitest.dev.config.ts",

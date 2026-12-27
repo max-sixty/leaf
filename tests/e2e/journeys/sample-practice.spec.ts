@@ -1,5 +1,6 @@
 /** A user practising in live samples: each sample's log, drafts and fixture history stay
- *  its own, Reset starts only it afresh, and Full view keeps what the user did in it. */
+ *  its own, host commands and Reset change only it, and Full view keeps what the user
+ *  did in it. */
 import type { Frame, Locator, Page } from "playwright/test";
 import type * as RenderControls from "../../in_page/render_controls.ts";
 import { PANEL_THREAD, writeField } from "../harness/actions.ts";
@@ -9,7 +10,9 @@ import { leafPage } from "../harness/serve.ts";
 import {
   contentFrameOf,
   evaluateProbe,
+  holdMatching,
   openPage,
+  rendered,
   resized,
   rootOverflow,
   sending,
@@ -43,12 +46,22 @@ const HISTORY = `<script id="history" type="application/json">
     "text":"Yes, both weekend days use the same hourly service."}]
 </script>`;
 
+/** Reports its fixture's failure to the host when its document's address asks. */
+const STARTUP_FAILURE = `<script type="module">
+if (new URL(location.href).searchParams.has('startup-failure'))
+  window.dispatchEvent(new CustomEvent('lf-startup-failed', {
+    detail: {reason: 'Practice could not start'},
+  }));
+</script>`;
+
 const childOf = (sample: Locator): Promise<Frame> =>
   contentFrameOf(sample.locator("iframe"));
 const control = (sample: Locator, name: string): Locator =>
   sample.getByRole("button", { name, exact: true });
 const ready = (sample: Locator) =>
   expect(sample).toHaveAttribute("data-lf-load-state", "ready");
+
+const scrolledTo = (page: Page) => page.evaluate(() => window.scrollY);
 
 /** The kinds the log of the sample shown in `child` holds, beside the event that put
  *  its one revision live and what the user has read. */
@@ -125,14 +138,14 @@ test("a sample's choices, resolves and drafts stay its own, and Reset restores i
   );
   const reset = control(first, "Reset");
   await reset.scrollIntoViewIfNeeded();
-  const before = await page.evaluate(() => scrollY);
+  const before = await scrolledTo(page);
   await reset.click();
   await expect(reset).toBeEnabled();
   await expect(reset).toBeFocused();
   await ready(first);
   const fresh = await childOf(first);
   await expect(fresh.locator(QUESTION)).toBeVisible();
-  expect(await page.evaluate(() => scrollY)).toBe(before);
+  expect(await scrolledTo(page)).toBe(before);
   expect(await childLog(page, fresh)).toEqual(["comment", "reply"]);
   await expect(fresh.locator("#sunday .lf-pick")).toHaveAttribute(
     "aria-checked",
@@ -202,4 +215,144 @@ test("Full view keeps the child's state, and Escape inside it closes the child's
     sample.frameLocator("iframe").locator("#sunday .lf-pick"),
   ).toHaveAttribute("aria-checked", "false");
   await expect(back).toBeVisible();
+});
+
+test("host commands and Reset change a child without moving the host's reader", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Contained practice",
+      `<h1>Contained practice</h1>
+<div id="host-controls" style="position: fixed; top: 90px; left: 20px; z-index: 2">
+  <button id="show-page" type="button" commandfor="practice" command="--show-thread" value="page:question">Show page conversation</button>
+  <button id="show-panel" type="button" commandfor="practice" command="--show-thread" value="panel:question">Show panel conversation</button>
+  <button id="reset-child" type="button">Restart conversation</button>
+</div>
+<div style="height: 1100px"></div>${historySample("practice")}
+<div style="height: 1400px"></div>`,
+      {
+        head: `${HISTORY}<script type="module">
+  document.querySelector('#reset-child').addEventListener('click', () => {
+    document.querySelector('#practice .lf-sample-controls button')?.click();
+  });
+</script>`,
+      },
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 1400, 720);
+  const sample = page.locator("#practice");
+  // Wide enough for the child's page to draw a thread in its margin rather than its panel.
+  await sample.evaluate((el) => {
+    el.style.width = "1100px";
+  });
+  await evaluateProbe(page, "startNearWork");
+  await ready(sample);
+  const frame = sample.locator("iframe");
+  for (const position of ["offscreen", "partial"] as const) {
+    await frame.evaluate((el, at) => {
+      scrollTo({
+        top: at === "offscreen" ? 0 : scrollY + el.getBoundingClientRect().top - 350,
+        behavior: "instant",
+      });
+    }, position);
+    const box = (await frame.boundingBox())!;
+    if (position === "offscreen") expect(box.y).toBeGreaterThan(720);
+    else {
+      expect(box.y).toBeLessThan(720);
+      expect(box.y + box.height).toBeGreaterThan(720);
+    }
+    const changes =
+      position === "offscreen"
+        ? ["show-page", "show-panel"]
+        : ["show-page", "show-panel", "reset-child"];
+    for (const id of changes) {
+      const button = page.locator(`#${id}`);
+      const before = await scrolledTo(page);
+      await button.click();
+      await ready(sample);
+      const child = sample.frameLocator("iframe");
+      if (id === "show-page") {
+        await expect(
+          child
+            .locator(".lf-margin-preview")
+            .getByText("Does Sunday keep this timetable?", { exact: true }),
+        ).toBeVisible();
+        await expect(child.locator(PANEL_THREAD)).toHaveCount(0);
+      } else {
+        await expect(child.locator(QUESTION)).toBeVisible();
+      }
+      await expect(button).toBeFocused();
+      expect(await scrolledTo(page), `${id} ${position}`).toBe(before);
+    }
+  }
+});
+
+test("Reset holds its keyboard stop through loading and failure, and never takes it back", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Practice reset",
+      `<h1>Practice reset</h1>
+<button id="onward" type="button">Continue reading</button>
+<lf-sample id="practice" label="Practice page">
+  <template id="practice-source" data-sample><p>Start again here.</p>${STARTUP_FAILURE}</template>
+</lf-sample>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const sample = page.locator("#practice");
+  const reset = control(sample, "Reset");
+  const onward = page.locator("#onward");
+  await ready(sample);
+  const navigations = await holdMatching(
+    page,
+    (request) =>
+      request.isNavigationRequest() &&
+      /\/api\/samples\/[^/]+\/$/.test(new URL(request.url()).pathname),
+    "**/api/samples/**",
+  );
+  await onward.focus();
+  await page.keyboard.press("Tab");
+  await expect(reset).toBeFocused();
+  const before = await scrolledTo(page);
+
+  await page.keyboard.press("Enter");
+  const replacement = await navigations.next();
+  await expect(reset).toBeDisabled();
+  await expect(reset).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Enter");
+  await rendered(page, ["updatesSettled"]);
+  expect(navigations.pending).toBe(0);
+  await expect(reset).toBeFocused();
+  expect(await scrolledTo(page)).toBe(before);
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(onward).toBeFocused();
+  await replacement.continue();
+  await expect(reset).toBeEnabled();
+  await expect(onward).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  const failing = await navigations.next();
+  // A redirect keeps native document delivery: Chromium refuses the loopback resources
+  // of a synthetic response's opaque origin.
+  await failing.fulfill({
+    status: 307,
+    headers: { Location: `${failing.request().url()}?startup-failure` },
+  });
+  await expect(sample.getByRole("status")).toHaveText("Practice could not start");
+  await expect(reset).toBeEnabled();
+  await expect(reset).toBeFocused();
+  expect(await scrolledTo(page)).toBe(before);
+  await navigations.release();
+  await page.keyboard.press("Enter");
+  await ready(sample);
+  await expect(reset).toBeFocused();
 });

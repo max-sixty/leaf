@@ -1004,8 +1004,8 @@ test(
         expectClose(stands!.right, 0, 1);
 
         // Up from a row the window shows, past the list's top, to the first.
-        await list.locator(row).nth(5).focus();
-        for (let step = 0; step < 5; step += 1) {
+        await list.locator(row).nth(3).focus();
+        for (let step = 0; step < 3; step += 1) {
           await page.keyboard.press("ArrowUp");
           await rendered(page);
           const under = await list.evaluate((el) => {

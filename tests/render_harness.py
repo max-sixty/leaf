@@ -60,6 +60,7 @@ from in_page import (
     landing,
     panel_motion,
     question_counts,
+    rendered_words,
     tab_drafts,
     thread_reading,
     version_picker,
@@ -3622,10 +3623,10 @@ def wide_width(page) -> float:
 
 
 def painted_words(page, selector: str) -> list[dict]:
-    """Where the words under `selector` are painted, as the render check reads them
-    (`paintedWords`): one `{left, top, right, bottom, text}` per run, each cut to what
-    the boxes holding it show, so a word said only to a screen reader hides nothing."""
-    return evaluate_probe(page, "paintedWords", selector)
+    """Where the words under `selector` are painted (`rendered_words.paintedWords`): one
+    `{left, top, right, bottom, text}` per run, each cut to what the boxes holding it
+    show, so a word said only to a screen reader hides nothing."""
+    return rendered_words.painted_words(page, selector)
 
 
 def hold_selection(page, start, end, steps=8, frame_the_press=False):

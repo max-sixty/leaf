@@ -4,8 +4,8 @@
  * Each picture is a frame that runs the page again as its author wrote it (`openPages`),
  * so its styles and scripts draw the option as they would on the page, which hears and
  * loses nothing. The widget sets each one's form (`picture`, lf-playground.ts). `hang` then
- * finds what differs between them and shows that part of each, all at one scale: as large
- * as fits, and never larger than life. It shows nothing where they all look the same. */
+ * finds what distinguishes the options and shows that part of each, all at one scale: as
+ * large as fits, and never larger than life. It shows nothing where they all look the same. */
 
 import { clamp, hasArea, shifted, union } from "/runtime/lib/rect.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
@@ -76,6 +76,8 @@ export function openPages(
 }
 
 
+// A changed region and one signature per copy, so framing knows which options it tells apart.
+
 
 const wideOf = ({ left, right }     ) => right - left;
 const tallOf = ({ top, bottom }     ) => bottom - top;
@@ -144,18 +146,18 @@ const apart = (all                   ) => Math.max(...all) - Math.min(...all) >=
 
 /** What differs between `copies` of one playground, each measured from its own `corners`:
  *  for each element that looks otherwise in one of them, or stands elsewhere in what holds
- *  it, the room it takes across them all. What only follows from that doesn't count: what
- *  the change pushes along, and a box that grew round it. Words a script rewrites count
- *  where nothing else differs, since a caption that names the option is beside the point
- *  where the option shows. `parts` looks at what CSS puts before and after an element,
- *  which takes Firefox longer than all the rest. */
+ *  it, the room it takes across them all and its signature in each copy. What only follows
+ *  from that doesn't count: what the change pushes along, and a box that grew round it.
+ *  Words a script rewrites count where nothing else differs, since a caption that names the
+ *  option is beside the point where the option shows. `parts` looks at what CSS puts before
+ *  and after an element, which takes Firefox longer than all the rest. */
 function changesIn(
   copies                    ,
   corners                    ,
   parts         ,
-)        {
-  const looks        = [];
-  const words        = [];
+)           {
+  const looks           = [];
+  const words           = [];
   const visit = (each                    , before                )                 => {
     const styles = each.map((node) => getComputedStyle(node));
     const boxless = styles.every(({ display }) => display === "contents");
@@ -171,13 +173,12 @@ function changesIn(
       ).filter((box, at) => hasArea(box) && styles[at] .visibility === "visible");
     const [look, word] = [looks.length, words.length];
     const kids = each.map(partsOf);
-    const other = differ(
-      kids.map((all) => all.map(({ localName }) => localName).join()),
-    );
+    const tags = kids.map((all) => all.map(({ localName }) => localName).join());
+    const other = differ(tags);
     let last = boxes;
     if (differ(said)) {
       const drawn = union(room());
-      if (drawn) words.push(drawn);
+      if (drawn) words.push({ box: drawn, as: said });
     } else if (!other)
       for (const at of kids[0] .keys())
         last = visit(
@@ -191,17 +192,34 @@ function changesIn(
       [start, end].some(
         (edge) => !apart(boxes.map((box, at) => box[start] - before[at] [edge])),
       );
-    if (
-      other ||
-      differ(each.map((node, at) => paintOf(node, styles[at] , parts))) ||
+    const paints = each.map((node, at) => paintOf(node, styles[at] , parts));
+    const stands =
       !holds("left", "right") ||
       !holds("top", "bottom") ||
       (looks.length === look &&
         words.length === word &&
-        (apart(boxes.map(wideOf)) || apart(boxes.map(tallOf))))
-    ) {
+        (apart(boxes.map(wideOf)) || apart(boxes.map(tallOf))));
+    if (other || differ(paints) || stands) {
       const drawn = union(room());
-      if (drawn) looks.splice(look, Infinity, drawn);
+      if (drawn) {
+        const inner = looks.slice(look);
+        const as = boxes.map((box, at) =>
+          [
+            tags[at],
+            paints[at],
+            said[at],
+            stands &&
+              [
+                box.left - before[at] .left,
+                box.top - before[at] .top,
+                wideOf(box),
+                tallOf(box),
+              ].map(Math.round),
+            ...inner.map((child) => child.as[at]),
+          ].join("\0"),
+        );
+        looks.splice(look, Infinity, { box: drawn, as });
+      }
     }
     return boxes;
   };
@@ -255,31 +273,65 @@ export function hang(
       Math.min(1, across, Math.max(down, across / 2)),
     );
   };
-  // The first change, and each later one that leaves it at least half as large. One far off,
-  // such as a caption, would shrink both to nothing.
-  const part = changes.reduce((sofar, next) => {
-    const both = union([sofar, next]);
-    return scaleOf(both) * 2 < scaleOf(changes[0] ) ? sofar : both;
-  });
-  const scale = scaleOf(part);
-  const tall = Math.min(
-    TALL,
-    tallOf(whole) * scale,
-    innerHeight * scale,
-    Math.max((tallOf(part) + 2 * ROOM) * scale, wide * 0.6),
-  );
-  // The window on each copy: about the middle of what changes, and within the preview.
-  const [across, down] = [wide / scale, tall / scale];
-  const x = clamp(
-    (part.left + part.right - across) / 2,
-    whole.left,
-    whole.right - across,
-  );
-  const y = clamp(
-    Math.min((part.top + part.bottom - down) / 2, part.top - ROOM),
-    whole.top,
-    whole.bottom - down,
-  );
+  const frameOf = (part     ) => {
+    const scale = scaleOf(part);
+    const tall = Math.min(
+      TALL,
+      tallOf(whole) * scale,
+      innerHeight * scale,
+      Math.max((tallOf(part) + 2 * ROOM) * scale, wide * 0.6),
+    );
+    // The window on each copy: about the middle of what changes, and within the preview.
+    const [across, down] = [wide / scale, tall / scale];
+    const x = clamp(
+      (part.left + part.right - across) / 2,
+      whole.left,
+      whole.right - across,
+    );
+    const y = clamp(
+      Math.min((part.top + part.bottom - down) / 2, part.top - ROOM),
+      whole.top,
+      whole.bottom - down,
+    );
+    return { scale, tall, x, y, down };
+  };
+
+  // Whether `box` shows in `frame`: whole when shorter than a quarter of the frame, or at
+  // least a quarter of the frame tall otherwise.
+  const shown = (box     , { y, down }                             ) =>
+    Math.min(box.bottom, box.top + down / 4) <= y + down;
+
+  // Anchor on the first change that tells the most options apart. First bring in any other
+  // change that tells more options apart while keeping every chosen change visible in the
+  // frame; then bring in nearby changes, most-distinguishing first, that keep every chosen
+  // change visible in the frame and the anchor at least half as large.
+  const tells = (some                   ) =>
+    new Set(copies.map((_, at) => some.map(({ as }) => as[at]).join("\0"))).size;
+  const ordered = [...changes].sort((a, b) => tells([b]) - tells([a]));
+  const first = ordered[0] ;
+  const taken = [first];
+  let part = first.box;
+  const keep = (next        , frame                             ) =>
+    shown(next.box, frame) && taken.every((each) => shown(each.box, frame));
+  for (const next of changes) {
+    if (tells([...taken, next]) === tells(taken)) continue;
+    const both = union([part, next.box]);
+    if (!keep(next, frameOf(both))) continue;
+    part = both;
+    taken.push(next);
+  }
+  const anchor = scaleOf(first.box);
+  for (const next of ordered) {
+    if (taken.includes(next)) continue;
+    const both = union([part, next.box]);
+    const frame = frameOf(both);
+    if (frame.scale * 2 >= anchor && keep(next, frame)) {
+      part = both;
+      taken.push(next);
+    }
+  }
+
+  const { scale, tall, x, y } = frameOf(part);
   for (const [at, copy] of copies.entries()) {
     const page = copy.ownerDocument.defaultView ;
     const [left, top] = [corners[at] .left + x, corners[at] .top + y];

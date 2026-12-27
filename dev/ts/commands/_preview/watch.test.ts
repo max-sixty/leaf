@@ -186,7 +186,12 @@ describe("preview input discovery and watching", () => {
     unlinkSync(addedServer);
     expect((await readWatched()).paths.has(addedServer)).toBe(false);
 
-    const schema = path.join(runtime, "server", "serving", "state.schema.json");
+    const schema = path.join(
+      runtime,
+      "server",
+      "records",
+      "interaction-batch.schema.json",
+    );
     mkdirSync(path.dirname(schema), { recursive: true });
     writeFileSync(schema, "{}");
     expect((await readWatched()).paths.has(schema)).toBe(true);

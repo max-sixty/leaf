@@ -210,7 +210,7 @@ import {
 import { capitalized } from "../lib/words.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
-import { dragHeld } from "../dom/widget-elements.js";
+import { dragHeld } from "../dom/press.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
@@ -748,7 +748,7 @@ const untouchedBoxes = (get: AtomRead): readonly KeyScopeAddress[] => {
 // "undo" and never the verb it is about to state — `move` is one widget's word, and a
 // line that said it would be naming a member where the mechanism is what holds.
 // Dead while a drag is held, since the widget draws nothing until it ends
-// (dom/widget-elements.js, `dragHeld`).
+// (dom/press.js, `dragHeld`).
 const available = (get: AtomRead) => !dragHeld(get) && get(nextAtom) !== null;
 // Whether ⌘Z takes nothing because the live version replaced what the newest gesture set.
 const replaced = (get: AtomRead) =>

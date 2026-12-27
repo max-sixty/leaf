@@ -109,7 +109,7 @@ const readingAtom = Atom.family(({ source, contract, path }            ) =>
       return failed(
         `data source ${source} carries contract ${reading.contract}, not ${contract}`,
       );
-    if (!Object.hasOwn(reading, "value"))
+    if (!("value" in reading))
       return reading.error === undefined
         ? Effect.succeed(NO_READING)
         : failed(`data source ${source}: ${reading.error}`);

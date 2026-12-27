@@ -26,9 +26,7 @@ Playwright's default Chromium launch selects its separate headless shell. The
 matching build is installed once with `playwright install chromium --only-shell`.
 """
 
-import base64
 import difflib
-import gzip
 import hashlib
 import io
 import itertools
@@ -763,7 +761,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request, _bun_leaf_host):
     Handed an example's path rather than its markup, it also lays in the three
     things that example ships beside itself: the media it names, external data,
     and the event log, where it has one. The log for the same reason
-    `test_page_fixtures_pass_check` reads one — a page is what its markup and its
+    `tests/e2e/journeys/interact-product.spec.ts` reads one — a page is what its markup and its
     current log make together, and a corpus that reads only the markup is reading
     half of it. A thread and any widget a message carries exist nowhere else, so
     without this every sweep is green over a page the user never gets.
@@ -2215,18 +2213,6 @@ def http_error_console(status):
 # Chrome's console line for a request that got no answer, as one a test's route
 # aborts. Firefox writes nothing on its console for it either.
 NO_ANSWER_CONSOLE = ChromiumSays("Failed to load resource: net::ERR_FAILED")
-
-
-EXPORT_BUNDLE = re.compile(
-    r'(?<=<script type="application/gzip" data-lf-export>)[^<]*(?=</script>)'
-)
-
-
-def export_bundle(exported: str) -> dict:
-    """The document and resources that `exported`, a `--runtime` export, unpacks."""
-    packed = EXPORT_BUNDLE.search(exported)
-    assert packed is not None
-    return json.loads(gzip.decompress(base64.b64decode(packed[0])))
 
 
 def said(problem):

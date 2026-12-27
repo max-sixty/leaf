@@ -201,6 +201,7 @@ test("while a mode stands the field's end offers its Close, on the page and in a
   // Where Escape would close something over the mode first, the end says what writing
   // there does, which ends the mode.
   assert.equal(readField(facts({ ...still, close: () => null })).end, "Comment…");
+  assert.equal(readField(facts({ ...still, keys: false })).end, "Comment…");
   const thread = readField(facts({ ...still, thread: true }));
   assert.deepEqual(
     [thread.says, wordsText(thread.words), thread.end],

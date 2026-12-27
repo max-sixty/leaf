@@ -400,7 +400,7 @@ export const leave = (key: string) => {
  *  being written in, and an open one where the user was in its card (`inCard`), stay open
  *  where the reading puts them. Any other open one closes, and a resolved or withdrawn
  *  one steps on to `next`, the thread now at its place, as Resolve does, for the reader
- *  the user asked for, or closes where there is none. One the agent resolved with the
+ *  the user asked for, or closes where there is none. One resolved elsewhere with the
  *  user in its card is still the margin's (focus.js, `standingRepliesAtom`). From the
  *  card, the user's own Resolve travels to a next thread on a part its widget has yet to
  *  draw, as on another minute of a replay, so that it does. */

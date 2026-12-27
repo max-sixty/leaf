@@ -1,5 +1,4 @@
-/* What tests/e2e/browser/widgets/workspaces-and-bounds.spec.ts and its journeys namesake
-   do inside the page. */
+/* What tests/e2e/browser/widgets/workspaces-and-bounds.spec.ts does inside the page. */
 import { watchScrollEnds } from "/runtime/check-api.js";
 import { scrollerFor } from "/runtime/widget-api.js";
 import { shownBandTop, shownTop } from "./shown_geometry.js";

@@ -406,9 +406,8 @@ a dummy OpenAI key; the Worker's outbound handler lets through only Responses AP
 requests to `api.openai.com` for the hosted model, at its standard rate and with no tool
 that OpenAI runs and bills itself (`isHostedRequest` in `worker/src/model-proxy.ts`). It
 replaces the dummy with the real `OPENAI_API_KEY` secret, which never enters the
-container. A change of model changes the handler's `HOSTED_MODEL` with the server's, and
-a Codex release that sends one of the fields the handler refuses fails the deploy's
-agent journey.
+container. A Codex release that sends one of the fields the handler refuses fails the
+deploy's agent journey.
 
 Two Cloudflare rate limiters count in each Cloudflare location. `SOURCE_AGENT_RATE_LIMITER`
 allows sixty task starts a minute per source address, and `MODEL_RATE_LIMITER` sixty

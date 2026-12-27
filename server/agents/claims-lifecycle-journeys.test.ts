@@ -86,63 +86,69 @@ import {
 } from "./test-helpers";
 
 describe("agents/claims-lifecycle-journeys", () => {
-  it.live("Codex CLI vs app-server ancestry records pid vs codex-chat owner", () =>
-    withJourney(
-      "leaf-claims-codex-shape-",
-      ({ root, env: baseEnv, p, fs }) =>
-        Effect.gen(function* () {
-          const codexBin = p.join(root, "fake-bin", "codex");
-          yield* fs.makeDirectory(p.dirname(codexBin));
-          yield* fs.copyFile(process.execPath, codexBin);
-          const queueDir = p.join(root, "queue-bin");
-          yield* writeStub(p.join(queueDir, "codex"), "exit 0");
-          const leafBin = yield* launcher();
-          const codexEnv = { ...baseEnv, PATH: `${queueDir}:${baseEnv["PATH"] ?? ""}` };
+  it.live(
+    "Codex CLI vs app-server ancestry records pid vs codex-chat owner",
+    () =>
+      withJourney(
+        "leaf-claims-codex-shape-",
+        ({ root, env: baseEnv, p, fs }) =>
+          Effect.gen(function* () {
+            const codexBin = p.join(root, "fake-bin", "codex");
+            yield* fs.makeDirectory(p.dirname(codexBin));
+            yield* fs.copyFile(process.execPath, codexBin);
+            const queueDir = p.join(root, "queue-bin");
+            yield* writeStub(p.join(queueDir, "codex"), "exit 0");
+            const leafBin = yield* launcher();
+            const codexEnv = {
+              ...baseEnv,
+              PATH: `${queueDir}:${baseEnv["PATH"] ?? ""}`,
+            };
 
-          const runClaimed = Effect.fnUntraced(function* (
-            name: string,
-            appServer: boolean,
-          ) {
-            const env = { ...codexEnv, CODEX_THREAD_ID: name };
-            const ctx = yield* buildLiveContext(env);
-            if (appServer) {
-              const tPath = p.join(root, "sessions", `${name}.jsonl`);
-              yield* fs.makeDirectory(p.dirname(tPath), { recursive: true });
-              const line = JSON.stringify({
-                type: "session_meta",
-                payload: { id: name },
-              });
-              yield* fs.writeFileString(tPath, `${line}\n`);
-              yield* hook("codex", "UserPromptSubmit", name, {
-                transcript_path: tPath,
-              }).pipe(Effect.provide(ctx));
-            }
-            const page = p.join(root, name);
-            yield* leafOk(["page", "init", page], codexEnv);
-            // Leaf finds its session by the nearest process named `codex`.
-            const runner = `process.exit(Bun.spawnSync(${JSON.stringify([leafBin, "server", "start", page])}, { stdio: ["ignore", "inherit", "inherit"] }).exitCode)`;
-            const done = yield* runScrubbed(
-              codexBin,
-              ["-e", runner, ...(appServer ? ["app-server"] : [])],
-              { env },
-            );
-            assert.strictEqual(done.exitCode, 0, done.stdout + done.stderr);
-            const resolved = yield* Claims.use((c) => c.read(page)).pipe(
-              Effect.provide(ctx),
-            );
-            yield* leafOk(["server", "stop", page], codexEnv);
-            return resolved;
-          });
+            const runClaimed = Effect.fnUntraced(function* (
+              name: string,
+              appServer: boolean,
+            ) {
+              const env = { ...codexEnv, CODEX_THREAD_ID: name };
+              const ctx = yield* buildLiveContext(env);
+              if (appServer) {
+                const tPath = p.join(root, "sessions", `${name}.jsonl`);
+                yield* fs.makeDirectory(p.dirname(tPath), { recursive: true });
+                const line = JSON.stringify({
+                  type: "session_meta",
+                  payload: { id: name },
+                });
+                yield* fs.writeFileString(tPath, `${line}\n`);
+                yield* hook("codex", "UserPromptSubmit", name, {
+                  transcript_path: tPath,
+                }).pipe(Effect.provide(ctx));
+              }
+              const page = p.join(root, name);
+              yield* leafOk(["page", "init", page], codexEnv);
+              // Leaf finds its session by the nearest process named `codex`.
+              const runner = `process.exit(Bun.spawnSync(${JSON.stringify([leafBin, "server", "start", page])}, { stdio: ["ignore", "inherit", "inherit"] }).exitCode)`;
+              const done = yield* runScrubbed(
+                codexBin,
+                ["-e", runner, ...(appServer ? ["app-server"] : [])],
+                { env },
+              );
+              assert.strictEqual(done.exitCode, 0, done.stdout + done.stderr);
+              const resolved = yield* Claims.use((c) => c.read(page)).pipe(
+                Effect.provide(ctx),
+              );
+              yield* leafOk(["server", "stop", page], codexEnv);
+              return resolved;
+            });
 
-          const cli = yield* runClaimed("cli-thread", false);
-          assert.strictEqual(cli?.session?.owner.kind, "pid");
-          if (cli?.session?.owner.kind === "pid")
-            assert.isAbove(cli.session.owner.pid, 0);
-          const app = yield* runClaimed("app-thread", true);
-          assert.strictEqual(app?.session?.owner.kind, "codex-chat");
-        }),
-      SCRUBBED_ENV,
-    ),
+            const cli = yield* runClaimed("cli-thread", false);
+            assert.strictEqual(cli?.session?.owner.kind, "pid");
+            if (cli?.session?.owner.kind === "pid")
+              assert.isAbove(cli.session.owner.pid, 0);
+            const app = yield* runClaimed("app-thread", true);
+            assert.strictEqual(app?.session?.owner.kind, "codex-chat");
+          }),
+        SCRUBBED_ENV,
+      ),
+    { tags: ["integration"] },
   );
 
   it.live("concurrent fresh page init serializes under the directory flock", () =>
@@ -507,45 +513,52 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           assert.deepStrictEqual(yield* svcs.readService(s4.pg), enabledSvc);
         }),
       ),
+    { tags: ["integration"] },
   );
 
-  it.live("prompt-started server lives as long as its session across outages", () =>
-    withJourney("leaf-lifecycle-prompt-lives-", ({ root, env, p }) =>
-      Effect.gen(function* () {
-        const page = yield* createJourneyPage(p.join(root, "page"));
-        yield* stopOnScopeExit(page);
-        const sessions = yield* Sessions;
-        const svcs = yield* PageServices;
-        const claims = yield* Claims;
-        yield* leafOk(["server", "start", page], env);
-        yield* sessions.recordHookSeen("s1");
-        yield* sessions.takeQueuedLines("s1");
+  it.live(
+    "prompt-started server lives as long as its session across outages",
+    () =>
+      withJourney("leaf-lifecycle-prompt-lives-", ({ root, env, p }) =>
+        Effect.gen(function* () {
+          const page = yield* createJourneyPage(p.join(root, "page"));
+          yield* stopOnScopeExit(page);
+          const sessions = yield* Sessions;
+          const svcs = yield* PageServices;
+          const claims = yield* Claims;
+          yield* leafOk(["server", "start", page], env);
+          yield* sessions.recordHookSeen("s1");
+          yield* sessions.takeQueuedLines("s1");
 
-        for (const outage of ["first", "second"] as const) {
-          yield* sessions.endHarnessInstance("s1");
-          yield* eventually(
-            svcs
-              .runningServer(page)
-              .pipe(Effect.map((r) => (r === undefined ? true : undefined))),
-          );
-          const stdin = JSON.stringify({
-            hook_event_name: "UserPromptSubmit",
-            session_id: "s1",
-            prompt_id: `${outage}-resumed`,
-          });
-          const hook = yield* runLeaf(["hook", "--harness", "claude-code"], {
-            env,
-            stdin,
-          });
-          assert.deepStrictEqual([hook.exitCode, hook.stdout], [0, ""], hook.stderr);
-          assert.isDefined(yield* svcs.runningServer(page), outage);
-          const r = yield* claims.read(page);
-          assert.isTrue(yield* claims.isActive(r), outage);
-          assert.deepStrictEqual(r!.session!.owner, { kind: "pid", pid: process.pid });
-          assert.strictEqual(turnIdOf(r!.session), `${outage}-resumed`);
-        }
-      }),
-    ),
+          for (const outage of ["first", "second"] as const) {
+            yield* sessions.endHarnessInstance("s1");
+            yield* eventually(
+              svcs
+                .runningServer(page)
+                .pipe(Effect.map((r) => (r === undefined ? true : undefined))),
+            );
+            const stdin = JSON.stringify({
+              hook_event_name: "UserPromptSubmit",
+              session_id: "s1",
+              prompt_id: `${outage}-resumed`,
+            });
+            const hook = yield* runLeaf(["hook", "--harness", "claude-code"], {
+              env,
+              stdin,
+            });
+            assert.deepStrictEqual([hook.exitCode, hook.stdout], [0, ""], hook.stderr);
+            assert.isDefined(yield* svcs.runningServer(page), outage);
+            const r = yield* claims.read(page);
+            assert.isTrue(yield* claims.isActive(r), outage);
+            assert.deepStrictEqual(r!.session!.owner, {
+              kind: "pid",
+              pid: process.pid,
+            });
+            assert.strictEqual(turnIdOf(r!.session), `${outage}-resumed`);
+          }
+        }),
+      ),
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -619,6 +632,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           }
         }),
       ),
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -705,97 +719,101 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           assert.notStrictEqual(after.serverId, before.serverId);
         }),
       ),
+    { tags: ["integration"] },
   );
 
-  it.live("prompt serves only a page its session still means to serve", () =>
-    withJourney("leaf-lifecycle-only-meant-", ({ root, p, fs }) =>
-      Effect.gen(function* () {
-        const page = yield* createJourneyPage(p.join(root, "page"));
-        yield* stopOnScopeExit(page);
-        const home = yield* StateHome;
-        const svcs = yield* PageServices;
-        const port = freeLoopbackPort();
+  it.live(
+    "prompt serves only a page its session still means to serve",
+    () =>
+      withJourney("leaf-lifecycle-only-meant-", ({ root, p, fs }) =>
+        Effect.gen(function* () {
+          const page = yield* createJourneyPage(p.join(root, "page"));
+          yield* stopOnScopeExit(page);
+          const home = yield* StateHome;
+          const svcs = yield* PageServices;
+          const port = freeLoopbackPort();
 
-        for (const tc of [
-          "stop",
-          "preview",
-          "transferred",
-          "foreign-harness",
-          "obsolete-claim",
-          "obsolete-service",
-          "missing-service",
-          "uninitialized-page",
-          "new-session",
-        ] as const) {
-          let sid = `reconnect-${tc}`;
-          yield* claimSession(page, { id: sid });
-          yield* writeServiceRecord(page, port, { serverId: "retired-server" });
-          const claimPath = PAGE_CLAIM.file(home.claimPath(page), p);
-          const svcPath = SERVICE.file(p.join(page, SERVICE_FILE), p);
-          const cp = p.parse(claimPath);
-          const olderClaim = p.join(
-            cp.dir,
-            `${cp.name.replace(/@\d+$/, "")}@0${cp.ext}`,
-          );
-          const olderSvc = p.join(page, "service@0.json");
-          const savedEvents = yield* fs.readFile(p.join(page, EVENTS_FILE));
-          let watched = claimPath;
-
-          if (tc === "stop") assert.isFalse(yield* cmdStop(page));
-          else if (tc === "preview") {
-            yield* PREVIEW.write(p.join(page, PREVIEW_FILE), {
-              example: "demo",
-              checkout: "/repo",
-              interaction: "author",
-              started: "2026-01-01T00:00:00Z",
-              input: { source: "a", authored: "b" },
-            });
-          } else if (tc === "transferred")
-            yield* claimSession(page, { id: "successor" });
-          else if (tc === "foreign-harness")
-            yield* claimSession(page, { id: sid, harness: "codex" });
-          else if (tc === "obsolete-claim") {
-            const raw = JSON.parse(yield* fs.readFileString(claimPath));
-            yield* fs.writeFileString(
-              olderClaim,
-              JSON.stringify({ ...raw, format: "leaf-claim/0" }),
+          for (const tc of [
+            "stop",
+            "preview",
+            "transferred",
+            "foreign-harness",
+            "obsolete-claim",
+            "obsolete-service",
+            "missing-service",
+            "uninitialized-page",
+            "new-session",
+          ] as const) {
+            let sid = `reconnect-${tc}`;
+            yield* claimSession(page, { id: sid });
+            yield* writeServiceRecord(page, port, { serverId: "retired-server" });
+            const claimPath = PAGE_CLAIM.file(home.claimPath(page), p);
+            const svcPath = SERVICE.file(p.join(page, SERVICE_FILE), p);
+            const cp = p.parse(claimPath);
+            const olderClaim = p.join(
+              cp.dir,
+              `${cp.name.replace(/@\d+$/, "")}@0${cp.ext}`,
             );
-            yield* fs.remove(claimPath);
-            watched = olderClaim;
-          } else if (tc === "obsolete-service") {
-            const raw = JSON.parse(yield* fs.readFileString(svcPath));
-            yield* fs.writeFileString(
-              olderSvc,
-              JSON.stringify({ ...raw, format: "leaf-service/0" }),
-            );
-            yield* fs.remove(svcPath);
-          } else if (tc === "missing-service") yield* fs.remove(svcPath);
-          else if (tc === "uninitialized-page")
-            yield* fs.remove(p.join(page, EVENTS_FILE));
-          else sid = "never-claimed-a-leaf";
+            const olderSvc = p.join(page, "service@0.json");
+            const savedEvents = yield* fs.readFile(p.join(page, EVENTS_FILE));
+            let watched = claimPath;
 
-          const beforeBytes = yield* fs.readFile(watched);
-          for (const out of [yield* startHook(sid), yield* promptHook(sid)]) {
-            assert.notInclude(out, "did not start again", tc);
-            assert.isUndefined(yield* svcs.runningServer(page), tc);
-            assert.deepStrictEqual(yield* fs.readFile(watched), beforeBytes, tc);
+            if (tc === "stop") assert.isFalse(yield* cmdStop(page));
+            else if (tc === "preview") {
+              yield* PREVIEW.write(p.join(page, PREVIEW_FILE), {
+                example: "demo",
+                checkout: "/repo",
+                interaction: "author",
+                started: "2026-01-01T00:00:00Z",
+                input: { source: "a", authored: "b" },
+              });
+            } else if (tc === "transferred")
+              yield* claimSession(page, { id: "successor" });
+            else if (tc === "foreign-harness")
+              yield* claimSession(page, { id: sid, harness: "codex" });
+            else if (tc === "obsolete-claim") {
+              const raw = JSON.parse(yield* fs.readFileString(claimPath));
+              yield* fs.writeFileString(
+                olderClaim,
+                JSON.stringify({ ...raw, format: "leaf-claim/0" }),
+              );
+              yield* fs.remove(claimPath);
+              watched = olderClaim;
+            } else if (tc === "obsolete-service") {
+              const raw = JSON.parse(yield* fs.readFileString(svcPath));
+              yield* fs.writeFileString(
+                olderSvc,
+                JSON.stringify({ ...raw, format: "leaf-service/0" }),
+              );
+              yield* fs.remove(svcPath);
+            } else if (tc === "missing-service") yield* fs.remove(svcPath);
+            else if (tc === "uninitialized-page")
+              yield* fs.remove(p.join(page, EVENTS_FILE));
+            else sid = "never-claimed-a-leaf";
+
+            const beforeBytes = yield* fs.readFile(watched);
+            for (const out of [yield* startHook(sid), yield* promptHook(sid)]) {
+              assert.notInclude(out, "did not start again", tc);
+              assert.isUndefined(yield* svcs.runningServer(page), tc);
+              assert.deepStrictEqual(yield* fs.readFile(watched), beforeBytes, tc);
+            }
+            yield* fs.writeFile(p.join(page, EVENTS_FILE), savedEvents);
+            yield* PREVIEW.remove(p.join(page, PREVIEW_FILE)).pipe(Effect.ignore);
+            yield* fs.remove(olderClaim, { force: true }).pipe(Effect.ignore);
+            yield* fs.remove(olderSvc, { force: true }).pipe(Effect.ignore);
           }
-          yield* fs.writeFile(p.join(page, EVENTS_FILE), savedEvents);
-          yield* PREVIEW.remove(p.join(page, PREVIEW_FILE)).pipe(Effect.ignore);
-          yield* fs.remove(olderClaim, { force: true }).pipe(Effect.ignore);
-          yield* fs.remove(olderSvc, { force: true }).pipe(Effect.ignore);
-        }
 
-        yield* claimSession(page, { id: "reconnect-control" });
-        yield* writeServiceRecord(page, port, { serverId: "retired-server" });
-        for (const source of ["startup", "compact"] as const) {
-          yield* startHook("reconnect-control", source);
-          assert.isUndefined(yield* svcs.runningServer(page), source);
-        }
-        yield* promptHook("reconnect-control");
-        assert.isDefined(yield* svcs.runningServer(page));
-      }),
-    ),
+          yield* claimSession(page, { id: "reconnect-control" });
+          yield* writeServiceRecord(page, port, { serverId: "retired-server" });
+          for (const source of ["startup", "compact"] as const) {
+            yield* startHook("reconnect-control", source);
+            assert.isUndefined(yield* svcs.runningServer(page), source);
+          }
+          yield* promptHook("reconnect-control");
+          assert.isDefined(yield* svcs.runningServer(page));
+        }),
+      ),
+    { tags: ["integration"] },
   );
 
   it.live(
@@ -981,5 +999,6 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           );
         }),
       ),
+    { tags: ["integration"] },
   );
 });

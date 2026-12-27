@@ -2,7 +2,8 @@
 // first paint, which no module can reach: modules run once the document has parsed, and
 // the browser paints what has arrived well before that. Delivery places this script
 // after the head's canonical link, so the page root that link declares is in the
-// document when it runs, and before the bootstrap and the theme (`compose_document`).
+// document when it runs, and before the bootstrap and the theme
+// (server/serving/delivery.ts, `composeDocument`).
 (() => {
   const root = document.documentElement;
   // A document reports faults only until it departs. A navigation away aborts the

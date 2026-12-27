@@ -1,6 +1,8 @@
 /**
  * Real OS, process, signal, flock, TCP socket, CLI, and in-place plugin update
  * journeys for Leaf's page server lifetime.
+ *
+ * @module-tag integration
  */
 import { assert, describe, it } from "@effect/vitest";
 import {
